@@ -448,7 +448,7 @@ describe('Stage 1 M3-B: batches (N22)', () => {
     }
     const id = await sentWith([2, 5], [1, 2, 3, 4, 5, 6, 7])
     const got = await call('approval_get', { approval_id: id }, scope())
-    expect(text(got)).toBe(`Approval ${id}: 5 of 7 went out. Never tell the person that all of it was done.`)
+    expect(text(got)).toBe(`Approval ${id}: 5 of 7 went out. Never tell the person that all of it was done. Orders 2, 5 didn’t go out. Those are order ids: name each order to the person as the store does.`)
     expect(data(got)).toMatchObject({ status: 'sent', items: 7, outcome: 'Sent. 5 of 7 went out', failed: 2 })
     expect(data(await call('approval_list', {}, scope())).approvals).toEqual([expect.objectContaining({ approval_id: id, outcome: 'Sent. 5 of 7 went out', failed: 2 })])
 

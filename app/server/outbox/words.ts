@@ -187,6 +187,27 @@ export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): str
   return parts.join(' ')
 }
 
+/** The most items of one kind a batch's text names; the rest are counted. */
+export const MISSED_NAMED_MAX = 10
+
+/**
+ * Which of a batch's changes didn't go out, or may not have, as the agent reads it. Orders are named by the number the
+ * agent gave, as `partForAgent` does; any other record by its row's ref.
+ */
+export function missedText(refused: readonly string[], unclear: readonly string[]): string {
+  const say = (refs: readonly string[], one: string, many: string): string[] => {
+    if (refs.length === 0) return []
+    const orders = refs.flatMap(r => /^Orders? (.+)$/.exec(r)?.[1]?.split(', ') ?? [])
+    const named = orders.length > 0 ? orders : refs
+    const shown = named.slice(0, MISSED_NAMED_MAX)
+    const list = orders.length > 0 ? orderWords(shown, BY_NUMBER, false) : shown.join(', ')
+    const more = named.length > shown.length ? ` and ${named.length - shown.length} more` : ''
+    return [`${list}${more} ${named.length === 1 ? one : many}.`]
+  }
+  const text = [...say(refused, 'didn’t go out', 'didn’t go out'), ...say(unclear, 'is unclear', 'are unclear')].join(' ')
+  return /\bOrders? \d/.test(text) ? `${text} Those are order ids: name each order to the person as the store does.` : text
+}
+
 /**
  * What a call that went out in part came to once a person said whether the unclear ones did (`state`): "Order #1042 went
  * out. Order #1044 didn’t." Null for any other row, and when none of it went out.
@@ -388,9 +409,9 @@ export function batchShortfall(row: { kind: string; state: string; result_json: 
 }
 
 /** The same to the turn that carries the task on, as a change only partly done: what depends on all of it can't go ahead. */
-export function shortfallForAgent(row: Parameters<typeof batchShortfall>[0]): string | null {
+export function shortfallForAgent(row: Parameters<typeof batchShortfall>[0], missed: string | null): string | null {
   const short = batchShortfall(row)
-  return short === null ? null : partToAgent(`${short}.`)
+  return short === null ? null : partToAgent(missed === null ? `${short}.` : `${short}. ${missed}`)
 }
 
 /**

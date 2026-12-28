@@ -340,7 +340,9 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             with none unclear, names them ("Order 1 went out. Order 2 didn’t.") and takes only "Got it"; a change already
             waiting, on its own card or on a shared one, never gets a second card and never goes out under a permission
             meanwhile: asking again answers with the card that waits; `approval_get` and `approval_list` give the agent how many
-            went out, failed and never ran, and why a change failed; each row carries the store's facts when they were read (Stage 1 M3
+            went out, failed and never ran, and why a change failed; for a batch with some changes refused or unclear,
+            the agent's waiting turn, resume turn, `approval_get` and a repeat of its call also name them, up to ten of
+            each and then "and N more", orders by their id ("Orders 9001, 9002 didn’t go out."); each row carries the store's facts when they were read (Stage 1 M3
             card details, display only, never the agent's): the order's own name in the record slot ("#3901", not the
             id), the customer in place of the change with the change quiet under it, and the order's total as the amount
             ("#3901 · Alex Moore · $642.10"); a draft order's row names its products; without facts the record is "Order
@@ -382,7 +384,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             server/outbox/card-details.test.ts, hub/packs/ecommerce-shopify/write/card-facts.test.ts (what a refund's payments say
             before the yes and once sent), src/screens/chat/ask-card.property.test.ts,
             server/outbox/operations/operations.test.ts (rows and titles), src/agent/contract/agent.contract.test.ts
-            (both targets: pages in order, an answer must name what it covers, stale totals refused)
+            (both targets: pages in order, an answer must name what it covers, stale totals refused),
+            server/outbox/batch/missed.test.ts (the agent is told which of a batch didn't go out)
 
 Approvals: stop overselling and pause selling, each with an undo
   Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)

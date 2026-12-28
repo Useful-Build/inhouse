@@ -8,21 +8,23 @@
 //  - Resolve: one unclear item at a time; "it didn't go out" gives its units back to a grant-backed batch's use once.
 //    The batch ends `sent` or `failed` once no item is unclear (or still to send).
 import type { ActionAnswerTotals, ActionChoice, ActionResolution } from '../../../shared/contract/actions.ts'
+import type { PartialGroups } from '../../../shared/partial-send.ts'
 import { writeStamp } from '../../db/ids.ts'
-import { first, runBatch, stmt } from '../../db/sql.ts'
+import { all, first, runBatch, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import { membersApproveSql } from '../../permissions/members-approve.ts'
 import { releaseItemSql } from '../../permissions/uses.ts'
 import { refusal } from '../exists.ts'
 import { cardOfRow } from '../group/read.ts'
 import { sentInPart } from '../group/sql.ts'
+import { operationEntry } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
 import { actionLine, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, releaseUseWhere, stamped } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxActor, OutboxChange, OutboxItemRow, OutboxPort } from '../types.ts'
-import { partText, STOPPED_REST } from '../words.ts'
-import { batchPayloadHash, coalesceKeyOf, collectScope } from './rows.ts'
+import { missedText, partText, STOPPED_REST } from '../words.ts'
+import { batchPayloadHash, coalesceKeyOf, collectScope, itemRowOf } from './rows.ts'
 
 /** Every item of the batch 1 to `upTo` is pending and the stored totals are the ones the card showed. SQL on `outbox_actions`. */
 const SHOWN = `(SELECT COALESCE(SUM(i.records), 0) FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.n <= ?) = ?
@@ -109,6 +111,31 @@ export async function laterItemsWait(db: D1Database, row: Pick<OutboxActionRow, 
   return (await first<{ one: number }>(db, stmt(
     `SELECT 1 AS one FROM outbox_actions k WHERE k.chat_id = ? AND k.state = 'waiting' AND k.kind = 'batch' AND k.expires_at_ms > ?
        AND EXISTS (SELECT 1 FROM outbox_items i WHERE i.action_id = k.id AND i.moved_from = ?) LIMIT 1`, row.chat_id, nowMs, row.id))) !== null
+}
+
+/** Null for any row but a batch that ended `sent` or waits on a check, and for one with every item gone out. */
+export async function batchMissed(db: D1Database, row: Pick<OutboxActionRow, 'id' | 'kind' | 'state' | 'operation'>): Promise<string | null> {
+  if (row.kind !== 'batch' || (row.state !== 'sent' && row.state !== 'needs_check')) return null
+  const entry = operationEntry(row.operation)
+  if (!entry) throw new Error(`outbox: batch ${row.id} names no operation`)
+  const items = await all<Pick<OutboxItemRow, 'n' | 'line' | 'args_json' | 'state' | 'result_json'>>(db, stmt(
+    "SELECT n, line, args_json, state, result_json FROM outbox_items WHERE action_id = ? AND state IN ('sent', 'failed', 'needs_check') ORDER BY n", row.id,
+  ))
+  const refused: string[] = []
+  const unclear: string[] = []
+  for (const i of items) {
+    // A call of several orders that went out in part names which of its own didn't.
+    const groups = i.result_json === null ? undefined : (JSON.parse(i.result_json) as { partial?: PartialGroups }).partial
+    if (groups !== undefined) {
+      // Once a person has answered for the unclear ones, the item's state says which way they went.
+      refused.push(...[...groups.refused, ...(i.state === 'failed' ? groups.unclear : [])].map(o => `Order ${o}`))
+      if (i.state === 'needs_check') unclear.push(...groups.unclear.map(o => `Order ${o}`))
+    } else if (i.state !== 'sent') {
+      const ref = itemRowOf(entry, i.args_json, i.line).ref || `item ${i.n}`
+      ;(i.state === 'failed' ? refused : unclear).push(ref)
+    }
+  }
+  return refused.length + unclear.length === 0 ? null : missedText(refused, unclear)
 }
 
 /**

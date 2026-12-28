@@ -30,6 +30,7 @@ import { operationForTool } from '../../../outbox/operations/index.ts'
 import { cardRows, stepsOfOne } from '../../../outbox/group/read.ts'
 import { openOutbox } from '../../../outbox/store.ts'
 import type { OutboxActionRow } from '../../../outbox/types.ts'
+import { batchMissed } from '../../../outbox/batch/answer.ts'
 import { batchShortfall, failedWhyForAgent, partForAgent, REFUSAL_TEXT } from '../../../outbox/words.ts'
 import { ROUTINE_CHATS } from '../../../routines/run-access.ts'
 import { stepsWords } from '../../../prompt/steps.ts'
@@ -120,20 +121,21 @@ const stillThere = async (db: D1Database, row: Pick<OutboxActionRow, 'account_id
   (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM tool_connections WHERE account_id = ? AND generation = ? AND removed IS NULL', row.account_id, row.account_gen))) !== null
 
 /** What the agent reads of a row only part of which was done, or null. A whole fix's row carries step 1's result: its steps say their own. */
-const partly = (row: OutboxActionRow): string | null => {
+const partly = async (db: D1Database, row: OutboxActionRow): Promise<string | null> => {
   if (row.group_id !== null) return null
   const part = partForAgent(row.state, row.result_json)
   if (part !== null) return TEXT.partly(row.id, part)
   const count = batchShortfall(row)
-  return count === null ? null : TEXT.notAll(row.id, count)
+  if (count === null) return null
+  return [TEXT.notAll(row.id, count), await batchMissed(db, row)].filter(t => t !== null).join(' ')
 }
 
 /** Why a failed action didn't go out, or null. A whole fix's row stands for step 1 only: each step says its own. */
 const failedWhyOf = (row: OutboxActionRow): string | null => (row.state === 'failed' && row.group_id === null ? failedWhyForAgent(row) : null)
 
 /** What the agent reads of where an action stands now, a failed one with why. */
-const statusText = (row: OutboxActionRow, nowMs: number): string =>
-  [TEXT.status(row.id, stateOf(row, nowMs), row.approver_kind), failedWhyOf(row)].filter(t => t !== null).join(' ')
+const statusText = async (db: D1Database, row: OutboxActionRow, nowMs: number): Promise<string> =>
+  [TEXT.status(row.id, stateOf(row, nowMs), row.approver_kind), failedWhyOf(row), row.state === 'needs_check' ? await batchMissed(db, row) : null].filter(t => t !== null).join(' ')
 
 /** An action as the agent reads it: ids, the state and the card's own server words. Never the hub's result (`approval_get` adds it). */
 async function view(db: D1Database, row: OutboxActionRow, scope: ToolScope) {
@@ -250,7 +252,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
               { ...(await view(deps.db, r.action, scope)), created: !r.existing },
             )
           case 'existing':
-            return answer(partly(r.action) ?? TEXT.replay(r.action.id, stateOf(r.action, scope.nowMs), r.action.approver_kind), { ...(await view(deps.db, r.action, scope)), created: false })
+            return answer(await partly(deps.db, r.action) ?? TEXT.replay(r.action.id, stateOf(r.action, scope.nowMs), r.action.approver_kind), { ...(await view(deps.db, r.action, scope)), created: false })
           case 'approved':
             // `ask_only` never runs (store.ts `decide`). Reaching here is a bug in the outbox: fail loud, never report a send.
             throw new Error(`approval_request: the outbox approved ${r.action.id} under ask_only`)
@@ -289,7 +291,7 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
           return withOwnParts(answer(text, { ...data, ...(answers.length > 0 ? { answers } : {}) }), own)
         }
         const result = sentAnswer(row, scope, deps)
-        if (result === null) return answer(partly(row) ?? (row.change_note === null ? statusText(row, scope.nowMs) : TEXT.changeAsked(row.id)), data)
+        if (result === null) return answer(await partly(deps.db, row) ?? (row.change_note === null ? await statusText(deps.db, row, scope.nowMs) : TEXT.changeAsked(row.id)), data)
         const answered = answer(TEXT.answered(row.id, result.error === true), { ...data, result })
         // Everything else in this answer is the card's, whose values went to this same connection.
         return await stillThere(deps.db, row) ? fromConnection(answered, row.account_id) : answered
