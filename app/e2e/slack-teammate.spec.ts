@@ -34,9 +34,9 @@ test('an Admin adds a channel, removes one, links again and turns it off, and To
   await expect(page).toHaveURL(/#\/tools\/slack$/)
 
   await page.getByRole('switch', { name: 'Inhouse in Slack' }).click()
-  await expect(row(page, 'Turned off')).toBeVisible()
+  await expect(row(page, 'Answer in Slack')).toContainText("Inhouse doesn't answer in Slack while this is off.")
   await expect(row(page, '#marketing')).toHaveCount(0)
-  await page.locator('main').getByRole('button', { name: 'Tools', exact: true }).click()
+  await page.locator('main').getByRole('button', { name: 'Connectors', exact: true }).click()
   await expect(page.locator('[data-channel-row]')).toHaveText(/Slack.*Off/)
 })
 
@@ -63,7 +63,7 @@ test('a Member reads the switch and the channels, and changes only their own lin
   const panel = page.getByRole('dialog', { name: 'Demo switches' })
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
-  await expect(row(page, 'Turned on')).toBeVisible()
+  await expect(row(page, 'Answer in Slack').getByText('On', { exact: true })).toBeVisible()
   await expect(row(page, '#ops')).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Inhouse in Slack' })).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: /^Add a channel/ })).toHaveCount(0)

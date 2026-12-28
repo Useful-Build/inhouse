@@ -40,7 +40,7 @@ export function ReplaceApp({ name, signedIn, onCancel, onSave }: {
         <h2 className="text-xl font-semibold tracking-stat">Replace {name}'s app?</h2>
         <p className="mt-2 mb-0 text-base leading-prose text-pretty text-foreground-3">
           {signedIn
-            ? `${name} moves to Sign in again until someone signs in with the new app. Its tools and permissions stay as they are.`
+            ? `${name} moves to Sign in again until someone signs in with the new app. Its actions and permissions stay as they are.`
             : `The next sign-in to ${name} uses the new app.`}
         </p>
         <div className="mt-4">

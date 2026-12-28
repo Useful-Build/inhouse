@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// A tool that spends on the Permissions tab. Ways it could break, written first: its menu lets an Admin pick Always allow
+// A tool that spends on the Permissions tab. Ways it could break, written first: its switch lets an Admin pick Always allow
 // (the hub refuses it); nothing says why; a whole group's Always allow sends it too, or stops working for the others.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
-import { bulkChanges, permissionGroups, SPENDS_GROUP_NOTE, SPENDS_NOTE } from './levels'
+import { bulkChanges, permissionGroups, SPENDS_GROUP_NOTE, SPENDS, SPENDS_NOTE } from './levels'
 import type { Change } from './levels'
 import { PermissionGroup } from './Permissions'
 
@@ -25,22 +26,23 @@ let root: ReturnType<typeof createRoot>
 beforeEach(() => { host = document.createElement('div'); document.body.append(host); root = createRoot(host) })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 const show = (tools: ConnectionTool[], onPick: (c: Change[]) => void = () => undefined, admin = true) =>
-  act(async () => root.render(createElement(PermissionGroup, { kind: 'write', rows: rowsOf(...tools), admin, busy: false, onPick })))
-/** Opens the menu whose trigger is `name` and gives its first choice, Always allow. */
+  act(async () => root.render(createElement(TooltipProvider, null, createElement(PermissionGroup, { kind: 'write', rows: rowsOf(...tools), admin, busy: false, onPick }))))
+/** The Always allow choice of the switch called `name`, with its tooltip open (focus opens it). */
 async function allowIn(name: string): Promise<HTMLElement> {
-  const trigger = host.querySelector<HTMLElement>(`[aria-label^="${name}"]`)!
-  await act(async () => { trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
-  return [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(i => i.textContent!.includes('Always allow'))!
+  const allow = host.querySelector<HTMLElement>(`[role="radiogroup"][aria-label="${name}"] [aria-label="Always allow"]`)!
+  await act(async () => { allow.focus() })
+  return allow
 }
+const tip = () => document.body.querySelector('[role="tooltip"]')?.textContent
 
 test('its row says why it asks, to a Member too, and its menu holds Always allow back', async () => {
   await show([PAID, FREE], undefined, false)
-  expect([...host.querySelectorAll('[data-spends]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['Generate image', SPENDS_NOTE]])
+  expect([...host.querySelectorAll('[data-spends]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['Generate image', SPENDS]])
   const onPick = vi.fn()
   await show([PAID, FREE], onPick)
   const paid = await allowIn('Permission for Generate image')
   expect(paid.getAttribute('aria-disabled')).toBe('true')
-  expect(paid.textContent).toContain(SPENDS_NOTE)
+  expect(tip()).toBe(SPENDS_NOTE)
   await act(async () => { paid.click() })
   expect(onPick).not.toHaveBeenCalled()
 })
@@ -48,8 +50,8 @@ test('its row says why it asks, to a Member too, and its menu holds Always allow
 test('a whole group\'s Always allow sets the others, and says the ones that spend keep asking', async () => {
   const onPick = vi.fn<(c: Change[]) => void>()
   await show([PAID, FREE], onPick)
-  const all = await allowIn('Permission for every')
-  expect(all.textContent).toContain(SPENDS_GROUP_NOTE)
+  const all = await allowIn('Permission for all changes')
+  expect(tip()).toBe(SPENDS_GROUP_NOTE)
   await act(async () => { all.click() })
   expect(onPick.mock.calls[0]![0].map(c => [c.row.name, c.level])).toEqual([['Rename folder', 'allow']])
   expect(bulkChanges(rowsOf(PAID, FREE), 'blocked').map(c => c.row.name)).toEqual(['Generate image', 'Rename folder'])
@@ -57,5 +59,5 @@ test('a whole group\'s Always allow sets the others, and says the ones that spen
 
 test('a group of nothing but tools that spend offers no Always allow', async () => {
   await show([PAID])
-  expect((await allowIn('Permission for every')).getAttribute('aria-disabled')).toBe('true')
+  expect((await allowIn('Permission for all changes')).getAttribute('aria-disabled')).toBe('true')
 })

@@ -69,7 +69,7 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await expect(ability(page, 'orders_search')).toContainText('Paused')
   await expect(ability(page, 'shopify.order.tag_add')).toContainText('Up to')
   await page.getByRole('main').getByRole('tab', { name: 'Overview', exact: true }).click()
-  await expect(page.locator('[data-tool-example]')).toHaveCount(0)
+  await expect(page.locator('[data-try-asking]')).toHaveCount(0)
   await shot(page, 'tool-paused-page')
   // Tools: eight of nine read now (Larkdesk, Tidewell and Higgsfield, connected by address, are three of them), Shopify's row says paused.
   await go(page, '#/tools')
@@ -89,11 +89,11 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
 test('Tools: a disconnected tool reads as off on its page, in the count and in the composer', async ({ page }) => {
   await start(page, 'Tool disconnected', '#/tools/gorgias')
   await expect(page.locator('main')).toContainText('Disconnected · login expired at 5:41 AM')
-  await expect(ability(page, 'read')).toContainText('Off')
-  // Gorgias has no write operation, so its page offers no drafts at all (#654: only Shopify and Slack act).
-  await expect(ability(page, 'draft')).toHaveCount(0)
+  // It says what stopped, and claims nothing it could do.
+  await expect(page.locator('[data-tool-notice]')).toContainText("Gorgias's sign-in ended")
+  await expect(page.locator('[data-can]')).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText('Today, 6:00 AM')
-  await expect(page.locator('[data-tool-example]')).toHaveCount(0)
+  await expect(page.locator('[data-try-asking]')).toHaveCount(0)
   await shot(page, 'tool-disconnected-page')
   await go(page, '#/tools')
   await expect(toolsCount(page)).toContainText('5 of 6')
@@ -115,7 +115,8 @@ test('First day: a tool being connected shows when it connects, as Today says, n
   await shot(page, 'first-day-tools')
   await go(page, '#/tools/shopify')
   await expect(page.locator('main')).toContainText('Being connected')
-  await expect(page.locator('main dt', { hasText: /^Connected$/ }).locator('xpath=..')).toContainText('Not yet')
+  await expect(page.locator('[data-fact="Status"]')).toContainText('Being connected')
+  await expect(page.locator('[data-fact="Since"]')).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText(/\bNov 2\b/)
   await shot(page, 'first-day-tool-page')
   // No chats yet: no Recent chats heading over an empty list.

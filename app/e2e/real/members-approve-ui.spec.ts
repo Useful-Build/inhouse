@@ -128,7 +128,7 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     // The tool's page says it in plain words, with no switch.
     await open(page, 'dana', `#/tools/${markedId}`)
     await permissionsTab(page)
-    await expect(page.locator('[data-members-approve]')).toContainText('Your changes in Notes desk work as an admin set each tool: Always allow runs them, Needs approval shows you the card first.')
+    await expect(page.locator('[data-members-approve]')).toContainText("Your changes work as an admin's do.")
     await expect(page.locator('[data-members-approve]').getByRole('switch')).toHaveCount(0)
 
     await open(page, 'dana', '#/approvals')

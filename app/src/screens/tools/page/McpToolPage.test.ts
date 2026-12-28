@@ -8,7 +8,7 @@
 //  - an Admin gets no switch, or the switch writes another key or value, drops the set's other tools, or doesn't take
 //    this one out; a Member gets a switch, or no plain words for where it stands; a tool that isn't connected yet shows
 //    the row.
-// The Permissions tab (each tool at Always allow, Needs approval or Blocked; decision 0033's modes):
+// The Permissions tab (each action at Always allow, Ask first or Block; decision 0033's modes):
 //  - a Member gets a menu, or doesn't see the levels; an Admin's pick isn't saved through route 169 at the read generation,
 //    revision and hash, or a group's pick skips the per-tool rules or sends a tool that can't be set; Always allow on a
 //    write goes without saying what it means first; a failed or partial save doesn't name the tools that didn't change.
@@ -26,7 +26,7 @@ import type { Can } from './testing/mcp-tool-page'
 
 const fake = vi.hoisted(() => ({
   read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), startSignIn: vi.fn(), update: vi.fn(), check: vi.fn(), giveCredential: vi.fn(), leave: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
-  go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
+  go: vi.fn(), newChat: vi.fn(), ask: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
   ui: null as { toolTab: 'permissions' | null } | null,
@@ -49,6 +49,7 @@ vi.mock('../connect/leave', () => ({ leaveFor: fake.leave }))
 vi.mock('../../../state/store', () => {
   const state = {
     go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false,
+    ask: fake.ask, openSkill: vi.fn(),
     toolTab: null as 'permissions' | null, patch: (p: { toolTab?: 'permissions' | null }) => { Object.assign(state, p) },
   }
   fake.ui = state
@@ -56,7 +57,7 @@ vi.mock('../../../state/store', () => {
 })
 
 const { McpToolPage } = await import('./McpToolPage')
-const { ADMIN, MEMBER, hash, detailOf, tool, snapshot, detailFor, mount, unmount, flush, show, text, label, button, press, openTab, permRow, group, triggers, trigger, setLevel, SIGNIN } = await import('./testing/mcp-tool-page')
+const { ADMIN, MEMBER, hash, detailOf, tool, snapshot, detailFor, mount, unmount, flush, show, text, label, button, press, openTab, permRow, group, switches, levelSwitch, setLevel, SIGNIN } = await import('./testing/mcp-tool-page')
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -84,6 +85,7 @@ const showTool = async (id: `mcp:${string}`, name: string, c: Parameters<typeof 
   await flush()
 }
 const status = () => host.querySelector('[data-tool-status]')?.textContent
+const fact = (label: string) => host.querySelector(`[data-fact="${label}"] dd`)?.textContent
 const noticeBox = () => host.querySelector('[data-tool-notice]')
 
 describe('a Member', () => {
@@ -112,16 +114,16 @@ describe('a Member', () => {
     expect(noticeBox()).toBeNull()
     await show({ state: 'live', changed: 1 })
     expect(status()).toBe('Connected')
-    expect(noticeBox()!.textContent).toContain('One tool is waiting for a check')
-    expect(noticeBox()!.textContent).toContain('Ask an admin to review it.')
+    expect(noticeBox()!.textContent).toContain("One of Kestrel Desk's actions changed")
+    expect(noticeBox()!.textContent).toContain('Ask an admin.')
   })
 })
 
 describe('an Admin', () => {
   test('gets the connect dialog: sent to it at this connection to finish, to review, to sign in again, for a new key and to review a change', async () => {
     const cases: [Parameters<typeof detailFor>[0], string][] = [
-      [{ state: 'waiting_key', path: 'key' }, 'Continue connecting'], [{ state: 'needs_review' }, 'Finish connecting'],
-      [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'Review the change'],
+      [{ state: 'waiting_key', path: 'key' }, 'Continue'], [{ state: 'needs_review' }, 'Finish connecting'],
+      [{ state: 'sign_in_again' }, 'Sign in again'], [{ state: 'needs_key', path: 'key' }, 'Add a new key'], [{ state: 'live', changed: 2 }, 'See what changed'],
     ]
     for (const [c, action] of cases) {
       fake.go.mockReset()
@@ -132,28 +134,27 @@ describe('an Admin', () => {
     await show({ state: 'needs_review' })
     expect(status(), 'the review is theirs too').toBe('Needs review')
   })
-  test('a connect left before its sign-in is one slim line, not the card: Sign in goes to the tool\'s sign-in, and its return opens the connect dialog', async () => {
+  test('a connect left before its sign-in has one notice: Continue goes to the tool\'s sign-in, and its return opens the connect dialog', async () => {
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
     await show({ state: 'waiting_signin' })
     const line = host.querySelector('[data-tool-setup="signin"]')!
-    expect(line.textContent).toContain('Sign-in not finished. Kestrel Desk connects as soon as someone signs in.')
+    expect(line.textContent).toContain("The sign-in isn't finishedSign in to Kestrel Desk and Inhouse can start reading it.")
     expect(host.querySelectorAll('[data-tool-setup]')).toHaveLength(1)
-    expect(button('Continue connecting')).toBeUndefined()
-    await press('Sign in to Kestrel Desk')
+    await press('Continue')
     expect(fake.startSignIn).toHaveBeenCalledWith('mcp:kestreldesk')
     expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
     expect(sessionStorage.getItem('inhouse.connect-pending')).toBe('mcp:kestreldesk')
     expect(sessionStorage.getItem('inhouse.connect-dialog')).toBe('kestreldesk')
-    // A connect that failed, or one waiting for a key, keeps its card with Continue connecting.
+    // One waiting for a key goes on in the connect dialog.
     await show({ state: 'waiting_key', path: 'key' })
     expect(host.querySelector('[data-tool-setup="signin"]')).toBeNull()
-    expect(button('Continue connecting')).toBeDefined()
+    expect(button('Continue')).toBeDefined()
   })
   test('a sign-in its login server refuses for want of a registered app opens the connect dialog at its app card, not a toast; any other failure is a toast', async () => {
     const { takeNeedsApp } = await import('../connect/pending')
     fake.startSignIn.mockRejectedValue(new AgentError('invalid', 'x', { reason: 'no_client' }))
     await show({ state: 'waiting_signin' })
-    await press('Sign in to Kestrel Desk')
+    await press('Continue')
     expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
     expect(fake.toast).not.toHaveBeenCalled()
     expect(fake.leave).not.toHaveBeenCalled()
@@ -161,7 +162,7 @@ describe('an Admin', () => {
     // The control: a refusal the dialog can't fix stays a toast on this page, and marks nothing for the dialog.
     fake.go.mockReset()
     fake.startSignIn.mockRejectedValue(new AgentError('unavailable', 'x'))
-    await press('Sign in to Kestrel Desk')
+    await press('Continue')
     expect(fake.go).not.toHaveBeenCalled()
     expect(fake.toast).toHaveBeenCalledWith("We couldn't start the sign-in. Try again.", { icon: 'info', tier: 'error' })
     expect(takeNeedsApp('kestreldesk')).toBe(false)
@@ -171,7 +172,103 @@ describe('an Admin', () => {
     expect(fake.read).toHaveBeenCalledWith('mcp:kestreldesk')
     expect(button('Pause access')).toBeDefined()
     expect(button('Disconnect')).toBeDefined()
-    expect(text()).toContain('Signed in at auth.kestreldesk.com')
+    expect(fact('Address')).toContain('mcp.kestreldesk.com')
+  })
+  test('what the page offers follows how the tool stands: nothing to ask or pause while it is paused or lost, and Remove always there', async () => {
+    const cases: [Parameters<typeof detailFor>[0], string[]][] = [
+      [{ state: 'live' }, ['Disconnect', 'Pause access', 'Ask']], [{ state: 'live', path: 'none' }, ['Pause access', 'Ask']],
+      [{ state: 'sign_in_again' }, ['Disconnect']], [{ state: 'needs_key', path: 'key' }, ['Disconnect']], [{ state: 'unavailable' }, ['Disconnect']],
+      [{ state: 'needs_review' }, []], [{ state: 'waiting_signin' }, []],
+    ]
+    for (const [c, want] of cases) {
+      await show(c)
+      expect(['Disconnect', 'Pause access', 'Resume access', 'Ask'].filter(b => button(b) !== undefined), JSON.stringify(c)).toEqual(want)
+      expect(button('Remove Kestrel Desk'), JSON.stringify(c)).toBeDefined()
+    }
+  })
+  test('while paused, Resume access is in the one notice and nowhere else; a Member is told who can', async () => {
+    await show({ state: 'live', changed: 1 }, { paused: true })
+    expect(status()).toBe('Access paused')
+    expect(noticeBox()!.textContent).toContain('Access is paused')
+    expect(['Disconnect', 'Pause access', 'Resume access', 'Ask'].filter(b => button(b) !== undefined)).toEqual(['Disconnect', 'Resume access'])
+    fake.setToolPaused.mockResolvedValueOnce(undefined)
+    await press('Resume access')
+    expect(fake.setToolPaused).toHaveBeenCalledWith('mcp:kestreldesk', false)
+    expect(fake.toast).toHaveBeenCalledWith('Your Inhouse agent can read Kestrel Desk again.')
+    fake.me = { name: 'Max', can: MEMBER }
+    await show({ state: 'live' }, { paused: true })
+    expect(noticeBox()!.querySelector('button')).toBeNull()
+    expect(noticeBox()!.textContent).toContain('Ask an admin.')
+  })
+  test('paused and not answering, Resume access is there; once resumed, the page says it isn\'t answering', async () => {
+    fake.setToolPaused.mockResolvedValueOnce(undefined)
+    await show({ state: 'unavailable' }, { paused: true })
+    expect(status()).toBe('Access paused')
+    expect(noticeBox()!.textContent).toContain('Access is paused')
+    await press('Resume access')
+    expect(fake.setToolPaused).toHaveBeenCalledWith('mcp:kestreldesk', false)
+    await show({ state: 'unavailable' })
+    expect(status()).toBe('Unavailable')
+    expect(noticeBox()!.textContent).toContain("Kestrel Desk isn't answering")
+  })
+  test('the notice names the one action that changed, once the page has read which', async () => {
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets'), tool('update_ticket', { title: 'Update ticket', hidden: 'changed', class: 'write' })]))
+    await show({ state: 'live', changed: 1 })
+    expect(noticeBox()!.querySelector('h2')!.textContent).toBe('"Update ticket" changed')
+  })
+})
+
+describe('Overview', () => {
+  test('says what Inhouse can do here from the levels, and Change opens Permissions', async () => {
+    fake.tools.mockResolvedValue(snapshot([
+      tool('list_tickets', { title: 'Read tickets' }), tool('reply', { title: 'Reply', mode: 'ask', class: 'write' }), tool('purge', { title: 'Purge', mode: 'off', class: 'destructive' }),
+      tool('fresh', { title: 'Fresh', mode: 'new', confirmedHash: null }),
+    ]))
+    await show({ state: 'live' })
+    expect([...host.querySelectorAll('[data-can-line]')].map(l => [l.querySelector('h3')!.textContent, l.querySelector('h3 + div')!.textContent])).toEqual([['On its own', 'Read tickets'], ['Asks first', 'Reply'], ['Blocked', 'Purge']])
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Change what Inhouse can do here"]')!.click() }); await flush()
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe('Permissions4')
+    // The button went with Overview: focus is on the tab it opened.
+    expect(document.activeElement?.textContent).toBe('Permissions4')
+  })
+  test('while Inhouse can\'t use the tool, it makes no claim beside the notice: no card, no count and no Ask, and the levels stay on Permissions', async () => {
+    const offered = () => [host.querySelector('[data-can]') !== null, button('Ask') !== undefined, host.querySelector('[role="tab"]:last-child')!.textContent]
+    const states: [Parameters<typeof show>[0], Parameters<typeof show>[1]?][] = [
+      [{ state: 'sign_in_again' }], [{ state: 'needs_key', path: 'key' }], [{ state: 'unavailable' }], [{ state: 'live', leftOut: true }], [{ state: 'live' }, { paused: true }],
+    ]
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets'), tool('reply', { mode: 'ask', class: 'write' })]))
+    await show({ state: 'live' })
+    expect(offered()).toEqual([true, true, 'Permissions2'])
+    for (const [c, opts] of states) {
+      await show(c, opts)
+      expect(noticeBox(), JSON.stringify(c)).not.toBeNull()
+      expect(offered(), JSON.stringify(c)).toEqual([false, false, 'Permissions'])
+    }
+    await openTab('Permissions')
+    expect(host.querySelectorAll('[data-permission]')).toHaveLength(2)
+  })
+  test('actions that couldn\'t be read while the tool isn\'t answering are said on Permissions', async () => {
+    fake.tools.mockRejectedValue(new Error('unreadable'))
+    await show({ state: 'unavailable' })
+    expect(host.textContent).not.toContain('its actions')
+    await openTab('Permissions')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load its actions.")
+  })
+  test('the two Access switches are said there too, each a press away from Permissions; a Member gets the words only', async () => {
+    fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
+    fake.read.mockResolvedValue(detailOf({ state: 'live', trusted: true }))
+    await show({ state: 'live' })
+    expect(fact("Members' changes")).toBe('AllowedChange')
+    expect(fact("Other tools' data")).toBe('SharedChange')
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Change other tools\' data"]')!.click() }); await flush()
+    expect(host.querySelector('[data-tool-trust]')).not.toBeNull()
+    fake.me = { name: 'Max', can: MEMBER }
+    fake.settings = {}
+    await act(async () => root.render(null))
+    await show({ state: 'live', trusted: false })
+    expect(fact("Members' changes")).toBe('An admin approves')
+    expect(fact("Other tools' data")).toBe('Not shared')
+    expect(button('Change')).toBeUndefined()
   })
 })
 
@@ -184,20 +281,21 @@ const inWindow = async (name: string) => {
 }
 
 describe('the tabs', () => {
-  test('a tool that has worked opens on Overview (the connection, Pause and Disconnect); Permissions holds the tools and Approvals', async () => {
+  test('a tool that has worked opens on Overview (the connection); Permissions holds its actions and who may use them', async () => {
     await show({ state: 'live' })
-    expect([...host.querySelectorAll('[role="tab"]')].map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Overview', 'true'], ['Permissions', 'false']])
-    expect(button('Pause access')).toBeDefined()
+    expect([...host.querySelectorAll('[role="tab"]')].map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Overview', 'true'], ['Permissions0', 'false']])
+    expect(fact('Status')).toBe('Connected')
     expect(host.querySelector('[data-permissions]')).toBeNull()
     await openTab('Permissions')
     expect(host.querySelector('[data-permissions]')).not.toBeNull()
     expect(host.querySelector('[data-members-approve]')).not.toBeNull()
-    expect(button('Pause access')).toBeUndefined()
+    expect(host.querySelector('[data-tool-trust]')).not.toBeNull()
+    expect(fact('Status')).toBeUndefined()
   })
   test('sent from Connected\'s Review each tool, it opens on Permissions once; the next visit opens on Overview', async () => {
     fake.ui!.toolTab = 'permissions'
     await show({ state: 'live' })
-    expect([...host.querySelectorAll('[role="tab"]')].map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Overview', 'false'], ['Permissions', 'true']])
+    expect([...host.querySelectorAll('[role="tab"]')].map(t => [t.textContent, t.getAttribute('aria-selected')])).toEqual([['Overview', 'false'], ['Permissions0', 'true']])
     expect(host.querySelector('[data-permissions]')).not.toBeNull()
     expect(fake.ui!.toolTab).toBeNull()
     await act(async () => root.render(null))
@@ -207,7 +305,7 @@ describe('the tabs', () => {
   test('a tool still being set up has no tabs: its Overview is the page', async () => {
     await show({ state: 'needs_review' })
     expect(host.querySelector('[role="tablist"]')).toBeNull()
-    expect(button('Disconnect')).toBeDefined()
+    expect(fact('Status')).toBe('Needs review')
   })
 })
 
@@ -224,7 +322,7 @@ describe('the Permissions tab', () => {
     fake.ui!.toolTab = 'permissions'
     fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'x')).mockResolvedValue(tools())
     await show({ state: 'live' })
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load its tools. Try again in a moment.")
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load its actions. Try again in a moment.")
     expect(text()).not.toContain('Reload')
     expect(host.querySelector('[data-permissions]')).toBeNull()
     await press('Retry')
@@ -238,7 +336,7 @@ describe('the Permissions tab', () => {
     await openTab('Permissions')
     expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
   })
-  test('groups the tools by class, each row with its level; the changed one shows Hidden; a tool we can\'t use is apart and closed, with its reason', async () => {
+  test('groups the tools by class, each row with its level; the changed one says Changed and offers its review; a tool we can\'t use is apart and closed, with its reason', async () => {
     fake.tools.mockResolvedValue(tools())
     await show({ state: 'live', changed: 1 })
     await openTab('Permissions')
@@ -246,19 +344,22 @@ describe('the Permissions tab', () => {
     expect(host.querySelector('[data-not-stored]')).toBeNull()
     expect([...group('read')!.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['get_customer', 'allow'], ['list_tickets', 'allow']])
     expect([...group('write')!.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['close_ticket', 'blocked'], ['merge_ticket', null], ['send_reply', 'approve']])
-    expect(group('read')!.querySelector('h2')!.textContent).toBe('Read-only tools ·\u00a02')
-    expect(group('write')!.querySelector('h2')!.textContent).toBe('Write/delete tools ·\u00a03')
-    expect(permRow('merge_ticket')!.textContent).toContain('Hidden until Inhouse reads the tools again')
-    expect(trigger('Permission for Merge ticket')).toBeUndefined()
+    expect(group('read')!.querySelector('h2')!.textContent).toBe('Reads 2')
+    expect(group('write')!.querySelector('h2')!.textContent).toBe('Changes 3')
+    expect(permRow('merge_ticket')!.textContent).toContain("Inhouse won't use it until an admin has looked.")
+    expect(permRow('merge_ticket')!.querySelector('[data-action-tag]')!.textContent).toBe('Changed')
+    await act(async () => { permRow('merge_ticket')!.querySelector<HTMLButtonElement>('[data-review-tool]')!.click() })
+    expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
+    expect(levelSwitch('Permission for Merge ticket')).toBeUndefined()
     // The group headers: one level, or Mixed.
-    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')
-    expect(trigger('Permission for every write/delete tool')!.getAttribute('data-level')).toBe('mixed')
-    expect(trigger('Permission for every write/delete tool')!.textContent).toContain('Mixed')
+    expect(levelSwitch('Permission for all reads')!.getAttribute('data-level')).toBe('allow')
+    expect(levelSwitch('Permission for all changes')!.getAttribute('data-level')).toBe('mixed')
+    expect(group('write')!.textContent).toContain('Mixed')
     expect(permRow('export_all')).toBeNull()
-    expect(group('not-used')!.textContent).toContain('Not used ·\u00a01')
+    expect(group('not-used')!.textContent).toContain('Left out 1')
     await act(async () => { group('not-used')!.querySelector('button')!.click() })
     expect(permRow('export_all')!.textContent).toContain("We can't use this tool as it's written.")
-    expect(permRow('export_all')!.querySelector('[aria-haspopup="menu"]')).toBeNull()
+    expect(permRow('export_all')!.querySelector('[role="radiogroup"]')).toBeNull()
   })
 
   test('the chevron opens what the agent reads: the description in full and what the tool can be given', async () => {
@@ -276,13 +377,13 @@ describe('the Permissions tab', () => {
     await show({ state: 'live' })
     await openTab('Permissions')
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'list_tickets' ? { ...t, mode: 'ask' as const } : t))))
-    await setLevel('Permission for Read tickets', 'Needs approval')
+    await setLevel('Permission for Read tickets', 'Ask first')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'list_tickets', defHash: hash(12), mode: 'ask' }] })
     // One save, one read of the tools (as stored, the save just wrote them), and the connection read again for its revision.
     expect([fake.tools.mock.calls.length, fake.tools.mock.calls[1], fake.read.mock.calls.length]).toEqual([2, ['mcp:kestreldesk', { stored: true, brief: true }], 2])
-    expect(fake.toast).toHaveBeenCalledWith('Read tickets needs approval. Your Inhouse agent asks before each use.')
+    expect(fake.toast).toHaveBeenCalledWith('Read tickets asks first. Your Inhouse agent waits for approval each time.')
     expect(permRow('list_tickets')!.getAttribute('data-level')).toBe('approve')
-    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('mixed')
+    expect(levelSwitch('Permission for all reads')!.getAttribute('data-level')).toBe('mixed')
   })
 
   test('Always allow on a write asks first and says what it means; Cancel saves nothing, the answer saves it as a write', async () => {
@@ -305,11 +406,11 @@ describe('the Permissions tab', () => {
     await show({ state: 'live' })
     await openTab('Permissions')
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'send_reply' || t.name === 'close_ticket' ? { ...t, mode: 'ask' as const } : t))))
-    await setLevel('Permission for every write/delete tool', 'Needs approval')
+    await setLevel('Permission for all changes', 'Ask first')
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'close_ticket', defHash: hash(78), mode: 'ask' }] })
-    expect(fake.toast).toHaveBeenCalledWith('Close a ticket needs approval. Your Inhouse agent asks before each use.')
-    expect(trigger('Permission for every write/delete tool')!.getAttribute('data-level')).toBe('approve')
+    expect(fake.toast).toHaveBeenCalledWith('Close a ticket asks first. Your Inhouse agent waits for approval each time.')
+    expect(levelSwitch('Permission for all changes')!.getAttribute('data-level')).toBe('approve')
   })
 
   test('a group past 6 rows shows its first 5 until Show all; its menu and its Mixed count the rows it hides, and Show fewer folds them again', async () => {
@@ -320,9 +421,9 @@ describe('the Permissions tab', () => {
     await openTab('Permissions')
     const shown = () => [...group('write')!.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))
     expect(shown()).toEqual(['w_0', 'w_1', 'w_2', 'w_3', 'w_4'])
-    expect(trigger('Permission for every write/delete tool')!.getAttribute('data-level')).toBe('mixed')
+    expect(levelSwitch('Permission for all changes')!.getAttribute('data-level')).toBe('mixed')
     // A group that fits (one row here) has no control.
-    expect(group('read')!.querySelector('[aria-controls]:not([aria-haspopup])')).toBeNull()
+    expect(group('read')!.querySelector('[aria-controls]')).toBeNull()
     const more = [...group('write')!.querySelectorAll('button')].find(b => b.textContent === 'Show all 8')!
     expect(more.getAttribute('aria-expanded')).toBe('false')
     await act(async () => { more.click() })
@@ -333,23 +434,23 @@ describe('the Permissions tab', () => {
     expect(shown()).toHaveLength(5)
     // The menu sets the hidden row too: the one blocked write is sent though it isn't shown.
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { title: 'Read tickets' }), ...writes.map(w => ({ ...w, mode: 'ask' as const }))]))
-    await setLevel('Permission for every write/delete tool', 'Needs approval')
+    await setLevel('Permission for all changes', 'Ask first')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'w_7', defHash: hash(97), mode: 'ask' }] })
-    expect(trigger('Permission for every write/delete tool')!.getAttribute('data-level')).toBe('approve')
+    expect(levelSwitch('Permission for all changes')!.getAttribute('data-level')).toBe('approve')
   })
 
   test('a group set to Always allow asks once for its writes, then sends them all', async () => {
     fake.tools.mockResolvedValue(tools())
     await show({ state: 'live' })
     await openTab('Permissions')
-    await setLevel('Permission for every write/delete tool', 'Always allow')
-    expect(document.body.textContent).toContain('Always allow 2 tools?')
+    await setLevel('Permission for all changes', 'Always allow')
+    expect(document.body.textContent).toContain('Always allow 2 actions?')
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'send_reply' || t.name === 'close_ticket' ? { ...t, mode: 'write' as const } : t))))
     await inWindow('Always allow')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [
       { name: 'close_ticket', defHash: hash(78), mode: 'write' }, { name: 'send_reply', defHash: hash(77), mode: 'write' },
     ] })
-    expect(fake.toast).toHaveBeenCalledWith('2 tools are always allowed. Your Inhouse agent uses them without asking.')
+    expect(fake.toast).toHaveBeenCalledWith('2 actions are always allowed. Your Inhouse agent uses them without asking.')
   })
 
   test('a change that didn\'t save names each tool that didn\'t change, and the rows show how they\'re set now', async () => {
@@ -357,9 +458,9 @@ describe('the Permissions tab', () => {
     fake.confirmTools.mockRejectedValue(new AgentError('invalid', 'confirmed_cap'))
     await show({ state: 'live' })
     await openTab('Permissions')
-    await setLevel('Permission for every read-only tool', 'Blocked')
+    await setLevel('Permission for all reads', 'Block')
     expect(fake.toast).toHaveBeenCalledWith("These didn't change: Get a customer and Read tickets. The page shows how they're set now.", { icon: 'info', tier: 'error' })
-    expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')
+    expect(levelSwitch('Permission for all reads')!.getAttribute('data-level')).toBe('allow')
   })
 
   test('a partial change (the hub took some) names only the tools that didn\'t change', async () => {
@@ -367,7 +468,7 @@ describe('the Permissions tab', () => {
     await show({ state: 'live' })
     await openTab('Permissions')
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'list_tickets' ? { ...t, mode: 'off' as const } : t))))
-    await setLevel('Permission for every read-only tool', 'Blocked')
+    await setLevel('Permission for all reads', 'Block')
     expect(fake.toast).toHaveBeenCalledWith("Get a customer didn't change. The page shows how it's set now.", { icon: 'info', tier: 'error' })
   })
 
@@ -377,10 +478,10 @@ describe('the Permissions tab', () => {
     await openTab('Permissions')
     fake.tools.mockRejectedValue(new AgentError('unavailable', 'x'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await setLevel('Permission for every read-only tool', 'Blocked')
+    await setLevel('Permission for all reads', 'Block')
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.toast).toHaveBeenCalledWith(
-      "2 tools are blocked. Your Inhouse agent won't use them. The page couldn't read the levels again.", { icon: 'info', tier: 'error' })
+      "2 actions are blocked. Your Inhouse agent won't use them. The page couldn't read the levels again.", { icon: 'info', tier: 'error' })
     expect(warn).toHaveBeenCalledWith("Inhouse: the tools' levels could not be read again.", expect.any(AgentError))
     expect(host.querySelector('[data-levels-unread]')?.textContent).toContain("The levels couldn't be read again")
     warn.mockRestore()
@@ -393,10 +494,10 @@ describe('the Permissions tab', () => {
     fake.confirmTools.mockRejectedValue(new AgentError('offline', 'x'))
     fake.tools.mockRejectedValue(new AgentError('offline', 'y'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await setLevel('Permission for every read-only tool', 'Blocked')
+    await setLevel('Permission for all reads', 'Block')
     expect(fake.toast).toHaveBeenCalledWith(
       "The change may not have been saved, and the page couldn't read the levels again.", { icon: 'info', tier: 'error' })
-    expect([trigger('Permission for every read-only tool')!.getAttribute('data-level'), button('Retry') !== undefined]).toEqual(['allow', true])
+    expect([levelSwitch('Permission for all reads')!.getAttribute('data-level'), button('Retry') !== undefined]).toEqual(['allow', true])
     expect(warn).toHaveBeenCalledTimes(2)
     warn.mockRestore()
   })
@@ -406,14 +507,14 @@ describe('the Permissions tab', () => {
     await show({ state: 'sign_in_again' })
     await openTab('Permissions')
     expect(permRow('list_tickets')!.textContent).toContain('Waiting for a sign-in')
-    expect(triggers()).toEqual([])
+    expect(switches()).toEqual([])
   })
 
   test('a tool a reviewed manifest classes destructive says it can delete things; no other row does', async () => {
     fake.tools.mockResolvedValue({ ...snapshot([tool('purge_tickets', { mode: 'off', class: 'destructive' }), tool('send_reply', { mode: 'ask', class: 'send' })]), manifest: true })
     await show({ state: 'live' })
     await openTab('Permissions')
-    expect(permRow('purge_tickets')!.querySelector('[data-destructive]')!.textContent).toBe('This tool can delete things.')
+    expect(permRow('purge_tickets')!.querySelector('[data-destructive]')!.textContent).toBe('Can delete things')
     expect(host.querySelectorAll('[data-destructive]')).toHaveLength(1)
   })
 
@@ -424,10 +525,10 @@ describe('the Permissions tab', () => {
     expect(fake.tools).toHaveBeenCalledWith('mcp:kestreldesk', { stored: true, brief: true })
     expect(fake.read).not.toHaveBeenCalled()
     await openTab('Permissions')
-    expect(host.textContent).toContain('An admin chooses when your Inhouse agent can use each tool in Kestrel Desk.')
-    expect(triggers()).toEqual([])
+    expect(host.textContent).toContain('An admin chooses these. Ask an admin to change one.')
+    expect(switches()).toEqual([])
     expect(permRow('send_reply')!.getAttribute('data-level')).toBe('approve')
-    expect(permRow('send_reply')!.textContent).toContain('Needs approval')
+    expect(permRow('send_reply')!.textContent).toContain('Ask first')
     expect(group('write')!.textContent).toContain('Mixed')
     expect(fake.confirmTools).not.toHaveBeenCalled()
   })
@@ -438,7 +539,8 @@ describe('an Admin and the connect dialog', () => {
     await show({ state: 'live' })
     expect(button('Pause access')).toBeDefined()
     expect(button('Disconnect')).toBeDefined()
-    await press(/^Ask about/)
+    expect(button('Ask')!.getAttribute('aria-label')).toBe('Ask about Kestrel Desk')
+    await press('Ask')
     expect(fake.newChat).toHaveBeenCalledWith('In Kestrel Desk, ')
   })
   test('Pause access says "paused" only once the switch is saved (U-17): a refused save shows no success toast', async () => {
@@ -487,41 +589,26 @@ describe('an Admin and the connect dialog', () => {
 describe('switching to another tool (review round 1)', () => {
   test('nothing of the first tool shows under the second when the second one\'s read fails', async () => {
     await show({ state: 'live' })
-    expect(text()).toContain('auth.kestreldesk.com')
+    expect(text()).toContain('mcp.kestreldesk.com')
     fake.read.mockRejectedValue(new AgentError('unavailable', 'x'))
     await showTool('mcp:toolb', 'Tool B', { state: 'live' })
     expect(host.querySelector('h1')?.textContent).toBe('Tool B')
-    expect(text()).not.toContain('auth.kestreldesk.com')
+    expect(text()).not.toContain('mcp.kestreldesk.com')
   })
   test('a late answer for the first tool is not shown under the second', async () => {
     let late!: (c: ConnectionDetail) => void
     fake.read.mockReturnValueOnce(new Promise<ConnectionDetail>(r => { late = r }))
     await show({ state: 'live' })
-    fake.read.mockResolvedValue(detailOf({ id: 'mcp:toolb', slug: 'toolb', name: 'Tool B', destinations: { ...SIGNIN, authorize: 'https://auth.toolb.example/authorize' } }))
+    fake.read.mockResolvedValue(detailOf({ id: 'mcp:toolb', slug: 'toolb', name: 'Tool B', destinations: { ...SIGNIN, mcp: 'https://mcp.toolb.example/mcp' } }))
     await showTool('mcp:toolb', 'Tool B', { state: 'live' })
     await act(async () => late(detailOf())); await flush()
-    expect(text()).toContain('auth.toolb.example')
-    expect(text()).not.toContain('auth.kestreldesk.com')
+    expect(text()).toContain('mcp.toolb.example')
+    expect(text()).not.toContain('mcp.kestreldesk.com')
   })
   test('a connection read whose id is not this tool\'s is not used', async () => {
     fake.read.mockResolvedValue(detailOf()) // answers the first tool's connection for any id
     await showTool('mcp:toolb', 'Tool B', { state: 'live' })
-    expect(text()).not.toContain('auth.kestreldesk.com')
-  })
-})
-
-describe('long names and hosts at a phone\'s width (review round 1)', () => {
-  const LONG = 'A name of forty characters, near the end'.slice(0, 40)
-  const wraps = (b: HTMLButtonElement | undefined) => {
-    expect(b, 'the button is there').toBeDefined()
-    const c = b!.className.split(/\s+/)
-    for (const want of ['whitespace-normal', 'h-auto', 'max-w-full', 'text-left', 'wrap-anywhere']) expect(c, want).toContain(want)
-    expect(c).not.toContain('whitespace-nowrap')
-  }
-  test('the Ask about button wraps instead of running past the screen', async () => {
-    // Ask about is a brand person's.
-    await show({ state: 'live' }, { name: LONG })
-    wraps(button(/^Ask about/))
+    expect(text()).not.toContain('mcp.kestreldesk.com')
   })
 })
 
@@ -529,14 +616,14 @@ describe('who approves its changes (Stage 2 S-40)', () => {
   const row = () => host.querySelector('[data-members-approve]')
   const sw = () => row()?.querySelector<HTMLButtonElement>('[role="switch"]') ?? null
   const flip = async () => { await act(async () => { sw()!.click() }); await flush() }
-  // Approvals is on the Permissions tab.
+  // Access is on the Permissions tab.
   const showLive = async () => { await show({ state: 'live' }); await openTab('Permissions') }
 
   test('an Admin marks it with one switch: the brand setting, this tool\'s id; on, a click takes the mark off', async () => {
     await showLive()
     expect(row()!.getAttribute('data-members-approve')).toBe('off')
     expect(row()!.textContent).toContain('Members can use changes')
-    expect(row()!.textContent).toContain("Off: an admin approves every change a member asks for in Kestrel Desk. Turn it on when members who aren't admins work in Kestrel Desk too.")
+    expect(row()!.textContent).toContain("Off. An admin approves every change a member asks for. Turn it on when members work in Kestrel Desk too.")
     expect(sw()!.getAttribute('aria-checked')).toBe('false')
     await flip()
     expect(fake.setSetting).toHaveBeenCalledWith('t:mcp_member_approve', 'mcp:kestreldesk')
@@ -544,7 +631,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
     await showLive()
     expect(row()!.getAttribute('data-members-approve')).toBe('on')
-    expect(row()!.textContent).toContain("A member's change in Kestrel Desk works as yours does: Always allow runs it, Needs approval shows them its card.")
+    expect(row()!.textContent).toContain("On. A member's change works as an admin's does: Always allow runs it, and Ask first shows them the approval.")
     await flip()
     expect(fake.setSetting).toHaveBeenLastCalledWith('t:mcp_member_approve', null)
   })
@@ -566,10 +653,10 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     fake.me = { name: 'Max', can: MEMBER }
     await showLive()
     expect(sw()).toBeNull()
-    expect(row()!.textContent).toBe("An admin approves changesEach change in Kestrel Desk waits for an admin's approval.")
+    expect(row()!.textContent).toBe('Members can use changesAn admin approves every change you ask for.Off')
     fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
     await showLive()
-    expect(row()!.textContent).toBe('You can use changesYour changes in Kestrel Desk work as an admin set each tool: Always allow runs them, Needs approval shows you the card first.')
+    expect(row()!.textContent).toBe("Members can use changesYour changes work as an admin's do.On")
     // A forged value reads as no mark.
     fake.settings = { 't:mcp_member_approve': 'kestreldesk' }
     await showLive()
@@ -585,13 +672,13 @@ describe('who approves its changes (Stage 2 S-40)', () => {
 describe('the connection\'s lines', () => {
   const row = (label: string) => [...host.querySelectorAll('dt')].find(d => d.textContent === label)?.nextElementSibling?.textContent
   test('signed in from the review on, as the setup card says; not before', async () => {
-    fake.read.mockResolvedValue(detailOf({ state: 'needs_review' }))
+    fake.read.mockResolvedValue(detailOf({ state: 'needs_review', signedInAt: { iso: new Date().toISOString(), ms: Date.now() } }))
     await show({ state: 'needs_review' })
     expect(text()).toContain('Kestrel Desk is signed in')
-    expect(row('Sign-in')).toBe('Signed in at auth.kestreldesk.com')
+    expect(row('Since')).toBeDefined()
     fake.read.mockResolvedValue(detailOf({ state: 'waiting_signin' }))
     await show({ state: 'waiting_signin' })
-    expect(row('Sign-in')).toBe('Not signed in yet')
+    expect(row('Since')).toBeUndefined()
     fake.read.mockResolvedValue(detailOf({ state: 'needs_review', path: 'key' }))
     await show({ state: 'needs_review', path: 'key' })
     expect(row('API key')).toBe("Saved. It can't be viewed.")
@@ -611,9 +698,10 @@ describe('the connection\'s lines', () => {
   })
   test('who uses it: everyone for a team tool, only you for a personal one', async () => {
     await show({ state: 'live' })
-    expect(row('Who uses it')).toBe('Whole team')
+    expect(row('Used by')).toBe('Whole team')
     await show({ state: 'live', personal: true })
-    expect(row('Who uses it')).toMatch(/^Only you\. /)
+    expect(row('Used by')).toBe('Only you')
+    expect(host.querySelector('[data-connection-note]')!.textContent).toContain('your team can see them')
   })
 })
 
@@ -622,12 +710,15 @@ describe('trust with other tools\' data (route 164)', () => {
   const sw = () => box()?.querySelector<HTMLButtonElement>('[role="switch"]') ?? null
   const flip = async () => { await act(async () => { sw()!.click() }); await flush() }
 
+  /** Access is on the Permissions tab. */
+  const showTrust = async (c: Parameters<typeof detailFor>[0]) => { await show(c); await openTab('Permissions') }
+
   test('an Admin trusts it only after saying what it means, at the revision read, then reads it again', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 3, trusted: false }))
     fake.setTrusted.mockResolvedValue({ trusted: true, rev: 4 })
-    await show({ state: 'live' })
+    await showTrust({ state: 'live' })
     expect(box()!.getAttribute('data-tool-trust')).toBe('untrusted')
-    expect(box()!.textContent).toContain("Your Inhouse agent won't send what it reads in your other tools to Kestrel Desk, and its scripts can't read from Kestrel Desk.")
+    expect(box()!.textContent).toContain("Off. Inhouse uses what Kestrel Desk gives it, but never sends it what it reads in your other tools. Its scripts can't read from it.")
     expect(sw()!.getAttribute('aria-checked')).toBe('false')
     await flip()
     expect(fake.setTrusted).not.toHaveBeenCalled()
@@ -655,21 +746,19 @@ describe('trust with other tools\' data (route 164)', () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 1, trusted: false }))
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { title: 'Read tickets' })]))
     fake.setTrusted.mockResolvedValue({ trusted: true, rev: 3 })
-    await show({ state: 'live' })
-    await openTab('Permissions')
+    await showTrust({ state: 'live' })
     // Route 169 moves the connection to revision 2; the page reads the connection again.
     fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 2, trusted: false }))
-    await setLevel('Permission for Read tickets', 'Needs approval')
+    await setLevel('Permission for Read tickets', 'Ask first')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', expect.objectContaining({ ifRev: 1 }))
-    await openTab('Overview')
     await flip()
     await inWindow('Trust it')
     expect(fake.setTrusted.mock.calls).toEqual([['mcp:kestreldesk', { trusted: true, ifRev: 2 }]])
-    expect(fake.toast).not.toHaveBeenCalledWith('Someone changed this tool meanwhile. The page shows how it is now.', expect.anything())
+    expect(fake.toast).not.toHaveBeenCalledWith('Someone changed this connector meanwhile. The page shows how it is now.', expect.anything())
   })
   test('a question left open on one tool never opens on the next one the page shows', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 3, trusted: false }))
-    await show({ state: 'live' })
+    await showTrust({ state: 'live' })
     await flip()
     expect(document.body.textContent).toContain('Trust Kestrel Desk?')
     fake.read.mockResolvedValue(detailOf({ id: 'mcp:toolb', slug: 'toolb', name: 'Tool B', state: 'live', rev: 7, trusted: false }))
@@ -681,16 +770,16 @@ describe('trust with other tools\' data (route 164)', () => {
   test('a stale save says someone changed it, and the row shows the hub\'s word', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 3, trusted: true }))
     fake.setTrusted.mockRejectedValue(new AgentError('conflict', 'stale'))
-    await show({ state: 'live' })
+    await showTrust({ state: 'live' })
     await flip()
-    expect(fake.toast).toHaveBeenCalledWith('Someone changed this tool meanwhile. The page shows how it is now.', { icon: 'info', tier: 'error' })
+    expect(fake.toast).toHaveBeenCalledWith('Someone changed this connector meanwhile. The page shows how it is now.', { icon: 'info', tier: 'error' })
     expect(box()!.getAttribute('data-tool-trust')).toBe('trusted')
   })
   test('a Member reads where it stands, with no switch', async () => {
     fake.me = { name: 'Max', can: MEMBER }
-    await show({ state: 'live', trusted: true })
+    await showTrust({ state: 'live', trusted: true })
     expect(sw()).toBeNull()
-    expect(box()!.textContent).toContain("Your Inhouse agent may send what it reads in your other tools, such as a customer's email or an order number, to Kestrel Desk. Its scripts can read from Kestrel Desk too.")
+    expect(box()!.textContent).toContain("Inhouse may send what it reads elsewhere, such as a customer's email or an order number, to Kestrel Desk. Its scripts can read from it too.")
   })
   test('a tool not connected yet has no row', async () => {
     await show({ state: 'waiting_signin' })

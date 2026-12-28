@@ -53,7 +53,7 @@ test('the demo starts on with #ops and linked; an Admin unlinks, links, removes 
   await press('Remove #ops')
   expect(host.textContent).not.toContain('#ops')
   await press('Inhouse in Slack')
-  expect(host.textContent).toContain('Turned off')
+  expect(host.textContent).toContain("Inhouse doesn't answer in Slack while this is off.")
   expect(controls()).toEqual(['Unlink', 'Inhouse in Slack'])
 })
 
@@ -61,7 +61,7 @@ test('a Member reads the switch and the channels, and changes only their own lin
   const picker = vi.spyOn(agent.slack, 'channels')
   stands({})
   await draw({ manage: false })
-  expect(host.textContent).toContain('Turned on')
+  expect(host.textContent).toContain('Answer in SlackEveryone on the team can ask in Slack once they link their account.On')
   expect(host.textContent).toContain('#ops')
   expect(controls()).toEqual(['Link Slack'])
   expect(picker).not.toHaveBeenCalled()
@@ -93,7 +93,7 @@ test('on but not working: it says why, can be turned off or tried again, and its
 
 test("the separate Slack connection's own page is one press away, and with none there is no such section", async () => {
   await draw({ manage: true })
-  expect(host.textContent).not.toContain('Notices from your agent')
+  expect(host.textContent).not.toContain('Sent to')
   act(() => root!.unmount()); host.remove()
   await draw({ manage: true, connection: { key: 'mcp:slack', name: 'Slack workspace' } })
   await press('Slack workspace')

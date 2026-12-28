@@ -1,12 +1,12 @@
-// The Permissions tab of a tool connected by address: its tools in two groups, each at one of three levels. The pure
+// A connector's Permissions tab: its actions (a tool server's tools) in two groups, each at one of three levels. The pure
 // rules, apart from React so a test can pin each: the level a stored mode means, the mode route 169 takes for a level,
 // the groups, a group's level (Mixed when its tools differ), a bulk change and what the toast says.
 //
 // The levels map onto the hub's modes (decision 0033) with no new mode:
 //  - Always allow: `read` for a read-only tool (it runs as a read), `write` for any other (it runs without a card, each
 //    use going out at once). A tool an Admin marked as only reading (`read`) is Always allow too.
-//  - Needs approval: `ask` (a card for every use).
-//  - Blocked: `off`.
+//  - Ask first: `ask` (a card for every use).
+//  - Block: `off`.
 // A tool's group is its class (the hub's: a reviewed manifest's word, else the server's `readOnlyHint`): `read` is a
 // read-only tool, anything else a write. The confirm's own floor uses the same class, so Always allow on a read-only
 // tool is always a mode the hub takes.
@@ -21,20 +21,24 @@ export type Level = 'allow' | 'approve' | 'blocked'
 /** A group's level: one level, or Mixed when its tools differ. Mixed is only shown, never picked. */
 export type GroupLevel = Level | 'mixed'
 
-/** Why a tool that spends has no Always allow (the hub refuses it too), under its name and in its menu. */
-export const SPENDS_NOTE = 'Spends money or credits, so each use needs approval.'
-/** In a group's menu, under Always allow, when some of its tools spend. */
-export const SPENDS_GROUP_NOTE = 'Tools that spend money or credits keep asking'
+/** On the row of an action that spends money or the connection's credits. */
+export const SPENDS = 'Spends money or credits'
+/** Why an action that spends has no Always allow (the hub refuses it too). */
+export const SPENDS_NOTE = 'It spends money or credits, so it always asks'
+/** On a group's Always allow, when some of its actions spend. */
+export const SPENDS_GROUP_NOTE = 'Always allow. Actions that spend money or credits keep asking'
 /** Whether the tool spends, so it can't be set to Always allow. */
 export const spends = (r: Pick<PermRow, 'tool'>): boolean => r.tool.spends === true
 
-/** The three levels in the order they read, with the line under Needs approval. */
-export const LEVELS: readonly { level: Level; label: string; hint: string | null; icon: string }[] = [
-  { level: 'allow', label: 'Always allow', hint: null, icon: 'check_circle' },
-  { level: 'approve', label: 'Needs approval', hint: 'Your Inhouse agent asks before each use', icon: 'front_hand' },
-  { level: 'blocked', label: 'Blocked', hint: null, icon: 'block' },
+/** The three levels in the order they read, with what each one means. */
+export const LEVELS: readonly { level: Level; label: string; means: string; icon: string }[] = [
+  { level: 'allow', label: 'Always allow', means: 'Inhouse goes ahead without asking.', icon: 'check_circle' },
+  { level: 'approve', label: 'Ask first', means: 'It waits for your approval each time.', icon: 'front_hand' },
+  { level: 'blocked', label: 'Block', means: 'It never does this, even if asked.', icon: 'block' },
 ]
-/** How a level, or Mixed, shows on a trigger or a row. */
+/** A level's color where it holds: green for Always allow, red for Block. */
+export const LEVEL_TONE: Readonly<Record<GroupLevel, string>> = { allow: 'text-success-text', approve: 'text-foreground', blocked: 'text-destructive-text', mixed: 'text-muted-foreground' }
+/** How a level, or Mixed, shows on a row or a group. */
 export function levelLook(l: GroupLevel): { label: string; icon: string } {
   if (l === 'mixed') return { label: 'Mixed', icon: 'more_horiz' }
   const { label, icon } = LEVELS.find(x => x.level === l)!
@@ -60,21 +64,23 @@ export function modeFor(t: Pick<ConnectionTool, 'class'>, level: Level): 'read' 
 export type Kind = 'read' | 'write'
 export const kindOf = (t: Pick<ConnectionTool, 'class'>): Kind => (t.class === 'read' ? 'read' : 'write')
 /** The groups' titles, in the order they read. */
-export const GROUP_TITLE: Readonly<Record<Kind, string>> = { read: 'Read-only tools', write: 'Write/delete tools' }
+export const GROUP_TITLE: Readonly<Record<Kind, string>> = { read: 'Reads', write: 'Changes' }
 
 /** A tool as a row of a group. */
 export interface PermRow {
   name: string
   title: string
-  /** The line in the middle: the tool's description, or why it can't run now. */
+  /** The line under the title: the tool's description, or why it can't run now. */
   text: string
   kind: Kind
   /** Where it stands; null while it waits for review or is hidden since it changed (`status` says which). */
   level: Level | null
   /** An Admin can set it now: it's confirmed, shown and the connection can be read. */
   settable: boolean
-  /** Shown in place of a level: the tool waits for its first review, or is hidden since it changed. */
-  status: 'Waiting for review' | 'Hidden' | null
+  /** Shown in place of a level: it's new and waits for its first review, or it changed and is held back. */
+  status: 'New' | 'Changed' | null
+  /** The server added it and no admin has set its level yet: it keeps its switch and says it's new. */
+  added: boolean
   /** A reviewed manifest classes it destructive. */
   destructive: boolean
   /** A line under the name in a review: the tool is new since the last confirm, or its text changed. */
@@ -83,8 +89,8 @@ export interface PermRow {
 }
 /** A tool the agent can't use at all: it left the list, or it's outside our bounds. Never set. */
 export interface NotUsedRow { name: string; title: string; reason: string; tool: ConnectionTool }
-/** Whether a row offers the way into the review: an Admin, on a tool still waiting for its first one. */
-export const offersReview = (row: Pick<PermRow, 'status'>, admin: boolean): boolean => admin && row.status === 'Waiting for review'
+/** Whether a row offers the way into the review in place of its switch: an Admin's, on a new action or a changed one. */
+export const offersReview = (row: Pick<PermRow, 'status'>, admin: boolean): boolean => admin && row.status !== null
 export interface Groups { read: PermRow[]; write: PermRow[]; notUsed: NotUsedRow[] }
 
 /** What a row says while the connection can't be read: the tool is held, not blocked. */
@@ -99,14 +105,14 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
   const out: Groups = { read: [], write: [], notUsed: [] }
   for (const t of tools) {
     const title = toolTitle(t)
-    if (t.hidden === 'gone') { out.notUsed.push({ name: t.name, title, reason: "The tool isn't offered any more.", tool: t }); continue }
+    if (t.hidden === 'gone') { out.notUsed.push({ name: t.name, title, reason: "It isn't offered any more.", tool: t }); continue }
     if (t.hidden === 'rejected') { out.notUsed.push({ name: t.name, title, reason: refusalText(t.rejectedWhy), tool: t }); continue }
     const described = t.description.trim() !== '' ? t.description : ''
     const changed = t.hidden === 'changed'
     const level = changed ? null : levelOf(t.mode)
-    const status = changed ? 'Hidden' : level === null ? 'Waiting for review' : null
-    const text = held ?? (changed ? 'Hidden until Inhouse reads the tools again. An admin can review it now.' : described)
-    out[kindOf(t)].push({ name: t.name, title, text, kind: kindOf(t), level, settable: held === null && level !== null, status, destructive: t.class === 'destructive', note: null, tool: t })
+    const status = changed ? 'Changed' : level === null ? 'New' : null
+    const text = held ?? (changed ? "Inhouse won't use it until an admin has looked." : described)
+    out[kindOf(t)].push({ name: t.name, title, text, kind: kindOf(t), level, settable: held === null && level !== null, status, added: t.added === true, destructive: t.class === 'destructive', note: null, tool: t })
   }
   out.read.sort(byTitle)
   out.write.sort(byTitle)
@@ -136,13 +142,13 @@ export function matchesSearch(row: Pick<PermRow, 'title' | 'tool'>, words: reado
 export const matching = <R extends Pick<PermRow, 'title' | 'tool'>>(rows: readonly R[], words: readonly string[]): readonly R[] =>
   words.length === 0 ? rows : rows.filter(r => matchesSearch(r, words))
 
-/** What the group's menu says while a search is on: the matches it sets, and that the rest stay. */
+/** What the group's switch says while a search is on: the matches it sets, and that the rest stay. */
 export function searchScope(kind: Kind, matches: number, total: number): { label: string; note: string } {
-  const kindWord = kind === 'read' ? 'read-only' : 'write/delete'
+  const [one, many] = kind === 'read' ? ['read', 'reads'] : ['change', 'changes']
   const other = total - matches
   return {
     label: matches === 1 ? 'For 1 match' : `For ${matches} matches`,
-    note: `Sets the ${matches === 1 ? 'one' : matches} matching ${kindWord} ${matches === 1 ? 'tool' : 'tools'} only.${other === 1 ? ' The other one stays as it is.' : other > 1 ? ` The other ${other} stay as they are.` : ''}`,
+    note: `Sets the ${matches === 1 ? `one matching ${one}` : `${matches} matching ${many}`} only.${other === 1 ? ' The other one stays as it is.' : other > 1 ? ` The other ${other} stay as they are.` : ''}`,
   }
 }
 
@@ -173,7 +179,7 @@ type Mode4 = 'read' | 'write' | 'ask' | 'off'
  * The mode Confirm sends for a tool nobody picked, or null for one a review doesn't list (gone, left out). On connect
  * (`fresh`): the hub's own start (route 168's `start`). After it: a tool confirmed at this definition keeps its mode (a
  * confirm lasts the connection's life, so one an older rule stored `changed` with the same hash keeps it too); an
- * Admin's Blocked stays Blocked whatever its text now; any other new tool or changed text needs approval. So a review
+ * Admin's Blocked stays Blocked whatever its text now; any other new tool or changed text asks first. So a review
  * never turns a write On, or a blocked tool back on, by itself.
  */
 export function reviewStart(t: ConnectionTool, fresh: boolean): Mode4 | null {
@@ -189,7 +195,7 @@ const pickOf = (t: ConnectionTool, picks: Picks): Level | null => {
   return p !== undefined && p.defHash === t.defHash ? p.level : null
 }
 
-/** The picks after a change (one row or a group's menu). */
+/** The picks after a change (one row or a group's switch). */
 export function withPicks(picks: Picks, changes: readonly Change[]): Picks {
   const next = { ...picks }
   for (const c of changes) next[c.row.name] = { defHash: c.row.tool.defHash, level: c.level }
@@ -211,7 +217,7 @@ export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pi
     const start = reviewStart(t, fresh)
     if (start === null) continue
     const level = pickOf(t, picks) ?? levelOf(start)!
-    out[kindOf(t)].push({ name: t.name, title: toolTitle(t), text: t.description.trim() !== '' ? t.description : '', kind: kindOf(t), level, settable: true, status: null, destructive: t.class === 'destructive', note: noteOf(t), tool: t })
+    out[kindOf(t)].push({ name: t.name, title: toolTitle(t), text: t.description.trim() !== '' ? t.description : '', kind: kindOf(t), level, settable: true, status: null, added: false, destructive: t.class === 'destructive', note: noteOf(t), tool: t })
   }
   out.read.sort(byTitle)
   out.write.sort(byTitle)
@@ -284,9 +290,9 @@ export function savedToast(changes: readonly Change[]): string {
   const level = changes[0]!.level
   if (changes.length > 1) {
     const n = changes.length
-    if (level === 'allow') return `${n} tools are always allowed. Your Inhouse agent uses them without asking.`
-    if (level === 'approve') return `${n} tools need approval. Your Inhouse agent asks before each use.`
-    return `${n} tools are blocked. Your Inhouse agent won't use them.`
+    if (level === 'allow') return `${n} actions are always allowed. Your Inhouse agent uses them without asking.`
+    if (level === 'approve') return `${n} actions ask first. Your Inhouse agent waits for approval each time.`
+    return `${n} actions are blocked. Your Inhouse agent won't use them.`
   }
   const c = changes[0]!
   const t = c.row.title
@@ -295,7 +301,7 @@ export function savedToast(changes: readonly Change[]): string {
       ? `${t} is always allowed. Your Inhouse agent uses it without asking, and each use goes out at once.`
       : `${t} is always allowed. Your Inhouse agent uses it without asking.`
   }
-  if (level === 'approve') return `${t} needs approval. Your Inhouse agent asks before each use.`
+  if (level === 'approve') return `${t} asks first. Your Inhouse agent waits for approval each time.`
   return `${t} is blocked. Your Inhouse agent won't use it.`
 }
 
@@ -324,3 +330,29 @@ export function unchangedToast(missed: readonly Change[]): string {
 
 /** What a change shows when Shopify isn't on: its own tag (Paused, Not yet), else Off; null when Shopify is on and the switch shows. */
 export const heldOf = (readTag: string): string | null => (readTag === 'On' ? null : readTag === 'Paused' ? 'Paused' : readTag === 'Not yet' ? 'Not yet' : 'Off')
+
+/** One line of "What Inhouse can do here": a level and the actions at it, or that nothing can be changed. */
+export interface CanLine { key: Level | 'none'; icon: string; title: string; text: string; count: number | null }
+const CAN_TITLE: Readonly<Record<Level, string>> = { allow: 'On its own', approve: 'Asks first', blocked: 'Blocked' }
+/** The most actions a line names before it counts the rest. */
+const NAMED = 6
+
+/** A title inside a sentence: its first letter goes lower, unless it starts with a name ("SMS sends", "Larkdesk search"). */
+const inSentence = (title: string, connector: string): string => {
+  const first = title.split(/\s/, 1)[0]!
+  return /^[A-Z][a-z]*$/.test(first) && !connector.toLowerCase().includes(first.toLowerCase()) ? title.charAt(0).toLowerCase() + title.slice(1) : title
+}
+
+/** The levels that hold at least one action, each with its actions, from the rows that have a level. `writes`: it has changes at all. */
+export function canLines(rows: readonly { title: string; level: Level | null }[], writes: boolean, name: string): CanLine[] {
+  const lines = LEVELS.flatMap(({ level, icon }): CanLine[] => {
+    const at = rows.filter(r => r.level === level).map(r => r.title)
+    if (at.length === 0) return []
+    const named = at.length > NAMED ? at.slice(0, NAMED - 1) : at
+    const text = named.map((t, i) => (i === 0 ? t : inSentence(t, name))).join(', ')
+    return [{ key: level, icon, title: CAN_TITLE[level], text: at.length > named.length ? `${text} and ${at.length - named.length} more` : text, count: at.length }]
+  })
+  return lines.length > 0 && !writes ? [...lines, readOnlyLine(name)] : lines
+}
+/** A connector with nothing to change. */
+export const readOnlyLine = (name: string): CanLine => ({ key: 'none', icon: 'lock', title: "Can't change anything", text: `${name} is read only for your agent`, count: null })

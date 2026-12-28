@@ -18,12 +18,11 @@ test('Slack row opens its page with the channel details, no tool abilities, and 
   await expect(page.getByText('Linked as Sam Mercer')).toBeVisible()
   const details = page.locator('main dl')
   await expect(details.getByText('Nov 2', { exact: true })).toBeVisible()
-  await expect(details.locator('div', { has: page.getByText('Channel', { exact: true }) }).locator('dd')).toHaveText('#ops')
-  await expect(details.getByText('What it sends', { exact: true })).toBeVisible()
-  await expect(details.locator('dd ul li').first()).toBeVisible()
+  // Where its notices go, and what they are.
+  await expect(page.getByRole('region', { name: 'Sent to #ops' }).getByRole('listitem').first()).toBeVisible()
   await shot(page, 'slack-act')
 
-  await page.locator('main').getByRole('button', { name: 'Tools', exact: true }).click()
+  await page.locator('main').getByRole('button', { name: 'Connectors', exact: true }).click()
   await expect(page).toHaveURL(/#\/tools$/)
   await expect(page.locator('[data-channel-row]')).toBeVisible()
 })

@@ -120,16 +120,19 @@ test('Today: snooze one finding and dismiss another; Today, the Approvals line a
   await expect(badge(page)).toContainText(String(3 + ASKS))
 })
 
-test('Tools: a disconnected tool has its own Reconnect; Pause access has Undo', async ({ fx, page }) => {
+test('Tools: a disconnected tool has its own Sign in again; Pause access has Undo', async ({ fx, page }) => {
   await start(page, fx, 'Tool disconnected', '#/tools')
   await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
 
   await page.goto('/?demo#/tools/gorgias')
-  // The page's own Reconnect sits beside Pause access, apart from the one in the disconnected banner.
-  const pause = page.getByRole('button', { name: 'Pause access' })
+  // The page's own Sign in again is in its notice, apart from the Reconnect in the app's disconnected banner.
   await expect(page.getByRole('alert').getByRole('button', { name: 'Reconnect', exact: true })).toBeVisible()
-  await expect(pause.locator('..').getByRole('button', { name: 'Reconnect', exact: true })).toBeVisible()
-  await pause.click()
+  await expect(page.locator('[data-tool-notice]').getByRole('button', { name: 'Sign in again', exact: true })).toBeVisible()
+  // Nothing to pause while it can't be read.
+  await expect(page.getByRole('button', { name: 'Pause access' })).toHaveCount(0)
+
+  await page.goto('/?demo#/tools/shopify')
+  await page.getByRole('button', { name: 'Pause access' }).click()
   const paused = toast(page, 'Access paused.')
   await expect(paused).toBeVisible()
   await expect(page.getByRole('button', { name: 'Resume access' })).toBeVisible()

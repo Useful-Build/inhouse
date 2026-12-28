@@ -272,7 +272,7 @@ describe('the defaults on connect, as the hub gave them', () => {
     // A server that marks nothing read-only is usable all the same: each use asks first.
     expect(usableLine('Desk', countModes(['ask', 'ask']), false)).toBe('Your Inhouse agent can use 2 Desk tools, for the whole team.')
     expect(usableLine('Desk', countModes(['off']), false)).toBe("Your Inhouse agent can't use any Desk tools yet.")
-    expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 needs approval, 0 blocked')
+    expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 asks first, 0 blocked')
   })
 })
 

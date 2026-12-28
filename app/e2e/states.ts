@@ -86,12 +86,13 @@ export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
   page_('act-tools', 'Normal', '#/tools', 'Not connected', true),
-  page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'Where the data stays', true),
+  page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'On its own', true),
   {
-    name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'Where the data stays', a11y: true,
+    name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'On its own', a11y: true,
     act: async page => {
       await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
-      await expect(page.locator('main [data-ability]')).toHaveCount(18)
+      // Six reads, and the first five of the twelve changes until Show all.
+      await expect(page.locator('main [data-ability]')).toHaveCount(11)
       await pointerAway(page)
     },
   },
@@ -530,10 +531,10 @@ export const STATES: UiState[] = [
       await pointerAway(page)
     },
   })),
-  page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', 'One tool is waiting for a check', true),
-  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline didn't connect", true),
-  // Connected, with its tools left out of the agent's list (too many to check at once): the one notice and Choose tools.
-  page_('act-tool-tidewell', 'Normal', '#/tools/mcp:tidewell', "Your Inhouse agent isn't using Tidewell's tools", true),
+  page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', '"Update a ticket" changed', true),
+  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline isn't connected yet", true),
+  // Connected, with its tools left out of the agent's list (too many to check at once): the one notice and Choose actions.
+  page_('act-tool-tidewell', 'Normal', '#/tools/mcp:tidewell', "Inhouse isn't using Tidewell yet", true),
   page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this custom tool yet", true),
   {
     name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,
