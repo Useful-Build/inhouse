@@ -394,7 +394,7 @@ function DeskToday() {
   const frameRef = useTodayFit(shown, composing, kind === 'cards' && v.failing !== null)
   return (
     // The middle is the scroll container for a fitted ring below its floor; lists and scenes scroll inside their panel.
-    <div ref={frameRef} data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
+    <div ref={frameRef} data-today-frame data-composing={composing || undefined} className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
       <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} week={v.week} right={side} notices={notices} onFix={runFix} />
       <div data-today-middle className={cn('relative flex min-h-0 flex-1 flex-col overflow-x-hidden pb-1', panelScrolls ? 'overflow-y-hidden' : 'overflow-y-auto')}>
         <div className={cn('my-auto w-full', panelScrolls && 'flex max-h-full min-h-0 flex-col')}>

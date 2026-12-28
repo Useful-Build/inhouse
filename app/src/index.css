@@ -1087,6 +1087,13 @@
 [data-today-frame] [data-bottom-dock] {
   padding-bottom: clamp(0.625rem, calc(0.625rem + (100cqh - 700px) * 0.0625), 1.375rem);
 }
+/* A short window has no room for the open composer (taller still with a card attached) under the full header: the ring is
+ * already at its smallest, so the middle would scroll the switch away. The greeting and the figures step aside while it's
+ * open; the greeting stays the page's heading for a screen reader. */
+@container (max-height: 760px) {
+  [data-today-frame][data-composing] [data-today-header] h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-today-frame][data-composing] [data-today-side] { display: none; }
+}
 /* Today's scenes with no finding cards (src/screens/today/scenes): checking, clear, handled, day one, stopped, paused and
  * the load error. Numbers from the approved board (TodayScene.dc.html); the sizes, radii and tracking they share with
  * the ring use its tokens above. */
