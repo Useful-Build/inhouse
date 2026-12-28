@@ -12,8 +12,8 @@ await pg.setViewportSize({ width: 1440, height: 900 });
 const ORIGIN = new URL("__TARGET__").origin;
 const main = pg.getByRole("main");
 const v = VENDOR.replace(".", "\\.");
-const listed = main.getByRole("heading", { level: 2, name: /^(Not connected|Connected) · / }).first();
-// The vendor's rows in one section: the grid after that section's heading (Tools.tsx SectionHeader), read in the page.
+const listed = main.getByRole("heading", { level: 2, name: /^(Needs you|Not connected|Connected) \d/ }).first();
+// The vendor's rows in one section: the grid after that section's heading (plugin-card.tsx PluginSection), read in the page.
 const rowsIn = (section) => main.evaluate((m, [v, section]) => {
   const h = [...m.querySelectorAll("h2")].find((x) => new RegExp(`^${section}`).test(x.textContent.trim()));
   const grid = h?.parentElement?.parentElement?.nextElementSibling;
@@ -45,24 +45,24 @@ await qa.step(`Remove ${VENDOR}: it asks first`, async () => {
 
 if (ready) {
   await qa.step(`${VENDOR} leaves Tools`, async () => {
-    await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Back on Tools", { timeout: 15000 });
+    await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Connectors" }), "Back on Tools", { timeout: 15000 });
     await qa.waitFor(listed, "The tools lists", { timeout: 8000 });
     await qa.waitFor(pg.getByText(new RegExp(`^${v} is removed`)).first(), "The removed notice", { timeout: 5000 });
     await qa.check(`${VENDOR} is gone from Connected`, async () => (await connected()) === 0);
     await qa.check("Only the removed notice, no \"That page doesn't exist\"", async () => !(await pg.getByText("That page doesn't exist", { exact: false }).count()));
-    const offered = await rowsIn("Not connected");
-    qa.note(`under Not connected: ${JSON.stringify(offered)}`);
-    await qa.check(`No unfinished ${VENDOR} entry is left under Not connected`, async () => offered.length === 0);
+    const offered = [...await rowsIn("Needs you"), ...await rowsIn("Not connected")];
+    qa.note(`left of it: ${JSON.stringify(offered)}`);
+    await qa.check(`No unfinished ${VENDOR} entry is left`, async () => offered.length === 0);
   });
 }
 
 if ((await connected()) === 0) {
   await qa.step(`Connect ${VENDOR} again, past its consent`, async () => {
     const start = main.getByRole("button", { name: new RegExp(`^(Connect|Continue), ${v}$`) }).first();
-    if (await start.count()) await qa.click(start, (await start.innerText()).trim());
+    if (await start.count()) await qa.click(start, await start.getAttribute("aria-label"));
     else {
       qa.note(`no Connect button on its row: connecting from its address`);
-      await qa.click(main.getByRole("button", { name: "Connect a tool" }), "Connect a tool");
+      await qa.click(main.getByRole("button", { name: "Add by address" }), "Add by address");
       await qa.fill(pg.getByRole("textbox", { name: "Address" }), ADDRESS, { label: "Address" });
       await qa.click(pg.getByRole("button", { name: /^Check (the )?address/ }), "Check the address");
     }
@@ -113,7 +113,7 @@ if ((await connected()) === 0) {
   await qa.step(`${VENDOR}'s page shows the saved line, and it's trusted`, async () => {
     await pg.goto("__TARGET__/#/tools");
     await qa.waitFor(listed, "The tools lists", { timeout: 10000 });
-    await qa.check(`${VENDOR} is connected again, once`, async () => (await connected()) === 1 && (await rowsIn("Not connected")).length === 0);
+    await qa.check(`${VENDOR} is connected again, once`, async () => (await connected()) === 1 && (await rowsIn("Needs you")).length === 0);
     await qa.click(main.getByRole("button", { name: new RegExp(`^${v}`) }).first(), VENDOR);
     await qa.waitFor(pg.getByRole("tablist", { name: VENDOR }), `${VENDOR}'s page`, { timeout: 8000 });
     await qa.check("The page shows the saved line", async () => drafted !== "" && (await main.innerText()).replace(/\s+/g, " ").includes(drafted.replace(/\s+/g, " ")));

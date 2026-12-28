@@ -11,7 +11,7 @@
 // the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
-import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, ListToolsRequest, ListWriteToolsResult } from '../index/contract'
+import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionChecked, ConnectionCredential, ConnectionIconAnswer, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, ListToolsRequest, ListWriteToolsResult } from '../index/contract'
 import { z } from 'zod'
 import { err } from '../index/errors'
 import { ConnectionToolsSchema, DefaultsAppliedSchema } from '../index/schemas'
@@ -145,7 +145,7 @@ export type MethodHooks = {
   setTrusted(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string; trusted: boolean; ifRev: number }): Promise<HubResult<{ trusted: boolean; policyRev: number }>>
   startConnectionSignIn(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ authorizeUrl: string; host: string; expiresAt: Instant }>>
   setConnectionCredential(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>>
-  checkConnection(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>>
+  checkConnection(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionChecked>>
   listConnectionTools(ctx: MethodHookContext, req: ListToolsRequest): Promise<HubResult<ConnectionTools>>
   confirmConnectionTools(ctx: MethodHookContext, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   applyConnectionDefaults(ctx: MethodHookContext, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>

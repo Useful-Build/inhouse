@@ -28,6 +28,8 @@ type RawTool = ConnectionToolsAnswer['tools'][number]
 const connections = raw.connections as unknown as Record<string, { detail: RawDetail; tools: RawTool[] }>
 /** The demo's draft of a connection's about line (route 178): every connection made here has the same sample tools. */
 const DRAFT_ABOUT: string = raw.draftAbout
+/** What a check finds new on a sample connection. */
+const ADDED_BY_CHECK = raw.addedByCheck as unknown as Record<string, RawTool[]>
 /** The sample tools every connection made in the demo gets. */
 const NEW_TOOLS = raw.newConnectionTools as unknown as (Pick<RawTool, 'name' | 'title' | 'description' | 'inputSchema' | 'defHash' | 'readOnlyHint' | 'class'>)[]
 // Reuse the six record definitions per collection so the sample stays small. One definition is too large to use.
@@ -279,13 +281,20 @@ export class MockConnections {
     return DRAFT_ABOUT
   }
 
-  /** Route 167: the demo's server lists the same tools again, so nothing changes but when they were checked. */
+  /**
+   * Route 167: the demo's servers list again. A tool waiting because it changed comes back at the level it had, a tool with
+   * something new to offer (`addedByCheck`) has it once, and the rest list what they did.
+   */
   check(id: string): ConnectionCheckResult {
     const m = this.find(id)
     if (m.detail.state !== STATE.live) throw new AgentError('unavailable', "Its tools can't be checked until it's connected.")
-    m.detail = { ...m.detail, list: { fetchedAt: this.h.now(), ttlMs: LIST_TTL_MS, complete: true } }
+    const held = new Set(m.tools.map(t => t.name))
+    const added = (Object.hasOwn(ADDED_BY_CHECK, id) ? ADDED_BY_CHECK[id]! : []).filter(t => !held.has(t.name))
+    const updated = m.tools.filter(t => t.hidden === 'changed').length
+    m.tools = [...m.tools.map(t => (t.hidden === 'changed' ? { ...t, hidden: null, confirmedHash: t.defHash } : t)), ...added]
+    m.detail = { ...m.detail, list: { fetchedAt: this.h.now(), ttlMs: LIST_TTL_MS, complete: true }, rev: m.detail.rev + (added.length > 0 ? 1 : 0) }
     this.publish(m)
-    return { listed: m.tools.length }
+    return { listed: m.tools.length, changes: { added: added.length, addedAsk: added.filter(t => t.mode !== 'read').length, updated, updatedAsk: 0, removed: 0 } }
   }
 
   /**

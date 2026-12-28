@@ -287,24 +287,24 @@ test('Chats: See all lists every chat, search filters by title, picking one open
 
 test('Tools and Skills: search filters the lists; the tool page links to the vendor', async ({ page, fx }) => {
   await start(fx, '#/tools')
-  const search = page.getByRole('searchbox', { name: 'Search tools' })
+  const search = page.getByRole('searchbox', { name: 'Search connectors' })
   await search.fill('ship')
   await expect(page.getByRole('button', { name: /ShipBob/ })).toBeVisible()
   await expect(page.getByText('ShipStation')).toBeVisible()
   await expect(page.getByRole('button', { name: /Xero/ })).toHaveCount(0)
   await shot(page, 'tools-search')
   await search.fill('qqq')
-  await expect(page.getByText('No tools match "qqq"')).toBeVisible()
+  await expect(page.getByText('Nothing matches "qqq"')).toBeVisible()
   await page.goto('/?demo#/tools/shopify')
   await expect(page.getByRole('link', { name: /shopify\.com/ })).toHaveAttribute('href', 'https://shopify.com')
 
   await page.goto('/?demo#/skills')
   const skills = page.getByRole('searchbox', { name: 'Search skills' })
   await skills.fill('reorder')
-  await expect(page.getByText('Your skills')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: /^Built in/ })).toBeVisible()
   await shot(page, 'skills-search')
   await skills.fill('qqq')
-  await expect(page.getByText('No skills match "qqq".')).toBeVisible()
+  await expect(page.getByText('Nothing matches "qqq"')).toBeVisible()
 })
 
 test('Usage: the month picker lists this month, the chart ends today; Today sorts by amount; Help and Sign out answer', async ({ page, fx }) => {

@@ -138,7 +138,7 @@ test('Settings reach other screens: model, spending cap, alert level and member 
 
 test('Focus: Clear search goes back to the box, a dropdown closed from outside goes back to its button, Help closes to Settings', async ({ page }) => {
   await start(page, '#/tools')
-  const search = page.getByRole('searchbox', { name: 'Search tools' })
+  const search = page.getByRole('searchbox', { name: 'Search connectors' })
   await search.fill('ship')
   await page.getByRole('button', { name: 'Clear search' }).click()
   await expect(search).toBeFocused()

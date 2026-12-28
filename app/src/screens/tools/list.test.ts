@@ -8,7 +8,7 @@ import { SUPPORT_LINE } from '../../../shared/support-contact'
 import type { ToolDetail, ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
 import type { State } from './page/states'
-import { connectedCount, toolsList } from './list'
+import { needsYou, toolsList } from './list'
 import type { ListInput } from './list'
 
 const detail = (name: string, extra: Partial<ToolDetail> = {}): ToolDetail =>
@@ -33,7 +33,7 @@ describe('a connect by address that failed', () => {
   test('an unfinished one says "Didn\'t connect" with the hub\'s reason and offers Try again; a Member reads it too', () => {
     const details = { 'mcp:canva': mcp('Canva', 'waiting_signin', { lastError: 'unreachable' }) }
     expect(list({ details }).notConnected).toEqual([
-      { kind: 'mcp', key: 'mcp:canva', name: 'Canva', status: "Didn't connect", reason: "We couldn't reach the tool.", action: { label: 'Try again', does: 'resume' }, remove: true, offered: false },
+      { kind: 'mcp', key: 'mcp:canva', name: 'Canva', desc: '', status: "Didn't connect", reason: "We couldn't reach the tool.", action: { label: 'Try again', does: 'resume' }, remove: true, offered: false },
     ])
     expect(list({ details }, { who: 'member' }).notConnected[0]).toMatchObject({ status: "Didn't connect", reason: "We couldn't reach the tool.", action: null, remove: false })
   })
@@ -76,8 +76,8 @@ describe('a connection by address', () => {
         const [, status, action] = expected
         expect(connected).toEqual([])
         expect(notConnected).toEqual([who === 'admin'
-          ? { kind: 'mcp', key: 'mcp:canva', name: 'Canva', status, reason: null, action: { label: action, does: 'resume' }, remove: true, offered: false }
-          : { kind: 'mcp', key: 'mcp:canva', name: 'Canva', status: 'Waiting on an admin', reason: null, action: null, remove: false, offered: false }])
+          ? { kind: 'mcp', key: 'mcp:canva', name: 'Canva', desc: '', status, reason: null, action: { label: action, does: 'resume' }, remove: true, offered: false }
+          : { kind: 'mcp', key: 'mcp:canva', name: 'Canva', desc: '', status: 'Waiting on an admin', reason: null, action: null, remove: false, offered: false }])
       })
     }
   }
@@ -85,7 +85,6 @@ describe('a connection by address', () => {
   test('a live tool someone paused is Connected and not working, so it counts as one that can\'t be read now', () => {
     const { connected } = list({ details: { 'mcp:canva': mcp('Canva', 'live', {}, true), 'mcp:xero': mcp('Xero', 'live') } })
     expect(connected.map(r => [r.name, r.working])).toEqual([['Xero', true], ['Canva', false]])
-    expect(connectedCount(connected, false)).toBe('1 of 2')
   })
 })
 
@@ -98,9 +97,9 @@ describe('a built-in tool, a channel and the catalog', () => {
     }, { failed: { zendesk: 'at 5:41 AM' }, states: { shopify: 'disconnected' } })
     expect(connected).toEqual([{ kind: 'tool', key: 'shopify', name: 'Shopify', working: false }])
     expect(notConnected).toEqual([
-      { kind: 'tool', key: 'klaviyo', name: 'Klaviyo', status: 'line of klaviyo', reason: null, action: null, remove: false, offered: false },
-      { kind: 'catalog', key: 'zendesk', name: 'Zendesk', status: "Didn't connect", reason: 'Its login failed at 5:41 AM.', action: { label: 'Try again', does: 'signin' }, remove: false, offered: false },
-      { kind: 'catalog', key: 'quickbooks', name: 'QuickBooks', status: null, reason: null, action: { label: 'Connect', does: 'signin' }, remove: false, offered: true },
+      { kind: 'tool', key: 'klaviyo', name: 'Klaviyo', desc: '', status: 'line of klaviyo', reason: null, action: null, remove: false, offered: false },
+      { kind: 'catalog', key: 'zendesk', name: 'Zendesk', desc: 'Tickets', status: "Didn't connect", reason: 'Its login failed at 5:41 AM.', action: { label: 'Try again', does: 'signin' }, remove: false, offered: false },
+      { kind: 'catalog', key: 'quickbooks', name: 'QuickBooks', desc: 'Books', status: null, reason: null, action: { label: 'Connect', does: 'signin' }, remove: false, offered: true },
     ])
   })
 
@@ -118,15 +117,10 @@ describe('a built-in tool, a channel and the catalog', () => {
 
   const SLACK = { key: 'slack', name: 'Slack', desc: "The server's own words", need: 1 as const, since: { iso: '', ms: 1 }, site: 'slack.com' }
 
-  test('the channel is Connected beside the tools, next to the tool of the same name, and the count is the tools only', () => {
+  test('the channel is Connected beside the tools, next to the tool of the same name', () => {
     const tools = { connected: ['stripe'], details: { stripe: detail('Stripe'), 'mcp:slack': mcp('Slack workspace', 'live') }, channels: [SLACK] }
     const { connected } = list(tools)
     expect(connected.map(r => [r.kind, r.name])).toEqual([['channel', 'Slack'], ['mcp', 'Slack workspace'], ['tool', 'Stripe']])
-    expect(connectedCount(connected, false)).toBe(2)
-    // A paused tool: "1 of 2", the channel still left out.
-    expect(connectedCount(list(tools, { states: { stripe: 'paused' } }).connected, false)).toBe('1 of 2')
-    // Only the channel found: no count over it.
-    expect(connectedCount(list(tools, { hit: n => n === 'Slack' }).connected, true)).toBeUndefined()
   })
 
   test('Inhouse in Slack has one Slack row once it is set up, on or off, with or without the connection; not set up, only the connection gives one', () => {
@@ -189,7 +183,6 @@ describe('order, search and the count', () => {
     const { connected, notConnected } = list(tools, { states })
     expect(keys(connected)).toEqual(['amazon', 'mcp:notion', 'shopify', 'mcp:airtable', 'gorgias'])
     expect(keys(notConnected)).toEqual(['mcp:canva', 'meta-ads'])
-    expect(connectedCount(connected, false)).toBe('3 of 5')
   })
 
   test('a search filters both sections by name and line, and the count is the rows it found', () => {
@@ -197,7 +190,53 @@ describe('order, search and the count', () => {
     const { connected, notConnected } = list(tools, { states, hit: (n, d) => /tick|ama|can/i.test(`${n} ${d}`) })
     expect(keys(connected)).toEqual(['amazon', 'gorgias'])
     expect(keys(notConnected)).toEqual(['mcp:canva'])
-    expect(connectedCount(connected, true)).toBe(2)
     expect(list(tools, { hit: () => false })).toEqual({ connected: [], notConnected: [] })
+  })
+})
+
+describe('what needs a person', () => {
+  const tools: Partial<ToolsData> = {
+    connected: ['shopify', 'gorgias'], beingConnected: ['meta-ads'],
+    catalog: [{ k: 'zendesk', name: 'Zendesk', desc: 'Tickets', accountId: 'zendesk:desk' }],
+    details: {
+      shopify: detail('Shopify'), gorgias: detail('Gorgias'), 'meta-ads': detail('Meta Ads'), zendesk: detail('Zendesk'),
+      'mcp:tide': mcp('Tide', 'live', { leftOut: true }), 'mcp:lark': mcp('Lark', 'live', { changed: 1 }), 'mcp:quill': mcp('Quill', 'sign_in_again'),
+      'mcp:keyed': mcp('Keyed', 'needs_key'), 'mcp:ledger': mcp('Ledger', 'waiting_signin', { lastError: 'signin_refused' }),
+      'mcp:fine': mcp('Fine', 'live'), 'mcp:rest': mcp('Rest', 'live', {}, true), 'mcp:down': mcp('Down', 'unavailable'),
+    },
+  }
+  const states: Record<string, ToolState> = { shopify: 'disconnected' }
+  const group = (who: 'admin' | 'member', signsInBuiltIns = true) => needsYou(list(tools, { who, states }), {
+    who, details: tools.details!, admins: ['Sam'], signsInBuiltIns, view: k => ({ state: states[k] ?? 'connected', listLine: '' }),
+  })
+
+  test('for an Admin: what stopped first, then an unfinished connect, then a check or a choice, each with the button its page has', () => {
+    const { needs, connected, notConnected } = group('admin')
+    expect(needs.map(r => [r.name, r.action?.label, r.action?.does, r.remove])).toEqual([
+      ['Keyed', 'Add a new key', 'resume', false], ['Quill', 'Sign in again', 'resume', false], ['Shopify', 'Reconnect', 'reconnect', false],
+      ['Ledger', 'Try again', 'resume', true],
+      ['Lark', 'Review the change', 'resume', false], ['Tide', 'Choose tools', 'permissions', false],
+    ])
+    expect(needs.map(r => r.line)).toEqual([
+      'Keyed stopped accepting the saved key', "Quill's sign-in ended", "Shopify's sign-in ended", "Didn't connect. The tool's login server refused the sign-in.",
+      'One tool is waiting for a check', "Your Inhouse agent isn't using Tide's tools",
+    ])
+    // Paused, not answering, being connected by us, and only offered: nobody has to do anything, so each keeps its place.
+    expect(connected.map(r => r.name)).toEqual(['Fine', 'Gorgias', 'Down', 'Rest'])
+    expect(notConnected.map(r => r.name)).toEqual(['Meta Ads', 'Zendesk'])
+    // The Connected view keeps the ones that have worked.
+    expect(needs.filter(r => !r.connected).map(r => r.name)).toEqual(['Ledger'])
+  })
+
+  test('a Member reads the same ones with who to ask, and gets no button', () => {
+    const { needs } = group('member')
+    expect(needs.map(r => r.action)).toEqual(needs.map(() => null))
+    expect(needs.some(r => r.remove)).toBe(false)
+    expect(needs.find(r => r.name === 'Quill')!.line).toBe("Quill's sign-in ended. Ask Sam.")
+    expect(needs.find(r => r.name === 'Shopify')!.line).toBe("Shopify's sign-in ended. Ask Sam.")
+  })
+
+  test("a built-in tool this client can't sign in says who fixes it, with no button", () => {
+    expect(group('admin', false).needs.find(r => r.name === 'Shopify')).toMatchObject({ action: null, line: `Shopify's sign-in ended. Inhouse sets up this login. ${SUPPORT_LINE}` })
   })
 })

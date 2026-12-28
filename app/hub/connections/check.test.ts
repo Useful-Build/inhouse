@@ -133,12 +133,15 @@ describe('the check on the `none` path: it lists, and calls nothing', () => {
     // Only 1 s later (well under both TTL and readFloorMs): the server's tools change, and Check now stores them.
     w.clock.ms += 1_000
     expect(fx.modern.setToolsVersion(endpoint, 2)).toBe(true)
-    expect(await check(w, id)).toMatchObject({ ok: true })
+    // Counts only: one of the four was updated, and it keeps the level it had.
+    expect(await check(w, id)).toEqual({ ok: true, value: { listed: 4, changes: { added: 0, addedAsk: 0, updated: 1, updatedAsk: 0, removed: 0 } } })
     const stored = await listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id, stored: true })
     expect(stored.ok).toBe(true)
     if (!stored.ok) return
     expect(stored.value.tools.map(t => [t.name, t.defHash])).not.toEqual(beforeHashes)
     expect(stored.value.list!.fetchedAtMs).toBe(beforeMs + 1_000)
+    // The same list again changes nothing, and says so (never as an answer with no counts).
+    expect(await check(w, id)).toEqual({ ok: true, value: { listed: 4, changes: { added: 0, addedAsk: 0, updated: 0, updatedAsk: 0, removed: 0 } } })
   })
 })
 

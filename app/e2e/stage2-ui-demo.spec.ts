@@ -17,13 +17,14 @@ const tag = (page: Page, skill: string) => main(page).locator('div.relative').fi
 
 test('Skills: a tag on each skill names who uses it, and never says "Just me" on someone else\'s', async ({ fx, page }) => {
   await start(page, fx, '#/skills')
-  await expect(tag(page, 'Stuck order nudge')).toContainText('Whole team')
+  // The whole team's say nothing: that is how a skill usually is.
+  await expect(tag(page, 'Stuck order nudge')).toHaveCount(0)
   await expect(tag(page, 'Wholesale order summary')).toContainText('Only you')
   await expect(tag(page, 'Return reason summary')).toContainText('Only Priya')
   await expect(tag(page, 'Creator code check')).toContainText('Only Leo')
   await expect(main(page)).not.toContainText('Just me')
   // Inhouse's built-in skills have no tag.
-  await expect(page.locator('[data-sharing-tag]')).toHaveCount(4)
+  await expect(page.locator('[data-sharing-tag]')).toHaveCount(3)
 })
 
 test('Skills: sharing asks first and names the saved version; turning it off needs no question; a team skill has no "Edit in a task"', async ({ fx, page }) => {

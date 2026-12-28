@@ -1,22 +1,22 @@
 // Skills: the list, and each skill's own page (#/skills/<name>).
 import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { stageLocked, whenOf } from '../state/derive'
+import { listNames, stageLocked, whenOf } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
 import type { SkillTab } from '../state/store'
 import type { BrandSkillVisibility, SkillDef } from '../agent'
+import { LOGO_KEYS } from '../../shared/logo-keys'
 import { ENGINE_SKILL_LINE } from '../../shared/protocol/skill-page'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { Button, CardGrid, EmptyState, Icon, IconButton, IconTile, LogoTile, MenuItem, Page, PageHeader, SectionHeader, Switch } from '../ui'
-import { Select } from '../ui/select-field'
+import { Button, Icon, IconButton, IconTile, LogoTile, MenuItem, Page, PageHeader, Segmented, Switch } from '../ui'
+import { AddButton, Count, NothingHere, PluginCard, PluginSection, SEARCH } from './plugin-card'
 import { PluginsHeader } from './view-header'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 import { Disclosures } from '../ui/disclosures'
@@ -29,25 +29,40 @@ import { Markdown } from './chat/markdown'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 
-const SECTION_HEAD = 'mb-1.5'
-const SHOW: Record<SkillTab, string> = { all: 'All skills', team: 'Built-in', mine: 'By your team' }
+const SHOW: Record<SkillTab, string> = { all: 'All', mine: 'By your team', team: 'Built in' }
 const SHOWS = Object.keys(SHOW) as SkillTab[]
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
 /** What a brand skill's "Edit in a task" starts with. */
 export const editSkillPrompt = (name: string) => `Change the "${name}" skill: `
-/** Who made a brand skill, as its row and page say it ("Made by Sam Mercer"). */
+/** Who made a brand skill, as its page says it ("Made by Sam Mercer"). */
 export const madeBy = (s: SkillDef) => `Made by ${s.by.replace(/, in a task$/, '')}`
 /** Where a skill's on switch is saved in `AgentState.toggles`. Missing means on. */
 const skillKey = (name: string) => `s:${name}`
 
-/** Who uses a brand skill, as a small tag on its row: "Whole team", "Only you" or "Only Priya". */
+/** Who uses a brand skill, beside its name, when that isn't the whole team: "Only you" or "Only Priya". */
 function SharingTag({ s }: { s: SkillDef }) {
-  const label = sharingLabel(s)
-  if (!label) return null
+  const sharing = sharingOf(s)
+  if (sharing === undefined || sharing === 'team') return null
   return (
-    <span data-sharing-tag={sharingOf(s)} className="inline-flex h-5.5 flex-none items-center gap-1 rounded-md bg-fill px-2 text-xs font-medium whitespace-nowrap text-foreground-2">
-      <Icon name={sharingOf(s) === 'team' ? 'group' : 'lock'} size={14} />{label}
+    <span data-sharing-tag={sharing} className="inline-flex flex-none items-center gap-1 text-xs whitespace-nowrap text-muted-foreground">
+      <Icon name="lock" size={13} />{sharingLabel(s)}
+    </span>
+  )
+}
+
+const HAS_LOGO: ReadonlySet<string> = new Set(LOGO_KEYS)
+/** The marks a card shows; the skill's page names every tool. */
+const LOGOS_MAX = 5
+
+/** The tools a skill reads, as a stack of their marks. One with no mark of its own is left to the skill's page. */
+function SkillTools({ keys, nameOf }: { keys: readonly string[]; nameOf: (k: string) => string }) {
+  const shown = keys.filter(k => HAS_LOGO.has(k)).slice(0, LOGOS_MAX)
+  if (shown.length === 0) return null
+  return (
+    <span className="flex flex-none items-center -space-x-1.5">
+      <span className="sr-only">Uses {listNames(shown.map(nameOf))}</span>
+      {shown.map(k => <LogoTile key={k} k={k} size="stack" round />)}
     </span>
   )
 }
@@ -60,6 +75,7 @@ export function Skills() {
   const patch = useUi(s => s.patch)
   const newChat = useUi(s => s.newChat)
   const openSkill = useUi(s => s.openSkill)
+  const phone = useUi(s => s.phone)
 
   /** Name plus how many times it came before in the same list: unique, and steady while nothing is added in front. */
   const keyer = () => { const seen = new Map<string, number>(); return (name: string) => { const n = seen.get(name) ?? 0; seen.set(name, n + 1); return `${name}|${n}` } }
@@ -69,71 +85,55 @@ export function Skills() {
   const needle = query.trim().toLowerCase()
   const hit = (name: string, desc: string) => !needle || `${name} ${desc}`.toLowerCase().includes(needle)
   const slugs = skillSlugs(data, st)
-  const list = st.skillsExtra.concat(data.skills).filter(s => (tab === 'all' || (tab === 'mine' ? s.mine : !s.mine)) && hit(s.n, s.d))
-  const suggestions = data.skillSuggestions.filter(s => hit(s.n, s.d))
+  const every = st.skillsExtra.concat(data.skills)
+  const of: Record<SkillTab, SkillDef[]> = { all: every, mine: every.filter(s => s.mine), team: every.filter(s => !s.mine) }
+  const sections = (['mine', 'team'] as const).filter(k => tab === 'all' || tab === k)
+    .map(k => ({ title: SHOW[k], skills: of[k].filter(s => hit(s.n, s.d)) })).filter(g => g.skills.length > 0)
+  const suggestions = tab === 'all' ? data.skillSuggestions.filter(s => hit(s.n, s.d)) : []
+  const toolName = (k: string) => data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k
+  // The agent's Skill Creator makes it with the person in a new task, and saves it for them.
+  const create = (variant: 'primary' | 'outline') => (
+    <Button size="lg" variant={variant} onClick={() => newChat(CREATE_SKILL_PROMPT)}><Icon name="add" size={18} />Create in a task</Button>
+  )
+  const card = (s: SkillDef) => {
+    const locked = stageLocked(ctx, s.need)
+    const off = !!demo && !locked && st.toggles[skillKey(s.n)] === false
+    return (
+      <PluginCard key={listKey(s.n)} locked={locked} name={s.n} hooks={{ 'data-skill-open': true }} onOpen={() => openSkill(slugs.get(s)!)}
+        tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone={locked ? 'locked' : s.need === 2 && S === 2 ? 'brand' : 'outline'} />}
+        tag={<>{off && <Badge variant="muted">Off</Badge>}<SharingTag s={s} /></>}
+        line={keepUnitsTogether(s.d)} end={<SkillTools keys={s.tools ?? []} nameOf={toolName} />} />
+    )
+  }
 
   return (
     <Page>
-      <PluginsHeader view="skills" />
-      <div className="mt-5.5 flex flex-wrap gap-2.5">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" className="basis-55" />
-        <Select label="Show skills" value={SHOW[tab]} options={SHOWS.map(k => SHOW[k])} onChange={v => patch({ skillTab: SHOWS.find(k => SHOW[k] === v)! })} minWidth={140} />
-        {/* The agent's Skill Creator makes it with the person in a new chat, and saves it for the whole team. */}
-        <Button size="lg" onClick={() => newChat(CREATE_SKILL_PROMPT)}><Icon name="add" size={18} />Create a skill</Button>
+      <PluginsHeader view="skills" actions={<>
+        <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" className={SEARCH} />
+        {create('primary')}
+      </>} />
+      <div className="mt-6 flex">
+        <Segmented label="Show skills" value={tab} onChange={v => patch({ skillTab: v })}
+          options={SHOWS.map(k => [k, <>{SHOW[k]}{gate.state === 'ready' && <Count n={of[k].length} />}</>])} />
       </div>
-      <Separator className="mt-6.5 mb-4 bg-border" />
-      <SectionHeader title="Your skills" count={gate.state === 'ready' ? list.length : undefined} className={SECTION_HEAD} />
       <ListGate {...gate} what="your skills">
-        {list.length === 0 && <EmptyState variant="inline">{needle ? `No skills match "${query.trim()}".` : 'No skills in this list.'}</EmptyState>}
+        {sections.length === 0 && !(needle && suggestions.length > 0) && (needle
+          ? <NothingHere title={`Nothing matches "${query.trim()}"`} text="Try another word, or make the skill you're after.">{create('outline')}</NothingHere>
+          : <NothingHere title="No skills here yet" text="Describe the job in a task and Inhouse writes the skill.">{create('outline')}</NothingHere>)}
       </ListGate>
-      <CardGrid size="lg" variant="rows">
-        {list.map(s => {
-          const locked = stageLocked(ctx, s.need)
-          const key = listKey(s.n)
-          const off = !!demo && !locked && st.toggles[skillKey(s.n)] === false
-          return (
-            <div key={key} className="relative flex items-start gap-3.5 rounded-xl p-3 hover:bg-card">
-              <IconTile icon={s.icon} iconSize={22} size="xl" tone={locked ? 'locked' : s.need === 2 && S === 2 ? 'brand' : 'ink'} />
-              <div className="min-w-0 flex-1">
-                <div className={`flex items-center gap-2 text-md font-strong ${locked ? 'text-foreground-3' : ''}`}>
-                  {/* The name opens the skill's page; its tap area covers the whole row. */}
-                  <button type="button" data-skill-open onClick={() => openSkill(slugs.get(s)!)} className="min-w-0 text-left after:absolute after:inset-0 after:rounded-xl">{s.n}</button>
-                  {off && <Badge variant="muted">Off</Badge>}
-                </div>
-                <div className="text-sm text-pretty text-muted-foreground">{keepUnitsTogether(s.d)}</div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <SharingTag s={s} />
-                  <span>{[s.mine ? madeBy(s) : s.by, s.used].filter(Boolean).join(' · ')}</span>
-                </div>
-              </div>
-            </div>
-          )
-        })}
-      </CardGrid>
-      {suggestions.length > 0 && <>
-      <Separator className="mt-4.5 mb-4 bg-border" />
-      <SectionHeader title={data.skillSuggestionsTitle ?? 'Suggested for you'} className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows">
-        {suggestions.map(s => {
-          // A suggestion is made like any other skill: the Skill Creator, in a new chat, with its description as the ask.
-          const create = () => newChat(`${CREATE_SKILL_PROMPT}${s.d.charAt(0).toLowerCase()}${s.d.slice(1)}`)
-          return (
-            <div key={suggestKey(s.n)} className="flex items-start gap-3.5 rounded-xl p-3">
-              <IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" />
-              <div className="min-w-0 flex-1">
-                <div className="text-md font-strong">{s.n}</div>
-                <div className="text-sm text-pretty text-muted-foreground">{keepUnitsTogether(s.d)}</div>
-              </div>
-              <Button variant="outline" onClick={create} className="flex-none self-center">Create</Button>
-            </div>
-          )
-        })}
-      </CardGrid>
-      </>}
+      {sections.map(g => <PluginSection key={g.title} title={g.title} count={g.skills.length}>{g.skills.map(card)}</PluginSection>)}
+      {suggestions.length > 0 && (
+        <PluginSection title={data.skillSuggestionsTitle ?? 'Suggested for you'} count={suggestions.length}>
+          {suggestions.map(s => (
+            // A suggestion is made like any other skill: the Skill Creator, in a new task, with its description as the ask.
+            <PluginCard key={suggestKey(s.n)} live name={s.n} line={keepUnitsTogether(s.d)} tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" />}
+              end={<AddButton cover label={`Create, ${s.n}`} tip="Create" className={cn(phone && 'min-h-11 min-w-11')} onClick={() => newChat(`${CREATE_SKILL_PROMPT}${s.d.charAt(0).toLowerCase()}${s.d.slice(1)}`)} />} />
+          ))}
+        </PluginSection>
+      )}
     </Page>
   )
 }
-
 
 /** When the saved version was saved, for the sharing question: "today at 10:42 AM" or "on Nov 20 at 10:42 AM". */
 const savedWhen = (at: NonNullable<SkillDef['updatedAt']>): string => {

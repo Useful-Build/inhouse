@@ -274,10 +274,10 @@ test.describe('a tool that lost its login, its key or a tool', () => {
 })
 
 test.describe('the Tools list', () => {
-  test('an Admin finds a connect left unfinished under Not connected, with Continue and Remove, and removes it', async ({ page, context, request }) => {
+  test('an Admin finds a connect left unfinished under Needs you, with Continue and Remove, and removes it', async ({ page, context, request }) => {
     const { id, name } = await prepareSignIn(request)
     await signedIn(page, context, 'admin', '#/tools')
-    await expect(main(page).getByRole('heading', { name: /^Not connected/ })).toBeVisible()
+    await expect(main(page).getByRole('heading', { name: /^Needs you/ })).toBeVisible()
     const row = page.locator(`[data-not-connected="${id}"]`)
     await expect(row.locator('[data-row-status]')).toHaveText('Finish connecting')
     await expect(row.getByRole('button', { name: `Continue, ${name}` })).toBeVisible()
@@ -347,7 +347,7 @@ test.describe('who sees what', () => {
 
     // The list files it under Connected.
     await main(page).getByRole('button', { name: 'Tools' }).first().click()
-    await expect(page.locator(`[data-mcp-row="${id}"]`)).toContainText('Connected')
+    await expect(page.locator(`[data-mcp-row="${id}"]`).getByRole('img', { name: 'Connected' })).toBeVisible()
     await checkBothThemes(page, 'tools-list-connected-admin')
   })
 })

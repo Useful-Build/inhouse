@@ -546,6 +546,62 @@
       ]
     }
   },
+  "addedByCheck": {
+    "mcp:higgsfield": [
+      {
+        "name": "upscale_image",
+        "hubName": "higgsfield_upscale_image",
+        "title": "Upscale an image",
+        "description": "Make an image larger and sharper. Uses credits",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "params"
+          ]
+        },
+        "defHash": "7f2395f6f64ca2932f1a46edf588fc73cac06d5638211e10c490c66de8fcabfb",
+        "mode": "ask",
+        "confirmedHash": "7f2395f6f64ca2932f1a46edf588fc73cac06d5638211e10c490c66de8fcabfb",
+        "hidden": null,
+        "readOnlyHint": false,
+        "class": "write",
+        "start": "ask",
+        "spends": true,
+        "added": true
+      },
+      {
+        "name": "generate_video",
+        "hubName": "higgsfield_generate_video",
+        "title": "Make a video",
+        "description": "Make a short video from an image or a description. Uses credits",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "params"
+          ]
+        },
+        "defHash": "f56e8fd782e19848deb0cfb9febc2e52aa88366004577a8d8b5731200c3aa62e",
+        "mode": "ask",
+        "confirmedHash": "f56e8fd782e19848deb0cfb9febc2e52aa88366004577a8d8b5731200c3aa62e",
+        "hidden": null,
+        "readOnlyHint": false,
+        "class": "write",
+        "start": "ask",
+        "spends": true,
+        "added": true
+      }
+    ]
+  },
   "newConnectionTools": [
     {
       "name": "search_records",

@@ -14,7 +14,6 @@ const main = (page: Page) => page.getByRole('main')
 test('Skills on a phone: the tags and the sharing switch fit', async ({ fx, page }) => {
   await start(page, fx, '#/skills')
   await expect(page.locator('[data-sharing-tag]').filter({ hasText: 'Only Priya' })).toBeVisible()
-  await expect(page.locator('[data-sharing-tag]').filter({ hasText: 'Whole team' })).toBeVisible()
   await noSidewaysScroll(page)
   await page.evaluate(() => { location.hash = '#/skills/return-reason-summary' })
   const share = main(page).getByRole('switch', { name: 'Share Return reason summary with the whole team', exact: true })

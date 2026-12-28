@@ -199,7 +199,15 @@ export const ConnectionCredentialInputSchema = z.discriminatedUnion('kind', [
 export type ConnectionCredentialInput = z.infer<typeof ConnectionCredentialInputSchema>
 
 // ---- Route 167: `POST /api/tools/connections/:id/check` ----
-export const ConnectionCheckResultSchema = z.object({ listed: z.number().int().min(0) })
+/** What the check's list changed, as counts only: the hub's `ConnectionCheckChanges` (hub/index/contract.ts). */
+export const ConnectionCheckChangesSchema = z.object({
+  added: z.number().int().min(0), addedAsk: z.number().int().min(0),
+  updated: z.number().int().min(0), updatedAsk: z.number().int().min(0),
+  removed: z.number().int().min(0),
+})
+export type ConnectionCheckChanges = z.infer<typeof ConnectionCheckChangesSchema>
+/** `changes`: absent from an older hub, and for a connection that isn't live or that Inhouse builds. */
+export const ConnectionCheckResultSchema = z.object({ listed: z.number().int().min(0), changes: ConnectionCheckChangesSchema.optional() })
 export type ConnectionCheckResult = z.infer<typeof ConnectionCheckResultSchema>
 
 // ---- Route 168: `GET /api/tools/connections/:id/tools`: the stored snapshot, exactly as the model would read it ----

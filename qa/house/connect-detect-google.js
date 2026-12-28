@@ -11,7 +11,7 @@ const pg = await qa.open("__TARGET__/#/tools");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const ORIGIN = new URL("__TARGET__").origin;
 const main = pg.getByRole("main");
-const listed = main.getByRole("heading", { level: 2, name: /^(Not connected|Connected) · / }).first();
+const listed = main.getByRole("heading", { level: 2, name: /^(Needs you|Not connected|Connected) \d/ }).first();
 const heads = () => main.getByRole("heading", { level: 2 }).allInnerTexts();
 // Unfinished entries carry their own Remove on Tools ("Remove, <name>"); connected ones don't.
 const removes = main.getByRole("button", { name: /^Remove, / });
@@ -22,7 +22,7 @@ try {
     await qa.waitFor(listed, "The tools lists", { timeout: 10000 });
     before = await removes.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
     sections = await heads();
-    await qa.click(main.getByRole("button", { name: "Connect a tool" }), "Connect a tool");
+    await qa.click(main.getByRole("button", { name: "Add by address" }), "Add by address");
     const dialog = pg.getByRole("dialog", { name: /^Connect a tool/ });
     await qa.waitFor(dialog, "The connect dialog", { timeout: 8000 });
     await qa.fill(dialog.getByRole("textbox", { name: "Address" }), ADDRESS, { label: "Address" });

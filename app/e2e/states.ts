@@ -86,6 +86,14 @@ export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
   page_('act-tools', 'Normal', '#/tools', 'Not connected', true),
+  {
+    name: 'act-tools-checked', scenario: 'Normal', hash: '#/tools', ready: 'Not connected', a11y: true,
+    act: async page => {
+      await page.getByRole('button', { name: 'Check for updates', exact: true }).click()
+      await expect(page.locator('[data-updates=done]')).toContainText('Checked 3 connectors just now')
+      await pointerAway(page)
+    },
+  },
   page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'Where the data stays', true),
   {
     name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'Where the data stays', a11y: true,
@@ -522,7 +530,7 @@ export const STATES: UiState[] = [
   ] as const).map(([step, host, selector]): UiState => ({
     name: `pop-connect-${step}`, scenario: 'Normal', hash: '#/tools', ready: 'Not connected', a11y: true,
     act: async page => {
-      await page.getByRole('button', { name: 'Connect a tool', exact: true }).click()
+      await page.getByRole('button', { name: 'Add by address', exact: true }).click()
       await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`https://${host}/mcp`)
       await page.getByRole('button', { name: 'Check the address', exact: true }).click()
       await expect(page.getByRole('dialog').locator(selector)).toBeVisible()

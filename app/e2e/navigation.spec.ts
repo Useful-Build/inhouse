@@ -364,13 +364,13 @@ test('Plugins switches between Tools and Skills, each at its address with the ke
   const title = main.getByRole('heading', { level: 1 })
 
   await row(/^Plugins$/).click()
-  await expect(title).toHaveText('Plugins')
-  await expect(view(/^Tools$/)).toBeVisible()
+  await expect(title).toHaveText('Connectors')
+  await expect(view(/^Connectors$/)).toBeVisible()
   await expect.poll(() => hash(page)).toBe('#/tools')
   const at = await main.getByRole('radiogroup', { name: 'Show plugins' }).boundingBox()
   await main.getByRole('radio', { name: 'Skills', exact: true }).click()
   await expect(view(/^Skills$/)).toBeVisible()
-  await expect(title).toHaveText('Plugins')
+  await expect(title).toHaveText('Skills')
   await expect(page).toHaveTitle('Skills · Inhouse')
   await expect.poll(() => hash(page)).toBe('#/skills')
   await expect(row(/^Plugins$/)).toHaveAttribute('aria-current', 'page')
@@ -380,15 +380,13 @@ test('Plugins switches between Tools and Skills, each at its address with the ke
   await expect(view(/^Skills$/)).toBeFocused()
   await page.keyboard.press('ArrowLeft')
   await expect.poll(() => hash(page)).toBe('#/tools')
-  await expect(view(/^Tools$/)).toBeFocused()
+  await expect(view(/^Connectors$/)).toBeFocused()
 
-  // Skills' own filter is a menu beside its search.
+  // Skills' own filter is a switch over its list.
   await page.keyboard.press('ArrowRight')
   await expect(view(/^Skills$/)).toBeFocused()
-  await main.getByRole('combobox', { name: 'Show skills: All skills' }).click()
-  await page.getByRole('option', { name: 'Built-in', exact: true }).click()
-  await expect(main.getByRole('combobox', { name: 'Show skills: Built-in' })).toBeVisible()
-  await expect(main.getByText(/^Made by /)).toHaveCount(0)
+  await main.getByRole('radio', { name: /^Built in/ }).click()
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText([/^Built in/])
 
   // Approvals is one page; Activity opens from the account menu, at its own address.
   await row(/^Approvals/).click()
@@ -406,9 +404,11 @@ test('Plugins switches between Tools and Skills, each at its address with the ke
   await row(/^Plugins$/).click()
   await expect(title).toBeFocused()
 
-  // The palette finds both views by the item's name.
+  // The palette finds both views by the item's name, and Connectors by the name it had.
   await page.keyboard.press('ControlOrMeta+k')
   await paletteInput(page).fill('plugins')
-  await expect(palette(page).getByRole('option', { name: 'Tools', exact: true })).toBeVisible()
+  await expect(palette(page).getByRole('option', { name: 'Connectors', exact: true })).toBeVisible()
   await expect(palette(page).getByRole('option', { name: 'Skills', exact: true })).toBeVisible()
+  await paletteInput(page).fill('tools')
+  await expect(palette(page).getByRole('option', { name: 'Connectors', exact: true })).toBeVisible()
 })

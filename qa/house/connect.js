@@ -12,10 +12,10 @@ const pg = await qa.open("__TARGET__/#/tools");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const ORIGIN = new URL("__TARGET__").origin;
 const main = pg.getByRole("main");
-// The lists have loaded once a section heading shows ("Connected · N" or "Not connected · N").
-const listed = main.getByRole("heading", { level: 2, name: /^(Not connected|Connected) · / }).first();
-// The vendor's rows in the Connected section only: the grid right after the "Connected · N" heading's
-// header (Tools.tsx, SectionHeader). Read in the page, as Aside's locators take no relative xpath.
+// The lists have loaded once a section heading shows ("Needs you N", "Connected N" or "Not connected N").
+const listed = main.getByRole("heading", { level: 2, name: /^(Needs you|Not connected|Connected) \d/ }).first();
+// The vendor's rows in the Connected section only: the grid right after the "Connected N" heading's
+// header (plugin-card.tsx, PluginSection). Read in the page, as Aside's locators take no relative xpath.
 const connectedCount = () => main.evaluate((m, v) => {
   const h = [...m.querySelectorAll("h2")].find((x) => /^Connected/.test(x.textContent.trim()));
   const grid = h?.parentElement?.parentElement?.nextElementSibling;
@@ -26,24 +26,24 @@ const connectedCount = () => main.evaluate((m, v) => {
 const done = pg.getByRole("heading", { name: `${VENDOR} is connected`, exact: true });
 const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to )/ });
 const v = VENDOR.replace(".", "\\.");
-// A vendor's row names itself first; an unfinished one also says what it waits for.
+// A vendor's card has one button by its name.
 const entries = main.getByRole("button", { name: new RegExp(`^${v}`) });
 const onInhouse = () => new URL(pg.url()).origin === ORIGIN;
 
 let already = false;
 await qa.step(`Start ${VENDOR}'s connect`, async () => {
   await qa.check(`${VENDOR} has a known address`, async () => typeof ADDRESS === "string");
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 6000 });
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Connectors" }), "Tools", { timeout: 6000 });
   await qa.waitFor(listed, "The tools lists", { timeout: 6000 });
   already = (await connectedCount()) > 0;
   if (already) {
     await qa.check(`SKIPPED: ${VENDOR} is already connected, so the connect wasn't exercised (disconnect it on house first)`, async () => false);
   } else {
     const resume = main.getByRole("button", { name: new RegExp(`^(Continue|Review tools|Try again|Connect), ${v}$`) }).first();
-    if (await resume.count()) await qa.click(resume, (await resume.innerText()).trim());
+    if (await resume.count()) await qa.click(resume, await resume.getAttribute("aria-label"));
     else {
       qa.note(`no entry for ${VENDOR}: connecting from its address`);
-      await qa.click(main.getByRole("button", { name: "Connect a tool" }), "Connect a tool");
+      await qa.click(main.getByRole("button", { name: "Add by address" }), "Add by address");
       await qa.fill(pg.getByRole("textbox", { name: "Address" }), ADDRESS, { label: "Address" });
       await qa.click(pg.getByRole("button", { name: /^Check (the )?address/ }), "Check the address");
     }
