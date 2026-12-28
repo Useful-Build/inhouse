@@ -214,7 +214,7 @@ function useFocusPick(pick: (v: string) => void) {
   }
 }
 
-const PILL = 'rounded-lg px-3.5 py-2 text-base font-normal hover:bg-foreground/5 data-[state=on]:bg-fill-hover data-[state=on]:shadow-none'
+const PILL = 'h-9 rounded-lg px-3.75 py-0 text-md font-normal text-muted-foreground hover:bg-fill hover:text-foreground data-[state=on]:bg-fill data-[state=on]:text-foreground data-[state=on]:shadow-none'
 // Muted text in a picked segment (a count) steps up so it keeps 4.5:1 on the picked fill (--app-picked-muted).
 const PICKED = 'data-[state=on]:picked-muted'
 
@@ -235,7 +235,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, v
   const focusPick = useFocusPick(v => pick(v as T))
   return (
     // Radix empties a single group when the picked item is clicked again; a segmented control always keeps a pick.
-    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} style={style} className={cn(variant === 'pills' && 'gap-1 rounded-none bg-transparent p-0 text-base', className)} onKeyDown={focusPick.onKeyDown}>
+    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} style={style} data-pills={variant === 'pills' || undefined} className={cn(variant === 'pills' && 'gap-1 rounded-none bg-transparent p-0 text-base', className)} onKeyDown={focusPick.onKeyDown}>
       {options.map(([k, t, icon]) => (
         icon ? (
           <Tooltip key={k}>

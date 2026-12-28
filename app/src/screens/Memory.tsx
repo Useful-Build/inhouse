@@ -9,7 +9,7 @@ import { fmtMarkerTime } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import type { MemoryOf } from '../state/store'
-import { Button, CardGrid, Icon, IconButton, Page, SectionHeader, Segmented, Switch } from '../ui'
+import { Button, CardGrid, Icon, IconButton, PluginPage, SectionHeader, Segmented, Switch } from '../ui'
 import { Confirm } from '../ui/fields'
 import { ListGate } from '../ui/list-state'
 import { LoadError } from '../ui/retry'
@@ -162,7 +162,7 @@ export function Memory() {
   )
 
   return (
-    <Page>
+    <PluginPage>
       <PluginsHeader view="memory" actions={saves && <Button size="lg" onClick={() => newChat(team ? 'Remember for the team that ' : 'Remember that I ')}><Icon name="add" size={18} />Add in a task</Button>} />
       <div>
         <Segmented<MemoryOf> label="Whose memory" value={of} onChange={v => patch({ memoryOf: v })} options={[
@@ -199,6 +199,6 @@ export function Memory() {
           <About title="How it works">Each memory is a sentence or two in plain words, up to 500 characters. You add and change them in a task.</About>
         </aside>
       </div>
-    </Page>
+    </PluginPage>
   )
 }

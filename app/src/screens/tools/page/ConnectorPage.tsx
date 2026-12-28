@@ -6,9 +6,10 @@ import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useUi } from '../../../state/store'
-import { Button, Icon, IconButton, Page, PageHeader, PageTabs, TabPanel } from '../../../ui'
+import { Button, Icon, IconButton, PluginPage, PageHeader, PageTabs, TabPanel } from '../../../ui'
 import { DetailColumns, DetailFacts, DetailSection, TryAsking } from '../../../ui/detail'
 import type { DetailFact } from '../../../ui/detail'
+import { PluginBack } from '../../view-header'
 import { CARD, LevelLegend } from './ActionRows'
 import { BusyLabel } from './BusyLabel'
 import { LEVEL_TONE } from './levels'
@@ -16,10 +17,7 @@ import type { CanLine } from './levels'
 import type { UsedBy } from './skills-using'
 import type { Notice, ToolTab } from './view'
 
-export const Back = () => {
-  const go = useUi(s => s.go)
-  return <Button variant="quiet" onClick={() => go('apps')} className="gap-1"><Icon name="arrow_back" size={17} />Connectors</Button>
-}
+export const Back = () => <PluginBack to="apps" />
 
 /** A small action under a fact's value. `label`: its name when the words alone don't say what it changes. */
 export function FactLink({ label, disabled, onClick, children }: { label?: string; disabled?: boolean; onClick: () => void; children: ReactNode }) {
@@ -163,10 +161,10 @@ export function ConnectorPage(p: ConnectorPageProps) {
     )
 
   return (
-    <Page className="pt-4.5" ref={root} {...p.hooks}>
+    <PluginPage ref={root} {...p.hooks}>
       <Back />
       {p.editing !== undefined ? <div className="mt-4 flex items-start gap-4">{p.mark}{p.editing}</div> : (
-        <PageHeader className="mt-4" title={p.name} description={p.about} leading={p.mark}
+        <PageHeader size="plugin" className="mt-8" title={p.name} description={p.about} leading={p.mark}
           tag={p.onEdit !== undefined && <IconButton icon="edit" label="Edit name and what it's for" size={18} onClick={p.onEdit} />}
           actions={p.actions} />
       )}
@@ -182,6 +180,6 @@ export function ConnectorPage(p: ConnectorPageProps) {
           </TabPanel>
         </PageTabs>
       )}
-    </Page>
+    </PluginPage>
   )
 }

@@ -14,7 +14,7 @@ import { SLACK_KEY, toolRoute } from '../shell/tool-route'
 import { display } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
-import { Button, EmptyState, Icon, LogoTile, Page, Segmented } from '../ui'
+import { Button, EmptyState, Icon, LogoTile, PluginPage, Segmented } from '../ui'
 import { PluginsHeader } from './view-header'
 import { Count, InUse, NothingHere, PluginCard, PluginSection, SEARCH } from './plugin-card'
 import { CardStatus, McpRow } from './tools/page/McpRow'
@@ -141,7 +141,7 @@ export function Tools() {
   const seeAll = <Button variant="outline" size="lg" onClick={() => setView('all')}>See all connectors</Button>
 
   return (
-    <Page>
+    <PluginPage>
       <PluginsHeader view="apps" actions={<>
         <SearchBox value={query} onChange={setQuery} placeholder="Search connectors" label="Search connectors" className={SEARCH} />
         {addByAddress}
@@ -201,7 +201,7 @@ export function Tools() {
         </Confirm>
       )}
 
-    </Page>
+    </PluginPage>
   )
 }
 
@@ -261,10 +261,10 @@ export function ToolPage() {
 
 function ToolsLoading() {
   return (
-    <Page className="pt-4.5">
+    <PluginPage>
       <PluginsHeader view="apps" />
       <EmptyState className="mt-6" variant="inline">Loading your tools.</EmptyState>
-    </Page>
+    </PluginPage>
   )
 }
 
@@ -272,10 +272,10 @@ function ToolsLoading() {
 function ToolsFailed() {
   const [again, setAgain] = useState(false)
   return (
-    <Page className="pt-4.5">
+    <PluginPage>
       <PluginsHeader view="apps" />
       <EmptyState className="mt-6" variant="inline">We couldn't load your tools.</EmptyState>
       <Button className="mt-4" size="lg" disabled={again} onClick={() => { setAgain(true); void agent.retry('tools').finally(() => setAgain(false)) }}>Try again</Button>
-    </Page>
+    </PluginPage>
   )
 }

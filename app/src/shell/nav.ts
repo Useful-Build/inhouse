@@ -14,6 +14,8 @@ export const SIDEBAR: NavDef[] = [TODAY, APPROVALS, LIBRARY, ROUTINES, { icon: '
 const UNDER: Partial<Record<Page, Page>> = { results: 'today', app: 'apps', connect: 'apps', skills: 'apps', skill: 'apps', memory: 'apps' }
 /** The sidebar item to select on `page`. */
 export const itemOf = (page: Page): Page => UNDER[page] ?? page
+/** A page behind Plugins: its own header starts at the top, under the floating bar. */
+export const isPluginsPage = (page: Page): boolean => itemOf(page) === 'apps'
 /** Every page by its own name, for the command palette: the ones behind a switch, Results, which Today and
  * Activity open, and Activity and Usage, which the account menu opens. */
 export const PAGES: NavDef[] = [

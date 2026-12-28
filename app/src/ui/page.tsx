@@ -22,6 +22,11 @@ export function Page({ width, className, ...rest }: ComponentProps<'div'> & { wi
   return <div className={cn(pageVariants({ width }), className)} {...rest} />
 }
 
+/** A Plugins page's column: its switch or back link starts at the very top, level with the bar's buttons. */
+export function PluginPage({ className, ...rest }: ComponentProps<'div'>) {
+  return <Page className={cn('plugin-page', className)} {...rest} />
+}
+
 /**
  * A page's title (the h1), an optional line under it that adds information, and actions on the right. `leading` sits
  * before the title and stays beside it on a phone too (a tool's logo); `tag` sits beside the title, or under it with
@@ -31,13 +36,14 @@ export function PageHeader({ title, description, actions, leading, tag, truncate
   title: ReactNode; description?: ReactNode; actions?: ReactNode; leading?: ReactNode; tag?: ReactNode; className?: string
   /** Keep a long title on one line and cut it with an ellipsis (a name the user chose, like a library place). The full name shows in a tooltip. */
   truncate?: boolean
-  /** `compact` is a step smaller, for a page beside its own menu (Settings on a computer). */
-  size?: 'default' | 'compact'
+  /** `compact` is a step smaller, for a page beside its own menu (Settings on a computer). `plugin` is a Plugins page's (PluginPage). */
+  size?: 'default' | 'compact' | 'plugin'
 }) {
+  const plugin = size === 'plugin'
   // A cut title keeps 2px under its line for descenders, so the block (37px) stays under the 38px actions beside it
   // and the row is the actions' height: the Library's type tabs then sit level with the place list.
   // max-w-full: a cut title beside or above a tag still ends at its column's edge.
-  const h1 = <h1 className={cn('leading-title', size === 'compact' ? 'text-2xl font-semibold tracking-stat' : 'text-3xl font-medium tracking-title', truncate && 'ellipsis max-w-full pb-0.5')}>{title}</h1>
+  const h1 = <h1 className={cn('leading-title', size === 'compact' ? 'text-2xl font-semibold tracking-stat' : 'text-3xl font-medium tracking-title', plugin && 'leading-9', truncate && 'ellipsis max-w-full pb-0.5')}>{title}</h1>
   // The title with its tooltip first, then the tag beside it, so a cut title keeps its tag.
   const named = truncate && typeof title === 'string'
     ? <Tooltip><TooltipTrigger asChild>{h1}</TooltipTrigger><TooltipContent className="max-w-80">{title}</TooltipContent></Tooltip>
@@ -47,15 +53,15 @@ export function PageHeader({ title, description, actions, leading, tag, truncate
       // The tag's box centres on the line box, which sits 2px above the title's capitals: it moves down by that much.
       ? <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">{named}<div className="flex flex-none sm:translate-y-0.5">{tag}</div></div>
       : named}
-    {description && <p className="mt-2 text-md text-pretty text-foreground-3">{description}</p>}
+    {description && <p className={cn('text-md text-pretty', plugin ? cn('text-muted-foreground', leading ? 'mt-0.75' : 'mt-1.25') : 'mt-2 text-foreground-3')}>{description}</p>}
   </>
   const basis = description ? 'basis-80' : truncate ? 'basis-40' : 'basis-0'
   return (
-    <div className={cn('flex flex-wrap items-end gap-x-5 gap-y-3.5', leading && 'items-center', className)}>
+    <div className={cn('flex flex-wrap items-end gap-x-5 gap-y-3.5', plugin && 'items-start gap-x-4', leading && 'items-center', className)}>
       {leading
-        ? <div className={cn('flex min-w-32 grow items-center gap-4', basis)}>{leading}<div className="min-w-0 flex-1">{text}</div></div>
+        ? <div className={cn('flex min-w-32 grow items-center gap-4', plugin && 'gap-4.5', basis)}>{leading}<div className="min-w-0 flex-1">{text}</div></div>
         : <div className={cn('min-w-32 grow', basis)}>{text}</div>}
-      {actions && <div className="flex max-w-full flex-none flex-wrap items-center gap-2.5">{actions}</div>}
+      {actions && <div className={cn('flex max-w-full flex-none flex-wrap items-center gap-2.5', plugin && leading && 'gap-1.5')}>{actions}</div>}
     </div>
   )
 }

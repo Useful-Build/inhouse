@@ -12,9 +12,9 @@ import { ENGINE_SKILL_LINE } from '../../shared/protocol/skill-page'
 import { useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconTile, LogoTile, Page, PageHeader, Segmented, Switch } from '../ui'
+import { Button, Icon, IconTile, LogoTile, PluginPage, PageHeader, Segmented, Switch } from '../ui'
 import { AddButton, Count, NothingHere, PluginCard, PluginSection, SEARCH } from './plugin-card'
-import { PluginsHeader } from './view-header'
+import { PluginBack, PluginsHeader } from './view-header'
 import { Confirm, SearchBox } from '../ui/fields'
 import { DetailColumns, DetailFacts, DetailSection, TryAsking } from '../ui/detail'
 import { Disclosures } from '../ui/disclosures'
@@ -103,7 +103,7 @@ export function Skills() {
   }
 
   return (
-    <Page>
+    <PluginPage>
       <PluginsHeader view="skills" actions={<>
         <SearchBox value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" className={SEARCH} />
         {create('primary')}
@@ -127,7 +127,7 @@ export function Skills() {
           ))}
         </PluginSection>
       )}
-    </Page>
+    </PluginPage>
   )
 }
 
@@ -303,11 +303,9 @@ export function SkillPage() {
   </>
 
   return (
-    <Page className="pt-4.5">
-      <Button variant="quiet" onClick={() => go('skills')} className="gap-1">
-        <Icon name="arrow_back" size={17} />Skills
-      </Button>
-      <PageHeader className="mt-4 items-start" title={s.n}
+    <PluginPage>
+      <PluginBack to="skills" />
+      <PageHeader size="plugin" className="mt-8" title={s.n}
         leading={(
           <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-2xl border border-border bg-card shadow-card', locked && 'text-foreground-3')}>
             <Icon name={s.icon} size={30} />
@@ -367,6 +365,6 @@ export function SkillPage() {
           <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(null)} onConfirm={() => share('team', sharing.reviewed)}>{q.text}</GiveQuestion>
         )
       })()}
-    </Page>
+    </PluginPage>
   )
 }

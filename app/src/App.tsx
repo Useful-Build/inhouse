@@ -15,6 +15,7 @@ import { BannerSlot, PanelSlot } from './shell/panel-slot'
 import { KEEP_AHEAD } from './state/history-keep'
 import { AppSplit } from './shell/split'
 import { usePanelFull } from './shell/panel-full'
+import { isPluginsPage } from './shell/nav'
 import { Banner, TopBar } from './shell/TopBar'
 import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
@@ -551,6 +552,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const Screen = page === 'app' && route === 'unknown' ? Tools : page === 'skill' && !skill ? Skills : SCREENS[page]
   const subKey = page === 'app' ? appKey : page === 'connect' ? connectKey : page === 'skill' ? skillKey : page === 'settings' ? setTab : page === 'chats' ? (chatList ? 'all' : fresh ? 'new' : chatId ?? '') : ''
   // Full-shell Turrell Skyspace behind both the sidebar and main: hero on Today and blank New chat, softly quieted in an active chat, off on other pages.
+  const plugins = isPluginsPage(page)
   const skyspace = page === 'today' || (page === 'chats' && !chatList && chatBlank) ? 'hero' : page === 'chats' && !chatList ? 'subtle' : null
   const skyspaceOffset = phone ? 'none' : sideCollapsed ? 'rail' : 'full'
   return (
@@ -568,13 +570,14 @@ function Shell({ frame = false }: { frame?: boolean }) {
       <AppSplit panel={panelShown} slot={setPanelSlot} column={
       // On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line.
       <div data-page-column inert={panelFull || undefined} className={cn('relative flex h-full min-w-0 flex-col', !phone && 'side-rule pt-2', panelFull && 'invisible')}>
-        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. On Today on a
-            computer it floats over the page with no title (Today's own header starts at the top, as the approved board
-            draws it); only its buttons take the pointer. */}
-        <div className={!phone && page === 'today' ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
+        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. On Today and the
+            Plugins pages on a computer it floats over the page with no title (their own headers start at the top, as the
+            approved boards draw them); only its buttons take the pointer. */}
+        <div className={!phone && (page === 'today' || plugins) ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
           {/* On a computer, Today shows the banner under its own header (TodayHeader). */}
-          {(phone || page !== 'today') && <div className="flex-none"><Banner /></div>}
+          {/* On a Plugins page the banner starts under the floating bar's buttons. */}
+          {(phone || page !== 'today') && <div className={cn('flex-none', !phone && plugins && 'not-empty:pt-14.5')}><Banner /></div>}
           {/* Chats, and on desktop Settings, the Library, Approvals and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today' || page === 'approvals')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>

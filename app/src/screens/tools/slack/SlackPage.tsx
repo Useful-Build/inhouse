@@ -8,7 +8,7 @@ import type { SlackTeammate, ToolChannel } from '../../../agent/types'
 import { fmtDay } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
-import { Button, EmptyState, Icon, LogoTile, Page, PageHeader, Switch } from '../../../ui'
+import { Button, EmptyState, Icon, LogoTile, PluginPage, PageHeader, Switch } from '../../../ui'
 import { DetailColumns, DetailFacts, DetailSection } from '../../../ui/detail'
 import type { DetailFact } from '../../../ui/detail'
 import { TAP } from '../../../ui/fields'
@@ -44,9 +44,9 @@ export function SlackPage({ channel, connection, manage }: { channel?: ToolChann
   const state = useSlack()
   const { slack, failed } = state
   return (
-    <Page className="pt-4.5">
+    <PluginPage>
       <Back />
-      <PageHeader className="mt-4" title="Slack" description="Tag @Inhouse in a channel or message it directly, and it works in the thread."
+      <PageHeader size="plugin" className="mt-8" title="Slack" description="Tag @Inhouse in a channel or message it directly, and it works in the thread."
         leading={<LogoTile k="slack" size="xl" className="shadow-card" />} />
       {/* The rest waits for the settings, so it's never drawn first and then pushed down. */}
       {slack === null && !failed ? <EmptyState className="mt-6" variant="inline">Loading Slack.</EmptyState> : (
@@ -64,7 +64,7 @@ export function SlackPage({ channel, connection, manage }: { channel?: ToolChann
           </DetailSection>
         </DetailColumns>
       )}
-    </Page>
+    </PluginPage>
   )
 }
 

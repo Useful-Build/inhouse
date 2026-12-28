@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { intent } from '@/lib/intent'
-import { PageHeader, Segmented } from '../ui'
+import { Button, Icon, PageHeader, Segmented } from '../ui'
 import { preloadPage } from '../shell/page-chunks'
 import { useUi } from '../state/store'
 import type { Page } from '../state/store'
@@ -34,11 +34,23 @@ export function PluginsHeader({ view, actions }: { view: PluginsPage; actions?: 
   const ahead = () => { for (const { page } of PLUGINS) if (page !== view) preloadPage(page) }
   return (
     <>
-      <div ref={box} className="mb-8 flex" {...intent(ahead)}>
+      <div ref={box} className="flex min-h-9" {...intent(ahead)}>
         <Segmented variant="pills" label="Show plugins" value={view} options={PLUGINS.map((p): [PluginsPage, string] => [p.page, p.label])}
           onChange={p => { switchedTo = p; go(p) }} className={cn(phone && '*:min-h-11')} />
       </div>
-      <PageHeader title={open.label} description={open.about} actions={actions} />
+      <PageHeader size="plugin" className="mt-11" title={open.label} description={open.about} actions={actions} />
     </>
+  )
+}
+
+/** The way back from a connector's or a skill's own page to its list: it sits where the lists have their switch. */
+export function PluginBack({ to }: { to: 'apps' | 'skills' }) {
+  const go = useUi(s => s.go)
+  return (
+    <div className="flex h-9 items-center">
+      <Button variant="ghost" onClick={() => go(to)} className="-ml-2.5 gap-1.75 pr-3 pl-2 text-base font-normal text-muted-foreground hover:bg-fill">
+        <Icon name="arrow_back" size={18} />{PLUGINS.find(p => p.page === to)!.label}
+      </Button>
+    </div>
   )
 }

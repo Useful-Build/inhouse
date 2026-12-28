@@ -144,7 +144,9 @@
   --app-page-narrow: 800px;       /* a Settings page's column, beside its menu */
   --app-page-default: 1040px;     /* page width steps (Page): every list page shares this one content edge */
   --app-page-wide: 1000px;        /* Today, Usage, the top banner */
-  --app-detail-rail: 264px;       /* the side rail of a skill's or connector's page */
+  --app-detail-rail: 256px;       /* the side rail of a skill's or connector's page */
+  --app-radius-plugin-card: 18px;    /* a card on the Plugins pages, and a page's own 64px tile */
+  --app-radius-plugin-control: 11px; /* their buttons, search and switch */
   --app-reading-measure: 680px;   /* a document's paragraphs and lists on its own page (a skill's instructions) */
   --app-screen-below-topbar: calc(100vh - 58px);
   --app-screen-gutter: calc(100vw - 32px);    /* the widest a floating piece gets */
@@ -603,6 +605,8 @@
   --container-page-default: var(--app-page-default);
   --container-page-wide: var(--app-page-wide);
   --container-detail-rail: var(--app-detail-rail);
+  --radius-plugin-card: var(--app-radius-plugin-card);
+  --radius-plugin-control: var(--app-radius-plugin-control);
   --container-reading-measure: var(--app-reading-measure);
   --container-screen-gutter: var(--app-screen-gutter);
   --container-screen-gutter-sm: var(--app-screen-gutter-sm);
@@ -1200,6 +1204,21 @@
 /* Text sitting straight on the dotted page gets a page-coloured soft patch. */
 @utility on-page { background: var(--background); box-shadow: 0 0 10px 8px var(--background); border-radius: 8px; }
 @utility page { position: relative; margin: 0 auto; padding: 24px var(--app-pad-x) 56px; box-sizing: border-box; }
+/* The Plugins pages (PluginPage: Connectors, Skills, Memory and their own pages), as their approved board draws them: a
+ * lighter hand than the rest of the app. Names, titles and buttons are medium, the title is 30px, the page's buttons are
+ * 40px high, and a switch that is on is the brand's blue. Set here once, so no page repeats it at a call. */
+@utility plugin-page {
+  --text-3xl: 30px; --font-weight-strong: 500; --font-weight-semibold: 500;
+  padding-top: 10px; padding-bottom: 96px;
+  & [data-slot='button'][data-size='lg'] { height: 40px; border-radius: var(--app-radius-plugin-control); }
+  & [data-slot='button'][data-size='default'] { padding-inline: 12px; border-radius: 9px; }
+  & [data-slot='toggle-group']:not([data-pills]), & [role='tablist'] { border-radius: var(--app-radius-plugin-control); background: var(--fill); }
+  & [data-slot='toggle-group']:not([data-pills]) > * { height: 30px; padding: 0 13px; }
+  & [data-slot='switch'] { width: 38px; padding: 2px; }
+  & [data-slot='switch'][data-state='checked'] { background: var(--brand); }
+  & [data-slot='switch-thumb'] { width: 18px; height: 18px; background: #fff; }
+  & [data-slot='switch'][data-state='checked'] > [data-slot='switch-thumb'] { transform: translateX(16px); }
+}
 /* A chat thread's row (src/ui/agent/thread.tsx): Message Scroller's rows skip offscreen work with content-visibility: auto,
  * which also clips their paint to the row. Ours hang hover fills, focus outlines and the steps line a few px past the row's
  * edge, so they paint in full. */
