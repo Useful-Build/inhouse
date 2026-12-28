@@ -27,6 +27,6 @@ export function crewOf(data: AgentData, call: string | undefined): CrewKind | un
   if (own !== undefined) return own
   const key = toolOfCall(data, call)
   // A connected tool can't be told before the tools are read, and a guess would change colour under the person's eyes.
-  if (key === null && call.startsWith('mcp__') && data.resources.tools.status === 'loading') return undefined
+  if (key === null && call.startsWith('mcp__') && !call.startsWith('mcp__inhouse__') && data.resources.tools.status === 'loading') return undefined
   return CREW.get(toolLogo(data, key) ?? '') ?? 'home'
 }

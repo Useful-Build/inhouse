@@ -22,5 +22,6 @@ describe('crewOf', () => {
     const loading = { tools: { details: {} }, resources: { tools: { status: 'loading' } } } as unknown as AgentData
     expect(crewOf(loading, 'mcp__apps__books_charges_list')).toBeUndefined()
     expect(crewOf(loading, 'Read')).toBe('read')
+    expect(crewOf(loading, 'mcp__inhouse__memory_search')).toBe('home')
   })
 })

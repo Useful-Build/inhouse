@@ -67,6 +67,18 @@ const button = (label: string) => buttons().find(b => b.text.text === label)!
 const whispered = () => w.slack.whispers.map(x => [x.user, x.text])
 
 describe('a card whose send’s answer was lost', () => {
+  it('is found when the send is tried again, so no second card keeps live buttons', async () => {
+    const r = await outbox(db, Date.now).request(requestCtx({ nowMs: Date.now() }), { operation: 'shopify.order.tag_add', args: tagArgs(9001) }, { mode: 'tool' })
+    if (r.outcome !== 'waiting') throw new Error(r.outcome)
+    w.slack.loseAnswer.add('chat.postMessage')
+    await expect(show(r.action.id)).rejects.toThrow()
+    await show(r.action.id)
+    expect(cardsIn()).toHaveLength(1)
+    await db.prepare("UPDATE outbox_actions SET state = 'denied', rev = rev + 1 WHERE id = ?").bind(r.action.id).run()
+    await show(r.action.id)
+    expect(cardsIn().map(m => buttons(m))).toEqual([[]])
+  })
+
   it('is found by its buttons and ended when it is answered in Inhouse, with no second card', async () => {
     const a = await waits()
     await db.prepare("DELETE FROM slack_posts WHERE key = ?").bind(`action:${a.id}`).run()

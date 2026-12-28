@@ -79,9 +79,10 @@ Approvals: a card in its Slack thread (product)
             An order is named as the store does (#1042), by its id only when its name isn't known.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
             a refund), server/do/brand-agent/asks.test.ts
-  Gaps:     a card whose post Slack took but whose answer was lost is found by its buttons once its change ends; a card
+  Gaps:     a card whose post Slack took but whose answer was lost is found by its buttons before another is posted, or once its change ends; a card
             that has only an "open in Inhouse" link (a refund, a spend) has no button to find, so it isn't updated, and
-            nothing can be approved from it.
+            nothing can be approved from it; a lost card is looked for in its thread's last 30 messages only, so an older
+            one keeps its buttons until someone presses one.
 
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Settings > Slack notifications; Pause

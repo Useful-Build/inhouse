@@ -241,8 +241,9 @@ export async function showCard(d: CardDeps, actionId: string): Promise<void> {
   if (unsent && (row.state === 'waiting' || wentUnasked(row))) return
   const thread = await writable(d, channels, own)
   if (thread === null) return
-  // A card someone was asked about may be up with its send's answer lost, so its buttons are still live.
-  const ts = post?.ts ?? (unsent ? await lostCard(d, thread, row.id) : null)
+  // A card may be up with its send's answer lost, its buttons still live, so look before posting another. Not only on the
+  // task's own retry: a new revision starts the count again.
+  const ts = post?.ts ?? await lostCard(d, thread, row.id)
   if (unsent && ts === null) return
   const { card, appOnly } = await shownCard(d.db, row, d.now())
   const message = cardMessage({ card, came: await cameOf(d.db, row), appOnly, who: await whoAnswered(d.db, row), origin: on.origin, chatId: thread.chatId, answerable: await answerable(d.db, row, thread) })
