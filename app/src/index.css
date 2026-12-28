@@ -136,7 +136,7 @@
   /* columns and page widths */
   --app-sidebar: 252px;
   --app-sidebar-rail: 62px;       /* the collapsed sidebar: a 40px nav square, 12px in from the window and 10px off the page */
-  --app-settings-nav: 274px;
+  --app-settings-nav: 236px;
   --app-library-nav: 236px;
   --app-today-column: 720px;      /* Today's column */
   --app-chat-column: 880px;       /* a chat's message column */
@@ -1159,6 +1159,11 @@
 }
 
 /* ---------- helpers ---------- */
+/* A menu row's icon (NavItem) waits a step quieter than its label, and turns to ink with the row under the pointer. */
+@utility nav-icon {
+  color: var(--muted-foreground); transition: color .12s;
+  button:hover > & { color: var(--foreground); }
+}
 /* A picked segment: muted text inside it steps up so it keeps 4.5:1 on --fill-picked (Segmented puts it on its items). */
 @utility picked-muted { --muted-foreground: var(--app-picked-muted); }
 /* PR 6: a file preview (picture, page, poster) in dark steps down so it doesn't glare. */

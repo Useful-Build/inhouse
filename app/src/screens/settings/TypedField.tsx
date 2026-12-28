@@ -6,12 +6,11 @@ import { useUi } from '../../state/store'
 import { Input } from '@/components/ui/input'
 import { checkField } from './content'
 import type { FieldType, Row } from './content'
+import { useControlSize } from './control-size'
 import { tell } from './write'
 
-const FIELD = 'box-border h-9.5 w-55 max-w-full rounded-lg bg-card px-3.25 text-base text-foreground shadow-none focus-visible:border-foreground/45 focus-visible:shadow-halo focus-visible:ring-0 md:text-base'
-
-export const fieldProps = (row: Row, disabled: boolean): ComponentProps<typeof Input> =>
-  ({ type: 'text', 'aria-label': row.title, disabled, autoComplete: 'off', spellCheck: false, className: FIELD })
+export const fieldProps = (row: Row, disabled: boolean, size: 'default' | 'sm'): ComponentProps<typeof Input> =>
+  ({ type: 'text', size, 'aria-label': row.title, disabled, autoComplete: 'off', spellCheck: false, className: 'w-55 max-w-full' })
 
 export function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabled: boolean }) {
   const [draft, setDraft] = useState(row.value)
@@ -40,7 +39,7 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
     }
     else if (!pending) { setDraft(row.value); setError(null); setIgnored(null) }
   }
-  const common = fieldProps(row, disabled)
+  const common = fieldProps(row, disabled, useControlSize().field)
   const errorId = `field-error-${row.key}`
   const commit = () => {
     const r = checkField(type, draft)

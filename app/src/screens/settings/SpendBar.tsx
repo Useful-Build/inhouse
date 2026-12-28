@@ -14,7 +14,7 @@ export interface SpendInfo {
 export function SpendBar({ info }: { info: SpendInfo }) {
   const { meter } = info
   return (
-    <div data-spend-bar className="mt-5 rounded-2xl border border-border bg-card px-5.5 py-5">
+    <div data-spend-bar className="mt-5 rounded-2xl border border-border bg-card px-5 py-5">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-2xl font-semibold tracking-stat tabular-nums">{info.spent}</span>
         <span className="text-base text-muted-foreground">spent in {info.month}</span>

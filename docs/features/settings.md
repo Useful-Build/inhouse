@@ -14,18 +14,21 @@ Settings: menu
             approves what, Run limits, Notifications and Stage and plan are gone from both (Stage 1 M2-I; the demo with
             A13): a link to one lands on General with "That page doesn't exist. You're on General."; the command palette
             lists the same pages; Slack notifications appears only when Slack is connected (`hasSlack`); search filters
-            pages and rows (a page's matching rows show under it) and "No settings match" shows for none; for someone
+            pages and rows (a page's matching rows show under it) and "No settings match" shows for none; from the search
+            box Down moves to the first row and Enter opens the first match (nothing while the box is empty); for someone
             who can't change brand settings (a Member, test build) every team group's heading has the lock with the
             tooltip "Only admins can change these" (its name keeps "Ask an admin."), and an Admin (and the demo) sees none
   Covered:  e2e/sample-data.spec.ts, e2e/navigation.spec.ts, e2e/ui-round-3.spec.ts, e2e/real/settings-lock.spec.ts,
             e2e/real/product-settings.spec.ts, e2e/real/ceiling-ui.spec.ts,
+            src/screens/settings/menu-search.test.ts,
             src/screens/settings/settings-registry.test.ts, src/screens/settings/slack-page.test.ts,
             src/screens/settings/product-settings.test.ts, src/screens/settings/ceiling-words.test.ts
 
 Settings: dropdowns and fields
   Path:     Settings -> any page
   Selector: dropdown, text field, search
-  Expected: a dropdown opens a real list, works by keyboard, Escape cancels; a pick survives a reload and Reset demo
+  Expected: a dropdown opens a real list (it grows out of its button in 120ms, or appears at once with reduced motion),
+            works by keyboard, Escape cancels; a pick survives a reload and Reset demo
             clears it; text fields save and show in the account menu; a change the server refuses goes back to the value
             the server has
   Covered:  e2e/sample-data.spec.ts, e2e/menus.spec.ts,
