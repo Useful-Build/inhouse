@@ -72,6 +72,38 @@ test.each<[string, () => () => void]>([
   expect(reload).toHaveBeenCalledTimes(1)
 })
 
+const add = <K extends keyof HTMLElementTagNameMap>(tag: K) => document.body.appendChild(document.createElement(tag))
+const typed = <T extends HTMLElement>(field: T, words: (f: T) => void) => { field.focus(); words(field); field.dispatchEvent(new Event('input', { bubbles: true })) }
+const hidden = () => { vi.spyOn(document, 'hidden', 'get').mockReturnValue(true); document.dispatchEvent(new Event('visibilitychange')) }
+
+// An approval's change note, a tool's Edit details, the action limits editor: words kept only in the field.
+test.each<[string, () => () => void]>([
+  ['a note typed and left', () => { const f = add('textarea'); typed(f, x => { x.value = 'Use 20' }); f.blur(); return () => f.remove() }],
+  ['a name typed, with an empty field focused after it', () => { const [a, b] = [add('input'), add('input')]; typed(a, x => { x.value = 'Store' }); b.focus(); return () => { a.remove(); b.remove() } }],
+  ['an editable block typed in and left', () => { const d = add('div'); d.setAttribute('contenteditable', 'true'); d.tabIndex = 0; typed(d, x => { x.textContent = 'Hi' }); d.blur(); return () => d.remove() }],
+  // An HTML file used in the side panel: its frame's events never reach the app.
+  ['a frame in use', () => { const f = add('iframe'); f.focus(); return () => f.remove() }],
+  ['a frame used and left', () => { const f = add('iframe'); f.focus(); window.dispatchEvent(new Event('blur')); f.blur(); return () => f.remove() }],
+])('%s holds the reload of a hidden tab until it is off the page', (_, hold) => {
+  const release = hold()
+  noteRelease('b2')
+  hidden()
+  wait()
+  expect(reload).not.toHaveBeenCalled()
+  release()
+  wait()
+  expect(reload).toHaveBeenCalledTimes(1)
+  vi.restoreAllMocks()
+})
+
+test('a field nobody typed in, filled by the page, holds nothing once left', () => {
+  add('input').value = 'Saved name'
+  noteRelease('b2')
+  hidden()
+  expect(reload).toHaveBeenCalledTimes(1)
+  vi.restoreAllMocks()
+})
+
 test('the transport reads the build from an answer, and holds the reload while a write is out', async () => {
   let answer!: (r: Response) => void
   const t = new Transport({ timeoutMs: 10 * IDLE_MS, fetch: () => new Promise(r => { answer = r }) })

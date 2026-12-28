@@ -604,7 +604,7 @@ Old tab after a deploy
             A page already open across a deploy reads answers and live events with new fields (they are dropped,
             `src/agent/http/schemas.ts` `lenient`). Each API answer names its build (`X-Release`); once that differs
             from the tab's own, the tab reloads itself at a quiet moment (hidden, or left alone for a minute) with
-            nothing typed or filled in the focused field, no file held, no answer on its way, no write or recording out
+            nothing typed in any field still on the page (and no used or focused HTML frame), no file held, no answer on its way, no write or recording out
             and no dialog or sheet open; once per new build, never for a `dev` build (`src/shell/release-reload.ts`).
             A new enum value or union member can still fail a read until that reload.
   Covered:  e2e/route-chunk-failure.spec.ts (a failed read-ahead keeps typed search text, a failed visit reloads

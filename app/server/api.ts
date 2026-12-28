@@ -48,6 +48,12 @@ export function handlerEnv(env: Env): HandlerEnv {
   return Object.freeze(Object.fromEntries(Object.entries(env).filter(([k]) => !drop.includes(k)))) as HandlerEnv
 }
 
+/** `res`, naming the build that answered, so a tab left open across a release can tell. */
+export function named(res: Response): Response {
+  res.headers.set(RELEASE_HEADER, __RELEASE_SHA__)
+  return res
+}
+
 /**
  * One `/api` request in one span, from before sign-in to the answer the client gets: its route (the pattern, never the
  * path's ids), the matrix row's class, who asked by role, the status sent and our outcome. A refusal (sign-in, Origin,
@@ -57,7 +63,7 @@ export function api(parts: ApiParts, request: Request, env: Env, ctx: ExecutionC
   return withSpan('api.request', { 'inhouse.request_id': requestId }, async span => {
     const note: Outcome = { outcome: undefined }
     const res = await answer(parts, request, env, ctx, requestId, span, note)
-    res.headers.set(RELEASE_HEADER, __RELEASE_SHA__)
+    named(res)
     span.setAttribute('http.response.status_code', res.status)
     markOutcome(span, note.outcome ?? (res.status >= 500 ? 'failed' : 'ok'), res.status >= 500)
     return res

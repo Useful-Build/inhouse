@@ -1,5 +1,5 @@
 // A tab left open across a release reloads itself once, at a quiet moment: hidden, or left alone for a minute, with
-// nothing typed, attached, answering, being saved or open over the page. The saved session and the hash bring the person
+// nothing typed in any field still on the page, attached, answering, being saved or open over the page. The saved session and the hash bring the person
 // back where they were.
 import { newerRelease, reloadHeld } from '../release'
 import { hasHeldFiles } from '../state/pending-files'
@@ -11,15 +11,31 @@ const CHECK_MS = 5_000
 const INPUTS = ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel', 'touchstart'] as const
 const key = (id: string) => `inhouse.release-reload.${id}`
 
+/**
+ * Every field the person has typed or worked in. Forms keep their words in the page alone, so one holds the reload for as
+ * long as it is on screen with text, focused or not. A frame's words can't be read from outside, so one that was used
+ * holds it for as long as it is there.
+ */
+const typedIn = new Set<HTMLElement>()
+const noteTyped = (e: Event) => {
+  const f = e.target
+  if (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement || (f instanceof HTMLElement && f.closest('[contenteditable]:not([contenteditable="false"])'))) typedIn.add(f as HTMLElement)
+}
+// The window loses focus when it moves into a frame.
+const noteFrame = () => { if (document.activeElement instanceof HTMLIFrameElement) typedIn.add(document.activeElement) }
+const holdsWords = (f: HTMLElement): boolean =>
+  f instanceof HTMLIFrameElement || (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement ? f.value : f.textContent ?? '') !== ''
+
 /** Whether a reload now would lose something, or only show the browser's offline page. */
 function busy(): boolean {
   if (!navigator.onLine || reloadHeld() || hasHeldFiles()) return true
   const s = useUi.getState()
   if (s.chatDraft.trim() !== '' || s.todayDraft.trim() !== '') return true
   if (Object.keys(s.runs).some(id => chatAnswering(s, id))) return true
-  // A field outside the composer the person is in the middle of.
-  const field = document.activeElement
-  if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value !== '') return true
+  for (const f of typedIn) if (!f.isConnected) typedIn.delete(f)
+  if ([...typedIn].some(holdsWords)) return true
+  const focused = document.activeElement
+  if (focused instanceof HTMLElement && (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement || focused instanceof HTMLIFrameElement) && holdsWords(focused)) return true
   return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null
 }
 
@@ -45,11 +61,16 @@ export function installReleaseReload(reload: () => void = () => location.reload(
     reload()
   }
   for (const type of INPUTS) window.addEventListener(type, touch, { capture: true, passive: true })
+  window.addEventListener('input', noteTyped, { capture: true })
+  window.addEventListener('blur', noteFrame)
   document.addEventListener('visibilitychange', check)
   const timer = setInterval(check, CHECK_MS)
   return () => {
     clearInterval(timer)
     document.removeEventListener('visibilitychange', check)
+    window.removeEventListener('input', noteTyped, { capture: true })
+    window.removeEventListener('blur', noteFrame)
+    typedIn.clear()
     for (const type of INPUTS) window.removeEventListener(type, touch, { capture: true })
   }
 }

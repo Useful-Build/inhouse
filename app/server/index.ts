@@ -5,7 +5,7 @@
 import { tracing } from 'cloudflare:workers'
 import { accessMatrix } from './access-matrix.ts'
 import { brandAgent } from './do/brand-agent/client.ts'
-import { api } from './api.ts'
+import { api, named } from './api.ts'
 import type { ApiParts } from './api.ts'
 import { authenticate, checkAccess, checkOrigin } from './auth/index.ts'
 import { openStores } from './db/stores.ts'
@@ -79,6 +79,6 @@ async function serveApi(request: Request, env: Env, ctx: ExecutionContext, reque
   } catch (err) {
     // Logged with the request id; the answer carries no detail.
     console.error({ event: 'api_error', requestId, error: safeError(err) })
-    return apiError('unknown')
+    return named(apiError('unknown'))
   }
 }
