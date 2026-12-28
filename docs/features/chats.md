@@ -348,7 +348,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
             with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
             server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
-            SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, known secrets
+            SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, any raw tool call named
+            by the plain step words the steps list uses for it, known secrets
             scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
             keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
             "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" (or "Stopped after N steps", with ": <reason>" when a failed helper reported a short plain-text reason, capped to 140 characters, never markdown or a link) with Try again,
@@ -399,7 +400,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
             reads a run of rows with the same plain words and no tool logo as one ("Using Kestrel Desk, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
-            first whole sentence, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
+            first whole sentence, a raw tool call named in plain step words, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
             server/do/brand-agent/helpers-live.test.ts (the events in order, progress counts from tool steps and
             task_progress without double-counting, ends after a restart, a truncated result, the finding from a done
@@ -1554,7 +1555,8 @@ Chat: chart cards
             not at all with reduced motion; a cartesian chart's legend stays one row, the entries that don't fit past
             its right edge behind "+N more" that pages the row on from the first entry that didn't fit until the last
             shows (then "Show first"), so every entry is in reach by pointer and the card keeps the streaming box's height; funnel stages are one solid shape each, and end value labels and bar totals sit clear
-            of lines, and of a sideways bar's category name; a negative part of a stack is rounded at its far end, with a
+            of lines, and of a sideways bar's category name, and a bar's value label at the top of the plot stays inside the
+            svg clear of the focus ring; a negative part of a stack is rounded at its far end, with a
             negative total beyond it; a pie or funnel share has one decimal under 10% and is never "0%" for something
             ("<0.1%"), and a slice or stage with no value says "No data" with no share, as does any share measured against
             it (a pie showing a blank slice reads "No data" for its total and gives no shares until that slice is turned
@@ -1584,7 +1586,7 @@ Chat: chart cards
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
             text runs, a PNG's legend cut under "+N more", a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
-            last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
+            last segment, a lifted stack total clears a line point, a top bar's value label inside the svg clear of the focus ring, a funnel stage is one solid shape, a stack's negative
             end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest, each chart kind's
             arrow, Home and End keys, its one Tab stop and what the live region says),

@@ -331,6 +331,8 @@ function cutHelperSummary(text: string): string {
 
 /** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
 const HELPER_SUMMARY_INPUT_MAX_BYTES = 4096
+/** A raw tool call ("mcp__apps__order_get") in a helper's words: markdown stripping would eat its double underscores as emphasis. */
+const RAW_MCP_TOOL = /\bmcp__[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*/g
 /** The Agent SDK frames a helper's result for the model: the tools it used in a leading tag, then a hand-back line at
  *  column 0 that ends with these words, then the report, every line of it indented. Only the report is the finding. */
 const TOOLS_OPEN = '<tools-used-before-summary>'
@@ -366,9 +368,11 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   // Scrub the whole result before bounding it, so a secret is never cut in two; markdown stripping can join a secret
   // back together, so the flat text is scrubbed again before the sentence is picked.
   const bounded = capUtf8(helperReport(scrubSecrets(text, known)), HELPER_SUMMARY_INPUT_MAX_BYTES)
+  // Name a raw tool call with the same plain step words the chat's steps list uses for it, before markdown strips its underscores.
+  const named = bounded.replace(RAW_MCP_TOOL, name => stepLabel(name))
   // Line breaks stay until the finding is picked: a title or a list item with no full stop isn't part of a sentence.
   // Other control and space characters go first, so a list mark behind one is still stripped.
-  const { lines, items } = proseLines(bounded.replace(/(?!\n)[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '))
+  const { lines, items } = proseLines(named.replace(/(?!\n)[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '))
   const flat = lines.join(' ')
   // A cut summary from before the frame was read can leave only its ellipsis.
   if (flat === '' || flat === '…') return null

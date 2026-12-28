@@ -320,6 +320,8 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     expect(helperSummary('```json\n{"refunds": 12}\n```\n# Finding\n\n- **Refunds** are up.')).toBe('Refunds are up.')
     expect(helperSummary('# Refunds are mostly sizing.')).toBe('Refunds are mostly sizing.')
     expect(helperSummary('Refunds\tare\n\n  mostly   sizing.')).toBe('Refunds are mostly sizing.')
+    expect(helperSummary("All three mcp__apps__order_get calls on the store's Shopify orders returned no order. More."))
+      .toBe("All three Reading an order in Shopify calls on the store's Shopify orders returned no order.")
   })
   it("reads the report inside the Agent SDK's hand-back frame, never the frame or the tools-used tag", () => {
     // The frame as house's helpers returned it (the SDK's words, its report lines indented).
