@@ -29,7 +29,7 @@ export function PluginCard({ tile, name, tag, line, warn, end, onOpen, live = on
   name: string
   /** Beside the name: who uses it, or that it's off. */
   tag?: ReactNode
-  /** One or two lines under the name. */
+  /** What it's for or what's wrong, whole however long: the card grows, and its neighbour with it. */
   line?: ReactNode
   /** The line says something is wrong. */
   warn?: boolean
@@ -60,7 +60,7 @@ export function PluginCard({ tile, name, tag, line, warn, end, onOpen, live = on
             : <span className={title}>{name}</span>}
           {tag}
         </span>
-        {line && <span id={id} className={cn('mt-0.5 line-clamp-2 text-sm text-pretty', warn ? 'text-warning-text' : 'text-muted-foreground')}>{line}</span>}
+        {line && <span id={id} className={cn('mt-0.5 text-sm text-pretty wrap-anywhere', warn ? 'text-warning-text' : 'text-muted-foreground')}>{line}</span>}
       </span>
       {end}
     </div>
