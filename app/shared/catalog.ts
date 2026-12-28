@@ -1,4 +1,4 @@
-// The tool catalog: well-known remote MCP servers a brand connects in one click (the Tools page's "Connect a tool" grid
+// The tool catalog: well-known remote MCP servers a brand connects in one click (the Connectors list
 // and, later, a card the agent proposes in a chat). One entry per server, read by the browser, the nightly metadata check
 // (scripts/catalog-metadata.mjs) and the hub's manifest test (each entry has a manifest for exactly its endpoint,
 // hub/connectors/mcp/manifests/). It imports types only, so all three read it as it is.

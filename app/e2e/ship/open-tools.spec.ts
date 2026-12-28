@@ -149,39 +149,38 @@ test('S2: a connected tool\'s Permissions tab sets each action to Always allow, 
   await shot(page, 'S2-tool-member')
 })
 
-test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect with the defaults, and a tool for only you is listed only to you', async ({ page, context }) => {
+test('S3: Connectors, Add by address: paste an address, pick who uses it, connect with the defaults, and a tool for only you is listed only to you', async ({ page, context }) => {
   await openAs(page, context, 'admin', '#/tools')
   await main(page).getByRole('button', { name: 'Add by address' }).click()
-  await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Add a connector by address' })).toBeVisible()
 
-  // Step 1: the address, and who uses it (Whole team by default).
+  // Step 1: the address.
   await page.getByRole('textbox', { name: 'Address', exact: true }).fill(OPEN)
-  const who = page.getByRole('group', { name: 'Who uses it' })
-  await expect(who.getByRole('radio', { name: 'Whole team', exact: true })).toBeChecked()
-  await who.getByRole('radio', { name: 'Just me', exact: true }).click()
-  await expect(page.locator('[data-step="address"]')).toContainText('Only your tasks and routines can use it.')
   await shot(page, 'S3-address')
-  await page.getByRole('dialog').getByRole('button', { name: 'Check the address', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
 
-  // Step 2: it answers with no sign-in. Named before it is saved, so the run never meets a name taken before.
+  // Step 2: it answers with no sign-in. Who uses it (Whole team by default), and named before it is saved, so the run never meets a name taken before.
   const signin = page.locator('[data-step="signin"]')
   await expect(signin).toContainText('answers with no sign-in')
+  const who = signin.getByRole('radiogroup', { name: 'Who uses it' })
+  await expect(who.getByRole('radio', { name: 'Whole team', exact: true })).toBeChecked()
+  await who.getByRole('radio', { name: 'Just me', exact: true }).click()
+  await expect(signin).toContainText('Only your tasks and routines can use it.')
   const name = `My notes ${uid()}`
   // A personal connection's slug is the name's letters (20 at most) and 4 random characters, so its row is found by that start.
   const row = `[data-mcp-row^="mcp:${slugOf(name).slice(0, 20)}"]`
   await signin.getByRole('button', { name: 'Edit name' }).click()
   await page.getByLabel('Name', { exact: true }).fill(name)
-  await page.getByRole('button', { name: 'Continue to the tools' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: `Connect ${name}`, exact: true }).click()
 
-  // Step 3: a first connect takes the defaults with no review: Connected says what each kind of tool is set to.
+  // Step 3: a first connect takes the defaults with no review.
   const connected = page.locator('[data-step="connected"]')
   await expect(connected).toHaveAttribute('data-state', 'now')
-  await expect(connected.locator('[data-row="read"]')).toContainText('2 tools read')
-  await expect(connected).not.toContainText('for the whole team')
+  await expect(connected).toContainText('Inhouse can use it from your next task.')
   await shot(page, 'S3-connected')
 
   // Step 4: connected, and its page says only you use it.
-  await page.getByRole('dialog').getByRole('button', { name: 'Review each tool' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: `Open ${name}`, exact: true }).click()
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
   await main(page).getByRole('tab', { name: 'Overview' }).click()
   await expect(main(page)).toContainText('Only you')

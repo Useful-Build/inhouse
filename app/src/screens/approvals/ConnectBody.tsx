@@ -167,7 +167,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
           <span className="min-w-0 flex-1">{phase.text}</span>
           {phase.open !== null && (
             <Button variant="outline" size="sm" onClick={() => { const o = phase.open; if (o === 'connect') go('connect', { connectKey: '' }); else if (o !== null) openTool(o.tool) }}>
-              {phase.open === 'connect' ? 'Connect a tool' : `Open ${name}`}
+              {phase.open === 'connect' ? 'Add a connector' : `Open ${name}`}
             </Button>
           )}
         </div>

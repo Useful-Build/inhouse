@@ -96,8 +96,6 @@ export interface Groups { read: PermRow[]; write: PermRow[]; notUsed: NotUsedRow
 /** What a row says while the connection can't be read: the tool is held, not blocked. */
 const HELD: Record<'login' | 'key' | 'down', string> = { login: 'Waiting for a sign-in', key: 'Waiting for a new key', down: 'Unavailable now' }
 
-const byTitle = <R extends { title: string }>(a: R, b: R): number => a.title.localeCompare(b.title)
-
 /** The tools in their groups, each in the server's own order, which keeps what belongs together side by side; the ones the agent can't use apart. */
 export function permissionGroups(tools: readonly ConnectionTool[], state: State): Groups {
   const lost = lostOf(state)
@@ -106,7 +104,7 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
   for (const t of tools) {
     const title = toolTitle(t)
     if (t.hidden === 'gone') { out.notUsed.push({ name: t.name, title, reason: "Inhouse can't use it. It isn't offered any more.", tool: t }); continue }
-    if (t.hidden === 'rejected') { out.notUsed.push({ name: t.name, title, reason: refusalText(t.rejectedWhy).replace("We can't use this tool", "Inhouse can't use it"), tool: t }); continue }
+    if (t.hidden === 'rejected') { out.notUsed.push({ name: t.name, title, reason: refusalText(t.rejectedWhy), tool: t }); continue }
     const described = t.description.trim() !== '' ? t.description : ''
     const changed = t.hidden === 'changed'
     const level = changed ? null : levelOf(t.mode)
@@ -197,12 +195,12 @@ export function withPicks(picks: Picks, changes: readonly Change[]): Picks {
 
 /** The note a review row carries: why it is being reviewed again. A `changed` tool with the same text needs none. */
 function noteOf(t: ConnectionTool): string | null {
-  if (t.added === true && t.hidden === null) return 'The server added this tool since you last confirmed. It waits for your approval each time.'
-  if (t.hidden === 'changed' && t.confirmedHash !== null && t.confirmedHash !== t.defHash) return "This tool's description or inputs changed since you last confirmed it. Read it again."
+  if (t.added === true && t.hidden === null) return 'The server added this action since you last confirmed. It waits for your approval each time.'
+  if (t.hidden === 'changed' && t.confirmedHash !== null && t.confirmedHash !== t.defHash) return "This action's description or inputs changed since you last confirmed it. Read it again."
   return null
 }
 
-/** The review's rows, in the Permissions tab's groups and by title in each, each at its pick or where Confirm would leave it. Every one can be set. */
+/** The review's rows, in the Permissions tab's groups, each group in the server's own order, each at its pick or where Confirm would leave it. Every one can be set. */
 export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pick<Groups, 'read' | 'write'> {
   const fresh = firstConnect(tools)
   const out: Pick<Groups, 'read' | 'write'> = { read: [], write: [] }
@@ -212,8 +210,6 @@ export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pi
     const level = pickOf(t, picks) ?? levelOf(start)!
     out[kindOf(t)].push({ name: t.name, title: toolTitle(t), text: t.description.trim() !== '' ? t.description : '', kind: kindOf(t), level, settable: true, status: null, added: false, destructive: t.class === 'destructive', note: noteOf(t), tool: t })
   }
-  out.read.sort(byTitle)
-  out.write.sort(byTitle)
   return out
 }
 

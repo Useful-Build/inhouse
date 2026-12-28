@@ -19,13 +19,13 @@ export function NoticeCard({ notice, host, flush }: { notice: Notice; host: stri
     navigator.clipboard.writeText(detailsText(notice, host, `today at ${when}`)).then(() => setCopied(true), () => setCopied(false))
   }
   return (
-    <div role="alert" data-connect-notice={notice.calm ? 'calm' : ''} className={cn('rounded-xl border border-border bg-muted px-4.5 py-4', !flush && 'mt-4')}>
+    <div role="alert" data-connect-notice={notice.calm ? 'calm' : ''} className={cn('rounded-2xl bg-tile p-4', !flush && 'mt-4')}>
       <div className="flex items-start gap-3.5">
         {notice.calm
           ? <span className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-fill text-foreground-2"><Icon name="info" size={18} /></span>
           : <span className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-warning-tint text-warning-text"><Icon name="error" size={18} /></span>}
         <div className="min-w-0 flex-1">
-          <h3 className="text-md font-strong text-pretty">{notice.title}</h3>
+          <h3 className="text-base font-medium text-pretty">{notice.title}</h3>
           <p className="mt-0.5 text-sm text-pretty text-foreground-2">{notice.text}</p>
           {notice.advice && <p className="mt-1 text-sm text-pretty text-muted-foreground">{notice.advice}</p>}
         </div>

@@ -158,7 +158,7 @@ const closePalette = () => useUi.getState().patch({ palette: false })
 function ConnectFallback() {
   const close = () => useUi.getState().go('apps')
   return (
-    <Window onClose={close} label="Connect a tool" size="connect" keepTrigger>
+    <Window onClose={close} label="Add a connector" size="connect" keepTrigger>
       <div data-connect-dialog className="relative flex min-h-48 items-center justify-center px-7 pt-7 pb-6 text-sm text-muted-foreground">
         <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={close}><Icon name="close" size={18} /></Button>
         Opening…
@@ -543,7 +543,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   // The tab's title names the page ("Usage · Inhouse"), a tool or a settings page by its own name.
   // Settings pages read "<Page> · Settings · Inhouse". A layout effect runs before RouteFocus's effect, so the title is
   // already the new page's when its h1 takes focus.
-  const label = page === 'app' ? toolName(tools, appKey) ?? 'Connectors' : page === 'connect' ? 'Connect a tool' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
+  const label = page === 'app' ? toolName(tools, appKey) ?? 'Connectors' : page === 'connect' ? 'Add a connector' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
   useLayoutEffect(() => { document.title = `${label} · Inhouse` }, [label])
   const focusKey = PAGE_SLUG[page] + (page === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
 

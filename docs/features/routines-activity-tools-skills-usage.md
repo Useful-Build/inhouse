@@ -659,18 +659,22 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             connection's id in the session, `inhouse.connect-pending`, and its own mark, `inhouse.connect-dialog`,
             before it went; a sign-in started elsewhere lands on the tool's own page, `#/tools/mcp:<slug>`, see "Tools:
             a tool connected by address"). Routes 160 to 169
-  Selector: the dialog (`role=dialog`, about 460px wide, `[data-connect-dialog]`; the review's lists widen it), its h2
-            ("Connect a tool by address", then "Connect <name>", "<name> is connected"), one view at a time
-            (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address" and Continue, with the
-            line "Only have the tool's website? ..."; "Who uses it" (Whole team or Just me); the found address
-            `[data-address-line]` with "Change"; the promise box ("Reads freely", "Asks before it changes anything",
-            `[data-row=reads|asks|unlisted]`; in the steps window's rail `[data-fact=reads|asks|unlisted]`);
-            the notice (`[data-connect-notice]`) with Copy details; buttons "Continue to <name>" with
+  Selector: the dialog (`role=dialog`, 460px wide, 480 for a review, `[data-connect-dialog]`; the Plugins pages' dialog
+            look, `.plugin-dialog`), its h2 ("Add a connector by address", then "Connect <name>", "<name> is
+            connected"), one view at a time
+            (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address", Cancel and Continue; the
+            two points on what it may do (`[data-points]`, `[data-row=reads|asks]`); "Who uses it" (Whole team or Just
+            me) on the step after the address; a pasted address and the name with "Change" and "Edit" (`[data-facts]`,
+            `[data-fact=address|name]`); the one main button `[data-main]`;
+            the notice (`[data-connect-notice]`) with Copy details; buttons "Sign in to <name>" with
             `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), `[data-other-hosts]` with its box ("I
-            know <host> and trust it with this account") when the sign-in also goes to another host, "Connect" (a
-            key, with its "Where to find it" link), "Save app and sign in at <host>", "Start a built connector", "Not
-            now", "Continue to the tools", "Confirm and connect", "Close"; on Connected the rows (`[data-row=read|ask|
-            write|off]`), "Review each tool" (the tool page's Permissions tab), "Try it in a task" and "Done"; fields "API key" and "Client secret" (type password), "Header name",
+            know <host> and trust it with this account") when the sign-in also goes to another host, "Save key and
+            connect" (with its "Where to find it" link), "Save app and sign in at <host>", "Start a built connector",
+            "Not
+            now", "Connect <name>" (no sign-in needed), "Confirm and connect", "Close"; while the browser leaves
+            `[data-waiting]`; on Connected "Open <name>" (its page) and "Done"; one changed action's question
+            `[data-change=<tool>]` with what it says now `[data-change-now]`, "See the full text", "Block it" and "Use
+            the new version"; fields "API key" and "Client secret" (type password), "Header name",
             "Before the key", "Name"; rows (`[data-permission]`, the Permissions tab's) with "Permission for <tool>" and a
             button "Show what the agent reads for <tool>", where <tool> is the tool's MCP `title` as plain text, else its
             name made readable ("list_disputes" is "List disputes"; shared/tool-text.ts `toolTitle`, the Permissions tab's too),
@@ -680,29 +684,33 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             moved-address line `[data-address-moved]`; the new sign-in details `[data-signin-change]` with "Review the
             new sign-in details", "Confirm the new details"
   Expected: the entry shows to an Admin alone (`me().can.editTechnical`), in the demo too; a Member who opens the
-            link is told "Ask Sam to connect tools." (the active Admins by first name; "Ask an admin" when none is known) and gets no field. An Admin runs every step (routes 160 to
+            link is told "Only an admin can connect one. Ask Sam." (the active Admins by first name; "Ask an admin" when
+            none is known) and gets no field. An Admin runs every step (routes 160 to
             171), and an Admin's sign-in comes back to the brand's host. The demo walks the same flow on sample data
             (agent/mock-connections.ts) and stops short of a real sign-in: a catalog tool from its row, or a pasted
             address, normally offers sign-in without a request leaving the app. Try the invented addresses
             `keyhaven.example/mcp` for the key form, `appvale.example/mcp` to register an app,
             `openmere.example/mcp` to connect without a login and `offline.quillbay.example/mcp` for a refusal.
             The sign-in step says
-            "This is a demo, so Continue skips the sign-in and connects sample data." (`[data-demo-signin]`), Continue
-            goes on to the tools without opening any page, the first connect takes the safe defaults as above (three
-            sample reads Always allowed, three changes Ask each time; nothing is trusted with other tools' data until
-            an Admin's own click) and lands on Connected, where Klaviyo, Mailchimp and Customer.io offer trust ticked
+            "This is a demo, so it skips the sign-in and connects sample data." (`[data-demo-signin]`), the button goes
+            on without opening any page, the first connect takes the safe defaults as above (three
+            sample reads Always allowed, three changes Ask first; nothing gets other tools' data until an Admin's own
+            click) and lands on Connected, where Klaviyo, Mailchimp and Customer.io offer to share it, ticked
             as in the product. A tool connected with no "What it's for" line gets one drafted on Connected
             (`[data-about-draft]`, route 178: Sonnet 5.6 writes one sentence from the stored tools' names and
             descriptions, capped, as data it's told not to follow; its answer is cleaned of symbols the line can't
             hold, cut at a word past 160 characters, and keeps abbreviations such as e.g. and U.S., and must pass the
-            line's own schema and carry no link or bare address like `pay.example/x`): "Drafting from <name>'s tools…" while it runs, then the line in an editable field with a spark and
-            "Drafted from <name>'s tools." before the usual hint, which drops it once the line is changed. Nothing is
-            saved until the Admin leaves by a button (Done, Try it in a task or Review each tool), which saves the field
+            line's own schema and carry no link or bare address like `pay.example/x`): "Drafting from <name>'s actions…"
+            while it runs, then the line in an editable field with a spark and
+            "Drafted from <name>'s actions." before the usual hint ("Inhouse reads this to pick the right connector."),
+            which drops it once the line is changed. Nothing is
+            saved until the Admin leaves by a button (Open <name> or Done), which saves the field
             first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (15 seconds) leaves the field empty with its usual hint, and Done never
             waits for it. The demo drafts one sample sentence. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Add by address" are as they were, even when the loading dialog took focus first. Step 1 takes an address (a bare
-            host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
+            host gets https; an empty one or http reads "Use a full address that starts with https://", and that or a
+            `#` part is refused at the page and never asked; a query is part of the
             exact address, and one whose parameter names a key, a token, a secret or a password (or is exactly `auth`,
             `sig`, `signature`, `pwd`, `pass` or `jwt`) is refused,
             `address_secret_query`, with advice to add the key in the next step), asks it with no login and says in one
@@ -727,14 +735,15 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             "The tool's sign-in details pointed at a private or unsafe address, so we stopped." with reason
             `metadata_address_refused` (hub/connections/destinations.ts `bindingRefusal`: an address that receives a
             credential is no other purpose's, except that a login server's token and revoke addresses may be one, as
-            Notion's, Klaviyo's and Linear's are). A sign-in names the login page's host first, in the words and on the
-            button, before anyone leaves; Sign in prepares the connection and goes to the address route 165 gave only
+            Notion's, Klaviyo's and Linear's are). A sign-in names the login page's host under its button before anyone
+            leaves, and while the browser is on its way the step is "Finish signing in on the <name> page" with "Opening
+            <host>"; Sign in prepares the connection and goes to the address route 165 gave only
             when it is https and its host is the one the step named (else a plain failure, and no id is left in the
-            session). A sign-in, the team's own app and a key open in the steps window (`Window size="steps"`,
-            `[data-connect-steps]`): the steps and the facts (address with Change, Called with Edit, what it reads and
-            asks) on the left rail (`[data-steps-rail]`, `[data-rail-step]` with `aria-current="step"`), the step's
-            fields on the right, and Back, a quiet other way and the main button in the footer. A login server that
-            takes no Inhouse app (`signin_needs_app`) asks for the team's own app in two steps: Register an app at it,
+            session). Every step is the one dialog: the mark and Close, the title and one line, the step's fields, one
+            main button the dialog's width, and the quiet other ways under it (Use an API key instead, Change the app,
+            Back, Sign in instead). A login server that
+            takes no Inhouse app (`signin_needs_app`) asks for the team's own app in two steps (`[data-step-of]`, "Step
+            1 of 2"): Register an app at it,
             with the hub's exact callback address to copy (`[data-redirect-address]`, never cut short, the hub's `CONNECT_REDIRECT_URI`
             on the detect answer) and what signing in asks for, in words (`[data-scopes]`: the strongest permission
             and how many more, with See all in a popover; a permission the table doesn't know shows as the server
@@ -745,8 +754,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             the ID kept, the secret empty and focused and Where to find it open; a new app replaces the old one. This
             tab's saved app comes first; with none (Replace app on the tool page, a sign-in from another tab) the ID is
             the one the hub holds (`clientId`). While
-            it waits for its sign-in, an Admin can "Change the app" this tab saved. "Use an API key instead" (in the
-            footer) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or was
+            it waits for its sign-in, an Admin can "Change the app" this tab saved. "Use an API key instead" (under the
+            main button) shows on a sign-in or own-app step before anything is prepared, or while the sign-in waits or
+            was
             lost (`waiting_signin`, `sign_in_again`), never on a live login or a built connector; Sign in instead goes
             back. A key on a prepared sign-in moves the same connection to the key path at the generation read (route
             161 with `rebind`; the hub refuses it for a live login, another address or a working key going back to a
@@ -762,11 +772,14 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             as a disconnect does), every tool keeping its level (a confirm lasts the connection's life; only a remove
             starts the reviews afresh) (route 161 with `rebind`, refused for another generation, another address or a
             connection that isn't a sign-in), then signs in again (or asks for a registered app first, when the new
-            login server takes none by itself); an address that no longer asks for a sign-in says to remove the tool and
-            connect it again. A key goes through a write-only field (dots, no reveal, emptied as it is sent), is shown
+            login server takes none by itself); an address that no longer asks for a sign-in says to remove the
+            connector and add it again. A key goes through a write-only field (dots, no reveal, emptied as it is sent),
+            is shown
             with where it goes (`Authorization: Bearer <key>`, editable before the first save, the hub's header rules
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
-            that needs no sign-in goes straight to its tools. One that lists its tools to anyone but publishes resource
+            that needs no sign-in says so ("<host> answers with no sign-in, so <name> connects without one.") and
+            connects on "Connect <name>", since who uses it is asked there. One that lists its tools to anyone but
+            publishes resource
             metadata naming a login server (Google's Workspace servers) is a sign-in, never connected before an account
             signs in (`hub/connections/detect.test.ts`). An open server whose resource metadata answers 200 with a body
             that isn't a JSON object (and isn't HTML) is still open, as if it published none; on the sign-in path such a
@@ -777,37 +790,40 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             (Google's, Microsoft's, GitHub's, Slack's, Airtable's, Mailchimp's and Higgsfield's) with its own token address and any tool. Detect, a sign-in's start and each renewal hold to it: the first two refuse with
             `metadata_mismatch`, a renewal sends nothing and the tool asks to sign in again. A sign-in that also goes to a host its
             page doesn't show says so ("You sign in at <page>, but <host> gets the sign-in and could use that account."): the tool's own host on an account many tools use (never those companies' own tools), else a token address or
-            issuer that isn't the page's host or under it. Continue (or Save app) waits until the Admin ticks that they know that
+            issuer that isn't the page's host or under it. Sign in (or Save app) waits until the Admin ticks that they
+            know that
             host; "Sign in again", "Sign in to <name>" and the tools menu's Reconnect open the dialog there instead of leaving, at its sign-in step also for
             a connected tool that needs one more permission. On any other page a tool on another host is named too, with nothing
             to tick ("Once you sign in, <host> can use that account.", `[data-tool-gets]`). On connect (no tool confirmed yet) there is no review: once
-            the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
-            the promise box; a refusal shows its notice with "Try again"), and lands on Connected. While the tools are
+            the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its actions"; a
+            refusal shows its notice with "Try again"), and lands on Connected. While the tools are
             being confirmed the dialog says "You can close this. Setting up carries on." (`[data-carries-on]`): a confirm
             that lands after the dialog closed still answers a chat's connect card, once, also when the dialog is opened
             again at the now-live connection. A read that times out or gets a 5xx (checking the address, reading the
             tools, opening a connection) says "We couldn't reach Inhouse. Try again in a moment."; a write keeps the
             client's "We couldn't save that. Try again in a moment." A link to a connection the dialog can't open says
             why with "Try again" (the line while it opens has a spinner); only one that isn't there ("We can't find that
-            connection. It may have been removed.") offers "Connect a tool" instead. The defaults are each
-            tool's `start` (a read Always allowed, every other tool, one the server leaves unclassed too, Ask each time;
+            connection. It may have been removed.") offers "Add a connector" instead. The defaults are each
+            tool's `start` (a read Always allowed, every other tool, one the server leaves unclassed too, Ask first;
             Block only where the hub starts it so). No connect sets "Trust with other tools' data" by itself: a catalog
             tool made to receive store data (`receivesStoreData`: Klaviyo, Mailchimp, Customer.io) gets a box on
-            Connected, `[data-connect-trust=on|off]`, "Trust <name> with your other tools' data" with "<name> is made to
-            receive your store's data, so this starts ticked. Your Inhouse agent may then send what it reads in your
-            other tools, such as customers' emails and order numbers, to <name>.", ticked; Done, Try it in a task and
-            Review each tool save it first (route 164 at the revision the confirm left, toast "<name> is trusted with
-            your other tools' data.") and go on only once it saved; a refusal stays on the step with
-            `[data-connect-trust-error]` ("Someone changed this tool meanwhile. Try again.", else "Trusting <name>
-            didn't save. Try again, or untick it."), said only after reading the connection again: a save that landed
-            though its answer was lost shows the box ticked and locked with `[data-connect-trust-saved]` ("<name> is
-            trusted with your other tools' data."), and the way on saves nothing more. A second click in the same
+            Connected, `[data-connect-trust=on|off]`, "Share data from your other tools" with "<name> is made to receive
+            your store's data, so this starts ticked. Inhouse may then send what it reads in your
+            other tools, such as customers' emails and order numbers, to <name>.", ticked; Open <name> and Done save it
+            first (route 164 at the revision the confirm left, toast "<name> can get your other tools' data.") and go on
+            only once it saved; a refusal stays on the step with
+            `[data-connect-trust-error]` ("Someone changed this connector meanwhile. Try again.", else "Sharing with
+            <name> didn't save. Try again, or untick it."), said only after reading the connection again: a save that
+            landed
+            though its answer was lost shows the box ticked and locked with `[data-connect-trust-saved]` ("<name> can
+            get your other tools' data."), and the way on saves nothing more. A second click in the same
             moment sends no second save. Unticked, or the dialog
             closed, it stays untrusted. Any other tool, one connected by address, one already trusted, a chat card's
             connect and a re-review offer nothing: an Admin trusts it on its page. "Members can use changes" stays
             off. A review after connect is the
-            Permissions tab's groups and rows (`PermissionGroup`: "Reads N" and "Changes N", each row with its
-            three-way switch, its one-line description and the arrow), each tool at what the hub will set
+            Permissions tab's groups and rows (`PermissionGroup`: "Reads N" and "Changes N", in the server's own order,
+            each row with its three-way switch, its one-line description and the arrow), each tool at what the hub will
+            set
             it to (route 168's `start`, decided by the hub's `applyDefaults`, hub/connections/defaults.ts: Always allow
             for read-only tools, Ask first for every other tool, Block only for a tool the hub starts blocked)
             until the Admin picks another level, on one row or for a whole group from its title's switch ("Permission
@@ -816,30 +832,31 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             reply, 100 per day limits). The footer's tally follows the rows, and Confirm sends exactly what they show:
             every shown tool at its hash and mode (a tool
             left at its start keeps the start's mode; levels.ts `reviewConfirm`); the hub still holds an On write to its
-            class, the Members mark and the volume cap. The page says "Choose when your Inhouse agent can use each tool.
-            You can change it later on the tool's page.", and no tool a server offers starts at Block by its kind. A
+            class, the Members mark and the volume cap. The review says "Choose when Inhouse can use each one. You can
+            change it later on its page.", and no tool a server offers starts at Block by its kind. A
             server Inhouse has no reviewed manifest for, or a catalog entry whose manifest classes no tool yet,
-            adds "This tool describes itself.": a tool with `readOnlyHint: true` is a read, any other needs approval. A
+            starts it with "<name> describes its own actions.": a tool with `readOnlyHint: true` is a read, any other
+            needs approval. A
             known server's tools follow its manifest (a read Always allow; a send, a write, a destructive tool and a
             tool the manifest doesn't name Ask first); a destructive tool shows "Can delete things".
             Every tool a connection stores can be in use at once (no second cap under the 500 a connection holds): past
             100 tools each one still starts by its class. Under the lists, "Left out" names each tool the hub can't use
             with why (`[data-rejected]`, `data-why`), and `[data-not-stored]` counts the tools past what a connection
-            holds. A list that comes back empty says "<name> offers no tools we can list." with "Read the tools again";
+            holds. A list that comes back empty says "<name> offers no actions we can list." with "Read its actions
+            again";
             a first list that couldn't be read (a sign-in kept on a timeout, 5xx, 429 or unreadable list) answers its
-            reason instead ("We couldn't read the tools" with the plain sentence and "Read the tools again"), never an
+            reason instead ("We couldn't read its actions" with the plain sentence and "Read its actions again"), never
+            an
             empty list: never a dead end. One tool the SDK's schema would refuse (an `outputSchema` that isn't an
             object, an icon with no `src`) no longer fails the whole list: the page is read by name and the snapshot
             judges each tool. Confirm sends once however fast it is clicked; a
-            confirm that saved but didn't go live says so ("The tools were saved, but the connection isn't live yet.
+            confirm that saved but didn't go live says so ("Its actions were saved, but the connection isn't live yet.
             Try again in a moment."; when the server isn't answering, "<name> isn't answering" with what it waits
             for, never "again in a moment", and no Try again) and reads the tools again first, so the next Try again carries the saved revision
-            and isn't a conflict; after a first connect's defaults the dialog stays the slim "<name> is signed in" screen
-            through this, never the full review. Connected says what the agent can do ("Your Inhouse agent can use <n> <name> tools, for the whole team.", the
-            last part only on a team connection, or "can't use any <name> tools yet."), then one row per kind it has
-            ("<n> tools read" Allowed, "<n> tools ask first" Ask each time, "<n> tools make changes on their own"
-            Always allowed, "<n> tools are blocked" Blocked; a kind with none has no row). The address step's button
-            is "Check the address"; a connection that lost its login opens the dialog as "Sign in to <name> again",
+            and isn't a conflict; after a first connect's defaults the dialog stays on the slim setting-up screen
+            through this, never the full review. Connected says "Inhouse can use it from your next task.", or "Inhouse
+            can't use any of <name>'s actions yet." when each is blocked; what it may do stands on its page. A
+            connection that lost its login opens the dialog as "Sign in to <name> again",
             one that needs a new key as "Add a new key for <name>" (neither says "Found it"), and a review of tools
             confirmed before is "Review changes to <name>". The defaults
             send `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
@@ -861,7 +878,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             anything else, an added tool or a changed text, Ask first, so a review never turns a write On or a
             blocked tool back on by itself), and Confirm sends every shown
             tool once at its hash and the level its row shows, never the defaults. A row says why it is back
-            (`[data-note]`): "The server added this tool since you last confirmed. It waits for your approval each time."
+            (`[data-note]`): "The server added this action since you last confirmed. It waits for your approval each time."
             or, only when its description or inputs changed (another hash than the one confirmed), "This tool's
             description or inputs changed since you last confirmed it. Read it again."; a `changed` tool with the same text says
             nothing. A row with such a note comes first in its group and is never folded behind "Show all N", so no
@@ -869,21 +886,25 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             as plain text, and the stored input schema as JSON (`[data-model-schema]`: every argument description,
             nested or past the 12th included); a changed list (a conflict) is read again with a sentence; a tool the hub
             left out is named under the lists in "Left out <n>" (`[data-left-out] [data-rejected=<tool>]`, `data-why`
-            the reason code) with one sentence of ours saying why ("We can't use this tool. It takes more inputs than we
-            can read."; one left out before reasons were kept: "We can't use this tool as it's written."), never listed
+            the reason code) with one sentence of ours saying why ("Inhouse can't use it. It takes more inputs than we
+            can read."; one left out before reasons were kept: "Inhouse can't use it as it's written."), never listed
             with the usable tools or sent, and a tool that is gone is in no list; when the server lists more than a
             connection holds (500 tools, or 2 MiB of their text) the first by name are stored, the ones already held
-            first, and the page counts the rest (`[data-not-stored]`: "<n> more tools aren't shown. One connection holds
-            up to 500 tools, fewer when their descriptions and inputs are long."). A vendor that lists its whole API in one page
+            first, and the page counts the rest (`[data-not-stored]`: "<n> more actions aren't shown. One connector
+            holds up to 500 actions, fewer when their descriptions and inputs are long."). A vendor that lists its whole
+            API in one page
             (Klaviyo, about 350 tools past 4 MiB) is read up to 8 MiB a page and 12 MiB a list, a page holding at most
             one million JSON values, so a smaller page can be refused too (a call's answer keeps
             4 MiB), and Confirm and connect names every tool shown in one body of up to 128 KiB (route 169; Gorgias's
             250 tools were refused at the usual 16 KiB as "That isn't allowed"). A tool's inputs are held to 64 KiB, 12
             levels and 500 property entries (Mailchimp's campaign create and edit take 232 and 231, and were left out at
-            200); code mode types a tool up to the same count. Connected says how many tools the agent can use (and, for a team connection, that the
-            whole team can), how many read (Allowed), make changes (Ask each time, or Always allowed) and are blocked,
-            and offers "Review each tool" (the tool page's Permissions tab), "Try it in a task" (a new task) and Done. A connection that is live and has a changed or new tool opens at the
-            review again, with those tools in the lists (the tool page's "See what changed"). An address with no MCP
+            200); code mode types a tool up to the same count. Connected offers "Open <name>" (its page) and Done. A
+            connection that is live and has exactly one changed tool opens at that tool's question (the tool page's "See
+            what changed", `ChangeReview`): what it says now (the hub keeps no copy of what it said before) and its full
+            text on asking, then "Use the new version", which confirms that tool alone at Ask first whatever its level
+            was, or "Block it"; either says what it did in a toast and goes to the tool's page, and Escape or the scrim
+            goes there answering nothing. With more than one changed, one still at Block, or one nobody has reviewed yet
+            (`new`), it opens at the review again, with those tools in the lists. An address with no MCP
             server offers the built connector choice only when detect named a built connector the hub carries for that
             host (`connector` in the answer, only on `not_mcp`; with none named the address is refused as "Nothing at
             that address speaks MCP"): Start prepares that connector by the id detect named (never one made from the
@@ -956,12 +977,14 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             with the ID kept and the secret focused, Change the app, the key in place of a new or waiting sign-in at the
             generation read, never for a key or a built connector), src/screens/tools/connect/demo.test.ts (the demo's GitHub from the
             address to Connected), src/agent/mock.connections.test.ts (the demo's turned-away first app and the move to a key),
-            src/screens/tools/connect/scope-words.test.ts, src/screens/tools/connect/flow.test.ts ("the steps window's words"), hub/connections/registered-app.test.ts,
+            src/screens/tools/connect/scope-words.test.ts, src/screens/tools/connect/flow.test.ts ("the sign-in step's
+            words"), hub/connections/registered-app.test.ts,
             hub/oauth/app-retry.test.ts, shared/contract/detect-answer.test.ts, hub/connections/index.test.ts ("a
             sign-in with no working login moves to an API key at the same endpoint"), shared/known-logo.test.ts (GitHub's
             mark for its own address only), e2e/real/connect-ui.spec.ts (the registered-app steps: callback address,
             permissions, Use an API key instead, then step 2), src/screens/tools/connect/ConnectTool.test.ts "the about line on connect" (the
-            draft shown and saved only on leaving, Try it in a task saving it first, an edited line, one the line can't hold, a failed draft, a slow one with
+            draft shown and saved only on leaving, Open saving it first, an edited line, one the line can't hold, a
+            failed draft, a slow one with
             words typed meanwhile, Done while drafting, a failed save, no field for a tool that has its line),
             server/api/tool-connections/draft-about.test.ts (route 178: who may draft, Sonnet 5.6 and the request body,
             what the model reads and its caps, forgiving cleanup and word-boundary cutting, abbreviations, the output
@@ -987,8 +1010,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
 Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
   Path:     Plugins -> Connectors (`#/tools`) -> a listed entry's card, "+": the connect dialog opens on the entry
   Selector: the list's offered cards (`[data-not-connected=<key>]`), each in its category, with logo, name, line and "+" ("Connect, <name>");
-            the dialog's start for the entry ("Connect <name>", its line, the promise box, Who uses it, "Continue to
-            <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what this sign-in can
+            the dialog's start for the entry ("Connect <name>", its line, the two points on what it may do, Who uses it,
+            "Sign in to <name>"); on Notion, Airtable, Canva and Higgsfield the line "Everyone in the brand can use what
+            this sign-in can
             see."
   Expected: the catalog is static shared data (`app/shared/catalog.ts`, typed lookups `catalogEntry(key)` and
             `catalogEntryFor(address)`): 17 remote MCP servers (Klaviyo, Notion and Linear first; Airtable, Xero, Canva,
@@ -998,13 +1022,12 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
             list offers all 13 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
             Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield), with no proof gate or Preview badge; a
-            closed entry is never listed. Before anyone signs in, the dialog says what the tool can do, under "Reads freely"
-            and "Asks before it changes anything": three to five plain lines for each listed entry
-            (`src/screens/tools/connect/can-do.ts`), each resting on tools the entry's reviewed manifest names, in the
-            promise box and in the steps window's rail beside the sign-in. Triple Whale only reads, so it lists no change. Linear, whose manifest names no tool, and any
-            address Inhouse doesn't know show the two promises and "Once it's connected, you can review each of its tools."
-            Connect opens the dialog on the entry (its name in the h2, no address field) and
-            Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
+            closed entry is never listed. Before anyone signs in, the dialog says what the tool may do in two points:
+            "Reads <its catalog line>" and "Asks you before it changes anything", or "Can't change anything" for an
+            entry whose line says it reads only (Triple Whale and Xero, whose sign-ins ask only to read). An address
+            Inhouse doesn't know shows "Reads what your tasks need" and the second point.
+            Connect opens the dialog on the entry (its name in the h2, no address field), and it checks the entry's
+            exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
             and Customer.io, and (2026-12-15) ShipBob, Loop Returns and Triple Whale, so their reads (Stripe's account info and search, PayPal's lists, Klaviyo's
@@ -1051,7 +1074,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             an allowlist or a custom build, deferred until a client needs it, Wasim 2026-12-09) is never listed, and its
             address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
             or at the vendor's other address for the same server (`alsoAt`: Intercom's EU and SSE ones) is refused at the
-            Address step before any request (`not_approved`: "This tool isn't available in Inhouse yet." with "It's on
+            Address step before any request (`not_approved`: "This connector isn't available in Inhouse yet." with "It's on
             our list for later. You can connect any other tool now.") and at a sign-in's start for a connection prepared
             before. A list that fails once signed in (`list_unreadable`, `server_refused`, `version_unsupported`) says
             what to try there, never to check the address. A 2025 server that refuses the 2026-07-28 probe with
@@ -1067,10 +1090,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
-            with its line and the brand-wide line, Continue checks the exact address, the entry is taken once; what Klaviyo can do shows while
-            its address is checked and beside the sign-in, and a tool by address says its tools can be reviewed once connected),
-            src/screens/tools/connect/can-do.test.ts (a list for every listed entry and no other, and each line's tools
-            read against the entry's manifest and their class there),
+            with its line and the brand-wide line, Continue checks the exact address, the entry is taken once; what
+            Klaviyo may do shows while its address is checked and beside the sign-in, and one that only reads can't
+            change anything), src/screens/tools/connect/points.test.ts (each entry said to change nothing has a sign-in
+            that only asks to read),
             src/screens/tools/list.test.ts (listed and closed rows; Klaviyo signed in: a first list that failed
             shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (every open entry
             listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
@@ -1121,9 +1144,10 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             `[data-connect=catalog|address]` with the sign-in host `[data-connect-host]` in ASCII, "Who uses it: Whole team" or
             "Who uses it: Only you" `[data-connect-who]` while the card is open, "Reads allowed,
             changes need approval", "Not a tool Inhouse knows" on an address card, buttons Connect and Not now; once
-            connected `[data-connected]` with what the hub applied, read back after the confirm ("Connected. 12 tools, 8
-            reads on.", "Connected. 3 tools, each use needs approval." when no tool is read-only, or "Connected. 12
-            tools, all blocked. Allow what you need on its page in Connectors.") and "Open <name>"; on the connect dialog the line
+            connected `[data-connected]` with what the hub applied, read back after the confirm ("Connected. 12 actions,
+            8 reads on.", "Connected. 3 actions, each use asks first." when no tool is read-only, or "Connected. 12
+            actions, all blocked. Allow what you need on its page in Connectors.") and "Open <name>"; on the connect
+            dialog the line
             `[data-from-chat]`, the back link "Back to the chat" (in place of "Tools") at every step, and at Connected,
             "Back to the chat" when the card couldn't be answered
   Expected: proposing fetches nothing: the address is checked by its text alone (`server/questions/connect.ts`: https
@@ -1255,7 +1279,7 @@ only)
             may have been cancelled on <name>'s page.", "We couldn't reach <name>." with "Wait a minute, then sign in
             again.", "<name>'s login server turned Inhouse away." with "Ask the tool's team, or check its docs for
             another way to connect."; `app/src/screens/tools/connect/return-words.ts`, and a code off the list reads
-            "Something went wrong while signing in.") and what to do, with "Continue to <name>" right there; a refused
+            "Something went wrong while signing in.") and what to do, with "Sign in to <name>" right there; a refused
             return that lands anywhere else gets one toast from the same lines, naming "the tool" (loaded on demand,
             outside the first load). The demo turns away one sign-in, at `https://mcp.stillwater.example/mcp`
             (`refusedSignIn` in `sample-data/connections.json`), so the refusal shows there too. The connection
@@ -1346,8 +1370,9 @@ only)
             changed" / "N
             of <name>'s actions changed") says Inhouse won't use them until an admin has looked, and everything else
             works
-            as before; an Admin's "See what changed" opens the connect dialog at the review with the changed tools in the
-            lists, a Member reads who to ask. A Member sees a tool being connected as "Waiting on an admin" on the list
+            as before; an Admin's "See what changed" opens the connect dialog on the change (one changed action's own
+            question, more than one in the review's lists), a Member reads who to ask. A Member sees a tool being
+            connected as "Waiting on an admin" on the list
             (its page says "Being connected") with no step and reads
             neither the connection (route 162) nor its tools (route 168); once it has worked, a Member reads its tools
             (route 168, for Permissions) and never the connection. An Admin sees a connect left before its sign-in as
@@ -1356,8 +1381,8 @@ only)
             itself opens the connect dialog at its registered-app card instead of a toast), a key still to give as "Finish connecting <name>"
             with "Continue", one signed in but not finished as "<name> is signed in" with "Finish connecting", and one
             whose last try failed
-            as "<name> isn't connected yet" with why and "Try again", each to the connect dialog, and Connected ->
-            "Review each tool" there lands on this page's Permissions tab. A link to a
+            as "<name> isn't connected yet" with why and "Try again", each to the connect dialog, and Connected -> "Open
+            <name>" there lands on this page. A link to a
             connection when the tools by address couldn't be read shows the page's failure and Try again, never "That
             page doesn't exist". (S-40) "Members can use changes" says who approves the tool's changes in plain words:
             an Admin gets the
@@ -1433,14 +1458,14 @@ only)
             This is the place the leak guard's refusal ("turn on Share data from your other tools on its page in Plugins > Connectors") points to;
             Overview's "Other tools' data" row (Shared or Not shared) and "Members' changes" row lead an Admin to it
             with Change.
-            An Admin's pencil beside the title ("Edit name and what it's for") opens a window with the name and "What it's
-            for" fields (`[data-edit-details]`, "Your Inhouse agent reads this to pick the right tool.", Save
-            changes and Cancel; an unchanged form just closes): it saves through route 163 at the revision the page
+            An Admin's pencil beside the title ("Edit name and what it's for") opens a dialog, "Edit <name>", with the
+            name and "What it's for" (`[data-edit-details]`, "Inhouse reads this to pick the right connector.", Cancel
+            and Save changes; an unchanged form just closes): it saves through route 163 at the revision the page
             read, toasts "Changes saved." and reads the connection again; a stale revision says "Someone changed this
             connector meanwhile. Check it and save again.". A live tool with no line shows an Admin "No line on what
             it's
-            for yet." and a "Draft it" link (`[data-no-about]`, route 178): it opens the same window with the drafted line
-            in place, focused and marked "Drafted from <name>'s tools.", saved only by Save changes; a draft that
+            for yet." and a "Draft it" pill (`[data-no-about]`, route 178): it opens the same form with the drafted
+            line in place, focused and marked "Drafted from <name>'s actions.", saved only by Save changes; a draft that
             fails toasts "We couldn't draft it. Try again, or write it yourself.". A draft that answers after the Admin
             took the pencil, cancelled or saved is dropped: it never reopens the form or replaces their words. A Member
             sees nothing there. A sign-in that uses a
@@ -1450,8 +1475,8 @@ only)
             or a registration shows no row; a hand-registered app whose Client ID isn't held (and, for a sign-in saved before
             the source was recorded, a login server with no registration that has signed in, unless the catalog says it signs
             in through our ID page alone) shows "Its ID isn't shown here." (`[data-client-id-unshown]`) with the same Replace app: a window ("Replace <name>'s app?") takes the new Client ID and secret (the secret field
-            empties on send) and saves through route 166; over a working login it says "<name> moves to Sign in again
-            until someone signs in with the new app. Its tools and permissions stay as they are.", and the hub drops
+            empties on send) and saves through route 166; over a working login it says "<name> stops until someone signs
+            in with the new app. Its actions and permissions stay as they are.", and the hub drops
             the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
             when no tool was ever confirmed), keeping its tools and levels. "Actions checked" says when its tools were
             last
@@ -1630,8 +1655,9 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             src/screens/tools/connect/demo.test.ts (key and open addresses), src/agent/mock.connections.test.ts
             (the four address outcomes, renewing Quillbay and editing fresh samples),
             src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
-            sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
-            tool: an Admin's Review button opens the connect dialog's review of its tools, a Member gets none; the same review on
+            sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's changed
+            action: an Admin's Review button opens its question and Use the new version settles it, a Member gets none;
+            the same on
             the product is e2e/real/tool-page-ui.spec.ts), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab), act-tool-ledgerline, act-tool-disconnected-unreadable),
             src/agent/mock.connections.test.ts (the summary and the page's read say the same; Higgsfield's one tool that spends; the refusals; which

@@ -75,13 +75,15 @@ export function OfferedCard({ row, onOpen, onAsk, onAction, busy, mine, tap }: O
 export function WaitsWindow({ row, text, onClose }: { row: Pick<OfferedRow, 'key' | 'name'>; text: string; onClose: () => void }) {
   useEscape(onClose)
   return (
-    <Window onClose={onClose} label={row.name} size="connect" className="p-6">
-      <div className="flex items-start justify-between">
-        <LogoTile k={row.key} size="xl" className="size-14" />
-        <IconButton icon="close" label="Close" tip={false} onClick={onClose} className="-mt-1.5 -mr-1.5 text-muted-foreground" />
+    <Window onClose={onClose} label={row.name} size="connect">
+      <div className="min-h-0 overflow-y-auto p-6">
+        <div className="flex items-start justify-between">
+          <LogoTile k={row.key} size="xl" className="size-14" />
+          <IconButton icon="close" label="Close" tip={false} onClick={onClose} className="-mt-1.5 -mr-1.5 text-muted-foreground hover:bg-fill hover:text-foreground" />
+        </div>
+        <h2 className="mt-4.5 text-pretty wrap-anywhere">{row.name}</h2>
+        <p className="mt-0.5 text-md text-pretty text-muted-foreground">{text}</p>
       </div>
-      <h2 className="mt-4.5 text-window-title font-medium tracking-heading">{row.name}</h2>
-      <p className="mt-0.5 text-md text-pretty text-muted-foreground">{text}</p>
     </Window>
   )
 }

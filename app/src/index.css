@@ -149,6 +149,7 @@
   --app-radius-plugin-control: 11px; /* their buttons, search and switch */
   --app-radius-plugin-tile: 13px;    /* a card's 46px tile, and the menus opened over these pages */
   --app-radius-plugin-small: 9px;    /* their 32px buttons */
+  --app-radius-plugin-well: 14px;    /* what changed, inside its dialog */
   --app-reading-measure: 640px;   /* a document's paragraphs and lists on its own page (a skill's instructions) */
   --app-screen-below-topbar: calc(100vh - 58px);
   --app-screen-gutter: calc(100vw - 32px);    /* the widest a floating piece gets */
@@ -179,7 +180,6 @@
   --app-side-offset: 0px;
   --app-window-center: calc(50% + var(--app-side-offset) / 2);
   --app-window-sm: min(420px, calc(100vw - var(--app-side-offset) - 40px));   /* a question (Confirm), a short notice */
-  --app-window-connect: min(460px, calc(100vw - var(--app-side-offset) - 40px));  /* connecting a tool */
   --app-window-md: min(600px, calc(100vw - var(--app-side-offset) - 40px));   /* Help */
   --app-window-lg: min(960px, calc(100vw - var(--app-side-offset) - 40px));   /* the file viewer, the review window */
   --app-window-xl: min(1120px, calc(100vw - var(--app-side-offset) - 40px));  /* the trace */
@@ -190,7 +190,6 @@
   --app-window-max: 88vh;
   --app-window-max-lg: 90vh;
   --app-window-max-wide: 80vh;  /* under top-window-wide, so a long one still ends above the screen's foot */
-  --app-window-steps-h: min(620px, 90vh);  /* the connect window's steps (rail and pane), as tall at every step */
 
   /* stacking layers, lowest first. A window's scrim sits one below its window, spaced so no scrim lands on another
    * layer. Each layer sits over exactly what it can be opened from, so nothing opened from a sheet or a window is
@@ -618,6 +617,7 @@
   --radius-plugin-control: var(--app-radius-plugin-control);
   --radius-plugin-tile: var(--app-radius-plugin-tile);
   --radius-plugin-small: var(--app-radius-plugin-small);
+  --radius-plugin-well: var(--app-radius-plugin-well);
   --container-reading-measure: var(--app-reading-measure);
   --container-screen-gutter: var(--app-screen-gutter);
   --container-screen-gutter-sm: var(--app-screen-gutter-sm);
@@ -634,7 +634,6 @@
   --container-run-panel-wide: var(--app-run-panel-wide);
   --container-activity-panel: var(--app-activity-panel);
   --container-window-sm: var(--app-window-sm);
-  --container-window-connect: var(--app-window-connect);
   --container-window-md: var(--app-window-md);
   --container-window-lg: var(--app-window-lg);
   --container-window-xl: var(--app-window-xl);
@@ -647,7 +646,6 @@
   --spacing-window-max: var(--app-window-max);
   --spacing-window-max-lg: var(--app-window-max-lg);
   --spacing-window-max-wide: var(--app-window-max-wide);
-  --spacing-window-steps: var(--app-window-steps-h);
   --z-index-raised: var(--app-z-raised);
   --z-index-sidebar: var(--app-z-sidebar);
   --z-index-composer: var(--app-z-composer);
@@ -1218,6 +1216,69 @@
 /* Text sitting straight on the dotted page gets a page-coloured soft patch. */
 @utility on-page { background: var(--background); box-shadow: 0 0 10px 8px var(--background); border-radius: 8px; }
 @utility page { position: relative; margin: 0 auto; padding: 24px var(--app-pad-x) 56px; box-sizing: border-box; }
+/* The Plugins pages' dialogs (Window `connect`, `change` and `question`), as their approved board draws them: centred on
+ * the whole screen, 24px corners, medium titles, 40px buttons and 11px fields, rising into place over their own scrim. Set
+ * here once, so no dialog repeats it at a call. Unlayered, so it wins over the shared window's classes. */
+:root {
+  --app-plugin-dialog-ground: var(--card);
+  --app-plugin-dialog-tile: #f2f2f4;
+  --app-plugin-dialog-shadow: 0 0 0 1px var(--border), 0 40px 90px -30px rgba(10, 10, 14, .5);
+  --app-plugin-scrim: rgba(18, 18, 22, .36);
+}
+.dark {
+  --app-plugin-dialog-ground: #1f1f24;
+  --app-plugin-dialog-tile: var(--card);
+  --app-plugin-scrim: rgba(0, 0, 0, .66);
+}
+.plugin-dialog {
+  --font-weight-strong: 500; --font-weight-semibold: 500; --app-tile: var(--app-plugin-dialog-tile);
+  --app-window-surface: var(--app-plugin-dialog-ground);
+  top: 50%; left: 50%; translate: -50% -50%;
+  width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 48px);
+  border: 0; border-radius: 24px; background: var(--app-plugin-dialog-ground); box-shadow: var(--app-plugin-dialog-shadow);
+  animation: plugin-dialog-rise .28s cubic-bezier(.2, 0, 0, 1);
+}
+.plugin-dialog[data-window="change"] { width: min(480px, calc(100vw - 32px)); }
+.plugin-dialog[data-window="question"] { width: min(420px, calc(100vw - 32px)); }
+.plugin-scrim { background: var(--app-plugin-scrim); animation: plugin-dialog-fade .2s; }
+@media (prefers-reduced-motion: reduce) { .plugin-dialog, .plugin-scrim { animation: none; } }
+@keyframes plugin-dialog-rise { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+@keyframes plugin-dialog-fade { from { opacity: 0; } }
+.plugin-dialog h2 { font-size: 22px; font-weight: 500; letter-spacing: -.026em; }
+.plugin-dialog:is([data-window="change"], [data-window="question"]) h2 { font-size: 19px; letter-spacing: -.02em; }
+.plugin-dialog [data-slot="button"][data-size="lg"] { min-height: 40px; border-radius: var(--app-radius-plugin-control); }
+/* A step's one main button, and the pair a finished connect ends on. */
+.plugin-dialog [data-slot="button"][data-main] { min-height: 44px; }
+.plugin-dialog [data-slot="button"][data-variant="default"]:hover:not(:disabled) { background: var(--foreground-2); }
+.plugin-dialog [data-slot="button"][data-variant="default"]:disabled { opacity: 1; background: var(--fill-hover); color: var(--muted-foreground); }
+.plugin-dialog [data-slot="button"][data-variant="outline"] { border-color: var(--border-strong); }
+.plugin-dialog [data-slot="button"][data-variant="outline"]:hover:not(:disabled) { background: var(--fill); }
+.plugin-dialog [data-slot="button"][data-variant="ghost"][data-size="lg"]:hover:not(:disabled) { background: var(--fill); }
+.plugin-dialog [data-slot="button"][data-size="lg"]:active { transform: scale(.97); }
+.plugin-dialog :is([data-slot="input"], [data-slot="textarea"]) {
+  height: auto; padding-block: 10px; border-radius: var(--app-radius-plugin-control); border-color: var(--border-strong); font-size: 15px;
+}
+.plugin-dialog [data-slot="input"] { padding-inline: 13px; }
+.plugin-dialog [data-slot="textarea"] { padding-right: 13px; }
+.plugin-dialog [data-slot="input"].font-mono { font-size: 14px; }
+.plugin-dialog :is([data-slot="input"], [data-slot="textarea"]):focus { border-color: var(--foreground); box-shadow: inset 0 0 0 .5px var(--foreground); }
+.plugin-dialog :is([data-slot="input"], [data-slot="textarea"])[aria-invalid="true"] { border-color: var(--destructive); }
+.plugin-dialog [data-slot="label"] { font-weight: 400; line-height: inherit; }
+.plugin-dialog [data-slot="toggle-group"] { border-radius: var(--app-radius-plugin-control); background: var(--fill); }
+.plugin-dialog [data-slot="toggle-group"] > * { height: 30px; padding: 0 13px; }
+/* The picked segment slides to the next one. Without anchor positioning each segment keeps its own fill, which doesn't move. */
+@supports (anchor-name: --a) {
+  .plugin-dialog [data-slot="toggle-group"] { position: relative; anchor-scope: --plugin-dialog-picked; }
+  .plugin-dialog [data-slot="toggle-group"]:has(> [data-state="on"])::before {
+    content: ''; position: absolute; position-anchor: --plugin-dialog-picked; top: 3px; bottom: 3px; left: anchor(left); width: anchor-size(width);
+    border-radius: 8px; background: var(--fill-picked); box-shadow: 0 0 0 .5px var(--border), 0 1px 3px rgba(20, 20, 26, .1);
+    transition: left .32s cubic-bezier(.2, 0, 0, 1), width .32s cubic-bezier(.2, 0, 0, 1);
+  }
+  .plugin-dialog [data-slot="toggle-group"] > * { position: relative; z-index: 1; }
+  .plugin-dialog [data-slot="toggle-group"] > [data-state="on"] { anchor-name: --plugin-dialog-picked; background: transparent; box-shadow: none; }
+  @media (prefers-reduced-motion: reduce) { .plugin-dialog [data-slot="toggle-group"]:has(> [data-state="on"])::before { transition: none; } }
+}
+
 /* The Plugins pages (PluginPage: Connectors, Skills, Memory and their own pages), as their approved board draws them: a
  * lighter hand than the rest of the app. Names, titles and buttons are medium, the title is 30px, the page's buttons are
  * 40px high, and a switch that is on is the brand's blue. Set here once, so no page repeats it at a call. */

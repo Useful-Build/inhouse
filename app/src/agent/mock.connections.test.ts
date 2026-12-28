@@ -302,7 +302,9 @@ describe('the tools connected by address, as an Admin reads them', () => {
     const a = new MockAgent()
     const lark = await a.connections.tools(LARK)
     // The changed one no longer matches what an Admin confirmed; the rest do.
-    expect(lark.tools.map(x => x.confirmedHash === x.defHash)).toEqual([true, true, true, false, false])
+    expect(lark.tools.map(x => x.confirmedHash === x.defHash)).toEqual([true, true, true, false, true])
+    // The new one asks first until an Admin has looked, as the hub starts one the server adds.
+    expect(lark.tools.filter(x => x.added).map(x => [x.name, x.mode])).toEqual([['list_ticket_tags', 'ask']])
     expect(lark.tools.every(x => /^[0-9a-f]{64}$/.test(x.defHash))).toBe(true)
     const ledger = await a.connections.read(LEDGER)
     expect([ledger.state, ledger.list]).toEqual(['waiting_signin', null])

@@ -187,13 +187,13 @@ export function trustWords(name: string, trusted: boolean): { title: string; tex
 }
 
 /**
- * The connect's offer to trust a tool made to receive store data (catalog `receivesStoreData`): it starts ticked, so it
+ * The connect's offer to share other tools' data with a tool made to receive store data (catalog `receivesStoreData`): it starts ticked, so it
  * says why, and what ticking it lets the agent do, as the tool page's Confirm does.
  */
 export function trustOfferWords(name: string): { label: string; text: string } {
   return {
-    label: `Trust ${name} with your other tools' data`,
-    text: `${name} is made to receive your store's data, so this starts ticked. Your Inhouse agent may then send what it reads in your other tools, such as customers' emails and order numbers, to ${name}.`,
+    label: 'Share data from your other tools',
+    text: `${name} is made to receive your store's data, so this starts ticked. Inhouse may then send what it reads in your other tools, such as customers' emails and order numbers, to ${name}.`,
   }
 }
 

@@ -1,7 +1,6 @@
-// Connecting a tool by address: the screen's pure rules, apart from React so a test can pin each.
+// Adding a connector: the screen's pure rules, apart from React so a test can pin each.
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
-import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { CONNECTION_NAME, catalogEntryFor, personalSlugOf, slugOfName } from '../../../../shared/catalog'
 import { knownNameForEndpoint } from '../../../../shared/known-logo'
 export { settingsFor } from './known-servers'
@@ -22,6 +21,7 @@ export const idOfSlug = (slug: string): string => `mcp:${slug}`
 
 export type Address = { ok: true; url: string } | { ok: false; text: string }
 
+const NOT_FULL = 'Use a full address that starts with https://'
 /**
  * What the person pasted, as the exact https address detect takes (no user part or fragment; a query, the server's own
  * options, is kept as it was typed). A bare host gets `https://`; `http://` and a `#` are refused in words, never fixed
@@ -29,16 +29,15 @@ export type Address = { ok: true; url: string } | { ok: false; text: string }
  */
 export function parseAddress(raw: string): Address {
   const text = raw.trim()
-  if (text === '') return { ok: false, text: "Paste the tool's address." }
-  if (/^http:\/\//i.test(text)) return { ok: false, text: CONNECT_REASON_TEXT.address_not_https }
+  if (/^http:\/\//i.test(text)) return { ok: false, text: NOT_FULL }
   let url: URL
-  try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`) } catch { return { ok: false, text: "That doesn't look like an address." } }
-  if (url.protocol !== 'https:') return { ok: false, text: CONNECT_REASON_TEXT.address_not_https }
+  try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`) } catch { return { ok: false, text: NOT_FULL } }
+  if (url.protocol !== 'https:') return { ok: false, text: NOT_FULL }
   if (url.username !== '' || url.password !== '') return { ok: false, text: 'Leave the name and password out of the address.' }
   if (url.hash !== '') return { ok: false, text: 'Paste the address without anything after a #.' }
   // What detect's own address check takes (the contract's McpAddressSchema): a plain host, the path's and the query's usual characters.
   const out = url.origin + (url.pathname === '/' && url.search === '' ? '' : url.pathname) + url.search
-  if (!/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/.test(out) || out.length > 2048) return { ok: false, text: "That doesn't look like an address." }
+  if (!/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/.test(out) || out.length > 2048) return { ok: false, text: NOT_FULL }
   return { ok: true, url: out }
 }
 
@@ -147,18 +146,18 @@ export function foundOf(d: Pick<DetectAnswer, 'outcome' | 'connector'>): Found {
 }
 
 /**
- * The steps window's one line under its title, for a sign-in, the team's own app or a key: what was found, what a renewal
- * asks, or where the browser is going. `line`: a catalog tool's own line, for a plain sign-in.
+ * The one line under a sign-in's, an app's or a key's title: what a renewal asks, what was found, or for a plain sign-in
+ * what the connector is for. `line`: a catalog connector's own line.
  */
-export function foundSub(o: { name: string; kind: Found | null; renew: 'signin' | 'key' | null; keyInstead: boolean; leaving: boolean; loginHost: string | null; line: string | null }): string {
+export function foundSub(o: { name: string; kind: Found | null; renew: 'signin' | 'key' | null; keyInstead: boolean; line: string | null }): string {
   const { name } = o
   if (o.keyInstead) return `Use your ${name} API key instead of signing in.`
-  if (o.leaving) return `Opening ${o.loginHost ?? name}.`
   if (o.renew === 'signin') return `${name} signs in with your ${name} account.`
   if (o.renew === 'key') return `${name} connects with an API key.`
   if (o.kind === 'key') return `Found it. ${name} connects with an API key.`
   if (o.kind === 'app') return `Found it. ${name} needs your team's own app.`
-  return o.line ?? `Found it. Sign in with your ${name} account.`
+  if (o.kind === 'open') return 'It needs no sign-in. You can change what it may do at any time.'
+  return o.line ?? 'Sign in to finish. You can change what it may do at any time.'
 }
 
 /** Where a login server's app ID and secret are. GitHub's own words for GitHub; anywhere else, the usual place. */
@@ -216,7 +215,7 @@ const byName = (a: ConnectionTool, b: ConnectionTool) => a.name.localeCompare(b.
 /** The tools the hub left out, each with its reason, by name. */
 export const rejectedTools = (tools: readonly ConnectionTool[]): ConnectionTool[] => tools.filter(t => t.hidden === 'rejected').sort(byName)
 
-/** The connect review's footer: how many tools start in each of the three levels. */
+/** The connect review's footer: how many actions start in each of the three levels. */
 export const startTally = (on: number, ask: number, off: number): string =>
   `${on} always allowed, ${ask} ${ask === 1 ? 'asks' : 'ask'} first, ${off} blocked`
 
@@ -226,7 +225,7 @@ export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; 
 
 /**
  * What a first connect sets with no review: every tool the hub can confirm at its start (a read Always allowed, anything
- * else, a tool the hub can't class included, Ask each time). It never trusts the tool with other tools' data: a connect
+ * else, a tool the hub can't class included, Ask first). It never trusts the tool with other tools' data: a connect
  * from the dialog and one from a chat card start the same, untrusted; trust is an Admin's own click, on Connected for a
  * tool made to receive store data, else on the tool page. Null when
  * it isn't a first connect (an Admin reviews a changed or new tool) or nothing can be confirmed (the review says so,
@@ -243,15 +242,9 @@ export type ModeCounts = { read: number; write: number; ask: number; off: number
 export const countModes = (modes: readonly string[]): ModeCounts => ({
   read: modes.filter(m => m === 'read').length, write: modes.filter(m => m === 'write').length, ask: modes.filter(m => m === 'ask').length, off: modes.filter(m => m === 'off').length,
 })
-/**
- * The connected line: how many of the tool's tools the agent can use now (always allowed or asking first; a blocked one
- * isn't usable) and, for a team's connection, that the whole team can.
- */
-export function usableLine(name: string, c: ModeCounts, personal: boolean): string {
-  const n = c.read + c.write + c.ask
-  if (n === 0) return `Your Inhouse agent can't use any ${name} tools yet.`
-  return `Your Inhouse agent can use ${n} ${name} ${n === 1 ? 'tool' : 'tools'}${personal ? '' : ', for the whole team'}.`
-}
+/** The connected line: from the next task on, or that none of its actions can be used yet (each is blocked or left out). */
+export const connectedLine = (name: string, c: ModeCounts): string =>
+  c.read + c.write + c.ask === 0 ? `Inhouse can't use any of ${name}'s actions yet.` : 'Inhouse can use it from your next task.'
 
 /**
  * Route 161's move back to the sign-in a refused key replaced: "Use an API key instead" moved `from` to the key path as

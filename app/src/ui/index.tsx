@@ -413,20 +413,21 @@ export function SkyspaceBackground({ mode = 'hero', offset = 'none' }: { mode?: 
 const windowVariants = cva('left-window-center flex max-w-none bg-window-surface -translate-x-1/2 translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-none', {
   variants: {
     /**
-     * sm 420px (a question, a short notice, set lower on the screen), connect 460px (connecting a tool), md 600px (Help),
-     * lg 960px (the file viewer), steps 960 by 620px (the connect window's steps), wide 960px set lower for a short window
-     * (the review window), xl 1120px (the trace), fill the whole screen with no frame of its own (the media viewer, which
-     * draws its own ground).
+     * sm 420px (a question, a short notice, set lower on the screen), md 600px (Help), lg 960px (the file viewer), wide
+     * 960px set lower for a short window (the review window), xl 1120px (the trace), fill the whole screen with no frame of
+     * its own (the media viewer, which draws its own ground). The Plugins pages' own look (index.css `.plugin-dialog`):
+     * connect 460px, change 480px (reviewing a connector's actions), question 420px.
      */
     size: {
       sm: 'top-window-sm max-h-window-max w-window-sm',
-      connect: 'top-window max-h-window-max w-window-connect',
       md: 'top-window max-h-window-max w-window-md',
       lg: 'top-window-lg max-h-window-max-lg w-window-lg',
-      steps: 'top-window-lg h-window-steps max-h-window-max-lg w-window-lg',
       wide: 'top-window-wide max-h-window-max-wide w-window-lg',
       xl: 'top-window max-h-window-max w-window-xl',
       fill: 'inset-0 translate-x-0 rounded-none border-0 bg-transparent shadow-none',
+      connect: 'plugin-dialog',
+      change: 'plugin-dialog',
+      question: 'plugin-dialog',
     },
     /** Where it stacks (the one order in index.css): `window` for most, `trace` over a window, `viewer` over the
      * sheet or window the media viewer was enlarged from, `confirm` over everything it can be opened from. */
@@ -434,6 +435,8 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
   },
   defaultVariants: { size: 'md', layer: 'window' },
 })
+/** The Plugins pages' dialogs: they rise into place over their own scrim (index.css `.plugin-dialog`). */
+const isPluginSize = (size: VariantProps<typeof windowVariants>['size']): boolean => size === 'connect' || size === 'change' || size === 'question'
 const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', viewer: 'z-viewer-scrim', confirm: 'z-confirm-scrim' } as const
 
 /**
@@ -453,6 +456,7 @@ export function Window({ onClose, label, size, layer, className, children, initi
 } & VariantProps<typeof windowVariants>) {
   const content = useRef<HTMLDivElement | null>(null)
   const before = useRef<HTMLElement | null>(null)
+  const plugin = isPluginSize(size)
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose() }}>
       <DialogContent
@@ -460,8 +464,9 @@ export function Window({ onClose, label, size, layer, className, children, initi
         aria-label={label}
         aria-describedby={undefined}
         showCloseButton={false}
-        // No open or close motion, like the app's windows before Radix (and screenshots catch them fully drawn).
-        overlayProps={{ className: cn(NO_MOTION, SCRIM_LAYER[layer ?? 'window']) }}
+        // No open or close motion, like the app's windows before Radix (and screenshots catch them fully drawn). A Plugins
+        // dialog has its own.
+        overlayProps={{ className: cn(plugin ? 'plugin-scrim' : NO_MOTION, SCRIM_LAYER[layer ?? 'window']) }}
         onOpenAutoFocus={e => {
           if (!keepTrigger) before.current = claimTrigger()
           e.preventDefault()
@@ -476,7 +481,8 @@ export function Window({ onClose, label, size, layer, className, children, initi
         onInteractOutside={keepForToast}
         // The window's ground: its rows' hover and its inset wells step off it (index.css).
         data-surface="window"
-        className={cn(windowVariants({ size, layer }), NO_MOTION, className)}>
+        data-window={plugin ? size : undefined}
+        className={cn(windowVariants({ size, layer }), !plugin && NO_MOTION, className)}>
         {children}
       </DialogContent>
     </Dialog>

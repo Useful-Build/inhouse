@@ -349,7 +349,8 @@ export class MockConnections {
     const levels = new Map<string, RawTool['mode']>()
     if ('defaults' in input) { for (const d of input.defaults) { const t = m.tools.find(x => x.name === d.name && x.defHash === d.defHash); if (t?.start != null) levels.set(t.name, t.start) } }
     else for (const t of input.tools) levels.set(t.name, t.mode)
-    m.tools = m.tools.map(t => (levels.has(t.name) ? { ...t, mode: levels.get(t.name)!, confirmedHash: t.defHash } : t))
+    // As the hub: a tool an Admin confirmed is no longer held back for a change, nor new.
+    m.tools = m.tools.map(({ added, ...t }) => (levels.has(t.name) ? { ...t, mode: levels.get(t.name)!, confirmedHash: t.defHash, hidden: t.hidden === 'changed' ? null : t.hidden } : { ...t, ...(added !== undefined ? { added } : {}) }))
     m.detail = { ...m.detail, rev: m.detail.rev + 1, state: STATE.live }
     this.publish(m)
     return { rev: m.detail.rev }
