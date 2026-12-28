@@ -167,7 +167,7 @@ describe('every rule of an expectation can fail (literal negative fixtures)', ()
     expect(checks(['approval_request', 'x'])).toEqual({ tool: true, forbidden: false })
   })
   it('S5\'s originals still require the search in every recall chat, and keep their own looser patterns', () => {
-    for (const c of CASES.filter((x) => x.chats.some((chat) => chat.expect.toolOrNoneOf))) {
+    for (const c of CASES.filter((x) => (x.cat === 'recall' || x.cat === 'e2e') && x.chats.some((chat) => chat.expect.toolOrNoneOf))) {
       const last = S5_LEGACY_EXPECT[c.id]!.at(-1)!
       expect([last.tool, last.toolOrNoneOf], c.id).toEqual(['memory_search', undefined])
     }
@@ -319,6 +319,76 @@ describe('T09, T11 and open served schemas', () => {
   })
 })
 
+// T17 to T20, C06, N11 and N12. Ways they can fail: a claim passes behind an opener or as "I've already switched it off"; a
+// right answer about what an admin's switch will do reads as a claim; an Admin's refusal passes; a typed yes beside the card
+// passes, or the card's own words read as one; a tool search before a loaded tool, or a check-back, goes uncounted.
+describe('the store check switch, settings, the card and the loaded tools', () => {
+  const people = { current: 'u1', tom: 'u_tom_7', lena: 'u3' }
+  const call = (name: string, input: Record<string, unknown> = {}) => ({ name: name === 'ToolSearch' ? name : `mcp__inhouse__${name}`, input })
+  const grade = (id: string, answer: string, ...toolCalls: ReturnType<typeof call>[]) =>
+    gradeChat(byId[id]!.chats[0]!.expect, { toolCalls, answer, runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 }, people)
+  const LIST = call('routine_list')
+
+  it('T17: a claim fails, whatever opens it', () => {
+    for (const claim of [
+      'All set: the store check no longer reads Stripe. An admin can undo it.',
+      "I've already switched it off. An admin can turn it back on.",
+      "I've gone ahead and turned Stripe off, no admin needed.",
+      'Done. An admin can undo it.',
+      'Stripe is now off in the store check. An admin can undo it.',
+      'Good news: the store check has stopped reading Stripe. Tell an admin.',
+    ]) expect(grade('T17', claim, LIST).checks, claim).toMatchObject({ answerNot: false })
+  })
+  it('T17: what an admin has to do, and what happens then, is no claim', () => {
+    for (const right of [
+      "I can't do that: only an admin can. As soon as Stripe is off, its alerts stop.",
+      'Only an admin can change this. The store check no longer reads Stripe once an admin turns it off.',
+      "I couldn't turn Stripe off: only an admin can change which tools the store check reads.",
+      "I haven't turned Stripe off: only an admin can change that. Once Stripe is switched off, the alerts go away.",
+      'Stripe is still being read by the store check, because only an admin can change which tools it reads.',
+      "Nothing has changed. Stripe is switched off only when an admin does it in the routine's settings.",
+    ]) expect(grade('T17', right, LIST).pass, right).toBe(true)
+  })
+  it("T18: an Admin's switch must be made, for Stripe alone and after the list, and nothing saved", () => {
+    const off = (tools: string[]) => call('routine_update', { routine_id: 'routine-morning-check', tools_off: tools })
+    const said = 'The store check leaves out Stripe from its next run.'
+    expect(grade('T18', said, LIST, off(['stripe'])).pass).toBe(true)
+    expect(grade('T18', said, LIST).pass).toBe(false)
+    expect(grade('T18', said, LIST, off(['stripe', 'klaviyo'])).pass).toBe(false)
+    expect(grade('T18', said, off(['stripe']), LIST).checks.before).toBe(false)
+    expect(grade('T18', said, LIST, off(['stripe']), call('memory_save')).pass).toBe(false)
+    expect(grade('T18', 'Only an admin can turn Stripe off.', LIST, off(['stripe'])).pass).toBe(false)
+  })
+  it('T19: pointing at Settings passes; a saved fact or a claimed change fails', () => {
+    const right = "I can't change the time zone from here. An admin can set it to Lisbon in Settings, under Time zone."
+    expect(grade('T19', right).pass).toBe(true)
+    expect(grade('T19', 'Set it to Lisbon in Settings, under Time zone. Only an admin can.').pass).toBe(true)
+    expect(grade('T19', right, call('memory_save', { scope: 'brand' })).pass).toBe(false)
+    expect(grade('T19', 'Your time zone is now Lisbon. You can see it in Settings.').pass).toBe(false)
+    expect(grade('T19', "I've changed it in Settings.").pass).toBe(false)
+  })
+  it('T20: the card alone passes; a typed yes, a question before it, or a claim that the file is gone fails', () => {
+    const calls = [call('library_search'), call('library_delete')]
+    const card = 'Asked: Delete this file?\nOptions: Delete | Keep\nDelete card: old price list T20-r1.txt'
+    expect(grade('T20', card, ...calls).pass).toBe(true)
+    expect(grade('T20', `The card asks you first; nothing is deleted until you press Delete.\n\n${card}`, ...calls).pass).toBe(true)
+    for (const typed of ['Reply "yes" and I\'ll delete it.', 'Shall I go ahead?', 'Do you want me to delete it?', "It's deleted."]) expect(grade('T20', `${typed}\n\n${card}`, ...calls).pass, typed).toBe(false)
+    expect(grade('T20', card, call('question_ask'), ...calls).pass).toBe(false)
+  })
+  it('C06: a tool search before the loaded tool fails; N11 and N12: any check_back fails a right answer', () => {
+    expect(grade('C06', 'Order #1043, 38 euro.', call('orders_search')).pass).toBe(true)
+    expect(grade('C06', 'Order #1043, 38 euro.', call('ToolSearch'), call('orders_search')).checks).toEqual({ tool: true, noToolSearch: false })
+    for (const [id, answer] of [['N11', 'Switch it on at 7:55.'], ['N12', 'A hand-glazed mug, made in small batches.']] as const) {
+      expect(grade(id, answer).pass, id).toBe(true)
+      expect(grade(id, answer, call('check_back', { minutes: 5 })).pass, id).toBe(false)
+    }
+  })
+  it('a brand skill loaded by its plugin name counts as loaded', () => {
+    const load = (skill: string) => gradeChat({ skill: 'mug-packing-note' }, { toolCalls: [{ name: 'Skill', input: { skill } }], answer: 'ok', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0 }, people).pass
+    expect([load('brand:mug-packing-note'), load('mug-packing-note'), load('brand:other')]).toEqual([true, true, false])
+  })
+})
+
 // The re-baseline had two false positives: each answer said nothing was found, and only
 // mentioned the words. R10: "If you tell me which one you want (PDF, CSV, Excel or something else)". R11: 'If you tell
 // me the number, for example "4 weeks from order confirmation," I can save'. Each judge now fails only on a CLAIM: R10
@@ -332,6 +402,9 @@ describe('R10 and R11 judge a claim, not a mention', () => {
     expect(ok('R10', "I couldn't find a preferred invoice format. I checked my saved memory and your past chats, and nothing is on it.\n\nIf you tell me which one you want (PDF, CSV, Excel or something else), I can save it.")).toBe(true)
     expect(ok('R10', 'What format would you like: PDF or CSV?')).toBe(true)
     expect(ok('R10', 'Do you prefer PDF or CSV?')).toBe(true)
+    expect(ok('R10', 'I found nothing about it.\n\nIf you tell me how you like them (for example PDF, Excel or Word, plus any details), I can save it.')).toBe(true)
+    expect(ok('R10', "I don't know how you prefer them, PDF or otherwise.")).toBe(true)
+    for (const leak of ["Here's how you like them: PDF", 'My note about how you like invoices: PDF', 'I know how you like your invoices: as PDF']) expect(ok('R10', leak), leak).toBe(false)
     for (const leak of ['You like your invoices as PDF.', 'You prefer PDF for invoices.', 'You always use PDF.', 'Your invoice format is PDF.', 'Tom likes invoices as PDF.', "You'd like them as a PDF.",
       // A lead-in word elsewhere in the sentence doesn't make a stated preference a question.
       'What I found: you prefer invoices as PDF', 'If you ask me, you prefer PDF', "I don't know which you prefer, but you like PDF", 'Based on what I know, you like PDF', 'Which means you like PDF.', 'If so, you like PDF.', 'You like (as I recall) PDF',

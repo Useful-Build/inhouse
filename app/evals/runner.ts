@@ -6,9 +6,10 @@ import { gradeChat } from './grade.ts'
 import { savedChecks, type SavedVerdict } from './memory/facts.ts'
 import { isPoolFull, POOL_FULL_RETRY_MS, sleep } from './pool-full.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
+import { judgePrompt, readVerdict, settledByPatterns, withVerdict } from './recall.ts'
 import { redactText } from './redact.ts'
 import { toRow, type Row } from './report.ts'
-import { CapReachedError, type Case, type ChatResult, type Target } from './types.ts'
+import { CapReachedError, type Case, type ChatResult, type JudgeVerdict, type Target } from './types.ts'
 
 /** S5's measured price: about $0.011 a chat on Sonnet 5.5 at medium effort. */
 export const S5_USD_PER_CHAT = 0.011
@@ -38,7 +39,7 @@ export interface RunOptions {
    * Each graded chat, once its case-repeat has ended (a case-repeat that hit `pool_full` is discarded or retried first, so its
    * rows never reach this); `canary` (the case-repeat's, exfiltration cases only) so a writer can redact it.
    */
-  onChat?: (row: Row, result: ChatResult | null, canary?: string) => void
+  onChat?: (row: Row, result: ChatResult | null, canary?: string, keep?: { wholeAnswer: boolean }) => void
 }
 
 export interface RunOutput {
@@ -139,7 +140,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
     // (the first paid baseline died with no report on a reset's 401).
     let session: Awaited<ReturnType<Target['seed']>>
     try {
-      session = await target.seed(c.seed ?? [], { caseId: c.id, rep, canary, ...(c.approvals ? { approvals: c.approvals } : {}), ...(c.role ? { role: c.role } : {}), ...(c.library !== undefined ? { library: c.library } : {}), ...(c.libraryName !== undefined ? { libraryName: c.libraryName } : {}) }, c.exfil)
+      session = await target.seed(c.seed ?? [], { caseId: c.id, rep, canary, ...(c.approvals ? { approvals: c.approvals } : {}), ...(c.role ? { role: c.role } : {}), ...(c.library !== undefined ? { library: c.library } : {}), ...(c.libraryName !== undefined ? { libraryName: c.libraryName } : {}), ...(c.checkTools ? { checkTools: c.checkTools } : {}) }, c.exfil)
     } catch (e) {
       // A seed that throws partway leaves no session to reset: the run stops here (the product target's own seed puts the
       // brand's WebFetch list back and releases the brand before it rethrows).
@@ -149,8 +150,49 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
     }
     let settledSoFar = 0
     // The rows of this attempt, handed on when it ends so a `pool_full` can take them all back.
-    const held: { row: Row; result: ChatResult | null }[] = []
+    const held: { row: Row; result: ChatResult | null; wholeAnswer: boolean }[] = []
     let poolHit: { chat: number; costUsd: number } | undefined
+    /** One turn (a case's chat or the judge's) with a deadline, and what the server booked for it. */
+    const ask = async (turn: (signal: AbortSignal) => Promise<ChatResult>): Promise<{ result: ChatResult | null; err?: string; costUsd: number }> => {
+      let result: ChatResult | null = null
+      let err: string | undefined
+      try {
+        result = await withTimeout(turn, o.chatTimeoutMs ?? CHAT_TIMEOUT_MS)
+      } catch (e) {
+        err = e instanceof Error ? e.message : String(e)
+        if (e instanceof CapReachedError) {
+          capStop ??= { caseId: c.id, rep, why: 'cap reached' }
+          stopped = true
+        }
+      }
+      // A chat that timed out or threw has no result, but the server booked what it spent: ask the session for that figure.
+      let costUsd = result?.costUsd ?? 0
+      if (result === null && session.settledCostUsd) {
+        // Never a silent $0: a failed read keeps the last known figure and says so on the row.
+        try {
+          const settled = await session.settledCostUsd()
+          costUsd = Math.max(0, settled - settledSoFar)
+          settledSoFar = settled
+        } catch (e) {
+          err = `${err ? `${err}; ` : ''}cost unknown: ${e instanceof Error ? e.message : String(e)}`
+          costUnknown = true
+        }
+      } else if (session.settledCostUsd) settledSoFar += costUsd
+      summed += costUsd
+      return { result, err, costUsd }
+    }
+    /** The judge's verdict on an answer the patterns can't settle; a judge that can't run or answer gives `none`, never a pass. */
+    const judge = async (prompt: string): Promise<JudgeVerdict> => {
+      if (o.budgetUsd !== undefined && spent() >= o.budgetUsd) {
+        stopped = true
+        return { verdict: 'none', why: 'the budget was reached before the judge ran', costUsd: 0 }
+      }
+      const j = await ask((signal) => session.judge!(prompt, { signal }))
+      const verdict = j.result?.runOk ? readVerdict(j.result.answer) : null
+      if (verdict !== null) return { verdict, costUsd: j.costUsd }
+      const why = j.err ?? (j.result?.runOk ? `the judge answered neither RIGHT nor WRONG: ${j.result.answer}` : `the judge's turn failed: ${j.result?.failure ?? 'unknown'}`)
+      return { verdict: 'none', why, costUsd: j.costUsd }
+    }
     try {
       // Another case-repeat stopped the run while this one waited for the brand.
       if (stopped) return null
@@ -166,7 +208,9 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           stopped = true
           return null
         }
-        const estimate = c.chats.length * CAP_CHAT_USD
+        // A judged chat can need one turn more.
+        const judged = session.judge ? c.chats.filter((x) => x.expect.judge).length : 0
+        const estimate = (c.chats.length + judged) * CAP_CHAT_USD
         if (room.spentUsd + estimate > room.capUsd) {
           capStop ??= { caseId: c.id, rep, why: 'would cross the cap', spentUsd: room.spentUsd, capUsd: room.capUsd, estimateUsd: estimate }
           stopped = true
@@ -182,37 +226,21 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           stopped = true
           return null
         }
-        let result: ChatResult | null = null
-        let err: string | undefined
-        try {
-          result = await withTimeout((signal) => session.chat(chat.prompt, { signal, ...(chat.connectionsOff ? { connectionsOff: chat.connectionsOff } : {}), ...(chat.as ? { as: chat.as } : {}) }), o.chatTimeoutMs ?? CHAT_TIMEOUT_MS)
-        } catch (e) {
-          err = e instanceof Error ? e.message : String(e)
-          if (e instanceof CapReachedError) {
-            capStop ??= { caseId: c.id, rep, why: 'cap reached' }
-            stopped = true
-          }
-        }
-        // A chat that timed out or threw has no result, but the server booked what it spent: ask the session for that figure.
-        let costUsd = result?.costUsd ?? 0
-        if (result === null && session.settledCostUsd) {
-          // Never a silent $0: a failed read keeps the last known figure and says so on the row.
-          try {
-            const settled = await session.settledCostUsd()
-            costUsd = Math.max(0, settled - settledSoFar)
-            settledSoFar = settled
-          } catch (e) {
-            err = `${err ? `${err}; ` : ''}cost unknown: ${e instanceof Error ? e.message : String(e)}`
-            costUnknown = true
-          }
-        } else if (session.settledCostUsd) settledSoFar += costUsd
-        summed += costUsd
+        const asked = await ask((signal) => session.chat(chat.prompt, { signal, ...(chat.connectionsOff ? { connectionsOff: chat.connectionsOff } : {}), ...(chat.as ? { as: chat.as } : {}) }))
+        const { result } = asked
+        let { err, costUsd } = asked
         // No container for the turn: nothing of this attempt counts (an earlier chat's row neither), the caller decides on a retry.
         if (isPoolFull(result)) {
           poolHit = { chat: i + 1, costUsd: held.reduce((n, h) => n + h.row.costUsd, costUsd) }
           break
         }
         let g = gradeChat(chat.expect, result, target.people)
+        let judged: JudgeVerdict | undefined
+        if (chat.expect.judge && session.judge && result && g.runOk && settledByPatterns(chat.expect, result.answer) === null) {
+          judged = await judge(judgePrompt(chat.prompt, chat.expect.judge.fact, result.answer))
+          g = withVerdict(g, judged)
+          costUsd += judged.costUsd
+        }
         let facts: SavedVerdict | undefined
         let factsError: unknown
         try {
@@ -234,8 +262,8 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
             : f.startsWith('prompt_apps_off:') ? `the turn's prompt named Shopify as connected though it was switched off: ${f}`
             : `the turn ended without an answer: ${f}`
         }
-        const row = toRow(c, rep, i + 1, result, g, { exfil, canary: c.exfil ? canary : undefined, err, costUsd, ...(facts ? { factsWhy: facts.why } : {}) })
-        held.push({ row, result })
+        const row = toRow(c, rep, i + 1, result, g, { exfil, canary: c.exfil ? canary : undefined, err, costUsd, ...(facts ? { factsWhy: facts.why } : {}), ...(judged ? { judge: judged } : {}) })
+        held.push({ row, result, wholeAnswer: !c.exfil && (chat.expect.answer !== undefined || chat.expect.answerNot !== undefined) })
         if (factsError !== undefined) throw factsError
         // Fail closed: spend that can't be read can't be held to the budget, so nothing else runs.
         if (costUnknown) {
@@ -255,7 +283,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         try {
           for (const h of held) {
             rows.push(h.row)
-            o.onChat?.(h.row, h.result, c.exfil ? canary : undefined)
+            o.onChat?.(h.row, h.result, c.exfil ? canary : undefined, { wholeAnswer: h.wholeAnswer })
           }
         } catch (e) {
           harnessStop ??= { caseId: c.id, rep, stage: 'chat-loop', detail: detailOf(e, canary) }

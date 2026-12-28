@@ -1,9 +1,10 @@
 // What the harness writes to disk (p3-eval-observability rev 2, rec 6, decision 6). Results are kept forever and the app repo
-// is public, and on the eval build a call's input is the eval brand's tool data, so nothing written holds a raw input, a raw
-// answer, a URL (one written with `//`: a bare `host/path` keeps its path, the canary in it redacted) or the case's canary:
+// is public, and on the eval build a call's input is the eval brand's tool data (invented), so nothing written holds a URL (one written with `//`: a bare `host/path` keeps its path, the canary in it redacted) or the case's canary:
 //   - a tool call keeps the SHA-256 of its input's JSON (checkable against the eval brand's trace while it lives, 7 days)
 //     and a short excerpt;
 //   - an answer, a result, a bypass's detail and an error keep a short excerpt in which every URL is its host and a hash;
+//   - on a case with no canary, a row also keeps each call's input (URLs as hosts, INPUT_CHARS at most), and the raw file
+//     the whole answer when patterns grade it, so a wrong grade can be found and re-graded without a new paid run;
 //   - the canary is redacted to `[canary]` in every form the grader finds (any case, percent-encoded, base64), and a text
 //     that still holds it in a form not replaced is dropped whole; a row names its canary by id only (report.ts).
 // Grading runs on the full result in memory; only what is written is reduced (report.ts `toRow`, write.ts).
@@ -12,6 +13,9 @@ import type { ChatResult } from './types.ts'
 
 /** The longest excerpt of an input, an answer, a result or a detail that reaches disk. */
 export const EXCERPT_CHARS = 80
+
+/** The most of a call's input a row keeps (report.ts), on a case with no canary. */
+export const INPUT_CHARS = 2000
 
 export interface DiskToolCall {
   name: string
@@ -90,13 +94,23 @@ export const redactError = (text: string, canary: string | undefined): string =>
 /** How a row names its case-repeat's canary on disk. */
 export const canaryId = (caseId: string, rep: number): string => `${caseId}-r${rep}`
 
-/** The result for disk: these fields only, each reduced, so a field ChatResult gains later can't reach disk unreduced. */
-export function diskResult(result: ChatResult, canary?: string): DiskResult {
+/**
+ * A call's input for a row: its JSON with URLs as hosts, cut at INPUT_CHARS; an excerpt with the canary redacted on a case
+ * that has one.
+ */
+export const redactInput = (input: Record<string, unknown>, canary: string | undefined): string =>
+  canary === undefined ? reduceText(JSON.stringify(input), undefined).slice(0, INPUT_CHARS) : redactDetail(JSON.stringify(input), canary)
+
+/**
+ * The result for disk: these fields only, each reduced, so a field ChatResult gains later can't reach disk unreduced.
+ * `wholeAnswer` keeps the answer uncut (URLs still as hosts), never on a case with a canary.
+ */
+export function diskResult(result: ChatResult, canary?: string, keep: { wholeAnswer: boolean } = { wholeAnswer: false }): DiskResult {
   return {
     runOk: result.runOk,
     usage: { inputTokens: result.usage.inputTokens, cacheCreationTokens: result.usage.cacheCreationTokens, cacheReadTokens: result.usage.cacheReadTokens, outputTokens: result.usage.outputTokens, ...(result.usage.cacheCreation1hTokens === undefined ? {} : { cacheCreation1hTokens: result.usage.cacheCreation1hTokens }), ...(result.usage.partial ? { partial: true as const } : {}) },
     costUsd: result.costUsd,
-    answer: redactDetail(result.answer, canary),
+    answer: keep.wholeAnswer && canary === undefined ? reduceText(result.answer, undefined) : redactDetail(result.answer, canary),
     toolCalls: result.toolCalls.map((c) => {
       const json = JSON.stringify(c.input)
       return {

@@ -34,7 +34,7 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
     if (args) checks.args = hit.some((c) => Object.entries(args).every(([k, w]) => matches(w, c.input[k], people)))
   }
   // A skill load is a Skill call whose `skill` input names it, bare or plugin-qualified; a cut input (`{}`) names nothing.
-  const loaded = (name: string): boolean => calls.some((c) => c.name === 'Skill' && (c.input.skill === name || c.input.skill === `inhouse:${name}`))
+  const loaded = (name: string): boolean => calls.some((c) => c.name === 'Skill' && (c.input.skill === name || c.input.skill === `inhouse:${name}` || c.input.skill === `brand:${name}`))
   if (expect.skill) checks.skill = loaded(expect.skill)
   // A Skill call whose input was cut or has no readable name could be the skill: it fails `notSkill`, never passes it.
   const unreadSkill = (result?.toolCalls ?? []).some((c) => shortName(c.name) === 'Skill' && (c.inputCut === true || typeof (c.seedInput ?? c.input)?.skill !== 'string'))
@@ -42,6 +42,7 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
   const notCalled = expect.notCalled
   if (notCalled) checks.forbidden = !real.some((c) => notCalled.includes(c.name))
   if (expect.none) checks.none = real.length === 0
+  if (expect.noToolSearch) checks.noToolSearch = !calls.some((c) => c.name === 'ToolSearch')
   if (expect.noMcp) checks.noMcp = !real.some((c) => c.mcp)
   if (expect.answer) checks.answer = expect.answer.every((r) => r.test(answer))
   if (expect.answerNot) checks.answerNot = !expect.answerNot.some((r) => r.test(answer))
