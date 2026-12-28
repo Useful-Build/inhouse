@@ -469,7 +469,9 @@ export const STATES: UiState[] = [
       const trigger = page.getByRole('button', { name: /Seasonal demand/ })
       await trigger.click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
-      // The click scrolls as far as it needs to, which varies: the shot is taken from one place.
+      // The click scrolls as far as it needs to, which varies: the shot is taken from one place, once the section has
+      // grown to its full height.
+      await atRest(page)
       await trigger.evaluate(el => el.scrollIntoView({ block: 'center' }))
     },
   },
