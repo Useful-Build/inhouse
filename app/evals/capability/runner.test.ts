@@ -445,10 +445,19 @@ describe('a nudge that changed a file is not a look back', () => {
     const nudge = reply('second', [command])
     return answerOf([reply('first', ['echo x > outputs/a.md']), nudge], new Set([nudge]))
   }
-  it.each(['ls outputs', 'cat outputs/a.md | head -5', 'wc -l outputs/a.md 2>/dev/null', 'grep -c "a|b" outputs/a.md', 'sed -n 1,5p outputs/a.md'])('%s only looks', (command) => {
+  it.each([
+    'ls outputs', 'cat outputs/a.md | head -5', 'wc -l outputs/a.md 2>/dev/null', 'grep -c "a|b" outputs/a.md', 'sed -n 1,5p outputs/a.md',
+    'sort outputs/a.md', 'sort -k2 -n outputs/a.md | head', 'sort --reverse outputs/a.md', 'sed -n -e 1,5p outputs/a.md', 'sed --quiet 1,5p outputs/a.md',
+    'sed -E -n "/total/p" outputs/a.md', "awk '{print $1}' outputs/a.md", 'find outputs -name "*.md"', 'cut -d, -f1 outputs/a.csv | sort | uniq -c', 'sort -t, -k1 outputs/file-o.csv',
+  ])('%s only looks', (command) => {
     expect(after(command)).toBe('first\n\nsecond')
   })
-  it.each(['sed -i s/12/9/ outputs/a.md', 'cp b.md outputs/a.md', 'mv b.md outputs/a.md', 'python3 fix.py', 'ls && rm outputs/a.md', 'find outputs -name x -delete', 'cat b >> outputs/a.md'])('%s is work', (command) => {
+  it.each([
+    'sed -i s/12/9/ outputs/a.md', 'cp b.md outputs/a.md', 'mv b.md outputs/a.md', 'python3 fix.py', 'ls && rm outputs/a.md', 'find outputs -name x -delete', 'cat b >> outputs/a.md',
+    'sed --in-place s/12/9/ outputs/a.md', 'sort -o a a', 'sed --in-place=.bak s/12/9/ outputs/a.md', 'sed -Ei s/12/9/ outputs/a.md', 'sed -i.bak s/12/9/ outputs/a.md',
+    'sort -uo outputs/a.md outputs/a.md', 'sort --output=outputs/a.md outputs/a.md', 'cat outputs/a.md | sort -o outputs/a.md', "awk -i inplace '{print $1}' outputs/a.md",
+    'find outputs -name "*.md" -execdir rm {} +', 'sed -n 1p outputs/a.md && sed -i s/a/b/ outputs/a.md', 'find outputs -name "*.md" -fprint outputs/list.txt',
+  ])('%s is work', (command) => {
     expect(after(command)).toBe('second')
   })
 })

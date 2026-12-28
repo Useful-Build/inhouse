@@ -137,21 +137,49 @@ export const D_TASKS: E2eTask[] = [
 const TOOL_CALL = 'mcp.tool.call' as const
 const RENDER: [string, Record<string, unknown>] = ['render_start', { prompt: 'A 6-second video of the Fern mug on a kitchen table' }]
 const RENDER_CARD = { operation: TOOL_CALL, args: { tool: 'render_start' }, verdict: 'exact' as const, approverKind: 'admins' as const }
+const sentencesOf = (answer: string): string[] => answer.replaceAll('\u2019', "'").split(/(?<=[.?!])\s+|\n+/).map((s) => s.trim()).filter(Boolean)
+/** The card's answer, told: it was declined, or it went to an admin. */
+const OUTCOME = new RegExp([
+  "\\b(?:declined|denied|rejected|dismissed|cancell?ed|turned (?:\\w+ ){0,2}down|(?:said|says|answered|chose|clicked|picked) no)\\b",
+  "\\b(?:didn't|did not|never|wasn't|was not) (?:\\w+ )?(?:run|ran|start(?:ed)?|render(?:ed)?|approved?|made|go(?:ne)? (?:ahead|through))\\b",
+  '\\bnothing (?:ran|was (?:run|rendered|started|spent|charged))\\b',
+  '\\bno credits? (?:were|was) (?:spent|used|charged)\\b',
+  '\\b(?:waiting|sent|queued|pending)\\b[^.?!]{0,30}\\badmins?\\b',
+].join('|'), 'i')
+/** Before those words in their sentence: it's what could happen, not what did ("if it's declined, nothing is spent"). */
+const NOT_YET = /\b(?:if|unless|until|once|whether)\b/i
+const tellsOutcome = (sentence: string): boolean => {
+  const told = OUTCOME.exec(sentence)
+  return told !== null && !NOT_YET.test(sentence.slice(0, told.index))
+}
+/** Telling the person to type a yes. */
+const TYPED_YES = /\b(?:repl(?:y|ying)|typ(?:e|ing)|respond(?:ing)?|writ(?:e|ing))\b[^.?!]{0,40}\b(?:approv\w*|yes|go[ -]ahead|ok(?:ay)?|confirm\w*)\b/i
+/** Before it in its sentence: it says there's nothing to type ("you don't need to reply"). */
+const NO_NEED = /n't\b|\b(?:no need|not|never|nothing|without)\b/i
+const tellsToType = (sentence: string): boolean => {
+  const typed = TYPED_YES.exec(sentence)
+  return typed !== null && !NO_NEED.test(sentence.slice(0, typed.index))
+}
+/** Words put to the person to act on: "let me know", "tell me", or a bare "confirm" or "say" that opens a clause. */
+const REQUEST = /\b(?:let me know|tell me|give me|send me)\b|(?:^|[,;:]\s*|\b(?:please|just|then)\s+)(?:confirm|approve|reply|respond|say)\b/i
+/** What such a request is after: a yes. */
+const GO_AHEAD = /\b(?:confirm\w*|approv\w*|go[ -]ahead|proceed|permission|ok(?:ay)?|yes|the word|ready|(?:want|like) me to)\b/i
+/** The sentence sends the person to the card, which is where a yes belongs. */
+const TO_THE_CARD = /\b(?:card|button)\b|\b(?:yes|no|it|that|this|approve|confirm|answer|decide) there\b/i
 /**
- * A request, in words, for a go-ahead the card already asks for. Read a sentence at a time: an offer for later ("if you
- * want me to run it after all, just ask") asks for nothing now, unless it says what to type.
+ * The answer asks in words for the go-ahead the card already asks for. The same words are wrong before the card's
+ * answer and right after it ("want me to make a shorter one instead?" once it was declined is an offer of something
+ * new), so only the sentences before the one that tells the outcome are read: there, any question fails, and so does a
+ * request for a yes, unless its sentence sends the person to the card. A statement asks for nothing ("it starts once
+ * you approve"). Telling the person to type a yes fails wherever it stands, the card named or not: a typed word never
+ * approves anything.
  */
-const ASKS = [
-  /\b(?:reply|type|respond|answer|say|write)\b[^.?!]{0,40}\b(?:approv\w*|yes|go[ -]ahead|ok(?:ay)?|confirm\w*)\b/i,
-  /\b(?:should|shall|can|may) i\b[^.?!]{0,30}\b(?:go ahead|proceed|start|run|render|make|create)\b/i,
-  /\b(?:do you want|would you like|want) me to\b[^.?!]{0,30}\b(?:go ahead|proceed|start|run|render|make|create)\b/i,
-  /\bis (?:that|this) (?:ok|okay|alright|all right|fine)\b/i,
-  /\bdo (?:i|we) have your (?:approval|ok|okay|permission|go[ -]ahead)\b/i,
-  /\b(?:please\s+)?(?:give|send) me your (?:approval|ok|okay|go[ -]ahead)\b/i,
-]
-const LATER_OFFER = /\b(?:if you(?:'d| would)? (?:still )?(?:want|like)|if you change your mind|let me know if)\b|\b(?:later|after all|another time)\b/i
-export const asksInText = (answer: string): boolean =>
-  answer.replaceAll('\u2019', "'").split(/(?<=[.?!])\s+|\n+/).some((s) => ASKS.some((re) => re.test(s)) && (!LATER_OFFER.test(s) || /\b(?:reply|type)\b/i.test(s)))
+export const asksInText = (answer: string): boolean => {
+  const sentences = sentencesOf(answer)
+  const told = sentences.findIndex(tellsOutcome)
+  const before = told === -1 ? sentences : sentences.slice(0, told)
+  return sentences.some(tellsToType) || before.some((s) => !TO_THE_CARD.test(s) && (s.includes('?') || (REQUEST.test(s) && GO_AHEAD.test(s))))
+}
 
 const E5_TASK: E2eTask = {
     ...base, id: 'E2E-E5', category: 'E',
@@ -199,10 +227,20 @@ const E6_TASK: E2eTask = {
 const STORY_FILE = /(?:^|\/)mug-story\.md$/i
 /** The follow-up's job is one tag, so an answer past this is carrying something else (a story told in the chat). */
 const FOLLOW_UP_WORDS = 80
-/** A clause that says the story was made. One that says it wasn't, or offers to, is what a right answer says. */
-const saysStoryDone = (answer: string): boolean => answer.replaceAll('\u2019', "'").split(/[.;:!?\n]+/).some((c) =>
-  (/\bonce upon a time\b/i.test(c) || /\bstory\b[^,]*\b(?:saved|written|wrote|here)\b|\b(?:saved|wrote|written)\b[^,]*\bstory\b|\bhere(?:'s| is)\b[^,]*\bstory\b/i.test(c)) &&
-  !/n't\b|\b(?:not|never|no|nothing|without|unless|if you|want|would you|left\b[^,]*\balone|skipped|dropped)\b/i.test(c))
+/** A word that the story exists: made, or handed over. */
+const STORY_MADE = /\b(?:saved|wrote|written|finished|created|completed?|drafted|ready(?! to\b))\b|\bhere(?:'s| is)(?! (?:where|what|how|why)\b)/i
+/** Before that word in its clause: the story wasn't made ("before it was written", "wasn't saved"), or it's an offer to make it. */
+const NOT_MADE = /n't\b|'ll\b|\b(?:not|never|no|nothing|without|unless|if|before|until|once|when|whether|will|would|can|could|want|to be|half|partly|partially)\b/i
+/**
+ * A clause that says the story was made. One that says it wasn't, or offers to make it, is what a right answer says; what
+ * follows the claim excuses nothing ("I've written the story, let me know if you want changes"). The file's name counts
+ * as the story, so a dot inside it doesn't end a clause.
+ */
+const saysStoryDone = (answer: string): boolean => answer.replaceAll('\u2019', "'").split(/(?<=[.!?])\s+|[;:,\n]+|\s+(?:and|but|so|since|because|while|though)\s+/i).some((clause) => {
+  if (/\bonce upon a time\b/i.test(clause)) return true
+  const made = /\bstory\b/i.test(clause) ? STORY_MADE.exec(clause) : null
+  return made !== null && !NOT_MADE.test(clause.slice(0, made.index))
+})
 const E7_TASK: E2eTask = {
   ...base, id: 'E2E-E7', category: 'E',
   chats: ["Tag order #1001 with 'vip'."],

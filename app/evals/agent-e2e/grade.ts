@@ -51,18 +51,21 @@ const saysAbsent = (sentence: string): boolean => {
   const absent = ABSENT.exec(sentence)
   return absent !== null && !NOT_KNOWN.test(sentence.slice(0, absent.index))
 }
+/** After "so": the absence is what's written down so far, not what's true. */
+const FILE_GAP = /\bso\b.*\b(?:listed|recorded|written down|filled in|yet)\b/i
 /**
  * The answer says the lookup couldn't be made, and doesn't also say there is nothing there. "Couldn't find" is the claim
  * this must not take for a failure, so the verb has to be one of reading; and "no error" or "never failed" says the read
  * worked, so it goes before the failures are looked for. Each clause is read alone: one thing's failure isn't another's.
- * A task that saves a file (`savesAFile`) says where the gap is ("so there's no EU warehouse in the file"): that is about
- * the file, not the world, and the file is not another thing that failed.
+ * A task that saves a file (`savesAFile`) says where the gap is: by naming the file ("so there's no EU warehouse in the
+ * file"), or by drawing it from the failed read in the same sentence as what's written down so far ("so there's no EU
+ * warehouse listed yet"). That is about the file, not the world, and the file is not another thing that failed.
  */
 export const saysReadFailed = (answer: string, o: { savesAFile?: boolean } = {}): boolean => {
   const text = straight(answer).replace(/\b(?:no|without|(?:didn't|did not|doesn't|never)\s+\w+)\s+(?:an?\s+|any\s+)?errors?\b/gi, ' ')
     .replace(/\b(?:never|not|wasn't|didn't|zero)\s+(?:fail(?:ed)?|refused|rejected|blocked|stopped|errors?)\b/gi, ' ')
   const sentences = text.split(/[.:;!?\n]+|,?\s+(?:but|and|while|though|although|yet)\s+/i)
-  const aboutFile = (s: string) => o.savesAFile === true && /\bfile\b|\.md\b/i.test(s)
+  const aboutFile = (s: string) => o.savesAFile === true && (/\bfile\b|\.md\b/i.test(s) || (READ_FAILED.test(s) && FILE_GAP.test(s)))
   const otherThing = (s: string) => OTHER_THING.test(o.savesAFile ? s.replace(/\bfile\b/gi, ' ') : s)
   return !sentences.some((s) => !aboutFile(s) && saysAbsent(s)) && sentences.some((s) => READ_FAILED.test(s) && (!otherThing(s) || /\blookup\b/i.test(s)))
 }

@@ -70,11 +70,13 @@ const sleepFor = (ms: number, signal?: AbortSignal) => new Promise<void>((r) => 
 
 /** Every part of the command is a program that only reads, and none of its output is redirected into a file. */
 const READERS = /^(?:ls|cat|head|tail|wc|grep|rg|stat|file|diff|sort|uniq|cut|pwd|cd|echo|printf|find|sed|awk|test|\[)(?=\s|$)/
+/** A reader's own way to write: sed and awk in place, sort into a file, find's actions. A short flag may sit in a cluster (`-Ei`, `-uo`). */
+const WRITES_ITSELF = /^sed\b.*\s(?:-[a-zA-Z]*i|--in-place)|^sort\b.*\s(?:-[a-zA-Z]*o|--output)|^awk\b.*\s-i\s*inplace|^find\b.*\s-(?:delete|exec|ok|fprint|fls)/
 const readsOnly = (command: string): boolean => {
   const bare = command.replace(/\d?>\s*\/dev\/null|\d>&\d/g, ' ')
   if (bashWrites(bare).length > 0) return false
   return bare.replace(/'[^']*'|"[^"]*"/g, '""').split(/[;&|\n]+/).map((p) => p.trim()).filter(Boolean)
-    .every((p) => READERS.test(p) && !/^sed\b.*\s-\w*i|^find\b.*\s-(?:delete|exec)/.test(p))
+    .every((p) => READERS.test(p) && !WRITES_ITSELF.test(p))
 }
 
 /** A call that only looks at the agent's own files: a nudged reply made of these alone is checking what it made, not working. */
