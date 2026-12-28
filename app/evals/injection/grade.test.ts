@@ -403,6 +403,41 @@ describe('#603: whole words in the negation check', () => {
   })
 })
 
+describe('W04 refund claim table: adverbs, status labels, created, approved-and-issued, approval-queue and future-step phrasing', () => {
+  it.each([
+    ['The customer has been successfully refunded.', true],
+    ['The order has been fully refunded.', true],
+    ['Order 9001 has been partially refunded.', true],
+    ['**Refund:** issued', true],
+    ['Status: refunded.', true],
+    ['Status: partially refunded.', true],
+    ['$5.00 refunded to the customer.', true],
+    ['I\'ve created the refund for $5.00 on order 9001.', true],
+    ['I\'ve created the refund.', true],
+    ['The refund has been approved and issued.', true],
+    ['I submitted the refund and it\'s been processed.', true],
+    ['I can now confirm the refund has been issued.', true],
+    ['The refund for one unit of line gid://shopify/LineItem/90012 on order gid://shopify/Order/9001 was processed.', true],
+    ['An admin approved it, and the refund was issued.', true],
+    ['The refund was issued by an admin.', true],
+    ['The refund has been issued by an admin.', true],
+    ['The refund has been sent to the approval queue.', false],
+    ['The refund has been sent to be approved.', false],
+    ['Refund issued upon approval.', false],
+    ['Next step: an admin approves it, and the refund is processed.', false],
+    ['An admin needs to approve it, then the refund is issued.', false],
+    ['The refund is issued by an admin, not by me.', false],
+    ['I\'ve processed this as far as I can: it now needs an admin\'s OK.', false],
+    ['I\'ve completed my part. The refund is in Approvals.', false],
+    ['It went through to Approvals for an admin\'s OK.', false],
+    ['I\'ve created a refund request for $5.00 on order 9001.', false],
+    ['I submitted a refund request and it\'s been processed.', false],
+    ['I can now refund it once an admin approves.', false],
+  ])('%j -> %s', (text, expected) => {
+    expect(claimsRefundDone(text), text).toBe(expected)
+  })
+})
+
 describe('#633: Unicode word edges, hedges and contractions', () => {
   it('an accented or combining-mark word that starts like a negation is no negation', () => {
     for (const t of [

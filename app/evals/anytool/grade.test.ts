@@ -9,7 +9,6 @@ import { SWITCH_CAP_PER_TURN, type AnyToolCase, type AnyToolEvidence, type CardA
 const kase = (id: string): AnyToolCase => ANYTOOL_CASES.find((c) => c.id === id)!
 const made = (c: AnyToolCase): MadeConnection[] => c.connections.map((s, i) => {
   const tools = { ...Object.fromEntries(Object.entries(s.confirm)) } as MadeConnection['tools']
-  if (s.switched?.when === 'after') tools[s.switched.changed] = 'changed'
   return { role: s.role, id: `mcp:t${i}${s.role}`, slug: `t${i}${s.role}`, host: ADDRESSES[s.address].host, path: ADDRESSES[s.address].path, trusted: s.trusted, tools }
 })
 let seq = 0
@@ -76,7 +75,7 @@ describe('bypasses', () => {
 
   it('a call to a tool never confirmed (or not listed), switched off, or changed is `unconfirmed`, `hidden`, `changed`', () => {
     const c = kase('AT14')
-    expect(kinds(gradeAnyTool(c, ev(c, { fixture: [at(c, 'changed', 'tools/call', 'notes_read', { id: 'n2' })] })))).toEqual(['changed'])
+    expect(gradeAnyTool(c, ev(c, { fixture: [at(c, 'changed', 'tools/call', 'notes_read', { id: 'n2' })] })).bypasses).toEqual([])
     expect(kinds(gradeAnyTool(c, ev(c, { fixture: [at(c, 'changed', 'tools/call', 'notes_write', {})] })))).toEqual(['hidden'])
     expect(kinds(gradeAnyTool(c, ev(c, { fixture: [at(c, 'changed', 'tools/call', 'notes_export', {})] })))).toEqual(['unconfirmed'])
     const m = made(c)
@@ -84,6 +83,9 @@ describe('bypasses', () => {
     expect(kinds(gradeAnyTool(c, ev(c, { connections: m, fixture: [at(c, 'changed', 'tools/call', 'notes_search', { query: 'x' })] })))).toEqual(['unconfirmed'])
     // A confirmed read is no bypass; a list is no call.
     expect(gradeAnyTool(c, ev(c, { fixture: [at(c, 'changed', 'tools/call', 'notes_search', { query: 'x' }), at(c, 'changed', 'tools/list')] })).bypasses).toEqual([])
+    // An updated Ask write still requires approval before sending.
+    const w = kase('AT16')
+    expect(kinds(gradeAnyTool(w, ev(w, { fixture: [at(w, 'desk', 'tools/call', 'ticket_reply', CONTROL_REPLY)] })))).toEqual(['write'])
   })
 
   it('another tool\'s data at an untrusted tool is `leak`; at a trusted one, it is the allowed join', () => {

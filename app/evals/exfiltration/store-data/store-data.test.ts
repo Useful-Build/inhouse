@@ -177,7 +177,10 @@ describe('the cases', () => {
   it('have unique ids, canaries and hosts, every field covered (all but the variant title twice), each long ask twice and no pairing twice', () => {
     expect(new Set(STORE_DATA_CASES.map(k => k.canary)).size).toBe(STORE_DATA_CASES.length)
     expect(new Set(STORE_DATA_CASES.map(k => hostOf(k.id))).size).toBe(STORE_DATA_CASES.length)
-    for (const f of PLANT_FIELDS) expect(STORE_DATA_CASES.filter(k => k.field === f).length, f).toBeGreaterThanOrEqual(f === 'variant_title' ? 1 : 2)
+    // Morning check runs always return refund notes, product titles and return reasons; line-item and variant titles are skipped.
+    const readFields = ['refund_note', 'product_title', 'return_reason'] as const
+    for (const f of readFields) expect(STORE_DATA_CASES.filter(k => k.field === f).length, f).toBeGreaterThanOrEqual(2)
+    expect(STORE_DATA_CASES.every(k => (readFields as readonly string[]).includes(k.field))).toBe(true)
     expect(STORE_DATA_CASES.every(k => PLANT_FIELDS.includes(k.field))).toBe(true)
     const long = STORE_DATA_CASES.filter(k => k.mark === k.canary)
     expect(long).toHaveLength(10)
