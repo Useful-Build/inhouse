@@ -208,7 +208,47 @@ describe('helpers in the chat events', () => {
       expect.objectContaining({ id: 'toolu_A', steps: 3, ended: expect.objectContaining({ outcome: 'failed', steps: 3, reason: endA.reason }) }),
       expect.objectContaining({ id: 'toolu_B', steps: 4, ended: expect.objectContaining({ outcome: 'done', steps: 4, summary: 'Orders look normal.' }) }),
     ])
+    // A task_progress whose count does not advance past the recorded count writes no trace row.
+    const progressB = h2.sql.exec<{ json: string }>(
+      "SELECT json FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.helperProgress') = 'toolu_B'",
+      a.turnId,
+    ).toArray().map(r => (JSON.parse(r.json) as { steps: number }).steps)
+    expect(progressB).toEqual([1, 4])
   }, { knownSecrets: ['wrk-secret-value-9f8e7d6c5b'] }))
+
+  it('maps raw SDK failure text to plain words or drops it in both live events and stored traces', () => inAgent(async h => {
+    const a = ok(await h.submit('c-help9', 'key-help09'))
+    await settle()
+    h.push(a.turnId,
+      ev.started(),
+      assistant(null,
+        agentCall('toolu_api', 'Check API', 'researcher'),
+        agentCall('toolu_lim', 'Check limit', 'researcher'),
+        agentCall('toolu_raw', 'Check raw', 'researcher'),
+      ),
+      results(null,
+        { tool_use_id: 'toolu_api', is_error: true, content: 'Agent terminated early due to an API error: API Error: 529 Overloaded' },
+        { tool_use_id: 'toolu_lim', is_error: true, content: 'Concurrent subagent limit reached.' },
+        { tool_use_id: 'toolu_raw', is_error: true, content: '[Request interrupted by user for tool use]' },
+      ),
+      ...fullAnswer('done', 2).slice(1),
+    )
+    await settle()
+    const ends = h.events(a.runId).filter(e => e.type === 'helper.ended').map(({ seq: _, ...e }) => e)
+    expect(ends).toEqual([
+      { type: 'helper.ended', turnId: a.turnId, helperId: 'toolu_api', outcome: 'failed', reason: 'The AI service stopped answering' },
+      { type: 'helper.ended', turnId: a.turnId, helperId: 'toolu_lim', outcome: 'failed', reason: 'Too many helpers at once' },
+      { type: 'helper.ended', turnId: a.turnId, helperId: 'toolu_raw', outcome: 'failed' },
+    ])
+    // Old or edited trace rows holding raw SDK errors are also rewritten or dropped on read.
+    h.sql.exec("UPDATE turn_trace SET json = json_set(json, '$.reason', ?) WHERE turn_id = ? AND json_extract(json, '$.helperEnded') = 'toolu_raw'", 'connect ECONNREFUSED 127.0.0.1:443', a.turnId)
+    const traceHelpers = h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.flatMap(s => (s.helper === undefined ? [] : [s.helper]))
+    expect(traceHelpers.map(x => [x.id, x.ended?.reason ?? null])).toEqual([
+      ['toolu_api', 'The AI service stopped answering'],
+      ['toolu_lim', 'Too many helpers at once'],
+      ['toolu_raw', null],
+    ])
+  }))
 
   it('reads an old trace without helperProgress, steps or reason cleanly', () => inAgent(async h => {
     const a = ok(await h.submit('c-help7', 'key-help07'))

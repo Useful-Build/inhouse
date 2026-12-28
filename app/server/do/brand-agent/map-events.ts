@@ -386,6 +386,22 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   return cutHelperSummary(sentence)
 }
 
+const API_ERROR = /\bapi\s+error\b/i
+const HELPER_LIMIT = /concurrent\s+subagent\s+limit/i
+
+/**
+ * A failed helper's short plain-text reason from its `Agent` call's error result. Known SDK errors become plain words;
+ * raw frames, JSON, subagent internals and socket codes give null so the row falls back to "Didn't finish" (plus any
+ * step count). Anything else goes through `helperSummary` for markdown stripping, secret scrubbing and length capping.
+ */
+export function helperReason(text: string, known: readonly string[] = []): string | null {
+  const trimmed = text.trimStart()
+  if (API_ERROR.test(trimmed)) return 'The AI service stopped answering'
+  if (HELPER_LIMIT.test(trimmed)) return 'Too many helpers at once'
+  if (trimmed.startsWith('[') || trimmed.startsWith('<') || trimmed.includes('{"') || /subagent/i.test(trimmed) || trimmed.includes('ECONN')) return null
+  return helperSummary(text, known)
+}
+
 /** The helper an `Agent` call starts, when the chat can show it: its id fits `HelperIdSchema`, its work is known, it has a name. */
 function startedHelper(block: Record<string, unknown>): StartedHelper | undefined {
   const input = block.input

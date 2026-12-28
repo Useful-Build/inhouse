@@ -27,7 +27,7 @@ import { ioFrom } from '@eval-trace'
 import { safeError } from '../../safe-error.ts'
 import { HIDDEN_TURN_SOURCES, isServerTurnSource, serverTurnTitle } from '../../../shared/server-turn-text.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
-import { helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
+import { helperReason, helperSummary, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -223,7 +223,7 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
         if (step?.helper !== undefined && step.helper.ended === undefined && (rec.outcome === 'done' || rec.outcome === 'failed')) {
           // Read back through the same cleaning and cap as the write, so an older or edited row stays a safe one-line finding or reason.
           const summary = rec.outcome === 'done' && typeof rec.summary === 'string' ? helperSummary(rec.summary, known) : null
-          const reason = rec.outcome === 'failed' && typeof rec.reason === 'string' ? helperSummary(rec.reason, known) : null
+          const reason = rec.outcome === 'failed' && typeof rec.reason === 'string' ? helperReason(rec.reason, known) : null
           const endedSteps = typeof rec.steps === 'number' && Number.isInteger(rec.steps) && rec.steps >= 0 ? rec.steps : undefined
           step.helper = {
             ...step.helper,

@@ -6,7 +6,7 @@
 import { ACTION_WORDS } from '../../egress/actions.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { capUtf8 } from '../../../shared/cap-utf8.ts'
-import { TOOL_ERROR_MAX_BYTES, TOOL_ERROR_SCAN_BYTES, helperName, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { TOOL_ERROR_MAX_BYTES, TOOL_ERROR_SCAN_BYTES, helperName, helperReason, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME, GENERIC_LABEL, stepLabel } from '../../../shared/step-label.ts'
@@ -476,5 +476,21 @@ describe('mapTaskMessage: helper links and done-so-far step counts', () => {
       .toEqual({ kind: 'ended', taskId: 'tk1', label: 'A helper failed', toolUseId: 'toolu_A' })
     expect(mapTaskMessage({ type: 'system', subtype: 'task_progress', task_id: 'tk1', ambient: true, usage: { tool_uses: 5 } }, false)).toBeNull()
     expect(mapTaskMessage({ type: 'system', subtype: 'task_progress', task_id: 'tk1', usage: { tool_uses: 5 } }, true)).toBeNull()
+  })
+})
+
+describe('helperReason: plain-text reasons for failed helpers', () => {
+  it.each([
+    ['Agent terminated early due to an API error: API Error: 529 Overloaded', 'The AI service stopped answering'],
+    ['Concurrent subagent limit reached.', 'Too many helpers at once'],
+    ['[Request interrupted by user for tool use]', null],
+    ['<tools-used-before-summary>Read</tools-used-before-summary> failed', null],
+    ['Failed: {"error":"boom"}', null],
+    ['The subagent exited early.', null],
+    ['connect ECONNREFUSED 127.0.0.1:443', null],
+    ['Stripe stopped answering', 'Stripe stopped answering'],
+    ['**Ran out** of [steps](https://example.test/docs).', 'Ran out of steps.'],
+  ] as const)('%j is %j', (input, want) => {
+    expect(helperReason(input)).toBe(want)
   })
 })

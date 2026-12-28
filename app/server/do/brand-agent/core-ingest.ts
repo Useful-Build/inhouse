@@ -6,7 +6,7 @@ import type { TokenRefusal } from './tokens.ts'
 import { LiveOrder } from './live-order.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
-import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { HELPER_TOOLS, helperReason, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
 import { keepToolIo, toolInputs } from './tool-io.ts'
 import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
@@ -468,6 +468,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     const helperId = task.toolUseId ?? this.helperOfTask(t.turn_id, task.taskId)
     if (helperId === null || !this.hasHelper(t.turn_id, helperId)) return
     const before = this.helperStepCount(t.turn_id, helperId)
+    if (task.steps !== undefined && task.steps <= before) return
     this.trace(t.turn_id, now, { helperProgress: helperId, ...(task.steps === undefined ? {} : { steps: task.steps }) })
     const count = this.helperStepCount(t.turn_id, helperId)
     if (count > before) this.emit(t.run_id, t.turn_id, { type: 'helper.progress', turnId: t.turn_id, helperId, steps: count })
@@ -494,9 +495,8 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (turnId === t.turn_id && row.parent === null && row.tool !== null && HELPER_TOOLS.has(row.tool) && HelperIdSchema.safeParse(result.toolUseId).success) {
       const outcome = result.isError ? 'failed' : 'done'
       // A result over the runner's cap arrives cut, with no text: it has no finding or reason to keep.
-      const cleaned = result.text !== '' && !result.cut ? helperSummary(result.text, this.d.knownSecrets) : null
-      const summary = outcome === 'done' ? cleaned : null
-      const reason = outcome === 'failed' ? cleaned : null
+      const summary = outcome === 'done' && result.text !== '' && !result.cut ? helperSummary(result.text, this.d.knownSecrets) : null
+      const reason = outcome === 'failed' && result.text !== '' && !result.cut ? helperReason(result.text, this.d.knownSecrets) : null
       const steps = this.helperStepCount(t.turn_id, result.toolUseId)
       this.emit(t.run_id, t.turn_id, {
         type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome,
