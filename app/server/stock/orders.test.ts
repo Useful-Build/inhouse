@@ -431,9 +431,56 @@ describe('on its way (failures 4, 5)', () => {
     }
     const newest = (await openOrders(db, TZ, plusDays(TODAY, days.length - 1), 0)).at(-1)!
     expect([newest.number, newest.lines[0]!.cameIn, newest.arrived]).toEqual([made, null, false])
-    // Still on its way whole, until its day.
-    expect(onOrder([newest], variant(1), '2026-12-31').ordered).toBe(newest.lines[0]!.quantity)
+    // On its way up to the group's remaining units (never past the order's own quantity), until its day.
+    const expected = newest.lines[0]!.overlap === undefined ? newest.lines[0]!.quantity : Math.min(newest.lines[0]!.quantity, newest.lines[0]!.overlap.out)
+    expect(onOrder([newest], variant(1), '2026-12-31').ordered).toBe(expected)
     expect(onOrder([newest], variant(1), '2027-01-01')).toEqual({ ordered: 0, overdue: { order: made, expectedOn: '2026-12-31' } })
+  })
+  it('overlapping orders count delivered units once across the group without closing either order', async () => {
+    await readOn(TODAY, 0, {})
+    await make('ac_1', 100, NOW, '2026-11-30')
+    const day1 = await readOn('2026-11-17', 80, { [TODAY]: 0 })
+    await make('ac_2', 100, day1.at, '2026-12-14')
+    expect(cameIn(day1.open)).toEqual([[1, 80, false]])
+    const bothAfter80 = await openOrders(db, TZ, '2026-11-17', day1.at)
+    expect(cameIn(bothAfter80)).toEqual([[1, null, false], [2, null, false]])
+    expect(onOrder(bothAfter80, variant(1), '2026-11-17')).toEqual({ ordered: 120, overdue: null })
+
+    const day2 = await readOn('2026-11-18', 180, { '2026-11-17': 0 })
+    expect(cameIn(day2.open)).toEqual([[1, null, false], [2, null, false]])
+    expect(onOrder(day2.open, variant(1), '2026-11-18')).toEqual({ ordered: 20, overdue: null })
+
+    const overdue180 = await readOn('2026-12-01', 180, {})
+    expect(onOrder(overdue180.open, variant(1), '2026-12-01')).toEqual({ ordered: 20, overdue: { order: 1, expectedOn: '2026-11-30' } })
+    const overdue80 = await readOn('2026-12-01', 80, {})
+    expect(onOrder(overdue80.open, variant(1), '2026-12-01')).toEqual({ ordered: 100, overdue: { order: 1, expectedOn: '2026-11-30' } })
+  })
+  it('late last units of an auto-closed order after its expected day are not counted as a new small order', async () => {
+    await readOn(TODAY, 0, {})
+    await make('ac_1', 200, NOW, '2026-11-18')
+    const day1 = await readOn('2026-11-17', 180, { [TODAY]: 0 })
+    await closeArrived(db, day1.open, day1.at)
+    expect(await orders()).toMatchObject([{ number: 1, closed_why: 'arrived' }])
+
+    const day5 = await readOn('2026-11-21', 180, {})
+    await make('ac_2', 20, day5.at, '2026-12-10')
+    const day6 = await readOn('2026-11-22', 200, {})
+    expect(cameIn(day6.open)).toEqual([[2, null, false]])
+    expect(onOrder(day6.open, variant(1), '2026-11-22')).toEqual({ ordered: 20, overdue: null })
+    await closeArrived(db, day6.open, day6.at)
+    expect((await orders())[1]).toMatchObject({ number: 2, closed_why: null })
+  })
+  it('a full follow-up order after an auto-closed order still closes once nine tenths are proven in', async () => {
+    await readOn(TODAY, 0, {})
+    await make('ac_1', 200, NOW, '2026-11-18')
+    const day1 = await readOn('2026-11-17', 180, { [TODAY]: 0 })
+    await closeArrived(db, day1.open, day1.at)
+    const day5 = await readOn('2026-11-21', 180, {})
+    await make('ac_2', 200, day5.at, '2026-12-10')
+    const day6 = await readOn('2026-11-22', 380, {})
+    expect(cameIn(day6.open)).toEqual([[2, 180, true]])
+    await closeArrived(db, day6.open, day6.at)
+    expect((await orders())[1]).toMatchObject({ number: 2, closed_why: 'arrived' })
   })
   it('is counted again once the other was never sent, or came in before its first read', async () => {
     await readOn(TODAY, 0, {})
@@ -475,9 +522,8 @@ describe('on its way (failures 4, 5)', () => {
       const deliver = (late: boolean) => {
         for (const c of d.came) {
           const o = all[c.order]
-          // Nothing comes in once a person closed it. Nor after its own day once the count did: that is the case the count can't
-          // tell from a small new order's stock (on-order.ts).
-          if (c.late !== late || o === undefined || o.closed === 'person' || (o.closed === 'count' && day > o.day)) continue
+          // Nothing comes in once a person closed it. An order closed by the count at nine tenths can still deliver its last tenth past its expected day.
+          if (c.late !== late || o === undefined || o.closed === 'person') continue
           const n = Math.ceil((o.quantity - o.own) * c.percent / 100)
           o.own += n
           stock += n
