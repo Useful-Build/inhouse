@@ -6,9 +6,9 @@ export const ECOMMERCE_SHOPIFY = {
   id: 'ecommerce-shopify',
   connectors: ['shopify'],
   reads: [
-    { key: 'orders_search', title: 'Find orders', text: 'Search orders by date, payment, fulfillment, return status or SKU.', connector: 'shopify', step: 'Reading orders' },
+    { key: 'orders_search', title: 'Find orders', text: 'By date, payment, fulfillment, return status or SKU.', connector: 'shopify', step: 'Reading orders' },
     { key: 'order_get', title: 'Open an order', text: "One order's items, refunds and returns.", connector: 'shopify', step: 'Reading an order' },
-    { key: 'products_search', title: 'Find products', text: 'Search products and their stock.', connector: 'shopify', step: 'Reading products' },
+    { key: 'products_search', title: 'Find products', text: 'Products and their stock.', connector: 'shopify', step: 'Reading products' },
     { key: 'inventory_levels_get', title: 'Check stock', text: 'Stock by location for one SKU.', connector: 'shopify', step: 'Checking stock' },
     { key: 'refunds_search', title: 'Find refunds', text: 'Refunds made in a date range.', connector: 'shopify', step: 'Reading refunds' },
     { key: 'returns_search', title: 'Find returns', text: 'Returns and where each one stands.', connector: 'shopify', step: 'Reading returns' },

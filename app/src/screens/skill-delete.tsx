@@ -5,8 +5,8 @@ import { agent } from '../agent'
 import { useUi } from '../state/store'
 import { Confirm } from '../ui/fields'
 
-/** `ask` opens the question, `question` is it while it's asked, `busy` while the delete is on its way. */
-export function useSkillDelete(name: string, onDeleted?: () => void): { ask: () => void; busy: boolean; question: ReactNode } {
+/** `shared`: the whole team uses it, so the question says so. `ask` opens the question, `question` is it while it's asked, `busy` while the delete is on its way. */
+export function useSkillDelete(name: string, { shared = false, onDeleted }: { shared?: boolean; onDeleted?: () => void } = {}): { ask: () => void; busy: boolean; question: ReactNode } {
   const showToast = useUi(s => s.showToast)
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -26,7 +26,7 @@ export function useSkillDelete(name: string, onDeleted?: () => void): { ask: () 
     busy,
     question: asking && (
       <Confirm label="Delete skill" title={`Delete "${name}"?`} action="Delete skill" onCancel={() => setAsking(false)} onConfirm={remove}>
-        Inhouse stops using it from the next task. This can't be undone.
+        Inhouse stops using it{shared && ' for everyone on the team'} from the next task. This can't be undone.
       </Confirm>
     ),
   }

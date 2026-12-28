@@ -18,7 +18,7 @@
       "channel": "#ops",
       "sends": [
         "Approvals waiting for you",
-        "Problems it finds, like a tool that needs its login renewed"
+        "Problems it finds, like a connector that needs a new sign-in"
       ],
       "ask": "Anyone in #ops"
     }

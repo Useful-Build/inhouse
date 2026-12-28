@@ -58,7 +58,7 @@ const TILE = 'rounded-plugin-tile dark:bg-fill'
 function SkillCard({ s, nameOf, onOpen }: { s: SkillDef; nameOf: (k: string) => string; onOpen: () => void }) {
   const ctx = useCtx()
   const newChat = useUi(u => u.newChat)
-  const { ask, busy, question } = useSkillDelete(s.n)
+  const { ask, busy, question } = useSkillDelete(s.n, { shared: sharingOf(s) === 'team' })
   const locked = stageLocked(ctx, s.need)
   const sharing = sharingOf(s)
   const logos = (s.tools ?? []).filter(k => HAS_LOGO.has(k)).slice(0, LOGOS_MAX)
@@ -192,8 +192,7 @@ export function SkillPage() {
   const showToast = useUi(s => s.showToast)
   const phone = useUi(s => s.phone)
   const s = skillBySlug(data, st, key)
-  // Deleting a brand skill asks first, in the page's own window (never the browser's confirm()). So does sharing it.
-  const [deleting, setDeleting] = useState(false)
+  const deletion = useSkillDelete(s?.n ?? '', { shared: s !== undefined && sharingOf(s) === 'team', onDeleted: () => go('skills') })
   // The sharing question, with the version on screen when it was opened (id and rev): confirming shares that one.
   // It also keeps the saved time the question named, so a refresh behind it doesn't reword it. `reviewed` is the
   // version on screen (id and rev); the demo's skills have none, so it is absent there and the question still opens.
@@ -218,7 +217,7 @@ export function SkillPage() {
   // The pages wait for the instructions: a page opened while they load would leave nobody to say how that ended.
   const settled = s.body !== undefined || failed !== null
   const reference = picked?.skill === key ? references.find(r => r.path === picked.path) : undefined
-  const canChange = !!s.mine && s.canChange === true
+  const canChange = mayDelete(s)
   // Who uses a brand skill. Its maker or an admin turns sharing on and off. A team skill is changed only after
   // sharing is off (the agent refuses a team skill), and then only by its maker in their own chat.
   const visibility = sharingOf(s)
@@ -228,16 +227,6 @@ export function SkillPage() {
   const unread = demo === null && s.body === undefined && visibility !== 'team'
   // A team skill whose maker has left can't go back to private: the switch says why, and an admin deletes it instead.
   const ownerless = visibility === 'team' && s.makerLeft === true
-  const mayEdit = canChange && visibility !== 'team' && (visibility === undefined || s.madeByMe === true)
-  const remove = () => {
-    const name = s.n
-    setDeleting(false)
-    agent.deleteSkill(name).then(
-      () => { go('skills'); showToast(`Deleted "${name}".`, { icon: 'delete' }) },
-      // The client has told the person why (a notice); the skill stays on its page.
-      (err: unknown) => console.warn(`Inhouse: could not delete ${name}.`, err instanceof Error ? err.message : err),
-    )
-  }
   const share = (to: BrandSkillVisibility, reviewed?: { id: string; rev: number }) => {
     setSharing(null)
     if (saving) return
@@ -337,12 +326,12 @@ export function SkillPage() {
           {canChange && (
             <Button variant="ghost" size="lg" data-skill-delete aria-label="Delete skill"
               // Cancel gives focus back here, also where a click doesn't focus a button.
-              onClick={e => { rememberTrigger(e.currentTarget); setDeleting(true) }}>
+              onClick={e => { rememberTrigger(e.currentTarget); deletion.ask() }}>
               Delete
             </Button>
           )}
           {/* Who may edit a shared skill. */}
-          {mayEdit && (
+          {mayEdit(s) && (
             <Button variant="outline" size="lg" aria-label="Edit in a task" onClick={() => newChat(editSkillPrompt(s.n))}>
               <Icon name="edit" size={18} />Edit
             </Button>
@@ -368,11 +357,7 @@ export function SkillPage() {
           </div>
         </div>
       </DetailColumns>
-      {deleting && (
-        <Confirm label="Delete skill" title={`Delete "${s.n}"?`} action="Delete skill" onCancel={() => setDeleting(false)} onConfirm={remove}>
-Inhouse stops using it{visibility === 'team' && ' for everyone on the team'} from the next task. This can't be undone.
-        </Confirm>
-      )}
+      {deletion.question}
       {/* Sharing gives the whole team these instructions, so it asks first and names the saved version (the rev it sends). */}
       {sharing && (() => {
         const q = shareQuestion(s.n, sharing.saved)
