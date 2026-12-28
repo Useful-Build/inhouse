@@ -35,7 +35,7 @@ export const SECTIONS: SettingsSection[] = [
   ] },
   { id: 'team', label: 'Team', team: true, pages: [
     { id: 'team-members', icon: 'group', label: 'Members' },
-    { id: 'team-slack', icon: 'campaign', label: 'Slack notifications' },
+    { id: 'team-slack', icon: 'notifications', label: 'Slack notifications' },
   ] },
   { id: 'workspace', label: 'Workspace', team: true, pages: [
     { id: 'team-data', icon: 'shield_lock', label: 'Data and privacy' },

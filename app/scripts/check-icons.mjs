@@ -19,7 +19,7 @@ const FONT = path.join(root, 'public/fonts/material-symbols-rounded.woff2')
 // words (a name with an underscore is found by its shape). Every one must still appear as a string in src, or this
 // check fails, so the list can't go stale. A new plain-word name passed this way is caught at run time instead: the
 // Icon draws the fallback glyph and warns in dev.
-const TUPLE_NAMES = ['badge', 'build', 'code', 'description', 'group', 'hub', 'image', 'sort', 'stacks', 'straighten', 'person', 'schedule', 'history', 'tune', 'savings', 'campaign', 'logout', 'notifications', 'neurology']
+const TUPLE_NAMES = ['badge', 'build', 'code', 'description', 'group', 'hub', 'image', 'sort', 'stacks', 'straighten', 'person', 'schedule', 'history', 'tune', 'savings', 'logout', 'notifications', 'neurology']
 // Always drawn by the fallback.
 const FALLBACK = 'circle'
 // The glyphs the app draws itself (DRAWN_ICONS in the Icon): each needs no ligature in the font, and each must still be
