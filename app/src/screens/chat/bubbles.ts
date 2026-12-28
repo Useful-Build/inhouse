@@ -105,7 +105,7 @@ export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, fo
  * Code mode's tools, as the SDK names them (one reads tools' types, the other runs a script). The words a
  * model writes just before one are about its code ("Plain JS, no type annotations."), not for the person, so they never
  * draw as a bubble (a deliberate, narrow exception to option B, where every other live note does) and the opened steps
- * row leaves them out (StepsLists.tsx).
+ * row leaves the short ones out (StepsLists.tsx).
  */
 const CODE_MODE_TOOLS: ReadonlySet<string> = new Set([CODE_RUN_TOOL_NAME, 'mcp__apps__code_describe'])
 

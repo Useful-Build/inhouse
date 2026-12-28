@@ -22,6 +22,9 @@ import type { Trace as TraceData } from '../../agent/types'
 import { HelperRows } from './HelperRows'
 import { helpersOf, helpersOfTrace } from './helpers'
 
+// A longer note is likely a finding, not a word about the code: it stays readable here.
+const CODE_NOTE_MAX = 120
+
 function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
   return (
     // Full-width rows, so durations line up down the column: Trace sizes a row that holds a line to its content (`w-fit`,
@@ -52,7 +55,7 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
  * The steps line's list: each step, or with notes folded (option B) each note with the live steps that followed it when any
  * showed live, else the notes and then the trace's steps; each settled card after the steps it followed (CardSteps.tsx);
  * Details (opens the trace window) and the mode that answered. The turn's helpers come first, in their final states.
- * A note about the agent's code (`rowNotesOf`) is left out, since its code step says what happened; its steps and cards
+ * A short note about the agent's code (`rowNotesOf`) is left out, since its code step says what happened; its steps and cards
  * stay. Only live steps tie a note to a step, so a turn from history shows every note.
  */
 export function StepsList({ tree, live, notes, cards, frames, trace, traceId, meta }: {
@@ -67,7 +70,7 @@ export function StepsList({ tree, live, notes, cards, frames, trace, traceId, me
   const byNote = live !== undefined && live.length > 0
   // The view's frames while this tab saw the turn; a turn from history, its saved trace's.
   const helpers = frames.length > 0 ? helpersOf(frames) : trace ? helpersOfTrace(trace) : []
-  const codeNotes = new Set(rowNotesOf(notes, live ?? [], traceId).notes)
+  const codeNotes = new Set(rowNotesOf(notes, live ?? [], traceId).notes.filter(m => m.part.type === 'text' && m.part.text.length <= CODE_NOTE_MAX))
   const liveTree = (steps: readonly TurnStep[]) => mapLiveStepsToTraceRows(ctx.data, steps, { outcome: 'done' })
   return (
     <>

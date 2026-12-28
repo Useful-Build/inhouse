@@ -48,6 +48,13 @@ describe('the opened steps row', () => {
     expect(host.querySelector('[data-cards="1"]')).not.toBeNull()
   })
 
+  test('keeps a long note before a code step: it is likely a finding', async () => {
+    const finding = 'Returns tripled in week 48, nearly all of them from one jacket, and most say it runs small. Checking which size sold worst.'
+    const long = finding + ' Then the colour.'
+    await show([note(0, "I'll check your orders."), note(1, long)], steps)
+    expect(shownNotes()).toEqual(["I'll check your orders.", long])
+  })
+
   test('shows every note when no live step ties one to code (a turn from history)', async () => {
     await show(notes, undefined)
     expect(shownNotes()).toEqual(["I'll check your orders.", 'Plain JS, no types.'])
