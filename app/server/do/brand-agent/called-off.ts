@@ -134,14 +134,19 @@ export function actionOff(sql: SqlStorage, actionId: string, made?: Made): boole
 /**
  * For the turn that brings an action's result: something else in its chat was stopped since that action was asked for. The
  * session still holds that request, so a note to carry on would have the agent do it too. Only one whose query ran is there.
+ * A stopped task that asked for the same card is another task while one that asked for it is still on: a Stop marks every
+ * turn of its task, so nothing of that one's own is off. A Stop before it asked (then a Retry, say) is not since.
  */
 export function stoppedBeside(sql: SqlStorage, t: TaskTurn & { chat_id: string }): boolean {
   const key = t.source === 'action' ? resumeKeyParts(t.client_key) : null
   if (key === null) return false
-  const mine = new Set(taskOf(sql, t.chat_id, [t]).map(u => u.turn_id))
+  const askers = askersOf(sql, key.actionId)
+  const on = askers.filter(a => !turnOff(sql, a))
+  const mine = new Set(on.length > 0 ? [] : taskOf(sql, t.chat_id, [t]).map(u => u.turn_id))
   return sql.exec<TaskTurn>(
     `SELECT ${TASK_TURN} FROM turns WHERE chat_id = ? AND query_ran = 1
-       AND rowid > (SELECT MIN(a.rowid) FROM turns a JOIN ask_parts p ON p.turn_id = a.turn_id WHERE p.action_id = ?)`, t.chat_id, key.actionId).toArray()
+       AND rowid > (SELECT MIN(rowid) FROM turns WHERE turn_id IN (SELECT value FROM json_each(?)))`,
+    t.chat_id, JSON.stringify((on.length > 0 ? on : askers).map(a => a.turn_id))).toArray()
     .some(u => !mine.has(u.turn_id) && turnOff(sql, u))
 }
 

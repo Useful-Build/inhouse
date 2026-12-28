@@ -604,6 +604,30 @@ describe("a follow-up beside a task the person stopped (failure 11)", () => {
     expect(saysStopped(h, await comes(h, chat, id))).toBe(true)
   }))
 
+  it('the stopped task had asked for the same card beside its other work: told, as the first task still waits on it', () => inAgent(async h => {
+    const { chat, id } = await cardOpen(h)
+    const other = await working(h, chat)
+    expect(asksOf(h).noted(other, id)).toBe(true)
+    await stopped(h, other, 3)
+    expect(saysStopped(h, await comes(h, chat, id))).toBe(true)
+  }))
+
+  it('a stopped answer retried asks for the same card: its follow-up is not told of the Stop before the Retry', () => inAgent(async h => {
+    wireOwed(h)
+    const { turnId, chat } = await liveTurn(h)
+    const id = await asked(h, turnId, chat)
+    h.push(turnId, ev.started())
+    await stopped(h, turnId, 2)
+    const again = await working(h, chat)
+    expect(asksOf(h).noted(again, id)).toBe(true)
+    await stopped(h, again, 3)
+    const last = await working(h, chat)
+    expect(asksOf(h).noted(last, id)).toBe(true)
+    await finish(h, last, 4)
+    await asksOf(h).turnEnded(last)
+    expect(saysStopped(h, await comes(h, chat, id))).toBe(false)
+  }))
+
   it('the person\'s own next message is not told: what they ask for is theirs to say', () => inAgent(async h => {
     const { chat } = await cardOpen(h)
     await stopped(h, await working(h, chat), 3)

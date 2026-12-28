@@ -202,7 +202,7 @@ describe('the system prompt v25', () => {
     expect(HOW_YOU_WORK).toContain("say you couldn't read it, never that there was nothing")
   })
   it('makes the card the only approval, with what and the price said in the same turn', () => {
-    expect(CHANGES).toContain("say in one sentence what you're asking to do, with the price if it costs anything, and call its tool in the same turn")
+    expect(CHANGES).toContain("say in one sentence what it is, with the price if it costs anything, and call its tool in the same turn")
     expect(CHANGES).toContain("Never ask for an OK in your reply, even when a tool's own text says to")
   })
   it('announces a file in one or two sentences with no folder path, and keeps notes about code out of the reply', () => {
@@ -217,10 +217,14 @@ describe('the system prompt v25', () => {
 //  - a change to a setting is kept as a fact; a loaded skill's step sends the brand's data out;
 //  - a loaded tool is searched for before it is called.
 describe('the system prompt v32', () => {
-  it('words a change as asked for, and takes "ask me first" as the card, but asks itself where no card would show', () => {
-    expect(CHANGES).toContain("never as under way or done (\"I'm refunding $40.00\"), until the tool's answer says it went out")
-    expect(CHANGES).toContain('the change always needs an OK or its tool is set to Ask first, the card is that question: say the price, call the tool and never have them type an approval as well.')
-    expect(CHANGES).toContain('When the change could run without a card, ask first with `question_ask`.')
+  it('words a change as asked for only when a card will follow, and goes by a connected tool\'s own setting for that', () => {
+    expect(CHANGES).toContain("for a connected tool, go only by what its own description says it's set to (Ask first: a card, Always allow: none).")
+    expect(CHANGES).toContain('When a card will follow, word it as asked for ("I\'m asking for an OK to refund $40.00 on #1207"); otherwise say what you\'re going to do')
+    expect(CHANGES).toContain("Never word it as under way or done (\"I'm refunding $40.00\") before the tool's answer says it went out.")
+  })
+  it('takes "ask me first" as the card, and asks itself only for a person who said so where no card would show', () => {
+    expect(CHANGES).toContain('If the person said to ask them first and a card will follow, the card is that question: say the price, call the tool and never have them type an approval as well.')
+    expect(CHANGES).toContain('If they said to ask them first and the change could run without a card, ask with `question_ask` before you call its tool.')
   })
   it('keeps a request to change a setting out of memory, and says where it is changed', () => {
     const memory = SYSTEM_PROMPT_V1.split('\n\n').find(p => p.startsWith('Look after memory'))!
