@@ -11,10 +11,11 @@ import { useId, useMemo, useState } from 'react'
 import { PlotSvg, ValueGrid, XLabels, YLabels } from './axes'
 import { allIntegers, bandsOf, barPath, extentOf, type Frame, frameOf, leftFor, listOf, MAX_DIRECT_LABELS, PAD, type Rect, segmentIntersectsRect } from './geometry'
 import { LinePath } from './line-area'
+import { keyedIndex, Said } from './keys'
 import { type ChartModel, type ChartSeries, isLineSeries } from './model'
 import { barDelay, GROW, LINE_AFTER_BARS_S, SNAP, useEntered } from './motion'
 import { valueAxis } from './ticks'
-import { ChartTooltip } from './tooltip'
+import { ChartTooltip, tipWords } from './tooltip'
 import { CHAR_W, xWords } from './x'
 
 /** Value labels on bars only while the categories are few enough to read them all. */
@@ -98,6 +99,7 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
   const tipId = useId()
   const entered = useEntered()
   const [active, setActive] = useState<number | null>(null)
+  const [said, setSaid] = useState('')
   const words = useMemo(() => xWords(model), [model])
   const n = model.x.values.length
   const horizontal = !!model.horizontal
@@ -171,12 +173,13 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
     }))
     : []
 
-  const tip = active === null ? null : {
-    x: horizontal ? frame.left + frame.innerW / 2 : frame.left + centre(active),
-    y: horizontal ? PAD.top + centre(active) : PAD.top,
-    title: words.title[active],
-    rows: shown.map(s => ({ name: s.name, color: s.color, line: isLineSeries(model, s), value: s.values[active] === null ? 'No data' : model.format(s.values[active]!) })),
-  }
+  const tipAt = (i: number) => ({
+    x: horizontal ? frame.left + frame.innerW / 2 : frame.left + centre(i),
+    y: horizontal ? PAD.top + centre(i) : PAD.top,
+    title: words.title[i],
+    rows: shown.map(s => ({ name: s.name, color: s.color, line: isLineSeries(model, s), value: s.values[i] === null ? 'No data' : model.format(s.values[i]!) })),
+  })
+  const tip = active === null ? null : tipAt(active)
 
   return (
     <>
@@ -186,7 +189,14 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
         tipId={tipId}
         tipShown={tip !== null}
         onFocus={() => setActive(n - 1)}
-        onBlur={() => setActive(null)}
+        onBlur={() => { setActive(null); setSaid('') }}
+        onKeyDown={e => {
+          // With no point showing (the pointer left the plot), the keys start from the last, where focus starts.
+          const to = keyedIndex(e, active ?? n - 1, n)
+          if (to === null) return
+          setActive(to)
+          setSaid(tipWords(tipAt(to)))
+        }}
         onPointerLeave={() => setActive(null)}
       >
         {active !== null && (
@@ -226,6 +236,7 @@ export function Bars({ model, shown, width, height, still }: { model: ChartModel
         ))}
       </PlotSvg>
       <ChartTooltip tip={tip} width={width} id={tipId} />
+      <Said text={said} />
     </>
   )
 }

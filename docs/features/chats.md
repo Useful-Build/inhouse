@@ -1552,6 +1552,10 @@ Chat: chart cards
             off, and an Other that folds a blank slice is blank itself); days that fall in two years say their year on the axis, in the tooltip and in the table; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
             names them, values formatted as the chart's), showing the first 100 rows with "Show all N rows" for the rest,
             and the chart stays drawn behind it;
+            from the keyboard a chart is one Tab stop: Left and Right move along the points, slices or stages and Home
+            and End jump to the first and last (no wrapping), the tooltip follows, and a polite live region says the
+            point's name and value; focusing a line, area or bar chart starts at the last point, and Tab back into a pie
+            or funnel returns to the slice or stage last visited;
             Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
             with a leading `'`) with a "CSV copied" toast; Save PNG saves the card as shown (header, chart, legend,
             source; no buttons) at twice its size in the current theme as `<title>.png` (`chart.png` without one), with
@@ -1573,7 +1577,8 @@ Chat: chart cards
             text runs, a PNG's legend cut under "+N more", a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
             last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
             end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
-            keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
+            keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest, each chart kind's
+            arrow, Home and End keys, its one Tab stop and what the live region says),
             shared/chart-block.test.ts (`chartBlockCsv`, a pie or funnel that repeats a label is
             refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two
             ways), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the
