@@ -103,14 +103,14 @@ export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, fo
 
 /**
  * Code mode's tools, as the SDK names them (one reads tools' types, the other runs a script). The words a
- * model writes just before one are about its code ("Plain JS, no type annotations."), not for the person, so they draw
- * in the steps row from the start, as every note does once the turn ends. A deliberate, narrow exception to option B,
- * where every other live note stays a bubble.
+ * model writes just before one are about its code ("Plain JS, no type annotations."), not for the person, so they never
+ * draw as a bubble (a deliberate, narrow exception to option B, where every other live note does) and the opened steps
+ * row leaves them out (StepsLists.tsx).
  */
 const CODE_MODE_TOOLS: ReadonlySet<string> = new Set([CODE_RUN_TOOL_NAME, 'mcp__apps__code_describe'])
 
 /**
- * A live turn's notes that draw in its steps row from the start: each text part whose next step (the first that came
+ * A turn's notes about its code, which a live turn holds in its steps row from the start: each text part whose next step (the first that came
  * after it, `TurnStep.after`) is a code mode call. With them, the turn's steps with each `after` counted in those notes,
  * as the row lists them (`noteGroups`). Only the live turn's (`trace`) text parts count, as `after` does: a turn resumed
  * after a question shares its block with the turn before it.

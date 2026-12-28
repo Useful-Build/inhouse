@@ -12,7 +12,7 @@ import { Button, Icon } from '../../ui'
 import { StepToolTile, Trace, TraceDescription, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
 import { KIND_ICON, mapLiveStepsToTraceRows, splitStep, stepLater, workSteps, type Source, type TraceRow } from './step-data'
-import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
+import { noteGroups, rowNotesOf, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
 import { foldRepeats } from './lists-data'
 import { pastWords } from './past-words'
@@ -52,6 +52,8 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
  * The steps line's list: each step, or with notes folded (option B) each note with the live steps that followed it when any
  * showed live, else the notes and then the trace's steps; each settled card after the steps it followed (CardSteps.tsx);
  * Details (opens the trace window) and the mode that answered. The turn's helpers come first, in their final states.
+ * A note about the agent's code (`rowNotesOf`) is left out, since its code step says what happened; its steps and cards
+ * stay. Only live steps tie a note to a step, so a turn from history shows every note.
  */
 export function StepsList({ tree, live, notes, cards, frames, trace, traceId, meta }: {
   tree: readonly TraceRow[]; live: readonly TurnStep[] | undefined; notes: readonly AgentMsg[]; cards: readonly FoldedCard[]; frames: readonly HelperFrame[]
@@ -65,6 +67,7 @@ export function StepsList({ tree, live, notes, cards, frames, trace, traceId, me
   const byNote = live !== undefined && live.length > 0
   // The view's frames while this tab saw the turn; a turn from history, its saved trace's.
   const helpers = frames.length > 0 ? helpersOf(frames) : trace ? helpersOfTrace(trace) : []
+  const codeNotes = new Set(rowNotesOf(notes, live ?? [], traceId).notes)
   const liveTree = (steps: readonly TurnStep[]) => mapLiveStepsToTraceRows(ctx.data, steps, { outcome: 'done' })
   return (
     <>
@@ -75,7 +78,7 @@ export function StepsList({ tree, live, notes, cards, frames, trace, traceId, me
             {/* Each note with the steps it led to, as the turn went; a turn from history lists its notes, then its steps. */}
             {noteGroups(notes, byNote ? workSteps(live, trace) : [], cards).map((g, i) => (
               <div key={g.note?.id ?? `pre-${i}`} className="flex flex-col gap-1.5">
-                {g.note && g.note.part.type === 'text' && (
+                {g.note && g.note.part.type === 'text' && !codeNotes.has(g.note) && (
                   <div data-fold-note className="px-1 text-base leading-normal text-foreground-2 *:text-base *:leading-normal">
                     <AgentPart part={g.note.part} trace={g.note.trace} id={g.note.id} />
                   </div>

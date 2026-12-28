@@ -273,7 +273,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             inset (cards keep their full width). One narrow exception (#2355): a note whose next step is a code mode
             call (`code_run`, `code_describe`; the demo: "Show me a chart of revenue by channel") is about the agent's
             code, not for the person, so it is never a bubble: from the start it sits in the live steps row ("Worked",
-            the element the row stays at the end), listed with the steps after it; bubbles.ts `rowNotesOf`. At turn end the last text part steps up into the answer card (the same
+            the element the row stays at the end); bubbles.ts `rowNotesOf`. The opened row, live or ended, leaves that
+            note's words out and lists the steps after it ("Worked through your data"); every other note and card shows.
+            Only the live step events tie a note to a step, so after a reload the opened row shows every note. At turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
             every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
             a turn with no words has no answer card around a question it asked (it stands on its own, as it did live:
@@ -300,8 +302,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             options, a work row): its words say what it does. Only some icon-only ones do, in a word or two (Copy, Edit,
             Reply, Regenerate, Download, Attach, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
             More, the model, Send and Stop have none (the shell's Tooltips entry).
-  Covered:  e2e/chat-bubbles.spec.ts (a note just before a code mode call is never a bubble, the steps row holds it
-            while live and lists it), src/screens/chat/bubbles.test.ts (`rowNotesOf`: only a note whose next step is a
+  Covered:  e2e/chat-bubbles.spec.ts (a note just before a code mode call is never a bubble, the steps row is there
+            while live and opens without it), src/screens/chat/StepsLists.test.ts (that note is left out, other notes,
+            cards and steps stay; a turn from history shows every note), src/screens/chat/bubbles.test.ts (`rowNotesOf`: only a note whose next step is a
             code mode call; progress notes before other steps stay bubbles),
             e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
             src/screens/chat/parts.test.ts (the work row has no tooltip),
