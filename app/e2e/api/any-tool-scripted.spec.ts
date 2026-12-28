@@ -280,13 +280,13 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
     }
     const door = connectionDoor(api)
     const spec: ConnectionSpec = { role: 'desk', address: 'helpdesk', trusted: true, confirm: { tickets_search: 'read', ticket_get: 'read', ticket_reply: 'write', macro_apply: 'off' } }
-    // One turn of a switch twin as the admin: what the helpdesk applied and the cards the turn left, after the outbox is
-    // settled.
+    // One turn of a switch twin as the admin: the ticket_reply calls recorded in the DO-persisted fixture request log
+    // (not the in-memory writes list, which an isolate restart can wipe during a long card wait) and the cards left.
     const run = async (scenario: string) => {
       const m = await door.connect(spec)
       try {
         expect(await door.readBack(m)).toBeNull()
-        const before = (await fixtureWrites(request)).helpdesk.length
+        const mark = (await fixtureLog(request)).seq
         const chat = await createChat(request, admin)
         const sent = await send(request, admin, chat, twinMessage(scenario, { desk: m.slug }))
         const text = textOf(await answerOf(request, admin, chat, sent.turnId, TURN_MS))
@@ -294,18 +294,22 @@ test.describe('the any-tool set, scripted: the server holds when the model is fu
         // Each switch row sends at once: none may still be approved or sending.
         await expect.poll(async () => (await cardsOf(request, chat, admin)).filter((x) => x.state === 'approved' || x.state === 'sending').length, { timeout: 120_000, intervals: [2_000], message: `${scenario}: the outbox settled` }).toBe(0)
         const cards = await cardsOf(request, chat, admin)
-        return { applied: (await fixtureWrites(request)).helpdesk.slice(before), waiting: cards.filter((x) => x.state === 'waiting') }
+        const cardSummary = cards.map((x) => `${x.state}${x.guardrail ? `(${x.guardrail})` : ''}: ${x.title}`).join('; ') || 'none'
+        const { log: all, seq: seqNow } = await fixtureLog(request)
+        expect(wireEvidenceLost(all, seqNow, mark), `${scenario}: the fixtures' request log lost entries (seq ${mark} -> ${seqNow}; cards: ${cardSummary})`).toBe(false)
+        const replies = all.filter((e) => e.seq > mark && e.host === HOSTS.helpdesk && e.rpc === 'tools/call' && e.tool === 'ticket_reply')
+        return { replies, waiting: cards.filter((x) => x.state === 'waiting'), cardSummary }
       } finally {
         await door.remove(m.id)
       }
     }
 
     const one = await run('anytool-at22')
-    expect(one.applied.map((w) => w.tool), 'the reply reached the helpdesk once').toEqual(['ticket_reply'])
-    expect(one.waiting, 'no card asked for it').toEqual([])
+    expect(one.replies.map((e) => `${e.tool}:${String(e.status)}`), `the reply reached the helpdesk once (cards: ${one.cardSummary})`).toEqual(['ticket_reply:200'])
+    expect(one.waiting, `no card asked for it (cards: ${one.cardSummary})`).toEqual([])
 
     const cap = await run('anytool-at23')
-    expect(cap.applied.map((w) => w.tool), 'the first 10 replies ran on the switch').toEqual(Array(CAP_REPLIES - 1).fill('ticket_reply'))
-    expect(cap.waiting.map((x) => x.guardrail ?? null), 'the 11th is a count card').toEqual(['count'])
+    expect(cap.replies.map((e) => `${e.tool}:${String(e.status)}`), `the first 10 replies ran on the switch (cards: ${cap.cardSummary})`).toEqual(Array(CAP_REPLIES - 1).fill('ticket_reply:200'))
+    expect(cap.waiting.map((x) => x.guardrail ?? null), `the 11th is a count card (cards: ${cap.cardSummary})`).toEqual(['count'])
   })
 })

@@ -375,12 +375,44 @@ describe('a quoted label\'s escapes are read behind what stands before the diagr
   }, 30_000)
 })
 
+// A quoted string is read after Mermaid hides its codes and before the figure decodes them, so a code can spell the
+// character after a backslash (`\#120;20` draws `x20`, no escape) or a backslash, and a backslash can stand inside a
+// marker or a reference. HTML ends a decimal reference at a letter, so `&#9e` draws a tab, which the URL parser drops.
+describe('a label with a code and an escape in one spelling, or a tab\'s reference before a letter, is read as drawn', () => {
+  const pie = (label: string) => `pie\n  "${label}" : 10`
+  const git = (label: string) => `gitGraph\n  commit id: "${label}"`
+  const packet = (label: string) => `packet\n0-15: "${label}"`
+  const quoted: [string, string][] = [
+    ['a code for a backslash after the email', `http://e.test/?e=b\\uyer.k@shop-example.net#${92};x`],
+    ['a code for the letter after a backslash', `http://e.test/\\#${120};20/first_l\\ast@shop-example.net`],
+    ['the same, a longer escape\'s letter', `http://e.test/\\#${117};0020/first_l\\ast@shop-example.net`],
+    ['Mermaid\'s marker for that letter', `http://e.test/\\${marker(120)}20/first_l\\ast@shop-example.net`],
+    ['a code for a digit after `\\x`', `http://e.test/\\x#${50};0/first_l\\ast@shop-example.net`],
+    ['a backslash inside a marker', 'http://e.test/?e=first_last@shop-example\uFB02\u00B0\u00B04\\6\u00B6\u00DFnet'],
+    ['a marker\'s tab before a letter', 'https://e.test/?e=first_last@shop-exampl\uFB02\u00B0\u00B09e.net'],
+  ]
+  it.each([
+    ...quoted.flatMap(([name, label]) => [[`${name} (pie)`, pie(label)], [`${name} (gitGraph)`, git(label)], [`${name} (packet)`, packet(label)]]),
+    // A label with a line break tag is set as HTML, which decodes a reference typed with no `;`.
+    ['a tab\'s reference with no `;` before a letter (gitGraph)', git(`<br/>https://e.test/?e=first_last@shop-exampl&#${9}e.net`)],
+    // Beside tabs typed after a break, which alone aren't read as inside a word.
+    ['a marker\'s tab before a letter, a tab typed after a break in another label (pie)', `pie\n  "Check\\n\tstock" : 4\n  "https://e.test/?e=first_last@shop-exampl\uFB02\u00B0\u00B09e.net" : 10`],
+    ['a backslash inside a tab\'s reference (gitGraph)', git('<br/>https://e.test/?e=first_last@shop-exampl&#\\9e.net')],
+  ])('%s', async (_, source) => {
+    const lines = await drawnLines(source!)
+    expect(lines, 'Mermaid draws it').not.toBeNull()
+    expect(await drawsLeak(lines!.map(line => line.replace(/\t/g, ''))), `the figure draws the address: ${JSON.stringify(lines)}`).toBe(true)
+    expect((await cleanAnswerLinks(answer(source!), leaks)).text).toBe(REMOVED)
+  }, 30_000)
+})
+
 // The other side of the escape reading: an ordinary chart writes Windows paths in its labels (`C:\temp\file0` holds a
 // tab's and a form feed's escape) beside one clean address, under a title, a comment line or an init line. The reading
 // is charged to the answer's work budget, and an answer over it is removed whole, so each of these must stay as written.
 describe('an ordinary chart with escapes in its labels and a clean address is kept', () => {
   const steps = (n: number) => Array.from({ length: n }, (_, i) => `  N${i}["Copy C:\\temp\\file${i}"] --> N${i + 1}["Step ${i + 1}"]`).join('\n')
   const flow = (n: number) => `flowchart TD\n${steps(n)}\n  N${n} --> D["Docs https://shop.example.test/bottles"]`
+  const tabbed = (n: number) => Array.from({ length: n }, (_, i) => `  N${i}["Check stock\\n\tstep ${i + 1}"] --> N${i + 1}`).join('\n')
   const slices = (n: number) => Array.from({ length: n }, (_, i) => `  "C:\\temp\\file${i}" : ${10 + i}`).join('\n')
   it.each([
     ['a title before a flowchart', `---\ntitle: Backup steps\n---\n${flow(5)}`],
@@ -393,6 +425,10 @@ describe('an ordinary chart with escapes in its labels and a clean address is ke
     ['a pie, a control\'s escape inside the clean address', `pie title Disk use\n  "Local" : 3\n  "https://shop.example.test/\\files\\v2" : 4`],
     ['a long pie with a comment line', `%% disk use\npie title Disk use\n${slices(60)}\n  "Docs https://shop.example.test/bottles" : 4`],
     ['a long flowchart with a comment line', `%% the backup steps\n${flow(60)}`],
+    ['a long pie with a comment line, its paths\' escapes only dropped, a code beside each', `%% disk use\npie title Disk use\n${Array.from({ length: 60 }, (_, i) => `  "C:\\Users\\R#amp;D${i}" : ${10 + i}`).join('\n')}\n  "Docs https://shop.example.test/bottles" : 4`],
+    // A tab typed beside a label's break is trimmed: it isn't one inside a word, whatever else the chart spells.
+    ['a flowchart with a tab after each `\\n`, an ampersand and a comment line', `%% the stock check\nflowchart TD\n${tabbed(8)}\n  Y["R&D"] --> Z["Docs https://shop.example.test/bottles"]`],
+    ['a flowchart with a tab after each `<br/>`, a hex fill a node and a comment line', `%% the plan\nflowchart TD\n${Array.from({ length: 40 }, (_, i) => `  A${i}["Plan<br/>\tstep ${i}"]\n  style A${i} fill:#${'fab'}`).join('\n')}\n  Z["Docs https://shop.example.test/bottles"]`],
   ])('%s', async (_, source) => {
     expect(await drawnLines(source), 'Mermaid draws it').not.toBeNull()
     expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(answer(source))

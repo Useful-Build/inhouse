@@ -352,8 +352,9 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
       else {
         const [withdraw, withdrawnLine] = withdrawForSetAside(closedByAside(w.id, stamp, at.nowMs), at)
         batch.push(prep(closeForAside(w.id, stamp, at.nowMs)), prep(withdraw), prep(hook(withdrawnLine)))
+        const template = w.reason === 'done' ? 'today_done' : w.reason === 'snoozed' ? 'today_snoozed' : 'today_dismissed'
         batch.push(recordActivity(
-          db, { template: w.reason === 'done' ? 'today_done' : 'today_set_aside', fields: {}, actorId: at.actorId, atMs: at.nowMs },
+          db, { template, fields: w.reason === 'done' ? {} : { item: w.id }, actorId: at.actorId, atMs: at.nowMs },
           { source: 'today-aside', key: `${w.id}|${w.ifRev + 1}` },
           { sql: 'EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)', params: [w.id, stamp] },
         ))

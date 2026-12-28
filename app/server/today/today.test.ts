@@ -371,8 +371,8 @@ describe('set aside', () => {
       ['today.set_aside', MEMBER, { itemId: a.id, reason: 'dismissed' }],
       ['today.set_aside', MEMBER, { itemId: a.id, reason: null }],
     ])
-    const activity = (await db.prepare("SELECT template, actor_id, source_key FROM activity_lines WHERE source = 'today-aside' AND n > ?").bind(activityBefore).all<{ template: string; actor_id: string; source_key: string }>()).results
-    expect(activity).toEqual([{ template: 'today_set_aside', actor_id: MEMBER, source_key: `${a.id}|1` }])
+    const activity = (await db.prepare("SELECT template, actor_id, fields_json, source_key FROM activity_lines WHERE source = 'today-aside' AND n > ?").bind(activityBefore).all<{ template: string; actor_id: string; fields_json: string; source_key: string }>()).results
+    expect(activity).toEqual([{ template: 'today_dismissed', actor_id: MEMBER, fields_json: JSON.stringify({ item: a.id }), source_key: `${a.id}|1` }])
   })
 
   it('a done hides its card for good, past the next local midnight, with its own Activity line; Undo brings it back', async () => {

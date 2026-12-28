@@ -1,28 +1,29 @@
 // Results (#/results): what the agent found, what was approved, what went through and whether it held 7 days later, for a
-// month or a week. One sentence whose numbers open the records behind them, the fixes that didn't hold, and the money on
-// real records. Everything is counted by the server (route 190); nothing here is an estimate.
+// month or a week. A line that says the most pressing thing, four figures that open the records behind them, the fixes
+// that didn't hold, and the money on real records. Everything is counted by the server (route 190); nothing here is an estimate.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { agent } from '../agent'
 import { AgentError } from '../agent/types'
 import type { AgentErrorCode } from '../agent/types'
 import type { ResultsAnswer } from '../../shared/contract/results'
+import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { Display } from '../lib/format'
-import { fmtCount, fmtMoney } from '../lib/format'
+import { fmtCount, fmtDay, fmtMoney } from '../lib/format'
 import { byName, firstName } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
-import { Button, Icon, IconButton, Page, Segmented } from '../ui'
+import { Button, EmptyState, Icon, IconButton, Page, PageHeader, SectionHeader, Segmented } from '../ui'
 import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
 import { TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { LoadError } from '../ui/retry'
 import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
 import { goRoutine } from './routine-route'
-import { MONEY_WORDS, changeLine, fixLine, foundLine, hasStep, heldOf, moneyKey, monthOf, others, periodLabel, sentence, stepPeriod, weekOf } from './results/words'
-import type { Proof } from './results/words'
+import { MONEY_WORDS, changeLine, figures, fixBadge, fixLine, foundLine, hasStep, headline, heldOf, moneyKey, monthOf, nothingRan, others, periodLabel, stepPeriod, weekOf } from './results/words'
+import type { Figure, Proof } from './results/words'
 
 /** One period's answer: undefined while it's read, the error's code when it couldn't be. */
 function useResults(period: string) {
@@ -41,7 +42,7 @@ function useResults(period: string) {
 }
 
 /** One record: its title, a line under it, and what it opens when this person may open it. */
-interface Row { key: string; title: string; lead?: { text: string; warn: boolean }; line: string; amount?: string; open?: () => void }
+interface Row { key: string; title: string; lead?: { text: string; warn: boolean }; badge?: { text: string; warn: boolean }; line: string; amount?: string; open?: () => void }
 type Run = { routineId: string; chatId: string } | undefined
 
 function rowsOf(r: ResultsAnswer, proof: Proof, name: (id: string) => string, d: Display): { title: string; rows: Row[] } {
@@ -63,6 +64,9 @@ function rowsOf(r: ResultsAnswer, proof: Proof, name: (id: string) => string, d:
     rows: r.changes.rows.filter(c => c.money.some(m => moneyKey(m) === proof.money)).map(c => change(c, proof.money)),
   }
 }
+/** A clickable row or cell that fills its card: the ring is drawn inside, so the card's edge doesn't cut it. */
+const FRAMED_HOVER = 'transition-colors hover:bg-accent focus-visible:-outline-offset-2'
+
 /** A fix opens its own task for the person who started it, else the check that says what became of it. */
 function fixRow(f: ResultsAnswer['fixes'][number], d: Display): Row {
   const { state, line } = fixLine(f, d)
@@ -73,7 +77,14 @@ function fixRow(f: ResultsAnswer['fixes'][number], d: Display): Row {
   }
 }
 
-function RecordRow({ row }: { row: Row }) {
+/** A fix in the page's list: its state as a badge. "Can't tell" keeps its reason, since the badge can't say it and no sheet lists the fix. */
+function listRow(f: ResultsAnswer['fixes'][number], d: Display): Row {
+  const { lead: _lead, line, ...row } = fixRow(f, d)
+  return { ...row, badge: fixBadge(f, d), line: f.state === 'unknown' ? line : `Fixed ${fmtDay(f.closedAt, d)}` }
+}
+
+/** `framed`: a row of a list in its own card, so its padding and hover fill reach the card's edges. */
+function RecordRow({ row, framed }: { row: Row; framed?: boolean }) {
   const body = <>
     <span className="min-w-0 flex-1">
       <span className="block text-base font-medium wrap-anywhere">{row.title}</span>
@@ -82,12 +93,13 @@ function RecordRow({ row }: { row: Row }) {
       </span>
     </span>
     {row.amount && <span className="flex-none text-base font-medium tabular-nums">{row.amount}</span>}
+    {row.badge && <Badge variant={row.badge.warn ? 'warning' : 'secondary'}>{row.badge.text}</Badge>}
   </>
-  const look = 'flex min-h-13 w-full items-center gap-3 py-2.5 text-left'
+  const look = cn('flex min-h-13 w-full items-center gap-3 py-2.5 text-left', framed && 'px-5 py-3')
   return (
     <li data-results-row className="border-b border-divider last:border-b-0">
       {row.open
-        ? <button type="button" onClick={row.open} className={cn(look, 'group rounded-md')}>{body}<Icon name="chevron_right" size={17} className="flex-none text-muted-foreground transition-colors group-hover:text-foreground" /></button>
+        ? <button type="button" onClick={row.open} className={cn(look, 'group', framed ? FRAMED_HOVER : 'rounded-md')}>{body}<Icon name="chevron_right" size={17} className="flex-none text-muted-foreground transition-colors group-hover:text-foreground" /></button>
         : <div className={look}>{body}</div>}
     </li>
   )
@@ -105,7 +117,7 @@ function ProofSheet({ title, rows, onClose }: { title: string; rows: Row[]; onCl
         onOpenAutoFocus={e => { before.current = claimTrigger(); e.preventDefault(); panel.current?.focus() }}
         onCloseAutoFocus={e => { e.preventDefault(); restoreFocus(before.current) }}
         data-surface="window" data-results-proof
-        className={cn('gap-0 overflow-hidden rounded-2xl border bg-window-surface shadow-menu', NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto' : 'inset-y-2.5 right-2.5 h-auto w-activity-panel sm:max-w-none')}>
+        className={cn('gap-0 overflow-hidden bg-window-surface', NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto rounded-2xl border shadow-menu' : 'w-activity-panel')}>
         <div className="flex flex-none items-center gap-3 pt-3.5 pr-3.5 pb-1.5 pl-6">
           <SheetTitle className="min-w-0 flex-1 text-xl font-semibold tracking-card">{title}</SheetTitle>
           <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={phone ? TAP : undefined} />
@@ -116,35 +128,63 @@ function ProofSheet({ title, rows, onClose }: { title: string; rows: Row[]; onCl
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function ListCard({ title, count, className, children }: { title: string; count: string; className?: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="min-w-0">
-      <h2 className="m-0 border-b border-border pb-2.5 text-base font-semibold">{title}</h2>
+    <section aria-label={title} className={cn('min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-card', className)}>
+      <SectionHeader title={title} count={count} className="border-b border-divider px-5 py-3.5" />
       <ul className="m-0 list-none p-0">{children}</ul>
     </section>
   )
 }
 
+function FigureCell({ f, onProof }: { f: Figure; onProof: (p: Proof) => void }) {
+  const body = <>
+    <span className="flex w-full items-center justify-between gap-2 text-sm text-muted-foreground">
+      {f.label}
+      {f.proof && <Icon name="chevron_right" size={16} className="flex-none transition-colors group-hover:text-foreground" />}
+    </span>
+    <span className={cn('mt-2 block font-medium tracking-stat whitespace-nowrap tabular-nums', f.words ? 'text-xl' : 'text-3xl')}>{f.figure}</span>
+    <span className={cn('mt-2 block text-xs text-muted-foreground', f.warn && 'font-medium text-warning-text')}>{f.note}</span>
+  </>
+  const look = 'flex h-full w-full flex-col items-start px-6 py-5 text-left'
+  const { proof } = f
+  return (
+    <div data-results-figure={f.key} className="min-w-0 bg-card">
+      {proof
+        ? <button type="button" onClick={() => onProof(proof)} className={cn(look, 'group', FRAMED_HOVER)}>{body}</button>
+        : <div className={look}>{body}</div>}
+    </div>
+  )
+}
+
+// The gap over the divider colour draws the hairlines, for four across and for two by two. Four across waits for a window
+// wide enough that a two-digit "10 of 12" fits its cell beside the sidebar.
+const STRIP = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-divider shadow-card xl:grid-cols-4'
+
 function Body({ r, me, d, onProof }: { r: ResultsAnswer; me: string; d: Display; onProof: (p: Proof) => void }) {
+  if (nothingRan(r)) return <div data-results-sentence className="mt-6"><EmptyState>{headline(r, d)}</EmptyState></div>
   const rest = others(r)
+  const both = rest.length > 0 && r.money.length > 0
   return <>
-    <p data-results-sentence className="m-0 mt-3 max-w-page-detail text-today-display leading-title font-medium tracking-today text-balance text-muted-foreground">
-      {sentence(r, me, d).map((p, i) => (typeof p === 'string' ? <span key={i}>{p}</span> : (
-        <button key={i} type="button" onClick={() => onProof(p.proof)}
-          className="rounded-sm font-medium text-foreground underline decoration-border-strong decoration-2 underline-offset-6 transition-colors hover:decoration-current">{p.text}</button>
-      )))}
-    </p>
+    <p data-results-sentence className="m-0 mt-2 text-xl font-medium text-balance">{headline(r, d)}</p>
+    <div data-results-figures className={cn('mt-6', STRIP)}>
+      {figures(r, me, d).map(f => <FigureCell key={f.key} f={f} onProof={onProof} />)}
+    </div>
     {(rest.length > 0 || r.money.length > 0) && (
-      <div className="mt-12 grid gap-x-16 gap-y-10 md:grid-cols-2">
-        {rest.length > 0 && <Section title={heldOf(r).length > 0 ? 'The other fixes' : 'The fixes'}>{rest.map(f => <RecordRow key={f.id} row={fixRow(f, d)} />)}</Section>}
+      <div className="mt-6 grid items-start gap-4 md:grid-cols-5">
+        {rest.length > 0 && (
+          <ListCard title="Fixes to look at" count={fmtCount(rest.length, d)} className={both ? 'md:col-span-3' : 'md:col-span-5'}>
+            {rest.map(f => <RecordRow key={f.id} row={listRow(f, d)} framed />)}
+          </ListCard>
+        )}
         {r.money.length > 0 && (
-          <Section title="Money on your records">
+          <ListCard title="Money on your records" count={fmtCount(r.money.length, d)} className={both ? 'md:col-span-2' : 'md:col-span-5'}>
             {r.money.map(m => {
               const words = MONEY_WORDS[m.what]
               const key = moneyKey({ what: m.what, currency: m.total.currency })
               return (
                 <li key={key} className="border-b border-divider last:border-b-0">
-                  <button type="button" onClick={() => onProof({ money: key })} className="group flex w-full items-center gap-3 rounded-md py-3.5 text-left">
+                  <button type="button" onClick={() => onProof({ money: key })} className={cn('group flex w-full items-center gap-3 px-5 py-3 text-left', FRAMED_HOVER)}>
                     <span className="min-w-0 flex-1">
                       <span className="block text-base font-medium">{words.label}</span>
                       <span className="mt-0.5 block text-sm text-muted-foreground">{`${fmtCount(m.count, d)} ${m.count === 1 ? words.one : words.many}`}</span>
@@ -155,11 +195,21 @@ function Body({ r, me, d, onProof }: { r: ResultsAnswer; me: string; d: Display;
                 </li>
               )
             })}
-          </Section>
+          </ListCard>
         )}
       </div>
     )}
   </>
+}
+
+/** The shape of the line and the strip, so nothing jumps when they arrive. */
+function Loading() {
+  return (
+    <div aria-busy="true" aria-label="Loading Results">
+      <Skeleton className="mt-2 h-7 w-64" />
+      <Skeleton className="mt-6 h-32 w-full rounded-2xl" />
+    </div>
+  )
 }
 
 export function Results() {
@@ -184,17 +234,16 @@ export function Results() {
   return (
     <Page>
       <Button variant="ghost" size="sm" className={cn('-ml-2.5 gap-1 text-foreground-3', phone && TAP)} onClick={() => go('today')}><Icon name="chevron_left" size={16} />Today</Button>
-      <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="m-0 text-base font-medium text-muted-foreground">Results</h1>
+      <PageHeader title="Results" className="mt-3" actions={<>
         <div className="flex items-center gap-0.5">
           {arrow(-1)}
           <span data-results-period aria-live="polite" className="px-1 text-base font-medium">{periodLabel(period, d)}</span>
           {arrow(1)}
         </div>
         <Segmented label="Show a month or a week" value={week ? 'week' : 'month'} options={[['month', 'Month'], ['week', 'Week']]}
-          onChange={v => show(v === 'week' ? weekOf(now, d, 1) : monthOf(now, d))} className="ml-auto" />
-      </div>
-      {answer === undefined ? <div aria-busy="true" aria-label="Loading Results" className="mt-4 flex max-w-page-detail flex-col gap-2.5"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-3/5" /></div>
+          onChange={v => show(v === 'week' ? weekOf(now, d, 1) : monthOf(now, d))} />
+      </>} />
+      {answer === undefined ? <Loading />
         : typeof answer === 'string' ? <LoadError what="Results" error={answer} onRetry={retry} />
           : <Body r={answer} me={ctx.data.meta.currentUser.id} d={d} onProof={of => setProof({ period, of })} />}
       {open && <ProofSheet {...open} onClose={() => setProof(null)} />}

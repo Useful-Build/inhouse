@@ -141,6 +141,9 @@ async function probeControl(page: Page, reached: string[], target: string) {
 /** Asks for the demo's Mermaid chart answer and waits for both its figures: the diagram frame is then open. */
 async function twoFigures(page: Page, watch?: (page: Page) => void) {
   await ask(page, 'Show me a chart of revenue by channel in Mermaid', 'light', watch)
+  // Wait for the stored answer card and for its word-by-word reveal to end before counting figures (aria-busy alone can clear before streaming starts or between steps).
+  await expect(log(page).locator('[data-answer-card]')).toHaveCount(1, { timeout: 30_000 })
+  await expect(log(page)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
   const cards = log(page).locator('[data-md-diagram]')
   await expect(cards).toHaveCount(2)
   for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })

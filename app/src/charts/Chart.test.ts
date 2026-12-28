@@ -12,7 +12,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import Chart, { ChartTable } from '.'
-import { segmentIntersectsRect } from './geometry'
+import { PAD, segmentIntersectsRect } from './geometry'
 import { checkModel, type ChartModel } from './model'
 import { CHAR_W } from './x'
 import type { ChartBlock } from '../../shared/chart-block'
@@ -250,6 +250,13 @@ describe('a bar chart', () => {
     for (const t of ticks) expect(Number(t!.slice(1)) % 1).toBe(0)
     // Few categories: each bar carries its value.
     expect(all('[data-chart-label]').map(l => l.textContent)).toEqual(['$120', '$131', '$80', '$82', '$79'])
+  })
+
+  test('a bar at the top keeps its value label inside the svg, clear of the focus ring', () => {
+    draw(barModel({ x: { kind: 'category', values: ['Mugs', 'Totes', 'Caps', 'Socks'] }, series: [{ name: 'Units', values: [40, 30, 20, 10], color: 'var(--s1)' }], format: n => String(n) }))
+    const label = all('[data-chart-label]').find(l => l.textContent === '40')!
+    // The label's 12px box ends at its baseline; the plot group starts PAD.top below the svg's top, where the 2px ring draws outside it.
+    expect(PAD.top + num(label, 'y') - 12).toBeGreaterThanOrEqual(2)
   })
 
   test('starts each bar flat on the baseline when motion is on', () => {

@@ -604,14 +604,17 @@ Old tab after a deploy
             A page already open across a deploy reads answers and live events with new fields (they are dropped,
             `src/agent/http/schemas.ts` `lenient`). Each API answer names its build (`X-Release`); once that differs
             from the tab's own, the tab reloads itself at a quiet moment (hidden, or left alone for a minute) with
-            nothing typed in any field still on the page (and no used or focused HTML frame), no file held, no answer on its way, no write or recording out
-            and no dialog or sheet open; once per new build, never for a `dev` build (`src/shell/release-reload.ts`).
+            nothing typed in any field still on the page (and no used or focused HTML frame), no file held, no answer on its way, no recording out, no write
+            still to finish (sent, queued behind another, or its follow-up read), no toast with Undo showing, no
+            half-answered card of several questions on Approvals and no dialog or sheet open; once per new build, never for a `dev` build (`src/shell/release-reload.ts`).
             A new enum value or union member can still fail a read until that reload.
   Covered:  e2e/route-chunk-failure.spec.ts (a failed read-ahead keeps typed search text, a failed visit reloads
             even while Settings is still loading in the background),
             src/shell/page-chunks.test.ts (which failures count as only read ahead),
             src/shell/chunk-reload.test.ts (a held file, one reload),
-            src/release.test.ts (what holds the new-build reload, once per build),
+            src/release.test.ts (what holds the new-build reload, a queued write, a write's follow-up read and an Undo
+            toast included, and that it still comes once each is done; once per build),
+            src/screens/approvals/QuestionCard.test.ts (a half-answered card holds it),
             src/agent/http/lenient-answers.test.ts, src/agent/http/strict-answers.test.ts (new fields at any depth),
             server/index.test.ts (every `/api` answer names its build)
   Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file), and none

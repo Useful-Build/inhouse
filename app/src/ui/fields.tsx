@@ -1,7 +1,7 @@
 // Search box, tap areas and the confirm dialog, on the shadcn Input. Keyboard, focus and roles come from there.
 // The dropdown lives in select-field.tsx.
 import { useEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useUi } from '../state/store'
@@ -19,18 +19,20 @@ export const TAP_Y = 'relative after:absolute after:inset-x-0 after:top-1/2 afte
 /**
  * The one search box: a card-coloured field with an input's border, 38px like the large buttons beside it. A field,
  * never a fill, so it can't read as the selected row under it (the Settings and Library menus). `className` places it
- * in its row (`basis-55`, `flex-none`), never restyles it.
+ * in its row (`basis-55`, `flex-none`), never restyles it. `sm` is 32px, over a menu of small rows (Settings).
  */
-export function SearchBox({ value, onChange, placeholder, label, className }: {
-  value: string; onChange: (v: string) => void; placeholder: string; label: string; className?: string
+export function SearchBox({ value, onChange, placeholder, label, size = 'default', onKeyDown, className }: {
+  value: string; onChange: (v: string) => void; placeholder: string; label: string; size?: 'default' | 'sm'; className?: string
+  /** Keys the box doesn't use itself (Escape clears it): the arrow into the results, Enter on the first one. */
+  onKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const phone = useUi(s => s.phone)
   return (
-    <div className={cn('flex h-9.5 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-input bg-card pr-1.5 pl-3.5 text-base text-muted-foreground focus-within:border-border-strong focus-within:shadow-halo', className)}>
-      <Icon name="search" size={17} />
+    <div className={cn('flex min-w-0 flex-1 items-center rounded-lg border border-input bg-card text-muted-foreground focus-within:border-border-strong focus-within:shadow-halo', size === 'sm' ? 'h-8 gap-2 pr-0.5 pl-2.5 text-sm' : 'h-9.5 gap-2.5 pr-1.5 pl-3.5 text-base', className)}>
+      <Icon name="search" size={size === 'sm' ? 15 : 17} />
       <Input ref={input} type="search" value={value} placeholder={placeholder} aria-label={label} autoComplete="off" spellCheck={false}
-        onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && value) { e.stopPropagation(); onChange('') } }}
+        onChange={e => onChange(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && value) { e.stopPropagation(); onChange('') } else onKeyDown?.(e) }}
         className="h-full flex-1 rounded-none border-0 bg-transparent p-0 text-parent focus:shadow-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none" />
       {value && <IconButton icon="close" label="Clear search" tip={false} size={16} box="icon-sm" className={cn(phone && TAP)} onClick={() => { onChange(''); input.current?.focus() }} />}
     </div>

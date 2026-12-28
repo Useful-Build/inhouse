@@ -34,9 +34,9 @@ const SceneBody = lazy(() => import('./scenes/Body').then(m => ({ default: m.Sce
 const HandledList = lazy(() => import('./scenes/Body').then(m => ({ default: m.Handled })))
 const SceneSide = lazy(() => import('./scenes/Body').then(m => ({ default: m.SceneSide })))
 
-/** The page's middle with no finding cards. */
+/** The page's middle with no finding cards. It suspends to the caller's boundary, so what stands above it waits too. */
 export function TodayScene(p: SceneProps) {
-  return <Suspense fallback={null}><SceneBody {...p} /></Suspense>
+  return <SceneBody {...p} />
 }
 
 /** What the scene puts on the header's right (a figure and its ring), or nothing. */
@@ -46,5 +46,5 @@ export function TodaySceneSide(p: SceneProps) {
 
 /** The day's handled cards as a list, once none is left to do. */
 export function TodayHandledList(p: { handled: HandledCard[]; back: HandledCard[]; next: string | null; d: Display; onShow: () => void }) {
-  return <Suspense fallback={null}><HandledList {...p} /></Suspense>
+  return <HandledList {...p} />
 }

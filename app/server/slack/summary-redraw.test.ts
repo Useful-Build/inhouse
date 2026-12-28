@@ -47,7 +47,7 @@ let w: ReturnType<typeof slackWorld>
 let date: string
 let zone: ReturnType<typeof intlZone>
 let slot: Awaited<ReturnType<typeof addSlot>>
-/** Noon of the brand's tomorrow: no case crosses midnight by itself, and no time here is past on the real clock, so the object's own alarm never draws beside the test. */
+/** Noon of a future brand date whose 00:00 UTC is still ahead of the real clock, so no case crosses midnight and no task seeded from the mocked clock (such as audit-copy at 02:00 UTC) triggers the object's real alarm beside the test. */
 let noon: number
 let clock: number
 let errors: ReturnType<typeof vi.spyOn>
@@ -61,7 +61,11 @@ beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
   await person(db, ADA, 'member')
   zone = intlZone(await brandZone(db))
-  date = nextDate(zone(Date.now()).date)
+  const realNow = Date.now()
+  date = nextDate(zone(realNow).date)
+  // Keep 00:00 UTC of `date` ahead of the real clock in every hour and timezone (between 02:00 and 05:00 UTC, New York's
+  // tomorrow is still today in UTC, whose 02:00 UTC audit-copy seed is already past).
+  while (Date.parse(`${date}T00:00:00Z`) <= realNow + 6 * 60 * MIN) date = nextDate(date)
   noon = clock = instantOf(zone, date, '12:00')
   vi.spyOn(Date, 'now').mockImplementation(() => clock)
   await stores.slack.save({ on: ON, channels: [{ id: CH, name: 'ops-alerts' }], ifRev: 0 }, at())

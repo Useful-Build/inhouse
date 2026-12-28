@@ -419,11 +419,16 @@ Activity: log
             come from their own read and can still arrive after); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
-            The demo logs rule additions and removals. Undo on a dismissal also removes the rule made with it during this visit.
+            A Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
+            orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
+            item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
+            Today. The demo logs rule additions and removals; in the demo only, Undo on a dismissal also removes the rule
+            made with it during this visit.
             Which day is today follows the brand's time zone (the device's for a zone the browser doesn't know), also
             for lines read again unchanged after midnight.
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
-            src/agent/http/client-reads.test.ts (lines move off today after the brand's midnight or a zone change),
+            server/activity/render.test.ts, server/api/activity-bell.test.ts, server/stock/check.test.ts (a Today
+            set-aside line names its card's kind, and never a rewritten title), src/agent/http/client-reads.test.ts (lines move off today after the brand's midnight or a zone change),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline)
@@ -452,7 +457,7 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
 
 Activity: a line's side sheet
   Path:     account menu -> Activity -> a row
-  Selector: dialog named by the line (440px on the right, a bottom sheet on a phone): status ("Needs you" in amber,
+  Selector: dialog named by the line (440px flush against the right edge at full height on desktop, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
             draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close
   Expected: a skipped read names the tool whose updates may be missing. The open row is selected; the paragraph joins why, result and who in plain words, with no timings, costs or

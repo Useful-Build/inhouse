@@ -8,7 +8,8 @@ import { CHAR_W } from './x'
 /** Direct labels (line ends, bar values) up to this many series; past it the legend and tooltip carry the names. */
 export const MAX_DIRECT_LABELS = 4
 
-export const PAD = { top: 12, right: 12, bottom: 26 }
+/** Room above the plot for a direct label over the tallest mark and the focus ring outside the svg's edge. */
+export const PAD = { top: 22, right: 12, bottom: 26 }
 /** Room for the widest value label left of the grid. */
 export const leftFor = (labels: string[]): number => Math.ceil(Math.max(2, ...labels.map(l => l.length)) * CHAR_W) + 10
 

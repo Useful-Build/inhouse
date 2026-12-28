@@ -348,7 +348,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             text, cleaned and cut to 80 characters by the server) and one line: its newest step, rolling up on a change
             with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
             server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
-            SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, known secrets
+            SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, any raw tool call named
+            by the quoted plain step words the steps list uses for it, known secrets
             scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
             keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
             "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" (or "Stopped after N steps", with ": <reason>" when a failed helper reported a short plain-text reason, capped to 140 characters, never markdown or a link) with Try again,
@@ -399,7 +400,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
             reads a run of rows with the same plain words and no tool logo as one ("Using Kestrel Desk, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
-            first whole sentence, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
+            first whole sentence, a raw tool call named in plain step words, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
             server/do/brand-agent/helpers-live.test.ts (the events in order, progress counts from tool steps and
             task_progress without double-counting, ends after a restart, a truncated result, the finding from a done
@@ -629,9 +630,9 @@ Chat: side panel (desktop)
             separator "Resize panel", `[data-panel-header]`, a PDF's group "Pages" ("Previous page", "Next page", `[data-pdf-at]`), buttons "Full screen" /
             "Exit full screen", "Download <name>", "Close"; the card's button "Open <name>"; `[data-preview-loading]`
             while a file loads
-  Expected: the panel is a rounded card floating on the page's wall, 10px in from the window; its header is a plain type
-            icon and the file's name (its card in the chat says the kind and size), then Full screen, Download and
-            Close as bare glyphs, with no line under it; the footer's words sit in the middle;
+  Expected: the panel sits flush beside the chat at full height, edge to edge, with no radius or shadow; its header is a
+            plain type icon and the file's name (its card in the chat says the kind and size), level with the chat's
+            title in the top bar, then Full screen, Download and Close as bare glyphs, with no line under it; the footer's words sit in the middle;
             Download's tooltip says "Download", Exit full screen's names Esc, Close has none; a deck's Download opens a menu of
             PowerPoint and PDF, each with a line on when to pick it ("Download PowerPoint", "Download PDF" by name);
             while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
@@ -649,7 +650,8 @@ Chat: side panel (desktop)
             the Library since keeps its chip (its chat's owner can still download it, route 41), and its page preview or
             picture, read from the Library, says "Couldn't load the preview. Download it instead." or hides, as it does
             live. The split: the panel runs the window's full height from the page's column to the window's right edge
-            (the top bar stays over the chat), the card inside it, and nothing drawn between them at rest; the split is one
+            (the top bar stays over the chat), separated at rest by a full-height 1px `border` hairline (the handle);
+            at full screen the panel carries its own left hairline (`border-l`); the split is one
             react-resizable-panels group with the sidebar and the page's column (`src/shell/split.tsx`, shadcn's
             Resizable), always mounted, so the chat isn't remounted as the panel opens; a handle on that edge (a
             soft `border-strong` line on hover, a stronger `faint` one while dragging, an ink line on keyboard focus) drags it, even across the page in
@@ -1381,7 +1383,9 @@ Chat: answer actions
             linear time, seed 981733494 (a folded title with a dropped element, a marker and a loose reference removes
             the figure, not the answer), seed 1661390066 (a pie's or a gitGraph's quoted string, its
             escapes read as Mermaid's parser reads them, control characters included, behind a title, a comment line
-            or a directive too, and ordinary charts with Windows paths in their labels kept inside the budget), CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
+            or a directive too, and ordinary charts with Windows paths in their labels kept inside the budget), a code or
+            a marker that spells a backslash or the character after one, a backslash inside a marker or a reference, and
+            a tab's decimal reference with no `;` before a letter (pie, gitGraph, packet), CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
             review of #982 (a `|` or a `>` in the host after a break, and five ordinary charts kept: a path-less link
             ending its row before the next message, a comment line (sequence and gantt), a start state or the next
             event), with Fable's review of #978 (a marker left open, an escape or an escaped marker in a title,
@@ -1554,7 +1558,8 @@ Chat: chart cards
             not at all with reduced motion; a cartesian chart's legend stays one row, the entries that don't fit past
             its right edge behind "+N more" that pages the row on from the first entry that didn't fit until the last
             shows (then "Show first"), so every entry is in reach by pointer and the card keeps the streaming box's height; funnel stages are one solid shape each, and end value labels and bar totals sit clear
-            of lines, and of a sideways bar's category name; a negative part of a stack is rounded at its far end, with a
+            of lines, and of a sideways bar's category name, and a bar's value label at the top of the plot stays inside the
+            svg clear of the focus ring; a negative part of a stack is rounded at its far end, with a
             negative total beyond it; a pie or funnel share has one decimal under 10% and is never "0%" for something
             ("<0.1%"), and a slice or stage with no value says "No data" with no share, as does any share measured against
             it (a pie showing a blank slice reads "No data" for its total and gives no shares until that slice is turned
@@ -1584,7 +1589,7 @@ Chat: chart cards
             drawn one, whole header lines only, no error while open, the failed card and a throwing drawing, the
             table, Copy CSV, Code, Enlarge and Escape, the entrance once, the source line's link rules, wrapped PNG
             text runs, a PNG's legend cut under "+N more", a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
-            last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
+            last segment, a lifted stack total clears a line point, a top bar's value label inside the svg clear of the focus ring, a funnel stage is one solid shape, a stack's negative
             end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
             keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest, each chart kind's
             arrow, Home and End keys, its one Tab stop and what the live region says),

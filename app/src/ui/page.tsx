@@ -27,15 +27,17 @@ export function Page({ width, className, ...rest }: ComponentProps<'div'> & { wi
  * before the title and stays beside it on a phone too (a tool's logo); `tag` sits beside the title, or under it with
  * 8px gaps when the screen is narrow (a tool's status).
  */
-export function PageHeader({ title, description, actions, leading, tag, truncate, className }: {
+export function PageHeader({ title, description, actions, leading, tag, truncate, size = 'default', className }: {
   title: ReactNode; description?: ReactNode; actions?: ReactNode; leading?: ReactNode; tag?: ReactNode; className?: string
   /** Keep a long title on one line and cut it with an ellipsis (a name the user chose, like a library place). The full name shows in a tooltip. */
   truncate?: boolean
+  /** `compact` is a step smaller, for a page beside its own menu (Settings on a computer). */
+  size?: 'default' | 'compact'
 }) {
   // A cut title keeps 2px under its line for descenders, so the block (37px) stays under the 38px actions beside it
   // and the row is the actions' height: the Library's type tabs then sit level with the place list.
   // max-w-full: a cut title beside or above a tag still ends at its column's edge.
-  const h1 = <h1 className={cn('text-3xl leading-title font-medium tracking-title', truncate && 'ellipsis max-w-full pb-0.5')}>{title}</h1>
+  const h1 = <h1 className={cn('leading-title', size === 'compact' ? 'text-2xl font-semibold tracking-stat' : 'text-3xl font-medium tracking-title', truncate && 'ellipsis max-w-full pb-0.5')}>{title}</h1>
   // The title with its tooltip first, then the tag beside it, so a cut title keeps its tag.
   const named = truncate && typeof title === 'string'
     ? <Tooltip><TooltipTrigger asChild>{h1}</TooltipTrigger><TooltipContent className="max-w-80">{title}</TooltipContent></Tooltip>
