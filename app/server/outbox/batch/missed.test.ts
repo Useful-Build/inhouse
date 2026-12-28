@@ -43,6 +43,26 @@ async function sentBatch(mode: (order: number) => ItemMode) {
   return (await rowOf(db, a.action.id))!
 }
 
+/** Five waiting calls of other records, then these collected, approved and sent; `mode` answers each by its place. */
+async function sentCalls(operation: 'shopify.order.tag_add' | 'shopify.inventory.restock' | 'shopify.draft_order.create', calls: readonly Record<string, unknown>[], mode: (n: number) => ItemMode) {
+  await ceiling(db, operation, { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 100 })
+  const ask = (args: Record<string, unknown>) => outbox(db, clock).request(requestCtx({ nowMs: now }), { operation, args }, { mode: 'tool' })
+  const filler = (k: number) => operation === 'shopify.order.tag_add' ? tagArgs(k)
+    : operation === 'shopify.inventory.restock' ? { inventoryItemId: `gid://shopify/InventoryItem/${k}`, locationId: 'gid://shopify/Location/1', quantity: 1 }
+      : { lines: [{ variantId: `gid://shopify/ProductVariant/${k}`, quantity: 1 }] }
+  for (let k = 1; k <= 5; k++) expect((await ask(filler(k))).outcome).toBe('waiting')
+  let last: OutboxRequestResult | null = null
+  for (const c of calls) last = await ask(c)
+  if (!last || last.outcome !== 'collected') throw new Error(`expected a collected call, got ${last?.outcome}`)
+  const upTo = calls.length
+  const units = await db.prepare('SELECT SUM(records) AS records, SUM(units) AS units FROM outbox_items WHERE action_id = ?').bind(last.action.id).first<{ records: number; units: number }>()
+  const a = await outbox(db, clock).answer(ME, last.action.id, { choice: 'approve', ifRev: last.action.rev, upTo, totals: units! })
+  if (!('action' in a)) throw new Error(`answer refused: ${a.refused.code}`)
+  now += 10_000
+  await pass(db, a.action.id, { nowMs: now, hub: itemHub(db, req => mode(req.item!.n)).gateway })
+  return (await rowOf(db, a.action.id))!
+}
+
 /** The resume turn, the waiting turn and `approval_get`. */
 async function told(row: Awaited<ReturnType<typeof sentBatch>>): Promise<string[]> {
   const resume = ACTION_TEXTS.result({ title: 'Tag', lines: [], state: row.state, ...resumeFacts(row, ASKER, await batchMissed(db, row)), laterWait: false })
@@ -73,6 +93,23 @@ describe("a batch's words to the agent name what didn't go out", () => {
     const row = await sentBatch(order => (order === 102 ? 'no' : order === 105 ? 'unknown' : 'ok'))
     expect(row.state).toBe('needs_check')
     for (const text of await told(row)) expect(text).toContain('Order 102 didn’t go out. Order 105 is unclear.')
+  })
+
+  it('one item restocked at two locations: only the refused place is named', async () => {
+    const at = (item: number, location: number) => ({ inventoryItemId: `gid://shopify/InventoryItem/${item}`, locationId: `gid://shopify/Location/${location}`, quantity: 5 })
+    const row = await sentCalls('shopify.inventory.restock', [at(8001, 601), at(8001, 602), at(8002, 601)], n => (n === 2 ? 'no' : 'ok'))
+    expect(await batchMissed(db, row)).toBe('Item 8001 (Location 602 · restock, +5) didn’t go out.')
+  })
+
+  it('two tag changes on one order: it says one of them, never the tag', async () => {
+    const row = await sentCalls('shopify.order.tag_add', [tagArgs(201), tagArgs(201, 'rush'), tagArgs(202)], n => (n === 2 ? 'no' : 'ok'))
+    expect(await batchMissed(db, row)).toBe('Order 201 (1 of 2 changes) didn’t go out. Check which of those changes went out before doing one again. Those are order ids: name each order to the person as the store does.')
+  })
+
+  it('a refused draft order is named by its products, never its note', async () => {
+    const draft = (...variants: number[]) => ({ lines: variants.map(v => ({ variantId: `gid://shopify/ProductVariant/${v}`, quantity: 2 })), note: `for ${variants[0]}; 9 × variant 9` })
+    const row = await sentCalls('shopify.draft_order.create', [draft(7001), draft(7002, 7003, 7004, 7005)], n => (n === 2 ? 'no' : 'ok'))
+    expect(await batchMissed(db, row)).toBe('Draft order of 2 × variant 7002, 2 × variant 7003, 2 × variant 7004 and 1 more didn’t go out.')
   })
 
   it('a long list names the first ten and counts the rest', () => {

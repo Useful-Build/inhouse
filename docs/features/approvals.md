@@ -342,7 +342,9 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             meanwhile: asking again answers with the card that waits; `approval_get` and `approval_list` give the agent how many
             went out, failed and never ran, and why a change failed; for a batch with some changes refused or unclear,
             the agent's waiting turn, resume turn, `approval_get` and a repeat of its call also name them, up to ten of
-            each and then "and N more", orders by their id ("Orders 9001, 9002 didn’t go out."); each row carries the store's facts when they were read (Stage 1 M3
+            each and then "and N more", orders by their id ("Orders 9001, 9002 didn’t go out."), a stock item changed at more
+            than one place with its location and amount, another record changed twice as "(1 of 2 changes)", and a draft
+            order by its variant ids and quantities (a batch that is a step of a whole fix gives only the count); each row carries the store's facts when they were read (Stage 1 M3
             card details, display only, never the agent's): the order's own name in the record slot ("#3901", not the
             id), the customer in place of the change with the change quiet under it, and the order's total as the amount
             ("#3901 · Alex Moore · $642.10"); a draft order's row names its products; without facts the record is "Order

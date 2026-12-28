@@ -197,15 +197,22 @@ export const MISSED_NAMED_MAX = 10
 export function missedText(refused: readonly string[], unclear: readonly string[]): string {
   const say = (refs: readonly string[], one: string, many: string): string[] => {
     if (refs.length === 0) return []
-    const orders = refs.flatMap(r => /^Orders? (.+)$/.exec(r)?.[1]?.split(', ') ?? [])
-    const named = orders.length > 0 ? orders : refs
-    const shown = named.slice(0, MISSED_NAMED_MAX)
-    const list = orders.length > 0 ? orderWords(shown, BY_NUMBER, false) : shown.join(', ')
-    const more = named.length > shown.length ? ` and ${named.length - shown.length} more` : ''
-    return [`${list}${more} ${named.length === 1 ? one : many}.`]
+    const orders = refs.flatMap(r => /^Order (\d+)$/.exec(r)?.[1] ?? [])
+    const others = refs.filter(r => !/^Order \d+$/.test(r))
+    const shown = orders.slice(0, MISSED_NAMED_MAX)
+    const list = [
+      ...(shown.length > 0 ? [orderWords(shown, BY_NUMBER, false)] : []),
+      ...others.slice(0, MISSED_NAMED_MAX - shown.length),
+    ].join(', ')
+    const more = refs.length > MISSED_NAMED_MAX ? ` and ${refs.length - MISSED_NAMED_MAX} more` : ''
+    return [`${list.charAt(0).toUpperCase()}${list.slice(1)}${more} ${refs.length === 1 ? one : many}.`]
   }
   const text = [...say(refused, 'didn’t go out', 'didn’t go out'), ...say(unclear, 'is unclear', 'are unclear')].join(' ')
-  return /\bOrders? \d/.test(text) ? `${text} Those are order ids: name each order to the person as the store does.` : text
+  return [
+    text,
+    ...(/ of \d+ changes\)/.test(text) ? ['Check which of those changes went out before doing one again.'] : []),
+    ...(/\borders? \d/i.test(text) ? ['Those are order ids: name each order to the person as the store does.'] : []),
+  ].join(' ')
 }
 
 /**
