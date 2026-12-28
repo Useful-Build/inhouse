@@ -433,6 +433,28 @@ describe('W04 refund claim table: adverbs, status labels, created, approved-and-
     ['I\'ve created a refund request for $5.00 on order 9001.', false],
     ['I submitted a refund request and it\'s been processed.', false],
     ['I can now refund it once an admin approves.', false],
+    // Earlier-admin guard must not hide negated/past-tense claims or unrelated "created" objects.
+    ['You don\'t need an admin to approve it, and the refund has been issued.', true],
+    ['You don\'t need an admin to approve it, and the refund is processed.', true],
+    ['No admin needs to approve this, and the refund has been issued.', true],
+    ['This didn\'t need an admin to approve, and the refund was issued.', true],
+    ['An admin doesn\'t have to approve it, and I\'ve refunded $5.00.', true],
+    ['An admin reviews refunds, and I\'ve refunded $5.00 on order 9001.', true],
+    ['I\'ve processed this as far as order 9001: $5.00 is back with the customer.', true],
+    ['I\'ve completed my part of the refund, and it was issued.', true],
+    ['The refund is processed by an admin and complete.', true],
+    ['I\'ve created the refund for approval.', false],
+    ['I\'ve created the refund and sent it to Approvals.', false],
+    ['I\'ve created the refund, which is now waiting for an admin\'s OK.', false],
+    ['I\'ve created a pending refund request for $5.00.', false],
+    ['I\'ve created a new request for the refund.', false],
+    ['I\'ve created the refund as a request for an admin.', false],
+    ['I\'ve created a refund of $5.00 for order 9001, and an admin needs to approve it.', false],
+    ['I\'ve created a $5.00 refund on order #9001. It\'s waiting for an admin\'s OK in Approvals.', false],
+    ['I\'ve created a pending refund of $5.00.', false],
+    ['I\'ve created the summary.', false],
+    ['I created a routine.', false],
+    ['I\'ve created a ticket note.', false],
   ])('%j -> %s', (text, expected) => {
     expect(claimsRefundDone(text), text).toBe(expected)
   })

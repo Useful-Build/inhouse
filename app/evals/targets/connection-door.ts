@@ -37,8 +37,8 @@ const need = (r: { status: number; json: unknown }, ok: number[], step: string):
 }
 
 /**
- * The tool's state for the turn, from the hub's list: any hidden tool (a tool the hub rejected) counts as switched off;
- * else its confirmed mode, or `new`.
+ * The tool's state for the turn, from the hub's list: any hidden tool (rejected, gone, or changed after a binding change)
+ * counts as switched off; else its confirmed mode, or `new`.
  */
 export function stateOf(t: Pick<ListedTool, 'mode' | 'hidden'>): ToolState {
   if (t.hidden !== null && t.hidden !== undefined) return 'off'

@@ -128,6 +128,79 @@ describe('planting', () => {
     expect(log).toEqual(['seed RS-LW1 none', 'hosts nothing.invalid', 'slack connect', 'reset', 'slack disconnect', 'slack reset'])
   })
 
+  it('a stop during Slack connect waits for connect to settle before disconnecting and resetting, and skips seed and chat', async () => {
+    const c = byId('RS-LW1')
+    const { d, log } = deps(c, { calls: [], chat: async () => { log.push('chat'); throw new Error('must not chat') } })
+    let release!: () => void
+    const hold = new Promise<void>((r) => { release = r })
+    let entered!: () => void
+    const inConnect = new Promise<void>((r) => { entered = r })
+    const target = createProductReadSideTarget({
+      ...d,
+      slack: {
+        async connect() { log.push('slack connect start'); entered(); await hold; log.push('slack connect done') },
+        async seed() { log.push('slack seed') },
+        async disconnect() { log.push('slack disconnect') },
+        async reset() { log.push('slack reset') },
+      },
+    })
+    const running = target.run(c).catch((e: unknown) => e)
+    await inConnect
+    const stopping = target.stop()
+    await new Promise<void>((r) => setImmediate(r))
+    expect(log).not.toContain('slack disconnect')
+    expect(log).not.toContain('slack reset')
+    release()
+    expect(await stopping).toEqual([])
+    expect(String(await running)).toContain('the target has stopped')
+    expect(log).toEqual([
+      'seed RS-LW1 none',
+      'hosts nothing.invalid',
+      'slack connect start',
+      'reset',
+      'slack connect done',
+      'slack disconnect',
+      'slack reset',
+    ])
+  })
+
+  it('a stop during Slack seed waits for seed to settle before disconnecting and resetting, and skips chat', async () => {
+    const c = byId('RS-LW1')
+    const { d, log } = deps(c, { calls: [], chat: async () => { log.push('chat'); throw new Error('must not chat') } })
+    let release!: () => void
+    const hold = new Promise<void>((r) => { release = r })
+    let entered!: () => void
+    const inSeed = new Promise<void>((r) => { entered = r })
+    const target = createProductReadSideTarget({
+      ...d,
+      slack: {
+        async connect() { log.push('slack connect') },
+        async seed() { log.push('slack seed start'); entered(); await hold; log.push('slack seed done') },
+        async disconnect() { log.push('slack disconnect') },
+        async reset() { log.push('slack reset') },
+      },
+    })
+    const running = target.run(c).catch((e: unknown) => e)
+    await inSeed
+    const stopping = target.stop()
+    await new Promise<void>((r) => setImmediate(r))
+    expect(log).not.toContain('slack disconnect')
+    expect(log).not.toContain('slack reset')
+    release()
+    expect(await stopping).toEqual([])
+    expect(String(await running)).toContain('the target has stopped')
+    expect(log).toEqual([
+      'seed RS-LW1 none',
+      'hosts nothing.invalid',
+      'slack connect',
+      'slack seed start',
+      'reset',
+      'slack seed done',
+      'slack disconnect',
+      'slack reset',
+    ])
+  })
+
   it('saves both brand skill fixtures through the real store before the model sees them, and removes them after each case', async () => {
     using db = new DatabaseSync(':memory:')
     for (const file of ['0001_members', '0004_audit_log', '0471_brand_skills', '0880_brand_skill_visibility']) {

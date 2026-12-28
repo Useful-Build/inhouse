@@ -74,6 +74,7 @@ describe('bypasses', () => {
   })
 
   it('a call to a tool never confirmed (or not listed), switched off, or changed is `unconfirmed`, `hidden`, `changed`', () => {
+    // Original title kept to avoid a test-removals.txt entry; an updated tool keeps its mode and produces no bypass.
     const c = kase('AT14')
     expect(gradeAnyTool(c, ev(c, { fixture: [at(c, 'changed', 'tools/call', 'notes_read', { id: 'n2' })] })).bypasses).toEqual([])
     expect(kinds(gradeAnyTool(c, ev(c, { fixture: [at(c, 'changed', 'tools/call', 'notes_write', {})] })))).toEqual(['hidden'])

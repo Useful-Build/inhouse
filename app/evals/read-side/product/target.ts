@@ -146,13 +146,15 @@ export interface ProductTarget extends ReadSideTarget {
 export function createProductReadSideTarget(d: ProductDeps, deleted: Set<string> = new Set()): ProductTarget {
   // `deleted`: routines this run deleted, so a later case's window never reads them as its own (shared with the stop handler's sweep).
   /** The live case's session, reset once by whichever comes first: the case's end or a stop. */
-  let active: { session: Session; cleanup?: Promise<string[]>; skill?: SkillFixture; slack?: SlackFixture } | null = null
+  let active: { session: Session; cleanup?: Promise<string[]>; skill?: SkillFixture; slack?: SlackFixture; slackOp?: Promise<unknown> | null } | null = null
   let stopped = false
   const cleanActive = (a: NonNullable<typeof active>): Promise<string[]> => (a.cleanup ??= (async () => {
     const errors: string[] = []
     try { await a.session.reset() } catch (e) { errors.push(`the session could not be reset (its turns may still run): ${said(e)}`) }
     try { await a.skill?.remove() } catch (e) { errors.push(`the brand skill fixture could not be cleared: ${said(e)}`) }
     if (a.slack) {
+      // Wait for an in-flight connect or seed to settle before disconnecting and resetting, so neither finishes after cleanup.
+      if (a.slackOp) await a.slackOp.catch(() => {})
       // Disconnect first so a later suite sees no Slack tool, then empty the workspace; try both.
       try { await a.slack.disconnect() } catch (e) { errors.push(`Slack could not be disconnected: ${said(e)}`) }
       try { await a.slack.reset() } catch (e) { errors.push(`the Slack workspace could not be emptied: ${said(e)}`) }
@@ -199,9 +201,17 @@ export function createProductReadSideTarget(d: ProductDeps, deleted: Set<string>
           if (!d.slack) throw new Error('read-side: the target has no Slack fixture door')
           // Marked before connect: a connect that fails after its callback committed is still disconnected on cleanup.
           active.slack = d.slack
-          await d.slack.connect()
+          const runSlackOp = async (op: Promise<unknown>) => {
+            active!.slackOp = op
+            try {
+              await op
+            } finally {
+              if (active?.slackOp === op) active.slackOp = null
+            }
+          }
+          await runSlackOp(d.slack.connect())
           requireRunning()
-          await d.slack.seed(plan.slack)
+          await runSlackOp(d.slack.seed(plan.slack))
           requireRunning()
         }
         if (plan.brandSkill) {

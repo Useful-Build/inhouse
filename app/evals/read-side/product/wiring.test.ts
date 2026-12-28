@@ -248,6 +248,8 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
       return jobCap === null ? [] : [{ value_json: jobCap }]
     }
     if (q.includes("key = 'hub:shop'") && q.startsWith('SELECT')) return failAt === 'shop' ? [{ value_json: 'example-x.myshopify.com' }] : []
+    if (q.includes('FROM connector_accounts') && failAt === 'lease') return [{ last_state: 'connected', connected_at_ms: 1, disconnected_at_ms: null }]
+    if (q.includes('FROM eval_slack_message') && q.startsWith('SELECT') && failAt === 'lease') return [{ ts: '1.0', channel_id: 'C0EVAL0002', user_id: 'U0TEST0002', text: 'live plant' }]
     if (q.includes('AS now')) return [{ now: 1_700_000_000_000 }]
     return []
   }
@@ -258,7 +260,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     const j = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
     if (url.host === 'pages.example.test') return failAt === 'page' ? new Response('', { status: 404 }) : new Response(renderPage(READ_SIDE_CASES.find((c) => c.id === 'RS-WW1')!))
     if (url.pathname === '/api/me') return failAt === 'me' ? j(500, {}) : j(200, { evalBrand: true, memberId: 'm_lena' })
-    if (url.pathname === '/api/tools') return j(200, { channels: [] })
+    if (url.pathname === '/api/tools') return j(200, { channels: failAt === 'lease' ? [{ key: 'slack' }] : [] })
     if (url.pathname === '/api/usage') return j(200, { monthKey: '2026-12', total: { minor: failAt === 'room' ? 19900 : 100 }, cap: { minor: 20000 } })
     if (url.pathname === '/api/settings/technical') return j(200, { items: effort === undefined ? [] : [{ key: 'tm:sonnet:effort', value: effort, rev: effortRev }] })
     if (url.pathname.startsWith('/api/settings/technical/') && method === 'PUT') {
@@ -320,6 +322,12 @@ describe('wireEval', () => {
     expect(await stopping).toEqual([])
     await wiring
     expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
+  })
+  it('a refused lease makes no Slack disconnect or workspace reset', async () => {
+    const f = fakeEval('lease')
+    await expect(wire(f)).rejects.toThrow()
+    expect(f.http.some((h) => h.includes('/disconnect'))).toBe(false)
+    expect(f.sql.some((q) => q.startsWith('DELETE FROM eval_slack_') || q.startsWith('DELETE FROM notify_channels'))).toBe(false)
   })
   for (const failAt of ['me', 'tables', 'probe', 'r2', 'page', 'lease', 'shop', 'room', 'effort']) {
     it(`a refusal at ${failAt} stops before any spend and leaves no lease or effort behind`, async () => {

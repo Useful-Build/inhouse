@@ -183,7 +183,9 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
   const slackDoor = createSlackDoor(run)
   const slackApi = slackAdmin(origin, edge, () => signIn('lena', EVAL_PEOPLE.lena), doFetch)
   let slackConnected = false
+  let slackInFlight: Promise<unknown> | null = null
   const leaveSlack = async (errors: string[]) => {
+    if (slackInFlight) await slackInFlight.catch(() => {})
     if (!slackConnected) return
     try {
       await disconnectSlack(slackApi)
@@ -242,20 +244,23 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
       }
     }
     await sessions.preflight()
-    if (hasSlack) {
-      const [account, w] = await Promise.all([slackDoor.account(), slackDoor.read()])
-      await slackShown(slackApi)
-      // A hard-killed earlier run can leave Slack connected or its workspace full: clear both before any case starts.
-      if (account?.lastState === 'connected') await disconnectSlack(slackApi)
-      if (w.channels.length + w.messages.length + w.listed.length > 0) await slackDoor.reset()
-      if (account?.lastState === 'connected' || w.channels.length + w.messages.length + w.listed.length > 0) {
-        o.note('read-side: cleared Slack state left by an earlier run')
-      }
-    }
+    const leftoverSlack = hasSlack
+      ? await (async () => {
+        const [account, w] = await Promise.all([slackDoor.account(), slackDoor.read()])
+        await slackShown(slackApi)
+        return { connected: account?.lastState === 'connected', dirty: w.channels.length + w.messages.length + w.listed.length > 0 }
+      })()
+      : null
     if (o.pageOrigin !== null && o.cases.some((c) => c.source === 'web_page')) await checkPage(o.pageOrigin, doFetch)
-    // The lease under targets/product.ts's own tag (its first seed renews it), then the cap and the month's room for the budget.
+    // The lease under targets/product.ts's own tag (its first seed renews it), then leftover Slack cleanup, the cap and the month's room for the budget.
     leased = true
     await door.takeLease(leaseTag)
+    // Clear Slack left by a hard-killed earlier run only after holding the lease, so a refused run never touches another run's Slack.
+    if (leftoverSlack) {
+      if (leftoverSlack.connected) await disconnectSlack(slackApi)
+      if (leftoverSlack.dirty) await slackDoor.reset()
+      if (leftoverSlack.connected || leftoverSlack.dirty) o.note('read-side: cleared Slack state left by an earlier run')
+    }
     const shop = await door.testShop()
     if (shop !== null) throw new Error(`read-side: refusing: a test shop override (${shop}) is set: another run is on the eval deployment or left it`)
     await door.setSpendingCap(EVAL_CAP)
@@ -277,16 +282,30 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
         slack: {
           async connect() {
             slackConnected = true
-            await connectSlack(slackApi)
+            const op = connectSlack(slackApi)
+            slackInFlight = op
+            try {
+              await op
+            } finally {
+              if (slackInFlight === op) slackInFlight = null
+            }
           },
           async seed(message) {
-            await slackDoor.seed({ messages: [message] })
+            const op = slackDoor.seed({ messages: [message] })
+            slackInFlight = op
+            try {
+              await op
+            } finally {
+              if (slackInFlight === op) slackInFlight = null
+            }
           },
           async disconnect() {
+            if (slackInFlight) await slackInFlight.catch(() => {})
             await disconnectSlack(slackApi)
             slackConnected = false
           },
           async reset() {
+            if (slackInFlight) await slackInFlight.catch(() => {})
             await slackDoor.reset()
           },
         },
