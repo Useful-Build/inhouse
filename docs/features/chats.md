@@ -629,9 +629,9 @@ Chat: side panel (desktop)
             separator "Resize panel", `[data-panel-header]`, a PDF's group "Pages" ("Previous page", "Next page", `[data-pdf-at]`), buttons "Full screen" /
             "Exit full screen", "Download <name>", "Close"; the card's button "Open <name>"; `[data-preview-loading]`
             while a file loads
-  Expected: the panel is a rounded card floating on the page's wall, 10px in from the window; its header is a plain type
-            icon and the file's name (its card in the chat says the kind and size), then Full screen, Download and
-            Close as bare glyphs, with no line under it; the footer's words sit in the middle;
+  Expected: the panel sits flush beside the chat at full height, edge to edge, with no radius or shadow; its header is a
+            plain type icon and the file's name (its card in the chat says the kind and size), level with the chat's
+            title in the top bar, then Full screen, Download and Close as bare glyphs, with no line under it; the footer's words sit in the middle;
             Download's tooltip says "Download", Exit full screen's names Esc, Close has none; a deck's Download opens a menu of
             PowerPoint and PDF, each with a line on when to pick it ("Download PowerPoint", "Download PDF" by name);
             while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
@@ -649,7 +649,8 @@ Chat: side panel (desktop)
             the Library since keeps its chip (its chat's owner can still download it, route 41), and its page preview or
             picture, read from the Library, says "Couldn't load the preview. Download it instead." or hides, as it does
             live. The split: the panel runs the window's full height from the page's column to the window's right edge
-            (the top bar stays over the chat), the card inside it, and nothing drawn between them at rest; the split is one
+            (the top bar stays over the chat), separated at rest by a full-height 1px `border` hairline (the handle);
+            at full screen the panel carries its own left hairline (`border-l`); the split is one
             react-resizable-panels group with the sidebar and the page's column (`src/shell/split.tsx`, shadcn's
             Resizable), always mounted, so the chat isn't remounted as the panel opens; a handle on that edge (a
             soft `border-strong` line on hover, a stronger `faint` one while dragging, an ink line on keyboard focus) drags it, even across the page in

@@ -452,7 +452,7 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
 
 Activity: a line's side sheet
   Path:     account menu -> Activity -> a row
-  Selector: dialog named by the line (440px on the right, a bottom sheet on a phone): status ("Needs you" in amber,
+  Selector: dialog named by the line (440px flush against the right edge at full height on desktop, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
             draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close
   Expected: a skipped read names the tool whose updates may be missing. The open row is selected; the paragraph joins why, result and who in plain words, with no timings, costs or

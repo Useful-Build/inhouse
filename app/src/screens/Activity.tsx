@@ -145,7 +145,7 @@ function ActivitySheet({ row: r, day, onClose }: { row: ActivityRow; day: string
         // Unless what the sheet opened (the review panel) has taken focus already.
         onCloseAutoFocus={e => { e.preventDefault(); if (document.activeElement === document.body) restoreFocus(before.current) }}
         data-surface="window"
-        className={cn('gap-0 overflow-hidden rounded-2xl border bg-window-surface shadow-menu', NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto' : 'inset-y-2.5 right-2.5 h-auto w-activity-panel sm:max-w-none')}>
+        className={cn('gap-0 overflow-hidden bg-window-surface', NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto rounded-2xl border shadow-menu' : 'w-activity-panel')}>
         <div className="flex items-center gap-1.5 pt-3.5 pr-3.5 pl-6 text-sm">
           <span className={cn('font-medium', r.kind === 'needs' ? 'text-warning-text' : 'text-foreground-2')}>{STATUS[r.kind]}</span>
           <span className="text-muted-foreground">· {day}, {r.t}</span>
