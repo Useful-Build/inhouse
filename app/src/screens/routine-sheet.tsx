@@ -121,8 +121,8 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
         // Unless something the sheet opened (the steps window) has taken focus already.
         onCloseAutoFocus={e => { e.preventDefault(); if (document.activeElement === document.body) restoreFocus(rowOf(r.id) ?? before.current) }}
         data-surface="window" data-wide={wide || undefined}
-        className={cn('flex-row gap-0 overflow-hidden rounded-2xl border bg-window-surface shadow-menu', NO_MOTION,
-          phone ? 'inset-2.5 h-auto w-auto' : 'inset-y-2.5 right-2.5 h-auto transition-all duration-350 ease-out motion-reduce:transition-none sm:max-w-none',
+        className={cn('flex-row gap-0 overflow-hidden bg-window-surface', NO_MOTION,
+          phone ? 'inset-2.5 h-auto w-auto rounded-2xl border shadow-menu' : 'transition-all duration-350 ease-out motion-reduce:transition-none',
           !phone && (wide ? 'w-run-panel-wide' : 'w-problem-panel'))}>
         {wide && <RunFilePreview file={preview} onClose={() => setPreview(null)} />}
         <div className={cn('flex min-h-0 flex-col', wide ? 'w-problem-panel flex-none' : 'min-w-0 flex-1')}>

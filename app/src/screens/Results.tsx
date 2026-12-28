@@ -105,7 +105,7 @@ function ProofSheet({ title, rows, onClose }: { title: string; rows: Row[]; onCl
         onOpenAutoFocus={e => { before.current = claimTrigger(); e.preventDefault(); panel.current?.focus() }}
         onCloseAutoFocus={e => { e.preventDefault(); restoreFocus(before.current) }}
         data-surface="window" data-results-proof
-        className={cn('gap-0 overflow-hidden rounded-2xl border bg-window-surface shadow-menu', NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto' : 'inset-y-2.5 right-2.5 h-auto w-activity-panel sm:max-w-none')}>
+        className={cn('gap-0 overflow-hidden bg-window-surface', NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto rounded-2xl border shadow-menu' : 'w-activity-panel')}>
         <div className="flex flex-none items-center gap-3 pt-3.5 pr-3.5 pb-1.5 pl-6">
           <SheetTitle className="min-w-0 flex-1 text-xl font-semibold tracking-card">{title}</SheetTitle>
           <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={phone ? TAP : undefined} />

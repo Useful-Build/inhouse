@@ -4,8 +4,8 @@
 // text file (TextView.tsx). Each of those three views is its own chunk, loaded with the first file of its kind. What
 // opens and closes the panel is the store's (state/side-panel.ts); the panel itself loads with the first file it shows,
 // outside Today's and the chat's first load.
-// It is the right pane of the app's split (shell/split.tsx): a card floating on the page's wall beside the page's column,
-// with a handle between them that resizes it (the width is kept in this browser, and the chat always keeps CHAT_MIN_WIDTH).
+// It is the right pane of the app's split (shell/split.tsx): flush beside the page's column at full height, with a
+// hairline handle between them that resizes it (the width is kept in this browser, and the chat always keeps CHAT_MIN_WIDTH).
 // Full screen covers the column, up to the sidebar; Escape outside the frame, or the same button, brings the chat back.
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
@@ -138,14 +138,14 @@ export function SidePanel({ file }: { file: PanelFile }) {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [full, forced, setPanelFull])
-  // The section fills its pane and the card sits inside it, a gap in from the window; at full screen it spans from the
-  // sidebar to the window's edge.
+  // The section fills its pane, flush against the handle's hairline and the window's edges; at full screen it spans from
+  // the sidebar to the window's right edge with its own left hairline (the sidebar's belongs to the hidden page column).
   return (
-    <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
-      className={cn('flex h-full min-h-0 w-full py-2.5 pr-2.5 pl-1', full && 'fixed inset-y-0 w-auto right-0 left-(--app-side-offset) z-panel pl-2.5')}>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-float">
-        {/* The name alone: the file's card in the chat says its kind and size. */}
-        <div data-panel-header className="flex h-13 flex-none items-center gap-2.5 pr-3 pl-4.5">
+    <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined}
+      className={cn('flex h-full min-h-0 w-full', full && 'fixed inset-y-0 right-0 left-(--app-side-offset) z-panel w-auto border-l border-border')}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
+        {/* The name alone: the file's card in the chat says its kind and size. Height and top offset match TopBar's title. */}
+        <div data-panel-header className="box-border flex h-16.5 flex-none items-center gap-2.5 pt-2 pr-3 pl-4.5">
           <Icon name={fileIcon(file.name)} size={18} className="text-foreground-3" />
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{file.name}</span>
           <div className="flex flex-none items-center gap-1 text-foreground-3">

@@ -8,8 +8,14 @@ import { cn } from '@/lib/utils'
 
 export { Sheet, SheetTitle }
 
-/** A sheet on the sheet layer: `z-sheet` over a `z-sheet-scrim`, whatever else the caller passes to either. */
-export function SheetContent({ className, overlayProps, ...props }: ComponentProps<typeof BaseSheetContent>) {
-  return <BaseSheetContent className={cn('z-sheet', className)}
+/** Grounded right edge look on desktop (`side="right"`): full height, no radius, left hairline only, no shadow. */
+const FLUSH_RIGHT = 'rounded-none border-0 border-l shadow-none sm:max-w-none'
+
+/**
+ * A sheet on the sheet layer: `z-sheet` over a `z-sheet-scrim`, whatever else the caller passes to either. On desktop
+ * (`side="right"`), it sits flush against the window's right edge at full height with a left hairline and no shadow.
+ */
+export function SheetContent({ className, overlayProps, side = 'right', ...props }: ComponentProps<typeof BaseSheetContent>) {
+  return <BaseSheetContent side={side} className={cn('z-sheet', side === 'right' && FLUSH_RIGHT, className)}
     overlayProps={{ ...overlayProps, className: cn('z-sheet-scrim', overlayProps?.className) }} {...props} />
 }

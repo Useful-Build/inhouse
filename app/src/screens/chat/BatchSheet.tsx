@@ -172,7 +172,7 @@ export function BatchSheet({ card, opened, whose, busy, unread = false, refusal,
           if (document.activeElement === document.body || panel.current?.contains(document.activeElement)) restoreFocus(to)
         }}
         data-surface="window" data-batch-sheet
-        className={cn(CARD_SHEET, NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto' : 'inset-y-2.5 right-2.5 h-auto w-activity-panel sm:max-w-none')}>
+        className={cn(CARD_SHEET, NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto rounded-2xl border shadow-menu' : 'w-activity-panel')}>
         <div className="border-b border-divider px-5 pt-4.5 pb-3.5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">

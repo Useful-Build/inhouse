@@ -128,4 +128,28 @@ describe('what the layers render', () => {
     expect(content?.className, 'the base z-50 does not survive the merge').not.toContain('z-50')
     expect(overlay?.className, 'the viewer scrim is on the viewer scrim layer').toContain('z-viewer-scrim')
   })
+
+  test('a right sheet sits flush at full height with a left hairline and no shadow; a bottom sheet keeps its floating classes', () => {
+    render(createElement(Sheet, { open: true },
+      createElement(SheetContent, { side: 'right', 'aria-describedby': undefined, className: 'w-activity-panel' },
+        createElement(SheetTitle, null, 'A right sheet'))))
+    const right = document.querySelector('[data-slot="sheet-content"]')!
+    for (const cls of ['inset-y-0', 'right-0', 'h-full', 'rounded-none', 'border-0', 'border-l', 'border-border', 'shadow-none', 'sm:max-w-none', 'w-activity-panel']) {
+      expect(right.classList.contains(cls), `right sheet has ${cls}`).toBe(true)
+    }
+    expect(right.className).not.toContain('shadow-window')
+    expect(right.className).not.toContain('shadow-menu')
+
+    act(() => root?.unmount())
+    root = null
+    render(createElement(Sheet, { open: true },
+      createElement(SheetContent, { side: 'bottom', 'aria-describedby': undefined, className: 'inset-x-2.5 bottom-2.5 h-auto rounded-2xl border shadow-menu' },
+        createElement(SheetTitle, null, 'A phone sheet'))))
+    const bottom = document.querySelector('[data-slot="sheet-content"]')!
+    for (const cls of ['inset-x-2.5', 'bottom-2.5', 'h-auto', 'rounded-2xl', 'border', 'shadow-menu']) {
+      expect(bottom.classList.contains(cls), `bottom sheet keeps ${cls}`).toBe(true)
+    }
+    expect(bottom.classList.contains('rounded-none')).toBe(false)
+    expect(bottom.classList.contains('shadow-none')).toBe(false)
+  })
 })

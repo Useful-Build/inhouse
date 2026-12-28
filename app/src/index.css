@@ -563,7 +563,7 @@
 .media-viewer .yarl__button:hover:not(:disabled) { background-color: var(--fill-hover); }
 .media-viewer .yarl__button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-/* A window's and a side panel's ground (data-surface="window", with bg-window-surface): a hovered or picked row and an
+/* A window's ground (data-surface="window", with bg-window-surface): a hovered or picked row and an
  * inset well (bg-muted) each take a clear step off it. Menus portal out of it, so theirs are unchanged. */
 [data-surface="window"] {
   --accent: var(--app-window-hover);
