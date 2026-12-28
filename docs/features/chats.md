@@ -1253,7 +1253,8 @@ Chat: answer actions
             next (one that still doesn't parse removes the diagram); elsewhere only what parses as an address there is
             kept; `htt#112;s://host/?d=<token>` draws a full address), and an address there that leaks removes the whole
             diagram, one written out in its source too; a diagram whose drawing Mermaid's order or HTML's parser decides
-            is removed whole as unreadable (fail closed), rather than read one more way: a scheme or `www.` that shows
+            is removed whole as unreadable (fail closed), rather than read one more way (nor through its line
+            breaks, which could run the text past its budget and cost the whole answer): a scheme or `www.` that shows
             only through dropped marks (not quotes: `{"https":true}` is kept) or through a span from a `<` to a later
             `>` (`htt<title>x</title>ps:`), a directive that shares a line with other text, and, in a diagram that names
             the web, a tag with an attribute, a comment or an element whose text the sanitizer drops, a `;` inside a
@@ -1364,7 +1365,9 @@ Chat: answer actions
             label's second row, a CSS comment the frame takes out, and an ordinary chart with a directive, a comment and
             style lines kept inside the budget) and CI's seed 1538829662 on #995 (a reference in an HTML frontmatter
             title's scheme, on main too), with the `;` reading held to Mermaid's own patterns on generated lines and in
-            linear time, CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
+            linear time, seed 981733494 (a folded title with a dropped element, a marker and a loose reference removes
+            the figure, not the answer), seed 1661390066 (a pie's or a gitGraph's quoted string, `\n` decoded and the
+            backslash of `\u` dropped, hid an email from every reading), CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
             review of #982 (a `|` or a `>` in the host after a break, and five ordinary charts kept: a path-less link
             ending its row before the next message, a comment line (sequence and gantt), a start state or the next
             event), with Fable's review of #978 (a marker left open, an escape or an escaped marker in a title,
