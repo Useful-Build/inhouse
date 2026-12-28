@@ -68,6 +68,8 @@ const BY_NAME: Readonly<Record<string, string>> = {
   cio_schema: 'Looking up how it works',
   query: 'Searching data',
   get_job: 'Checking a job',
+  search_invoicing: 'Searching invoices',
+  get_recurring_series: 'Reading invoices',
   search_knowledge_base: 'Searching help articles',
   inventory_history_query_history: 'Searching stock history',
   estimate_image_cost: 'Checking a price',
