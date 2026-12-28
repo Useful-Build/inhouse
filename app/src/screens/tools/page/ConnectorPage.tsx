@@ -170,8 +170,9 @@ export function ConnectorPage(p: ConnectorPageProps) {
           tag={p.onEdit !== undefined && <IconButton icon="edit" label="Edit name and what it's for" size={18} onClick={p.onEdit} />}
           actions={p.actions} />
       )}
-      {p.notice !== null && <NoticeBar notice={p.notice} />}
+      {/* Before the notice: its Retry is for what the page itself is missing. */}
       {p.problem}
+      {p.notice !== null && <NoticeBar notice={p.notice} />}
       {p.permissions === undefined ? overview : (
         <PageTabs value={p.tab} onChange={p.onTab} label={p.name} className="mt-6"
           tabs={[['overview', 'Overview'], ['permissions', 'Permissions', p.permissions.count]]}>

@@ -58,6 +58,9 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await expect(choice('Add tags to orders', 'Always allow')).toBeDisabled()
   await choice('Add tags to orders', 'Always allow').hover()
   await expect(page.getByRole('tooltip')).toContainText('Turned on from an approval card')
+  // Off the switch first: a tooltip stays while the pointer could be on its way to it.
+  await page.mouse.move(0, 0)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
   await choice('Add tags to orders', 'Ask first').hover()
   await expect(page.getByRole('tooltip')).toContainText("unless someone's auto-approval covers it")
   // The arrow keys move between the three and change nothing; Enter picks.

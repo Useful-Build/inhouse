@@ -63,12 +63,12 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
         ? login({ icon: 'link_off', title: `${name} isn't connected yet`, text: "Inhouse can't read it until it connects.", ask: manage ? 'signin' : 'none', action: manage ? 'Connect' : null, who: manage ? null : askAdmins(admins) }, 'Connecting')
         : null
 
+  const connected = view.state === 'connected' || view.state === 'paused' || lost
   const facts: DetailFact[] = [{ label: 'Status', value: <span data-tool-status className={lost ? 'text-warning-text' : undefined}>{view.statusText}</span> }]
-  if (view.state !== 'off' && tool.since !== undefined) facts.push({ label: 'Since', value: fmtDay(tool.since, display()) })
+  if (connected && tool.since !== undefined) facts.push({ label: 'Since', value: fmtDay(tool.since, display()) })
   facts.push({ label: 'Used by', value: 'Whole team' }, { label: 'Actions', value: 'Kept up to date by Inhouse' })
   if (view.lastRead !== null) facts.push({ label: 'Last read', value: view.lastRead })
 
-  const connected = view.state === 'connected' || view.state === 'paused' || lost
   const reads = view.abilities.find(ab => ab.key === 'read')!
   const can: CanLine[] = !connected ? []
     : isShopify
@@ -92,7 +92,7 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
         can={can} waiting={connected ? unread : undefined}
         facts={facts} note={`${tool.conn}. Your data stays in your ${name} account.`} skills={skills}
         permissions={!isShopify ? undefined : {
-          count: list === null ? undefined : list.reads.length + list.writes.length,
+          count: list === null || !connected ? undefined : list.reads.length + list.writes.length,
           edits: list?.can.edit === true, ask: list === null || list.can.edit ? null : askAdmins(admins, 'change one'),
           body: unread ?? <ShopifyPermissions list={list!} busy={shopify.busy} pick={shopify.pick} readTag={reads.tag} />,
         }} />

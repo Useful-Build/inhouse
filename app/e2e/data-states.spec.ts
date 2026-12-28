@@ -115,7 +115,8 @@ test('First day: a tool being connected shows when it connects, as Today says, n
   await shot(page, 'first-day-tools')
   await go(page, '#/tools/shopify')
   await expect(page.locator('main')).toContainText('Being connected')
-  await expect(page.locator('main dt', { hasText: /^Connected$/ }).locator('xpath=..')).toContainText('Not yet')
+  await expect(page.locator('[data-fact="Status"]')).toContainText('Being connected')
+  await expect(page.locator('[data-fact="Since"]')).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText(/\bNov 2\b/)
   await shot(page, 'first-day-tool-page')
   // No chats yet: no Recent chats heading over an empty list.

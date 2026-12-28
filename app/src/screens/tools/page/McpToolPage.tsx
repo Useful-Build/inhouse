@@ -256,11 +256,13 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
     ? <FactLink disabled={signingIn || conn === null} onClick={() => void signInAgain()}>Sign in again to allow more</FactLink>
     : undefined
   const reading = reads && conn === null && ended === null
-  const since = connection.path === 'signin' && holdsCredential && lost !== 'login' ? conn?.signedInAt : undefined
+  const signedIn = connection.path === 'signin' && holdsCredential && lost !== 'login'
+  const since = signedIn ? conn?.signedInAt : undefined
   facts.push({ label: 'Status', value: <span data-tool-status className={attention ? 'text-warning-text' : undefined}>{status}</span>, action: since === undefined && !reading ? stepUp : undefined })
   if (since !== undefined) facts.push({ label: 'Since', value: when(since), action: stepUp })
   if (reading) {
-    facts.push({ label: connection.path === 'key' ? 'API key' : 'Since', value: <Waiting w="w-28" /> })
+    if (connection.path === 'key') facts.push({ label: 'API key', value: <Waiting w="w-28" /> })
+    else if (signedIn) facts.push({ label: 'Since', value: <Waiting w="w-28" /> })
     facts.push({ label: 'Address', value: <Waiting w="w-36" /> })
   }
   if (reads && conn !== null) {

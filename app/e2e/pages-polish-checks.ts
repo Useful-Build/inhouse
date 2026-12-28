@@ -23,7 +23,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
   test(`Tool page (${size}): pausing a tool changes its reads, its notice and the suggestions, and Resume brings them back`, async ({ page }) => {
     await start(page, 'Normal', '#/tools/shopify')
     await permissions(page)
-    await expect(ability(page, 'orders_search')).toContainText('Always allow')
+    await expect(ability(page, 'orders_search').getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
     await expect(ability(page, 'shopify.order.tag_add').getByRole('radio', { name: 'Ask first', checked: true })).toBeVisible()
     await overview(page)
     await expect(notice(page)).toHaveCount(0)
@@ -47,7 +47,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await go(page, '#/tools/shopify')
     await page.getByRole('button', { name: 'Resume access' }).click()
     await permissions(page)
-    await expect(ability(page, 'orders_search')).toContainText('Always allow')
+    await expect(ability(page, 'orders_search').getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
     await overview(page)
     await expect(notice(page)).toHaveCount(0)
     await expect(page.locator('[data-try-asking]').first()).toBeVisible()
