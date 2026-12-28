@@ -6,7 +6,7 @@ import type { TokenRefusal } from './tokens.ts'
 import { LiveOrder } from './live-order.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
-import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { HELPER_TOOLS, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
 import { keepToolIo, toolInputs } from './tool-io.ts'
 import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
@@ -379,6 +379,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   private mapSdk(t: TurnRow, ev: Extract<RunEvent, { type: 'sdk' }>, now: number) {
     // A job turn's background tasks are its progress.
     if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
+    this.recordTaskProgress(t, ev.message, ev.truncated, now)
     for (const r of mapToolResults(ev.message, ev.truncated)) this.recordToolOutcome(t, r, now)
     const blocks = mapSdkMessage(ev.message, ev.truncated)
     if (blocks.length === 0) return
@@ -401,15 +402,75 @@ export class AgentCoreIngest extends AgentCoreStart {
         // The helper the step started, after the step: the chat's helper rows (its name is the main agent's words).
         if (b.startsHelper !== undefined) this.emit(t.run_id, t.turn_id, { type: 'helper.started', turnId: t.turn_id, ...b.startsHelper })
         // The helper's name and kind are kept with its step, so a reopened task draws its helper rows (runs-read.ts).
+        const hasHelper = b.helperId !== undefined && this.hasHelper(t.turn_id, b.helperId)
+        const stepsBefore = hasHelper ? this.helperStepCount(t.turn_id, b.helperId!) : 0
         this.trace(t.turn_id, now, {
           step: label, stepId, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }),
           ...(b.startsHelper === undefined ? {} : { helperName: b.startsHelper.name, helperWork: b.startsHelper.work }),
         })
+        if (hasHelper) {
+          const count = this.helperStepCount(t.turn_id, b.helperId!)
+          if (count > stepsBefore) {
+            this.trace(t.turn_id, now, { helperProgress: b.helperId!, steps: count })
+            this.emit(t.run_id, t.turn_id, { type: 'helper.progress', turnId: t.turn_id, helperId: b.helperId!, steps: count })
+          }
+        }
         if (b.toolUseId !== undefined && inputs?.has(b.toolUseId)) keepToolIo(this.sql, t.turn_id, b.toolUseId, 'args', inputs.get(b.toolUseId), this.d.knownSecrets ?? [])
         steps++
       }
     }
     this.sql.exec('UPDATE turns SET parts_n = ?, steps_n = ? WHERE turn_id = ?', parts, steps, t.turn_id)
+  }
+
+  /** Whether the turn recorded a chat helper for `helperId` (its `Agent` step kept `helperName`). */
+  private hasHelper(turnId: string, helperId: string): boolean {
+    return this.sql.exec(
+      "SELECT 1 FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? AND json_extract(json, '$.helperName') IS NOT NULL LIMIT 1",
+      turnId, helperId,
+    ).toArray().length > 0
+  }
+
+  /** The helper id linked to an SDK background `task_id` via `task_started`, if any. */
+  private helperOfTask(turnId: string, taskId: string): string | null {
+    const row = this.sql.exec<{ helper_id: string | null }>(
+      "SELECT json_extract(json, '$.helperId') AS helper_id FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.taskStarted') = ? LIMIT 1",
+      turnId, taskId,
+    ).toArray()[0]
+    return row?.helper_id ?? null
+  }
+
+  /**
+   * Done-so-far step count for a helper from SQLite `turn_trace` (restart-safe, never an estimated total). Takes the max
+   * across its recorded tool steps, reported `usage.tool_uses` counts and bare `task_progress` events so signals never
+   * double-count.
+   */
+  private helperStepCount(turnId: string, helperId: string): number {
+    const row = this.sql.exec<{ step_rows: number; progress_max: number; progress_bare: number }>(
+      `SELECT
+        COALESCE(SUM(CASE WHEN json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.parent') = ? THEN 1 ELSE 0 END), 0) AS step_rows,
+        COALESCE(MAX(CASE WHEN json_extract(json, '$.helperProgress') = ? THEN json_extract(json, '$.steps') END), 0) AS progress_max,
+        COALESCE(SUM(CASE WHEN json_extract(json, '$.helperProgress') = ? AND json_extract(json, '$.steps') IS NULL THEN 1 ELSE 0 END), 0) AS progress_bare
+      FROM turn_trace WHERE turn_id = ?`,
+      helperId, helperId, helperId, turnId,
+    ).one()
+    return Math.max(row.step_rows, row.progress_max, row.progress_bare)
+  }
+
+  /** Records SDK `task_started` / `task_progress` messages for chat helpers in `turn_trace` and emits `helper.progress`. */
+  private recordTaskProgress(t: TurnRow, message: Record<string, unknown>, truncated: boolean, now: number): void {
+    const task = mapTaskMessage(message, truncated)
+    if (task === null) return
+    if (task.kind === 'started' && task.helper && task.toolUseId !== undefined) {
+      this.trace(t.turn_id, now, { taskStarted: task.taskId, helperId: task.toolUseId })
+      return
+    }
+    if (task.kind !== 'progress') return
+    const helperId = task.toolUseId ?? this.helperOfTask(t.turn_id, task.taskId)
+    if (helperId === null || !this.hasHelper(t.turn_id, helperId)) return
+    const before = this.helperStepCount(t.turn_id, helperId)
+    this.trace(t.turn_id, now, { helperProgress: helperId, ...(task.steps === undefined ? {} : { steps: task.steps }) })
+    const count = this.helperStepCount(t.turn_id, helperId)
+    if (count > before) this.emit(t.run_id, t.turn_id, { type: 'helper.progress', turnId: t.turn_id, helperId, steps: count })
   }
 
   /**
@@ -432,11 +493,24 @@ export class AgentCoreIngest extends AgentCoreStart {
     // The main agent's `Agent` call answered: its helper ended, done or not (the chat ignores an id it never started).
     if (turnId === t.turn_id && row.parent === null && row.tool !== null && HELPER_TOOLS.has(row.tool) && HelperIdSchema.safeParse(result.toolUseId).success) {
       const outcome = result.isError ? 'failed' : 'done'
-      // A result over the runner's cap arrives cut, with no text: it has no finding to keep.
-      const summary = outcome === 'done' && result.text !== '' && !result.cut ? helperSummary(result.text, this.d.knownSecrets) : null
-      this.emit(t.run_id, t.turn_id, { type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome, ...(summary === null ? {} : { summary }) })
-      // And kept with the trace for a helper it kept: a reopened task's helper row says how it ended, how long it took and its finding.
-      if (row.helper !== null) this.trace(t.turn_id, now, { helperEnded: result.toolUseId, outcome, ...(summary === null ? {} : { summary }) })
+      // A result over the runner's cap arrives cut, with no text: it has no finding or reason to keep.
+      const cleaned = result.text !== '' && !result.cut ? helperSummary(result.text, this.d.knownSecrets) : null
+      const summary = outcome === 'done' ? cleaned : null
+      const reason = outcome === 'failed' ? cleaned : null
+      const steps = this.helperStepCount(t.turn_id, result.toolUseId)
+      this.emit(t.run_id, t.turn_id, {
+        type: 'helper.ended', turnId: t.turn_id, helperId: result.toolUseId, outcome,
+        ...(summary === null ? {} : { summary }),
+        ...(steps > 0 ? { steps } : {}),
+        ...(reason === null ? {} : { reason }),
+      })
+      // And kept with the trace for a helper it kept: a reopened task's helper row says how it ended, how long it took, its steps and its finding or reason.
+      if (row.helper !== null) this.trace(t.turn_id, now, {
+        helperEnded: result.toolUseId, outcome,
+        ...(summary === null ? {} : { summary }),
+        ...(steps > 0 ? { steps } : {}),
+        ...(reason === null ? {} : { reason }),
+      })
     }
     const o = toolOutcome(result, row.tool, this.d.knownSecrets)
     if (o === null) return
@@ -453,7 +527,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (heard !== null && row.step_id !== null) this.emit(t.run_id, turnId, { type: heard, turnId, stepId: row.step_id })
   }
 
-  protected trace(turnId: string, now: number, record: Record<string, string>) {
+  protected trace(turnId: string, now: number, record: Record<string, string | number>) {
     const n = this.sql.exec<{ n: number | null }>('SELECT MAX(n) AS n FROM turn_trace WHERE turn_id = ?', turnId).one().n ?? -1
     this.sql.exec('INSERT INTO turn_trace (turn_id, n, at_ms, json) VALUES (?, ?, ?, ?)', turnId, n + 1, now, JSON.stringify(record))
   }

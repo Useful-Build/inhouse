@@ -346,9 +346,11 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, known secrets
             scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
             keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
-            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" with Try again,
+            "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" (or "Stopped after N steps", with ": <reason>" when a failed helper reported a short plain-text reason, capped to 140 characters, never markdown or a link) with Try again,
             which puts "Try Pull Klaviyo flows again" in the composer (under a draft already there) and never sends; or,
-            when the turn was stopped, a quiet "Stopped". A click on a row opens its steps: a check and the past tense for
+            when the turn was stopped, a quiet "Stopped" (or "Stopped after N steps" when the server sent progress). While
+            working with progress counts from the server, the line shows the done-so-far count ("19 steps", or
+            "<step> · 19 steps"; never an estimated total). A click on a row opens its steps: a check and the past tense for
             a finished one, a spinner on the current one, an amber dot (grey when the turn was stopped) where it was cut
             off; a step whose call failed or was refused is red with the error icon, in the running words.
             The character (`HelperFace.tsx`) is one round head in eight colours (`--app-crew-*`), picked from the tool its
@@ -370,14 +372,17 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
-            step a helper makes (its `parent_tool_use_id`) and `helper.ended` (done, or failed on an error result) when
-            the call answers, with `summary` on a done result that has text and wasn't cut by the runner's cap; no
+            step a helper makes (its `parent_tool_use_id`), `helper.progress` with the done-so-far step count (from
+            recorded helper steps and SDK `task_progress` messages without double-counting), and `helper.ended` (done, or
+            failed on an error result) when the call answers, with `summary` on a done result or `reason` on a failed
+            result (both cleaned, secret-scrubbed and capped, never on a result cut by the runner's cap), plus `steps`; no
             runner or runner protocol change, and nothing about what a helper may do. The view
             keeps a turn's helper frames as they came (`helperFrames`); the line, the rows and the steps row's words
             are worked out from them in their own chunk, outside Today's first load. A chat opened after the turn ended
             (a reload, another tab) draws the same steps row: the server keeps each helper's name and kind with its
-            `Agent` step's trace record and its end (with its finding) as a record of its own, so the trace's step
-            carries `helper` (name, kind, how and when it ended, its finding), the trace and the stored answer's steps
+            `Agent` step's trace record, its progress (`helperProgress`) and its end (with its finding or reason and step
+            count) as records of their own, so the trace's step carries `helper` (name, kind, optional `steps`, how and
+            when it ended, its finding or reason), the trace and the stored answer's steps
             summary carry the turn's end outcome (a stopped turn says "Stopped · 3 helpers" and a failed turn's
             unfinished helpers read Didn't finish) and the summary its helper counts ("3 helpers looked into it · 1
             couldn't finish" once the helpers' chunk is in); opening the row lists the rows in their final states (the demo keeps
@@ -391,15 +396,18 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first whole sentence, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
             within the cap, idempotent; a finding has no markdown or known secret and never passes its cap),
-            server/do/brand-agent/helpers-live.test.ts (the events in order, ends after a restart, a truncated result,
-            the finding from a done result and none for a failed or cut one, the helpers and findings kept with the trace),
+            server/do/brand-agent/helpers-live.test.ts (the events in order, progress counts from tool steps and
+            task_progress without double-counting, ends after a restart, a truncated result, the finding from a done
+            result and capped scrubbed reason from a failed one, old traces without steps or reason, the helpers kept
+            with the trace),
             server/do/brand-agent/runs-read.test.ts (a stopped or failed turn's outcome on its trace and summary),
-            shared/contract/trace.test.ts (a step's helper and finding), shared/contract/runs.test.ts (the frames' caps
-            and summary cap), src/agent/mock.helpers-reload.test.ts (the demo's summary, trace and finding after a reload),
+            shared/contract/trace.test.ts (a step's helper, finding, steps and reason), shared/contract/runs.test.ts
+            (the frames' caps, helper.progress, steps and reason caps), src/agent/mock.helpers-reload.test.ts (the demo's summary, trace and finding after a reload),
             src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
-            src/screens/chat/helpers.test.ts (every line's words and finding; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older never widens it, a browser clock corrected in either direction moves it, throws before any frame),
+            src/screens/chat/helpers.test.ts (every line's words, finding, step counts and failure reasons; old traces
+            unchanged; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older never widens it, a browser clock corrected in either direction moves it, throws before any frame),
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
-            character and its state through a helper's life, Try again and a draft, the opened steps, the folded
+            character and its state through a helper's life, step counts and plain-text failure reasons, Try again and a draft, the opened steps, the folded
             characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
             e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
             row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),

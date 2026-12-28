@@ -6,7 +6,7 @@
 import { ACTION_WORDS } from '../../egress/actions.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { capUtf8 } from '../../../shared/cap-utf8.ts'
-import { TOOL_ERROR_MAX_BYTES, TOOL_ERROR_SCAN_BYTES, helperName, helperSummary, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import { TOOL_ERROR_MAX_BYTES, TOOL_ERROR_SCAN_BYTES, helperName, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME, GENERIC_LABEL, stepLabel } from '../../../shared/step-label.ts'
@@ -459,5 +459,22 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     expect(one.endsWith('…')).toBe(true)
     expect([...one.slice(0, -1)].every(ch => ch === '🙂')).toBe(true)
     expect(helperSummary('a'.repeat(HELPER_SUMMARY_MAX_CHARS))).toBe('a'.repeat(HELPER_SUMMARY_MAX_CHARS))
+  })
+})
+
+describe('mapTaskMessage: helper links and done-so-far step counts', () => {
+  it('carries valid tool_use_id and non-negative integer usage.tool_uses without inventing a total', () => {
+    expect(mapTaskMessage({ type: 'system', subtype: 'task_started', task_id: 'tk1', task_type: 'local_agent', tool_use_id: 'toolu_A' }, false))
+      .toEqual({ kind: 'started', taskId: 'tk1', helper: true, label: 'Bringing in helpers', toolUseId: 'toolu_A' })
+    expect(mapTaskMessage({ type: 'system', subtype: 'task_progress', task_id: 'tk1', tool_use_id: 'toolu_A', last_tool_name: 'WebFetch', usage: { tool_uses: 19 } }, false))
+      .toEqual({ kind: 'progress', taskId: 'tk1', label: 'Reading a web page', toolUseId: 'toolu_A', steps: 19 })
+    expect(mapTaskMessage({ type: 'system', subtype: 'task_progress', task_id: 'tk1', tool_use_id: 'toolu.bad', usage: { tool_uses: -3 } }, false))
+      .toEqual({ kind: 'progress', taskId: 'tk1', label: 'Working' })
+    expect(mapTaskMessage({ type: 'system', subtype: 'task_progress', task_id: 'tk1', usage: { tool_uses: 2.5 } }, false))
+      .toEqual({ kind: 'progress', taskId: 'tk1', label: 'Working' })
+    expect(mapTaskMessage({ type: 'system', subtype: 'task_notification', task_id: 'tk1', tool_use_id: 'toolu_A', status: 'failed' }, false))
+      .toEqual({ kind: 'ended', taskId: 'tk1', label: 'A helper failed', toolUseId: 'toolu_A' })
+    expect(mapTaskMessage({ type: 'system', subtype: 'task_progress', task_id: 'tk1', ambient: true, usage: { tool_uses: 5 } }, false)).toBeNull()
+    expect(mapTaskMessage({ type: 'system', subtype: 'task_progress', task_id: 'tk1', usage: { tool_uses: 5 } }, true)).toBeNull()
   })
 })

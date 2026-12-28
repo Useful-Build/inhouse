@@ -12,7 +12,7 @@ import { JobEndCauseSchema, JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
 import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
 import { TOOLS_OFF_MAX, ToolAccountIdSchema } from './connections.ts'
-import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, HelperWorkSchema } from './trace.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_REASON_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, HelperWorkSchema } from './trace.ts'
 
 export { FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema }
 export type { RunId, TurnId } from './chat-ids.ts'
@@ -193,7 +193,7 @@ export const TurnTimingSchema = z.object({
 export type TurnTiming = z.infer<typeof TurnTimingSchema>
 
 // A helper's id, kind and name cap live in trace.ts (a saved trace keeps its helpers too); the chat events use them here.
-export { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, HelperWorkSchema, type HelperWork } from './trace.ts'
+export { HELPER_NAME_MAX_CHARS, HELPER_REASON_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, HelperIdSchema, HelperWorkSchema, type HelperWork } from './trace.ts'
 
 /** A stored part of the turn's answer. */
 export const PartEventSchema = z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema })
@@ -215,13 +215,17 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   // The change a step's call asked for went out, so its row says it was made, not only got ready. Skipped the same way.
   z.object({ type: z.literal('step.ran'), turnId: TurnIdSchema, stepId: StepIdSchema }),
   // A helper the main agent started (its `Agent` call): `name` is the agent's own words for it, untrusted text the browser
-  // only shows as text. Its steps name it (`step.helper`) and `helper.ended` says how it ended, with its one-line
-  // finding (`summary`, the result's first whole sentence, capped, plain untrusted text the browser only shows as text); a turn
-  // that ends first stopped it. Seconds are the browser's, from the frames' times.
+  // only shows as text. Its steps name it (`step.helper`), `helper.progress` carries its done-so-far step count (never an
+  // estimated total), and `helper.ended` says how it ended, with its one-line finding (`summary` on done) or short plain
+  // untrusted reason (`reason` on failure), both capped and shown only as text; a turn that ends first stopped it.
+  // Seconds are the browser's, from the frames' times.
   z.object({ type: z.literal('helper.started'), turnId: TurnIdSchema, helperId: HelperIdSchema, name: z.string().min(1).max(HELPER_NAME_MAX_CHARS), work: HelperWorkSchema }),
+  z.object({ type: z.literal('helper.progress'), turnId: TurnIdSchema, helperId: HelperIdSchema, steps: z.number().int().min(0) }),
   z.object({
     type: z.literal('helper.ended'), turnId: TurnIdSchema, helperId: HelperIdSchema, outcome: z.enum(['done', 'failed']),
     summary: z.string().min(1).max(HELPER_SUMMARY_MAX_CHARS).optional(),
+    steps: z.number().int().min(0).optional(),
+    reason: z.string().min(1).max(HELPER_REASON_MAX_CHARS).optional(),
   }),
   z.object({ type: z.literal('file'), ...TurnFileSchema.shape }),
   // A saved deck's preview is ready (`pages`), or none could be made (0): its card and side panel follow.

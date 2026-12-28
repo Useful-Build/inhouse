@@ -1,7 +1,7 @@
 // TraceStepSchema and TraceSchema contract checks: old rows without outcomes still parse, new outcomes and errorText
 // validate, invalid combinations fail, and an unknown field (a newer server's) is dropped rather than refused.
 import { describe, expect, it } from 'vitest'
-import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, TraceSchema, TraceStepSchema } from './trace.ts'
+import { HELPER_NAME_MAX_CHARS, HELPER_REASON_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS, TraceSchema, TraceStepSchema } from './trace.ts'
 
 const baseStep = {
   label: 'Reading a file',
@@ -50,13 +50,24 @@ describe("a step's helper", () => {
     expect(TraceStepSchema.parse({ ...baseStep, helper: ended })).toEqual({ ...baseStep, helper: ended })
     const found = { ...helper, ended: { ms: 4000, outcome: 'done' as const, summary: 'Refunds are mostly sizing.' } }
     expect(TraceStepSchema.parse({ ...baseStep, helper: found })).toEqual({ ...baseStep, helper: found })
+    const progressed = { ...helper, steps: 19, ended: { ms: 4000, outcome: 'failed' as const, steps: 19, reason: 'Stripe stopped answering' } }
+    expect(TraceStepSchema.parse({ ...baseStep, helper: progressed })).toEqual({ ...baseStep, helper: progressed })
+    // Unknown future fields on helper.ended are dropped instead of failing older clients.
+    expect(TraceStepSchema.parse({ ...baseStep, helper: { ...helper, ended: { ms: 4000, outcome: 'failed', steps: 3, future: true } } }))
+      .toEqual({ ...baseStep, helper: { ...helper, ended: { ms: 4000, outcome: 'failed', steps: 3 } } })
   })
   it('refuses a name past the cap, an empty one, or an id that is not a call id', () => {
     for (const bad of [
       { ...helper, name: 'x'.repeat(HELPER_NAME_MAX_CHARS + 1) }, { ...helper, name: '' },
       { ...helper, id: 'a b' },
+      { ...helper, steps: -1 },
+      { ...helper, steps: 1.5 },
       { ...helper, ended: { ms: 1, outcome: 'done', summary: '' } },
       { ...helper, ended: { ms: 1, outcome: 'done', summary: 'x'.repeat(HELPER_SUMMARY_MAX_CHARS + 1) } },
+      { ...helper, ended: { ms: 1, outcome: 'failed', steps: -1 } },
+      { ...helper, ended: { ms: 1, outcome: 'failed', steps: 2.5 } },
+      { ...helper, ended: { ms: 1, outcome: 'failed', reason: '' } },
+      { ...helper, ended: { ms: 1, outcome: 'failed', reason: 'x'.repeat(HELPER_REASON_MAX_CHARS + 1) } },
     ]) expect(TraceStepSchema.safeParse({ ...baseStep, helper: bad }).success, JSON.stringify(bad)).toBe(false)
   })
 })

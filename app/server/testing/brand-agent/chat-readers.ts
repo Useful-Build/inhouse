@@ -246,7 +246,7 @@ const fileSeen = (f: TurnFile): string => `${f.name}: ${JSON.stringify(f, Object
 const stepSeen = (label: string, tool: string | undefined, failed: boolean, ran: boolean): string =>
   `${label} [${tool ?? ''}]${failed ? ' failed' : ''}${ran ? ' ran' : ''}`
 const helperSeen = (h: HelperInfo): string =>
-  `${h.name} (${h.id}, ${h.work}): ${h.state}${h.summary === undefined ? '' : `, "${h.summary}"`}; ${h.steps.map(s => stepSeen(s.label, s.tool, s.failed === true, false)).join(', ')}`
+  `${h.name} (${h.id}, ${h.work}): ${h.state}${h.stepCount === undefined ? '' : ` [${h.stepCount}]`}${h.summary === undefined ? '' : `, "${h.summary}"`}${h.reason === undefined ? '' : `, reason "${h.reason}"`}; ${h.steps.map(s => stepSeen(s.label, s.tool, s.failed === true, false)).join(', ')}`
 const jobSeen = (j: ReturnType<typeof jobShown>): string => JSON.stringify(j)
 
 /** A message in one line: its id, who wrote it, its words or its part, its model, its time and its turn. */

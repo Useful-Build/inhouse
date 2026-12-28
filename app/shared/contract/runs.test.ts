@@ -12,7 +12,7 @@ import { RunStartFields } from '../protocol/index.ts'
 import { OFF_MAX } from '../../hub/index/schemas.ts'
 import { TOOLS_OFF_MAX } from './connections.ts'
 import {
-  AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, HELPER_SUMMARY_MAX_CHARS,
+  AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, HELPER_REASON_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS,
   PauseStateSchema, SendTurnInputSchema, ActiveRunsSchema, acceptsChatVersion, composeTurnPrompt,
 } from './index.ts'
 
@@ -67,6 +67,21 @@ describe("a helper's frames", () => {
     }
     for (const summary of ['', 'x'.repeat(HELPER_SUMMARY_MAX_CHARS + 1), 42]) {
       expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome: 'done', summary }).success, JSON.stringify(summary)).toBe(false)
+    }
+    // Step progress is a non-negative integer done-so-far count, and failure reason is capped plain text.
+    for (const steps of [0, 1, 19]) {
+      expect(ChatEventSchema.safeParse({ type: 'helper.progress', turnId, helperId: 'toolu_01A', steps }).success, String(steps)).toBe(true)
+      expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome: 'failed', steps }).success, String(steps)).toBe(true)
+    }
+    for (const steps of [-1, 1.5, '19']) {
+      expect(ChatEventSchema.safeParse({ type: 'helper.progress', turnId, helperId: 'toolu_01A', steps }).success, JSON.stringify(steps)).toBe(false)
+      expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome: 'failed', steps }).success, JSON.stringify(steps)).toBe(false)
+    }
+    for (const reason of [undefined, 'Stripe stopped answering', 'x'.repeat(HELPER_REASON_MAX_CHARS)]) {
+      expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome: 'failed', ...(reason === undefined ? {} : { reason }) }).success).toBe(true)
+    }
+    for (const reason of ['', 'x'.repeat(HELPER_REASON_MAX_CHARS + 1), 42]) {
+      expect(ChatEventSchema.safeParse({ type: 'helper.ended', turnId, helperId: 'toolu_01A', outcome: 'failed', reason }).success, JSON.stringify(reason)).toBe(false)
     }
     const step = (helper?: string) => ({ type: 'step', turnId, stepId: `${turnId}.s2`, label: 'Reading a file', tool: 'Read', ...(helper === undefined ? {} : { helper }) })
     expect(ChatEventSchema.safeParse(step()).success).toBe(true)

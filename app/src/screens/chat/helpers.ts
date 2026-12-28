@@ -18,13 +18,16 @@ export type HelperState = 'working' | 'done' | 'failed' | 'stopped'
  * its start, then done or failed by its `Agent` call's result, or stopped (failed, on a failed turn) when the turn ended
  * first.
  */
-export type HelperInfo = { id: string; name: string; work: HelperWork; startMs: number; steps: readonly HelperStep[]; summary?: string }
-  & ({ state: 'working'; endMs: null } | { state: Exclude<HelperState, 'working'>; endMs: number })
+export type HelperInfo = {
+  id: string; name: string; work: HelperWork; startMs: number; steps: readonly HelperStep[]
+  summary?: string; stepCount?: number; reason?: string
+} & ({ state: 'working'; endMs: null } | { state: Exclude<HelperState, 'working'>; endMs: number })
 
 /** The status line's word before a helper's first step (status.ts `THINKING`, not imported: it stays in Today's chunk). */
 export const HELPER_THINKING = 'Thinking'
 
 const counted = (n: number) => `${n} ${n === 1 ? 'helper' : 'helpers'}`
+const stepsText = (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`
 export const isWorking = (h: HelperInfo): boolean => h.state === 'working'
 
 /**
@@ -51,8 +54,18 @@ export function helpersOf(frames: readonly HelperFrame[]): HelperInfo[] {
     const i = hs.findIndex(h => isWorking(h) && h.id === (ev.type === 'step' ? ev.helper : ev.helperId))
     if (i < 0) continue
     const h = hs[i]!
+    if (ev.type === 'helper.progress') {
+      if (ev.steps > 0) hs[i] = { ...h, stepCount: Math.max(h.stepCount ?? 0, ev.steps) }
+      continue
+    }
     if (ev.type !== 'step') {
-      hs[i] = { ...end(h, ev.outcome, ms), ...(ev.summary === undefined ? {} : { summary: ev.summary }) }
+      const stepCount = ev.steps === undefined ? h.stepCount : Math.max(h.stepCount ?? 0, ev.steps)
+      hs[i] = {
+        ...end(h, ev.outcome, ms),
+        ...(ev.summary === undefined ? {} : { summary: ev.summary }),
+        ...(stepCount !== undefined && stepCount > 0 ? { stepCount } : {}),
+        ...(ev.reason === undefined ? {} : { reason: ev.reason }),
+      }
       continue
     }
     const step = { id: ev.stepId, label: ev.label, ...(ev.tool !== undefined ? { tool: ev.tool } : {}) }
@@ -71,9 +84,12 @@ export function helpersOfTrace(trace: Pick<Trace, 'steps' | 'durationMs' | 'outc
   return trace.steps.flatMap((s): HelperInfo[] => {
     const h = s.helper
     if (h === undefined) return []
+    const stepCount = h.ended?.steps ?? h.steps
     const base = {
       id: h.id, name: h.name, work: h.work, startMs: s.startMs, steps: stepsBy(h.id),
       ...(h.ended?.summary === undefined ? {} : { summary: h.ended.summary }),
+      ...(stepCount !== undefined && stepCount > 0 ? { stepCount } : {}),
+      ...(h.ended?.reason === undefined ? {} : { reason: h.ended.reason }),
     }
     if (h.ended === undefined) {
       return [{ ...base, state: trace.outcome === 'failed' ? 'failed' : 'stopped', endMs: trace.durationMs }]
@@ -116,14 +132,19 @@ export function helpersCounted(worked: string, c: StepsSummary['helpers'], stopp
  * as the status line does (step-data.ts `stepWords`: "Using one of your tools" names its tool).
  */
 export function helperLine(h: HelperInfo, now: number, clock: FrameClock, words: (s: HelperStep) => string = s => plainStepWords(s.label)): { text: string; secs: string | null } {
+  const count = h.stepCount !== undefined && h.stepCount > 0 ? h.stepCount : null
+  const withReason = (lead: string) => (h.reason ? `${lead}: ${h.reason}` : lead)
   switch (h.state) {
     case 'working': {
       const ms = clock.at(now) - h.startMs
       const newest = h.steps.at(-1)
-      return { text: newest === undefined ? HELPER_THINKING : words(newest), secs: ms < 1000 ? null : elapsedText(ms) }
+      const text = newest === undefined
+        ? (count === null ? HELPER_THINKING : stepsText(count))
+        : (count === null ? words(newest) : `${words(newest)} · ${stepsText(count)}`)
+      return { text, secs: ms < 1000 ? null : elapsedText(ms) }
     }
     case 'done': return { text: h.summary ?? 'Done', secs: null }
-    case 'failed': return { text: "Didn't finish", secs: null }
-    case 'stopped': return { text: 'Stopped', secs: null }
+    case 'failed': return { text: withReason(count === null ? "Didn't finish" : `Stopped after ${stepsText(count)}`), secs: null }
+    case 'stopped': return { text: withReason(count === null ? 'Stopped' : `Stopped after ${stepsText(count)}`), secs: null }
   }
 }
