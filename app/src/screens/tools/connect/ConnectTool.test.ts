@@ -312,7 +312,7 @@ describe('a sign-in', () => {
     expect(body.textContent).toContain('Reads freely')
     expect(body.textContent).toContain('Asks before it changes anything')
     // Not a tool Inhouse knows: no list to show, and it says so.
-    expect(body.querySelector('[data-fact="unlisted"]')?.textContent).toContain("You'll see its tools before you change anything.")
+    expect(body.querySelector('[data-fact="unlisted"]')?.textContent).toContain("Once it's connected, you can review each of its tools.")
     expect(body.querySelector('[data-facts] li')).toBeNull()
     // The steps window: the step in hand in the rail, and the one main button in the foot, which names the tool.
     expect(body.querySelector('[data-rail-step][aria-current="step"]')?.textContent).toContain('Sign in at Kestreldesk')
@@ -710,7 +710,7 @@ describe('a first connect takes the defaults', () => {
     await opening()
     expect(step('review').textContent).toContain('Setting up its tools.')
     expect(step('review').textContent).toContain('Asks before it changes anything')
-    expect(step('review').querySelector('[data-row="unlisted"]')?.textContent).toContain("You'll see its tools before you change anything.")
+    expect(step('review').querySelector('[data-row="unlisted"]')?.textContent).toContain("Once it's connected, you can review each of its tools.")
     await act(async () => useUi.setState({ phone: false } as never))
     await flush()
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
@@ -1865,7 +1865,7 @@ describe("a catalog row's Connect", () => {
     await flush()
     expect(lines(step('signin'), '[data-fact="reads"]')).toEqual(klaviyo.reads)
     expect(lines(step('signin'), '[data-fact="asks"]')).toEqual(klaviyo.changes)
-    expect(text()).not.toContain("You'll see its tools before you change anything.")
+    expect(text()).not.toContain("Once it's connected, you can review each of its tools.")
   })
   test('a refused check stays on the tool with why, and Try again checks the same address', async () => {
     fake.detect.mockRejectedValueOnce(new TypeError('Failed to fetch'))

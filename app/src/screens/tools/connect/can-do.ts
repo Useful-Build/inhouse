@@ -51,7 +51,8 @@ export const CAN_DO: Readonly<Partial<Record<CatalogKey, CanDo | null>>> = {
   },
   triplewhale: {
     reads: ["Your shop's key numbers", 'Why a number went up or down', 'Which ads led to sales'],
-    changes: ["Run its own query on your shop's data"],
+    // Its catalog line says it only reads, and its one tool that asks (a query) isn't known to change anything.
+    changes: [],
   },
   higgsfield: {
     reads: ['The images and videos it made'],

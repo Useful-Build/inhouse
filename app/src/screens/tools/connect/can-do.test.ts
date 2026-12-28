@@ -94,7 +94,6 @@ const BEHIND: Partial<Record<CatalogKey, Record<string, string[]>>> = {
     "Your shop's key numbers": ['get-summary-kpis'],
     'Why a number went up or down': ['explain-metric-change'],
     'Which ads led to sales': ['pixel-attribution'],
-    "Run its own query on your shop's data": ['run-sql'],
   },
   higgsfield: {
     'The images and videos it made': ['job_status', 'jobs_wait'],

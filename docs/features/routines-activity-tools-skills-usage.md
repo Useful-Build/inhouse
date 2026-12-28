@@ -937,8 +937,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             closed entry is never listed. Before anyone signs in, the dialog says what the tool can do, under "Reads freely"
             and "Asks before it changes anything": three to five plain lines for each listed entry
             (`src/screens/tools/connect/can-do.ts`), each resting on tools the entry's reviewed manifest names, in the
-            promise box and in the steps window's rail beside the sign-in. Linear, whose manifest names no tool, and any
-            address Inhouse doesn't know show the two promises and "You'll see its tools before you change anything."
+            promise box and in the steps window's rail beside the sign-in. Triple Whale only reads, so it lists no change. Linear, whose manifest names no tool, and any
+            address Inhouse doesn't know show the two promises and "Once it's connected, you can review each of its tools."
             Connect opens the dialog on the entry (its name in the h2, no address field) and
             Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
@@ -1004,7 +1004,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
             with its line and the brand-wide line, Continue checks the exact address, the entry is taken once; what Klaviyo can do shows while
-            its address is checked and beside the sign-in, and a tool by address says its tools come first),
+            its address is checked and beside the sign-in, and a tool by address says its tools can be reviewed once connected),
             src/screens/tools/connect/can-do.test.ts (a list for every listed entry and no other, and each line's tools
             read against the entry's manifest and their class there),
             src/screens/tools/list.test.ts (listed and closed rows; Klaviyo signed in: a first list that failed

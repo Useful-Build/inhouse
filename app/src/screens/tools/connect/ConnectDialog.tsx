@@ -115,14 +115,14 @@ function Promised({ title, items }: { title: string; items: readonly string[] })
 
 /**
  * What the agent does with the tool once it's connected, said before anyone signs in: what it reads and what it can change,
- * or, for an address Inhouse doesn't know and an entry with nothing reviewed, that its tools show first.
+ * or, for an address Inhouse doesn't know and an entry with nothing reviewed, where its tools can be read.
  */
 function promiseRows(known: CatalogEntry | null) {
   const canDo = known === null ? null : CAN_DO[known.key] ?? null
   return [
     { key: 'reads', icon: 'visibility', text: <Promised title="Reads freely" items={canDo?.reads ?? []} /> },
     { key: 'asks', icon: 'front_hand', text: <Promised title="Asks before it changes anything" items={canDo?.changes ?? []} /> },
-    ...(canDo === null ? [{ key: 'unlisted', icon: 'info', text: "You'll see its tools before you change anything." }] : []),
+    ...(canDo === null ? [{ key: 'unlisted', icon: 'info', text: "Once it's connected, you can review each of its tools." }] : []),
   ]
 }
 
