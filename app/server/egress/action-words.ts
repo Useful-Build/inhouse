@@ -8,6 +8,7 @@ import { stepsOfOne } from '../outbox/group/read.ts'
 import { MCP_ARGS_CAPS } from '../outbox/operations/mcp-tool-call.ts'
 import { FINAL_STATES } from '../outbox/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../outbox/types.ts'
+import { batchMissed } from '../outbox/batch/answer.ts'
 import { failedWhyForAgent, nowReadsForAgent, partForAgent } from '../outbox/words.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { changeAskedWords } from '../prompt/change-asked.ts'
@@ -170,7 +171,9 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
 /** `wordsFor`, and once any step of a whole fix ran, every step's outcome; one withdrawn because a step's tool runs without asking now says which. */
 export async function cardWords(db: D1Database, row: OutboxActionRow, name: string, laterWait: boolean): Promise<string> {
   if (row.group_id !== null && row.state === 'withdrawn') return withdrawnWords(nowReadsForAgent(row, await stepsOfOne(db, row.group_id)))
-  if (row.group_id === null || (row.state !== 'sent' && row.state !== 'failed' && row.state !== 'needs_check')) return wordsFor(row, name, laterWait)
+  if (row.group_id === null || (row.state !== 'sent' && row.state !== 'failed' && row.state !== 'needs_check')) {
+    return [wordsFor(row, name, laterWait), await batchMissed(db, row)].filter(w => w !== null).join(' ')
+  }
   const steps = await stepsOfOne(db, row.group_id)
   return `${steps.some(s => s.unclear === 1) ? `${ACTION_WORDS.needsCheck(name)} ` : ''}${stepsWords(steps, row.id)}`
 }

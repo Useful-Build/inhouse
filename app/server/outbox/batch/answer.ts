@@ -7,22 +7,24 @@
 //    what it saw too. Items 1 to `upTo` can't change after it (the triggers in 0770).
 //  - Resolve: one unclear item at a time; "it didn't go out" gives its units back to a grant-backed batch's use once.
 //    The batch ends `sent` or `failed` once no item is unclear (or still to send).
-import type { ActionAnswerTotals, ActionChoice, ActionResolution } from '../../../shared/contract/actions.ts'
+import type { ActionAnswerTotals, ActionChoice, ActionItemRow, ActionResolution } from '../../../shared/contract/actions.ts'
+import type { PartialGroups } from '../../../shared/partial-send.ts'
 import { writeStamp } from '../../db/ids.ts'
-import { first, runBatch, stmt } from '../../db/sql.ts'
+import { all, first, runBatch, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import { membersApproveSql } from '../../permissions/members-approve.ts'
 import { releaseItemSql } from '../../permissions/uses.ts'
 import { refusal } from '../exists.ts'
 import { cardOfRow } from '../group/read.ts'
 import { sentInPart } from '../group/sql.ts'
+import { operationEntry } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
 import { actionLine, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, releaseUseWhere, stamped } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxActor, OutboxChange, OutboxItemRow, OutboxPort } from '../types.ts'
-import { partText, STOPPED_REST } from '../words.ts'
-import { batchPayloadHash, coalesceKeyOf, collectScope } from './rows.ts'
+import { missedText, partText, STOPPED_REST } from '../words.ts'
+import { batchPayloadHash, coalesceKeyOf, collectScope, itemRowOf } from './rows.ts'
 
 /** Every item of the batch 1 to `upTo` is pending and the stored totals are the ones the card showed. SQL on `outbox_actions`. */
 const SHOWN = `(SELECT COALESCE(SUM(i.records), 0) FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.n <= ?) = ?
@@ -109,6 +111,67 @@ export async function laterItemsWait(db: D1Database, row: Pick<OutboxActionRow, 
   return (await first<{ one: number }>(db, stmt(
     `SELECT 1 AS one FROM outbox_actions k WHERE k.chat_id = ? AND k.state = 'waiting' AND k.kind = 'batch' AND k.expires_at_ms > ?
        AND EXISTS (SELECT 1 FROM outbox_items i WHERE i.action_id = k.id AND i.moved_from = ?) LIMIT 1`, row.chat_id, nowMs, row.id))) !== null
+}
+
+/** The most of a draft order's products its name lists. */
+const DRAFT_LINES_NAMED = 3
+
+/**
+ * A change with no record of its own yet (a draft order), named by its products and quantities, or null. Only that
+ * shape is taken from the row: what follows it holds free text.
+ */
+function productsName(change: string): string | null {
+  const lines = change.split(';')[0]!.split(', ')
+  if (!lines.every(l => /^\d+ × variant \d+$/.test(l))) return null
+  const more = lines.length - DRAFT_LINES_NAMED
+  return `draft order of ${lines.slice(0, DRAFT_LINES_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+/** The records one item changes: each order of a call that names orders. */
+function itemRecords(row: ActionItemRow, n: number): string[] {
+  const orders = /^Orders? (\d+(?:, \d+)*)$/.exec(row.ref)?.[1]
+  if (orders !== undefined) return orders.split(', ').map(o => `Order ${o}`)
+  return [row.ref || (productsName(row.change) ?? `item ${n}`)]
+}
+
+/** Null for any row but a batch that ended `sent` or waits on a check, and for one with every item gone out. */
+export async function batchMissed(db: D1Database, row: Pick<OutboxActionRow, 'id' | 'kind' | 'state' | 'operation'>): Promise<string | null> {
+  if (row.kind !== 'batch' || (row.state !== 'sent' && row.state !== 'needs_check')) return null
+  const entry = operationEntry(row.operation)
+  if (!entry) throw new Error(`outbox: batch ${row.id} names no operation`)
+  const items = (await all<Pick<OutboxItemRow, 'n' | 'line' | 'args_json' | 'state' | 'result_json'>>(db, stmt(
+    'SELECT n, line, args_json, state, result_json FROM outbox_items WHERE action_id = ? ORDER BY n', row.id,
+  ))).map(i => {
+    const shown = itemRowOf(entry, i.args_json, i.line)
+    return { ...i, shown, records: itemRecords(shown, i.n) }
+  })
+  const times = (of: readonly string[]) => of.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>())
+  const perRecord = times(items.flatMap(i => i.records))
+  // A record changed more than once is named with the change where the row says it in server words and digits (a
+  // stock change's place and amount).
+  const nameOf = (record: string, shown: ActionItemRow) =>
+    perRecord.get(record)! > 1 && shown.amount !== undefined ? `${record} (${shown.change}, ${shown.amount})` : record
+  const perName = times(items.flatMap(i => i.records.map(r => nameOf(r, i.shown))))
+  const refused: string[] = []
+  const unclear: string[] = []
+  for (const i of items) {
+    if (i.state !== 'sent' && i.state !== 'failed' && i.state !== 'needs_check') continue
+    // A call of several orders that went out in part names which of its own didn't.
+    const groups = i.result_json === null ? undefined : (JSON.parse(i.result_json) as { partial?: PartialGroups }).partial
+    if (groups !== undefined) {
+      // Once a person has answered for the unclear ones, the item's state says which way they went.
+      refused.push(...[...groups.refused, ...(i.state === 'failed' ? groups.unclear : [])].map(o => nameOf(`Order ${o}`, i.shown)))
+      if (i.state === 'needs_check') unclear.push(...groups.unclear.map(o => nameOf(`Order ${o}`, i.shown)))
+    } else if (i.state !== 'sent') {
+      ;(i.state === 'failed' ? refused : unclear).push(...i.records.map(r => nameOf(r, i.shown)))
+    }
+  }
+  // What still reads alike says how many of the changes by that name it stands for.
+  const counted = (names: readonly string[]) => [...times(names)].map(([name, k]) => {
+    const of = perName.get(name)!
+    return of > 1 ? `${name.charAt(0).toLowerCase()}${name.slice(1)} (${k} of ${of} changes)` : name
+  })
+  return refused.length + unclear.length === 0 ? null : missedText(counted(refused), counted(unclear))
 }
 
 /**
