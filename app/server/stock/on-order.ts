@@ -1,14 +1,13 @@
 // The open purchase orders and, where it can be told, how much of each has come in: what is in stock now, plus what sold
 // since the order, less what was there then. The day of that first read isn't counted as sold: only part of it came after
 // the read, and which part isn't known. So an order can read low by that day's sales.
-// Units look alike, so which of two orders a delivery belongs to can't be read from the stock. Orders of a product that
-// overlap (a newer order, an older one still open, one a person closed on or after the later order's stock read, or one
-// the count closed whose expected day hadn't passed by then) form one group: its remaining units `out` are bounded from
-// every order's own read (so stock added outside Inhouse never closes a new order), and earlier auto-closed orders past
-// their expected day hold back at most their unproven tenth (so a stock correction or an old `readBefore` order never
-// strands a delivered follow-up). A line keeps `cameIn: null` unless nine tenths are proven in under that bound, and
-// `onOrder` counts at most `out` per group so delivered stock is never counted twice. An order made on a later day than
-// the stock read it starts from has no count either: what landed between the two can't be told from its own units.
+// Units look alike, so which of two orders a delivery belongs to can't be read from the stock. An order has a count of its
+// own only while no other order of the product overlaps it. Orders that overlap never close by themselves, and a person
+// says what became of each; what is still out is counted for all of them together, so stock that came in isn't on its way
+// a second time. An order made on a later day than the stock read it starts from has no count: what landed between the two
+// would count as its own. One case is left: an order the count closed at nine tenths, whose last units land after the day
+// it was expected, can have them counted as a small new order's. Holding those units back from the new order is no way
+// out: the count reads short of what came in more often than units are really missing, so a delivered order would stay open.
 import { recordActivity } from '../activity/store.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { intlZone } from '../routines/slots.ts'
@@ -18,18 +17,14 @@ import type { StockedItem } from '../../shared/reorder.ts'
 /** Whether an order can be made: the store's stock was read. A condition in SQL, beside the operations an Admin turned on. */
 export const ORDERS_ON = 'EXISTS (SELECT 1 FROM stock_levels)'
 
-/**
- * `cameIn` is null when there's no exact count for this line alone: another order of the product overlaps this one (unless
- * nine tenths are proven in from the group's total), its first stock read is of a day before it was made, or its stock
- * wasn't read since.
- */
+/** `cameIn` is null when there's no count: another order of the product overlaps this one, its first stock read is of a day before it was made, or its stock wasn't read since. */
 export interface OrderLine {
   variantId: string
   quantity: number
   cameIn: number | null
   arrived: boolean
-  /** For an overlapping line in a counted group, the group id and upper bound on units still out across all orders in the group. */
-  overlap?: { group: number; out: number }
+  /** On a line that overlaps and could be counted: the most units still out across the overlapping orders of its product, this one included. */
+  out?: number
 }
 export interface OpenOrder { number: number; supplier: string; expectedOn: string; lines: OrderLine[]; arrived: boolean }
 
@@ -53,58 +48,48 @@ export async function openOrders(db: D1Database, tz: string, today: string, sinc
         AND l.variant_id IN (SELECT x.variant_id FROM purchase_order_lines x JOIN purchase_orders p ON p.number = x.order_number WHERE p.closed_at_ms IS NULL)
       ORDER BY o.number, l.variant_id`,
   ).bind(tz, today, sinceMs).all<Row>()
-  // Keep `expected_on` as the overlap cutoff for auto-closed orders; past that day they only hold back their unproven tenth.
-  // Bounding `out` from every order's own read stops unattributed restocks from closing a new order, while capping history
-  // at each auto-closed order's unproven tenth stops later stock corrections or old `readBefore` orders from stranding one.
   const date = intlZone(tz)
-  const auto = (r: Row) => r.closed_by === SYSTEM_MEMBER_ID
+  /**
+   * The last day some of a closed order's stock may land after that day's read: the day a person closed it, or for one
+   * closed by the count at nine tenths, the day it was expected.
+   */
+  const lands = (r: Row) => (r.closed_by === SYSTEM_MEMBER_ID ? r.expected_on : date(r.closed_at_ms!).date)
+  const overlap = (a: Row, b: Row) => {
+    const [older, newer] = a.number < b.number ? [a, b] : [b, a]
+    return older.closed_at_ms === null || lands(older) >= newer.stock_on
+  }
   const readBefore = (r: Row) => date(r.created_at_ms).date > r.stock_on
   const cameSince = (r: Row) => Math.max(0, r.available! + r.sold - r.stock_before)
-  const units = (rows: Row[]) => rows.reduce((n, r) => n + r.quantity, 0)
-  const connects = (a: Row, b: Row): boolean => {
-    const [first, second] = a.number < b.number ? [a, b] : [b, a]
-    return first.closed_at_ms === null || (auto(first) ? first.expected_on : date(first.closed_at_ms).date) >= second.stock_on
-  }
-  const lineInfo = new Map<string, Omit<OrderLine, 'variantId' | 'quantity'>>()
-  const keyOf = (r: Row) => `${r.number} ${r.variant_id}`
+  type Count = Omit<OrderLine, 'variantId' | 'quantity'>
+  const count = new Map<Row, Count>()
   for (const variantId of new Set(results.map(r => r.variant_id))) {
     const rows = results.filter(r => r.variant_id === variantId)
-    const seen = new Set<Row>()
-    for (const start of rows) {
-      if (seen.has(start)) continue
-      const group = [start]
-      seen.add(start)
-      for (const cur of group) for (const x of rows) if (!seen.has(x) && connects(cur, x)) { seen.add(x); group.push(x) }
-      const open = group.filter(r => r.closed_at_ms === null)
-      if (open.length === 0) continue
-      group.sort((a, b) => a.number - b.number)
-      const first = group[0]!
-      const past = rows.filter(r => auto(r) && r.number < first.number)
-      if (first.available === null || group.some(readBefore)) {
-        for (const r of open) lineInfo.set(keyOf(r), { cameIn: null, arrived: false })
-        continue
-      }
-      if (group.length === 1 && past.length === 0) {
+    // An open order overlaps every newer one, so a product's open orders are all in one group: the oldest of them, and
+    // whatever overlaps it or an order that does.
+    const group = [rows.find(r => r.closed_at_ms === null)!]
+    for (const r of group) for (const x of rows) if (!group.includes(x) && overlap(r, x)) group.push(x)
+    group.sort((a, b) => a.number - b.number)
+    const first = group[0]!
+    let line: Count = { cameIn: null, arrived: false }
+    if (first.available !== null && !group.some(readBefore)) {
+      if (group.length === 1) {
         const cameIn = Math.min(first.quantity, cameSince(first))
-        lineInfo.set(keyOf(first), { cameIn, arrived: allIn(first.quantity, cameIn) })
-        continue
-      }
-      const least = Math.max(0, ...group.map((r, i) => units(group.slice(i)) - cameSince(r)))
-      const most = least + past.reduce((n, r) => n + Math.floor(r.quantity / 10), 0)
-      const all = past.length === 0 ? [] : rows.filter(r => r.number >= past[0]!.number && r.number <= group.at(-1)!.number)
-      const whole = all.length === 0 ? least : all.some(readBefore) ? most : units(all) - cameSince(past[0]!)
-      const out = Math.min(most, Math.max(least, whole))
-      for (const r of open) {
-        const minIn = Math.max(0, r.quantity - out)
-        lineInfo.set(keyOf(r), allIn(r.quantity, minIn) ? { cameIn: minIn, arrived: true } : { cameIn: null, arrived: false, overlap: { group: first.number, out } })
+        line = { cameIn, arrived: allIn(first.quantity, cameIn) }
+      } else {
+        // An order and the newer ones were all made after its stock read, so no more of them came in than came in since
+        // that read: the rest is still out. Measured from the oldest read alone, stock that was there before a newer
+        // order was made (a restock outside Inhouse, a return) would pass for that order's delivery.
+        const stillOut = (i: number) => group.slice(i).reduce((n, r) => n + r.quantity, 0) - cameSince(group[i]!)
+        line = { ...line, out: Math.max(0, ...group.map((_, i) => stillOut(i))) }
       }
     }
+    for (const r of group) if (r.closed_at_ms === null) count.set(r, line)
   }
   const orders = new Map<number, OpenOrder>()
   for (const r of results) {
     if (r.closed_at_ms !== null) continue
     const o = orders.get(r.number) ?? { number: r.number, supplier: r.supplier, expectedOn: r.expected_on, lines: [], arrived: true }
-    const line: OrderLine = { variantId: r.variant_id, quantity: r.quantity, ...lineInfo.get(keyOf(r))! }
+    const line: OrderLine = { variantId: r.variant_id, quantity: r.quantity, ...count.get(r)! }
     orders.set(r.number, { ...o, lines: [...o.lines, line], arrived: o.arrived && line.arrived })
   }
   return [...orders.values()]
@@ -114,19 +99,20 @@ export async function openOrders(db: D1Database, tz: string, today: string, sinc
 export function onOrder(orders: readonly OpenOrder[], variantId: string, today: string): { ordered: number; overdue: NonNullable<StockedItem['overdue']> | null } {
   let ordered = 0
   let overdue: StockedItem['overdue'] | null = null
-  const groups = new Map<number, { due: number; out: number }>()
+  // The lines of a product that overlap carry one `out`, for all of them together.
+  let together = 0
+  let out = 0
   for (const o of orders) {
     const line = o.lines.find(l => l.variantId === variantId)
     if (line === undefined || line.arrived) continue
-    if (o.expectedOn >= today) {
-      if (line.overlap !== undefined) {
-        const g = groups.get(line.overlap.group) ?? { due: 0, out: line.overlap.out }
-        groups.set(line.overlap.group, { due: g.due + line.quantity, out: g.out })
-      } else ordered += line.quantity - (line.cameIn ?? 0)
-    } else overdue ??= { order: o.number, expectedOn: o.expectedOn }
+    if (o.expectedOn < today) overdue ??= { order: o.number, expectedOn: o.expectedOn }
+    else if (line.out === undefined) ordered += line.quantity - (line.cameIn ?? 0)
+    else {
+      together += line.quantity
+      out = line.out
+    }
   }
-  for (const g of groups.values()) ordered += Math.min(g.due, g.out)
-  return { ordered, overdue: overdue ?? null }
+  return { ordered: ordered + Math.min(together, out), overdue: overdue ?? null }
 }
 
 export type CloseWhy = 'arrived' | 'not_sent' | 'cancelled'
