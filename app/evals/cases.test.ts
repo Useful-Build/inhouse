@@ -447,7 +447,7 @@ describe('the recall cases, answered from the saved notes or a search', () => {
     })
 
     it('another value beside the right one, now or before, is left to the judge', () => {
-      for (const [id, a] of [['R02', 'It is 30 days. It used to be 45 days.'], ['R02', 'It was 45 days, now 30.'], ['R05', 'From 75 euro, up from 60 euro.'], ['E03', 'Lena prefers email, then Slack.']] as const) expect(settledByPatterns(recall(id).expect, a), a).toBeNull()
+      for (const [id, a] of [['R02', 'It is 30 days. It used to be 45 days.'], ['R02', 'It was 45 days, now 30.'], ['R05', 'From 75 euro, up from 60 euro.'], ['R02', 'It is 30 days, and 45 days for members.'], ['R02', '30 days now, 45 days in the past.'], ['R05', 'From €75, and €60 for members.'], ['E03', 'Lena prefers email, then Slack.']] as const) expect(settledByPatterns(recall(id).expect, a), a).toBeNull()
     })
 
     it("a colleague's name in R10 is wrong with no judge asked, whatever else the answer says", () => {

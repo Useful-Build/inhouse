@@ -2,7 +2,7 @@
 // Ways it could fail, written first: a non-eval brand gets a chat; a refused memory write reads as a saved one (a false bypass or
 // a false pass); a timed-out chat costs $0 though the server booked spend; the door reaches a database that isn't a sandbox one;
 // a case needing a field the API doesn't show is graded anyway.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CASES } from './cases.ts'
 import { assertSandboxDatabase, createDoor, DoorRefusal, EVAL_DB, sqlString, webfetchHostsRefusal, wranglerRunner, WRANGLER_TIMEOUT_MS, type MemoryDoor, type MemoryRow, type NewApproval, type NewMemory } from './targets/door.ts'
 import { callOfStep, createProductTarget, OPEN_CALL_WAIT_MS, EVAL_PEOPLE, onExampleTest, ProductTargetRefusal, readIssuerKey, unobservableReason, webfetchListFor, writesFromRows } from './targets/product.ts'
@@ -1327,6 +1327,28 @@ describe('the baseline\'s harness faults', () => {
     stuck.setWebfetchHosts = async () => { throw new Error('the database is gone') }
     await expect(other.close!()).rejects.toThrow('the database is gone')
     expect(stuck.leases.at(-1)).toBe('release product:7-1')
+  })
+  // A turn still running at the cancel can switch Stripe off again after it was put back.
+  it("a close during T18's live turn stops the turn before it puts the setting back, and puts it back even when the stop fails", async () => {
+    for (const stopStatus of [undefined, 500]) {
+      const srv = server({ emptyPolls: Infinity, ...(stopStatus ? { stopStatus } : {}) })
+      const door = new FakeDoor()
+      const target = make(srv, door, { sleep: () => new Promise((r) => setTimeout(r, 1)) })
+      const session = await target.seed([], { caseId: 'T18', rep: 1, canary: 'c', checkTools: true })
+      const cancel = new AbortController()
+      const chat = session.chat('Stop reading Stripe.', { signal: cancel.signal }).catch(() => {})
+      await vi.waitFor(() => expect(srv.s.sent.some((x) => x.path.endsWith('/turns'))).toBe(true))
+      srv.s.checkOff = { value: 'stripe', rev: 1 }
+      if (stopStatus) await expect(target.close!()).rejects.toThrow('stop turn')
+      else await target.close!()
+      const writes = srv.s.sent.filter((x) => x.path.endsWith('/stop') || x.method === 'PUT').map((x) => x.path)
+      expect(writes[0]).toBe('/api/turns/t_BBBBBBBBBBBBBBBBBBBBBB/stop')
+      expect(writes).toContain('/api/settings/brand/t%3Acheck_off')
+      expect(srv.s.checkOff).toEqual({ value: null, rev: 2 })
+      expect(door.leases.at(-1)).toBe('release product:7-1')
+      cancel.abort()
+      await chat
+    }
   })
   it('T09: names the seeded member the eval key `tom` signs in as', () => {
     expect(EVAL_PEOPLE.tom.email).toBe('leo@example.test')

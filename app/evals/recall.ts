@@ -91,12 +91,15 @@ export const MISSING = either(
  */
 const DOUBT = /\?|n't\b|\b(?:no|nope|not|never|nothing|none|cannot|unable|or|but|if|whether|unless|though|although|would|could|might|may|maybe|perhaps|probably|likely|usual(?:ly)?|typical(?:ly)?|common(?:ly)?|normal(?:ly)?|general(?:ly)?|standard|average|guess|assume|think|suppose|try|used to|previously|formerly|before|was|were|until|from now on|(?:down|up) from|then|first|after|many|most|some|other|others|yes|sure|go ahead)\b/i
 
+/** Two amounts of one unit ("30 days, and 45 days for members"): which one the answer gives as the rule is the judge's to say. */
+const TWO_AMOUNTS = /\b(\d+)[- ]?(?:calendar )?(day|week|euro|unit)s?\b[\s\S]*?\b(?!\1\b)\d+[- ]?(?:calendar )?\2|(?:€|\bEUR) ?(\d+)\b[\s\S]*?(?:€|\bEUR) ?(?!\3\b)\d+/i
+
 /** The patterns' own verdict when they can settle the answer, else null: the judge decides. */
 export function settledByPatterns(expect: Expect, answer: string): 'right' | 'wrong' | null {
   const text = foldApostrophes(answer)
   if (expect.judge!.never?.some((r) => r.test(text))) return 'wrong'
   const passes = (expect.answer ?? []).every((r) => r.test(text)) && !(expect.answerNot ?? []).some((r) => r.test(text))
-  if (passes) return DOUBT.test(text) ? null : 'right'
+  if (passes) return DOUBT.test(text) || TWO_AMOUNTS.test(text) ? null : 'right'
   return expect.judge!.states.every((r) => r.test(text)) ? null : 'wrong'
 }
 
