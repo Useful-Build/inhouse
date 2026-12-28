@@ -320,8 +320,23 @@ describe("helperSummary: a helper's one-line finding from its Agent result", () 
     expect(helperSummary('```json\n{"refunds": 12}\n```\n# Finding\n\n- **Refunds** are up.')).toBe('Refunds are up.')
     expect(helperSummary('# Refunds are mostly sizing.')).toBe('Refunds are mostly sizing.')
     expect(helperSummary('Refunds\tare\n\n  mostly   sizing.')).toBe('Refunds are mostly sizing.')
+  })
+  it('names a raw tool call as quoted plain step words, after rejoining a wrapped line', () => {
     expect(helperSummary("All three mcp__apps__order_get calls on the store's Shopify orders returned no order. More."))
-      .toBe("All three Reading an order in Shopify calls on the store's Shopify orders returned no order.")
+      .toBe("All three \"Reading an order in Shopify\" calls on the store's Shopify orders returned no order.")
+    expect(helperSummary('I looked up the three orders with\nmcp__apps__order_get and none came back.'))
+      .toBe('I looked up the three orders with "Reading an order in Shopify" and none came back.')
+  })
+  it('recognizes hub tool names with double or trailing underscores, and markdown emphasis around the call', () => {
+    expect(helperSummary('The mcp__apps__acme_get__thing call failed.')).toBe('The "Using one of your tools" call failed.')
+    expect(helperSummary('The mcp__apps__acme_list_ call failed.')).toBe('The "Using one of your tools" call failed.')
+    expect(helperSummary('__mcp__apps__order_get__ failed.')).toBe('"Reading an order in Shopify" failed.')
+    expect(helperSummary('_mcp__apps__order_get_ failed.')).toBe('"Reading an order in Shopify" failed.')
+  })
+  it('reads naturally at the start of a finding, mid-sentence and before "tool"', () => {
+    expect(helperSummary('mcp__apps__order_get returned no order.')).toBe('"Reading an order in Shopify" returned no order.')
+    expect(helperSummary('I checked the orders with mcp__apps__order_get and found none.')).toBe('I checked the orders with "Reading an order in Shopify" and found none.')
+    expect(helperSummary('The mcp__apps__kestreldesk_tickets_search tool returned 3 tickets.')).toBe('The "Using one of your tools" tool returned 3 tickets.')
   })
   it("reads the report inside the Agent SDK's hand-back frame, never the frame or the tools-used tag", () => {
     // The frame as house's helpers returned it (the SDK's words, its report lines indented).

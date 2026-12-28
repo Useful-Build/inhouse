@@ -331,8 +331,14 @@ function cutHelperSummary(text: string): string {
 
 /** Only the start of a helper result can become its one-line finding, so markdown parsing stays bounded. */
 const HELPER_SUMMARY_INPUT_MAX_BYTES = 4096
-/** A raw tool call ("mcp__apps__order_get") in a helper's words: markdown stripping would eat its double underscores as emphasis. */
-const RAW_MCP_TOOL = /\bmcp__[a-z0-9]+(?:_[a-z0-9]+)*__[a-z0-9]+(?:_[a-z0-9]+)*/g
+/**
+ * A raw MCP tool call in a helper's words ("mcp__apps__order_get"): markdown would eat its underscores as emphasis, and
+ * a hub tool name may itself hold a double underscore or a trailing one. Only our three servers' names count.
+ */
+const RAW_MCP_TOOL = /(?<![a-z0-9])mcp__(?:inhouse|apps|actions)__[a-z][a-z0-9_]*/g
+/** A placeholder that starts lowercase (so a wrapped line still rejoins), survives markdown and sentence ends, and is never stored. */
+const toolPlaceholder = (i: number) => `q\uE000${i}\uE001`
+const FIND_PLACEHOLDER = /q\uE000(\d+)\uE001/g
 /** The Agent SDK frames a helper's result for the model: the tools it used in a leading tag, then a hand-back line at
  *  column 0 that ends with these words, then the report, every line of it indented. Only the report is the finding. */
 const TOOLS_OPEN = '<tools-used-before-summary>'
@@ -368,12 +374,28 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   // Scrub the whole result before bounding it, so a secret is never cut in two; markdown stripping can join a secret
   // back together, so the flat text is scrubbed again before the sentence is picked.
   const bounded = capUtf8(helperReport(scrubSecrets(text, known)), HELPER_SUMMARY_INPUT_MAX_BYTES)
-  // Name a raw tool call with the same plain step words the chat's steps list uses for it, before markdown strips its underscores.
-  const named = bounded.replace(RAW_MCP_TOOL, name => stepLabel(name))
+  // Mask raw tool calls before markdown and line joining so their underscores survive and a wrapped line still rejoins;
+  // restore them afterwards as quoted plain step words, which read as a tool's name in a sentence (never the raw name).
+  const tools: string[] = []
+  const masked = bounded.replace(RAW_MCP_TOOL, (raw: string, offset: number, whole: string) => {
+    let trail = ''
+    let name = raw
+    while (name.endsWith('_')) { trail = `_${trail}`; name = name.slice(0, -1) }
+    // Underscores right before the call can open markdown emphasis around it; leave a matching tail for that emphasis
+    // instead of eating it as part of the name (a tool name ending in `_` with no opener still loses its tail).
+    let before = offset - 1
+    while (before >= 0 && whole[before] === '_') before--
+    const emphasized = offset > 0 && whole[offset - 1] === '_' && (before < 0 || /[\s([{]/u.test(whole[before]!))
+    tools.push(name)
+    return toolPlaceholder(tools.length - 1) + (emphasized ? trail : '')
+  })
+  const restore = (s: string) => s.replace(FIND_PLACEHOLDER, (_, i: string) => `"${stepLabel(tools[Number(i)]!)}"`)
   // Line breaks stay until the finding is picked: a title or a list item with no full stop isn't part of a sentence.
   // Other control and space characters go first, so a list mark behind one is still stripped.
-  const { lines, items } = proseLines(named.replace(/(?!\n)[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '))
-  const flat = lines.join(' ')
+  const { lines, items } = proseLines(masked.replace(/(?!\n)[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' '))
+  const restored = lines.map(restore)
+  const restoredItems = new Set([...items].map(restore))
+  const flat = restored.join(' ')
   // A cut summary from before the frame was read can leave only its ellipsis.
   if (flat === '' || flat === '…') return null
   const clean = scrubSecrets(flat, known)
@@ -382,10 +404,10 @@ export function helperSummary(text: string, known: readonly string[] = []): stri
   // that spanned one survived, and cleaning the finding again would then take it. That strip can join a secret
   // back together, so it runs before a scrub, never after the last one.
   // Parted after the scrub, which can put a marker before a bracket; scrubbed again, as parting must join up no secret.
-  const units = (clean === flat ? lines : [clean]).map(unit => scrubSecrets(partLinkShapes(helperMarkdown(unit)), known))
+  const units = (clean === flat ? restored : [clean]).map(unit => scrubSecrets(partLinkShapes(helperMarkdown(unit)), known))
   const prose = units.filter(line => !line.startsWith('|'))
   // A list item is a detail, so its full stop counts only when no other line holds a sentence.
-  const ranked = [...prose.filter(line => !items.has(line)), ...prose.filter(line => items.has(line))]
+  const ranked = [...prose.filter(line => !restoredItems.has(line)), ...prose.filter(line => restoredItems.has(line))]
   const sentence = ranked.map(firstSentence).find(s => s !== null) ?? prose[0] ?? units[0]!
   // A finding that still carries a frame marker would read differently once replayed: it gives none, live or stored.
   if (sentence.includes(HAND_BACK) || sentence.includes(TOOLS_OPEN)) return null

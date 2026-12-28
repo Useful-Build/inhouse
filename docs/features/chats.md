@@ -349,7 +349,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             with the shimmer, and its seconds at the right; then, done, a green check and its one-line finding when the
             server sent one (plain text only, the first whole sentence of its report, else its first line, inside the Agent
             SDK's hand-back frame and never the frame or its tools-used tag, markdown stripped, any raw tool call named
-            by the plain step words the steps list uses for it, known secrets
+            by the quoted plain step words the steps list uses for it, known secrets
             scrubbed; a title, list item or table row with no full stop isn't run into it, a lead-in ending in a colon
             keeps what it introduces, a list item's sentence is taken only when no other line has one, and a decimal,
             "a.m.", "No. 1042" or a stop inside brackets doesn't end it; cut to 140 characters at a word boundary outside brackets), else "Done"; or an amber "Didn't finish" (or "Stopped after N steps", with ": <reason>" when a failed helper reported a short plain-text reason, capped to 140 characters, never markdown or a link) with Try again,
