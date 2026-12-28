@@ -14,7 +14,7 @@ const skillFile = (name: string) => readFileSync(new URL(`../../runner/image/plu
 const descriptionOf = (name: string) => /^description: (.*)$/m.exec(skillFile(name))![1]!
 const ARTICLE = 'article[aria-labelledby="skill-instructions"]'
 const RAIL = 'aside[aria-label="About this skill"]'
-const EXAMPLES = ["Turn last week's sales into a one-page PDF.", 'Make a printable price list of our products as a PDF.', 'Read the PDF I attach and list what needs a reply.']
+const EXAMPLES = ["Turn last week's sales into a one-page PDF.", 'Make a printable price list of our products as a PDF.', "Make a one-page PDF of this month's best-selling products."]
 
 /** Watches the document from its first byte: how often the instructions' article is removed, where the side rail's left edge has been, and each `[data-page-loading]` that appears after `reset`. */
 const WATCH = () => {

@@ -13,13 +13,13 @@ const DEFAULT_ICON = 'auto_awesome'
 
 /** Three short example requests for each of our skills, the "Try asking" cards on its page. A skill folder added without them still lists; a test fails until they're added here. */
 const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
-  pdf: ["Turn last week's sales into a one-page PDF.", 'Make a printable price list of our products as a PDF.', 'Read the PDF I attach and list what needs a reply.'],
-  word: ['Write a one-page returns policy as a Word document.', 'Draft a letter asking a supplier for a new delivery date.', 'Shorten the Word document I attach to one page.'],
-  spreadsheet: ["Put last month's orders in a spreadsheet and total them by product.", 'List products with under two weeks of stock in a spreadsheet.', 'Total the CSV file I attach by month.'],
-  slides: ["Turn this week's sales into a five-slide deck.", "Make a deck on last month's returns and their reasons.", 'Sum up the slide deck I attach in five bullet points.'],
+  pdf: ["Turn last week's sales into a one-page PDF.", 'Make a printable price list of our products as a PDF.', "Make a one-page PDF of this month's best-selling products."],
+  word: ['Write a one-page returns policy as a Word document.', 'Draft a letter asking a supplier for a new delivery date.', 'Draft a wholesale welcome letter as a Word document.'],
+  spreadsheet: ["Put last month's orders in a spreadsheet and total them by product.", 'List products with under two weeks of stock in a spreadsheet.', "Export this week's unshipped orders as a CSV file."],
+  slides: ["Turn this week's sales into a five-slide deck.", "Make a deck on last month's returns and their reasons.", "Make a deck on this month's best sellers for the team meeting."],
   'skill-creator': ["Create a skill that sums up each week's wholesale orders.", 'Create a skill that finds orders not shipped after 3 days.', 'Turn how we answer return requests into a skill.'],
   'about-inhouse': ['How do I connect a helpdesk to Inhouse?', 'What can you change without asking me first?', 'How often do you check the store?'],
-  'skill-scanner': ['Check whether this skill is safe to share with the team.', 'Is the skill I paste here safe to save?', 'Check the skill file I attach before we use it.'],
+  'skill-scanner': ['Check whether this skill is safe to share with the team.', 'What makes a skill unsafe to use?', 'What do you check before a skill is shared with the team?'],
 }
 
 /**
