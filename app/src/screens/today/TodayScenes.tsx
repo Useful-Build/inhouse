@@ -30,13 +30,12 @@ export interface SceneProps {
   onCompose: (question: string) => void
 }
 
-const SceneBody = lazy(() => import('./scenes/Body').then(m => ({ default: m.SceneBody })))
-const HandledList = lazy(() => import('./scenes/Body').then(m => ({ default: m.Handled })))
+const SceneMiddle = lazy(() => import('./scenes/Body').then(m => ({ default: m.SceneMiddle })))
 const SceneSide = lazy(() => import('./scenes/Body').then(m => ({ default: m.SceneSide })))
 
 /** The page's middle with no finding cards. */
 export function TodayScene(p: SceneProps) {
-  return <Suspense fallback={null}><SceneBody {...p} /></Suspense>
+  return <Suspense fallback={null}><SceneMiddle scene={p} /></Suspense>
 }
 
 /** What the scene puts on the header's right (a figure and its ring), or nothing. */
@@ -46,5 +45,5 @@ export function TodaySceneSide(p: SceneProps) {
 
 /** The day's handled cards as a list, once none is left to do. */
 export function TodayHandledList(p: { handled: HandledCard[]; back: HandledCard[]; next: string | null; d: Display; onShow: () => void }) {
-  return <Suspense fallback={null}><HandledList {...p} /></Suspense>
+  return <Suspense fallback={null}><SceneMiddle list={p} /></Suspense>
 }
