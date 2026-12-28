@@ -112,7 +112,10 @@ test.describe('who sees it', () => {
     })
     await signedIn(page, context, 'admin', '#/tools')
     await main(page).getByLabel('Search connectors').fill('desk')
-    const opener = main(page).getByRole('button', { name: 'Add by address' })
+    // Nothing is called that, so the empty result offers the same button as the header.
+    const openers = main(page).getByRole('button', { name: 'Add by address' })
+    await expect(openers).toHaveCount(2)
+    const opener = openers.first()
     try {
       await opener.click()
       await expect(page.getByRole('dialog', { name: 'Connect a tool', exact: true })).toBeFocused()
@@ -123,6 +126,12 @@ test.describe('who sees it', () => {
     expect(new URL(page.url()).hash).toBe('#/tools')
     await expect(main(page).getByLabel('Search connectors')).toHaveValue('desk')
     await expect(opener).toBeFocused()
+    // The empty result's own button gets the focus back too.
+    await openers.last().click()
+    await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(openers.last()).toBeFocused()
   })
 
   test('the tools by address couldn\'t be read: the page says so plainly, and says nothing when they were read', async ({ page, context }) => {
