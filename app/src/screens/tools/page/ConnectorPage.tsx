@@ -115,7 +115,8 @@ export function ConnectorPage(p: ConnectorPageProps) {
     if (document.activeElement === null || document.activeElement === document.body) root.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus()
   }, [p.tab])
 
-  // The page rises in when it opens; a tab picked after that only fades in.
+  // The page rises in when it opens; a tab picked after that only fades in. It's set inside the panel, never on it: Radix
+  // takes a changed animation on a panel that is closing for its exit, and keeps it on screen above the next one until it ends.
   const [shown, setShown] = useState({ tab: p.tab, picked: false })
   if (shown.tab !== p.tab) setShown({ tab: p.tab, picked: true })
   const motion = shown.picked ? 'animate-plugin-fade' : 'animate-plugin-rise'
@@ -173,9 +174,9 @@ export function ConnectorPage(p: ConnectorPageProps) {
       {p.permissions === undefined ? overview : (
         <PageTabs value={p.tab} onChange={p.onTab} label={p.name} className="mt-7"
           tabs={[['overview', 'Overview'], ['permissions', 'Permissions', p.permissions.count]]}>
-          <TabPanel value="overview" className={motion}>{overview}</TabPanel>
-          <TabPanel value="permissions" className={motion}>
-            <DetailColumns main="gap-8.5" className="mt-6.5" railLabel="Permission levels" rail={<LevelLegend ask={p.permissions.ask} asksFirst={p.permissions.asksFirst} />}>{p.permissions.body}</DetailColumns>
+          <TabPanel value="overview"><div className={motion}>{overview}</div></TabPanel>
+          <TabPanel value="permissions">
+            <DetailColumns main="gap-8.5" className={cn('mt-6.5', motion)} railLabel="Permission levels" rail={<LevelLegend ask={p.permissions.ask} asksFirst={p.permissions.asksFirst} />}>{p.permissions.body}</DetailColumns>
           </TabPanel>
         </PageTabs>
       )}

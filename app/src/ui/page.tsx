@@ -193,7 +193,7 @@ export function PageTabs<T extends string>({ value, onChange, tabs, label, class
   )
 }
 
-/** One tab's panel in `PageTabs`. Radix mounts only the open one. */
-export function TabPanel({ value, className, children }: { value: string; className?: string; children: ReactNode }) {
-  return <TabsPrimitive.Content value={value} className={className}>{children}</TabsPrimitive.Content>
+/** One tab's panel in `PageTabs`. Radix mounts only the open one, so what animates goes inside it, not on it. */
+export function TabPanel({ value, children }: { value: string; children: ReactNode }) {
+  return <TabsPrimitive.Content value={value}>{children}</TabsPrimitive.Content>
 }

@@ -623,3 +623,13 @@ test('a connected tool that needs one more permission signs in again: at once, o
   expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
   expect(takeSignInAgain('kestreldesk')).toBe(true)
 })
+
+describe('switching tabs', () => {
+  test('the fade is inside the panel: a closing panel whose own animation changed would stay on screen above the next', async () => {
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    const panels = [...document.querySelectorAll('[role="tabpanel"]')]
+    expect(panels.map(p => p.getAttribute('class'))).toEqual([null, null])
+    expect(document.querySelector('[role="tabpanel"] > .animate-plugin-fade')).not.toBeNull()
+  })
+})
