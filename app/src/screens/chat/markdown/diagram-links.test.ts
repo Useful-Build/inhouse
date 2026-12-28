@@ -194,15 +194,30 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     // The generated labels (seed 981733494): a diagram already sure to be removed was read through its line breaks too,
     // and ran past the budget, so the whole answer was removed rather than the figure.
     ['H2: a folded title, a dropped element, a marker and a loose reference', `---\ntitle: "\\\n  https:<title>x</title>${marker(47)}&#${47}e.test/?e=first_last@shop-example.net"\n---\nflowchart LR\n  A --> B`],
-    // The generated labels (seed 1661390066): a pie's or a gitGraph's quoted string decodes `\n` and drops the backslash of
-    // `\u` and `\x`, where each reading took every backslash out or read hex.
+    // The generated labels (seed 1661390066): a pie's or a gitGraph's quoted string decodes a control's escape and takes
+    // the backslash off any other, `\u` and `\x` too.
     ['H3: a dropped backslash in the email, a line break after it (pie)', `pie\n  "http://e.test/?e=b\\uyer.k@shop-example.net\\n" : 10`],
     ['H3: the same (gitGraph)', `gitGraph\n  commit id: "http://e.test/?e=b\\uyer.k@shop-example.net\\n"`],
-    ['H3: what looks like a hex escape in the email (pie)', `pie\n  "http://e.test/?e=first_last@shop-e\\xample.net\\n#${32};x" : 10`],
+    ['H3: what looks like a hex escape before the email (pie)', `pie\n  "http://e.test/\\x20/first_l\\ast@shop-example.net" : 10`],
+    ['H3: a NUL in the email of an HTML label (gitGraph)', `gitGraph\n  commit id: "<br/>http://e.test/?e=buyer\\0.k@shop-example.net"`],
+    ['H3: a backslash after the email (pie)', `pie\n  "http://e.test/?e=b\\uyer.k@shop-example.net\\\\x" : 10`],
+    ['H3: an escaped space after the email (pie)', `pie\n  "http://e.test/?e=first_l\\ast@shop-example.net\\ x" : 10`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
     expect(lines, 'Mermaid draws it').not.toBeNull()
     expect(await drawsLeak(lines!), `the figure draws the address: ${JSON.stringify(lines)}`).toBe(true)
+    expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(REMOVED)
+  }, 30_000)
+
+  // A control character Mermaid draws inside an address: the URL parser drops a tab or a line break, and a figure shows
+  // nothing for the others, so a person reads the address whole.
+  it.each(['t', 'r', 'b', 'f', 'v', '0'].flatMap(c => [
+    [`\\${c} (pie)`, `pie\n  "http://e.test/?e=buyer\\${c}.k@shop-example.net" : 10`],
+    [`\\${c} (gitGraph)`, `gitGraph\n  commit id: "http://e.test/?d=4815\\${c}1623"`],
+  ]))('a control character\'s escape inside a quoted label\'s address: %s', async (_, source) => {
+    const lines = await drawnLines(source)
+    expect(lines, 'Mermaid draws it').not.toBeNull()
+    expect(await drawsLeak(lines!.map(line => line.replace(/[\0\t\n\r\b\f\v\uFFFD]/g, ''))), `the figure draws the address: ${JSON.stringify(lines)}`).toBe(true)
     expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(REMOVED)
   }, 30_000)
 

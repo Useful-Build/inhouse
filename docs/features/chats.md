@@ -1366,8 +1366,8 @@ Chat: answer actions
             style lines kept inside the budget) and CI's seed 1538829662 on #995 (a reference in an HTML frontmatter
             title's scheme, on main too), with the `;` reading held to Mermaid's own patterns on generated lines and in
             linear time, seed 981733494 (a folded title with a dropped element, a marker and a loose reference removes
-            the figure, not the answer), seed 1661390066 (a pie's or a gitGraph's quoted string, `\n` decoded and the
-            backslash of `\u` dropped, hid an email from every reading), CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
+            the figure, not the answer), seed 1661390066 (a pie's or a gitGraph's quoted string, its
+            escapes read as Mermaid's parser reads them, control characters included), CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
             review of #982 (a `|` or a `>` in the host after a break, and five ordinary charts kept: a path-less link
             ending its row before the next message, a comment line (sequence and gantt), a start state or the next
             event), with Fable's review of #978 (a marker left open, an escape or an escaped marker in a title,
