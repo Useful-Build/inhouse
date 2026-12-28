@@ -2,6 +2,7 @@
 // text, Escape to throw it away. The text goes into the field at the cursor. No live partial text: it comes when the
 // clip is done. A clip stops by itself at 60 seconds. The recorder loads on the first press (./lib/dictation-recorder).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { holdReload } from '../release'
 import type { RefObject } from 'react'
 import { agent } from '../agent'
 import { DICTATION_MAX_SECONDS, insertAtCursor, makeStarter } from '../lib/dictation'
@@ -91,6 +92,9 @@ export function useDictation(field: Field) {
       if (alive.current) { if (e instanceof LoadFailed) setError(NO_RECORDER); else fail(e) }
     }
   }
+
+  // A recording, or its words on their way, is only in this page.
+  useEffect(() => (phase === 'idle' ? undefined : holdReload()), [phase])
 
   // The timer, the 60-second stop, and the keys while recording: Enter stops (it must not send the message), Escape cancels.
   useEffect(() => {

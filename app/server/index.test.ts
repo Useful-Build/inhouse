@@ -156,6 +156,12 @@ describe('the request id', () => {
   })
 })
 
+describe('the build an answer came from', () => {
+  it('every /api answer names it in X-Release, a refusal too', async () => {
+    for (const path of ['/api/me', '/api/nope']) expect((await serve(path).res).headers.get('X-Release'), path).toBe('test')
+  })
+})
+
 describe('withRequestId on an upgrade', () => {
   it('a 101 keeps its status and its socket, and gains the header; a plain answer keeps its body and headers', async () => {
     const [client] = Object.values(new WebSocketPair())

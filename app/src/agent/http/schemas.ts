@@ -148,10 +148,44 @@ const ReferencesRead = z.array(z.object(SkillReferenceSchema.shape))
 const SkillRead = SkillDefSchema.extend({ references: ReferencesRead.optional() })
 const SkillPageRead = z.object({ ...SkillPageSchema.shape, references: ReferencesRead.default([]) })
 
+/**
+ * `schema` as the client reads it: every object that refused a key it didn't know now drops it, however deep it sits.
+ * Enums, unions, required fields and checks stay as they are. Only what the client reads goes through here: the shared
+ * schemas stay strict for the server, which holds its own answers and its inputs to them.
+ */
+function lenient<T extends z.core.$ZodType>(schema: T): T {
+  const def = (schema as unknown as z.core.$ZodTypes)._zod.def
+  const to = (next: object): T => z.core.util.clone(schema, { ...def, ...next } as T['_zod']['def'])
+  switch (def.type) {
+    case 'object': {
+      const refuses = def.catchall?._zod.def.type === 'never'
+      const before = Object.entries(def.shape)
+      const after = before.map(([k, v]) => [k, lenient(v)] as const)
+      if (!refuses && after.every(([, v], i) => v === before[i][1])) return schema
+      return to({ shape: Object.fromEntries(after), ...(refuses ? { catchall: undefined } : {}) })
+    }
+    case 'array': { const element = lenient(def.element); return element === def.element ? schema : to({ element }) }
+    case 'union': { const options = def.options.map(o => lenient(o)); return options.every((o, i) => o === def.options[i]) ? schema : to({ options }) }
+    case 'record': { const valueType = lenient(def.valueType); return valueType === def.valueType ? schema : to({ valueType }) }
+    case 'lazy': return to({ getter: () => lenient(def.getter()) })
+    case 'pipe': { const into = lenient(def.in); const out = lenient(def.out); return into === def.in && out === def.out ? schema : to({ in: into, out }) }
+    default: {
+      if (!('innerType' in def)) return schema
+      const innerType = lenient(def.innerType)
+      return innerType === def.innerType ? schema : to({ innerType })
+    }
+  }
+}
+const lenientAll = <T extends Record<string, z.core.$ZodType>>(all: T): T => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, lenient(v)])) as T
+
+// A record over a fixed set of keys refuses any other, so its keys are read as an object's fields.
+const Breakdown = UsageDataSchema.shape.breakdown
+const UsageRead = z.object({ ...UsageDataSchema.shape, breakdown: z.object({ person: Breakdown.valueType, job: Breakdown.valueType, model: Breakdown.valueType, tool: Breakdown.valueType }) })
+
 /** What each route answers with. */
-export const ANSWERS = {
+export const ANSWERS = lenientAll({
   me: MeRead, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
-  audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageDataSchema, results: ResultsAnswerSchema,
+  audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageRead, results: ResultsAnswerSchema,
   // Routes 43 to 45.
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
   // The waiting team facts (route 77; route 78 answers `memoryLine`).
@@ -200,7 +234,7 @@ export const ANSWERS = {
   connectionChecked: ConnectionCheckResultSchema,
   // A drafted about line (route 178).
   connectionAboutDraft: ConnectionAboutDraftSchema,
-}
+})
 
 /** What each write sends. */
 export const BODIES = {
@@ -230,4 +264,4 @@ export const BODIES = {
  * What the socket sends the browser and the events inside its frames; `accepts` is whether this build reads a frame's version.
  * A live part of a type this build doesn't know is an `unknown` part, as in a stored message, so the turn has no silent hole.
  */
-export const SOCKET = { message: SocketServerMsgSchema, event: z.union([ChatEventSchema, PartEventSchema.extend({ part: UnknownPartRead })]), accepts: acceptsChatVersion }
+export const SOCKET = { message: lenient(SocketServerMsgSchema), event: lenient(z.union([ChatEventSchema, PartEventSchema.extend({ part: UnknownPartRead })])), accepts: acceptsChatVersion }
