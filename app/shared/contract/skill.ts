@@ -32,8 +32,10 @@ export const SkillDefSchema = z.object({
    * reads them again when it changes, so a same-day edit or a reference-only edit reaches it. A brand skill has none (its rev is its version).
    */
   version: z.string().optional(),
-  /** An ask that uses it, for the page's try-it composer. */
+  /** The first of `examples`, still sent for a tab loaded before the list existed. */
   example: z.string().optional(),
+  /** Asks that use it, for the page's "Try asking" cards. */
+  examples: z.array(z.string()).optional(),
   /** The routines that use it, by routine id. */
   routines: z.array(z.string()).optional(),
   /** Its saved versions, newest first. */

@@ -144,8 +144,7 @@
   --app-page-narrow: 800px;       /* a Settings page's column, beside its menu */
   --app-page-default: 1040px;     /* page width steps (Page): every list page shares this one content edge */
   --app-page-wide: 1000px;        /* Today, Usage, the top banner */
-  --app-page-detail: 1160px;      /* a skill's page: its instructions beside a side rail */
-  --app-detail-rail: 264px;       /* that side rail */
+  --app-detail-rail: 264px;       /* the side rail of a skill's or connector's page */
   --app-reading-measure: 680px;   /* a document's paragraphs and lists on its own page (a skill's instructions) */
   --app-screen-below-topbar: calc(100vh - 58px);
   --app-screen-gutter: calc(100vw - 32px);    /* the widest a floating piece gets */
@@ -603,7 +602,6 @@
   --container-page-narrow: var(--app-page-narrow);
   --container-page-default: var(--app-page-default);
   --container-page-wide: var(--app-page-wide);
-  --container-page-detail: var(--app-page-detail);
   --container-detail-rail: var(--app-detail-rail);
   --container-reading-measure: var(--app-reading-measure);
   --container-screen-gutter: var(--app-screen-gutter);

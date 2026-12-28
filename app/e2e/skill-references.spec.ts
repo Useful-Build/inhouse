@@ -18,7 +18,7 @@ async function start(page: Page, fx: Fx, hash: string, theme: Theme = 'light') {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
   // The instructions are read after the page draws, and their formatted view loads its code lazily: wait for the page
   // shell's lazy chunks before a test reads or clicks.
-  await expect(page.getByRole('button', { name: 'How it works' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Instructions' })).toBeVisible()
   await routeReady(page)
 }
 const references = (page: Page) => page.getByRole('group', { name: 'References' })
@@ -34,14 +34,8 @@ const expectAllClosed = async (page: Page) => {
 
 test('Reorder check: three references, all closed, none of their text in the page', async ({ fx, page }) => {
   await start(page, fx, '#/skills/reorder-check')
-  // A built-in starts with its instructions folded: no code shows until How it works is opened.
-  const how = page.getByRole('button', { name: 'How it works' })
-  await expect(how).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('article')).toHaveCount(0)
-  expect(await pageText(page)).not.toContain('Ground rules')
-  await how.click()
   // The instructions are there first, then the references under them.
-  await expect(page.getByRole('article', { name: 'How it works' }).getByRole('heading', { level: 2, name: 'Ground rules' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Instructions' }).getByRole('heading', { level: 2, name: 'Ground rules' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /^References\s*·\s*3$/ })).toBeVisible()
   await expect(triggers(page)).toHaveCount(3)
   await expect(triggers(page).nth(0)).toContainText('Supplier terms')
@@ -114,8 +108,7 @@ test('the keyboard alone opens, moves between and closes the sections', async ({
 
 test('a skill with no reference files has no References section', async ({ fx, page }) => {
   await start(page, fx, '#/skills/morning-check')
-  await page.getByRole('button', { name: 'How it works' }).click()
-  await expect(page.getByRole('article', { name: 'How it works' })).toContainText('When to use')
+  await expect(page.getByRole('article', { name: 'Instructions' })).toContainText('When to use')
   await expect(page.getByRole('heading', { name: /References/ })).toHaveCount(0)
   await expect(references(page)).toHaveCount(0)
 })
@@ -134,8 +127,7 @@ for (const theme of ['light', 'dark'] as const) {
     const scan = async (what: string, ready: Locator) => {
       await expect(ready).toBeVisible()
       await settleAnimations(page)
-      // The try-it button's name is longer than its visible words (a known mismatch, a11y.spec.ts excludes it on the other skill pages): left out here too, everything else is scanned.
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).exclude('[data-skill-try]').analyze()
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
       expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), what).toEqual([])
     }
     await scan('closed', triggers(page).nth(1))

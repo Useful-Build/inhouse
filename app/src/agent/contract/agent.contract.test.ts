@@ -1984,7 +1984,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       fc.tuple(pick(50), fc.string()).map(([n, s]) => step('editDraft', (c, i, forSave) => on(i.problems, n, id => (forSave && isPost(c, id) ? Promise.resolve(SKIP) : c.editDraft(id, s))))),
       fc.tuple(pick(50), fc.boolean()).map(([n, undo]) => step('undoHandled', (c, i) => on(i.problems, n, id => (undo ? c.undoHandled(id) : c.redoHandled(id))))),
       fc.boolean().map(p => step('pause', c => (p ? c.pause() : c.resume()), true)),
-      // A switch is a routine or skill switch (`r:`, `s:`) or a registry switch; any other key is `invalid` (the tests below), not a save failure.
+      // A switch is a routine switch (`r:`) or a registry switch; any other key is `invalid` (the tests below), not a save failure.
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToggle', c => c.setToggle(`r:${k}`, b))),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('setToolPaused', c => c.setToolPaused(k, b), true)),
       fc.tuple(key, fc.boolean()).map(([k, b]) => step('forgetMemory', c => c.forgetMemory(k, b))),

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 // A skill's page over the app's real store and the demo's real agent. Ways it could mislead:
-//  - a built-in's instructions show as code before "How it works" is opened;
-//  - a brand skill's instructions are folded away too;
-//  - a built-in with an example shows no one-tap request, or asks the wrong one;
+//  - a built-in's or a brand skill's instructions are missing or folded away;
+//  - a built-in's examples aren't one-tap requests, or ask the wrong one, or an older server's single example is lost;
 //  - references show while the instructions are still loading, so a click on one races the text above it.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -37,44 +36,46 @@ async function open(skillKey: string) {
 }
 
 const article = () => host.querySelector('article[aria-labelledby="skill-instructions"]')
-const howItWorks = () => host.querySelector<HTMLButtonElement>('#skill-instructions')?.closest('button') ?? undefined
 
-test('a built-in page folds its instructions under How it works until opened', async () => {
+test('a built-in page shows its instructions open under "Instructions"', async () => {
   await agent.loadSkill('Reorder check')
   await open('reorder-check')
-  expect(howItWorks()?.getAttribute('aria-expanded')).toBe('false')
-  expect(article()).toBeNull()
-  expect(host.textContent).not.toContain('Ground rules')
-  await act(async () => { howItWorks()!.click(); await Promise.resolve() })
-  expect(howItWorks()?.getAttribute('aria-expanded')).toBe('true')
+  expect(host.querySelector('#skill-instructions')?.textContent).toBe('Instructions')
   expect(article()?.textContent).toContain('Ground rules')
 })
 
 test("a brand skill keeps its instructions open, with no How it works fold", async () => {
   await agent.loadSkill('Return reason summary')
   await open('return-reason-summary')
-  expect(howItWorks()).toBeUndefined()
+  expect(host.textContent).not.toContain('How it works')
   expect(host.querySelector('#skill-instructions')?.textContent).toBe('Instructions')
   expect(article()?.textContent).toContain('When to use')
 })
 
 test('a built-in page offers its example request as a one-tap try strip', async () => {
   await agent.loadSkill('Reorder check')
-  const example = agent.read().skills.find(s => s.n === 'Reorder check')!.example
-  expect(example).toBeTruthy()
+  const examples = agent.read().skills.find(s => s.n === 'Reorder check')!.examples!
   const asked = vi.fn(async () => {})
   const previous = useUi.getState().ask
   useUi.setState({ ask: asked })
   try {
     await open('reorder-check')
-    const tryIt = host.querySelector<HTMLButtonElement>('[data-skill-try]')
-    expect(tryIt).not.toBeNull()
-    expect(tryIt!.getAttribute('aria-label')).toBe(`Ask: Use the "Reorder check" skill: ${example}`)
-    await act(async () => { tryIt!.click(); await Promise.resolve() })
-    expect(asked).toHaveBeenCalledWith(`Use the "Reorder check" skill: ${example}`)
+    const cards = [...host.querySelectorAll<HTMLButtonElement>('[data-try-asking]')]
+    // A card shows the question alone; the press asks it with the skill named.
+    expect(cards.map(c => c.textContent!.replace('arrow_forward', '').replaceAll('\u00a0', ' '))).toEqual(examples.map(e => e.replaceAll('\u00a0', ' ')))
+    await act(async () => { cards[1]!.click(); await Promise.resolve() })
+    expect(asked).toHaveBeenCalledWith(`Use the "Reorder check" skill: ${examples[1]}`)
   } finally {
     useUi.setState({ ask: previous })
   }
+})
+
+test('a skill from a server with one example and no list shows that one', async () => {
+  const base = agent.read()
+  const data = { ...base, skills: base.skills.map(s => (s.n === 'Reorder check' ? { ...s, body: 'Body.', examples: undefined } : s)) }
+  vi.spyOn(agent, 'read').mockImplementation(() => data)
+  await open('reorder-check')
+  expect(host.querySelectorAll('[data-try-asking]')).toHaveLength(1)
 })
 
 test('references wait for the instructions to be in, then show', async () => {
@@ -112,4 +113,27 @@ test('references show when the instructions failed to load', async () => {
   await act(async () => { fail(new AgentError('unavailable', 'down')); await Promise.resolve(); await Promise.resolve() })
   expect(host.querySelector('#skill-references')).not.toBeNull()
   expect(host.textContent).toContain('Seasonal demand')
+})
+
+/** The Return reason summary (Priya's, not the reader's) as the server might list it. */
+async function openPriyas(over: Record<string, unknown>) {
+  const base = agent.read()
+  const data = { ...base, skills: base.skills.map(s => (s.n === 'Return reason summary' ? { ...s, body: 'Body.', ...over } : s)) }
+  vi.spyOn(agent, 'read').mockImplementation(() => data)
+  await open('return-reason-summary')
+}
+const use = () => host.querySelector('button[aria-label="Use in a task"]')
+
+test("another person's private skill offers no Use and no questions, and keeps its switch", async () => {
+  await openPriyas({ visibility: 'private', madeByMe: false, canChange: true })
+  expect(use()).toBeNull()
+  expect(host.querySelector('[data-try-asking]')).toBeNull()
+  expect(host.querySelector('[role="switch"]')).not.toBeNull()
+})
+
+test.each([['team', 'On'], ['private', 'Off']] as const)('someone who can\'t change sharing reads a %s skill as "%s", with no switch', async (visibility, word) => {
+  await openPriyas({ visibility, madeByMe: visibility === 'private', canChange: false })
+  expect(host.querySelector('[role="switch"]')).toBeNull()
+  expect(host.querySelector('[data-sharing-state]')?.textContent).toBe(word)
+  expect(use()).not.toBeNull()
 })

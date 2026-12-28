@@ -449,17 +449,17 @@ export const STATES: UiState[] = [
   // Ready with the instructions: they load after the rest of the page, and make it taller.
   page_('act-skill-sharing', 'Normal', '#/skills/return-reason-summary', 'A list of return reasons with counts', true),
   {
-    name: 'act-skill-share-question', scenario: 'Normal', hash: '#/skills/return-reason-summary', ready: 'Who uses it', a11y: true,
+    name: 'act-skill-share-question', scenario: 'Normal', hash: '#/skills/return-reason-summary', ready: 'Share with the team', a11y: true,
     act: async page => {
       await page.getByRole('main').getByRole('switch', { name: 'Share Return reason summary with the whole team' }).click()
       await expect(page.getByRole('dialog', { name: 'Share with the whole team?' })).toBeVisible()
     },
   },
-  // A built-in skill's page while its instructions are being read (the How it works card and side rail are already
+  // A built-in skill's page while its instructions are being read (the Instructions card and side rail are already
   // there), and one with reference files, all collapsed and with one open. Axe scans these two in
-  // skill-references.spec.ts (the try-it button's known label mismatch is excluded there, as in a11y.spec.ts).
+  // skill-references.spec.ts.
   {
-    name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'How it works',
+    name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Instructions',
     // The sample instructions are their own chunk: held, the page stays in its first layout.
     before: async page => { await page.route(/skill-bodies/, () => new Promise<void>(() => undefined)) },
   },
@@ -468,8 +468,13 @@ export const STATES: UiState[] = [
     name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
     act: async page => {
       // References show only once the instructions are in, so a click cannot race content arriving above them.
-      await page.getByRole('button', { name: /Seasonal demand/ }).click()
+      const trigger = page.getByRole('button', { name: /Seasonal demand/ })
+      await trigger.click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
+      // The click scrolls as far as it needs to, which varies: the shot is taken from one place, once the section has
+      // grown to its full height.
+      await atRest(page)
+      await trigger.evaluate(el => el.scrollIntoView({ block: 'center' }))
     },
   },
   {

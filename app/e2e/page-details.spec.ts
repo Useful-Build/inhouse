@@ -252,7 +252,7 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await shot(page, 'routine-after-reload')
 })
 
-test("Skills: a skill's page, turning it off from its More menu and back on", async ({ fx, page }) => {
+test("Skills: a skill's page, its instructions and its questions", async ({ fx, page }) => {
   await start(page, fx, '#/skills')
   const name = 'Reorder check'
   await page.getByRole('button', { name, exact: true }).click()
@@ -261,33 +261,14 @@ test("Skills: a skill's page, turning it off from its More menu and back on", as
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
   await expect(page.getByRole('main')).toContainText("Works out how much to reorder and flags what runs out before a delivery lands.")
   await expect(page.getByRole('complementary', { name: 'About this skill' })).toContainText('12 times')
-  // A built-in folds its instructions under How it works, closed until opened.
-  const how = page.getByRole('button', { name: 'How it works' })
-  await expect(how).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('article')).toHaveCount(0)
-  await how.click()
   // The instructions read as a document: its sections are headings, the frontmatter isn't shown.
-  const instructions = page.getByRole('article', { name: 'How it works' })
+  const instructions = page.getByRole('article', { name: 'Instructions' })
   await expect(instructions.getByRole('heading', { level: 2, name: 'Ground rules' })).toBeVisible()
   await expect(instructions).not.toContainText('name: reorder-check')
-  await expect(page.locator('[data-skill-try]')).toHaveAttribute('aria-label', 'Ask: Use the "Reorder check" skill: Do we need to reorder the Summit Fleece?')
-  await page.getByRole('button', { name: `More for ${name}` }).click()
-  await page.getByRole('menuitem', { name: 'Turn off' }).click()
-  await expect(toast(page, `${name} is off`)).toBeVisible()
-  await expect(page.getByRole('main')).toContainText('Off')
-  await shot(page, 'skill-page-off')
-  // The row says it's off, and stays so after a reload.
-  await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-  await page.getByRole('main').getByRole('button', { name: 'Skills', exact: true }).click()
-  await expect(page).toHaveURL(/#\/skills$/)
-  const row = page.getByRole('button', { name, exact: true }).locator('xpath=..')
-  await expect(row).toContainText('Off')
-  await page.getByRole('button', { name, exact: true }).click()
-  await page.getByRole('button', { name: `More for ${name}` }).click()
-  await page.getByRole('menuitem', { name: 'Turn on' }).click()
-  await page.goBack()
-  await expect(row).not.toContainText('Off')
+  await expect(page.getByRole('region', { name: 'Try asking' }).getByRole('button')).toHaveCount(3)
+  await shot(page, 'skill-page')
+  await page.getByRole('button', { name: 'Do we need to reorder the Summit Fleece?' }).click()
+  await expect(page.getByRole('main')).toContainText('Use the "Reorder check" skill: Do we need to reorder the Summit Fleece?')
 })
 
 const cards = (page: Page) => page.getByRole('list', { name: 'Files' }).getByRole('listitem')

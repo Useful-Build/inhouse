@@ -41,8 +41,8 @@ export class MockAgentRecords extends MockAgentCore {
   setToggle(key: string, on: boolean) {
     const row = settingRow(key)
     if (row && row.scope !== 'personal') { const refused = this.refuseMember<void>(); if (refused) return refused }
-    // `r:<routine>` and `s:<skill>` are the routine and skill switches; every other key must be a switch in the registry.
-    if (row ? !meetsRule(row.rule, on) : !/^[rs]:./.test(key)) return this.rejected('invalid', `"${key}" isn't a switch.`, true, { reason: row ? REASON.badType : REASON.wrongScope })
+    // `r:<routine>` is a routine's switch; every other key must be a switch in the registry.
+    if (row ? !meetsRule(row.rule, on) : !/^r:./.test(key)) return this.rejected('invalid', `"${key}" isn't a switch.`, true, { reason: row ? REASON.badType : REASON.wrongScope })
     const rec = `setting:${key}`
     const stale = this.conflict(rec, 0, () => this.settingRecord(key))
     if (stale) return stale

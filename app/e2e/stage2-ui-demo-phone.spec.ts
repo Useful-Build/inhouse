@@ -24,7 +24,7 @@ test('Skills on a phone: the tags and the sharing switch fit', async ({ fx, page
   await expect(ask).toBeVisible()
   await noSidewaysScroll(page)
   await ask.getByRole('button', { name: 'Share with team', exact: true }).click()
-  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
+  await expect(main(page).locator('[data-sharing-help]')).toContainText("Everyone's tasks and routines use it.")
 })
 
 test('Websites on a phone: an admin adds and removes sites, and it fits', async ({ fx, page }) => {

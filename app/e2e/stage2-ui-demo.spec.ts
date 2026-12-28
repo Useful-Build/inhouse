@@ -29,7 +29,7 @@ test('Skills: a tag on each skill names who uses it, and never says "Just me" on
 test('Skills: sharing asks first and names the saved version; turning it off needs no question; a team skill has no "Edit in a task"', async ({ fx, page }) => {
   await start(page, fx, '#/skills/return-reason-summary')
   const share = main(page).getByRole('switch', { name: 'Share Return reason summary with the whole team', exact: true })
-  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only Priya')
+  await expect(main(page).locator('[data-sharing-help]')).toHaveText('Only Priya can use it now.')
   await expect(share).not.toBeChecked()
   // Another person's skill: an admin may share it, but the agent only edits one in its maker's own chat.
   await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
@@ -43,36 +43,35 @@ test('Skills: sharing asks first and names the saved version; turning it off nee
 
   await share.click()
   await ask.getByRole('button', { name: 'Share with team', exact: true }).click()
-  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
+  await expect(main(page).locator('[data-sharing-help]')).toContainText("Everyone's tasks and routines use it.")
   await expect(share).toBeChecked()
   await expect(toast(page, 'is shared with the whole team')).toBeVisible()
 
   // Back off: no question.
   await share.click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only Priya')
+  await expect(main(page).locator('[data-sharing-help]')).toHaveText('Only Priya can use it now.')
 })
 
 test('Skills: your own team skill has no "Edit in a task" until you take sharing back, and then it reads "Only you"', async ({ fx, page }) => {
   await start(page, fx, '#/skills/stuck-order-nudge')
-  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
+  await expect(main(page).locator('[data-sharing-help]')).toContainText("Everyone's tasks and routines use it.")
   await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
   await main(page).getByRole('switch', { name: 'Share Stuck order nudge with the whole team', exact: true }).click()
-  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only you')
+  await expect(main(page).locator('[data-sharing-help]')).toHaveText('Only you can use it now.')
   await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toBeVisible()
 })
 
 test('Skills: your own private skill reads "Only you", keeps "Edit in a task", and sharing names the version saved today', async ({ fx, page }) => {
   await start(page, fx, '#/skills/wholesale-order-summary')
-  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Only you')
-  await expect(main(page)).toContainText('Only your tasks use it.')
+  await expect(main(page).locator('[data-sharing-help]')).toHaveText('Only you can use it now.')
   await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toBeVisible()
   await main(page).getByRole('switch', { name: 'Share Wholesale order summary with the whole team', exact: true }).click()
   const ask = page.getByRole('dialog', { name: 'Share with the whole team?' })
   await expect(ask).toContainText('as saved today at')
   await expect(ask).toContainText('(back to "Only you")')
   await ask.getByRole('button', { name: 'Share with team', exact: true }).click()
-  await expect(main(page).locator('[data-sharing-label]')).toHaveText('Whole team')
+  await expect(main(page).locator('[data-sharing-help]')).toContainText("Everyone's tasks and routines use it.")
   await expect(main(page).getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)
 })
 
