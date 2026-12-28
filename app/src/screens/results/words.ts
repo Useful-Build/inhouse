@@ -87,7 +87,7 @@ export function fixLine(f: ResultsFix, d: Display): { state: string; line: strin
     case 'held': return { state: 'Held.', line: `${fixed} Not found again by ${fmtDay(f.dueAt, d)}.` }
     case 'back': return { state: 'Came back.', line: `${fixed} A later check found it again.` }
     case 'soon': return { state: 'Too early to say.', line: `${fixed} The first check after ${fmtDay(f.dueAt, d)} will tell.` }
-    case 'unknown': return f.leftOut ? { state: 'Left out by your rule.', line: `${fixed} Later checks leave this out, so there is no fix to judge.` } : { state: "Can't tell.", line: `${fixed} No check could read this 7 days later.` }
+    case 'unknown': return f.leftOut ? { state: 'Left out by your rule.', line: `${fixed} A rule left some of these out of later checks, so they can't tell if it held.` } : { state: "Can't tell.", line: `${fixed} No check could read this 7 days later.` }
   }
 }
 export function foundLine(f: ResultsFound, d: Display): string {

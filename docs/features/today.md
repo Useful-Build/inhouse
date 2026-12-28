@@ -796,7 +796,7 @@ Today: last week's line on Mondays, and Results
             changes later (`today_fixes.fixed_at_ms`), and never for a purchase order (its stock is on the way) or while it has orders on hold: those
             count only as changes; it held when
             the first check after its 7 days, and none before it, found the records it started from again, else it came back, is too early, or can't
-            be told (`server/results/results.ts`); when a team's rule left its kind out of the checks that would have told, it reads
+            be told (`server/results/results.ts`); when a team's rule left some of its kind out of the checks that would have told and none of them found it, it reads
             "Left out by your rule." and isn't counted among the fixes that could have held; money is only what a change that went out carried, per currency, never summed across them. A
             card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to them there or on a later card. The arrows stop at the first
             check's month and at today; a period with no check says so
@@ -946,7 +946,7 @@ Today: the team's rules for the store check (server)
             SKUs it covers (a "SKUs" row, asked for when a rule names SKUs) and lists that many, and a sold-out card counts no more
             products than that. One more SKU, or a card that can't show it, stays.
             `why` is kept with a dismissal only and leaves with its Undo; `rule` names the rule that press made, which any Undo of
-            that dismissal removes in the same write, by whoever pressed it. A card's `leaveOut` is the kind, and the SKUs, a rule from it is about
+            that dismissal removes in the same write, by whoever pressed it (only a rule the same person made in the last 10 minutes, tied to no other card). A card's `leaveOut` is the kind, and the SKUs, a rule from it is about
   Covered:  server/today/rules.test.ts (the real routes, tick, run's end and Today over the test D1, with the property that no
             kind a turn named leaves Today without its line), shared/contract/today-reasons.test.ts (every kind's three reasons,
             the sentences, the line), server/today/normalise.test.ts, the eval case `tools-team-rule`

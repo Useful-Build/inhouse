@@ -362,6 +362,24 @@ describe('the routes (rows 191 to 193, and 58 for the reason)', () => {
       expect((await today()).items.map(p => p.id)).toEqual([id])
     })
 
+    it.each(["a teammate's", 'an old', "another card's"] as const)("%s rule is never tied: the dismissal stands and its Undo leaves the rule", async whose => {
+      await check([], result(['late-orders', 'oversold']))
+      const [first, second] = (await today()).items.map(p => p.id) as [string, string]
+      const put = (id: string, body: unknown) => send(person(MEMBER, 'member'), 'PUT', `/api/today/${id}/aside`, body)
+      const maker = whose === "a teammate's" ? person(ADMIN, 'admin') : person(MEMBER, 'member')
+      const { rule: made } = (await send(maker, 'POST', '/api/today/rules', PRE)).body as { rule: { id: string } }
+      if (whose === 'an old') await db.prepare('UPDATE check_rules SET made_at_ms = made_at_ms - ? WHERE id = ?').bind(11 * MIN, made.id).run()
+      if (whose === "another card's") expect((await put(second, { reason: 'dismissed', rule: made.id, ifRev: 0 })).status).toBe(200)
+      expect((await put(first, { reason: 'dismissed', rule: made.id, ifRev: 0 })).status).toBe(200)
+      expect((await put(first, { reason: null, ifRev: 1 })).status).toBe(200)
+      expect(await stored(made.id)).toMatchObject({ removed: 0 })
+      // The card it was saved with still has it.
+      if (whose === "another card's") {
+        expect((await put(second, { reason: null, ifRev: 1 })).status).toBe(200)
+        expect(await stored(made.id)).toMatchObject({ removed: 1 })
+      }
+    })
+
     it('goes only with a dismissal', async () => {
       const { ruleId, put } = await dismissed()
       expect((await put({ reason: 'snoozed', rule: ruleId, ifRev: 1 })).status).toBe(400)

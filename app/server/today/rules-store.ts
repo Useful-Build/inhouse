@@ -45,14 +45,20 @@ const changeBatch = ({ db, hook }: Writer, change: Stmt, id: string, kind: Probl
   ]
 }
 
+/** How long before a dismissal its rule may have been saved: one press makes both, a slow connection apart. */
+const SAME_PRESS_MS = 10 * 60_000
 const WROTE_ASIDE = 'EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)'
 
 /**
  * Ties a rule to the dismissal it was saved with, in that dismissal's own batch: both rows carry the one write's stamp, so
  * an Undo finds the rule from the card alone, in any browser and after a reload. A later write to either row unties them.
+ * Only a rule this person just made, tied to no other card, can be tied: an Undo never takes one that was already there.
  */
-export const tieToAside = (ruleId: string, itemId: string, stamp: string): Stmt =>
-  stmt(`UPDATE check_rules SET req_id = ? WHERE id = ? AND removed_at_ms IS NULL AND ${WROTE_ASIDE}`, stamp, ruleId, itemId, stamp)
+export const tieToAside = (ruleId: string, itemId: string, stamp: string, at: At): Stmt => stmt(
+  `UPDATE check_rules SET req_id = ? WHERE id = ? AND removed_at_ms IS NULL AND made_by = ? AND made_at_ms >= ? AND ${WROTE_ASIDE}
+    AND NOT EXISTS (SELECT 1 FROM today_aside a WHERE a.req_id = check_rules.req_id)`,
+  stamp, ruleId, at.actorId, at.nowMs - SAME_PRESS_MS, itemId, stamp,
+)
 
 /** For an Undo's batch: removes the rule tied to the card's record at `rev`, only if that Undo (`stamp`) goes through. */
 export async function untieWithAside(w: Writer, itemId: string, rev: number, stamp: string, at: At): Promise<D1PreparedStatement[]> {

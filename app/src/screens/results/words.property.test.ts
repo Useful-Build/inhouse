@@ -106,7 +106,7 @@ it('says what became of a change and a fix', () => {
   expect(changeLine(change, 'Sam', d)).toBe("Approved Dec 14 by Sam. 3 went through, 2 didn't happen.")
   expect(changeLine({ ...change, approved: 1, done: 0, notDone: 1 }, 'Sam', d)).toBe("Approved Dec 14 by Sam. It didn't happen.")
   const ruled = { id: 'f', kind: 'oversold', name: 'N', title: null, state: 'unknown' as const, leftOut: true, closedAt: at(NOW), dueAt: at(NOW), line: '', by: ME, taskId: null }
-  expect(fixLine(ruled, d)).toEqual({ state: 'Left out by your rule.', line: 'Fixed Dec 14. Later checks leave this out, so there is no fix to judge.' })
+  expect(fixLine(ruled, d)).toEqual({ state: 'Left out by your rule.', line: "Fixed Dec 14. A rule left some of these out of later checks, so they can't tell if it held." })
   // Not judged, so it isn't one that failed to hold; it's still listed.
   const only = { ...sampleResults('2026-11', true), fixes: [ruled] }
   expect([settled(only), others(only)]).toEqual([[], [ruled]])

@@ -256,7 +256,9 @@ describe('Results', () => {
         const cards = later.filter((c, i) => c.at <= until || later.slice(0, i).some(e => e.date === c.date && e.at <= until && e.saw[f.kind].how === 'found'))
           .filter(c => c.saw[f.kind].how === 'found' && !later.some(e => e.at > c.at && e.date === c.date && e.saw[f.kind].how === 'found'))
         const back = cards.some(c => (c.saw[f.kind] as { records: string[] }).records.some(x => f.records?.includes(x)))
-        const ruled = later.some(c => c.at >= f.at + 7 * DAY && c.at <= f.at + 10 * DAY && (c.saw[f.kind].how === 'leftOut' || (c.saw[f.kind] as { left?: boolean }).left === true))
+        // Found beside what a rule left out, it wasn't left out.
+        const inTime = later.filter(c => c.at >= f.at + 7 * DAY && c.at <= f.at + 10 * DAY)
+        const ruled = inTime.some(c => c.saw[f.kind].how === 'leftOut') && !inTime.some(c => c.saw[f.kind].how === 'found')
         expect(shown.leftOut === true).toBe(shown.state === 'unknown' && looks.length === 0 && ruled)
         expect({ id: f.id, state: shown.state, task: shown.taskId }).toEqual({ id: f.id, state: back ? 'back' : now < f.at + 7 * DAY || (looks.length === 0 && now < f.at + 10 * DAY) ? 'soon' : looks.length > 0 && !(f.records === null && cards.length > 0) ? 'held' : 'unknown', task: f.chat })
       }
@@ -280,6 +282,15 @@ describe('Results', () => {
     expect(heldState(fix, [again], [before, after], end + 2 * HOUR)).toEqual({ state: 'back', slot: 'after' })
     expect(heldState(fix, [], [before, after], end + 2 * HOUR)).toEqual({ state: 'held', slot: 'after' })
     expect(heldState(fix, [], [before], end + 3 * DAY)).toEqual({ state: 'unknown', slot: null })
+  })
+
+  test('a fix found again beside what a rule left out is not one the rule left out (failure 9)', () => {
+    const end = START + 7 * DAY
+    const checks = [1, 2].map(day => ({ slot: `s${day}`, atMs: end + day * DAY, reads: new Set<string>(), leftOut: new Set(['late-orders']) }))
+    const fix = { kind: 'late-orders', closedMs: START, records: ['#1'] }
+    const again = { id: 'i', kind: 'late-orders', date: '2026-06-30', sev: 'x', firstMs: end + DAY, lastMs: end + DAY, firstSlot: 's1', lastSlot: 's1', records: ['#1'] }
+    expect(heldState(fix, [again], checks, end + 3 * DAY)).toEqual({ state: 'unknown', slot: null })
+    expect(heldState(fix, [{ ...again, kind: 'oversold' }], checks, end + 3 * DAY)).toEqual({ state: 'unknown', slot: null, leftOut: true })
   })
 
   test('a fix whose kind a rule leaves out of every later check says so, never that nobody can tell (failure 9)', async () => {

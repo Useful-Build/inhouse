@@ -347,7 +347,7 @@ export function todayStore({ db, hook = s => s, hub, tasks }: { db: D1Database; 
         { table: 'today_aside', where: 'item_id = ?', params: [w.id], stamp },
       )
       const batch: D1PreparedStatement[] = [prep(change), prep(hook(line))]
-      if (w.rule !== undefined) batch.push(prep(tieToAside(w.rule, w.id, stamp)))
+      if (w.rule !== undefined) batch.push(prep(tieToAside(w.rule, w.id, stamp, at)))
       if (w.reason === null) batch.push(...await untieWithAside({ db, hook }, w.id, w.ifRev, stamp, at))
       else {
         const [withdraw, withdrawnLine] = withdrawForSetAside(closedByAside(w.id, stamp, at.nowMs), at)

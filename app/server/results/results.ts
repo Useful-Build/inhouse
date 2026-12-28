@@ -75,7 +75,9 @@ export function heldState(fix: DoneFix, finds: readonly Find[], checks: readonly
   const same = again.find(f => f.records.some(r => fix.records.includes(r)))
   if (same !== undefined) return { state: 'back', slot: same.firstMs > fix.closedMs ? same.firstSlot : same.lastSlot }
   if (nowMs < due || (look === undefined && nowMs < due + LOOK_MS)) return { state: 'soon', slot: null }
-  if (look === undefined && after.some(c => c.leftOut.has(fix.kind))) return { state: 'unknown', slot: null, leftOut: true }
+  // A rule may leave out only some of a kind: found again beside it, the problem wasn't left out.
+  const found = finds.some(f => f.kind === fix.kind && f.lastMs >= due && f.firstMs <= due + LOOK_MS)
+  if (look === undefined && !found && after.some(c => c.leftOut.has(fix.kind))) return { state: 'unknown', slot: null, leftOut: true }
   const whole = (records: readonly string[]) => records.length > 0 && records.length < NAMED_MAX
   if (look === undefined || (again.length > 0 && !(whole(fix.records) && again.every(f => whole(f.records))))) return { state: 'unknown', slot: null }
   return { state: 'held', slot: look.slot }
