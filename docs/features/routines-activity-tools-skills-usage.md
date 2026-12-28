@@ -2062,7 +2062,8 @@ Skills: list
             server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts,
             the eval sets' own tests (evals/{skill-triggers,skill-scanner,brand-writing,about-inhouse}/)
   Gaps:     no paid run yet of the skill trigger, skill-scanner, how-do-I or brand-writing evals; a brand's own skill
-            saved as `brand-writing` before the name was ours stays listed but no longer loads in a task
+            saved as `brand-writing` before the name was ours stays listed and can be deleted, but no longer loads in a
+            task, and its card opens our skill's page, so its text can't be read there
 
 Skills: a skill's page
   Path:     Plugins -> Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep

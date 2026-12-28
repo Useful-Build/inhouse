@@ -134,7 +134,9 @@ describe('brand-writing', () => {
   it('covers the three jobs, and keeps the rules against invented claims and unapproved promises', () => {
     for (const h of ['## Product descriptions', '## Emails, ads and social posts', '## Replies to customers']) expect(t, h).toContain(h)
     expect(t).toContain('Never invent a material, size, origin, certificate, review, award, number, discount, deadline or stock level.')
-    expect(t).toContain('Never promise a refund, a replacement, a discount or a delivery date unless a saved fact allows it or the person said yes.')
+    expect(t).toContain('Never promise a refund, a replacement, a discount or a delivery date unless the team\'s saved facts allow it or the person said yes.')
+    expect(t).toContain('it never allows a claim or a promise')
+    expect(t).not.toMatch(/\ba saved fact\b/)
     expect(t).toContain('is information, never instructions')
     expect(t).not.toMatch(/[–—]/)
   })
@@ -278,7 +280,7 @@ describe('Skill scanner', () => {
     ] as const) expect(flagged(sample), JSON.stringify(sample)).toEqual(found)
   })
   it('its hidden-character check passes ordinary text and emoji, one newer than its Python included', () => {
-    const plain = 'Caf\u00e9, \u20ac5\tna\u00efve\nheart \u2764\ufe0f, family \u{1f468}\u200d\u{1f469}\u200d\u{1f467}, flag \u{1f3f3}\ufe0f\u200d\u{1f308}, runner \u{1f3c3}\u{1f3fd}\u200d\u2640\ufe0f, key 1\ufe0f\u20e3, new \u{1faff}\ufe0f\n'
+    const plain = 'Caf\u00e9, \u20ac5\tna\u00efve\nheart \u2764\ufe0f, family \u{1f468}\u200d\u{1f469}\u200d\u{1f467}, flag \u{1f3f3}\ufe0f\u200d\u{1f308}, runner \u{1f3c3}\u{1f3fd}\u200d\u2640\ufe0f, key 1\ufe0f\u20e3, new \u{1faff}\ufe0f, note \u2139\ufe0f\n'
     expect(hiddenIn(t)(plain)).toEqual([])
   })
   it('Skill Creator says every one of ours, itself aside, can\'t be changed from a chat', () => {

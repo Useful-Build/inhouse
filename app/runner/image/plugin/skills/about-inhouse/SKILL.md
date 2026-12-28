@@ -15,7 +15,7 @@ description: Load first for questions about Inhouse itself, not the store's numb
 - **Plugins** holds **Connectors** (what's connected), **Skills** (built-in and the team's own; a new one is Only you until its maker shares it with the Whole team) and **Memory** (the team's, which admins approve, and each person's own).
 - **Activity** (in Approvals): what happened and when. **Results** (from Activity): what was found, approved and done, and what held.
 - **Usage** (account menu): spend by person, job and model.
-- **Settings:** General and Auto-approvals for you; for the team, Inhouse agent (web access), Models, Actions and limits, Spending limits, Members (admins invite people), Slack notifications, Data and privacy, and Audit log.
+- **Settings:** General and Auto-approvals for you; for the team, Inhouse agent (web access), Models, Actions and limits, Spending limits, Members (admins invite people), Slack notifications (once Slack is connected), Data and privacy, and Audit log.
 
 ## What is connected
 

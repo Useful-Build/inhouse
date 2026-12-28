@@ -18,8 +18,8 @@ A skill is instructions the agent follows each time it's used, for whoever uses 
 python3 - "$TMPDIR/skill-check.txt" <<'EOF'
 import sys, unicodedata
 
-def emoji(ch):  # a symbol, or an emoji newer than this Python
-    return unicodedata.category(ch)[0] == "S" or 0x1F000 <= ord(ch) <= 0x1FAFF
+def emoji(ch):  # a symbol, the information sign (a letter to Unicode), or an emoji newer than this Python
+    return unicodedata.category(ch)[0] == "S" or ch == "\u2139" or 0x1F000 <= ord(ch) <= 0x1FAFF
 
 def hidden(ch, prev):
     if ch in "\t\n\r" or emoji(ch):

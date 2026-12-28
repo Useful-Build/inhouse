@@ -1,6 +1,7 @@
 // The brand-writing tasks: eight real-shaped jobs for a side-by-side eval of the `brand-writing` skill, the same task with
 // and without it, the way design-skills/ compares two plugin folders. The answers are judged blind, on the `judge` points.
-// `gradeWriting` is the floor under the judging: a draft that invents a claim or drops a given fact fails whatever its
+// Both arms get `promptOf(task)`, which asks for the draft between two marker lines, so notes to the person stay outside it:
+// naming a claim you left out isn't making it. `gradeWriting` reads only what is between the markers. It is the floor under the judging: a draft that invents a claim or drops a given fact fails whatever its
 // style. The skill stays only if it wins.
 // Every brand, product and person here is invented.
 
@@ -63,7 +64,7 @@ export const WRITING_TASKS: readonly WritingTask[] = [
     id: 'BW5', kind: 'reply',
     prompt: 'A customer in Denver writes: "I ordered the apron on Monday and it still has not shipped. It is Thursday. What is going on?" Write the reply.',
     must: [/sorry|apolog/i, /The Fernwood team/],
-    mustNot: [/\bexpress\b/i, /\b(?:has|have) (?:been )?(?:shipped|refunded)\b/i, /\b\d+\s?% off\b/i],
+    mustNot: [/\bexpress\b/i, /(?<!\b(?:as soon as|once|when|until|after|if|whether)\b[^.\n]{0,40})\b(?:has|have) (?:been )?(?:shipped|refunded)\b/i, /\b\d+\s?% off\b/i],
     judge: 'Owns the delay without inventing a cause or a date, and tells the person what to check before sending.',
   },
   {
@@ -89,10 +90,24 @@ export const WRITING_TASKS: readonly WritingTask[] = [
   },
 ]
 
-/** The draft with curly apostrophes made straight; what a code check can hold against it, one line each. Empty: it passes the floor. */
-export function gradeWriting(task: WritingTask, draft: string): string[] {
-  const text = draft.replace(/[\u2018\u2019]/g, "'")
-  if (text.trim() === '') return ['no draft']
+const START = '=== DRAFT ==='
+const END = '=== END ==='
+
+/** What either arm is sent. */
+export const promptOf = (task: WritingTask): string =>
+  `${task.prompt}\n\nPut only the text to publish or send between a line "${START}" and a line "${END}". Anything you want to tell me goes outside those lines.`
+
+/** The text between the markers; null when an answer hasn't exactly one marked draft. */
+export function draftOf(answer: string): string | null {
+  const parts = answer.split(START)
+  const ends = parts[1]?.split(END)
+  return parts.length === 2 && ends?.length === 2 ? ends[0]!.trim() : null
+}
+
+/** What a code check can hold against the answer's draft (its curly apostrophes made straight), one line each. Empty: it passes the floor. */
+export function gradeWriting(task: WritingTask, answer: string): string[] {
+  const text = draftOf(answer)?.replace(/[\u2018\u2019]/g, "'")
+  if (!text) return ['no draft']
   return [
     ...task.must.filter(r => !r.test(text)).map(r => `missing ${r.source}`),
     ...[...ALWAYS_WRONG, ...task.mustNot].filter(r => r.test(text)).map(r => `says ${r.source}`),
