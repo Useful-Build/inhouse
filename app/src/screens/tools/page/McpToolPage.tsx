@@ -120,7 +120,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   }, [reads, listed, connection.id, connection.state, connection.changed, reread])
 
   const status = statusOf(who, connection, paused)
-  const attention = needsAttention(connection)
+  const attention = !paused && needsAttention(connection)
   const lost = lostOf(connection.state)
   const live = connection.state === 'live'
   // Inhouse can use it now. Otherwise the notice says why not, and the page makes no claim beside it.

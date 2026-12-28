@@ -40,14 +40,15 @@ export function failedWhy(c: Pick<ToolConnectionDetail, 'lastError'>): string | 
 /** A sign-in the tool's side refused. (Compared by its sentence: the icon check reads a quoted reason word as an icon name.) */
 const REFUSED = CONNECT_REASON_TEXT.signin_refused
 
-/** The status, on the page's Connection rows and in the list. */
+/** The status, on the page's Connection rows and in the list. A pause speaks first, as its notice does. */
 export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError' | 'leftOut'>, paused: boolean): string {
   const s = STATE[c.state]
+  if (s.worked && paused) return 'Access paused'
   if (s.lost === 'login') return 'Sign in again'
   if (s.lost === 'key') return 'Needs a new key'
   if (s.lost === 'down') return 'Unavailable'
   if (isLeftOut(c)) return 'Too many tools'
-  if (s.worked) return paused ? 'Access paused' : 'Connected'
+  if (s.worked) return 'Connected'
   if (s.review) return who === 'admin' ? 'Needs review' : 'Being connected'
   return c.lastError !== undefined ? "Didn't connect" : 'Being connected'
 }
@@ -102,16 +103,17 @@ export const signInEnded = (who: Who, name: string, admins: readonly string[] = 
 
 /**
  * The one notice a connected tool's page shows, or null when all is well (it says nothing then). Words: what stopped, what it
- * means, what to do. A lost login speaks first, as the status does; then a pause, whose Resume access is only here.
+ * means, what to do. A pause speaks first, whatever else is wrong: Resume access is only here, and the hub neither checks
+ * a paused connection again nor takes a new key for it. Once it's resumed, what else is wrong shows.
  * `admins`: the active Admins' first names, so a Member is told who to ask. `changedTitle`: the changed action's name,
  * when there's one and the page has read it.
  */
 export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed' | 'leftOut'>, name: string, admins: readonly string[] = [], now: { paused?: boolean; changedTitle?: string | undefined } = {}): Notice | null {
+  if (now.paused === true && STATE[c.state].worked) return pausedNotice(who, name, admins)
   const lost = STATE[c.state].lost
   if (lost === 'login') return signInEnded(who, name, admins)
   if (lost === 'key') return { icon: 'shield_lock', title: `${name} stopped accepting the saved key`, text: `Inhouse can't read ${name} until there's a new key. Add one from ${name}'s settings and it picks up where it left off.`, ...askFor(who, 'admin', 'Add a new key', admins) }
   if (lost === 'down') return { icon: 'hourglass_empty', title: `${name} isn't answering`, text: `Inhouse tries again each time it needs ${name}. There's nothing to do here.`, ask: 'none', action: null, who: null }
-  if (now.paused === true && STATE[c.state].worked) return pausedNotice(who, name, admins)
   // Blocking an action takes it out of the list the agent is offered, so fewer fit the check again. The notice goes once
   // the list fits (the server clears the mark).
   if (isLeftOut(c)) {

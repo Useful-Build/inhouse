@@ -18,7 +18,7 @@ import { ConnectorPage } from './ConnectorPage'
 import type { PageNotice } from './ConnectorPage'
 import { canLines, readOnlyLine } from './levels'
 import type { CanLine } from './levels'
-import { levelOf, ShopifyPermissions, useShopifyActions } from './ShopifyPermissions'
+import { ASK_FIRST_MEANS, ASKS_FIRST_TITLE, levelOf, ShopifyPermissions, useShopifyActions } from './ShopifyPermissions'
 import type { UsedBy } from './skills-using'
 import { useControls } from './use-controls'
 import { pausedNotice, signInEnded } from './view'
@@ -34,9 +34,10 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
   const { name } = tool
   const who = manage ? 'admin' : 'member'
   const [tab, setTab] = useState<ToolTab>('overview')
-  const lost = view.state === 'disconnected'
-  // A person's pause, even while the login is also broken: Resume access follows it once the login works again.
   const paused = !!ctx.agent.toolPaused[toolKey]
+  // A person's pause speaks first, even while the login is also broken (view.ts `noticeOf`): that shows once it's resumed.
+  const held = paused && (view.state === 'paused' || view.state === 'disconnected')
+  const lost = view.state === 'disconnected' && !held
   const { working, resume, disconnectButton, pauseButton, confirm } = useControls({ toolKey, name, paused })
   const isShopify = toolKey === 'shopify'
   const shopify = useShopifyActions(isShopify)
@@ -57,14 +58,14 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
   })
   const notice: PageNotice | null = lost
     ? { ...login(signInEnded(who, name, admins), 'Opening the sign-in'), ...(manage && signsIn && tool.canDisconnect ? { hint: "If that doesn't work, disconnect it, then connect again." } : {}) }
-    : view.state === 'paused'
+    : held
       ? { ...pausedNotice(who, name, admins), hooks: { 'data-tool-notice': true }, onAct: resume, disabled: working !== null, doing: working === 'pause' ? 'Resuming' : undefined }
       : view.state === 'off'
         ? login({ icon: 'link_off', title: `${name} isn't connected yet`, text: "Inhouse can't read it until it connects.", ask: manage ? 'signin' : 'none', action: manage ? 'Connect' : null, who: manage ? null : askAdmins(admins) }, 'Connecting')
         : null
 
-  const connected = view.state === 'connected' || view.state === 'paused' || lost
-  const facts: DetailFact[] = [{ label: 'Status', value: <span data-tool-status className={lost ? 'text-warning-text' : undefined}>{view.statusText}</span> }]
+  const connected = view.state === 'connected' || held || lost
+  const facts: DetailFact[] = [{ label: 'Status', value: <span data-tool-status className={lost ? 'text-warning-text' : undefined}>{held ? 'Access paused' : view.statusText}</span> }]
   if (connected && tool.since !== undefined) facts.push({ label: 'Since', value: fmtDay(tool.since, display()) })
   facts.push({ label: 'Used by', value: 'Whole team' }, { label: 'Actions', value: 'Kept up to date by Inhouse' })
   if (view.lastRead !== null) facts.push({ label: 'Last read', value: view.lastRead })
@@ -72,10 +73,11 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
   const reads = view.abilities.find(ab => ab.key === 'read')!
   // Only while Inhouse can use it now: otherwise the notice says why not, and the page makes no claim beside it.
   const usable = view.state === 'connected'
+  const drafts = view.abilities.find(ab => ab.key === 'draft')
   const can: CanLine[] = !usable ? []
     : isShopify
-      ? list === null ? [] : canLines([...list.reads.map(r => ({ title: r.title, level: 'allow' as const })), ...list.writes.map(w => ({ title: w.title, level: levelOf(w) }))], list.writes.length > 0, name)
-      : reads.tag === 'On' ? [{ key: 'allow', icon: 'check_circle', title: 'On its own', text: reads.text, count: null }, readOnlyLine(name)] : []
+      ? list === null ? [] : canLines([...list.reads.map(r => ({ title: r.title, level: 'allow' as const })), ...list.writes.map(w => ({ title: w.title, level: levelOf(w) }))], list.writes.length > 0, name).map(l => (l.key === 'approve' ? { ...l, title: ASKS_FIRST_TITLE } : l))
+      : reads.tag === 'On' ? [{ key: 'allow', icon: 'check_circle', title: 'On its own', text: reads.text, count: null }, ...(!tool.acts ? [readOnlyLine(name)] : drafts?.tag === 'On' ? [{ key: 'approve' as const, icon: 'front_hand', title: 'Asks first', text: drafts.text, count: null }] : [])] : []
   const unread = !isShopify || list !== null ? undefined
     : shopify.state.status === 'error' ? <LoadError what="Shopify's actions" error={shopify.state.error} onRetry={shopify.retry} />
       : <p role="status" className="text-sm text-muted-foreground">Reading its actions.</p>
@@ -95,8 +97,8 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
         facts={facts} note={`${tool.conn}. Your data stays in your ${name} account.`} skills={skills}
         permissions={!isShopify ? undefined : {
           count: list === null || !usable ? undefined : list.reads.length + list.writes.length,
-          edits: list?.can.edit === true, ask: list === null || list.can.edit ? null : askAdmins(admins, 'change one'),
-          body: unread ?? <ShopifyPermissions list={list!} busy={shopify.busy} pick={shopify.pick} readTag={reads.tag} />,
+          edits: list?.can.edit === true, ask: list === null || list.can.edit ? null : askAdmins(admins, 'change one'), asksFirst: ASK_FIRST_MEANS,
+          body: unread ?? <ShopifyPermissions list={list!} busy={shopify.busy} pick={shopify.pick} readTag={held ? 'Paused' : reads.tag} />,
         }} />
       {shopify.question}
       {confirm}

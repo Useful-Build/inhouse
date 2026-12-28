@@ -113,8 +113,8 @@ export function ActionRow({ hooks, title, tag, text, warn, note, end, detail, wh
   )
 }
 
-/** The rail beside Permissions: the three levels in words, and for a Member who sets them. */
-export function LevelLegend({ ask }: { ask: string | null }) {
+/** The rail beside Permissions: the three levels in words, and for a Member who sets them. `asksFirst`: what Ask first means where a change can also go without asking. */
+export function LevelLegend({ ask, asksFirst }: { ask: string | null; asksFirst?: string | undefined }) {
   return (
     <DetailSection title="What each one means">
       <ul className="flex flex-col gap-4">
@@ -123,7 +123,7 @@ export function LevelLegend({ ask }: { ask: string | null }) {
             <Icon name={l.icon} size={20} className={cn('mt-0.5 flex-none', LEVEL_TONE[l.level])} />
             <div>
               <div className="text-base font-strong">{l.label}</div>
-              <div className="text-sm text-pretty text-muted-foreground">{l.means}</div>
+              <div className="text-sm text-pretty text-muted-foreground">{l.level === 'approve' ? asksFirst ?? l.means : l.means}</div>
             </div>
           </li>
         ))}

@@ -200,6 +200,17 @@ describe('an Admin', () => {
     expect(noticeBox()!.querySelector('button')).toBeNull()
     expect(noticeBox()!.textContent).toContain('Ask an admin.')
   })
+  test('paused and not answering, Resume access is there; once resumed, the page says it isn\'t answering', async () => {
+    fake.setToolPaused.mockResolvedValueOnce(undefined)
+    await show({ state: 'unavailable' }, { paused: true })
+    expect(status()).toBe('Access paused')
+    expect(noticeBox()!.textContent).toContain('Access is paused')
+    await press('Resume access')
+    expect(fake.setToolPaused).toHaveBeenCalledWith('mcp:kestreldesk', false)
+    await show({ state: 'unavailable' })
+    expect(status()).toBe('Unavailable')
+    expect(noticeBox()!.textContent).toContain("Kestrel Desk isn't answering")
+  })
   test('the notice names the one action that changed, once the page has read which', async () => {
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets'), tool('update_ticket', { title: 'Update ticket', hidden: 'changed', class: 'write' })]))
     await show({ state: 'live', changed: 1 })

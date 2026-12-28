@@ -58,7 +58,7 @@ describe('the status by the name', () => {
     for (const state of STATES) for (const who of WHO) for (const paused of [false, true]) {
       const c = { ...conn(state, 'signin'), leftOut: true as const }
       const plain = statusOf(who, conn(state, 'signin'), paused)
-      const words = state === 'live' ? 'Too many tools' : plain
+      const words = state === 'live' && !paused ? 'Too many tools' : plain
       expect(statusOf(who, c, paused), `${who} ${state}`).toBe(words)
       expect(needsAttention(c), state).toBe(state !== 'live' ? needsAttention({ state }) : true)
     }
@@ -96,10 +96,15 @@ describe('the one notice', () => {
     expect(more.text).toContain("won't use them until")
     expect(noticeOf('admin', conn('live', 'signin', 2), 'Kestrel Desk')).toMatchObject({ ask: 'admin', action: 'See what changed' })
   })
-  test('one at a time: a lost login or key speaks over a pause, and a pause over tools left out or changed, so Resume is there', () => {
-    for (const state of STATES) {
-      const title = noticeOf('admin', { ...conn(state, 'signin', 2), leftOut: true }, name, [], { paused: true })?.title
-      expect(title, state).toBe(state === 'live' ? 'Access is paused' : noticeOf('admin', conn(state, 'signin'), name)?.title)
+  test('one at a time: a pause speaks over everything else that is wrong with a tool that has worked, so Resume is there and the status agrees', () => {
+    for (const state of STATES) for (const who of WHO) {
+      const c = { ...conn(state, 'signin', 2), leftOut: true as const }
+      const n = noticeOf(who, c, name, ['Sam'], { paused: true })
+      if (!isConnected(state)) { expect(n, `${who} ${state}`).toBeNull(); continue }
+      expect(n, `${who} ${state}`).toEqual(pausedNotice(who, name, ['Sam']))
+      expect(statusOf(who, c, true), `${who} ${state}`).toBe('Access paused')
+      // Resumed, it says what else is wrong.
+      expect(noticeOf(who, c, name, ['Sam'])!.title, `${who} ${state}`).not.toBe(n!.title)
     }
   })
   test('a connected tool with nothing changed says nothing, and so does every state still being set up', () => {

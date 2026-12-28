@@ -574,15 +574,15 @@ Tools: Shopify's page lists each tool (route 152)
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
             and "Permission for all reads" and "Permission for all changes" on the groups; a Member reads the level
             and gets nothing to press (`src/screens/tools/page/ShopifyPermissions.tsx`, its rows and switch shared
-            with `Permissions.tsx`). The demo's sample tools have the same page with no Permissions tab
+            with `Permissions.tsx`). The demo's sample tools have the same page with no Permissions tab, and say they're read only when they draft nothing
   Expected: the page reads `GET /api/tools/shopify/tools` (route 152, `baseline`, `member` and `admin`): the reads come
             from the Shopify pack's data (`shared/packs/ecommerce-shopify/pack.ts`, checked against the hub's read
             tools) and the writes are the pack's operations with the ceiling's state and limits, off with the suggested
             values until an Admin turns one on. A read says Always allow; its other two levels are held back and say
             so. A write's level is the ceiling's `enabled` (route 151): on is Ask first, off is Block. Blocking asks
             first ("Block
-            “{title}”?") and then says "{title} is blocked."; Ask first saves at once ("{title} asks first."). Its
-            tooltip says when it asks: first, unless someone's auto-approval covers it, or every time for a
+            “{title}”?") and then says "{title} is blocked."; Ask first saves at once ("{title} asks first."). The words beside the levels
+            and Overview's line say "unless someone's auto-approval covers it". Its tooltip says when it asks: first, unless someone's auto-approval covers it, or every time for a
             change that always asks. Always allow is held back with why: a person turns it on from an approval card for
             one kind of change, and
             a change that moves money or reaches a customer always asks. The group's switch sets every write that isn't
@@ -1265,9 +1265,10 @@ only)
             a look-alike or prefix address never earns the vendor logo; the address never reaches the browser, only the
             logo key (`connection.logo`; a key the build doesn't know reads as none, and a hub `destinations` we can't
             read costs the logo only); the status is the first Connection row and the page says one thing at a time; a
-            connected tool with nothing wrong says nothing. A lost login or key speaks first, then a server that
-            doesn't answer, then a pause ("Access is paused", with an Admin's "Resume access" in it, the only place it
-            is), then too many tools, then a changed action. While Inhouse can't use the
+            connected tool with nothing wrong says nothing. A pause speaks first on
+            a tool that has worked, whatever else is wrong ("Access is paused", status "Access paused", with an Admin's "Resume access" in
+            it, the only place it is; the hub neither checks a paused connection nor takes a key for it), Shopify's page too; once
+            resumed, a lost login or key shows, then a server that doesn't answer, then too many tools, then a changed action. While Inhouse can't use the
             tool (a lost login or key, no answer, a pause, or too many tools; Shopify's page too), the page claims nothing beside the
             notice: no Ask, no "What Inhouse can do here" and no count on Permissions, so Overview is the Connection alone. The
             levels stay on Permissions, and so does an error reading them. While a login is lost or the tool is being set up there is no Pause access, and no Disconnect before it has worked (Remove signs out). An Admin's buttons open the

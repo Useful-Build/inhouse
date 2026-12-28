@@ -28,6 +28,9 @@ type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCod
 export const levelOf = (w: CeilingRow): Level => (w.enabled ? 'approve' : 'blocked')
 /** An auto-approval somebody turned on still runs its kind of change without a card, so Ask first says so. */
 const COVERED = "Ask first, unless someone's auto-approval covers it"
+/** The same, where it's always in view: beside the levels, and as the title of Overview's line. */
+export const ASK_FIRST_MEANS = "It waits for your approval, unless someone's auto-approval covers it."
+export const ASKS_FIRST_TITLE = "Asks first, unless someone's auto-approval covers it"
 /** What a change's switch says, by the server's rule for it: one an auto-approval can cover, or one that asks every time. */
 const notesOf = (w: CeilingRow): LevelNotes => {
   const fact = approvalFact(w)
