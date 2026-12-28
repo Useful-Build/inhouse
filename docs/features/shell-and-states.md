@@ -612,7 +612,7 @@ Old tab after a deploy
             src/shell/page-chunks.test.ts (which failures count as only read ahead),
             src/shell/chunk-reload.test.ts (a held file, one reload),
             src/release.test.ts (what holds the new-build reload, once per build),
-            src/agent/http/lenient-answers.test.ts and strict-answers.test.ts (new fields at any depth),
+            src/agent/http/lenient-answers.test.ts, src/agent/http/strict-answers.test.ts (new fields at any depth),
             server/index.test.ts (every `/api` answer names its build)
   Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file), and none
             serves a newer build to an open tab
