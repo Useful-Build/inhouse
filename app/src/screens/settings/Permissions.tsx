@@ -12,6 +12,7 @@ import { Button, EmptyState, SectionHeader } from '../../ui'
 import { Confirm } from '../../ui/fields'
 import { LoadError } from '../../ui/retry'
 import { cn } from '@/lib/utils'
+import { useControlSize } from './control-size'
 import { permissionDesc, removeRefusal } from './permission-words'
 import { useBrandPerson } from '../../shell/asks-count'
 
@@ -39,6 +40,8 @@ export function Permissions() {
   // changed); never under a removal that is still on its way.
   useLiveRead(['permissions'], read, { on: brandPerson, hold: busy !== null })
 
+  const { button } = useControlSize()
+
   const remove = (p: Permission) => {
     setBusy(p.id)
     setRefusal(null)
@@ -56,20 +59,20 @@ export function Permissions() {
   if (list.status === 'error') return <LoadError what="auto-approvals" error={list.error} onRetry={() => { setList({ status: 'loading' }); void read() }} />
   return (
     <section aria-labelledby="always-allowed">
-      <SectionHeader id="always-allowed" title="Allowed without asking" className="mt-6 mb-2.5" />
+      <SectionHeader id="always-allowed" title="Allowed without asking" className="mt-8 mb-2.5" />
       {refusal && <p role="alert" className="m-0 mb-2.5 text-sm text-destructive-text">{refusal}</p>}
       {list.items.length === 0
         ? <EmptyState>No auto-approvals yet. When you choose Always allow on an action, it appears here.</EmptyState>
         : (
-          <ul className="m-0 list-none rounded-2xl border border-border bg-card px-5.5 py-0">
+          <ul className="m-0 list-none rounded-2xl border border-border bg-card px-5 py-0">
             {list.items.map((p, i) => (
-              <li key={p.id} data-permission={p.id} className={cn('flex flex-wrap items-center gap-x-6 gap-y-3 py-4', i > 0 && 'border-t border-divider')}>
+              <li key={p.id} data-permission={p.id} className={cn('flex flex-wrap items-center gap-x-8 gap-y-3 py-3.5', i > 0 && 'border-t border-divider')}>
                 <div className="min-w-0 grow basis-65">
-                  <div className="text-md font-strong wrap-anywhere">{p.title}</div>
-                  <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{permissionDesc(p, me?.memberId, nameOf)}</div>
+                  <div className="text-base font-medium wrap-anywhere">{p.title}</div>
+                  <div className="mt-1 text-sm text-pretty text-muted-foreground">{permissionDesc(p, me?.memberId, nameOf)}</div>
                 </div>
                 {p.can.remove && (
-                  <Button variant="outline" size="lg" aria-label={`Remove: ${p.title}`} disabled={busy !== null} onClick={() => setAsking(p)}>Remove</Button>
+                  <Button variant="outline" size={button} aria-label={`Remove: ${p.title}`} disabled={busy !== null} onClick={() => setAsking(p)}>Remove</Button>
                 )}
               </li>
             ))}

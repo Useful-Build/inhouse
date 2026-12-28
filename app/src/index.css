@@ -136,7 +136,7 @@
   /* columns and page widths */
   --app-sidebar: 252px;
   --app-sidebar-rail: 62px;       /* the collapsed sidebar: a 40px nav square, 12px in from the window and 10px off the page */
-  --app-settings-nav: 274px;
+  --app-settings-nav: 236px;
   --app-library-nav: 236px;
   --app-today-column: 720px;      /* Today's column */
   --app-chat-column: 880px;       /* a chat's message column */

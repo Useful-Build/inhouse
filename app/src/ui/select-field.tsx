@@ -4,6 +4,9 @@ import { useRef, useState } from 'react'
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 
+// 32px: `place` counts on it.
+const ITEM = 'min-h-8 rounded-md py-1 text-sm data-[state=checked]:font-medium'
+
 /** The box a dropdown has to fit in: its nearest scrolling ancestor (the window is always a limit too). */
 function scrollAreaOf(el: HTMLElement | null) {
   for (let p = el?.parentElement; p; p = p.parentElement) {
@@ -19,8 +22,8 @@ function scrollAreaOf(el: HTMLElement | null) {
  * Escape closes, and focus goes back to the button. Typing on the closed button does nothing (Radix would pick a
  * match straight away), and Escape in the open list stays with the list.
  */
-export function Select({ value, options, onChange, label, disabled, align = 'right', minWidth = 150, className, display, placeholder = 'Choose one', blocked }: {
-  value: string; options: string[]; onChange: (v: string) => void; label: string; disabled?: boolean; align?: 'left' | 'right'; minWidth?: number; className?: string
+export function Select({ value, options, onChange, label, disabled, size = 'default', align = 'right', minWidth = 150, className, display, placeholder = 'Choose one', blocked }: {
+  value: string; options: string[]; onChange: (v: string) => void; label: string; disabled?: boolean; /** `sm` is 32px, in a settings row. */ size?: 'default' | 'sm'; align?: 'left' | 'right'; minWidth?: number; className?: string
   /** What the button says when that isn't the value's own name ("Choose a channel" before one is picked). The list still offers the options. */
   display?: string
   /** What an empty value (`''`) shows, in the muted placeholder colour, instead of a blank button. */
@@ -41,7 +44,7 @@ export function Select({ value, options, onChange, label, disabled, align = 'rig
     setArea(el)
     if (!r) return
     const a = el?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight }
-    const need = Math.min(288, items.length * 36 + 12)
+    const need = Math.min(288, items.length * 32 + 10)
     const below = Math.min(window.innerHeight, a.bottom) - r.bottom - 12
     const above = r.top - Math.max(0, a.top) - 12
     setUp(below < need && above > below)
@@ -51,7 +54,7 @@ export function Select({ value, options, onChange, label, disabled, align = 'rig
       onValueChange={v => { if (v !== value) onChange(v) }}
       onOpenChange={open => { if (open) place() }}>
       {/* disabled:opacity-100 cancels ui-base's fade: a locked Select keeps its look, like every non-primary button. */}
-      <SelectTrigger ref={trigger} aria-label={`${label}: ${display ?? (value || placeholder)}`} className={cn('max-w-full flex-none disabled:opacity-100', className)} style={{ minWidth }}
+      <SelectTrigger ref={trigger} size={size} aria-label={`${label}: ${display ?? (value || placeholder)}`} className={cn('max-w-full flex-none shadow-xs transition enabled:hover:bg-accent disabled:opacity-100 data-[size=sm]:text-sm data-[state=open]:bg-accent', className)} style={{ minWidth }}
         // A printable key other than Space would pick a match while the list is closed. Radix skips its own handler when this one prevents it.
         onKeyDown={e => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault() }}>
         {/* Radix shows the placeholder, never the children, while the value is empty, so an empty value's `display` goes there. */}
@@ -62,11 +65,12 @@ export function Select({ value, options, onChange, label, disabled, align = 'rig
         // (close every overlay), as the old listbox did.
         onEscapeKeyDown={e => e.stopPropagation()}
         side={up ? 'top' : 'bottom'} align={align === 'right' ? 'end' : 'start'} collisionBoundary={area} collisionPadding={{ top: 12, bottom: 12, left: 8, right: 8 }}
-        className="max-h-select-height max-w-select-menu">
+        // It opens from the trigger's side (ui-base cuts the motion short under reduced motion). It closes at once: Radix Select unmounts the list as it closes, so there is nothing to fade.
+        className="max-h-select-height max-w-select-menu rounded-xl animate-in duration-120 ease-out fade-in-0 zoom-in-98 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 *:data-radix-select-viewport:scroll-my-1 *:data-radix-select-viewport:p-1">
         {items.map(t => {
           const why = blocked !== undefined && Object.hasOwn(blocked, t) ? blocked[t] : undefined
-          return why === undefined ? <SelectItem key={t} value={t}>{t}</SelectItem>
-            : <SelectItem key={t} value={t} disabled className="text-muted-foreground data-[disabled]:opacity-100">{t}<span className="block text-xs">{why}</span></SelectItem>
+          return why === undefined ? <SelectItem key={t} value={t} className={ITEM}>{t}</SelectItem>
+            : <SelectItem key={t} value={t} disabled className={cn(ITEM, 'text-muted-foreground data-[disabled]:opacity-100')}>{t}<span className="block text-xs">{why}</span></SelectItem>
         })}
       </SelectContent>
     </UiSelect>
