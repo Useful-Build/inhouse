@@ -1,4 +1,7 @@
-import { describe, expect } from 'vitest'
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { describe, expect, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CAN_KEYS } from '../../../shared/contract/keys'
 import { EXACT_ROWS, settingRow } from '../../../shared/contract/settings-table'
@@ -58,9 +61,22 @@ describe('nowIs', () => {
 })
 
 describe('pageResources: the pages that read memory', () => {
-  test('both Memory pages name memory, so each re-reads it when it opens', () => {
-    expect(pageResources('you-memory')).toEqual(['memory'])
-    expect(pageResources('team-memory')).toEqual(['memory'])
+  test('both Memory pages name memory, so each re-reads it when it opens', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
+    const { agent } = await import('../../agent')
+    const { useUi } = await import('../../state/store')
+    const { Memory } = await import('../Memory')
+    const { TooltipProvider } = await import('@/components/ui/tooltip')
+    const read = vi.spyOn(agent, 'refreshMemory').mockResolvedValue(undefined)
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(createElement(TooltipProvider, null, createElement(Memory))))
+    expect(read).toHaveBeenCalledTimes(1)
+    await act(async () => useUi.setState({ memoryOf: 'you' }))
+    expect(read).toHaveBeenCalledTimes(2)
+    act(() => root.unmount())
+    // The Inhouse agent page counts the team's.
+    expect(pageResources('team-agent')).toContain('memory')
     expect(pageResources('team-members')).not.toContain('memory')
   })
 })

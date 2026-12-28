@@ -1,4 +1,4 @@
-// The header of a sidebar item that holds two pages: Plugins (Tools, Skills). Its switch moves between them. Each keeps its own address, so a link or a notice still opens the one it names.
+// The header of a sidebar item that holds more than one page: Plugins (Tools, Skills, Memory). Its switch moves between them. Each keeps its own address, so a link or a notice still opens the one it names.
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -36,12 +36,14 @@ function ViewHeader<P extends Page>({ title, view, views, label, description, cl
   )
 }
 
-const PLUGINS: ['apps' | 'skills', string][] = [['apps', 'Tools'], ['skills', 'Skills']]
+type View = 'apps' | 'skills' | 'memory'
+const PLUGINS: [View, string][] = [['apps', 'Tools'], ['skills', 'Skills'], ['memory', 'Memory']]
 const ABOUT = {
   apps: 'Every tool you use is included, and we connect them one at a time.',
   skills: 'Instructions that teach your Inhouse agent a job. Make your own in a task, or use the built-in ones from Inhouse.',
+  memory: 'What your Inhouse agent keeps in mind in every task.',
 }
 
-export function PluginsHeader({ view }: { view: 'apps' | 'skills' }) {
+export function PluginsHeader({ view }: { view: View }) {
   return <ViewHeader title="Plugins" label="Show plugins" view={view} views={PLUGINS} description={ABOUT[view]} />
 }

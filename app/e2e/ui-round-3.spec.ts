@@ -175,7 +175,7 @@ test('Settings: five sections in order, each announced, and no lock for an Admin
     // The demo's own pages (Notifications, Who approves what, Run limits, Stage and plan) left with its stages (decision
     // A13); Auto-approvals came in with its permissions, and Actions and limits (the demo catch-up's PR 3).
     ['You', ['General', 'Memory', 'Auto-approvals']],
-    ['Agent', ['Inhouse agent', 'Models', 'Team memory', 'Actions and limits']],
+    ['Agent', ['Inhouse agent', 'Models', 'Actions and limits']],
     ['Spending', ['Spending limits']],
     ['Team', ['Members', 'Slack notifications']],
     ['Workspace', ['Data and privacy', 'Audit log']],

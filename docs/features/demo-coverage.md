@@ -30,7 +30,7 @@ How the browser layers work, for every screen below:
 | Tools | "Not connected" | act-tools*, act-tool-shopify*, act-tool-disconnected, act-channel-slack*, act-slack-link*, pop-slack-channels*, act-tool-larkdesk*, act-tool-ledgerline*, act-tool-tidewell*, act-tool-quillbay* (Check failed), pop-connect-key, pop-connect-app, pop-connect-open, pop-connect-refused, act-tool-disconnected-unreadable | none |
 | Skills | "Suggested for Shopify brands" | act-skills*, act-skill-sharing*, act-skill-references, act-skill-share-question*, act-skill-loading, act-skill-reference-open | none |
 | Usage | "Breakdown" | act-usage*, act-usage-cap | none |
-| Settings | "Profile" and each tab's heading | act-settings-general*, -memory, -audit, -data, -permissions*, -ceiling*, -slack*, -models*, -websites*, -spend*, pop-settings-dropdown* | none |
+| Settings | "Profile" and each tab's heading | act-settings-general*, -memory, -audit, -data, act-memory-you, -permissions*, -ceiling*, -slack*, -models*, -websites*, -spend*, pop-settings-dropdown* | none |
 
 What the demo's routines and checks show, and the unit test that proves each (`src/agent/mock.routine-runs.test.ts`
 unless named):

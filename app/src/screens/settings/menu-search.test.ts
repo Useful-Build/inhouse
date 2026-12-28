@@ -55,3 +55,13 @@ test('Enter does nothing in an empty box, with no match or while composing', asy
   expect(useUi.getState().setTab).toBe('team-audit')
   expect(document.activeElement).toBe(box())
 })
+
+test('Memory, which left Settings, is found by both its names there and opens its page', async () => {
+  for (const name of ['memory', 'team memory']) {
+    await search(name)
+    const row = [...host.querySelectorAll<HTMLElement>('[data-nav-row]')].find(r => r.textContent!.endsWith('Memory'))!
+    useUi.setState({ page: 'settings' })
+    await act(async () => row.click())
+    expect(useUi.getState()).toMatchObject({ page: 'memory', memoryOf: 'you', setTab: 'you-general' })
+  }
+})

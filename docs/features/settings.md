@@ -4,8 +4,8 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Settings: menu
   Path:     Settings (`#/settings/<page>`), the menu beside the app's sidebar (on a phone the menu is the first screen)
-  Selector: search "Search settings", groups You (General, Memory, Auto-approvals), Agent (Inhouse agent, Models, Team
-            memory, Actions and limits), Spending (Spending limits), Team (Members; Slack notifications when Slack is
+  Selector: search "Search settings", groups You (General, Memory, Auto-approvals), Agent (Inhouse agent, Models,
+            Actions and limits), Spending (Spending limits), Team (Members; Slack notifications when Slack is
             connected), Workspace (Data and privacy, Audit log); a lock button "Only admins can change these. Ask an
             admin." on a team group's heading
   Expected: five groups, each announced by its heading, in this order, the same in the product and the demo (decision
@@ -13,7 +13,9 @@ Settings: menu
             Member (Stage 1 M3-C; in the demo since the demo catch-up's PR 3, where "View as" Member takes it away); Who
             approves what, Run limits, Notifications and Stage and plan are gone from both (Stage 1 M2-I; the demo with
             A13): a link to one lands on General with "That page doesn't exist. You're on General."; the command palette
-            lists the same pages; Slack notifications appears only when Slack is connected (`hasSlack`); search filters
+            lists the same pages; Memory's row opens its own page (`#/memory/you`, "Plugins: Memory" in
+            routines-activity-tools-skills-usage.md), the search finds it as "Memory" and "Team memory", and the palette
+            lists it once, under Pages; Slack notifications appears only when Slack is connected (`hasSlack`); search filters
             pages and rows (a page's matching rows show under it) and "No settings match" shows for none; from the search
             box Down moves to the first row and Enter opens the first match (nothing while the box is empty); for someone
             who can't change brand settings (a Member, test build) every team group's heading has the lock with the
@@ -232,47 +234,6 @@ Settings: Slack notifications
   Gaps:     on a phone the Alerts channel dropdown is read-only (a team setting), so its words and the question are
             checked on desktop; the phone run reads the result
 
-Settings: Team memory
-  Path:     Settings -> Team memory
-  Selector: buttons "Forget", button "Add in a task"
-  Expected: usable at every stage (no stage tag), with a "Pending approval" section for an Admin
-            (Approve and Reject side by side, Reject after asking; a stale Approve is refused and says what the rule is now; team facts holding
-            an email, phone or street address carry a "Has contact details" note). A team rule changes only when an admin
-            presses Approve on the exact words, whoever proposed it: a save, a change or a retirement from any task (an
-            admin's own, a routine's, a shared Slack channel's) waits here, and the agent says who approves it, with a
-            link to this page. It can also be decided on its card in the task that proposed it (chats.md, "a proposed team
-            rule"), by the same rules. A proposed change waits beside the approved words, which count for everyone until an admin
-            decides: its row reads "Now: ..."
-            with "Change to: ..." under it, or "Retire: ...", and names who proposed it and when. Rejecting one leaves
-            the rule as it was. After approval, only an Admin sees the previous wording, who approved the change and
-            when, on the rule's row. A decision counts only for what the page showed: if the proposal changed first, the page
-            says so and shows it again. A row whose words change while the page is open stays in its place and says
-            "Changed since you opened this"; the first press on it decides nothing and says what it is now. An approve
-            names the words it approved. A rule's text with a character nobody can see is refused when the agent saves it,
-            and one saved before carries a note. In a task, only whoever proposed a change, in a chat nobody else reads, can
-            replace it or take it back, and that leaves an audit line; anyone else, an admin included, hears that a
-            change waits, without its words. Each rule
-            names who last changed it and when, and the words before the last change are kept. The admins get one bell a
-            day while something waits (it opens this page and turns read once nothing does), and whoever proposed a rule
-            gets one with the decision, also when an admin's Forget settles it. No line says how often it
-            was used. The demo has one change and one retirement waiting;
-            Forget (an Admin's; a Member sees the rules with no button) removes a line at once, with an Undo toast once
-            it's saved (an undone line waits under Pending approval again), and the Inhouse agent page's count follows;
-            it survives a reload and Reset demo clears it; the page says "A team rule counts once an admin approves it."
-            and has no switch for it (a brand's older choice stays stored and changes nothing); Add in a task opens a new
-            task holding "Remember that "
-  Covered:  e2e/settings-team-pages.spec.ts, e2e/ship/memory-skills.spec.ts (S2 to S5),
-            src/screens/settings/memory-waiting.test.ts,
-            src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
-            server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
-            server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),
-            src/screens/settings/waiting-list.test.ts (a row that changed, a press on it),
-            src/agent/mock.memory-approval.test.ts (the demo)
-  Gaps:     no browser test opens this page from the bell or from the agent's link; the ship spec doesn't show a
-            routine's team fact waiting (the store's tests prove it); the contact check reads common formats
-            only; when an answer holds an address the turn hasn't met, the link check looks the approvals up in `audit_log`, which has no index on `target_id`,
-            so the lookup grows with the log
-
 Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Settings -> Auto-approvals (`#/settings/you-permissions`); the demo, the same page (Sam's Add
             stock, Sam's posts to #ops-alerts for the routine Monday reorder list, Dana's posts to #ops-alerts, and what
@@ -342,17 +303,6 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             (the demo's edit is unit-tested through the client); the demo's audit log is sample data, so an edit there
             writes no `ceiling.changed` line; the editor isn't driven on a phone (team pages are read-only there)
 
-Settings: Memory
-  Path:     Settings -> Memory
-  Selector: buttons "Forget", switch "Learn from my tasks"
-  Expected: usable at every stage (no stage tag); Forget removes a line with an Undo toast; the switch turns off (and in
-            the product the agent then refuses to save your preferences, and says why); both survive a reload and Reset
-            demo clears them; Team memory is not touched; Forget works on a phone
-  Covered:  e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/ship/memory-skills.spec.ts (S1),
-            src/agent/http/socket-client.test.ts (Undo after the forget's own live
-            notice has read the list again, for a person's line and a team one),
-            src/agent/http/answers-in-any-order.property.test.ts (a forgotten line stays away while its forget is saved)
-
 Settings: Inhouse agent
   Path:     Settings -> Inhouse agent
   Selector: text field "Brand name"; dropdown "Max steps per answer"; switches "Search the web" and "Read web pages";
@@ -361,7 +311,7 @@ Settings: Inhouse agent
   Expected: the brand name is the brand's `b:name` setting (an Admin edits it; the product's sidebar subtitle and
             Library previews read it; the test seed sets it, a new brand starts empty); "Max steps per answer" (100 by
             default; past it a person's answer carries on as a long job) and the web switches save, survive a
-            reload and Reset demo clears them; Open team memory opens Team memory, Open skills opens Skills; the memory
+            reload and Reset demo clears them; Open team memory opens Plugins > Memory, Open skills opens Skills; the memory
             count follows Team memory; on a phone the values read as text and the buttons work
   Covered:  e2e/settings-agent-data.spec.ts, e2e/settings-team-pages.spec.ts, e2e/page-details.spec.ts,
             e2e/settings-pages-phone.spec.ts, e2e/real/product-settings.spec.ts, src/agent/http/client.test.ts

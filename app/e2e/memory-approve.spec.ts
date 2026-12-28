@@ -23,7 +23,7 @@ test('an Admin approves a proposed change from the task, and the card says so af
   await expect(card(page)).toContainText('The new words replaced the old ones.')
   await expect(card(page).getByRole('button')).toHaveCount(0)
 
-  await page.goto('/?demo#/settings/team-memory')
+  await page.goto('/?demo#/memory')
   await expect(main(page).getByText(NEW, { exact: true })).toBeVisible()
   await expect(main(page).getByText(OLD, { exact: true })).toHaveCount(0)
 })

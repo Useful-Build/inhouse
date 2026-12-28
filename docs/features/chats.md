@@ -2151,7 +2151,7 @@ Chat: a job a connected tool started comes back on its own (check-back)
             tries again each minute for an hour) and forgets one waiting when the page reloads
 
 Chat: the saved notes a task starts with (prompt v29)
-  Path:     a fact saved in one task (chat, Settings > Memory or Team memory) -> a new task that never mentions it
+  Path:     a fact saved in one task (chat, or Plugins > Memory) -> a new task that never mentions it
   Selector: none: the notes are in what the agent reads, never on the page; the steps "Saving a memory" and "Changing a
             memory" show when it saves or changes one, "Proposing a team rule" when a save is for the whole team
   Expected: the agent uses what the brand and the person told it before without being reminded. A session's first message

@@ -44,13 +44,6 @@ async function accountItem(page: Page, name: string) {
   await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name, exact: true }).click()
 }
 
-async function pickPage(page: Page, name: string) {
-  const back = page.getByRole('button', { name: 'Back to settings' })
-  if (await back.isVisible()) await back.click()
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name, exact: true }).click()
-  await expect(h1(page, name)).toBeVisible()
-}
-
 /** Icons are drawn by ligature: when the font fails, the icon's name shows as text and the glyph box grows far past its size. */
 async function expectIconsDrawn(scope: Locator, atLeast = 3) {
   const icons = scope.locator('.ms')
@@ -94,8 +87,8 @@ test('S1: Icons draw the same after the font was cut to 84 KB: Today, sidebar, L
   await expectIconsDrawn(main(page), 1)
   // A toast: forgetting a memory line shows one with its own icon.
   await accountItem(page, 'Your settings')
-  await pickPage(page, 'Memory')
-  await main(page).getByRole('button', { name: 'Forget', exact: true }).first().click()
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Memory', exact: true }).click()
+  await main(page).getByRole('button', { name: /^Forget: / }).first().click()
   const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
   await expect(forgotten).toBeVisible()
   // Pointing at the toast holds it, as it would for a person reading it, so it stays while it's checked.

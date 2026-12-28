@@ -1,4 +1,4 @@
-// Phone (390): your own Settings pages (General, Memory; Notifications left with decision A13) keep their controls and a
+// Phone (390): your own pages (Settings' General, and Memory; Notifications left with decision A13) keep their controls and a
 // change survives a reload; the
 // team pages Inhouse agent, Data and privacy and Audit log read as text (decision D4) while their buttons still work;
 // Help opens from the account menu and fits. The desktop flows are in settings-your-pages.spec.ts,
@@ -42,8 +42,11 @@ test('Phone: General and Memory keep their controls, and a change survives a rel
   await expect(main(page).getByRole('combobox', { name: 'Language: English (UK)', exact: true })).toBeVisible()
   await noSidewaysScroll(page)
 
-  await openFromMenu(page, 'Memory')
-  const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
+  // Memory's row there opens its page under Plugins.
+  await page.evaluate(() => { location.hash = '#/settings' })
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Memory', exact: true }).click()
+  await expect(page).toHaveURL(/#\/memory\/you$/)
+  const forgets = main(page).getByRole('button', { name: /^Forget: / })
   await expect(forgets).toHaveCount(3)
   await forgets.first().click()
   await expect(forgets).toHaveCount(2)
@@ -69,7 +72,7 @@ test('Phone: Inhouse agent, Data and privacy and Audit log read as text, and the
   await expect(main(page).getByRole('textbox')).toHaveCount(1)
   await expect(main(page).getByRole('textbox', { name: 'Add a website', exact: true })).toBeVisible()
   await main(page).getByRole('button', { name: 'Open team memory', exact: true }).click()
-  await expect(h1(page, 'Team memory')).toBeVisible()
+  await expect(main(page).getByRole('region', { name: 'Team memory' })).toBeVisible()
   await openFromMenu(page, 'Inhouse agent')
   await main(page).getByRole('button', { name: 'Open skills', exact: true }).click()
   await expect(main(page).getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()

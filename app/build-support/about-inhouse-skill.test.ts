@@ -161,8 +161,8 @@ describe('about-inhouse: the tools it names', () => {
 })
 
 describe('about-inhouse: every page and catalog server, named', () => {
-  /** A page whose file name isn't what the app calls it: the word the skill uses for it. */
-  const CALLED: Readonly<Record<string, string>> = { Chats: 'New Task' }
+  /** A page the skill has under other words: what it says. Memory is a page in Plugins, and its row in Settings opens it too, which is where the skill sends people. */
+  const CALLED: Readonly<Record<string, string>> = { Chats: 'New Task', Memory: 'Settings:** Memory' }
   /** Screens that aren't a page of their own, with why: the skill needn't name them. */
   const NOT_A_PAGE: Readonly<Record<string, string>> = { RoutineRun: "a routine run's report, opened from Routines" }
   const screens = readdirSync(new URL('../src/screens/', import.meta.url)).filter(f => /^[A-Z]\w*\.tsx$/.test(f)).map(f => f.slice(0, -'.tsx'.length))

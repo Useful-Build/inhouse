@@ -40,7 +40,7 @@ describe('rows only the demo shows (failure 1)', () => {
 describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
   const ids = menuFor(noTools).flatMap(s => s.pages).map(p => p.id)
   it('no build has Who approves what, Run limits, Notifications or Stage and plan (M2-I; the demo since A13)', () => {
-    expect(ids).toEqual(expect.arrayContaining(['you-general', 'you-memory', 'you-permissions', 'team-agent', 'team-modes', 'team-memory', 'team-spend', 'team-members', 'team-data', 'team-audit']))
+    expect(ids).toEqual(expect.arrayContaining(['you-general', 'you-memory', 'you-permissions', 'team-agent', 'team-modes', 'team-spend', 'team-members', 'team-data', 'team-audit']))
   })
   it("the account menu's Team settings opens a page each build has (no Stage and plan)", () => {
     expect(settingsTabs).toContain(TEAM_SETTINGS_TAB)

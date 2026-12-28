@@ -23,7 +23,7 @@ function errorsOf(page: Page): string[] {
 }
 
 const PAGES = ['#/today', '#/library', '#/chats', '#/chats/all', '#/approvals', '#/routines', '#/activity', '#/tools', '#/tools/shopify', '#/skills', '#/usage',
-  '#/settings/you-general', '#/settings/team-spend', '#/settings/team-audit', '#/settings/team-memory']
+  '#/settings/you-general', '#/settings/team-spend', '#/settings/team-audit', '#/memory', '#/memory/you']
 
 for (const scenario of ['First day', 'Loading']) {
   {

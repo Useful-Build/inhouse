@@ -1790,15 +1790,75 @@ Tools: Slack (Inhouse in Slack, and your own link to it)
   Gaps:     no spec signs in at Slack itself (the outcomes come from server/slack/routes.test.ts on the fake Slack); the page
             can't tell an app Slack refused from Slack being out of reach (the contract says only that it isn't working)
 
-Plugins: Tools and Skills behind one switch
+Plugins: Tools, Skills and Memory behind one switch
   Path:     sidebar -> Plugins (opens `#/tools`)
-  Selector: h1 "Plugins", radiogroup "Show plugins" (Tools, Skills) at the title's right
-  Expected: the switch opens `#/tools` or `#/skills`; each keeps its own address, tab title and entry in the command
-            palette (both are also found by "plugins"), so older links and notices still open them; Plugins stays the
-            selected sidebar row on both and on a tool's or a skill's own page; the switch doesn't move between the two
+  Selector: h1 "Plugins", radiogroup "Show plugins" (Tools, Skills, Memory) at the title's right
+  Expected: the switch opens `#/tools`, `#/skills` or `#/memory`; each keeps its own address, tab title and entry in the command
+            palette (all are also found by "plugins"), so older links and notices still open them; Plugins stays the
+            selected sidebar row on all three and on a tool's or a skill's own page; the switch doesn't move between the
             pages, and the arrow keys go on working from the page they opened; a page opened from the sidebar puts focus
             on its title
   Covered:  e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
+
+Plugins: Memory
+  Path:     sidebar -> Plugins -> Memory (`#/memory`, the team's; `#/memory/you`, the person's own); Settings -> Memory; the
+            command palette ("Memory", "Team memory", "Plugins"); the admins' bell; "Open team memory" on Settings, Inhouse
+            agent and on a proposed rule's card in a task. `#/settings/team-memory` and `#/settings/you-memory`, its old
+            addresses (the agent's answers still link to the first), open it too
+  Selector: radiogroup "Whose memory" (Team, Only you, each with its count); button "Add in a task"; region "Waiting for
+            you" with one card (`[data-waiting]`) per proposal; regions "Team memory" and "Your memory" with one line
+            (`[data-memory-line]`) per memory and its buttons "Change in a task: ..." and "Forget: ..."; switch "Learn from my
+            tasks"
+  Expected: one list, newest first (a memory with no date last), each with who and when; more than one group from the
+            server (the demo) keeps its names as quiet headings. The pencil and the bin show when a line is pointed at or
+            holds the keyboard, always on a touch screen. The pencil opens a new task holding "Change what you remember
+            from ..." and the words; Add in a task opens one holding "Remember for the team that " or "Remember that I ".
+            Memory is read again when the page opens or changes between Team and Only you. Loading shows quiet rows, a
+            failed read says so with Retry, and an empty list says so. An old address is replaced by the new one, with no
+            "page doesn't exist" and nothing left for Back to land on.
+            Only you: Forget works for everyone; the switch says what off means, and off, the page offers no way to add or
+            change (the agent would refuse, and says why); the picks survive a reload and Reset demo clears them.
+            Team, "Waiting for you" (Admins): a card each for New, Change and Forget, with who proposed it and when. Approve
+            and Reject, or Forget it and Keep it for a retirement; a rejection asks first. A small change shows its old words
+            struck and its new ones marked in one sentence (a screen reader hears both texts); a bigger one, or one that
+            changes a space or a line break, shows Before and After whole. Team facts holding an email, phone or street
+            address carry a "Has contact details" note. A failed read says so, with Retry.
+            A team rule changes only when an admin presses Approve on the exact words, whoever proposed it: a save, a
+            change or a retirement from any task (an admin's own, a routine's, a shared Slack channel's) waits here,
+            and the agent says who approves it, with a link to this page. It can also be decided on its card in the
+            task that proposed it (chats.md, "a proposed team rule"), by the same rules. A proposed change waits
+            beside the approved words, which count for everyone until an admin decides: its card names who proposed it
+            and when. Rejecting one leaves the rule as it was. After approval, only an Admin sees the previous
+            wording, who approved the change and when, on the rule's row. A decision counts only for what the page
+            showed: if the proposal changed first, the page says so and shows it again. A card whose words change
+            while the page is open stays in its place and says "Changed since you opened this"; the first press on it
+            decides nothing and says what it is now. An approve names the words it approved. A rule's text with a
+            character nobody can see is refused when the agent saves it, and one saved before carries a note. In a
+            task, only whoever proposed a change, in a chat nobody else reads, can replace it or take it back, and
+            that leaves an audit line; anyone else, an admin included, hears that a change waits, without its words.
+            Each rule names who last changed it and when, and the words before the last change are kept. The admins
+            get one bell a day while something waits (it opens this page and turns read once nothing does), and
+            whoever proposed a rule gets one with the decision, also when an admin's Forget settles it. No line says
+            how often it was used. The demo has one change and one retirement waiting; Forget (an Admin's; a Member
+            sees the rules with only the pencil) removes a line at once, with an Undo toast once it's saved (an undone
+            team line waits for approval again), and the Inhouse agent page's count follows; it survives a reload and
+            Reset demo clears it; the page says "A new one, or a change, counts once an admin approves it." and has no
+            switch for it (a brand's older choice stays stored and changes nothing)
+  Covered:  e2e/settings-team-pages.spec.ts, e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts,
+            e2e/ship/memory-skills.spec.ts (S1 to S5), e2e/visual.spec.ts (act-settings-memory, act-memory-you),
+            src/App.memory-route.test.ts (the old addresses, Back), src/screens/settings/menu-search.test.ts,
+            src/agent/http/socket-client.test.ts (Undo after the forget's own live notice has read the list again),
+            src/agent/http/answers-in-any-order.property.test.ts (a forgotten line stays away while its forget is saved),
+            src/screens/settings/memory-waiting.test.ts,
+            src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
+            server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
+            server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),
+            src/screens/settings/waiting-list.test.ts (a row that changed, a press on it),
+            src/agent/mock.memory-approval.test.ts (the demo)
+  Gaps:     no browser test opens this page from the bell or from the agent's link (the route test covers both ways in); the ship spec doesn't show a
+            routine's team fact waiting (the store's tests prove it); the contact check reads common formats
+            only; when an answer holds an address the turn hasn't met, the link check looks the approvals up in `audit_log`, which has no index on `target_id`,
+            so the lookup grows with the log
 
 Skills: list
   Path:     Plugins -> Skills (`#/skills`)

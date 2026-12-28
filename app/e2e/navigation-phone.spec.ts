@@ -78,7 +78,7 @@ test("Phone: the toast's Undo and a Switch take 44px taps", async ({ fx, page })
   await atLeast44(undo)
   await shot(page, 'phone-toast-undo')
 
-  await page.evaluate(() => { location.hash = '#/settings/you-memory' })
+  await page.evaluate(() => { location.hash = '#/memory/you' })
   const sw = page.getByRole('switch').first()
   await expect(sw).toBeVisible()
   await atLeast44(sw)

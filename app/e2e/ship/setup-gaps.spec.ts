@@ -32,6 +32,12 @@ async function pickPage(page: Page, name: string) {
   await expect(h1(page, name)).toBeVisible()
 }
 
+/** Settings' Memory row, which opens the page under Plugins. */
+async function openMemory(page: Page) {
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Memory', exact: true }).click()
+  await expect(page).toHaveURL(/#\/memory\/you$/)
+}
+
 test('S1: Notifications: change when approvals alert you, reload, the choice is kept', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Your settings')
@@ -47,9 +53,9 @@ test('S1: Notifications: change when approvals alert you, reload, the choice is 
 test('S2: Memory: forget a personal memory line, Undo brings it back', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Your settings')
-  await pickPage(page, 'Memory')
+  await openMemory(page)
   const line = main(page).getByText('You like numbers in a table, most urgent first.', { exact: true })
-  const forgets = main(page).getByRole('button', { name: 'Forget', exact: true })
+  const forgets = main(page).getByRole('button', { name: /^Forget: / })
   await expect(forgets).toHaveCount(3)
   await forgets.first().click()
   await expect(line).toHaveCount(0)
@@ -75,8 +81,8 @@ test('S3: Inhouse agent: change which websites it can read, then Open team memor
     await expect(combo(page, 'Which websites it can read: Any public website')).toBeVisible()
   }
   await main(page).getByRole('button', { name: 'Open team memory', exact: true }).click()
-  await expect(h1(page, 'Team memory')).toBeVisible()
-  await expect(page).toHaveURL(/#\/settings\/team-memory$/)
+  await expect(main(page).getByRole('region', { name: 'Team memory' })).toBeVisible()
+  await expect(page).toHaveURL(/#\/memory$/)
 })
 
 test('S4: Data and privacy: change how long chats are kept; the delete row names Inhouse support as plain text', async ({ fx, page }) => {

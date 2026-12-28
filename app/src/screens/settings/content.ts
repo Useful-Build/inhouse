@@ -1,16 +1,15 @@
 // Settings content. Pure data: the screen renders it.
 import type { AvailableChannel, NotifyChannelList } from '../../agent/types'
 import type { NotifyChannel, NotifyPosting } from '../../../shared/contract/notify-slack'
-import type { AgentData, AgentState, AuditLine, CanKey, Me, MemberRecord, MemberRole, MemoryLine, Money, ResourceKey } from '../../agent/types'
+import type { AgentData, AgentState, AuditLine, CanKey, Me, MemberRecord, MemberRole, Money, ResourceKey } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
-import type { WaitingState } from './waiting-list'
 import { EFFORTS, defaultModeId, listState, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
 import type { ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
 import { plainSpaces } from '../../agent/clock'
-import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMarkerTime, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
+import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
 import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, DEFAULT_MAX_TURNS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, WEBFETCH_MODES, webFetchMode } from '../../../shared/contract/settings-table'
@@ -65,10 +64,8 @@ export interface Row {
   can?: CanKey
   /** A Remove button beside the control: the question that names the person, and what confirming does. */
   remove?: { label: string; title: string; text: string; action: string; go: () => void; /** The `me().can` key Remove needs; without it, `remove` (a member's removal). */ can?: CanKey }
-  /** A `button` row's accessible name, when its visible label alone doesn't say which row it acts on (a waiting fact's Approve). */
+  /** A `button` row's accessible name, when its visible label alone doesn't say which row it acts on. */
   ariaLabel?: string
-  /** A second button beside a `button` row's own (a waiting fact's Reject): its label, its accessible name, the question asked first, and what it does. */
-  also?: { label: string; ariaLabel: string; ask?: { title: string; text: string; action: string }; go: () => void }
 }
 
 /** `jobBudget` is a money field held between the ledger's start hold and the Inhouse ceiling (`s:job_cap`). */
@@ -125,14 +122,13 @@ export interface Env {
   /** Spent so far this month, from the agent's data (a cap never rescales it). */
   spent: Money
   openSettings: (tab: string) => void
-  newChat: (prefill?: string) => void
   goSkills: () => void
+  goMemory: () => void
   togglePause: () => void
   /** The theme saved on this device, and how to change it (src/lib/theme.ts). */
   theme: Theme
   setTheme: (t: Theme) => void
   toast: (text: string, opts?: { icon?: string; tier?: ToastTier }) => void
-  forget: (key: string) => void
   /** Hands the browser a file to save. */
   download: (file: string, text: string, type: string) => void
   /** Changes a member's role (`setMemberRole`). */
@@ -159,11 +155,6 @@ export interface Env {
    * check's `AgentError` (nothing navigated).
    */
   exportDataFromServer: (() => Promise<void>) | null
-  /**
-   * The team facts waiting for an OK (waiting-list.ts) and what the page does with them: approve (`true`) or reject one,
-   * and read the list again after a failed read. Unset for someone who can't approve.
-   */
-  waiting?: { state: WaitingState; decide: (key: string, rev: number, approved: boolean) => void; retry: () => void }
 }
 
 /** The Slack notices page's data and its writes. Every write sends the whole list with the rev it was read at. */
@@ -309,16 +300,6 @@ const SEL = (title: string, desc: string, key: string, value: string, options: s
 const TXT = (title: string, desc: string, key: string, value: string, need = 0): Row =>
   ({ title, desc, kind: 'text', value, need, key })
 
-/** Where a remembered line came from: "Sam told your Inhouse agent in a chat, Nov 4". */
-export const memorySource = (l: MemoryLine, now: number): string => l.source + (l.at ? `, ${fmtNearDay(l.at, now, display())}` : '')
-
-/** What waits on a team rule, as its row says it: a new rule, new words for one that counts now, or a request to retire one. */
-export function waitingWords(l: MemoryLine): { title: string; detail?: string; about: string; reject: { title: string; text: string } } {
-  if (l.retiring === true) return { title: `Retire: ${l.text}`, about: `Retire: ${l.text}`, reject: { title: 'Keep this rule?', text: 'Your Inhouse agent will go on using it.' } }
-  if (l.proposed !== undefined) return { title: `Now: ${l.text}`, detail: `Change to: ${l.proposed}`, about: `Change to: ${l.proposed}`, reject: { title: 'Reject this change?', text: 'The rule stays as it is now.' } }
-  return { title: l.text, about: l.text, reject: { title: 'Reject this rule?', text: "Your Inhouse agent won't use it." } }
-}
-
 /** Too much data for one download: the person emails support, a step outside the app, so its toast stays. */
 const exportTooLarge = (e: unknown): boolean => e instanceof AgentError && e.code === CONFLICT && e.reason === REASON.tooLarge
 
@@ -340,32 +321,7 @@ export function settingsPage(tab: string, env: Env): Page {
   const me = meta.currentUser
   const d0 = display()
   const now = nowOf()
-  const forgetRows = (lines: MemoryLine[]) =>
-    lines.filter(l => !agent.forgot[l.key]).map(l => {
-      const previous = env.me?.can.approveMemory && l.scope === 'brand' && l.previous
-      const source = memorySource(l, now)
-      const desc = previous ? `Before: ${previous.text} · Approved by ${previous.approvedBy}, ${fmtMarkerTime(previous.at, now, d0)} · ${source}` : source
-      return R(l.text, desc, 'button', 'Forget', 0, undefined, undefined, () => env.forget(l.key))
-    })
-  // A team rule is an Admin's to forget (route 45), as it is to approve; a person's own is always theirs.
-  const teamMem = memory.team.map(g => ({ label: g.group, rows: forgetRows(g.lines).map(r => ({ ...r, can: 'approveMemory' as const })) }))
-  // What waits for an admin's OK, above the team's rules, for someone who may approve. Nothing waiting: no section.
-  const w = env.me?.can.approveMemory ? env.waiting : undefined
-  const waitingRows: Row[] = !w ? [] : w.state.status === 'failed'
-    ? [{ ...R("Couldn't load pending rules.", '', 'button', 'Retry', 0, undefined, undefined, w.retry), can: 'approveMemory' as const, busy: w.state.reading }]
-    : w.state.facts.map(l => {
-      const words = waitingWords(l)
-      return {
-        ...R(words.title, [l.changed && 'Changed since you opened this', words.detail, l.note, memorySource(l, now)].filter(Boolean).join(' · '), 'button', 'Approve', 0, undefined, undefined, () => w.decide(l.key, l.rev, true)),
-        can: 'approveMemory' as const,
-        ariaLabel: `Approve: ${words.about}`,
-        busy: w.state.deciding.has(l.key),
-        also: { label: 'Reject', ariaLabel: `Reject: ${words.about}`, ask: { ...words.reject, action: 'Reject' }, go: () => w.decide(l.key, l.rev, false) },
-      }
-    })
-  const waitingMem = waitingRows.length > 0 ? [{ label: 'Pending approval', rows: waitingRows }] : []
-  const memCount = teamMem.reduce((n, g) => n + g.rows.length, 0)
-  const teach = R('Add a team rule', 'Describe a rule in a task in your own words. A team rule counts once an admin approves it.', 'button', 'Add in a task', 0, undefined, undefined, () => env.newChat('Remember that '))
+  const memCount = memory.team.flatMap(g => g.lines).filter(l => !agent.forgot[l.key]).length
   const auditRow = (e: AuditLine) => withAvatar(R(`${e.who} ${e.what}`, `${e.detail} · ${fmtWhen(e.at, now, d0)}`, 'value'), e.who)
   /** The audit log's two groups: changes made today, and earlier ones. */
   const auditDay = (e: AuditLine) => fmtAuditDay(e.at, now, d0)
@@ -430,10 +386,6 @@ export function settingsPage(tab: string, env: Env): Page {
       { label: 'Appearance', rows: [{ ...SEL('Theme', 'System matches your device setting.', 'g:theme', THEME_LABELS[env.theme], Object.values(THEME_LABELS)), onChange: v => env.setTheme(themeFromLabel(v)) }, ...demoOnly(sel('Language', 'Used for menus and messages across Inhouse.', 'g:lang', 'English (US)', ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch']), sel('Text size', 'Scales text and controls across the app.', 'g:size', '100%', ['90%', '100%', '110%', '125%']))] },
       { label: 'Region', rows: [{ ...sel('Time zone', 'Used across your team for schedules, dates and times.', 'g:tz', DEFAULT_TIME_ZONE, supportedTimeZones(saved['g:tz'])), labels: TIME_ZONES }] },
     ] },
-    'you-memory': { title: 'Memory', sections: [
-      { label: 'What your Inhouse agent remembers about you', rows: forgetRows(memory.personal) },
-      { label: 'Privacy', rows: [R('Only you can see this', "Teammates and admins can't read your personal memory.", 'value', 'Private'), R('Learn from my tasks', 'Save your preferences from tasks automatically.', 'toggle', '', 0, 'm:learn', true)] },
-    ] },
     // The list of what the agent may do without asking (Permissions.tsx draws it). Its words here are for
     // the settings search.
     'you-permissions': { title: 'Auto-approvals', sections: [], keywords: 'permissions always allowed always allow without asking remove stop allowing' },
@@ -450,16 +402,11 @@ export function settingsPage(tab: string, env: Env): Page {
       ] },
       // The list of websites has its own list with Add and Remove (WebsiteList.tsx).
       { label: 'Allowed websites', rows: [], websites: { saved: saved['t:webfetch'] ?? '', open: reach === 'open' } },
-      { label: 'Memory and skills', needs: ['memory', 'skills'], rows: [R('Team memory', `Shared rules for suppliers, customers and stock. ${memCount} saved.`, 'button', 'Open team memory', 0, undefined, undefined, () => env.openSettings('team-memory')), R('Skills', `Saved workflows your Inhouse agent knows how to run. ${skills.length} available.`, 'button', 'Open skills', 0, undefined, undefined, env.goSkills)] },
+      { label: 'Memory and skills', needs: ['memory', 'skills'], rows: [R('Team memory', `Shared rules for suppliers, customers and stock. ${memCount} saved.`, 'button', 'Open team memory', 0, undefined, undefined, env.goMemory), R('Skills', `Saved workflows your Inhouse agent knows how to run. ${skills.length} available.`, 'button', 'Open skills', 0, undefined, undefined, env.goSkills)] },
     ] },
     'team-modes': { title: 'Models', sections: [
       { label: '', needs: ['models'], caption: 'Thinking effort', rows: modeRows },
       { label: '', needs: ['models'], rows: [sel('Default model', 'Used for new tasks unless someone picks another model.', 'g:mode', defaultMode, modeLabels)] },
-    ] },
-    'team-memory': { title: 'Team memory', sections: [
-      ...waitingMem,
-      ...teamMem,
-      { label: 'How team rules are saved', rows: [teach] },
     ] },
     'team-members': { title: 'Members', sections: [
       { label: listState(data, 'members') !== 'ready' ? 'Members' : team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {

@@ -87,13 +87,10 @@ async function askInNewTask(page: Page, text: string) {
   await ask(page, text)
 }
 
-/** Account menu, then a Settings page by its group and label. */
-async function settingsPage(page: Page, group: 'Your settings' | 'Team settings', label: string) {
-  if (phone()) await page.getByRole('button', { name: 'Menu' }).click()
-  await side(page).getByRole('button', { name: /, account and settings$/ }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: group, exact: true }).click()
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: label, exact: true }).click()
-  await expect(h1(page)).toHaveText(label)
+/** The Memory page (Plugins), the person's own or the team's. */
+async function memoryPage(page: Page, whose: 'you' | 'team') {
+  await page.evaluate(h => { location.hash = h }, whose === 'you' ? '#/memory/you' : '#/memory')
+  await expect(main(page).getByRole('region', { name: whose === 'you' ? 'Your memory' : 'Team memory' })).toBeVisible()
 }
 
 const uid = () => crypto.randomUUID().slice(0, 8)
@@ -297,7 +294,7 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   }
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Your settings', 'Memory')
+  await memoryPage(page, 'you')
   await expect(main(page)).not.toContainText(MEMORY_PERSON)
   await askInNewTask(page, 'scenario:memory-save remember I like order tables sorted by date')
   await expect(log(page).getByText('Saved.', { exact: true })).toBeVisible({ timeout: 150_000 })
@@ -305,7 +302,7 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   // (reported as a product gap), so the test does too.
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Your settings', 'Memory')
+  await memoryPage(page, 'you')
   await expect(main(page)).toContainText(MEMORY_PERSON)
   await shot(page, 'S7-your-memory-has-the-fact')
   // A NEW chat uses it: the scripted agent searches memory and says what the search returned, so the fact shows only if the
@@ -325,8 +322,8 @@ test('S7: A fact the agent saves for you shows in your Memory and a new chat use
   await ready(admin)
   const loaded = await (await read).json() as { team: { lines: { text: string }[] }[] }
   expect(loaded.team.flatMap(g => g.lines.map(l => l.text))).not.toContain(MEMORY_TEAM)
-  await settingsPage(admin, 'Team settings', 'Team memory')
-  await expect(main(admin)).not.toContainText(MEMORY_TEAM)
+  await memoryPage(admin, 'team')
+  await expect(main(admin).getByRole('region', { name: 'Team memory' })).not.toContainText(MEMORY_TEAM)
   await shot(admin, 'S7-team-fact-not-in-team-memory')
   // And a new chat doesn't use it: the same kind of search, for the team fact, finds nothing. (The words "waiting for an admin"
   // are P6's approvals; what P3 can show is that the fact is not in use.)

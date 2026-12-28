@@ -34,6 +34,8 @@ const LINKS: Record<Page, Record<string, Link>> = {
   connect: { 'Connect a tool': () => '#/tools/connect', 'a tool being connected': s => to('tools/connect', byAddress(s)?.replace('mcp:', '')) },
   skills: { 'Skills': () => '#/skills' },
   skill: { 'a skill': s => { const [first] = s('/api/skills', 'skills'); return to('skills', first && skillSlug(first.n)) } },
+  // Named as when they were Settings pages; App.memory-route.test.ts opens those old addresses.
+  memory: { 'Settings, team-memory': () => '#/memory', 'Settings, you-memory': () => '#/memory/you' },
   usage: { 'Usage': () => '#/usage' },
   results: { 'Results': () => '#/results' },
   settings: Object.fromEntries(settingsTabs.map(t => [`Settings, ${t}`, () => `#/settings/${t}`])),

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Settings page over the app's real store and the demo's real agent, with writes held or answered as the server answers
+// The Settings page, and Memory's Forget, over the app's real store and the demo's real agent, with writes held or answered as the server answers
 // them. Ways it could fail, written first:
 //  - a name's trailing space goes as its last word is deleted, so the next word joins the one before ("DanaLee");
 //  - a name changed somewhere else doesn't show in the field;
@@ -20,6 +20,7 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 const { agent, demo } = await import('../../agent')
 const { useUi } = await import('../../state/store')
 const { Settings } = await import('../Settings')
+const { Memory } = await import('../Memory')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -29,10 +30,10 @@ let root: ReturnType<typeof createRoot> | null = null
 let host: HTMLDivElement
 beforeEach(() => { store.clear(); demo!.reset() })
 afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); vi.restoreAllMocks() })
-const open = async (setTab: string) => {
+const open = async (setTab: string, Screen = Settings) => {
   useUi.setState({ page: 'settings', phone: false, setTab, toasts: [] })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-  await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Settings))))
+  await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Screen))))
 }
 
 test("a name keeps the space its last word leaves behind, and still takes a change made elsewhere", async () => {
@@ -58,8 +59,8 @@ test('Forget says so only once it is saved, and not at all when it is refused', 
   const toasts = () => useUi.getState().toasts.map(t => t.text).filter(t => t.startsWith('Forgotten'))
   let settle!: { ok: () => void; no: (e: Error) => void }
   vi.spyOn(agent, 'forgetMemory').mockImplementation(() => new Promise<void>((ok, no) => { settle = { ok, no } }))
-  await open('team-memory')
-  const forget = () => act(async () => { [...host.querySelectorAll('button')].find(b => b.textContent === 'Forget')!.click() })
+  await open('you-general', Memory)
+  const forget = () => act(async () => { [...host.querySelectorAll('button')].find(b => b.ariaLabel?.startsWith('Forget: '))!.click() })
   await forget()
   expect(toasts()).toEqual([])
   await act(async () => settle.no(new Error('refused')))

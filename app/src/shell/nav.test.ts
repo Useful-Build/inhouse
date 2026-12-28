@@ -9,6 +9,6 @@ describe('nav order', () => {
     const items = new Set(SIDEBAR.map(n => n.key))
     const without = (Object.keys(PAGE_SLUG) as Page[]).filter(p => !items.has(itemOf(p)))
     expect(without.sort()).toEqual(['activity', 'chats', 'settings', 'usage'])
-    expect((['apps', 'app', 'connect', 'skills', 'skill'] as const).map(itemOf)).toEqual(Array(5).fill('apps'))
+    expect((['apps', 'app', 'connect', 'skills', 'skill', 'memory'] as const).map(itemOf)).toEqual(Array(6).fill('apps'))
   })
 })
