@@ -12,8 +12,8 @@ export function keyedIndex(e: KeyboardEvent, from: number, n: number): number | 
       : e.key === 'Home' ? 0
         : e.key === 'End' ? n - 1
           : null
-  // Otherwise the page or the card scrolls under the chart.
-  if (to !== null) e.preventDefault()
+  // Otherwise the page or the card scrolls under the chart, and the page's own keys act too (the Library steps files).
+  if (to !== null) { e.preventDefault(); e.stopPropagation() }
   return to
 }
 

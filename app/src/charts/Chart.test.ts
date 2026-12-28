@@ -721,6 +721,21 @@ describe('the keyboard', () => {
     expect(said()).toBe('')
   })
 
+  test.each([
+    ['line', lineModel(), 'svg[role="img"]'],
+    ['pie', pieModel, '[data-chart-slice]'],
+  ])('keeps the keys a %s chart handles from the page\'s own shortcuts, and lets the rest through', (_, model, sel) => {
+    draw(model)
+    focus(sel)
+    const heard: string[] = []
+    const listen = (e: KeyboardEvent) => { heard.push(e.key) }
+    window.addEventListener('keydown', listen)
+    for (const name of ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape']) key(name)
+    key('ArrowLeft', { altKey: true })
+    window.removeEventListener('keydown', listen)
+    expect(heard).toEqual(['Escape', 'ArrowLeft'])
+  })
+
   test('a slice turned off hands the Tab stop to the first one showing', () => {
     draw(pieModel)
     focus('[data-chart-slice="Accessories"]')
