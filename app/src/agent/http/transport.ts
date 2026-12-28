@@ -100,16 +100,20 @@ export class Transport {
       throw new AgentError('unavailable', MESSAGE.unavailable)
     })
     k.catch(() => undefined)
-    // A write waits for the schemas before it is sent: it must not be saved by a server and then taken back for want of a parser.
-    if (c.method !== 'GET') await k
-    if (c.signal?.aborted) throw new UploadCancelled()
-    const body = await this.send(c.method, c.path, c.json, c.bytes, k, c.headers, c.signal, c.timeoutMs)
-    const parsed = (await k).ANSWERS[c.schema].safeParse(body) as z.ZodSafeParseResult<z.infer<Contract['ANSWERS'][K]>>
-    if (!parsed.success) {
-      console.error(`Inhouse: ${c.method} ${c.path} answered something its schema refuses: ${parsed.error.message}`)
-      throw new AgentError('unknown', MESSAGE.unknown)
-    }
-    return parsed.data
+    // A reload would cut a write off on its way, or drop one still waiting for the schemas.
+    const release = c.method === 'GET' ? undefined : holdReload()
+    try {
+      // A write waits for the schemas before it is sent: it must not be saved by a server and then taken back for want of a parser.
+      if (c.method !== 'GET') await k
+      if (c.signal?.aborted) throw new UploadCancelled()
+      const body = await this.send(c.method, c.path, c.json, c.bytes, k, c.headers, c.signal, c.timeoutMs)
+      const parsed = (await k).ANSWERS[c.schema].safeParse(body) as z.ZodSafeParseResult<z.infer<Contract['ANSWERS'][K]>>
+      if (!parsed.success) {
+        console.error(`Inhouse: ${c.method} ${c.path} answered something its schema refuses: ${parsed.error.message}`)
+        throw new AgentError('unknown', MESSAGE.unknown)
+      }
+      return parsed.data
+    } finally { release?.() }
   }
 
   /**
@@ -149,8 +153,6 @@ export class Transport {
     const timer = setTimeout(() => { timedOut = true; ctl.abort() }, timeoutMs ?? this.timeoutMs)
     const cancel = () => ctl.abort()
     signal?.addEventListener('abort', cancel, { once: true })
-    // A reload would cut a write off on its way.
-    const release = method === 'GET' ? undefined : holdReload()
     // Aborted while the schemas or the headers were awaited: the listener missed it.
     if (signal?.aborted) ctl.abort()
     try {
@@ -170,7 +172,7 @@ export class Transport {
       const text = await res.text().catch(() => '')
       if (timedOut) throw new AgentError('unavailable', MESSAGE.unavailable)
       return await this.answer(res, text, k)
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); release?.() }
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel) }
   }
 
   /** The sign-in is gone: whatever was kept for this person goes before anything can show it. */

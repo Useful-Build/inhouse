@@ -10,6 +10,7 @@ import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
+import { holdReload } from '../../release'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { focusBack } from '@/lib/focus-back'
@@ -65,6 +66,9 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
   // Never over this person's own answer while it's out: its reply says what came of it.
   const gone = missing || (settled && busy === null)
   const open = q.state === 'open' && !gone
+  // The answers given so far are only in this card until the last one sends them all.
+  const partWay = open && given.length > 0
+  useEffect(() => (partWay ? holdReload() : undefined), [partWay])
   const settledRef = useRef(onSettled)
   useEffect(() => { settledRef.current = onSettled })
   useEffect(() => { if (!open) settledRef.current?.() }, [open])

@@ -2,6 +2,7 @@
 import { isSupportedTimeZone } from '../../lib/format'
 import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
+import { holdReload } from '../../release'
 import { AgentError } from '../types'
 import type { AgentClient, CheckRulesClient, ConnectionsClient, SlackClient, AnswerCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, ProposalStanding, WaitingMemory, RoutineDef } from '../types'
 import { libraryDownloadPath, libraryPreviewPath, uploadLibraryFile } from './library'
@@ -30,6 +31,23 @@ export class HttpAgentWrites extends HttpAgentReads {
   /** A write that never reached the server (the client's own check refused it): nothing changed, the person is told. */
   protected refuseLocal<T = void>(code: AgentErrorCode, text: string, reason?: ErrorReason): Promise<T> {
     return guard(Promise.reject<T>(this.fail(new AgentError(code, text, reason ? { reason } : {}))))
+  }
+
+  /**
+   * A write that needs the schemas: it runs at once when they are here (so its change shows in the same turn), and after
+   * they arrive when it was called before (a write made before the first reads are in).
+   */
+  protected needs<A extends unknown[]>(run: (k: Contract, ...a: A) => Promise<void>): (...a: A) => Promise<void> {
+    return (...a) => {
+      if (this.k) return run(this.k, ...a)
+      // Until the schemas are here this write is in the page alone, so the tab must not reload itself.
+      const releaseReload = holdReload()
+      return guard(this.http.contract().then(k => run(k, ...a), (e: unknown) => {
+        // The schemas chunk couldn't load (offline, a stale deploy): a fault of the client, told once, nothing sent.
+        console.error('Inhouse: the schemas chunk did not load.', e)
+        throw this.fail(new AgentError('unavailable', MESSAGE.unavailable))
+      }).finally(releaseReload))
+    }
   }
 
   protected write<T>(o: {
@@ -66,6 +84,8 @@ export class HttpAgentWrites extends HttpAgentReads {
       sending = () => { if (w.queued.has(settled)) w.inFlight.add(settled) }
       w.queued.add(settled)
     }
+    // Held from here, not from the request: a write waiting for `prior`, or for the read after that one, is in this page alone.
+    const releaseReload = holdReload()
     const run = (async () => {
       await prior
       sending()
@@ -90,6 +110,7 @@ export class HttpAgentWrites extends HttpAgentReads {
         // again, without holding up this write.
         if (guarded && w?.dirty && w.queued.size === 0) { w.dirty = false; void this.refreshList(guarded, true) }
         settle()
+        releaseReload()
       }
     })()
     if (lane) {
