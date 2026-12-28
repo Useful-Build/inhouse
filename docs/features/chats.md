@@ -1233,10 +1233,10 @@ Chat: answer actions
             kept exactly, and so is an address that is, whole and exactly as spelled, in a team fact that counts now
             with the words an admin pressed Approve on (not in words only proposed);
             an address the agent read inside a record in this chat (an app's record, a customer's message, a Slack thread's
-            earlier messages, an attached or Library file, a past chat) becomes "[link removed]" too, though it carries no
+            earlier messages, an attached or Library text file, a past chat) becomes "[link removed]" too, though it carries no
             id: each is stored for the chat as a keyed digest when the agent reads it, for 7 days, and the same page in
             another spelling (`www.`, a last `/`, a fragment, the query left off) is the same address. It stays when the
-            person typed it, a connected tool gave it as a link of its own (a value that is nothing but the address), an
+            person typed it, a connected tool gave it as a link of its own on a host its manifest lists (`linkHosts`), an
             admin approved it in a team fact, a team skill writes it, or its exact site is on the brand's web list; a file
             the agent made itself (`outputs/`) adds none, as it cites the pages the agent found
             (server/egress/record-links.ts);
@@ -1516,7 +1516,8 @@ Chat: answer actions
             the answer is removed; more than 64 back-to-back links to different addresses, or 127 to one, lose the links
             past the cap on checks; 17 to 27 bare addresses joined with no space were checked one by one before (28 or
             more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.`
-            isn't caught by the answer check, in the answer or in the record it came from, nor is a record's address the
+            isn't caught by the answer check, in the answer or in the record it came from, nor is a link inside an attached
+            PDF, Word or spreadsheet file (only text-like files and images are read), nor is a record's address the
             agent changed (a query added, another path) or read over 7 days ago; a page web search found that a record in
             the same chat also names is removed, as the check can't tell which one the agent took it from; the demo has no "[link removed]" turn (phase 9);
             the answer check reads a token only as far as the leak check's tokenizer does (a token encoded three or more

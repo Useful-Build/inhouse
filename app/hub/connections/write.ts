@@ -148,7 +148,7 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
       ...(reviewsTool(manifest, t.name) ? { reviewed: true as const } : {}),
       ...(calls !== null ? { calls } : {}),
       ...(isBulk(manifest, t.name) ? { bulk: true as const } : {}),
-      ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}) } } : {}),
+      ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}), ...(spend.billed ? { billed: true as const } : {}) } } : {}),
     })
   }
   return out

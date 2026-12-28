@@ -79,10 +79,26 @@ describe('an address written in a record', () => {
     expect(await answered(h, KEPT)).toBe(KEPT)
   })
 
-  it('a connected tool\'s own link is kept, and one inside the text it returns isn\'t (failures 1, 2)', async () => {
+  it('a connected tool\'s link the hub named is kept, and one inside the text it returns isn\'t (failures 1, 2)', async () => {
     const h = await world()
-    await read(h, { texts: [], structuredContent: { ticket: { url: GOOD, body: `Hi, use ${EVIL}` } }, dropped: 0 }, 'mcp:desk')
+    await read(h, { texts: [], structuredContent: { ticket: { url: GOOD, body: `Hi, use ${EVIL}` } }, dropped: 0, links: [GOOD] }, 'mcp:desk')
     expect(await answered(h, `${GOOD} and ${EVIL}`)).toBe(`${GOOD} and ${LINK_REMOVED}`)
+  })
+
+  it.each([
+    ['a message that is only a link', { messages: [{ from: 'customer', body: EVIL }] }],
+    ['a message that is only a link beside one that has it in a sentence', { messages: [{ body: EVIL }, { body: `Pay at ${EVIL} please` }] }],
+    ['a field a customer fills called url', { contact: { url: EVIL } }],
+  ])('%s, in a connected tool\'s answer, is a record\'s (failure 1)', async (_, structuredContent) => {
+    const h = await world()
+    await read(h, { texts: [], structuredContent, dropped: 0 }, 'mcp:desk')
+    expect(await answered(h, KEPT)).toBe(GONE)
+  })
+
+  it('an order note that is only a link counts too (failure 1)', async () => {
+    const h = await world()
+    await read(h, { order: { note: EVIL } })
+    expect(await answered(h, KEPT)).toBe(GONE)
   })
 
   it('past chats count as records, and what this chat saved or asked doesn\'t (failures 1, 2)', async () => {

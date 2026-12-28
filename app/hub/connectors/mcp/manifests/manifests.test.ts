@@ -123,7 +123,7 @@ describe('where a server\'s pictures and videos are', () => {
     for (const m of MANIFESTS) {
       for (const [name, s] of Object.entries(m.spends ?? {})) {
         // Real money has no quote to price it.
-        if (s.money) expect(s, name).toEqual({ makes: 'other', money: true })
+        if (s.money) expect(s, name).toEqual({ makes: 'other', money: true, ...(name === 'stripe_analytics' ? { billed: true } : {}) })
         if (Object.keys(m.tools).length > 0) expect(['write', 'send', 'destructive'], `${m.endpoint} ${name}`).toContain(m.tools[name])
       }
     }
@@ -262,8 +262,9 @@ describe('reads and bulk changes a review names', () => {
   })
 
   it("every Klaviyo tool that creates, changes or deletes in bulk always asks, and nothing else is held as one", () => {
-    const changes = Object.entries(KLAVIYO_MANIFEST.tools).filter(([name, cls]) => name.startsWith('bulk_') && cls !== 'read').map(([name]) => name)
-    expect(changes).toHaveLength(13)
+    const MANY = /^(?:bulk_|(?:add|remove)_profiles_(?:to|from)_list$|tag_|remove_tag_from_)/
+    const changes = Object.entries(KLAVIYO_MANIFEST.tools).filter(([name, cls]) => MANY.test(name) && cls !== 'read').map(([name]) => name)
+    expect(changes).toHaveLength(23)
     expect([...KLAVIYO_MANIFEST.bulk!].sort()).toEqual(changes.sort())
     for (const name of changes) expect(alwaysAsks(KLAVIYO_MANIFEST, name), name).toBe(true)
     for (const name of ['get_bulk_create_variants_jobs', 'create_catalog_item', 'constructor']) expect(isBulk(KLAVIYO_MANIFEST, name), name).toBe(false)

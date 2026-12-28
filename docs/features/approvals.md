@@ -675,8 +675,10 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             says "$1.00 if the charge is in USD (sent as 100)", or "1.00 if the currency has cents (sent as 100)" when the call
             names no currency (a Stripe refund often doesn't). The argument such a tool puts its inputs in is left off their
             names on every surface, Slack too, unless an input would then read like another. A tool our review says changes
-            many records in one call (Klaviyo's `bulk_*`) always asks, never offers "Always allow this tool", and its title says
-            how many: "Bulk create events in Klaviyo (25 records)" (no count when the call holds no list, or two that could be it). Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
+            many records in one call (Klaviyo's `bulk_*`, its list membership and its tag tools) always asks, never offers "Always allow this tool", and its title says
+            how many: "Bulk create events in Klaviyo (25 records)" (no count when it could be wrong: no list, two that could be it, or records that hold lists of their own, as events
+            grouped by profile do). One the service bills for running (Stripe's analytics) says "This tool can cost money each
+            time it runs, so it always asks first." Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
             Ask about it if you're not sure." A read that carries one (the agent's, a helper's or a

@@ -234,7 +234,7 @@ export interface TaintStore {
    * `recordAddresses`). They sit beside the tokens under a domain of their own, over the chat, so one never matches a token
    * or counts in another chat. Past `perReadTokens` they go to a filter, as a big file's tokens do. Throws when it can't.
    */
-  captureAddresses(chatId: string, body: string, opts: { ownLinks: boolean }): Promise<void>
+  captureAddresses(chatId: string, body: string, toolLinks?: readonly string[]): Promise<void>
   /** Whether a record read in `chatId` in the last 7 days held this address, or `egress_taint` is too full of recent rows to say. */
   addressSeen(chatId: string, url: URL): Promise<boolean>
   /**
@@ -466,8 +466,8 @@ export function taintStore(
       return digests.length
     },
 
-    async captureAddresses(chatId: string, body: string, opts: { ownLinks: boolean }): Promise<void> {
-      const keys = [...recordAddresses(body, opts)]
+    async captureAddresses(chatId: string, body: string, toolLinks: readonly string[] = []): Promise<void> {
+      const keys = [...recordAddresses(body, toolLinks)]
       if (keys.length === 0) return
       if (keys.length > fileMaxTokens) throw new TaintOverflowError(fileMaxTokens)
       const digests = await Promise.all(keys.map(k => addressDigest(chatId, k)))

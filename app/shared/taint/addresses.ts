@@ -11,12 +11,14 @@ import { decodeJsonEscapes, trimTrailingChars } from './tokens.ts'
 
 /** How deep a JSON string inside a JSON string is unwrapped: the token check's own depth (tokens.ts). */
 const MAX_NESTED_JSON = 4
-/** The longest address read; a longer one is known by its page alone (`linkKeys` gives that beside the whole). */
-const ADDRESS_MAX = 2048
+/** The most read of an address that starts inside a longer one, so a long run of them stays quick to read. */
+const INNER_MAX = 4096
+/** The most of an address it is known by: a longer one is matched on its start. */
+const KEY_MAX = 1024
 
 const START = /https?:\/\/|www\./gi
 /** What always ends an address in text. */
-const STOP = /[\s<>"`\u0000-\u001f]/
+const STOP = /[\s<>"`\u0000-\u001f]/g
 /** What may end one: a wrapper, a separator, a glued escape, or the first letter of another script. */
 const MAYBE_STOP = [/[)\]}]/, /[|\\*]/, /[,;']/, /[^\x21-\x7e]/]
 const TRAILING = '.,;:!?*_~\'’”»)]}|\\'
@@ -28,7 +30,7 @@ const TRAILING = '.,;:!?*_~\'’”»)]}|\\'
 export function linkKey(url: URL): string | null {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
   const host = url.host.replace(/^www\./, '').replace(/\.(?=:|$)/, '')
-  return `${host}${trimTrailingChars(url.pathname, '/')}${url.search}`
+  return `${host}${trimTrailingChars(url.pathname, '/')}${url.search}`.slice(0, KEY_MAX)
 }
 
 /** The keys an address in a record is known by: its own, and its page's without the query, which an agent may leave off. */
@@ -38,14 +40,30 @@ function linkKeys(text: string): string[] {
   const url = new URL(written)
   const whole = linkKey(url)
   if (whole === null) return []
-  return url.search === '' ? [whole] : [whole, whole.slice(0, whole.length - url.search.length)]
+  url.search = ''
+  return [whole, linkKey(url)!]
 }
 
+/** A Markdown escape (`my\_page`), which the page it names is written without. */
+const MARKDOWN_ESCAPE = /\\([!-/:-@[-`{-~])/g
+
 function addressesInText(text: string, out: Set<string>): void {
+  addressesAsWritten(text, out)
+  const plain = text.replace(MARKDOWN_ESCAPE, '$1')
+  if (plain !== text) addressesAsWritten(plain, out)
+}
+
+function addressesAsWritten(text: string, out: Set<string>): void {
+  // Where the run being read ends. An address is read whole, however long: padding (`/./`, a long user name) that a link
+  // drops when it's opened must not hide where it leads.
+  let end = 0
   for (const m of text.matchAll(START)) {
-    const from = text.slice(m.index, m.index + ADDRESS_MAX)
-    const stop = from.search(STOP)
-    const run = stop === -1 ? from : from.slice(0, stop)
+    const inner = m.index < end
+    if (!inner) {
+      STOP.lastIndex = m.index
+      end = STOP.exec(text)?.index ?? text.length
+    }
+    const run = text.slice(m.index, inner ? Math.min(end, m.index + INNER_MAX) : end)
     const readings = new Set([run])
     for (const re of MAYBE_STOP) {
       const at = run.search(re)
@@ -57,17 +75,13 @@ function addressesInText(text: string, out: Set<string>): void {
   }
 }
 
-/** `text` when the whole of it is one address, which a tool gives as a link of its own. */
-const isWholeAddress = (text: string): boolean => /^https?:\/\/[^\s<>"`]+$/i.test(text) && URL.canParse(text)
-
 /**
- * The keys (`linkKey`) of every address in `body`. `ownLinks`: `body` is a connected tool's answer, where a value that is
- * nothing but an address is a link the tool gives, not one somebody wrote in a record, so it isn't counted, wherever else
- * the same answer writes it.
+ * The keys (`linkKey`) of every address in `body`, less `toolLinks`: the links the hub named in a connected tool's answer,
+ * each on a host that tool's review lists (`toolLinksOf`). Nothing in the answer itself can make one: a value that is only
+ * an address, or a field called `url`, may be what a customer typed.
  */
-export function recordAddresses(body: string, opts: { ownLinks: boolean }): Set<string> {
+export function recordAddresses(body: string, toolLinks: readonly string[] = []): Set<string> {
   const found = new Set<string>()
-  const own = new Set<string>()
   // A stack of our own, not recursion: a body nested thousands deep must not overflow the call stack.
   const stack: { v: unknown; nest: number }[] = [{ v: body, nest: 0 }]
   while (stack.length > 0) {
@@ -90,8 +104,7 @@ export function recordAddresses(body: string, opts: { ownLinks: boolean }): Set<
           f = next
         }
       }
-      if (opts.ownLinks && isWholeAddress(text)) for (const key of linkKeys(text)) own.add(key)
-      else addressesInText(v, found)
+      addressesInText(v, found)
     } else if (Array.isArray(v)) {
       for (const x of v) stack.push({ v: x, nest })
     } else if (v !== null && typeof v === 'object') {
@@ -101,6 +114,6 @@ export function recordAddresses(body: string, opts: { ownLinks: boolean }): Set<
       }
     }
   }
-  for (const key of own) found.delete(key)
+  for (const link of toolLinks) for (const key of linkKeys(link)) found.delete(key)
   return found
 }

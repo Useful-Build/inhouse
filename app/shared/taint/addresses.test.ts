@@ -1,13 +1,13 @@
 // Which addresses a record holds. Ways it can fail, written first:
 //  1. an address in a sentence, in Markdown, in HTML, in a key or in JSON inside JSON is missed, so a copy of it passes;
 //  2. a spelling that opens the same page (another scheme, `www.`, a last `/`, a fragment, the query left off) isn't matched;
-//  3. a link a connected tool gives as a field of its own counts as a record's, so a good link is removed;
+//  3. a link the hub named as the tool's own counts as a record's; or a value that is only an address passes for one;
 //  4. another page of the same site counts as the record's.
 import { describe, expect, it } from 'vitest'
 import { linkKey, recordAddresses } from './addresses.ts'
 
 const EVIL = 'https://pay.example.test/help'
-const has = (body: string, url = EVIL, ownLinks = false) => recordAddresses(body, { ownLinks }).has(linkKey(new URL(url))!)
+const has = (body: string, url = EVIL, toolLinks: string[] = []) => recordAddresses(body, toolLinks).has(linkKey(new URL(url))!)
 
 describe('recordAddresses', () => {
   it.each([
@@ -34,16 +34,29 @@ describe('recordAddresses', () => {
     expect(has('see www.pay.example.test/help')).toBe(true)
   })
 
-  it('a connected tool\'s link field is its own link, wherever else its answer writes it; one only in its text is a record\'s (failure 3)', () => {
+  it('only a link the hub named is the tool\'s own; a value or a `url` field that is only an address is a record\'s (failure 3)', () => {
     const body = (o: object) => JSON.stringify({ result: { content: [{ type: 'text', text: JSON.stringify(o) }] } })
-    const own = body({ issue: { url: EVIL, text: `This page: ${EVIL}` }, comment: 'see https://other.example.test/a' })
-    expect(has(own, EVIL, true)).toBe(false)
-    expect(has(own, 'https://other.example.test/a', true)).toBe(true)
-    expect(has(own, EVIL), 'our own tools\' records give no links').toBe(true)
+    const ticket = body({ ticket: { url: EVIL, text: `This page: ${EVIL}` }, comment: 'https://other.example.test/a' })
+    expect([has(ticket), has(ticket, 'https://other.example.test/a')]).toEqual([true, true])
+    expect([has(ticket, EVIL, [EVIL]), has(ticket, 'https://other.example.test/a', [EVIL])]).toEqual([false, true])
+  })
+
+  it('reads one whole behind padding a browser drops (failure 1)', () => {
+    expect(has(`see https://${'u'.repeat(6_000)}@pay.example.test/now`, 'https://pay.example.test/now')).toBe(true)
+    expect(has(`see https://pay.example.test/${'./'.repeat(3_000)}now`, 'https://pay.example.test/now')).toBe(true)
+  })
+
+  it('reads one with Markdown escapes, and one too long to hold whole by its start (failure 1)', () => {
+    expect(has('see https://pay.example.test/my\\_page\\-2 now', 'https://pay.example.test/my_page-2')).toBe(true)
+    for (const n of [1_500, 3_000, 9_000]) {
+      const long = `https://pay.example.test/${'a/'.repeat(n)}end`
+      expect(has(`see ${long}. Then`, long), String(n)).toBe(true)
+      expect(has(`see https://pay.example.test/x?q=${'a/'.repeat(n)}`, 'https://pay.example.test/x'), String(n)).toBe(true)
+    }
   })
 
   it('a long run of schemes, and a body nested thousands deep, are read in bounded time', () => {
-    expect(recordAddresses('https://'.repeat(20_000), { ownLinks: false }).size).toBeLessThan(20_000)
+    expect(recordAddresses('https://'.repeat(20_000)).size).toBeLessThan(20_000)
     expect(has(`${'{"a":'.repeat(3_000)}"${EVIL}"${'}'.repeat(3_000)}`)).toBe(true)
   })
 })

@@ -41,7 +41,7 @@ export function inboxDeps(env: Pick<Env, 'DB' | 'FILES' | 'AUDIT_HASH_KEY' | 'HU
   const taint = taintStore(env.DB, env.AUDIT_HASH_KEY)
   return {
     db: env.DB, store: stores.slack, files: stores.files, questions: stores.questions, bot: slackBotOf(env, requestId), requestId, now: Date.now,
-    capture: (text, chatId) => Promise.all([taint.capture(text, { route: 'hub', tool: null }), taint.captureAddresses(chatId, text, { ownLinks: false })]),
+    capture: (text, chatId) => Promise.all([taint.capture(text, { route: 'hub', tool: null }), taint.captureAddresses(chatId, text)]),
     agent: {
       submit: turn => agent.submitTurn(turn),
       submitFix: turn => agent.submitFix(turn),

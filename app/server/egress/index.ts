@@ -131,11 +131,11 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
     const text = await res.text()
     const since = d.now()
     try {
-      const [n] = await Promise.all([opts.captureTaint(text, source), records?.whole ? d.recordLinks.capture(records.chatId, text, { ownLinks: source.route !== 'files' && source.accountId !== undefined }) : undefined])
+      const [n] = await Promise.all([opts.captureTaint(text, source), records?.whole ? d.recordLinks.capture(records.chatId, text, links?.links) : undefined])
       // On top of the whole answer, captured as nobody's: each connection's own answer in it, as that connection's.
       for (const p of parts) {
         await opts.captureTaint(p.text, { route: 'mcp', accountId: p.accountId })
-        if (records !== null) await d.recordLinks.capture(records.chatId, p.text, { ownLinks: true })
+        if (records !== null) await d.recordLinks.capture(records.chatId, p.text)
       }
       setAttrs(span, { 'inhouse.capture.tokens': typeof n === 'number' ? n : undefined, 'inhouse.capture.memo_hit': false, 'inhouse.t.d1_ms': Math.max(0, d.now() - since) })
     } catch (err) {

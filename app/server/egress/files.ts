@@ -85,7 +85,7 @@ export async function filesRoute(
         await Promise.all([
           captureTaint(text, { route: 'files', contentType: f.contentType }),
           // What people and other tools put in the chat, never the agent's own files: those cite the pages it found.
-          path.startsWith('inputs/') ? d.recordLinks.capture(chatId, text, { ownLinks: false }) : undefined,
+          path.startsWith('inputs/') ? d.recordLinks.capture(chatId, text) : undefined,
         ])
         return null
       } catch (err) {

@@ -6,7 +6,7 @@ import { humanize } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 
 /** The words of a card that spends, by its tool's name: "Higgsfield". */
-type Spending = Pick<ActionCard, 'state' | 'spend' | 'movesMoney' | 'tool'>
+type Spending = Pick<ActionCard, 'state' | 'spend' | 'movesMoney' | 'billedToRun' | 'tool'>
 
 const MONEY_WORDS = new Set(['amount', 'total', 'subtotal', 'price', 'cost', 'budget', 'bid'])
 /** What a name with a money word in it says instead of how much: a price's id, an amount's currency. */
@@ -69,6 +69,7 @@ export function spendRows(card: Spending): SpendRow[] {
 
 /** Under Approve: what pressing it spends. */
 export function spendCaption(card: Spending & Pick<ActionCard, 'lines'>): string | null {
+  if (card.billedToRun) return 'This tool can cost money each time it runs, so it always asks first.'
   if (card.movesMoney) {
     return card.lines.some(saysAmount) ? 'This tool can move real money, so it always asks first.'
       : "This tool can move real money, and this card shows no amount. Ask about it if you're not sure."

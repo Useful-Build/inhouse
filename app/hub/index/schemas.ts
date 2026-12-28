@@ -505,7 +505,7 @@ export const WriteToolInfoSchema = z.strictObject({
   trusted: z.boolean(),
   mode: z.enum(['write', 'ask']),
   reads: z.literal(true).optional(),
-  spends: z.strictObject({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(HUB_TOOL_NAME).optional(), money: z.literal(true).optional() }).optional(),
+  spends: z.strictObject({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(HUB_TOOL_NAME).optional(), money: z.literal(true).optional(), billed: z.literal(true).optional() }).optional(),
   reviewed: z.literal(true).optional(),
   bulk: z.literal(true).optional(),
   calls: z.strictObject({

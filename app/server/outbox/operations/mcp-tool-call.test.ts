@@ -133,7 +133,7 @@ describe('a call that changes many records at once', () => {
     const facts = { connections: [{ accountId: 'mcp:klaviyo', label: 'Klaviyo', live: true, paused: false, writeTools: [{ name: 'bulk_create_events', hubName: 'klaviyo_bulk_create_events', ...tool }] }] } as unknown as ResolveFacts
     return mcpToolCall.card({ connection: 'mcp:klaviyo', tool: 'bulk_create_events', arguments: args }, facts).title
   }
-  const events = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `e${i}`, tags: ['a', 'b', 'c'] }))
+  const events = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `e${i}`, properties: { size: 'M' } }))
 
   it('says how many in its title, and only where the review calls the tool bulk', () => {
     expect(titled({ events: events(25) })).toBe('Bulk create events in Klaviyo (25 records)')
@@ -143,12 +143,22 @@ describe('a call that changes many records at once', () => {
     expect(titled({ job: 'x' })).toBe('Bulk create events in Klaviyo')
   })
 
-  it('counts the outermost records, never a list inside one, and never guesses between two', () => {
-    expect(recordsIn({ data: { type: 'job', attributes: { profiles: { data: events(4) } } } })).toBe(4)
-    expect(recordsIn({ ids: ['a', 'b', 'c'] })).toBe(3)
-    expect(recordsIn({ fields: ['name'], data: { items: events(2) } })).toBe(2)
+  it('counts the records in the shapes Klaviyo documents', () => {
+    const data = events(4)
+    expect(recordsIn({ data: { type: 'job', attributes: { items: { data: data.map(d => ({ ...d, attributes: { images: ['a', 'b'] }, relationships: { categories: { data: events(2) } } })) } } } })).toBe(4)
+    // Profiles imported into two lists: the lists aren't more records.
+    expect(recordsIn({ data: { attributes: { profiles: { data } }, relationships: { lists: { data: [{ id: '1' }, { id: '2' }] } } } })).toBe(4)
+    expect(recordsIn({ data: { type: 'job', relationships: { 'object-records': { data } } } })).toBe(4)
+    expect(recordsIn({ list_id: 'L1', profile_ids: ['a', 'b', 'c'] })).toBe(3)
+  })
+
+  it('gives no count when it could say fewer than the call changes, or can\'t tell which list it is', () => {
+    const grouped = { data: { attributes: { 'events-bulk-create': { data: [{ attributes: { profile: { id: 'p' }, events: { data: events(500) } } }] } } } }
+    expect(recordsIn(grouped)).toBeNull()
+    expect(titled(grouped)).toBe('Bulk create events in Klaviyo')
+    expect(recordsIn({ coupons: [{ id: 'c', codes: ['a', 'b'] }] })).toBeNull()
+    expect(recordsIn({ lists: [{ id: '1' }], data: { profiles: events(500) } })).toBeNull()
     expect(recordsIn({ add: events(2), remove: events(3) })).toBeNull()
-    expect(recordsIn({ ids: ['a'], names: ['b', 'c'] })).toBeNull()
     expect(recordsIn({ events: [] })).toBeNull()
   })
 })

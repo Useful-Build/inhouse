@@ -1414,7 +1414,7 @@ only)
             group's Always
             allow sets the others and says so (held back when every tool in it spends), the
             hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
-            records in one call (`bulk`: Klaviyo's `bulk_*` changes) is held the same way: "Changes many items at once"
+            records in one call (`bulk`: Klaviyo's `bulk_*` changes, its list membership and its tag tools) is held the same way: "Changes many items at once"
             (`[data-bulk]`). The group is the tool's class (a
             reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read

@@ -36,7 +36,7 @@ export const STRIPE_MANIFEST: McpManifest = {
     send: ['send_money', 'send_stripe_feedback'],
     destructive: ['stripe_api_write'],
   }),
-  spends: money('send_money', 'transfer_money', 'convert_currency', 'stripe_api_write', 'stripe_analytics'),
+  spends: { ...money('send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'), stripe_analytics: { makes: 'other', money: true, billed: true } },
   calls: {
     stripe_api_write: {
       by: 'stripe_api_operation_id',

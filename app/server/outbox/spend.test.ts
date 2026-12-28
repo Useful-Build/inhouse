@@ -165,6 +165,13 @@ describe('it asks every time', () => {
     expect(c).not.toHaveProperty('levelTool')
   })
 
+  it('on a tool the service bills for running: the card says that beside the money mark', async () => {
+    tools = [connection({ mode: 'write', spends: { makes: 'other', money: true, billed: true } })]
+    const c = await card({ query: 'SELECT 1' })
+    expect(c).toMatchObject({ state: 'waiting', movesMoney: true, billedToRun: true })
+    expect(ActionCardSchema.parse(c)).toMatchObject({ billedToRun: true })
+  })
+
   it('on a tool that moves real money, even one listed as Always allow: the card says so, with no credits, price or quote', async () => {
     tools = [connection({ mode: 'write', spends: { makes: 'other', money: true } })]
     for (const args of [{ amount: 5000, currency: 'usd' }, { params: { ref: REF } }]) {
