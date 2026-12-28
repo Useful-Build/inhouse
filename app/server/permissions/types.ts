@@ -3,7 +3,7 @@
 // pure and property-tested; `claimGuardSql` states the same rules for the outbox's claim.
 import type { Guardrail } from '../../shared/contract/permissions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
-import type { ToolSpend } from '../../shared/spend.ts'
+import type { NamedCalls, ToolSpend } from '../../shared/spend.ts'
 import type { CeilingOperationKey, WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { AccountConnector, Effects } from '../outbox/operations/types.ts'
 
@@ -61,6 +61,8 @@ export interface Resolved {
   toolMode?: 'write' | 'ask'
   /** A connected tool that only reads (the hub's class): the card's words, never the decision. */
   toolReads?: true
+  /** A connected tool Inhouse reviewed (the hub's word): the card's words, never the decision. */
+  toolReviewed?: true
 }
 
 export type RefuseReason =
@@ -136,6 +138,10 @@ export interface ConnectionWriteToolFacts {
   reads?: true
   /** The hub's review says it spends the account's balance or real money: every call asks, whatever `mode` says (shared/spend.ts). */
   spends?: ToolSpend
+  /** Inhouse reviewed the tool: how its card is worded, never whether it asks. Absent: not reviewed, or not known. */
+  reviewed?: true
+  /** What each kind of call it takes does, by the review: how its card is worded (shared/spend.ts). */
+  calls?: NamedCalls
 }
 
 /**

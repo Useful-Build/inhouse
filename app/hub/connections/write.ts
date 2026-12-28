@@ -28,7 +28,7 @@ import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
 import { pinHolds, type ConnectionRecord } from './record'
 import { callable, classedRead } from './snapshot'
 import { manifestOf, shownNow } from './defaults'
-import { loadManifests, spendOf } from '../connectors/mcp/manifests/index'
+import { callsOf, loadManifests, reviewsTool, spendOf } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { writeModeRefusal } from './drift'
 import { cutConnectionAnswer } from '../registry/cut'
@@ -112,6 +112,12 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   return { ok: true, value: { ref, ...(text !== '' ? { result: text } : {}), ...mark, ...links, ...media } }
 }
 
+/** Whether an input schema names this argument at its top level. */
+function declares(schema: Record<string, unknown>, arg: string): boolean {
+  const props = schema.properties
+  return typeof props === 'object' && props !== null && Object.hasOwn(props, arg)
+}
+
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */
 export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null = null): WriteToolInfo[] {
   if (!r.listed || r.paused || r.state !== 'live') return []
@@ -119,6 +125,9 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
   for (const t of r.tools) {
     if (!callable(t, 'write')) continue
     const spend = spendOf(manifest, t.name)
+    // Only for a tool that takes the two arguments the review reads: a key the model adds beside them must never pick the card's title.
+    const said = callsOf(manifest, t.name)
+    const calls = said !== null && declares(t.inputSchema, said.by) && declares(t.inputSchema, said.inside) ? said : null
     // The quote's read by the name the agent calls, which is what the product knows a read by.
     const quotedBy = spend?.quotedBy === undefined ? undefined : r.tools.find(x => x.name === spend.quotedBy)?.hubName
     // Only a class Inhouse vouches for, a reviewed manifest's or our own connector's: a server's own hint could pass a
@@ -136,6 +145,8 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
       trusted: r.trusted,
       mode: t.mode === 'write' ? 'write' : 'ask',
       ...(reads ? { reads: true as const } : {}),
+      ...(reviewsTool(manifest, t.name) ? { reviewed: true as const } : {}),
+      ...(calls !== null ? { calls } : {}),
       ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}) } } : {}),
     })
   }

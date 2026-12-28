@@ -72,6 +72,9 @@ export const GUARDRAIL_TEXT: Readonly<Record<Guardrail, string>> = {
   browser: 'Needs a closer look',
 }
 
+/** A payment or refund that goes to the customer: what reaches them is the money. Whether they're emailed is the card's own line. */
+export const PAYS_CUSTOMER = 'Gives money to the customer'
+
 /** Names as a list a person reads: "Shopify", "Shopify and Gorgias" (no Oxford comma). */
 export const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
 /** The card's tool, or every tool a whole fix's steps use, each once. */
@@ -127,10 +130,14 @@ export function factsOf(card: ActionCard): string[] {
   // A purchase order pays and tells nobody: its answers' caption says what it does.
   if (card.purchaseOrder) return facts
   if (card.records > 1) facts.push(`${fmtCount(card.records, display())} records`)
-  if (card.reachesCustomer && card.guardrail !== 'customer') facts.push('Reaches customers')
+  const pays = card.reachesCustomer && card.guardrail === 'money'
+  if (pays) facts.push(PAYS_CUSTOMER)
+  else if (card.reachesCustomer && card.guardrail !== 'customer') facts.push(GUARDRAIL_TEXT.customer)
   if (!card.reversible && card.guardrail !== 'destructive') facts.push("Can't be taken back")
   // A change that only affects the customer (an order's hold) doesn't claim to reach them.
-  if (card.guardrail && !(card.guardrail === 'customer' && !card.reachesCustomer)) facts.push(GUARDRAIL_TEXT[card.guardrail])
+  // A tool Inhouse reviewed asks by its level: nobody needs to look at it more closely.
+  const said = pays || (card.guardrail === 'customer' && !card.reachesCustomer) || (card.guardrail === 'unreviewed' && card.reviewed)
+  if (card.guardrail && !said) facts.push(GUARDRAIL_TEXT[card.guardrail])
   return facts
 }
 

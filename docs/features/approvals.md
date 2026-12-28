@@ -139,7 +139,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             refund; two questions under "Needs your answer": one in the Wholesale and gift tags chat, one a routine
             asked its creator, which has no chat to open)
   Selector: the list's sections (above; for an admin, "Waiting on your team" holds members' cards); a card `[data-action-card="<state>"]` (`role="group"` named by its
-            title): kicker, title, the server's lines, facts (tool, records, "Reaches customers", "Can't be taken back"
+            title): kicker, title, the server's lines, facts (tool, records, "Reaches customers" (a refund: "Gives money to the customer"), "Can't be taken back"
             (never for a connected tool our own review or connector says only reads), the guardrail),
             `[data-card-actions]` buttons, Open (only for a chat the viewer may open), and no
             `role="timer"` (no hold since #1570); a question `[data-question]` with one button per option (a card of
@@ -367,8 +367,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             $10.00), and its line on the customer's email says what is asked ("Shopify is asked to email the customer about the
             refund: yes"), as whether the order has an address isn't read; a refund Shopify would refuse as it is
             (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
-            a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
-            Moves money")
+            a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Gives money to the
+            customer, can't be taken back.": what reaches them is the money, and the email line above says whether they're emailed)
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark; a second batch stopped halfway: the
             store's count is the card's, and an Admin who neither asked nor approved is refused),
@@ -507,7 +507,8 @@ demo's Larkdesk ticket chat)
             Show more.", or "It goes out now. Press Show all to see the rest." while a long value or the panel's long list
             is folded; a call that only may spend shows its rows the same way, and its spend caption
             ends with where the rest is; `[data-card-unreviewed]` (one sentence:
-            "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
+            "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."; a tool our manifest names
+            has no such sentence and no "Needs a closer look", only the quiet risk line), `[data-card-args]` with one
             `[data-arg]` per argument shown (on the card as above, each by its plain field name, a nested one by every name that leads to it, as in "Style
             tags 1"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
@@ -604,7 +605,7 @@ demo's Larkdesk ticket chat)
             (route 169 withdraws a read's waiting cards and tells their tasks), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
             approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
             with the value it sent; how many stay in view; the fold and the joiner note), src/screens/chat/AskCard.inputs.test.ts
-            (the rows in view, the "Show N more" count and the caption at 7, 8, 9 and 41 inputs), src/screens/chat/AskCard.test.ts (the fold, Show all,
+            (the rows in view, the "Show N more" count and the caption at 7, 8, 9 and 41 inputs; a reviewed tool's card), src/screens/chat/AskCard.test.ts (the fold, Show all,
             the joiner note), src/screens/chat/AskCard.sheet.test.ts (an answer from the full list leaves the answers drawn as it was opened), src/screens/chat/AskCard.instant.test.ts (a card decided elsewhere folds and focus moves to the title), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
             and the card gives back the same JSON byte for byte, or are refused for a true reason),
             server/egress/mcp-writes.test.ts and hub/outbox-entry/gateway.test.ts (the caps and characters at the
@@ -661,7 +662,11 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with every
             input on the card, up to 40 (past that, Show more says how many), those named as amounts before the others,
             each by its whole name in plain words ("Transfer amount", "Recipient email"), or as the tool wrote it when it isn't
-            plain words or would read like another, and its value as sent; no Price row, no word of
+            plain words or would read like another (a wrapper named "parameters", "params", "arguments" or "args" is left out), and its value as sent. Where the review
+            says what each kind of call does, the title says it (Stripe's general write: "Refund in Stripe", "Create a price in Stripe"), and an amount it
+            knows is in minor units reads as money beside the number sent: "$24.90 (sent as 2490)"; a refund, whose charge decides the currency,
+            says "$1.00 if the charge is in USD (sent as 100)", or "1.00 if the currency has cents (sent as 100)" when the call
+            names no currency (a Stripe refund often doesn't). Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
             Ask about it if you're not sure." A read that carries one (the agent's, a helper's or a
@@ -674,6 +679,7 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             src/screens/chat/spend-words.test.ts, shared/spend.test.ts, server/egress/spend-quote.test.ts (what counts as a
             quote; the read that keeps it), server/do/brand-agent/quotes.test.ts (the id, connection, chat, person, one use),
             server/outbox/spend.test.ts (known, unknown, stale, another person's; no Always allow),
+            server/outbox/operations/mcp-tool-call.test.ts (a refund's title and money, every case where the unit isn't known),
             hub/connections/spends.test.ts, src/agent/mock-actions.test.ts
   Gaps:     no real-build spec for the priced card yet (unit and server tests only)
 
@@ -772,7 +778,7 @@ Approvals and chat: a whole fix on one card (product and demo)
             on what it changes. A closed step on a tool nobody has reviewed shows its own card's first rows instead, with "and N
             more" (`[data-step-more]`), so one yes never runs an input the card neither shows nor counts. A step opens inside the card, any number at once, to everything it changes: a batch step
             reads every item (over ten scroll in a box the keyboard reaches; a failed read says so with Try again). What
-            reaches customers, moves money or can't be taken back is named with its step before the answers. There is no
+            reaches customers, gives money to the customer, moves money or can't be taken back is named with its step before the answers. There is no
             Always allow and no Undo. A bulk step going out offers "Stop the rest" as a batch card does (it stops that step by its
             own id, so the steps after it don't run); in the demo a fix's steps go out in one go, so it isn't offered there. While it runs each step says where it is ("Waiting its turn", "Going out now",
             "Done"), and a screen reader hears each start. The card says Done only when every step is; otherwise "Stopped at

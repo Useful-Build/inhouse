@@ -24,7 +24,7 @@ export function SheetDetails({ card, unreviewed, args, onFolded, className }: { 
       {card.says && <p className="m-0 mt-3 text-sm text-pretty text-foreground wrap-anywhere">{card.says}</p>}
       <SpendRows card={card} />
       {spendSource(card) !== null && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{spendSource(card)}</p>}
-      {unreviewed && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
+      {unreviewed && !card.reviewed && <p className="m-0 mt-3 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
       {card.purchaseOrder ? <OrderRows order={card.purchaseOrder} /> : <SingleRows card={card} args={args} onFolded={onFolded} />}
       {unreviewed && hasJoiners(card.lines) && <p className="m-0 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
       {card.detail?.note && <p className="m-0 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}

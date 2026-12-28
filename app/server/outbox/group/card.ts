@@ -43,7 +43,7 @@ function stepOf(row: StepRow, card: ActionCard): ActionStep {
   return {
     n: row.group_step, id: card.id, rev: card.rev, state: stepState(row), title: card.title, lines: card.lines, summary: card.says ?? card.title,
     tool: card.tool, records: card.records, reachesCustomer: card.reachesCustomer, reversible: card.reversible,
-    ...(card.guardrail !== undefined ? { guardrail: card.guardrail } : {}), ...(card.batch !== undefined ? { batch: card.batch } : {}),
+    ...(card.guardrail !== undefined ? { guardrail: card.guardrail } : {}), ...(card.reviewed ? { reviewed: true as const } : {}), ...(card.batch !== undefined ? { batch: card.batch } : {}),
     ...(card.detail !== undefined ? { detail: card.detail } : {}), ...(result !== undefined ? { result } : {}), ...(part !== null || someWentOut(row) ? { partDone: true as const } : {}),
     ...(lapsed !== undefined ? { lapsed } : {}), canResolve: card.can.resolve,
     ...(card.can.stopRest ? { canStop: true as const } : {}),
@@ -74,7 +74,7 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   const count = (state: ActionStepState) => items.filter(s => s.state === state).length
   const counts = { done: count('done'), failed: count('failed'), unclear: count('needs_check'), notRun: count('not_run') }
   // What only a single action says of itself isn't true of the group: each step says its own.
-  const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, plain: _p, says: _s, levelTool: _l, movesMoney: _m, like: _k, ...rest } = own
+  const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, reviewed: _v, plain: _p, says: _s, levelTool: _l, movesMoney: _m, like: _k, ...rest } = own
   const result = stepsResult(items)
   // Its bulk step was stopped with one still on its way: the card says so until that one ends.
   const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? (rows.some(nowReads) ? nowReadsStepsText(rows.every(nowReads)) : own.lapsed)

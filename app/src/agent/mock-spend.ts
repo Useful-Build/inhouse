@@ -17,7 +17,7 @@ export function spendRow(askedBy: string) {
   const can: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: true, deny: true, undo: false, resolve: false, withdraw: false }
   const card: ActionCard = {
     id: s.id, rev: 1, kind: 'exact', state: 'waiting', title: spendTitle({ makes, count }, { tool: s.connection.label })!, lines: s.lines, tool: s.connection, records: 1, reachesCustomer: false,
-    reversible: false, guardrail: 'unreviewed', chatId: null, askedBy, askedAt, serverNow: askedAt, can, nudgeAlways: false, approverKind: 'person',
+    reversible: false, guardrail: 'unreviewed', reviewed: true, chatId: null, askedBy, askedAt, serverNow: askedAt, can, nudgeAlways: false, approverKind: 'person',
     plain: plainToolCall(s.tool, { slug: s.connection.accountId.slice(4), label: s.connection.label }),
     spend: { makes, what, model, count, price: { credits, balance, after, until: instantOf(askedAt.ms + DEMO_PRICE_MS) } },
   }

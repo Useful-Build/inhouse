@@ -63,6 +63,7 @@ describe('a spend', () => {
     ['an amount by a name nobody listed', { recipient: who, quantity: 250000, currency: 'USDC' }, [...WHO, 'Quantity: 250000', 'Currency: USDC']],
     ['who pays beside who is paid', { from: { customer: 'cus_1' }, to: { account: 'acct_2' }, amount: 5 }, ['Amount: 5', 'From customer: cus_1', 'To account: acct_2']],
     ['a sum with a fee', { sum: 250000, recipient: who, fee: { amount: 3 } }, ['Fee amount: 3', 'Sum: 250000', ...WHO]],
+    ['a wrapper beside a name it would clash with', { params: { amount: 1 }, amount: 2 }, ['params.amount: 1', 'Amount: 2']],
     ['a list', { items: [{ amount: 1 }, { amount: 2 }] }, ['Items 1 amount: 1', 'Items 2 amount: 2']],
     ['names that read alike or say nothing', { a: { b: 1, _b: 2 }, ___: 3, 'pay: now': 4 }, ['a.b: 1', 'a._b: 2', '___: 3', '["pay: now"]: 4']],
   ])('a payment shows every input by its whole name, the values as sent: %s', (_, args, want) => {

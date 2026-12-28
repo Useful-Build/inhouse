@@ -103,6 +103,14 @@ describe('a spend\'s card', () => {
     expect(host.textContent).not.toMatch(/credit|price/i)
   })
 
+  test("a Stripe refund reads as one: its title, the money, and no wrapper before a name", async () => {
+    const lines = ['stripe_api_operation_id: "PostRefunds"', 'parameters.payment_intent: "pi_1"', 'parameters.amount: "$1.00 if the charge is in USD (sent as 100)"', 'parameters.metadata.order: "1042"']
+    await show(card(undefined, { movesMoney: true, reviewed: true, title: 'Refund in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))
+    expect(title()).toBe('Refund in Stripe')
+    expect([...host.querySelectorAll('[data-arg]')].map(r => r.textContent)).toEqual(['Amount$1.00 if the charge is in USD (sent as 100)', 'Stripe api operation idPostRefunds', 'Payment intentpi_1', 'Metadata order"1042"'])
+    expect(caption()).toBe('This tool can move real money, so it always asks first.')
+  })
+
   test('a payment keeps its amount in view when the card leads with a sentence or carries several inputs', async () => {
     const lines = [...Array.from({ length: 8 }, (_, i) => `field_${i}: "x"`), 'amount: 5000']
     await show(card(undefined, { movesMoney: true, title: 'Send money in Stripe', says: 'Send money in Stripe to acct_2.', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))

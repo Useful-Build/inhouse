@@ -16,6 +16,10 @@
 // moves money between the account's own balances and `convert_currency` changes it to another currency, so each always
 // asks. So does `stripe_api_write`, which can make a refund, a payout or a charge: we can't tell which from its name. `setup_recipient` only saves who can be paid. `atlas_company_formation` only drafts: the person reviews, pays,
 // signs and submits in the Dashboard (https://docs.stripe.com/atlas/agents).
+//
+// Its calls: each name is Stripe's own operation id, and each amount is in the currency's smallest unit, by Stripe's
+// published OpenAPI spec and https://docs.stripe.com/api/refunds/create, read 2026-12-28. Stripe
+// counts three currencies' decimals its own way (https://docs.stripe.com/currencies, its zero-decimal list and special cases).
 import { classes, money, type McpManifest } from './types'
 
 export const STRIPE_MANIFEST: McpManifest = {
@@ -33,5 +37,29 @@ export const STRIPE_MANIFEST: McpManifest = {
     destructive: ['stripe_api_write'],
   }),
   spends: money('send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'),
+  calls: {
+    stripe_api_write: {
+      by: 'stripe_api_operation_id',
+      inside: 'parameters',
+      does: {
+        PostRefunds: 'Refund',
+        PostCoupons: 'Create a coupon', PostCouponsCoupon: 'Update a coupon', DeleteCouponsCoupon: 'Delete a coupon',
+        PostCustomers: 'Create a customer', PostCustomersCustomer: 'Update a customer',
+        PostDisputesDispute: 'Update a dispute',
+        PostInvoices: 'Create an invoice', PostInvoicesInvoice: 'Update an invoice', PostInvoicesInvoiceFinalize: 'Finalize an invoice',
+        PostInvoicesInvoiceVoid: 'Void an invoice', PostInvoicesInvoiceMarkUncollectible: 'Mark an invoice as uncollectible',
+        PostInvoiceitems: 'Create an invoice item', PostInvoiceitemsInvoiceitem: 'Update an invoice item',
+        PostPaymentLinks: 'Create a payment link', PostPaymentLinksPaymentLink: 'Update a payment link',
+        PostPrices: 'Create a price', PostPricesPrice: 'Update a price',
+        PostProducts: 'Create a product', PostProductsId: 'Update a product',
+        PostPromotionCodes: 'Create a promotion code',
+        PostSubscriptions: 'Create a subscription', PostSubscriptionsSubscriptionExposedId: 'Update a subscription',
+        DeleteSubscriptionsSubscriptionExposedId: 'Cancel a subscription',
+      },
+      minor: { PostRefunds: 'amount', PostCoupons: 'amount_off', PostInvoiceitems: 'amount', PostPrices: 'unit_amount' },
+      ofCharge: ['PostRefunds'],
+      digits: { ISK: 2, UGX: 2, MGA: 0 },
+    },
+  },
   refusedExpands: { stripe_api_read: ['number', 'cvc', 'payload', 'verified_outputs', 'id_number'] },
 }

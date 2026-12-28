@@ -12,8 +12,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { PAYPAL_MANIFEST } from '../connectors/mcp/manifests/paypal'
+import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import { STRIPE_MANIFEST } from '../connectors/mcp/manifests/stripe'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
+import { WriteToolInfoSchema } from '../index/schemas'
 import { classOf, spendsAsk } from './defaults'
 import * as G from './gateway'
 import { objectOps } from './hooks'
@@ -104,6 +106,35 @@ describe('its level', () => {
     const pick = (mode: 'read' | 'write' | 'ask' | 'off') => confirmed(before, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'send_money', defHash: before.tools.find(t => t.name === 'send_money')!.defHash, mode }] }, STRIPE_MANIFEST)
     for (const mode of ['read', 'write'] as const) expect(pick(mode), mode).toMatchObject({ ok: false, code: 'invalid_args' })
     for (const mode of ['ask', 'off'] as const) expect(pick(mode).ok, mode).toBe(true)
+  })
+
+  it('the list says which tools the review names, and what each kind of Stripe\'s general write does', async () => {
+    const takes = (...names: string[]) => ({ ...tool('stripe_api_write', false), inputSchema: { type: 'object', properties: Object.fromEntries(names.map(n => [n, {}])) } }) as Tool
+    const list = await readList({ tools: [takes('stripe_api_operation_id', 'parameters'), tool('stripe_new_tool', false)], excluded: [], ttlMs: 60_000, era: 'modern' })
+    const r = withList(fresh(), list, { era: 'modern', ttlMs: 60_000 }, 1_800_000_000_000, STRIPE_MANIFEST)
+    const asks = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: t.defHash, hidden: null })) }
+    const out = writeToolsOf(asks, STRIPE_MANIFEST)
+    expect(out.map(t => [t.name, t.reviewed])).toEqual([['stripe_api_write', true], ['stripe_new_tool', undefined]])
+    expect(out[0]!.calls).toMatchObject({ by: 'stripe_api_operation_id', inside: 'parameters', does: { PostRefunds: 'Refund' }, minor: { PostRefunds: 'amount' } })
+    for (const t of out) expect(WriteToolInfoSchema.safeParse(t).success, t.name).toBe(true)
+    // A tool that doesn't take both arguments keeps its own name: an extra key must never title the card.
+    for (const names of [[], ['stripe_api_operation_id'], ['parameters'], ['method', 'params']]) {
+      const other = { ...asks, tools: asks.tools.map(t => (t.name === 'stripe_api_write' ? { ...t, inputSchema: takes(...names).inputSchema } : t)) }
+      expect(writeToolsOf(other, STRIPE_MANIFEST)[0], names.join()).toMatchObject({ name: 'stripe_api_write', reviewed: true })
+      expect(writeToolsOf(other, STRIPE_MANIFEST)[0]!.calls, names.join()).toBeUndefined()
+    }
+    expect(writeToolsOf(asks).map(t => [t.reviewed, t.calls])).toEqual([[undefined, undefined], [undefined, undefined]])
+  })
+
+  it('Slack\'s send, which its review names, adds one key to the list\'s row: `reviewed`', async () => {
+    const list = await readList({ tools: [tool('slack_send_message', false), tool('slack_new_tool', false)], excluded: [], ttlMs: 60_000, era: 'modern' })
+    const r = withList(fresh(), list, { era: 'modern', ttlMs: 60_000 }, 1_800_000_000_000, SLACK_MANIFEST)
+    const asks = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: t.defHash, hidden: null })) }
+    const [named, unknown] = writeToolsOf(asks, SLACK_MANIFEST)
+    const always = ['accountId', 'defHash', 'description', 'generation', 'hubName', 'inputSchema', 'mode', 'name', 'policyRev', 'trusted']
+    expect(Object.keys(unknown!).sort()).toEqual(always)
+    expect(Object.keys(named!).sort()).toEqual([...always, 'reviewed'].sort())
+    expect(named!.reviewed).toBe(true)
   })
 
   it('a tool its review classed keeps that class when it spends', () => {
