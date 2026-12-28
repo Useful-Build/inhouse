@@ -94,7 +94,8 @@ test('Tools: a disconnected tool reads as off on its page, in the count and in t
   await expect(page.locator('[data-tool-example]')).toHaveCount(0)
   await shot(page, 'tool-disconnected-page')
   await go(page, '#/tools')
-  await expect(page.getByRole('heading', { name: 'Needs you 1' })).toBeVisible()
+  // This scenario's connections by address can't be read, so no section says how many it holds.
+  await expect(page.getByRole('heading', { name: 'Needs you', exact: true })).toBeVisible()
   await expect(toolRow(page, 'Gorgias')).toContainText("Gorgias's sign-in ended")
   await go(page, '#/chats/new')
   await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
