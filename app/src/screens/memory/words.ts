@@ -3,12 +3,14 @@ import type { MemoryLine } from '../../agent/types'
 import { fmtNearDay, msOf } from '../../lib/format'
 import { display } from '../../state/display'
 
-const withDay = (what: string, l: MemoryLine, now: number) => what + (l.at ? `, ${fmtNearDay(l.at, now, display())}` : '')
+/** What the server writes after the name of whoever said it. */
+const TOLD = / told your Inhouse agent( in a (task|chat))?$/
+const withDay = (what: string, l: MemoryLine, now: number, join = ', ') => what + (l.at ? `${join}${fmtNearDay(l.at, now, display())}` : '')
 
-/** Where a remembered line came from: "Sam told your Inhouse agent in a task, Nov 4". */
-export const memorySource = (l: MemoryLine, now: number): string => withDay(l.source, l, now)
-/** The same at the end of a row, where the page says the rest: "Sam, Nov 4". A source that names nobody stays whole. */
-export const memoryBy = (l: MemoryLine, now: number): string => withDay(l.source.replace(/ told your Inhouse agent( in a (task|chat))?$/, ''), l, now)
+/** Who proposed what waits, and when: "Sam, in a task on Nov 4". A source that names nobody stays whole. */
+export const proposedBy = (l: MemoryLine, now: number): string => (TOLD.test(l.source) ? withDay(l.source.replace(TOLD, ', in a task'), l, now, ' on ') : withDay(l.source, l, now))
+/** Who said a remembered line, and when: "Sam, Nov 4". A source that names nobody stays whole. */
+export const memoryBy = (l: MemoryLine, now: number): string => withDay(l.source.replace(TOLD, ''), l, now)
 
 /** Newest first. A line with no time goes last, in the order it came. */
 export const newestFirst = (lines: MemoryLine[]): MemoryLine[] => {

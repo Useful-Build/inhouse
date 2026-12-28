@@ -3,12 +3,10 @@
 // `approveMemory`, or with nothing waiting (an empty section); it sits below the team's rules instead of above; a card
 // loses its fact's text, who saved it or when; Approve or Reject runs the other decision or the wrong fact; a fact's text
 // is read as anything but plain text; a Member gets a Forget on a team rule, which only an Admin may forget, or loses it on
-// their own; a change's marked words leave out what it takes away or adds.
+// their own.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import fc from 'fast-check'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { runs } from '../../../shared/testing/prop-runs'
 import type { AgentData, MemoryLine, WaitingMemory } from '../../agent/types'
 
 const store = new Map<string, string>()
@@ -19,7 +17,6 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 const { agent, demo } = await import('../../agent')
 const { useUi } = await import('../../state/store')
 const { Memory } = await import('../Memory')
-const { wordDiff } = await import('../memory/words')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -72,8 +69,8 @@ it('an approver sees "Pending approval" first, one row per fact with its text, w
   expect(headings()[0]).toContain('Waiting for you')
   expect(cards()[0].compareDocumentPosition(lines()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(cards().map(c => [...c.querySelectorAll('p')].map(p => p.textContent))).toEqual([
-    ['New', 'Kestrel wants PDFs', expect.stringMatching(/^Priya told your Inhouse agent in a task, .*20/)],
-    ['New', '**Ship** [heavy](https://example.test) orders by courier', expect.stringMatching(/^Priya told your Inhouse agent in a task, .*20/)],
+    ['New', 'Kestrel wants PDFs', expect.stringMatching(/^Priya, in a task on .*20/)],
+    ['New', '**Ship** [heavy](https://example.test) orders by courier', expect.stringMatching(/^Priya, in a task on .*20/)],
   ])
   expect(host.querySelector('a')).toBeNull()
   // Each button says which rule it acts on; Reject asks first.
@@ -181,7 +178,7 @@ it('one group shows as one list without its heading, newest first', async () => 
   const line = (key: string, ms?: number): MemoryLine => ({ key, text: key, source: 'Added during setup', rev: 1, ...(ms === undefined ? {} : { at: { iso: new Date(ms).toISOString(), ms } }) })
   await page({ waiting: list([]), memory: { team: [{ group: 'Shared with the team', lines: [line('setup'), line('older', at.ms - 1000), line('newer', at.ms)] }], personal: [] } })
   expect(headings()).toEqual(['Shared with everyone', 'How it works'])
-  expect(lines().map(l => l.firstElementChild!.textContent)).toEqual(['newer', 'older', 'setup'])
+  expect(lines().map(l => l.querySelector('p')!.textContent)).toEqual(['newer', 'older', 'setup'])
 })
 
 it("Forget on a team rule is an Admin's; a person's own is always theirs", async () => {
@@ -209,20 +206,4 @@ it('changing a line opens a task with its words; with learning off nothing about
   expect(host.textContent).toContain('Off. Inhouse saves nothing new about you.')
   expect(names(host).filter(n => /^(Change|addAdd|Remember)/.test(n!))).toEqual([])
   expect(names(lines()[0])).toEqual([`Forget: ${text}`])
-})
-
-it('a marked change always holds the old words and the new ones, in order', () => {
-  const words = fc.array(fc.constantFrom('a', 'b', 'c', 'd', 'e'), { minLength: 1, maxLength: 8 }).map(w => w.join(' '))
-  let marked = 0
-  fc.assert(fc.property(words, words, (was, now) => {
-    const parts = wordDiff(was, now)
-    if (parts === null) return
-    marked++
-    const read = (skip: string) => parts.filter(p => p.kind !== skip).map(p => p.text).join(' ')
-    expect([read('new'), read('old')]).toEqual([was, now])
-  }), { numRuns: runs('default') })
-  expect(marked).toBeGreaterThan(0)
-  // A changed space would go unseen in one marked sentence.
-  expect(wordDiff('a b c', 'a  b c')).toBeNull()
-  expect(wordDiff('a b\nc', 'a b c')).toBeNull()
 })

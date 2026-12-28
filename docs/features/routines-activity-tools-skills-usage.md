@@ -1849,7 +1849,7 @@ Plugins: Memory
             src/App.memory-route.test.ts (the old addresses, Back), src/screens/settings/menu-search.test.ts,
             src/agent/http/socket-client.test.ts (Undo after the forget's own live notice has read the list again),
             src/agent/http/answers-in-any-order.property.test.ts (a forgotten line stays away while its forget is saved),
-            src/screens/settings/memory-waiting.test.ts,
+            src/screens/settings/memory-waiting.test.ts, src/screens/memory/words.test.ts (the marked words),
             src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
             server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
             server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),

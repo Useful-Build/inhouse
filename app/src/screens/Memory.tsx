@@ -14,7 +14,7 @@ import { Confirm } from '../ui/fields'
 import { ListGate } from '../ui/list-state'
 import { LoadError } from '../ui/retry'
 import { gateOf } from './list-gate'
-import { memoryBy, memorySource, newestFirst, waitingWords, wordDiff } from './memory/words'
+import { memoryBy, newestFirst, proposedBy, waitingWords, wordDiff } from './memory/words'
 import { waitingList } from './settings/waiting-list'
 import type { ShownMemory, WaitingState } from './settings/waiting-list'
 import { tell } from './settings/write'
@@ -40,7 +40,7 @@ function Line({ l, mayChange, mayForget, approves }: { l: MemoryLine; mayChange:
   return (
     <li data-memory-line className="group/line relative flex items-baseline gap-x-4.5 gap-y-1 rounded-xl px-3 py-2.25 hover:bg-accent has-focus-visible:bg-accent max-sm:flex-wrap">
       <div className="min-w-0 flex-1 text-md text-pretty wrap-anywhere max-sm:basis-full">
-        {l.text}
+        <p className="m-0">{l.text}</p>
         {previous && <p className={cn(META, 'mt-0.5')}>{`Before: ${previous.text} · Approved by ${previous.approvedBy}, ${fmtMarkerTime(previous.at, now, display())}`}</p>}
       </div>
       <span className="max-w-45 flex-none text-right text-sm text-muted-foreground transition-opacity group-hover/line:opacity-0 group-has-focus-visible/line:opacity-0 max-sm:grow max-sm:text-left pointer-coarse:opacity-100">{memoryBy(l, now)}</span>
@@ -84,7 +84,7 @@ function WaitingCard({ l, busy, decide }: { l: ShownMemory; busy: boolean; decid
       <div>
         <p className={cn(META, 'mb-1.5')}>{w.kind}</p>
         <ProposedWords l={l} />
-        <p className={cn(META, 'mt-1.5')}>{memorySource(l, nowOf())}</p>
+        <p className={cn(META, 'mt-1.5')}>{proposedBy(l, nowOf())}</p>
         {l.changed && <p className="m-0 mt-0.5 text-sm text-warning-text">Changed since you opened this</p>}
         {l.note !== undefined && <p className="m-0 mt-0.5 text-sm text-warning-text">{l.note}</p>}
       </div>
