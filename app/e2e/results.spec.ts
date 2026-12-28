@@ -55,7 +55,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(figure(page, 'held')).toContainText('2 came back')
     const rest = page.getByRole('region', { name: 'Fixes to look at' })
     await expect(rest.getByText('Came back')).toHaveCount(2)
-    await expect(rest.getByText("Can't tell.")).toHaveCount(1)
+    await expect(rest.getByText("Can't tell")).toHaveCount(1)
     await axe(page)
     await fontsReady(page)
     await page.screenshot({ path: test.info().outputPath(`results-october-${theme}.png`) })
