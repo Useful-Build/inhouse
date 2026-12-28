@@ -664,7 +664,8 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             each by its whole name in plain words ("Transfer amount", "Recipient email"), or as the tool wrote it when it isn't
             plain words or would read like another (a wrapper named "parameters", "params", "arguments" or "args" is left out), and its value as sent. Where the review
             says what each kind of call does, the title says it (Stripe's general write: "Refund in Stripe", "Create a price in Stripe"), and an amount it
-            knows is in minor units reads as money beside the number sent: "$1.00 (sent as 100)", or "1.00 if the currency has cents (sent as 100)" when the call
+            knows is in minor units reads as money beside the number sent: "$24.90 (sent as 2490)"; a refund, whose charge decides the currency,
+            says "$1.00 if the charge is in USD (sent as 100)", or "1.00 if the currency has cents (sent as 100)" when the call
             names no currency (a Stripe refund often doesn't). Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.

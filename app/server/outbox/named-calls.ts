@@ -17,16 +17,17 @@ export const callDoes = (c: NamedCalls, args: Record<string, unknown>): string |
 
 /**
  * A minor-unit amount as money. A call may leave the currency out (a refund takes its charge's), and then only the unit is
- * known: the words say what they count on. Null for a currency whose decimals we don't know.
+ * known: the words say what they count on. So do they when the charge decides it, as the currency is then only the model's word. Null for a currency whose decimals we don't know.
  */
-function amountWords(c: NamedCalls, minor: number, currency: unknown): string | null {
+function amountWords(c: NamedCalls, minor: number, currency: unknown, ofCharge: boolean): string | null {
   if (currency === undefined) return sentAs(`${(minor / 100).toFixed(2)} if the currency has cents`, minor)
   if (typeof currency !== 'string') return null
   const code = currency.toUpperCase()
   const digits = Object.hasOwn(c.digits, code) ? c.digits[code] : currencyDigits(code)
   if (digits === undefined) return null
   const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: code, minimumFractionDigits: digits, maximumFractionDigits: digits })
-  return sentAs(money.format(minor / 10 ** digits), minor)
+  const words = money.format(minor / 10 ** digits)
+  return sentAs(ofCharge ? `${words} if the charge is in ${code}` : words, minor)
 }
 
 /** The arguments as the card lists them: the amount the review knows the unit of said as money, all else as sent. Never what goes out. */
@@ -36,6 +37,6 @@ export function withMoneyWords(c: NamedCalls, args: Record<string, unknown>): Re
   if (input === undefined || !isObject(inputs) || !Object.hasOwn(inputs, input)) return args
   const minor = inputs[input]
   if (typeof minor !== 'number' || !Number.isSafeInteger(minor)) return args
-  const words = amountWords(c, minor, inputs.currency)
+  const words = amountWords(c, minor, inputs.currency, c.ofCharge.some(name => name === args[c.by]))
   return words === null ? args : { ...args, [c.inside]: { ...inputs, [input]: words } }
 }

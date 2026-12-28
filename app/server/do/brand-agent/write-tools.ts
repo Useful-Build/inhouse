@@ -54,7 +54,7 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       reviewed: z.literal(true).optional(),
       calls: z.object({
         by: z.string().max(128), inside: z.string().max(128), does: z.record(z.string(), z.string().max(60)), minor: z.record(z.string(), z.string().max(128)),
-        digits: z.record(z.string(), z.int().min(0).max(4)),
+        ofCharge: z.array(z.string().max(128)), digits: z.record(z.string(), z.int().min(0).max(4)),
       }).optional(),
     })).max(WRITE_TOOLS_ANSWER_MAX),
     partial: z.literal(true).optional(),

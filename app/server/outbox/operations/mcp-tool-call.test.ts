@@ -76,7 +76,7 @@ describe('a connected tool call\'s title', () => {
 })
 
 describe('a tool whose review says what each kind of call does', () => {
-  const calls: NamedCalls = { by: 'operation', inside: 'parameters', does: { PostRefunds: 'Refund', PostCustomers: 'Create a customer' }, minor: { PostRefunds: 'amount' }, digits: { ISK: 2 } }
+  const calls: NamedCalls = { by: 'operation', inside: 'parameters', does: { PostRefunds: 'Refund', PostCustomers: 'Create a customer', PostPrices: 'Create a price' }, minor: { PostRefunds: 'amount', PostPrices: 'unit_amount' }, ofCharge: ['PostRefunds'], digits: { ISK: 2 } }
   const cardOn = (args: McpCallArgs['arguments'], reviewed: { calls?: NamedCalls } = { calls }) => {
     const facts = { connections: [{ accountId: 'mcp:stripe', label: 'Stripe', live: true, paused: false, writeTools: [{ name: 'stripe_api_write', hubName: 'stripe_stripe_api_write', ...reviewed }] }] } as unknown as ResolveFacts
     return mcpToolCall.card({ connection: 'mcp:stripe', tool: 'stripe_api_write', arguments: args }, facts)
@@ -85,21 +85,25 @@ describe('a tool whose review says what each kind of call does', () => {
 
   it('titles a refund by what it does and says its amount as money, with the number that is sent', () => {
     const args = refund({ amount: 100, currency: 'usd' })
-    expect(cardOn(args)).toEqual({ title: 'Refund in Stripe', lines: ['operation: "PostRefunds"', 'parameters.amount: "$1.00 (sent as 100)"', 'parameters.currency: "usd"'] })
+    expect(cardOn(args)).toEqual({ title: 'Refund in Stripe', lines: ['operation: "PostRefunds"', 'parameters.amount: "$1.00 if the charge is in USD (sent as 100)"', 'parameters.currency: "usd"'] })
     expect(args).toEqual(refund({ amount: 100, currency: 'usd' }))
     // Without the review's word, nothing is worked out.
     expect(cardOn(args, {})).toEqual({ title: 'Api write in Stripe', lines: ['operation: "PostRefunds"', 'parameters.amount: 100', 'parameters.currency: "usd"'] })
   })
 
   it.each([
-    ['no cents', { amount: 500, currency: 'jpy' }, '"¥500 (sent as 500)"'],
-    ['the service counts its decimals its own way', { amount: 500, currency: 'isk' }, '"ISK\u00a05.00 (sent as 500)"'],
+    ['no cents', { amount: 500, currency: 'jpy' }, '"¥500 if the charge is in JPY (sent as 500)"'],
+    ['the service counts its decimals its own way', { amount: 500, currency: 'isk' }, '"ISK\u00a05.00 if the charge is in ISK (sent as 500)"'],
     ['the call names no currency', { amount: 100 }, '"1.00 if the currency has cents (sent as 100)"'],
     ['a currency nobody knows', { amount: 100, currency: 'zzz' }, '100'],
     ['an amount that is no whole number', { amount: 1.5, currency: 'usd' }, '1.5'],
     ['an amount sent as text', { amount: '100', currency: 'usd' }, '"100"'],
   ])('never guesses a unit: %s', (_, parameters, want) => {
     expect(cardOn(refund(parameters)).lines).toContain(`parameters.amount: ${want}`)
+  })
+
+  it('says the money plainly where the call itself sets the currency', () => {
+    expect(cardOn({ operation: 'PostPrices', parameters: { unit_amount: 2490, currency: 'usd' } }).lines).toContain('parameters.unit_amount: "$24.90 (sent as 2490)"')
   })
 
   it('leaves the amount of a call whose unit the review doesn\'t name, and the title of one it doesn\'t know', () => {

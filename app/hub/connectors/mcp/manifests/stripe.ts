@@ -57,6 +57,7 @@ export const STRIPE_MANIFEST: McpManifest = {
         DeleteSubscriptionsSubscriptionExposedId: 'Cancel a subscription',
       },
       minor: { PostRefunds: 'amount', PostCoupons: 'amount_off', PostInvoiceitems: 'amount', PostPrices: 'unit_amount' },
+      ofCharge: ['PostRefunds'],
       digits: { ISK: 2, UGX: 2, MGA: 0 },
     },
   },

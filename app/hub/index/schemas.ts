@@ -508,7 +508,7 @@ export const WriteToolInfoSchema = z.strictObject({
   reviewed: z.literal(true).optional(),
   calls: z.strictObject({
     by: z.string().max(128), inside: z.string().max(128), does: z.record(z.string(), z.string().max(60)), minor: z.record(z.string(), z.string().max(128)),
-    digits: z.record(z.string(), z.int().min(0).max(4)),
+    ofCharge: z.array(z.string().max(128)), digits: z.record(z.string(), z.int().min(0).max(4)),
   }).optional(),
 })
 /** Every `iss` value a sign-in's return carried, in order, or null for none; two or more is a doubled `iss` (refused by the hub). */

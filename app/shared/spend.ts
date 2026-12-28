@@ -106,6 +106,8 @@ export type NamedCalls = {
   does: Record<string, string>
   /** By that name: the input that is a whole number of the currency's smallest unit. */
   minor: Record<string, string>
+  /** The names whose money is in the currency of the charge they act on (a refund), whatever currency the call names. */
+  ofCharge: string[]
   /** Where the service counts a currency's decimals differently from ISO 4217. */
   digits: Record<string, number>
 }

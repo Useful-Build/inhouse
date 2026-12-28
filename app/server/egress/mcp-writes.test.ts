@@ -259,7 +259,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
   })
 
   it('a tool Inhouse reviewed says so on its card, still an exact `unreviewed` one; what goes out is the call as sent', async () => {
-    const calls = { by: 'operation', inside: 'parameters', does: { PostRefunds: 'Refund' }, minor: { PostRefunds: 'amount' }, digits: {} }
+    const calls = { by: 'operation', inside: 'parameters', does: { PostRefunds: 'Refund' }, minor: { PostRefunds: 'amount' }, ofCharge: ['PostRefunds'], digits: {} }
     const w = setup({ connections: [{ ...NOTES, writeTools: [{ ...NOTES.writeTools[0]!, reviewed: true, calls }] }] })
     const args = { operation: 'PostRefunds', parameters: { amount: 100, currency: 'usd' } }
     const r = await w.call('notes_notes_write', args)
