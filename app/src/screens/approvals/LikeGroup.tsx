@@ -126,7 +126,7 @@ export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
             <ChangeSlot text={change.text} onText={text => setChange({ open: true, text })} busy={busy !== null} className="pt-4" onSend={note => send('change', note)}
               onCancel={() => { flushSync(() => setChange(c => ({ ...c, open: false }))); focusChange(foot.current) }} />
           ) : (
-            <CardAnswers card={null} captions={captions} answers={answers} place="card" hints={hints} busy={busy !== null} kept={false} pressed={busy}
+            <CardAnswers card={null} captions={captions} answers={answers} place="card" hints={hints} long busy={busy !== null} kept={false} pressed={busy}
               onPress={a => { if (a.key === 'change') setChange(c => ({ ...c, open: true })); else send(a.key === 'approve' ? 'approve' : 'deny') }} />
           )}
         </div>

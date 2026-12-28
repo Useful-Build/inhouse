@@ -23,7 +23,8 @@ Approvals: every request in full, two to a row
             line and leaves the count), and one answered here that came back, needs a check or didn't go as approved. "Always allow"
             also keeps its own notice, and a connect question stays to say what was connected. A live notice adds a new
             request at the end of its section. A failed read says so with Retry, never the empty words. Nothing waiting says
-            "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since the page opened
+            "Nothing is waiting for you." with "Back to Today", and lists under Answered what was answered since the page opened,
+            but for the newest, which stays on the line under the title
   Covered:  src/screens/approvals/board.test.ts, src/screens/approvals/agent-asks.test.ts, e2e/approvals-page.spec.ts,
             e2e/today-redesign.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/navigation.spec.ts, e2e/states.ts
   Gaps:     the phone's one column has no browser check (phone specs are frozen)
@@ -51,7 +52,8 @@ Approvals: from the keyboard
             where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
             card doesn't offer. The card's answers show their keys once one was used. Four answers stay on one line at
             desktop width, with their keys shown or not, including a connected tool's "Always allow this tool" and in the
-            side sheet; a narrower window may wrap them
+            side sheet; so do a group's three answers with their keys shown; a narrower window may wrap them. The card
+            the keyboard is on has a focus ring
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
 Approvals: approve, edit

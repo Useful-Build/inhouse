@@ -150,7 +150,8 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   }
 
   const nothing = !loading && asks.state !== 'error' && drafts.note === undefined && rows.length === 0
-  const history = said.filter(s => s.kind !== 'draft' || !ids.includes(s.id))
+  // The newest answer is already on the line under the title.
+  const history = said.filter(s => s !== last && (s.kind !== 'draft' || !ids.includes(s.id)))
   return (
     <div ref={board} data-approvals className={cn('flex min-w-0 flex-col', !phone && 'min-h-0 flex-1')}>
       <div className={cn(COLUMN, 'flex-none pt-6')}>
@@ -180,7 +181,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
                 onFocusCapture={e => { if (e.target.matches(':focus-visible')) setAt(r.id) }}
                 // A press from the keyboard, or by one of the page's keys, has no click count.
                 onClickCapture={e => { byKey.current = e.detail === 0; setAt(r.id) }}
-                className="min-w-0 rounded-3xl outline-none *:h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                className="min-w-0 rounded-3xl outline-none *:h-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring">
                 {cardOf(r, hints && r.id === at)}
               </div>,
             ]

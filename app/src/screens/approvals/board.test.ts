@@ -190,6 +190,16 @@ describe('like requests, one answer', () => {
 })
 
 describe('from one request to the next', () => {
+  test('once the page empties, the last answer is said once and the earlier ones are listed', async () => {
+    await start(refund(1), refund(2))
+    await click(answer('approve', 'order 1'))
+    await settle()
+    await click(answer('approve', 'order 2'))
+    const text = host.textContent!
+    expect(host.querySelector('[data-approvals-empty]')).not.toBeNull()
+    expect([1, 2].map(n => text.split(`Refund order ${n}. It`).length - 1)).toEqual([1, 1])
+  })
+
   test('every request is drawn in full, so each takes one press; the answered one leaves and the line says what happened', async () => {
     await start(refund(1), refund(2), refund(3))
     expect([1, 2, 3].map(n => answer('approve', `order ${n}`)?.textContent)).toEqual(['Approve', 'Approve', 'Approve'])
