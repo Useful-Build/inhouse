@@ -600,7 +600,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             ("Connect a tool by address", then "Connect <name>", "<name> is connected"), one view at a time
             (`[data-step=address|signin|review|connected]`, `data-state` now); field "Address" and Continue, with the
             line "Only have the tool's website? ..."; "Who uses it" (Whole team or Just me); the found address
-            `[data-address-line]` with "Change"; the promise box ("Reads freely", "Asks before it changes anything");
+            `[data-address-line]` with "Change"; the promise box ("Reads freely", "Asks before it changes anything",
+            `[data-row=reads|asks|unlisted]`; in the steps window's rail `[data-fact=reads|asks|unlisted]`);
             the notice (`[data-connect-notice]`) with Copy details; buttons "Continue to <name>" with
             `[data-signin-host]` under it ("You sign in at <host>. Your password stays with <name>."), `[data-other-hosts]` with its box ("I
             know <host> and trust it with this account") when the sign-in also goes to another host, "Connect" (a
@@ -933,7 +934,12 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             the vendor page and the day read. Every open entry is listed (`listedCatalog`, the first entries first): the
             Not connected grid offers all 13 open connectors (Klaviyo, Notion, Linear, Airtable, Mailchimp, Gorgias,
             Stripe, PayPal, Customer.io, ShipBob, Loop Returns, Triple Whale and Higgsfield), with no proof gate or Preview badge; a
-            closed entry is never listed. Connect opens the dialog on the entry (its name in the h2, no address field) and
+            closed entry is never listed. Before anyone signs in, the dialog says what the tool can do, under "Reads freely"
+            and "Asks before it changes anything": three to five plain lines for each listed entry
+            (`src/screens/tools/connect/can-do.ts`), each resting on tools the entry's reviewed manifest names, in the
+            promise box and in the steps window's rail beside the sign-in. Triple Whale only reads, so it lists no change. Linear, whose manifest names no tool, and any
+            address Inhouse doesn't know show the two promises and "Once it's connected, you can review each of its tools."
+            Connect opens the dialog on the entry (its name in the h2, no address field) and
             Continue checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint, and the review classes each tool from the vendor's own whole list (the source and the day
             read in each manifest's header, 2026-12-14): Stripe, PayPal, Notion, Airtable, Klaviyo, Mailchimp, Gorgias
@@ -997,7 +1003,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
-            with its line and the brand-wide line, Continue checks the exact address, the entry is taken once),
+            with its line and the brand-wide line, Continue checks the exact address, the entry is taken once; what Klaviyo can do shows while
+            its address is checked and beside the sign-in, and a tool by address says its tools can be reviewed once connected),
+            src/screens/tools/connect/can-do.test.ts (a list for every listed entry and no other, and each line's tools
+            read against the entry's manifest and their class there),
             src/screens/tools/list.test.ts (listed and closed rows; Klaviyo signed in: a first list that failed
             shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (every open entry
             listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
@@ -1023,7 +1032,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
   Gaps:     the 13 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
-            until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
+            until it is tried live; Linear has no list of what it can do until its tools are reviewed; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
             live list names otherwise
             asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
             signed-in list is reviewed); a chat card's catalog connect offers no trust box (it answers the card and goes

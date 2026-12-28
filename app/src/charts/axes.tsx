@@ -2,7 +2,7 @@
 // fit under it and the baseline. Colours are the app's own tokens (the grid is the divider, the baseline the strong
 // border, the words the third ink), so a chart sits in the card like the rest of the answer.
 import type { ScaleLinear } from 'd3-scale'
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { type Frame, PAD } from './geometry'
 import { CHAR_W, fit, spacedLabels, spacedRows } from './x'
 
@@ -62,16 +62,16 @@ export function YLabels({ ys, labels, step, room, offset }: { ys: number[]; labe
 }
 
 /**
- * The plot's svg: a focus stop whose name says what's drawn. Pointer and focus handlers come from the chart; arrow keys
- * between points come later (the card's table reads every value now).
+ * The plot's svg: a focus stop whose name says what's drawn. Key, pointer and focus handlers come from the chart.
  */
-export function PlotSvg({ frame, label, tipId, tipShown, onFocus, onBlur, onPointerLeave, children }: {
+export function PlotSvg({ frame, label, tipId, tipShown, onFocus, onBlur, onKeyDown, onPointerLeave, children }: {
   frame: Frame
   label: string
   tipId: string
   tipShown: boolean
   onFocus: () => void
   onBlur: () => void
+  onKeyDown: (e: KeyboardEvent<SVGSVGElement>) => void
   onPointerLeave: () => void
   children: ReactNode
 }) {
@@ -85,6 +85,7 @@ export function PlotSvg({ frame, label, tipId, tipShown, onFocus, onBlur, onPoin
       tabIndex={0}
       onFocus={onFocus}
       onBlur={onBlur}
+      onKeyDown={onKeyDown}
       onPointerLeave={onPointerLeave}
       className="block overflow-visible rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >

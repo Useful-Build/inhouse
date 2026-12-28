@@ -645,3 +645,101 @@ describe('a model that doesn\'t line up', () => {
     expect(() => checkModel(barModel({ series: [{ name: 'Web', values: [1, Number.NaN, 3], color: 'var(--s1)' }] }))).toThrow(/finite/)
   })
 })
+
+describe('the keyboard', () => {
+  const key = (name: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init })
+    act(() => { document.activeElement!.dispatchEvent(e) })
+    return e
+  }
+  const said = () => host.querySelector('[aria-live="polite"]')!.textContent
+  const focus = (sel: string) => act(() => (host.querySelector(sel) as SVGElement).focus())
+  /** What Tab reaches inside the drawing's svg, itself included. */
+  const stops = () => all('svg[tabindex="0"], svg [tabindex="0"]')
+  const funnel = () => funnelModel([1000, 400, 100])
+
+  test.each([
+    ['line', lineModel(), 'Fri, Nov 20: Web $104, App $85', 'Tue, Nov 17: Web $120, App $80', 'Sat, Nov 21: Web $110, App $88'],
+    ['area', lineModel('area'), 'Fri, Nov 20: Web $104, App $85', 'Tue, Nov 17: Web $120, App $80', 'Sat, Nov 21: Web $110, App $88'],
+    ['bar', barModel(), 'Shoes: Web $131, App $82', 'Bags: Web $120, App $80', 'Hats: Web No data, App $79'],
+    ['sideways bar', barModel({ horizontal: true }), 'Shoes: Web $131, App $82', 'Bags: Web $120, App $80', 'Hats: Web No data, App $79'],
+  ])('moves along a %s chart with the tooltip following, and says the point', (_, model, before, first, last) => {
+    draw(model)
+    focus('svg[role="img"]')
+    // Focus alone says nothing here: the plot's own name and description are being read.
+    expect(said()).toBe('')
+    key('ArrowLeft')
+    expect(said()).toBe(before)
+    expect(tooltip()).toContain(before.split(':')[0])
+    key('ArrowRight')
+    expect(said()).toBe(last)
+    expect(key('Home').defaultPrevented).toBe(true)
+    expect(said()).toBe(first)
+    // The ends don't wrap.
+    key('ArrowLeft')
+    expect(said()).toBe(first)
+    key('ArrowRight')
+    expect(said()).not.toBe(first)
+    key('End')
+    expect(said()).toBe(last)
+    expect(tooltip()).toContain(last.split(':')[0])
+    // One Tab stop, so Tab (the browser's, untouched) leaves in one press; Escape and Back stay the page's.
+    expect(stops()).toHaveLength(1)
+    for (const e of [key('Tab'), key('Escape'), key('ArrowLeft', { altKey: true })]) expect(e.defaultPrevented).toBe(false)
+    expect(said()).toBe(last)
+  })
+
+  test.each([
+    ['pie', pieModel, '[data-chart-slice]', ['Accessories: $48, 48%', 'Bags: $39, 39%', 'Other: $13, 13%']],
+    ['funnel', funnel(), '[data-chart-stage]', ['Stage 1: $1000, 100% of the first stage', 'Stage 2: $400, 40% of the first stage', 'Stage 3: $100, 10% of the first stage']],
+  ])('moves between a %s chart\'s marks on one Tab stop, and says each', (_, model, sel, words) => {
+    draw(model)
+    const marks = all(sel) as SVGElement[]
+    const tabStops = () => marks.map(m => m.getAttribute('tabindex'))
+    expect(tabStops()).toEqual(['0', '-1', '-1'])
+    act(() => marks[0].focus())
+    const at = (i: number) => {
+      expect(document.activeElement).toBe(marks[i])
+      expect(said()).toBe(words[i])
+      expect(tooltip()).toContain(words[i].split(':')[0])
+    }
+    key('ArrowRight')
+    at(1)
+    key('End')
+    at(2)
+    key('ArrowRight')
+    at(2)
+    key('ArrowLeft')
+    at(1)
+    // Tab comes back to where the person was, and there's still only the one stop.
+    expect(tabStops()).toEqual(['-1', '0', '-1'])
+    expect(stops()).toHaveLength(1)
+    expect(key('Tab').defaultPrevented).toBe(false)
+    key('Home')
+    at(0)
+    act(() => marks[0].blur())
+    expect(said()).toBe('')
+  })
+
+  test.each([
+    ['line', lineModel(), 'svg[role="img"]'],
+    ['pie', pieModel, '[data-chart-slice]'],
+  ])('keeps the keys a %s chart handles from the page\'s own shortcuts, and lets the rest through', (_, model, sel) => {
+    draw(model)
+    focus(sel)
+    const heard: string[] = []
+    const listen = (e: KeyboardEvent) => { heard.push(e.key) }
+    window.addEventListener('keydown', listen)
+    for (const name of ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape']) key(name)
+    key('ArrowLeft', { altKey: true })
+    window.removeEventListener('keydown', listen)
+    expect(heard).toEqual(['Escape', 'ArrowLeft'])
+  })
+
+  test('a slice turned off hands the Tab stop to the first one showing', () => {
+    draw(pieModel)
+    focus('[data-chart-slice="Accessories"]')
+    act(() => (all('[data-chart-legend] button')[0] as HTMLButtonElement).click())
+    expect(all('[data-chart-slice]').map(s => s.getAttribute('tabindex'))).toEqual(['0', '-1'])
+  })
+})

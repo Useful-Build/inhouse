@@ -61,6 +61,20 @@ describe('helpers in the chat events', () => {
     expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool').map(s => s.label)).toEqual(want)
   }, { asksToRead: tool => tool === 'mcp__actions__notion_notion_fetch' || tool === 'Read' }))
 
+  it('a call that only asks a connected tool what it takes says that, never that it asked to read or got a change ready', () => inAgent(async h => {
+    const a = ok(await h.submit('c-inputs', 'key-input1'))
+    await settle()
+    const calls: [string, Record<string, unknown>][] = [
+      ['mcp__actions__notion_notion_fetch', { input_schema: true }], ['mcp__actions__notion_notion_move_pages', { input_schema: true }],
+      ['mcp__actions__notion_notion_fetch', { input_schema: true, id: 'x' }], ['mcp__actions__shopify_order_tag_add', { input_schema: true }],
+    ]
+    h.push(a.turnId, ev.started(), assistant(null, ...calls.map(([name, input], i) => ({ type: 'tool_use', id: `toolu_${i}`, name, input }))))
+    await settle()
+    const want = ["Looking up a tool's inputs", "Looking up a tool's inputs", 'Asking to read in one of your tools', 'Getting a change ready in Shopify']
+    expect(h.events(a.runId).flatMap(e => (e.type === 'step' ? [e.label] : []))).toEqual(want)
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool').map(s => s.label)).toEqual(want)
+  }, { asksToRead: tool => tool === 'mcp__actions__notion_notion_fetch' }))
+
   it('ends a helper whose result comes after a restart, and no other tool\'s result ends anything', () => inAgent(async h => {
     const a = ok(await h.submit('c-help2', 'key-help02'))
     await settle()

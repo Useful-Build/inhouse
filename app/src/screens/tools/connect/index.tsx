@@ -619,7 +619,7 @@ export function ConnectTool() {
         <ConnectWindow label={`Connect ${entry.name}`} onClose={close}>
           <View step="address">
             <Head heading={heading} mark={mark} title={`Connect ${entry.name}`} sub={entry.line} />
-            <PromiseBox reads={null} />
+            <PromiseBox known={known} />
             {who_}
             <Button size="lg" className={`mt-6 w-full ${LONG_LABEL}`} disabled={working} onClick={() => connectCatalog(entry)}>
               {busy === 'detect' ? <><Spinner aria-hidden="true" />Checking</> : <>{notice !== null ? 'Try again' : `Continue to ${entry.name}`}<Icon name="arrow_forward" size={17} /></>}
@@ -653,7 +653,7 @@ export function ConnectTool() {
     const steps = (kind === 'signin' || kind === 'app' || kind === 'key') && renewed === null && (kind !== 'key' || mcpHost !== null || builtKey)
     if (steps) {
       const sub = foundSub({ name: nm, kind, renew, keyInstead: app.keyInstead, leaving: busy === 'signin' && demo === null, loginHost, line: known?.line ?? null })
-      const facts = <FoundFacts who={who} address={mcp !== null && (entry === null || fromChat !== null) && !builtKey ? mcp : null} moved={conn === null ? moved : null} busy={working}
+      const facts = <FoundFacts known={known} who={who} address={mcp !== null && (entry === null || fromChat !== null) && !builtKey ? mcp : null} moved={conn === null ? moved : null} busy={working}
         onChangeAddress={changeable ? () => { setChecked(null); setNotice(null); app.clear() } : undefined}
         name={conn?.name ?? name} about={conn?.about ?? about} onName={changeable ? (n, a) => { setName(n); setAbout(a) } : undefined} />
       const frame: Frame = { mark, title, sub, heading, onClose: close, facts }
@@ -708,7 +708,7 @@ export function ConnectTool() {
               That address moved to <span className="font-mono text-foreground">{shortAddress(moved)}</span>, so that's the one Inhouse will use.
             </p>
           )}
-          {renewed !== null && <PromiseBox reads={null} />}
+          {renewed !== null && <PromiseBox known={known} />}
           {checked !== null && conn === null && !(kind === 'open' && working) && (
             <Details who={who} name={name} about={about} onChange={(n, a) => { setName(n); setAbout(a) }} />
           )}
@@ -741,7 +741,7 @@ export function ConnectTool() {
                   : conn.state !== 'unavailable' && <Button className="mt-5 w-full" size="lg" disabled={working} onClick={() => { setNotice(null); void confirm() }}>Try again</Button>}
               </>
             : <>
-                <PromiseBox reads={null} />
+                <PromiseBox known={known} />
                 <p role="status" className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Setting up its tools.</p>
                 {busy === 'confirm' && CARRIES_ON}
               </>}

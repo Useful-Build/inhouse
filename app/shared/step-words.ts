@@ -64,3 +64,5 @@ export const DESCRIBE_LABEL = 'Checking what your tools can do'
 export const GENERIC_LABEL = 'Using one of your tools'
 /** A connected tool that only reads and still asks first. */
 export const ASK_READ_LABEL = 'Asking to read in one of your tools'
+/** A connected tool asked only for what it takes (egress/listed-writes.ts `SCHEMA_ASK`): nothing is read or changed, and nobody is asked. */
+export const TOOL_INPUTS_LABEL = "Looking up a tool's inputs"

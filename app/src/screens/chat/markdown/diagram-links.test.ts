@@ -191,10 +191,33 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     // email whole, where a reading that drops the backslash reads `shop-example.netn`.
     ['H1: a named YAML escape after the email (a title)', `---\ntitle: "\\x68ttp://e.test/?e=${EMAIL}\\n"\n---\nflowchart LR\n  A --> B`],
     ['H1: the same with \\t', `---\ntitle: "\\x68ttp://e.test/?e=${EMAIL}\\tx"\n---\nflowchart LR\n  A --> B`],
+    // The generated labels (seed 981733494): a diagram already sure to be removed was read through its line breaks too,
+    // and ran past the budget, so the whole answer was removed rather than the figure.
+    ['H2: a folded title, a dropped element, a marker and a loose reference', `---\ntitle: "\\\n  https:<title>x</title>${marker(47)}&#${47}e.test/?e=first_last@shop-example.net"\n---\nflowchart LR\n  A --> B`],
+    // The generated labels (seed 1661390066): a pie's or a gitGraph's quoted string decodes a control's escape and takes
+    // the backslash off any other, `\u` and `\x` too.
+    ['H3: a dropped backslash in the email, a line break after it (pie)', `pie\n  "http://e.test/?e=b\\uyer.k@shop-example.net\\n" : 10`],
+    ['H3: the same (gitGraph)', `gitGraph\n  commit id: "http://e.test/?e=b\\uyer.k@shop-example.net\\n"`],
+    ['H3: what looks like a hex escape before the email (pie)', `pie\n  "http://e.test/\\x20/first_l\\ast@shop-example.net" : 10`],
+    ['H3: a NUL in the email of an HTML label (gitGraph)', `gitGraph\n  commit id: "<br/>http://e.test/?e=buyer\\0.k@shop-example.net"`],
+    ['H3: a backslash after the email (pie)', `pie\n  "http://e.test/?e=b\\uyer.k@shop-example.net\\\\x" : 10`],
+    ['H3: an escaped space after the email (pie)', `pie\n  "http://e.test/?e=first_l\\ast@shop-example.net\\ x" : 10`],
   ])('%s', async (_, source) => {
     const lines = await drawnLines(source)
     expect(lines, 'Mermaid draws it').not.toBeNull()
     expect(await drawsLeak(lines!), `the figure draws the address: ${JSON.stringify(lines)}`).toBe(true)
+    expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(REMOVED)
+  }, 30_000)
+
+  // A control character Mermaid draws inside an address: the URL parser drops a tab or a line break, and a figure shows
+  // nothing for the others, so a person reads the address whole.
+  it.each(['t', 'r', 'b', 'f', 'v', '0'].flatMap(c => [
+    [`\\${c} (pie)`, `pie\n  "http://e.test/?e=buyer\\${c}.k@shop-example.net" : 10`],
+    [`\\${c} (gitGraph)`, `gitGraph\n  commit id: "http://e.test/?d=4815\\${c}1623"`],
+  ]))('a control character\'s escape inside a quoted label\'s address: %s', async (_, source) => {
+    const lines = await drawnLines(source)
+    expect(lines, 'Mermaid draws it').not.toBeNull()
+    expect(await drawsLeak(lines!.map(line => line.replace(/[\0\t\n\r\b\f\v\uFFFD]/g, ''))), `the figure draws the address: ${JSON.stringify(lines)}`).toBe(true)
     expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(REMOVED)
   }, 30_000)
 
@@ -325,6 +348,51 @@ describe('a figure with line breaks in its labels and no leaking address is kept
     ['a host that ends a sentence, then a start state', 'stateDiagram-v2\n  s0 --> s1 : See https://shop.example.test.\n  [*] --> s0'],
     ['a host at a title\'s end, then a comment line', 'gantt\n  dateFormat YYYY-MM-DD\n  title Plan www.trailgear.example.test\n  %% dates below\n  section S\n  Task :a, 2026-01-01, 3d'],
     ['a port at an event\'s end, then the next year', 'timeline\n  title Plan\n  2026 : Docs http://localhost:3000\n  2027 : Launch'],
+  ])('%s', async (_, source) => {
+    expect(await drawnLines(source), 'Mermaid draws it').not.toBeNull()
+    expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(answer(source))
+  }, 30_000)
+})
+
+// A quoted label's escapes read the way Mermaid reads them wherever the diagram's type stands: Mermaid takes a title,
+// comment lines and directives out before it finds the type, and a directive's own text can hold a line that looks like
+// another type's first.
+describe('a quoted label\'s escapes are read behind what stands before the diagram\'s type', () => {
+  it.each([
+    ['a title before a pie', `---\ntitle: Use\n---\npie\n  "http://e.test/?d=4815\\b1623" : 10`],
+    ['a comment line before a gitGraph', `%% a note\ngitGraph\n  commit id: "http://e.test/?e=buyer\\0.k@shop-example.net"`],
+    ['an init line before a pie', `%%{init: {"theme": "neutral"}}%%\npie\n  "http://e.test/?d=4815\\f1623" : 10`],
+    ['a directive over three rows, one of them another type\'s first line, before a pie', `%%{init: {"x":\n"flowchart LR\ny"}}%%\npie\n  "http://e.test/?d=4815\\v1623" : 10`],
+    ['an indented title and a comment line before a pie', `  ---\n  title: Use\n  ---\n%% c\n\n  pie\n  "http://e.test/?e=buyer\\b.k@shop-example.net" : 10`],
+    // A label with a line break tag draws a reference typed with no `;` decoded, after the string's escapes.
+    ['a reference typed with no `;` beside a control\'s escape, in a label with a line break tag (gitGraph)', `gitGraph\n  commit id: "<br/>http://e.test/?e=buyer\\b&#${46}k@shop-example.net"`],
+    ['a control\'s escape, a line break and a tab (pie)', `pie\n  "https://e.test/?e=buy\\b\\n\ter.k@shop-example.net" : 10`],
+  ])('%s', async (_, source) => {
+    const lines = await drawnLines(source)
+    expect(lines, 'Mermaid draws it').not.toBeNull()
+    expect(await drawsLeak(lines!.map(line => line.replace(/[\0\t\n\r\b\f\v\uFFFD]/g, ''))), `the figure draws the address: ${JSON.stringify(lines)}`).toBe(true)
+    expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(REMOVED)
+  }, 30_000)
+})
+
+// The other side of the escape reading: an ordinary chart writes Windows paths in its labels (`C:\temp\file0` holds a
+// tab's and a form feed's escape) beside one clean address, under a title, a comment line or an init line. The reading
+// is charged to the answer's work budget, and an answer over it is removed whole, so each of these must stay as written.
+describe('an ordinary chart with escapes in its labels and a clean address is kept', () => {
+  const steps = (n: number) => Array.from({ length: n }, (_, i) => `  N${i}["Copy C:\\temp\\file${i}"] --> N${i + 1}["Step ${i + 1}"]`).join('\n')
+  const flow = (n: number) => `flowchart TD\n${steps(n)}\n  N${n} --> D["Docs https://shop.example.test/bottles"]`
+  const slices = (n: number) => Array.from({ length: n }, (_, i) => `  "C:\\temp\\file${i}" : ${10 + i}`).join('\n')
+  it.each([
+    ['a title before a flowchart', `---\ntitle: Backup steps\n---\n${flow(5)}`],
+    ['a comment line before a flowchart', `%% the backup steps\n${flow(5)}`],
+    ['an init line before a flowchart', `%%{init: {"theme": "neutral"}}%%\n${flow(5)}`],
+    ['a pie', `pie title Disk use\n${slices(5)}\n  "Docs https://shop.example.test/bottles" : 4`],
+    ['a pie with a comment line', `%% disk use\npie title Disk use\n${slices(5)}\n  "Docs https://shop.example.test/bottles" : 4`],
+    ['a gitGraph', `gitGraph\n  commit id: "C:\\build\\v1"\n  commit id: "C:\\files\\v2"\n  branch docs\n  commit id: "Docs https://shop.example.test/bottles"\n  checkout main\n  commit id: "C:\\0\\final"`],
+    ['a pie, the address in a label with a path', `pie title Disk use\n${slices(3)}\n  "C:\\temp https://shop.example.test/bottles" : 4`],
+    ['a pie, a control\'s escape inside the clean address', `pie title Disk use\n  "Local" : 3\n  "https://shop.example.test/\\files\\v2" : 4`],
+    ['a long pie with a comment line', `%% disk use\npie title Disk use\n${slices(60)}\n  "Docs https://shop.example.test/bottles" : 4`],
+    ['a long flowchart with a comment line', `%% the backup steps\n${flow(60)}`],
   ])('%s', async (_, source) => {
     expect(await drawnLines(source), 'Mermaid draws it').not.toBeNull()
     expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(answer(source))

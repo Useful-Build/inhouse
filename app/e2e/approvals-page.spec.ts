@@ -67,6 +67,7 @@ test('from the keyboard: the arrows move from card to card, C asks for a change,
   await expect(requests(page).locator('kbd')).toHaveCount(0)
   await page.keyboard.press('ArrowDown')
   await expect(requests(page).first()).toBeFocused()
+  await expect(requests(page).first()).toHaveCSS('outline-style', 'solid')
   const at = page.locator('[data-request]:focus')
   const title = 'Generate 1 image for 0.15 credits'
   for (let i = 0, n = await requests(page).count(); i < n && !(await at.innerText()).includes(title); i++) await page.keyboard.press('ArrowDown')
@@ -87,13 +88,26 @@ test('from the keyboard: the arrows move from card to card, C asks for a change,
   await expect(badge(page)).toContainText('15')
 })
 
+const oneLine = async (answers: Locator, count = 4) => {
+  await expect.poll(async () => {
+    const tops = await answers.evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)))
+    return { count: tops.length, oneTop: new Set(tops).size === 1 }
+  }).toEqual({ count, oneTop: true })
+}
+
+test('a group’s three answers sit on one line with their keys shown, two cards to a row at the narrowest', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await start(page)
+  await page.keyboard.press('ArrowDown')
+  const at = page.locator('[data-request]:focus')
+  for (let i = 0, n = await requests(page).count(); i < n && !(await at.innerText()).includes(GROUP); i++) await page.keyboard.press('ArrowDown')
+  await expect(at).toContainText(GROUP)
+  const answers = at.locator('[data-answers] button')
+  await expect(answers).toHaveText(['Approve all 3A', 'Change somethingC', 'No to allN'])
+  await oneLine(answers, 3)
+})
+
 test('four answers sit on one line at desktop width, on Approvals with their keys shown and in the task they came from', async ({ page }) => {
-  const oneLine = async (answers: Locator) => {
-    await expect.poll(async () => {
-      const tops = await answers.evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)))
-      return { count: tops.length, oneTop: new Set(tops).size === 1 }
-    }).toEqual({ count: 4, oneTop: true })
-  }
   await start(page)
   await page.keyboard.press('ArrowDown')
   const at = page.locator('[data-request]:focus')

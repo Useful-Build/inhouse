@@ -582,7 +582,8 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   const inputs = inputsOf(card)
   const args = unreviewed ? argRows(amountFirst(inputs.card)) : null
   const { steps } = card
-  const risk = gone || unreviewed ? null : steps ? stepsRisk(card) : riskLine(card)
+  const quiet = unreviewed && (!card.reviewed || !!card.spend || !!card.movesMoney)
+  const risk = gone || quiet ? null : steps ? stepsRisk(card) : riskLine(card)
   const table = !!batch && isTable(batch)
   const rows = batch ? batch.firstRows.slice(0, CARD_ROWS) : []
   const more = batch ? batch.itemCount - rows.length : 0
@@ -656,7 +657,7 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
       )}
       {!gone && card.says && <p className="m-0 mt-2.5 text-base leading-prose text-pretty text-foreground-2 wrap-anywhere" data-card-says>{card.says}</p>}
       {!gone && <SpendRows card={priced} />}
-      {unreviewed && !card.spend && !card.movesMoney && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
+      {unreviewed && !card.reviewed && !card.spend && !card.movesMoney && <p className="m-0 mt-2.5 text-sm leading-normal text-pretty text-foreground-3" data-card-unreviewed>{unreviewedText(card)}</p>}
       {batch && rows.length > 0 && (table ? (
         <table className="mt-2 w-full border-collapse text-approval-row text-foreground-2" data-card-rows>
           <thead>

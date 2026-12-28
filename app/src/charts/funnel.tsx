@@ -8,6 +8,7 @@ import * as m from 'motion/react-m'
 import { useId, useState } from 'react'
 import { shareText } from './block-model'
 import { segmentPath } from './geometry'
+import { moveFocus, Said } from './keys'
 import type { ChartModel } from './model'
 import { ENTER, SNAP, stageDelay, useEntered } from './motion'
 import { ChartTooltip, type Tip } from './tooltip'
@@ -26,6 +27,9 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
   const entered = useEntered()
   const enter = !still && !entered
   const [active, setActive] = useState<number | null>(null)
+  // The one stage Tab reaches (the last one visited); the arrow keys reach the rest.
+  const [stop, setStop] = useState(0)
+  const [said, setSaid] = useState('')
   const stages = model.series
   const known = stages.map(s => s.values[0])
   // A missing stage is drawn with no height; its words and shares never take it for a zero.
@@ -53,7 +57,7 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
 
   return (
     <>
-      <svg width={width} height={height} className="block overflow-visible" role="group" aria-label={`Funnel of ${model.x.values[0]}, ${n} stages`} aria-describedby={tip ? tipId : undefined}>
+      <svg width={width} height={height} className="block overflow-visible" role="group" aria-label={`Funnel of ${model.x.values[0]}, ${n} stages`} aria-describedby={tip ? tipId : undefined} onKeyDown={e => setSaid(moveFocus(e) ?? said)} onBlur={() => setSaid('')}>
         <defs>
           {stages.map((s, i) => (
             <clipPath key={s.name} id={`${clipId}-${i}`}>
@@ -78,7 +82,7 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
           return (
             <m.g
               key={s.name}
-              tabIndex={0}
+              tabIndex={stop === i ? 0 : -1}
               role="img"
               aria-label={`${s.name}: ${value}${share === null ? '' : `, ${share} of the first stage`}`}
               className="outline-none [&:focus-visible>rect]:stroke-foreground"
@@ -86,7 +90,7 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
               transition={still ? SNAP : { duration: 0.15 }}
               onPointerEnter={() => setActive(i)}
               onPointerLeave={() => setActive(null)}
-              onFocus={() => setActive(i)}
+              onFocus={() => { setActive(i); setStop(i) }}
               onBlur={() => setActive(null)}
               data-chart-stage={s.name}
             >
@@ -103,6 +107,7 @@ export function Funnel({ model, width, height, still }: { model: ChartModel; wid
         })}
       </svg>
       <ChartTooltip tip={tip} width={width} id={tipId} />
+      <Said text={said} />
     </>
   )
 }

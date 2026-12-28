@@ -9,6 +9,7 @@ import { AccessRefusedError, closedAfterRefusal, objectGate } from './auth/index
 import type { AuthStores, authenticate, checkAccess, checkOrigin } from './auth/index.ts'
 import { StoreUnavailableError } from './db/sql.ts'
 import { SECURITY_HEADERS, apiError, isUnchanged, keepPhotoHeaders } from './http.ts'
+import { RELEASE_HEADER } from '../shared/release-header.ts'
 import { respond, withSecurityHeaders } from '../shared/security-headers.ts'
 import { STORE_BINDINGS, matchRoute } from './routes.ts'
 import type { HandlerEnv, Route } from './routes.ts'
@@ -16,6 +17,9 @@ import type { LiveList } from '../shared/contract/keys.ts'
 import type { Principal } from './auth/principal.ts'
 import { safeError } from './safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from './trace/span.ts'
+
+// The commit the build came from (vite.config.ts `define`), `dev` outside CI and deploys.
+declare const __RELEASE_SHA__: string
 
 export interface ApiParts {
   authenticate: typeof authenticate
@@ -44,6 +48,12 @@ export function handlerEnv(env: Env): HandlerEnv {
   return Object.freeze(Object.fromEntries(Object.entries(env).filter(([k]) => !drop.includes(k)))) as HandlerEnv
 }
 
+/** `res`, naming the build that answered, so a tab left open across a release can tell. */
+export function named(res: Response): Response {
+  res.headers.set(RELEASE_HEADER, __RELEASE_SHA__)
+  return res
+}
+
 /**
  * One `/api` request in one span, from before sign-in to the answer the client gets: its route (the pattern, never the
  * path's ids), the matrix row's class, who asked by role, the status sent and our outcome. A refusal (sign-in, Origin,
@@ -53,6 +63,7 @@ export function api(parts: ApiParts, request: Request, env: Env, ctx: ExecutionC
   return withSpan('api.request', { 'inhouse.request_id': requestId }, async span => {
     const note: Outcome = { outcome: undefined }
     const res = await answer(parts, request, env, ctx, requestId, span, note)
+    named(res)
     span.setAttribute('http.response.status_code', res.status)
     markOutcome(span, note.outcome ?? (res.status >= 500 ? 'failed' : 'ok'), res.status >= 500)
     return res

@@ -87,3 +87,27 @@ export function spendTitle(s: { makes: SpendMakes; count?: number }, say: { tool
 
 /** Whether this call of a tool spends: the review names the tool, or the call carries a quote. */
 export const callSpends = (tool: { spends?: ToolSpend }, args: Record<string, unknown>): boolean => tool.spends !== undefined || carriesQuote(args)
+
+/** An amount said as money beside the number that goes out: "$1.00 (sent as 100)". */
+export const sentAs = (money: string, minor: number): string => `${money} (sent as ${minor})`
+/** Whether a card's value, as its line writes it, is one `sentAs` wrote. */
+export const SENT_AS = / \(sent as -?\d+\)"$/
+
+/**
+ * A connected tool that takes many kinds of call (Stripe's one write tool makes a refund, a price, a coupon) and names the
+ * one it makes in an argument, by its reviewed manifest (hub/connectors/mcp/manifests/types.ts `calls`): what each does and
+ * which input is money in the currency's smallest unit, for the approval card's words (server/outbox/named-calls.ts).
+ */
+export type NamedCalls = {
+  /** The argument that names the call, and the one that holds its inputs. */
+  by: string
+  inside: string
+  /** By that name: what the call does, in our words ("Refund"). */
+  does: Record<string, string>
+  /** By that name: the input that is a whole number of the currency's smallest unit. */
+  minor: Record<string, string>
+  /** The names whose money is in the currency of the charge they act on (a refund), whatever currency the call names. */
+  ofCharge: string[]
+  /** Where the service counts a currency's decimals differently from ISO 4217. */
+  digits: Record<string, number>
+}

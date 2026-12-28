@@ -177,8 +177,8 @@ test('a first question in a new chat leaves no room above it, folded or opened',
 
 // A note just before a code mode call (the demo's chart turn: an orders read, then "Plain JS, no type annotations." and
 // a script) is about the agent's code, not for the person: it draws in the live steps row from the start, as it ends up
-// once folded, and never as a bubble. It would fail if: the note drew as a bubble for any frame; the steps row wasn't
-// there while the turn was live; or the row didn't list the note.
+// once folded, and never as a bubble; the opened row shows the script's step, not the note. It would fail if: the note
+// drew as a bubble for any frame; the steps row wasn't there while the turn was live; or the opened row showed the note.
 test('a note just before a code mode call is in the steps row from the start, never a bubble', async ({ page }) => {
   const NOTE = 'Plain JS, no type annotations.'
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -200,5 +200,6 @@ test('a note just before a code mode call is in the steps row from the start, ne
   expect(seen.rowLive, 'the steps row held it while the turn was live').toBe(true)
   const row = log(page).locator('[data-steps][data-folded]').last()
   await row.locator('> button').click()
-  await expect(row.locator('[data-fold-note]').filter({ hasText: NOTE })).toHaveCount(1)
+  await expect(row.locator('[data-fold-notes]')).toContainText('Worked through your data')
+  await expect(row).not.toContainText(NOTE)
 })

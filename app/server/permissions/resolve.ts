@@ -44,6 +44,7 @@ export const resolve: ResolveFn = async (f, p, asCard = false) => {
   let accountGen: number
   let toolMode: 'write' | 'ask' | undefined
   let toolReads = false
+  let toolReviewed = false
   if (entry.connector === 'mcp') {
     const { connection: named, tool } = typeof args === 'object' && args !== null ? (args as { connection?: unknown; tool?: unknown }) : {}
     const c = f.connections.find(x => x.accountId === named)
@@ -55,6 +56,7 @@ export const resolve: ResolveFn = async (f, p, asCard = false) => {
     const t = c.writeTools.find(x => x.name === tool)
     toolMode = t !== undefined && callSpends(t, (args as { arguments: Record<string, unknown> }).arguments) ? 'ask' : t?.mode
     toolReads = t?.reads === true
+    toolReviewed = t?.reviewed === true
     // Before the scope, the card and the hash: what the person approves is the call that runs. Parsed again, so the
     // switch can't take the arguments past a cap the hub would refuse after the approval.
     if (t !== undefined && (toolMode === 'ask' || asCard)) {
@@ -100,5 +102,6 @@ export const resolve: ResolveFn = async (f, p, asCard = false) => {
     policyRev: POLICY_REV,
     ...(toolMode !== undefined ? { toolMode } : {}),
     ...(toolReads ? { toolReads: true as const } : {}),
+    ...(toolReviewed ? { toolReviewed: true as const } : {}),
   }
 }

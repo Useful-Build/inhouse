@@ -76,6 +76,11 @@ export const ResultsFixSchema = z.object({
   /** The title of the card it was started from; null once that card is past its retention. */
   title: z.string().nullable(),
   state: z.enum(HELD_STATES),
+  /**
+   * On an `unknown`: a team's rule left records of the kind out of the checks that would have told, and none of them found
+   * it, so there is no fix to judge. Beside the state, not one of its own: a tab open across the deploy refuses a state it doesn't know.
+   */
+  leftOut: z.boolean().optional(),
   closedAt: InstantSchema,
   /** When its 7 days are over. */
   dueAt: InstantSchema,

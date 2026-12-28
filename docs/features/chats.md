@@ -131,7 +131,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             starts again at a new step, card, answer or the turn a card's answer resumes, and never counts back; a
             reload or a chat first opened mid-task counts from the message's time on the frames' clock
             (`state/frame-clock.ts`), so a browser clock ahead of or behind the server's carries the same elapsed
-            time, and a mid-session clock correction moves the gap with it; switching to another chat and back
+            time, and a mid-session clock correction while awake moves the gap with it (a forward step across
+            sleep is ignored so a replayed frame doesn't drag it back); switching to another chat and back
             mid-task carries the clock on; a chat opened on a question asked days ago
             shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             OK" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending your OK" from the
@@ -167,7 +168,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             (finished: "Made a change in …" once it went out, under Always allow or an OK given while the task waited
             (`step.ran`), else "Got a change ready in …"); a tool that only reads but is set to ask first says "Asking to read
             in …", then "Asked to read in …", or "Read from …" once it went out; one that failed or was refused says "Reading from …" in red, never that it asked (our own review
-            or connector says which tools only read; on the server's word alone it keeps the change words). Any other connection by address
+            or connector says which tools only read; on the server's word alone it keeps the change words). A call that only asks a
+            connected tool what it takes (no card is made) says "Looking up a tool's inputs in …", then "Looked up …". Any other connection by address
             says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
             the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
             the step keeps (`stepWords`), so past tasks read this way too. A finished list leaves out "Picking the right
@@ -273,7 +275,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             inset (cards keep their full width). One narrow exception (#2355): a note whose next step is a code mode
             call (`code_run`, `code_describe`; the demo: "Show me a chart of revenue by channel") is about the agent's
             code, not for the person, so it is never a bubble: from the start it sits in the live steps row ("Worked",
-            the element the row stays at the end), listed with the steps after it; bubbles.ts `rowNotesOf`. At turn end the last text part steps up into the answer card (the same
+            the element the row stays at the end); bubbles.ts `rowNotesOf`. The opened row, live or ended, leaves that
+            note's words out when they are 120 characters or fewer (a longer one is likely a finding and stays) and lists the steps after it ("Worked through your data"); every other note and card shows.
+            Only the live step events tie a note to a step, so after a reload, or for a turn that ran while the chat wasn't open, the opened row shows every note. At turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
             every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
             a turn with no words has no answer card around a question it asked (it stands on its own, as it did live:
@@ -300,8 +304,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             options, a work row): its words say what it does. Only some icon-only ones do, in a word or two (Copy, Edit,
             Reply, Regenerate, Download, Attach, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
             More, the model, Send and Stop have none (the shell's Tooltips entry).
-  Covered:  e2e/chat-bubbles.spec.ts (a note just before a code mode call is never a bubble, the steps row holds it
-            while live and lists it), src/screens/chat/bubbles.test.ts (`rowNotesOf`: only a note whose next step is a
+  Covered:  e2e/chat-bubbles.spec.ts (a note just before a code mode call is never a bubble, the steps row is there
+            while live and opens without it), src/screens/chat/StepsLists.test.ts (a short such note is left out, a long one stays; other notes,
+            cards and steps stay; a turn from history shows every note), src/screens/chat/bubbles.test.ts (`rowNotesOf`: only a note whose next step is a
             code mode call; progress notes before other steps stay bubbles),
             e2e/chat-live-turn.spec.ts (the answer's box the same on every frame from its first word to the end),
             src/screens/chat/parts.test.ts (the work row has no tooltip),
@@ -368,7 +373,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             Per-helper seconds are the one step timing the chat shows (DESIGN_APP.md), from the frames'
             times: a working helper's read the browser's clock on the frames' clock (`state/frame-clock.ts`, the gap
             between a frame's time and its arrival, a newer live frame's and a corrected browser clock's step moving
-            it), so a browser clock ahead of the server's, behind it or corrected mid-session shows the
+            it, ignoring a forward step across sleep), so a browser clock ahead of the server's, behind it or corrected mid-session shows the
             same seconds, a helper seen starting live counts from when it was seen and one replayed from its frame's time.
             Data: the server reads the main agent's `Agent` calls in the runner's `sdk` events (`description` is the
             name, `subagent_type` the kind) and sends `helper.started` after the call's step, `step.helper` on each
@@ -405,7 +410,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             (the frames' caps, helper.progress, steps and reason caps), src/agent/mock.helpers-reload.test.ts (the demo's summary, trace and finding after a reload),
             src/screens/chat/view.test.ts (`helperFrames` through a turn: steps, ends, stopped and failed turns),
             src/screens/chat/helpers.test.ts (every line's words, finding, step counts and failure reasons; old traces
-            unchanged; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older never widens it, a browser clock corrected in either direction moves it, throws before any frame),
+            unchanged; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older or after sleep never widens it, a browser clock corrected in either direction moves it, throws before any frame),
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
             character and its state through a helper's life, step counts and plain-text failure reasons, Try again and a draft, the opened steps, the folded
             characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
@@ -1261,7 +1266,8 @@ Chat: answer actions
             next (one that still doesn't parse removes the diagram); elsewhere only what parses as an address there is
             kept; `htt#112;s://host/?d=<token>` draws a full address), and an address there that leaks removes the whole
             diagram, one written out in its source too; a diagram whose drawing Mermaid's order or HTML's parser decides
-            is removed whole as unreadable (fail closed), rather than read one more way: a scheme or `www.` that shows
+            is removed whole as unreadable (fail closed), rather than read one more way (nor through its line
+            breaks, which could run the text past its budget and cost the whole answer): a scheme or `www.` that shows
             only through dropped marks (not quotes: `{"https":true}` is kept) or through a span from a `<` to a later
             `>` (`htt<title>x</title>ps:`), a directive that shares a line with other text, and, in a diagram that names
             the web, a tag with an attribute, a comment or an element whose text the sanitizer drops, a `;` inside a
@@ -1372,7 +1378,10 @@ Chat: answer actions
             label's second row, a CSS comment the frame takes out, and an ordinary chart with a directive, a comment and
             style lines kept inside the budget) and CI's seed 1538829662 on #995 (a reference in an HTML frontmatter
             title's scheme, on main too), with the `;` reading held to Mermaid's own patterns on generated lines and in
-            linear time, CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
+            linear time, seed 981733494 (a folded title with a dropped element, a marker and a loose reference removes
+            the figure, not the answer), seed 1661390066 (a pie's or a gitGraph's quoted string, its
+            escapes read as Mermaid's parser reads them, control characters included, behind a title, a comment line
+            or a directive too, and ordinary charts with Windows paths in their labels kept inside the budget), CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
             review of #982 (a `|` or a `>` in the host after a break, and five ordinary charts kept: a path-less link
             ending its row before the next message, a comment line (sequence and gantt), a start state or the next
             event), with Fable's review of #978 (a marker left open, an escape or an escaped marker in a title,
@@ -1552,6 +1561,10 @@ Chat: chart cards
             off, and an Other that folds a blank slice is blank itself); days that fall in two years say their year on the axis, in the tooltip and in the table; Table is a real table of the block's data (the first column's name heads it, dates as the tooltip
             names them, values formatted as the chart's), showing the first 100 rows with "Show all N rows" for the rest,
             and the chart stays drawn behind it;
+            from the keyboard a chart is one Tab stop: Left and Right move along the points, slices or stages and Home
+            and End jump to the first and last (no wrapping), the tooltip follows, and a polite live region says the
+            point's name and value; focusing a line, area or bar chart starts at the last point, and Tab back into a pie
+            or funnel returns to the slice or stage last visited;
             Copy CSV copies the data (quoted as the block is written, a label that starts like a formula kept as text
             with a leading `'`) with a "CSV copied" toast; Save PNG saves the card as shown (header, chart, legend,
             source; no buttons) at twice its size in the current theme as `<title>.png` (`chart.png` without one), with
@@ -1573,7 +1586,8 @@ Chat: chart cards
             text runs, a PNG's legend cut under "+N more", a funnel over eight stages is refused), src/charts/Chart.test.ts (a lone end label clears its
             last segment, a lifted stack total clears a line point, a funnel stage is one solid shape, a stack's negative
             end, a negative sideways value clear of its name, shares that are small or have no value, days in two years, a crowded legend
-            keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest),
+            keeps one row and scrolls to its rest, the table first draws 100 rows and reveals the rest, each chart kind's
+            arrow, Home and End keys, its one Tab stop and what the live region says),
             shared/chart-block.test.ts (`chartBlockCsv`, a pie or funnel that repeats a label is
             refused, also as a property), shared/chart-block.property.test.ts (labels with unquoted commas, rows that read two
             ways), src/ui/z-layers.test.ts (Enlarge, the chart's and the diagram's, opens on the

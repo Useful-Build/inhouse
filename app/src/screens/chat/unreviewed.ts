@@ -18,10 +18,10 @@ export const UNREVIEWED_TEXT = "Inhouse hasn't reviewed this custom tool yet, so
  */
 export const UNREVIEWED_OWN_TEXT = "Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval."
 
-/** The card's sentence: an admins card says an admin approves; a card its asker answers says each use needs its OK. */
+/** The card's sentence: an admins card says an admin approves; a card its asker answers says each use needs its OK. Never on a tool Inhouse reviewed (`reviewed`). */
 export const unreviewedText = (card: Pick<ActionCard, 'approverKind'>): string => (card.approverKind === 'admins' ? UNREVIEWED_TEXT : UNREVIEWED_OWN_TEXT)
 
-/** A single card for a write on a tool connected by address: the server marks it `unreviewed` (a batch never is, N46). */
+/** A single card for a write on a tool connected by address: the server marks it `unreviewed` (a batch never is, N46), a tool Inhouse reviewed too (`reviewed`). */
 export const isUnreviewed = (card: Pick<ActionCard, 'guardrail' | 'batch'>): boolean => card.guardrail === 'unreviewed' && !card.batch
 
 /**
