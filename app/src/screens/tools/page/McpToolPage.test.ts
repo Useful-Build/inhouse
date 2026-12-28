@@ -220,6 +220,29 @@ describe('Overview', () => {
     // The button went with Overview: focus is on the tab it opened.
     expect(document.activeElement?.textContent).toBe('Permissions4')
   })
+  test('while Inhouse can\'t use the tool, it makes no claim beside the notice: no card, no count and no Ask, and the levels stay on Permissions', async () => {
+    const offered = () => [host.querySelector('[data-can]') !== null, button('Ask') !== undefined, host.querySelector('[role="tab"]:last-child')!.textContent]
+    const states: [Parameters<typeof show>[0], Parameters<typeof show>[1]?][] = [
+      [{ state: 'sign_in_again' }], [{ state: 'needs_key', path: 'key' }], [{ state: 'unavailable' }], [{ state: 'live', leftOut: true }], [{ state: 'live' }, { paused: true }],
+    ]
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets'), tool('reply', { mode: 'ask', class: 'write' })]))
+    await show({ state: 'live' })
+    expect(offered()).toEqual([true, true, 'Permissions2'])
+    for (const [c, opts] of states) {
+      await show(c, opts)
+      expect(noticeBox(), JSON.stringify(c)).not.toBeNull()
+      expect(offered(), JSON.stringify(c)).toEqual([false, false, 'Permissions'])
+    }
+    await openTab('Permissions')
+    expect(host.querySelectorAll('[data-permission]')).toHaveLength(2)
+  })
+  test('actions that couldn\'t be read while the tool isn\'t answering are said on Permissions', async () => {
+    fake.tools.mockRejectedValue(new Error('unreadable'))
+    await show({ state: 'unavailable' })
+    expect(host.textContent).not.toContain('its actions')
+    await openTab('Permissions')
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load its actions.")
+  })
   test('the two Access switches are said there too, each a press away from Permissions; a Member gets the words only', async () => {
     fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
     fake.read.mockResolvedValue(detailOf({ state: 'live', trusted: true }))

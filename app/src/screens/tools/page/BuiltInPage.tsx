@@ -70,7 +70,9 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
   if (view.lastRead !== null) facts.push({ label: 'Last read', value: view.lastRead })
 
   const reads = view.abilities.find(ab => ab.key === 'read')!
-  const can: CanLine[] = !connected ? []
+  // Only while Inhouse can use it now: otherwise the notice says why not, and the page makes no claim beside it.
+  const usable = view.state === 'connected'
+  const can: CanLine[] = !usable ? []
     : isShopify
       ? list === null ? [] : canLines([...list.reads.map(r => ({ title: r.title, level: 'allow' as const })), ...list.writes.map(w => ({ title: w.title, level: levelOf(w) }))], list.writes.length > 0, name)
       : reads.tag === 'On' ? [{ key: 'allow', icon: 'check_circle', title: 'On its own', text: reads.text, count: null }, readOnlyLine(name)] : []
@@ -89,10 +91,10 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
         notice={notice}
         problem={tool.revokeFailed && <p data-revoke-failed className="mt-4 text-sm text-pretty text-warning-text">{`${name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</p>}
         tab={tab} onTab={setTab} questions={view.examples} onAsk={q => { void ask(q) }}
-        can={can} waiting={connected ? unread : undefined}
+        can={can} waiting={usable ? unread : undefined}
         facts={facts} note={`${tool.conn}. Your data stays in your ${name} account.`} skills={skills}
         permissions={!isShopify ? undefined : {
-          count: list === null || !connected ? undefined : list.reads.length + list.writes.length,
+          count: list === null || !usable ? undefined : list.reads.length + list.writes.length,
           edits: list?.can.edit === true, ask: list === null || list.can.edit ? null : askAdmins(admins, 'change one'),
           body: unread ?? <ShopifyPermissions list={list!} busy={shopify.busy} pick={shopify.pick} readTag={reads.tag} />,
         }} />

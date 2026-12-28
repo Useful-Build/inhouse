@@ -37,7 +37,8 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await expect(ability(page, 'orders_search')).toContainText('Paused')
     await expect(ability(page, 'shopify.order.tag_add')).toContainText('Paused')
     await overview(page)
-    await expect(page.locator('[data-try-asking]')).toHaveCount(0)
+    // Paused, it claims nothing Inhouse can do now.
+    await expect(page.locator('[data-can], [data-try-asking]')).toHaveCount(0)
     await expect(notice(page)).toContainText('Inhouse stopped reading Shopify. Checks and skills that use it leave it out.')
     await expect.poll(() => noSideways(page)).toBe(true)
     await shot(page, `pages-polish-${size}-tool-paused`)

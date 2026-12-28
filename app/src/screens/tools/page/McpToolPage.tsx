@@ -31,7 +31,7 @@ import { EditDetails } from './EditDetails'
 import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { APP_ID_UNSHOWN, LIBRARY_NOTE, appRowOf, checkedWords, isConnected, isReview, laterThan, lostOf, needsAttention, noticeOf, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs } from './view'
+import { APP_ID_UNSHOWN, LIBRARY_NOTE, appRowOf, checkedWords, isConnected, isLeftOut, isReview, laterThan, lostOf, needsAttention, noticeOf, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs } from './view'
 import { ConnectorPage, FactLink } from './ConnectorPage'
 import type { PageNotice } from './ConnectorPage'
 import { CARD } from './ActionRows'
@@ -123,6 +123,8 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   const attention = needsAttention(connection)
   const lost = lostOf(connection.state)
   const live = connection.state === 'live'
+  // Inhouse can use it now. Otherwise the notice says why not, and the page makes no claim beside it.
+  const usable = live && !paused && !isLeftOut(connection)
 
   const { working, setWorking, resume, disconnectButton, pauseButton, confirm } = useControls({ toolKey, name, paused })
 
@@ -351,18 +353,18 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
         actions={<>
           {admin && listed && connection.path !== 'none' && disconnectButton}
           {admin && live && !paused && pauseButton}
-          {live && !paused && <Button size="lg" aria-label={`Ask about ${name}`} onClick={() => newChat(`In ${name}, `)}><Icon name="chat_bubble" size={17} />Ask</Button>}
+          {usable && <Button size="lg" aria-label={`Ask about ${name}`} onClick={() => newChat(`In ${name}, `)}><Icon name="chat_bubble" size={17} />Ask</Button>}
         </>}
         notice={notice}
         problem={ended?.failed && <LoadError what="its connection details" error={ended.failed.code} onRetry={() => { setReadEnd(null); setRereadConn(n => n + 1) }} />}
         tab={tab} onTab={setTab}
-        questions={live && !paused ? detail.ex : []} onAsk={q => { void ask(q) }}
-        can={listed && groups !== null ? canLines(rows, groups.write.length > 0, name) : []}
-        waiting={listed ? unread : undefined}
+        questions={usable ? detail.ex : []} onAsk={q => { void ask(q) }}
+        can={usable && groups !== null ? canLines(rows, groups.write.length > 0, name) : []}
+        waiting={usable ? unread : undefined}
         facts={facts} note={connection.personal === true ? LIBRARY_NOTE : undefined} skills={skills}
         remove={admin ? { busy: working === 'remove', disabled: working !== null, onClick: () => setConfirmingRemove(true) } : undefined}
         permissions={!listed ? undefined : {
-          count: groups === null ? undefined : rows.length, edits: admin, ask: admin ? null : askAdmins(admins, 'change one'),
+          count: usable && groups !== null ? rows.length : undefined, edits: admin, ask: admin ? null : askAdmins(admins, 'change one'),
           body: <>
             <DetailSection title="Access">
               <div className={CARD}>

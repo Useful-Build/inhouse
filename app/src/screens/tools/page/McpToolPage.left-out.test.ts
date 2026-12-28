@@ -75,7 +75,7 @@ describe("a connection whose tools are left out of the agent's list", () => {
     expect(selectedTab()).toBe('Overview')
     const choose = [...notice()!.querySelectorAll('button')].find(b => b.textContent === 'Choose actions')!
     await act(async () => { choose.click() })
-    expect(selectedTab()).toBe('Permissions0')
+    expect(selectedTab()).toBe('Permissions')
     expect(host.querySelector('[data-permissions]')).not.toBeNull()
     expect(fake.go).not.toHaveBeenCalled()
   })

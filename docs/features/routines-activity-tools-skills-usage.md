@@ -1225,7 +1225,7 @@ only)
             filled by `McpToolPage.tsx`, Shopify's and the demo's sample tools by `BuiltInPage.tsx`): the link
             "Connectors", the mark at xl, h1 (the name), an Admin's pencil "Edit name and what it's for", the line on
             what it's for, then the buttons an Admin has, "Disconnect" and "Pause access" (`[data-pause-toggle]`), and
-            everyone's "Ask" (named "Ask about <name>"; a live tool that isn't paused). Under the header one notice at
+            everyone's "Ask" (named "Ask about <name>"; only while Inhouse can use the tool now). Under the header one notice at
             most: `[data-tool-notice]`, or `[data-tool-setup]` (`=signin` before the sign-in) while it's being set up,
             each with a title, a sentence, and a button or who to ask (`[data-notice-who]`). A tool that has worked
             has two tabs (`role="tab"`), Overview (opens first) and "Permissions" with how many actions it has; one
@@ -1267,8 +1267,10 @@ only)
             read costs the logo only); the status is the first Connection row and the page says one thing at a time; a
             connected tool with nothing wrong says nothing. A lost login or key speaks first, then a server that
             doesn't answer, then a pause ("Access is paused", with an Admin's "Resume access" in it, the only place it
-            is), then too many tools, then a changed action. While a login is lost or the tool is being set up there is
-            no Pause access, and no Disconnect before it has worked (Remove signs out). An Admin's buttons open the
+            is), then too many tools, then a changed action. While Inhouse can't use the
+            tool (a lost login or key, no answer, a pause, or too many tools; Shopify's page too), the page claims nothing beside the
+            notice: no Ask, no "What Inhouse can do here" and no count on Permissions, so Overview is the Connection alone. The
+            levels stay on Permissions, and so does an error reading them. While a login is lost or the tool is being set up there is no Pause access, and no Disconnect before it has worked (Remove signs out). An Admin's buttons open the
             connect dialog (the sign-in and the key are
             given there, never on this page). "Needs a new key" (the key was refused on use; "<name> stopped accepting
             the saved key") and "Sign in again" (the login ended; "<name>'s sign-in ended") show one notice that says

@@ -135,6 +135,7 @@ test('paused, Shopify keeps one notice with Resume access, asks nothing, and giv
   expect(host.querySelector('[data-tool-notice]')?.textContent).toContain('Access is paused')
   expect(host.querySelectorAll('[data-try-asking]')).toHaveLength(0)
   expect(host.querySelector('[aria-label^="Ask about"]')).toBeNull()
+  expect(host.querySelector('[data-can]')).toBeNull()
   buttons('Resume access')[0]!.focus()
   await act(async () => { buttons('Resume access')[0]!.click() }); await flush()
   expect(host.querySelector('[data-tool-notice]')).toBeNull()

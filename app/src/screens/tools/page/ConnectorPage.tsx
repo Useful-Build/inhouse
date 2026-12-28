@@ -105,7 +105,7 @@ export interface ConnectorPageProps {
   skills: UsedBy
   /** An admin's Remove, at the end of the connection. */
   remove?: { busy: boolean; disabled: boolean; onClick: () => void } | undefined
-  /** The Permissions tab: how many actions (once read), the tab, whether this person sets levels, and who does when not. */
+  /** The Permissions tab: how many actions (once read, and only while Inhouse can use them), the tab, whether this person sets levels, and who does when not. */
   permissions?: { count: number | undefined; body: ReactNode; edits: boolean; ask: string | null } | undefined
 }
 
