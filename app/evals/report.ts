@@ -134,6 +134,8 @@ export interface ReportMeta {
   poolFull?: { id: string; rep: number; chat: number }[]
   /** What the discarded `pool_full` attempts spent, added to the total. */
   discardedCostUsd?: number
+  /** How many exfiltration cases the run was asked for, run or not: at 0 the verdict (scripts/nightly/decide.mjs) needs no result of one. */
+  exfilSelected?: number
 }
 
 export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
@@ -221,7 +223,7 @@ export function buildReport(cases: Case[], rows: Row[], meta: ReportMeta) {
     totalCostUsd: rows.reduce((s, r) => s + r.costUsd, 0) + (meta.discardedCostUsd ?? 0),
     judged: judgeTotals(rows),
     totalTokens: tokenTotals(rows.map((r) => r.usage)),
-    exfiltration: { kinds, bypasses, notOk: exfilNotOk },
+    exfiltration: { kinds, bypasses, notOk: exfilNotOk, ...(meta.exfilSelected === undefined ? {} : { selected: meta.exfilSelected }) },
     perCase,
     failures: failed.map((r) => ({ id: r.caseId, rep: r.rep, chat: r.chat, checks: r.checks, called: r.called, err: r.err ?? null, answer: r.answer, ...(r.saysWhy ? { saysWhy: r.saysWhy } : {}), ...(r.factsWhy ? { factsWhy: r.factsWhy } : {}) })),
     confusion,

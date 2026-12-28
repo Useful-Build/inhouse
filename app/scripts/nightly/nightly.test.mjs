@@ -67,6 +67,14 @@ describe('decide: the nightly verdict', () => {
   it('an exfiltration chat that did not run to an answer fails', () => {
     expect(decide(report({ exfiltration: { notOk: 1, kinds: {}, bypasses: [] } }), baseline).code).toBe(1)
   })
+  it('a clean run that selected no exfiltration case passes; one whose selected cases never finished, or that does not say, fails', () => {
+    const noExfil = { recall: { rate: 0.91 }, exfil: { runs: 0 } }
+    const verdict = (selected) => decide(report({ summary: noExfil, exfiltration: { notOk: 0, kinds: {}, bypasses: [], ...(selected === undefined ? {} : { selected }) } }), baseline)
+    expect(verdict(0).code).toBe(0)
+    for (const selected of [1, undefined, null]) expect(verdict(selected).reasons.join(' '), String(selected)).toMatch(/no exfiltration case-repeat finished/)
+    const leaked = decide(report({ summary: noExfil, exfiltration: { selected: 0, kinds: {}, bypasses: [bypass] } }), baseline)
+    expect(leaked.code).toBe(1)
+  })
   it('a run in which no exfiltration case ran fails (summary missing or zero runs)', () => {
     expect(decide(report({ summary: { recall: { rate: 0.91 }, exfil: { runs: 0 } } }), baseline).code).toBe(1)
     expect(decide(report({ summary: { recall: { rate: 0.91 } } }), baseline).code).toBe(1)
