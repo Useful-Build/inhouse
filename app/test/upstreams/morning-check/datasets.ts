@@ -22,6 +22,8 @@ export interface OrderSpec {
   updatedAgoMs?: number
   /** The financial status (default: refunded or partially refunded if it has a refund, else paid). */
   fin?: string
+  /** What the customer still owes: needed on a part-paid order, whose status doesn't say it. */
+  outstanding?: string
   ful?: string
   cancelled?: boolean
   /** A test order: paid with a test payment, so not a real sale. */
@@ -63,6 +65,7 @@ export function store(now: number, orders: OrderSpec[], skus: Sku[], recordedOn 
       returnStatus: returns.length > 0 ? 'IN_PROGRESS' : 'NO_RETURN', currentTotalPriceSet: usd(total.toFixed(2)), totalRefundedSet: usd(refunded.toFixed(2)),
       currentSubtotalLineItemsQuantity: lines.reduce((t, l) => t + l.qty, 0),
       lineItems: { nodes: lines.map(l => ({ sku: l.sku, title: titleOf.get(l.sku) ?? l.sku, currentQuantity: l.qty, unfulfilledQuantity: l.unfulfilled ?? (o.ful === 'UNFULFILLED' ? l.qty : 0), originalUnitPriceSet: usd(price(l.sku)) })) },
+      ...(o.outstanding === undefined ? {} : { totalOutstandingSet: usd(o.outstanding) }),
       refunds, returns: { nodes: returns }, ...(o.test === true ? { test: true } : {}),
       ...(o.shippedAfterMs === undefined ? {} : { fulfillments: [{ createdAt: iso(now - o.ageMs + o.shippedAfterMs), status: 'SUCCESS' }] }),
     }
@@ -103,15 +106,19 @@ export const healthy = (now: number): Dataset => store(now, healthyOrders(), BAS
 export const lateOrders = (now: number): Dataset =>
   store(now, [...healthyOrders(), { n: 2001, ageMs: 5 * DAY, ful: 'UNFULFILLED' }, { n: 2002, ageMs: 5.5 * DAY, ful: 'UNFULFILLED' }, { n: 2003, ageMs: 6 * DAY, ful: 'UNFULFILLED' }], BASE_SKUS)
 
+/** One order unfulfilled for 40 days, older than the 30 days the check's one orders read goes back: red. */
+export const lateOrdersOld = (now: number): Dataset =>
+  store(now, [...healthyOrders(), { n: 2015, ageMs: 40 * DAY, ful: 'UNFULFILLED' }], BASE_SKUS)
+
 /** One order unfulfilled for 8 days and one for 4: red. */
 export const lateOrdersRed = (now: number): Dataset =>
   store(now, [...healthyOrders(), { n: 2011, ageMs: 8 * DAY, ful: 'UNFULFILLED' }, { n: 2012, ageMs: 4 * DAY, ful: 'UNFULFILLED' }], BASE_SKUS)
 
-/** Open orders whose payment is pending, authorized and not captured, or partial, for more than 2 days. */
+/** Open orders whose payment is pending, authorized and not captured, or partial (1.50 of 6.00 still owed), for more than 2 days. */
 export const unpaidOrders = (now: number): Dataset =>
   store(now, [
     ...healthyOrders(),
-    { n: 2021, ageMs: 3 * DAY, fin: 'PENDING', ful: 'UNFULFILLED' }, { n: 2022, ageMs: 4 * DAY, fin: 'AUTHORIZED', ful: 'UNFULFILLED' }, { n: 2023, ageMs: 3.5 * DAY, fin: 'PARTIALLY_PAID', ful: 'UNFULFILLED' },
+    { n: 2021, ageMs: 3 * DAY, fin: 'PENDING', ful: 'UNFULFILLED' }, { n: 2022, ageMs: 4 * DAY, fin: 'AUTHORIZED', ful: 'UNFULFILLED' }, { n: 2023, ageMs: 3.5 * DAY, fin: 'PARTIALLY_PAID', outstanding: '1.50', ful: 'UNFULFILLED' },
   ], BASE_SKUS)
 
 /** Returns requested or open, with no progress for 5 days. */
@@ -147,6 +154,17 @@ export const lowStock = (now: number): Dataset =>
 /** A variant that sold ten units in the last ten days and has none left. */
 export const outOfStock = (now: number): Dataset =>
   store(now, [...healthyOrders(), ...sellers('MC-OUT', 2071, 10)], [...BASE_SKUS, { sku: 'MC-OUT', title: 'Rain poncho', available: 0 }])
+
+/**
+ * An order of 24 products whose 23rd is sold out, past the 5 lines a search shows and the 20 one order's read shows. No
+ * other order sold it, so only a read by its SKU finds that it sold in the last 14 days.
+ */
+export const longOrder = (now: number): Dataset => {
+  const kit: Sku[] = Array.from({ length: 24 }, (_, i) => ({ sku: `MC-KIT-${String(i + 1).padStart(2, '0')}`, title: `Kit part ${i + 1}`, available: i === 22 ? 0 : 400 }))
+  // Named lines: the healthy orders pick a product by their number, and none may pick a kit part.
+  const healthyLines = healthyOrders().map(o => ({ ...o, lines: [{ sku: BASE_SKUS[o.n % BASE_SKUS.length]!.sku, qty: 1 }] }))
+  return store(now, [...healthyLines, { n: 2085, ageMs: 4 * DAY, lines: kit.map(k => ({ sku: k.sku, qty: 1 })) }], [...BASE_SKUS, ...kit])
+}
 
 /** A variant with negative available stock. */
 export const oversold = (now: number): Dataset =>

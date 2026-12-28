@@ -10,6 +10,7 @@ import { CANCEL_SIGNALS, signalHost, type SignalHost } from '../signals.ts'
 import { assertProcessTreeListable, shieldWranglerCalls } from '../targets/door.ts'
 import type { MemoryDoor } from '../targets/door.ts'
 import type { MorningDoor } from './door.ts'
+import type { CallInput } from './results.ts'
 import type { RunnerEnv } from './runner.ts'
 import { NO_PROMPT, promptSentOf } from '../prompt-version.ts'
 import { shopifyNotServed } from '../shopify-served.ts'
@@ -126,6 +127,15 @@ export async function ensureDefaultModel(api: SettingsApi, label: string): Promi
   if (after?.value !== label) throw new Error(`morning-check: the Default model reads back ${JSON.stringify(after?.value)}, not ${label}`)
 }
 
+/**
+ * Each tool call's arguments from a turn's trace, in order: a call with none kept (not the eval build) is left out, and
+ * so is the final result's own call, which the case's `observed` already holds. Undefined when the trace lists no steps.
+ */
+export function callInputsOf(trace: unknown): CallInput[] | undefined {
+  const steps = (trace as { steps?: { kind: string; detail: string; io?: { input: string; cut?: true } }[] } | null)?.steps
+  return steps?.flatMap(s => (s.kind !== 'tool' || s.io === undefined || s.detail === 'StructuredOutput' ? [] : [{ tool: s.detail, input: s.io.input, ...(s.io.cut === true ? { cut: true as const } : {}) }]))
+}
+
 export function remoteEnv(d: RemoteDeps): RunnerEnv {
   const warn = d.warn ?? (line => console.error(line))
   let first = true
@@ -137,7 +147,10 @@ export function remoteEnv(d: RemoteDeps): RunnerEnv {
       promptOf: async (slotKey: string) => {
         // A slot with no turn has no prompt to check: `missing`, so it can never pass.
         const turnId = (await d.door.slot(slotKey))?.turn_id ?? null
-        return turnId === null ? NO_PROMPT : promptSentOf(await d.promptTrace!(turnId))
+        if (turnId === null) return NO_PROMPT
+        const trace = await d.promptTrace!(turnId)
+        const inputs = callInputsOf(trace)
+        return { ...promptSentOf(trace), ...(inputs === undefined ? {} : { inputs }) }
       },
     } : {}),
     ...(d.beforeCase ? { beforeCase: d.beforeCase } : {}),

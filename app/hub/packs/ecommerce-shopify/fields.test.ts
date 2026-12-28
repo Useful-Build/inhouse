@@ -179,7 +179,7 @@ const SCOPE_OF: Record<string, string | null> = {
   currentAppInstallation: null,
   'currentAppInstallation.accessScopes': null,
 }
-const FREE = /(^|\.)(nodes|pageInfo|shopMoney|currentTotalPriceSet|totalPriceSet|totalRefundedSet|originalUnitPriceSet|discountedUnitPriceAfterAllDiscountsSet)$/
+const FREE = /(^|\.)(nodes|pageInfo|shopMoney|currentTotalPriceSet|totalOutstandingSet|totalPriceSet|totalRefundedSet|originalUnitPriceSet|discountedUnitPriceAfterAllDiscountsSet)$/
 
 describe('scopes', () => {
   for (const [op, document] of Object.entries(OPERATIONS)) {
