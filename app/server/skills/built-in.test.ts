@@ -45,10 +45,15 @@ describe('the built-in list', () => {
   })
   it('gives each a short example request for its page', () => {
     for (const s of SKILLS) {
-      expect(s.example, s.n).toBeTypeOf('string')
-      expect(s.example!.trim(), s.n).toBe(s.example)
-      expect(s.example!.length, s.n).toBeGreaterThan(10)
-      expect(s.example!.length, s.n).toBeLessThanOrEqual(80)
+      expect(s.examples, s.n).toHaveLength(3)
+      expect(new Set(s.examples).size, s.n).toBe(3)
+      // A tab loaded before the list reads this one.
+      expect(s.example, s.n).toBe(s.examples![0])
+      for (const e of s.examples!) {
+        expect(e.trim(), s.n).toBe(e)
+        expect(e.length, s.n).toBeGreaterThan(10)
+        expect(e.length, s.n).toBeLessThanOrEqual(80)
+      }
     }
   })
   it('sends a date for each, the one the page reads again, so a list refresh never looks like a change', () => {

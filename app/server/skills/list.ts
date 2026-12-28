@@ -11,15 +11,15 @@ const ICONS: Readonly<Record<string, string>> = {
 }
 const DEFAULT_ICON = 'auto_awesome'
 
-/** One short example request for each of our skills, shown on its page as the try-it strip. A skill folder added without one still lists; a test fails until its example is added here. */
-const EXAMPLES: Readonly<Record<string, string>> = {
-  pdf: "Turn last week's sales into a one-page PDF.",
-  word: "Write a one-page returns policy as a Word document.",
-  spreadsheet: "Put last month's orders in a spreadsheet and total them by product.",
-  slides: "Turn this week's sales into a five-slide deck.",
-  'skill-creator': "Create a skill that sums up each week's wholesale orders.",
-  'about-inhouse': 'How do I connect a helpdesk to Inhouse?',
-  'skill-scanner': 'Check whether this skill is safe to share with the team.',
+/** Three short example requests for each of our skills, the "Try asking" cards on its page. A skill folder added without them still lists; a test fails until they're added here. */
+const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
+  pdf: ["Turn last week's sales into a one-page PDF.", 'Make a printable price list of our products as a PDF.', 'Read the PDF I attach and list what needs a reply.'],
+  word: ['Write a one-page returns policy as a Word document.', 'Draft a letter asking a supplier for a new delivery date.', 'Shorten the Word document I attach to one page.'],
+  spreadsheet: ["Put last month's orders in a spreadsheet and total them by product.", 'List products with under two weeks of stock in a spreadsheet.', 'Total the CSV file I attach by month.'],
+  slides: ["Turn this week's sales into a five-slide deck.", "Make a deck on last month's returns and their reasons.", 'Sum up the slide deck I attach in five bullet points.'],
+  'skill-creator': ["Create a skill that sums up each week's wholesale orders.", 'Create a skill that finds orders not shipped after 3 days.', 'Turn how we answer return requests into a skill.'],
+  'about-inhouse': ['How do I connect a helpdesk to Inhouse?', 'What can you change without asking me first?', 'How often do you check the store?'],
+  'skill-scanner': ['Check whether this skill is safe to share with the team.', 'Is the skill I paste here safe to save?', 'Check the skill file I attach before we use it.'],
 }
 
 /**
@@ -48,7 +48,7 @@ export const skillDefOf = (s: { name: string; description: string }, changes?: R
   const ms = changedAtMs(s.name, changes)
   return {
     n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '',
-    ...(Object.hasOwn(EXAMPLES, s.name) ? { example: EXAMPLES[s.name]! } : {}),
+    ...(Object.hasOwn(EXAMPLES, s.name) ? { example: EXAMPLES[s.name]![0], examples: [...EXAMPLES[s.name]!] } : {}),
     updatedAt: { iso: new Date(ms).toISOString(), ms },
   }
 }

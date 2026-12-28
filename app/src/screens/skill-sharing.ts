@@ -19,13 +19,12 @@ export function sharingLabel(s: SkillDef): string | null {
   return isOwn(s) ? 'Only you' : `Only ${firstName(skillMaker(s))}`
 }
 
-/** The line under the switch. A team skill whose maker has left can't go back to one person's, so it says only who uses it. */
+/** The line under the switch. Only its maker is told how to change the steps: nobody else can, shared or not. */
 export function sharingHelp(s: SkillDef): string | null {
   const v = sharingOf(s)
   if (v === undefined) return null
-  const maker = isOwn(s) ? 'your' : `${firstName(skillMaker(s))}'s`
-  if (v === 'team') return s.makerLeft === true ? "Everyone's tasks and routines use it." : `Everyone's tasks and routines use it. Off, only ${maker} tasks do.`
-  return `Only ${maker} tasks use it. On, everyone's tasks and routines do.`
+  if (v === 'team') return `Everyone's tasks and routines use it.${isOwn(s) && s.makerLeft !== true ? ' To change its steps, stop sharing it first.' : ''}`
+  return `Only ${isOwn(s) ? 'you' : firstName(skillMaker(s))} can use it now.`
 }
 
 /** The question before sharing: it names the saved version, so a person knows exactly which instructions go out. */

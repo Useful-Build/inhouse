@@ -1,33 +1,32 @@
 // Skills: the list, and each skill's own page (#/skills/<name>).
 import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { stageLocked, whenOf } from '../state/derive'
+import { stageLocked } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
 import type { SkillTab } from '../state/store'
 import type { BrandSkillVisibility, SkillDef } from '../agent'
 import { ENGINE_SKILL_LINE } from '../../shared/protocol/skill-page'
-import type { ReactNode } from 'react'
 import { useState } from 'react'
-import { Badge } from '@/components/ui/badge'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { Button, CardGrid, EmptyState, Icon, IconButton, IconTile, LogoTile, MenuItem, Page, PageHeader, SectionHeader, Switch } from '../ui'
+import { Button, CardGrid, EmptyState, Icon, IconTile, LogoTile, Page, PageHeader, SectionHeader, Switch } from '../ui'
 import { Select } from '../ui/select-field'
 import { PluginsHeader } from './view-header'
-import { Confirm, SearchBox, TAP } from '../ui/fields'
+import { Confirm, SearchBox } from '../ui/fields'
+import { DetailColumns, DetailFacts, DetailSection, TryAsking } from '../ui/detail'
 import { Disclosures } from '../ui/disclosures'
 import { LoadError } from '../ui/retry'
 import { GiveQuestion } from './settings/GiveQuestion'
 import { useSkillRead } from './skill-read'
 import { sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
-import { rememberTrigger, triggerTogglesMenu } from '../ui/dialogs'
+import { rememberTrigger } from '../ui/dialogs'
 import { Markdown } from './chat/markdown'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
+import { toolName } from '../shell/tool-route'
 
 const SECTION_HEAD = 'mb-1.5'
 const SHOW: Record<SkillTab, string> = { all: 'All skills', team: 'Built-in', mine: 'By your team' }
@@ -38,8 +37,6 @@ export const CREATE_SKILL_PROMPT = 'Create a skill that '
 export const editSkillPrompt = (name: string) => `Change the "${name}" skill: `
 /** Who made a brand skill, as its row and page say it ("Made by Sam Mercer"). */
 export const madeBy = (s: SkillDef) => `Made by ${s.by.replace(/, in a task$/, '')}`
-/** Where a skill's on switch is saved in `AgentState.toggles`. Missing means on. */
-const skillKey = (name: string) => `s:${name}`
 
 /** Who uses a brand skill, as a small tag on its row: "Whole team", "Only you" or "Only Priya". */
 function SharingTag({ s }: { s: SkillDef }) {
@@ -90,7 +87,6 @@ export function Skills() {
         {list.map(s => {
           const locked = stageLocked(ctx, s.need)
           const key = listKey(s.n)
-          const off = !!demo && !locked && st.toggles[skillKey(s.n)] === false
           return (
             <div key={key} className="relative flex items-start gap-3.5 rounded-xl p-3 hover:bg-card">
               <IconTile icon={s.icon} iconSize={22} size="xl" tone={locked ? 'locked' : s.need === 2 && S === 2 ? 'brand' : 'ink'} />
@@ -98,7 +94,6 @@ export function Skills() {
                 <div className={`flex items-center gap-2 text-md font-strong ${locked ? 'text-foreground-3' : ''}`}>
                   {/* The name opens the skill's page; its tap area covers the whole row. */}
                   <button type="button" data-skill-open onClick={() => openSkill(slugs.get(s)!)} className="min-w-0 text-left after:absolute after:inset-0 after:rounded-xl">{s.n}</button>
-                  {off && <Badge variant="muted">Off</Badge>}
                 </div>
                 <div className="text-sm text-pretty text-muted-foreground">{keepUnitsTogether(s.d)}</div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -142,42 +137,36 @@ const savedWhen = (at: NonNullable<SkillDef['updatedAt']>): string => {
   return `${day === 'today' ? day : `on ${fmtDay(at, d)}`} at ${fmtTime(at, d)}`
 }
 
-/** When it last changed: "Changed on Nov 20." Who made it is in the side rail, so it isn't said twice. Empty when the skill has no date. */
-export function byline(s: SkillDef): string {
-  return s.updatedAt ? `Changed on ${fmtDay(s.updatedAt, display())}.` : ''
+/** When it last changed, as "About" says it: "Today" or "Nov 20". */
+const changedDay = (at: NonNullable<SkillDef['updatedAt']>): string => {
+  const d = display()
+  return fmtDayWord(at, nowOf(), d) === 'today' ? 'Today' : fmtDay(at, d)
 }
 
-/** The side rail's key-value rows for a skill's page. */
+/** The "About" rows of a skill's page. */
 export function skillFacts(s: SkillDef): [string, string][] {
-  // No "Works from": it named a stage, and no build has stages. "Used" shows only when there is one.
-  const facts: [string, string][] = []
   const maker = s.by.replace(/, in a task$/, '')
-  facts.push(['Made by', s.mine ? maker : s.by])
-  // A brand skill: its maker and admins change it in a chat, or admins only once the maker's data is deleted. Inhouse's built-in skills: only Inhouse changes them.
-  facts.push(['Who can change it', s.mine ? (maker === 'a former member' ? 'Admins' : `${maker} and admins`) : 'Inhouse'])
+  const facts: [string, string][] = [['Made by', s.mine ? maker : s.by]]
+  // A brand skill: its maker and admins change it in a task, or admins only once the maker's data is deleted. Inhouse's built-in skills: only Inhouse changes them.
+  facts.push(['Who can change it', !s.mine ? 'Inhouse' : maker === 'a former member' ? 'Admins' : `${s.madeByMe === true ? 'You' : maker} and admins`])
+  if (s.updatedAt) facts.push(['Changed', changedDay(s.updatedAt)])
   if (s.used) facts.push(['Used', s.used])
   return facts
-}
-
-/** A card in the page's side rail, titled when it has a title. */
-function RailCard({ title, children, className }: { title?: string; children: ReactNode; className?: string }) {
-  return (
-    <section aria-label={title} className={cn('w-full rounded-2xl border border-border bg-card px-5 shadow-card', title ? 'py-4.5' : 'py-1.5', className)}>
-      {title && <h2 className="text-sm font-semibold">{title}</h2>}
-      {children}
-    </section>
-  )
 }
 
 /** The agent's read of a skill's instructions, as one function for the page's whole life (the hook's effect depends on it). */
 const loadSkillOf = (name: string) => agent.loadSkill(name)
 
-/** A skill's page: what it's for, a way to try it, its instructions and the facts beside them. */
+const ROW = 'flex min-h-9 w-full items-center gap-2.5 text-left text-base text-foreground-2'
+const ROW_BUTTON = cn(ROW, '-mx-2 w-auto self-stretch rounded-xl px-2 transition-colors hover:bg-fill hover:text-foreground')
+
+/** A skill's page: what it's for, questions to try, its instructions and the facts beside them. */
 export function SkillPage() {
   const ctx = useCtx()
   const { agent: st, data } = ctx
   const key = useUi(s => s.skillKey)
   const go = useUi(s => s.go)
+  const openTool = useUi(s => s.openTool)
   const newChat = useUi(s => s.newChat)
   const ask = useUi(s => s.ask)
   const showToast = useUi(s => s.showToast)
@@ -198,15 +187,11 @@ export function SkillPage() {
   // App shows the list in place of a skill it doesn't know (and moves the route there once the skills have loaded).
   if (!s) return null
   const locked = stageLocked(ctx, s.need)
-  const toggle = skillKey(s.n)
-  // The product has no skill switch: every skill is on.
-  const on = !locked && (demo === null || st.toggles[toggle] !== false)
-  const example = s.example && !locked ? `Use the "${s.n}" skill: ${s.example}` : null
+  // An older server sends one `example` and no list.
+  const questions = locked ? [] : s.examples ?? (s.example ? [s.example] : [])
   const toolsOf = (s.tools ?? []).map(k => ({ k, name: data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k }))
   const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))))
-  const facts = skillFacts(s)
   const references = s.references ?? []
-  const builtIn = !s.mine
   // References wait for the instructions: an opened reference never gets pushed down by a placeholder turning into the real text.
   const settled = s.body !== undefined || failed !== null
   const canChange = !!s.mine && s.canChange === true
@@ -221,8 +206,6 @@ export function SkillPage() {
   // A team skill whose maker has left can't go back to private: the switch says why, and an admin deletes it instead.
   const ownerless = visibility === 'team' && s.makerLeft === true
   const mayEdit = canChange && visibility !== 'team' && (visibility === undefined || s.madeByMe === true)
-  // The switch is the demo's; the product has none. Delete is for a brand skill its maker or an admin may change.
-  const switchable = demo !== null
   const remove = () => {
     const name = s.n
     setDeleting(false)
@@ -244,43 +227,32 @@ export function SkillPage() {
   }
   // The question opens on the version on screen: a skill with no id or rev (the demo's) has none to name.
   const askShare = () => setSharing({ saved: s.updatedAt ? savedWhen(s.updatedAt) : null, label, ...(s.id !== undefined && s.rev !== undefined ? { reviewed: { id: s.id, rev: s.rev } } : {}) })
-  const whoUses = label && (
-    <RailCard title="Who uses it">
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <span data-sharing-label className="text-md font-medium">{label}</span>
-        {mayShare && (
+  const sharingSection = visibility !== undefined && (
+    <section aria-label="Share with the team">
+      <div className="flex min-h-6 items-center justify-between gap-3">
+        <h2 className="text-md font-medium">Share with the team</h2>
+        {mayShare ? (
           <Switch on={visibility === 'team'} label={`Share ${s.n} with the whole team`} reason={ownerless ? 'Its maker has left, so it stays shared' : undefined} disabled={saving || unread}
             onChange={() => (visibility === 'team' ? share('private') : askShare())} />
-        )}
+        ) : <span data-sharing-state className="text-sm text-muted-foreground">{visibility === 'team' ? 'On' : 'Off'}</span>}
       </div>
-      {help && <p className="mt-1.5 text-sm text-pretty text-muted-foreground">{help}</p>}
-    </RailCard>
+      <p data-sharing-help className="mt-1 text-sm text-pretty text-muted-foreground">{help}</p>
+    </section>
   )
-  const switchIt = () => {
-    // The toast once the switch is saved; a refusal has the agent's own notice instead.
-    agent.setToggle(toggle, !on).then(
-      () => showToast(on ? `${s.n} is off. Your Inhouse agent won't use it.` : `${s.n} is on again`, { icon: on ? 'pause' : 'play_arrow' }),
-      (e: unknown) => console.warn('Inhouse: the change was not saved.', e),
-    )
-  }
-  // The instructions: a document in its own card for a brand skill, or the body of a built-in's folded "How it works" section.
-  const instructions = (card: boolean) => {
-    const cardClass = card ? 'rounded-3xl border border-border bg-card px-5 pt-8 pb-9 shadow-card sm:px-10 sm:pt-10 sm:pb-11' : ''
+  // The instructions under their title: the text, the engine's line, a failed read or the placeholder.
+  const instructions = () => {
     if (s.body) {
       return (
-        <article aria-labelledby="skill-instructions" className={cardClass}>
+        <article aria-labelledby="skill-instructions">
           <Markdown text={s.body} look="page" />
         </article>
       )
     }
-    if (s.body === null) {
-      // The engine's own skill: its text isn't ours to print, and we don't write a stand-in for it.
-      const line = <p className="text-base text-muted-foreground">{ENGINE_SKILL_LINE}</p>
-      return card ? <div className="rounded-3xl border border-border bg-card px-5 py-6 shadow-card sm:px-10">{line}</div> : line
-    }
+    // The engine's own skill: its text isn't ours to print, and we don't write a stand-in for it.
+    if (s.body === null) return <p className="text-base text-muted-foreground">{ENGINE_SKILL_LINE}</p>
     if (failed) return <LoadError what="the instructions" error={failed === 'unknown' ? undefined : failed} onRetry={retry} />
     return (
-      <div role="status" aria-label="Loading the instructions" className={cn('flex min-h-96 flex-col gap-3.5', card && cardClass)}>
+      <div role="status" aria-label="Loading the instructions" className="flex min-h-96 flex-col gap-3.5">
         <Skeleton className="h-6 w-2/5 animate-none rounded-sm bg-fill-hover" />
         <Skeleton className="h-3.5 w-full animate-none rounded-sm" />
         <Skeleton className="h-3.5 w-11/12 animate-none rounded-sm" />
@@ -292,138 +264,93 @@ export function SkillPage() {
     )
   }
 
+  const rail = <>
+    {!phone && sharingSection}
+    <DetailSection title="About">
+      <DetailFacts facts={skillFacts(s).map(([label, value]) => ({ label, value }))} />
+    </DetailSection>
+    {toolsOf.length > 0 && (
+      <DetailSection title="Connectors it uses">
+        <ul className="flex flex-col">
+          {toolsOf.map(t => {
+            const row = <><LogoTile k={t.k} size="sm" />{t.name}</>
+            return (
+              <li key={t.k} className="flex flex-col">
+                {toolName(data.tools, t.k) === undefined
+                  ? <span className={ROW}>{row}</span>
+                  : <button type="button" onClick={() => openTool(t.k)} className={ROW_BUTTON}>{row}</button>}
+              </li>
+            )
+          })}
+        </ul>
+      </DetailSection>
+    )}
+    {usedBy.length > 0 && (
+      <DetailSection title="Runs in">
+        <ul className="flex flex-col">
+          {usedBy.map(r => (
+            <li key={r.id} className="flex flex-col">
+              <button type="button" onClick={() => go('routines')} className={ROW_BUTTON}>
+                <Icon name="event_repeat" size={18} className="text-muted-foreground" />{r.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </DetailSection>
+    )}
+  </>
+
   return (
-    <Page width="detail" className="pt-4.5">
+    <Page className="pt-4.5">
       <Button variant="quiet" onClick={() => go('skills')} className="gap-1">
         <Icon name="arrow_back" size={17} />Skills
       </Button>
       <PageHeader className="mt-4 items-start" title={s.n}
         leading={(
-          <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-2xl border border-border bg-card shadow-card', locked ? 'text-foreground-3' : 'text-brand')}>
+          <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-2xl border border-border bg-card shadow-card', locked && 'text-foreground-3')}>
             <Icon name={s.icon} size={30} />
           </span>
         )}
-        // The switch's Off: the demo's alone (the product has no switch). No stage badge: no build has stages (M2-I, A13).
-        tag={demo !== null && !locked && !on ? <Badge variant="muted" size="md">Off</Badge> : undefined}
-        description={<>
-          <span className="block text-lg leading-prose">{keepUnitsTogether(s.d)}</span>
-          {byline(s) && <span className="mt-2.5 block text-sm text-muted-foreground">{byline(s)}</span>}
-        </>}
+        description={keepUnitsTogether(s.d)}
         actions={!locked && <>
-          {/* Who may edit a shared skill. */}
-          {mayEdit && (
-            <Button variant="outline" size="lg" onClick={() => newChat(editSkillPrompt(s.n))}>
-              <Icon name="edit" size={17} />Edit in a task
+          {canChange && (
+            <Button variant="ghost" size="lg" data-skill-delete aria-label="Delete skill"
+              // Cancel gives focus back here, also where a click doesn't focus a button.
+              onClick={e => { rememberTrigger(e.currentTarget); setDeleting(true) }}>
+              Delete
             </Button>
           )}
-          <Button size="lg" onClick={() => newChat(`Use the "${s.n}" skill: `)}>
-            <Icon name="chat_bubble" size={17} />Try in a task
-          </Button>
-          {(switchable || canChange) && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <IconButton data-skill-more icon="more_horiz" label={`More for ${s.n}`} tip={false} size={18} box="icon-lg" className={cn(phone && TAP)} />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" collisionPadding={16} aria-label="Skill actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
-                // More reopens the menu even while it's still fading out (after Delete skill, then Cancel).
-                onInteractOutside={triggerTogglesMenu('[data-skill-more]')}>
-                {switchable && (
-                  <MenuItem onSelect={switchIt}>
-                    <Icon name={on ? 'pause_circle' : 'play_circle'} size={18} />{on ? 'Turn off' : 'Turn on'}
-                  </MenuItem>
-                )}
-                {canChange && (
-                  // Cancel gives focus back to the More button, never to this item (gone with the menu).
-                  <MenuItem variant="destructive" onSelect={() => { rememberTrigger(document.querySelector<HTMLElement>('[data-skill-more]')); setDeleting(true) }}>
-                    <Icon name="delete" size={18} />Delete skill
-                  </MenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          {/* Who may edit a shared skill. */}
+          {mayEdit && (
+            <Button variant="outline" size="lg" aria-label="Edit in a task" onClick={() => newChat(editSkillPrompt(s.n))}>
+              <Icon name="edit" size={17} />Edit
+            </Button>
           )}
+          <Button size="lg" aria-label="Use in a task" onClick={() => newChat(`Use the "${s.n}" skill: `)}>
+            <Icon name="chat_bubble" size={17} />Use
+          </Button>
         </>} />
 
-      {example && s.example && (
-        <div className="mt-7 rounded-3xl border border-border bg-draft-sheet px-4 py-4 sm:px-14 sm:py-7">
-          <button type="button" data-skill-try onClick={() => { void ask(example) }} aria-label={`Ask: ${example}`}
-            className="mx-auto flex w-full max-w-180 items-center gap-2.5 rounded-2xl bg-card py-2.5 pr-2.5 pl-3 text-left shadow-float transition-colors hover:bg-accent">
-            <span className="inline-flex h-7.5 max-w-1/2 flex-none items-center gap-1.5 rounded-lg bg-brand-tint px-2.5 text-sm font-strong text-brand-text">
-              <Icon name={s.icon} size={16} /><span className="ellipsis">{s.n}</span>
-            </span>
-            <span className="ellipsis min-w-0 flex-1 text-md text-foreground-2">{s.example}</span>
-            <span aria-hidden="true" className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Icon name="arrow_upward" size={18} />
-            </span>
-          </button>
+      {/* One layout from the first paint: the instructions' card and the side rail are always here, so nothing moves sideways when the instructions arrive. */}
+      <DetailColumns className="mt-7" rail={rail} railLabel="About this skill">
+        {/* On a phone, sharing comes first: it says whose tasks these instructions reach before the long read. */}
+        {phone && sharingSection}
+        <TryAsking questions={questions} onAsk={q => { void ask(`Use the "${s.n}" skill: ${q}`) }} />
+        <div className="rounded-3xl border border-border bg-card px-5 pt-7 pb-9 shadow-card sm:px-9">
+          <h2 id="skill-instructions" className="mb-5 text-2xl font-medium">Instructions</h2>
+          {instructions()}
         </div>
-      )}
-
-      <div className="@container mt-7">
-        {/* On a phone, who uses it comes first: it says whose chats these instructions reach before the long read. */}
-        {phone && whoUses && <div className="mb-6">{whoUses}</div>}
-        {/* One layout from the first paint: the instructions' place (a folded card for a built-in, the label and a placeholder card for a brand skill) and the side rail are always here, so nothing moves sideways when the instructions arrive. */}
-        {!builtIn && <div id="skill-instructions" className="px-1 pb-3 text-base font-medium text-foreground-3">Instructions</div>}
-        <div className="flex flex-col gap-6 @4xl:flex-row @4xl:items-start">
-          <div className="min-w-0 flex-1">
-            {builtIn ? (
-              <div key={s.n} className="rounded-3xl border border-border bg-card shadow-card">
-                <Disclosures label="How it works" items={[{
-                  id: 'instructions', title: 'How it works', titleId: 'skill-instructions', content: () => instructions(false),
-                }]} />
-              </div>
-            ) : instructions(true)}
-            {references.length > 0 && settled && (
-              <section aria-labelledby="skill-references" className="mt-8">
-                <h2 id="skill-references" className="px-1 pb-3 text-base font-medium text-foreground-3">References<span className="font-normal">{'\u00a0·\u00a0'}{references.length}</span></h2>
-                <div className="rounded-3xl border border-border bg-card shadow-card">
-                  <Disclosures label="References" items={references.map(r => ({
-                    id: r.path, title: r.title, hint: r.path, content: () => <Markdown text={r.body} look="page" />,
-                  }))} />
-                </div>
-              </section>
-            )}
-          </div>
-          {/* Stacked under the instructions, the rail's cards sit two to a row (one on a phone). */}
-          <aside aria-label="About this skill" className="grid gap-4 @xl:grid-cols-2 @4xl:flex @4xl:w-detail-rail @4xl:flex-none @4xl:flex-col">
-            {!phone && whoUses}
-            <RailCard>
-              <dl>
-                {facts.map(([k, v], i) => (
-                  <div key={k} className={cn('flex justify-between gap-3 py-3.25 text-sm', i > 0 && 'border-t border-divider')}>
-                    <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="text-right font-medium">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            </RailCard>
-            {toolsOf.length > 0 && (
-              <RailCard title="Tools it reads">
-                <ul className="mt-3 flex flex-col gap-2.5 text-base">
-                  {toolsOf.map(t => <li key={t.k} className="flex items-center gap-2.5"><LogoTile k={t.k} size="sm" round />{t.name}</li>)}
-                </ul>
-              </RailCard>
-            )}
-            {usedBy.length > 0 && (
-              <RailCard title="Used by">
-                <ul className="mt-2 -mx-2 flex flex-col">
-                  {usedBy.map(r => (
-                    <li key={r.id}>
-                      <button type="button" onClick={() => go('routines')} className="flex w-full items-center gap-2.5 rounded-xl p-2 text-left transition-colors hover:bg-accent">
-                        <IconTile icon="event_repeat" iconSize={18} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-base font-medium">{r.name}</span>
-                          <span className="block text-xs text-muted-foreground">{['Routine', whenOf(r)].filter(Boolean).join(' · ')}</span>
-                        </span>
-                        <Icon name="chevron_right" size={18} className="text-muted-foreground" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </RailCard>
-            )}
-          </aside>
-        </div>
-      </div>
+        {references.length > 0 && settled && (
+          <section aria-labelledby="skill-references">
+            <h2 id="skill-references" className="px-1 pb-3 text-base font-medium text-foreground-3">References<span className="font-normal">{'\u00a0·\u00a0'}{references.length}</span></h2>
+            <div className="rounded-3xl border border-border bg-card shadow-card">
+              <Disclosures label="References" items={references.map(r => ({
+                id: r.path, title: r.title, hint: r.path, content: () => <Markdown text={r.body} look="page" />,
+              }))} />
+            </div>
+          </section>
+        )}
+      </DetailColumns>
       {deleting && (
         <Confirm label="Delete skill" title={`Delete "${s.n}"?`} action="Delete skill" onCancel={() => setDeleting(false)} onConfirm={remove}>
           {visibility === 'private' ? 'Your Inhouse agent stops using it, from the next task.' : 'Your Inhouse agent stops using it for everyone on the team, from the next task.'} This can't be undone.

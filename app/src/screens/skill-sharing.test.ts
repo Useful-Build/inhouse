@@ -19,12 +19,15 @@ describe('sharing words', () => {
     expect(sharingLabel(skill({ madeByMe: false }))).toBe('Only Priya')
     // Two Priya Shahs: the other one's skill is never "Only you" (the flag, not the name, says whose it is).
     expect(sharingLabel(skill())).toBe('Only Priya')
-    expect(sharingHelp(skill())).toBe("Only Priya's tasks use it. On, everyone's tasks and routines do.")
+    expect(sharingHelp(skill())).toBe('Only Priya can use it now.')
+    expect(sharingHelp(skill({ madeByMe: true }))).toBe('Only you can use it now.')
   })
 
   test('a team skill whose maker has left says only who uses it', () => {
     expect(sharingHelp(skill({ visibility: 'team', by: 'a former member', makerLeft: true }))).toBe("Everyone's tasks and routines use it.")
-    expect(sharingHelp(skill({ visibility: 'team', madeByMe: true }))).toBe("Everyone's tasks and routines use it. Off, only your tasks do.")
+    expect(sharingHelp(skill({ visibility: 'team', madeByMe: true }))).toBe("Everyone's tasks and routines use it. To change its steps, stop sharing it first.")
+    // Someone else's: stopping the share wouldn't let the reader change it, so it isn't said.
+    expect(sharingHelp(skill({ visibility: 'team', madeByMe: false }))).toBe("Everyone's tasks and routines use it.")
   })
 
   test('a team skill reads "Whole team" for everyone; Inhouse\'s built-in skills have none', () => {
@@ -44,7 +47,7 @@ describe('sharing words', () => {
       }
       // Another person's private skill names its maker by first name; the viewer's own says "you".
       if (visibility === 'private') expect(sharingLabel(s)).toBe(madeByMe ? 'Only you' : `Only ${maker.split(' ')[0]}`)
-      if (visibility === 'team' && makerLeft) expect(sharingHelp(s)).not.toContain('Off,')
+      if (visibility === 'team' && makerLeft) expect(sharingHelp(s)).not.toContain('To change its steps')
     }))
   })
 

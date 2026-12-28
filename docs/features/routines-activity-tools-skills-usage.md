@@ -1819,8 +1819,8 @@ Skills: list
             loads it before `skill_save` (Skill Creator says so), for a skill pasted from elsewhere, before sharing and
             when asked if a skill is safe, and never saves a Not safe one; its verdicts on real skills are a model's,
             with no paid eval yet), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
-            shows up with no code change), each with the file's own `description` as its line and a short example request
-            for its page (`EXAMPLES` in `server/skills/list.ts`; the demo's sample skills each carry one too), while
+            shows up with no code change), each with the file's own `description` as its line and three short example requests
+            for its page (`EXAMPLES` in `server/skills/list.ts`; the demo's sample skills carry three too), while
             the engine's bundled `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the
             answer's Mermaid block, so it is neither listed nor allowed; then the brand's own from `GET /api/skills` (read again each time the
             page opens, and after every run) with no Off badge; the PDF skill carries the team's design rules (answer
@@ -1837,42 +1837,41 @@ Skills: a skill's page
   Path:     Plugins -> Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep
             the plain slug and a team-made skill with the same name gets "-2"; an unknown slug goes back to Skills once
             the skills have loaded)
-  Selector: link "Skills" (back), the h1 with the icon tile (and the demo's Off), Try in a task, the try-it strip
-            (`data-skill-try`) when the skill has an example (every built-in does); on a brand skill "Instructions" (the
-            skill's body as clean text; a placeholder card of the same place until it is read), on a built-in a "How it
-            works" disclosure instead (closed by default, its body built only while open), group "References" under it
-            once the instructions are in or have failed to load (U-09, a heading
-            "References · N" and one collapsed section per reference file), complementary "About this skill" ("Who uses
-            it" with the sharing switch, Made by, Who can change it, Used; Tools it reads, Used by); a brand skill its
-            maker or an admin may change: the sharing switch "Share <name> with the whole team" (`data-sharing-label`
-            reads "Whole team", "Only you" or "Only <first name>"), "Edit in a task" (only on a private skill of the
-            person's own: the agent refuses a team skill), and "Delete skill" in "More for <name>" with the "Delete
-            skill" window; demo only: "More for <name>" (Turn off, Turn on)
+  Selector: link "Skills" (back), the h1 with the icon tile and the description; buttons "Delete skill" (reads "Delete"),
+            "Edit in a task" (reads "Edit") and "Use in a task" (reads "Use"), no menu; region "Try asking" (one
+            `data-try-asking` card per example, absent for a skill with none, as every brand skill in the product); the
+            "Instructions" card (the skill's body as clean text in `article` "Instructions"; a placeholder of the same
+            place until it is read), group "References" under it once the instructions are in or have failed to load
+            (U-09, a heading "References · N" and one collapsed section per reference file); complementary "About this
+            skill": "Share with the team" (the switch "Share <name> with the whole team", or "On"/"Off"
+            (`data-sharing-state`) for someone who may not change it, and its line `data-sharing-help`), "About" (Made
+            by, Who can change it, Changed, Used), "Connectors it uses" (a row opens the connector's page), "Runs in" (a
+            row opens Routines). Each part shows only when there is something to say
   Expected: turning sharing on asks first ("Share with the whole team?", naming the saved version: "as saved today at
             10:42 AM") and sends route 87 with the rev of the version the page read; turning it off needs no question;
-            "Who uses it" reads "Only you" on your own private skill (the demo's Wholesale order summary, which keeps
-            "Edit in a task"), "Only <first name>" on another person's and "Whole team" once shared, and a team skill
-            has no "Edit in a task"; "Only you" and "Edit in a task" follow the server's `madeByMe` (the reader's member
+            the line under the switch reads "Only you can use it now." on your own private skill (the demo's Wholesale order
+            summary, which keeps "Edit in a task"), "Only <first name> can use it now." on another person's, and
+            "Everyone's tasks and routines use it." once shared (its maker is also told "To change its steps, stop
+            sharing it first."); a team skill has no "Edit in a task"; "you" and "Edit in a task" follow the server's `madeByMe` (the reader's member
             id is the maker's), never a name match, so two people with the same name never read each other's skill as
             their own; a team skill whose maker has left (the server's `makerLeft`) shows the switch with the reason
-            "Its maker has left, so it stays shared" (an admin deletes it instead) and its help line says only "Everyone's chats and
-            routines use it."; the switch is disabled while a change saves; a stale rev (409) shows the skill as the
+            "Its maker has left, so it stays shared" (an admin deletes it instead) and its help line says only "Everyone's tasks
+            and routines use it."; the switch is disabled while a change saves; a stale rev (409) shows the skill as the
             server has it and reads its instructions again, so the next Share sends the rev of the version on screen; on
-            a phone "Who uses it" sits above the instructions; a private skill's Delete says only its maker's chats stop
+            a phone "Share with the team" sits above the questions and instructions; a private skill's Delete says only its maker's chats stop
             using it; every one of the 12 sample skills has a full body (When to use, Inputs, Steps, Safety, What you
-            get); Try in a task starts a new task holding `Use the "<name>" skill: `; the strip asks its example, and
-            every built-in's page has one; a built-in leads with its description and example and folds its instructions
-            under "How it works", closed by default on desktop and phone, so no code shows until opened, while a brand
-            skill keeps its instructions open under "Instructions"; references wait until the instructions are read or
-            have failed to load, so a reference opened early is never pushed down; turning a skill off shows "Off" and
-            survives a reload, and says so only once it is saved; the product reads the instructions from
+            get); Use starts a new task holding `Use the "<name>" skill: `; a "Try asking" card shows its question alone and
+            asks `Use the "<name>" skill: <question>`; every built-in has three examples (route 79 sends `examples`, and
+            still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in
+            or brand, shows its instructions open under "Instructions"; references wait until the instructions are read or
+            have failed to load, so a reference opened early is never pushed down; the product reads the instructions from
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
-            (U-08): the line under the title is the file's `description`, the byline says only "Changed on <date>." (who
-            made it is the rail's "Made by", said once), and `/api/skills/dataviz` is a 404 (the name stays reserved, so
-            a brand can't make a skill called dataviz); the page is steady from its first paint (U-07): a brand skill's
-            "Instructions" label and card (a placeholder of fixed height until the instructions are read, or "Couldn't
-            load the instructions" with Retry when the read fails), a built-in's "How it works" card, and the side rail
+            (U-08): the line under the title is the file's `description`, the header has no byline (who
+            made it and when are the rail's "Made by" and "Changed" ("Today" or a date), each said once), and `/api/skills/dataviz` is a 404 (the name stays reserved, so
+            a brand can't make a skill called dataviz); the page is steady from its first paint (U-07): the
+            "Instructions" card (a placeholder of fixed height until the instructions are read, or "Couldn't
+            load the instructions" with Retry when the read fails) and the side rail
             are there at once, so the rail never moves; route 79 sends each built-in's `updatedAt` (the same date route 84 sends), a list refresh keeps
             the instructions already read unless the list's content `version` changed (one of ours: 16 hex of a hash of
             exactly what route 84 serves, `{ body, references }`, so a same-day or reference-only edit counts and the
@@ -1904,8 +1903,7 @@ Skills: a skill's page
             when the maker's personal data was deleted; "Who can change it" says "<maker> and admins" for a brand skill
             ("Admins" once the maker's data is deleted) and "Inhouse" for ours; Edit in a task opens a new task holding
             `Change the "<name>" skill: ` with the caret after it (the demo saves the change and dates it); Delete skill
-            asks in the page's own window (Cancel keeps it and gives focus back to More, which opens the menu again at
-            once), then deletes at the skill's rev, goes back to Skills and says so; a concurrent deletion keeps the
+            asks in the page's own window (Cancel keeps it and gives focus back to Delete), then deletes at the skill's rev, goes back to Skills and says so; a concurrent deletion keeps the
             skill out of the list, and a refused deletion preserves any other skills refreshed while it was pending;
             another member (and, after maker deletion, non-admin members) sees neither; ours have no Edit, Delete or
             Versions; the demo's sample skills, routines, tools, Activity, bell and Library promise no act the product
@@ -1925,7 +1923,7 @@ Skills: a skill's page
   Covered:  src/agent/sample-words.test.ts, e2e/page-details.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/api/brand-skills.spec.ts, src/screens/skills.test.ts, src/screens/skill-page.test.ts, src/shell/route-sync.test.ts,
             src/agent/mock.brand-skills.test.ts, src/agent/http/skills.test.ts, server/brand-skills/store.test.ts,
-            e2e/ship/memory-skills.spec.ts (S9, S10), src/screens/skill-sharing.test.ts, src/screens/Skills.switch.test.ts, e2e/stage2-ui-demo.spec.ts,
+            e2e/ship/memory-skills.spec.ts (S9, S10), src/screens/skill-sharing.test.ts, e2e/stage2-ui-demo.spec.ts,
             e2e/stage2-ui-demo-phone.spec.ts, e2e/skill-references.spec.ts, e2e/skill-references-phone.spec.ts,
             e2e/real/skill-page.spec.ts, e2e/api/skills.spec.ts, server/api/skills.test.ts,
             server/skills/built-in.test.ts, build-support/skills.test.ts, src/screens/skill-read.test.ts,
