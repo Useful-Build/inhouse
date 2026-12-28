@@ -431,6 +431,8 @@ export const STATES: UiState[] = [
     act: async page => {
       await page.getByRole('button', { name: 'Unlink' }).click()
       await expect(page.getByRole('button', { name: 'Link Slack' })).toBeEnabled()
+      // The page is a little taller than the window, and a click tried again may have scrolled it.
+      await page.locator('main').evaluate(m => m.scrollTo({ top: 0 }))
       await pointerAway(page)
     },
   },

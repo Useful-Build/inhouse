@@ -16,7 +16,8 @@ export function inputNames(schema: Schema): string[] | null {
 }
 
 /** A title that only says the name again, as many servers generate them ("ticketId", "Ticket ID"). */
-const sameName = (title: unknown, name: string): boolean => typeof title === 'string' && title.toLowerCase().replace(/[^a-z0-9]/g, '') === name.toLowerCase().replace(/[^a-z0-9]/g, '')
+const letters = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+const sameName = (title: unknown, name: string): boolean => typeof title === 'string' && letters(title) === letters(name)
 
 /** Whether the server's own text holds more than the row and the input names show: a long or marked-up description, or words on an input. */
 export function saysMore(description: string, schema: Schema): boolean {

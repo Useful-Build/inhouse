@@ -161,7 +161,7 @@ describe('a row\'s details', () => {
       tool('reply', { inputSchema: inputs({ description: 'Sent to the customer.' }), defHash: hash(41), confirmedHash: hash(41) }),
       // A title that says the name again adds nothing; any other words the agent reads do, wherever the server put them.
       tool('tag', { inputSchema: inputs({ title: 'Note' }), defHash: hash(42), confirmedHash: hash(42) }),
-      tool('close', { inputSchema: inputs({ title: 'Sent to the customer' }), defHash: hash(43), confirmedHash: hash(43) }),
+      tool('close', { inputSchema: inputs({ title: 'Note 送信' }), defHash: hash(43), confirmedHash: hash(43) }),
       tool('merge', { inputSchema: { ...inputs({}), additionalProperties: { type: 'string', description: 'Any other field.' } }, defHash: hash(44), confirmedHash: hash(44) }),
     ]))
     await show({ state: 'live' })

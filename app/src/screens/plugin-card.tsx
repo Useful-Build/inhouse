@@ -141,6 +141,7 @@ export interface CardAction {
 /** A card's "more" button, and the menu it opens. `busy`: one of them is on its way, so it turns, keeps focus and opens nothing. */
 export function CardMenu({ name, items, busy = false }: { name: string; items: readonly CardAction[]; busy?: boolean }) {
   const button = useRef<HTMLButtonElement>(null)
+  // A pick closes it here too: `busy` can hide the menu before the menu says it closed, and it would show again once the work is done.
   const [open, setOpen] = useState(false)
   return (
     <DropdownMenu modal={false} open={open && !busy} onOpenChange={setOpen}>
@@ -150,7 +151,7 @@ export function CardMenu({ name, items, busy = false }: { name: string; items: r
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" collisionPadding={16} aria-label={`More for ${name}`} aria-labelledby={undefined} className="min-w-52 rounded-plugin-tile p-1.25">
         {items.map(({ icon, label, go, asks, destructive }) => (
-          <MenuItem key={label} variant={destructive ? 'destructive' : 'default'} className="h-8.5 gap-2.5 rounded-md py-0" onSelect={() => { if (asks) rememberTrigger(button.current); go() }}>
+          <MenuItem key={label} variant={destructive ? 'destructive' : 'default'} className="h-8.5 gap-2.5 rounded-md py-0" onSelect={() => { if (asks) rememberTrigger(button.current); setOpen(false); go() }}>
             <Icon name={icon} size={18} />{label}
           </MenuItem>
         ))}
