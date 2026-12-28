@@ -4,11 +4,7 @@ import { useState, type KeyboardEvent } from 'react'
 import { cn } from '@/lib/utils'
 import { tabId, VIEW_PANEL, type TodayView } from './view'
 
-export function TodaySwitch({ view, todo, handled, onView, unseen }: {
-  view: TodayView; todo: number; handled: number; onView: (v: TodayView) => void
-  /** Holds its place, not yet drawn. */
-  unseen: boolean
-}) {
+export function TodaySwitch({ view, todo, handled, onView }: { view: TodayView; todo: number; handled: number; onView: (v: TodayView) => void }) {
   // The bump plays when the count goes up while the switch is on screen, never as it opens or on an Undo.
   const [seen, setSeen] = useState({ handled, bumps: 0 })
   if (seen.handled !== handled) setSeen({ handled, bumps: handled > seen.handled ? seen.bumps + 1 : 0 })
@@ -33,7 +29,7 @@ export function TodaySwitch({ view, todo, handled, onView, unseen }: {
     )
   }
   return (
-    <div className={cn('relative z-raised mt-1 -mb-2 flex flex-none justify-center', unseen && 'invisible')}>
+    <div className="relative z-raised mt-1 -mb-2 flex flex-none justify-center">
       <div role="tablist" aria-label="Today's cards" data-today-switch onKeyDown={onKey} className="inline-flex rounded-full border border-border bg-ring-well p-1">
         {tab('todo', 'To do', todo)}
         {tab('handled', 'Handled today', handled)}

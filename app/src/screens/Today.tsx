@@ -404,8 +404,8 @@ function DeskToday() {
         <div className={cn('my-auto w-full', panelScrolls && 'flex max-h-full min-h-0 flex-col')}>
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
           {/* The switch labels the cards under it, so the lift moves switch and panel together and the gap between them never changes. */}
-          <div data-today-lift className={cn('origin-top today-lift', panelScrolls && 'flex min-h-0 flex-col', composing && (panelScrolls ? 'today-lift-page' : 'today-lift-ring'))}>
-            {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} unseen={!drawn} />}
+          <div data-today-lift className={cn('origin-top today-lift', panelScrolls && 'flex min-h-0 flex-col', composing && (panelScrolls ? 'today-lift-page' : 'today-lift-ring'), !drawn && 'invisible')}>
+            {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
             <div ref={panel} tabIndex={-1} data-today-view={shown} className={cn('outline-none', panelScrolls && 'min-h-0 overflow-x-hidden overflow-y-auto')} {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
               {/* Inside the panel, so the switch stays and the panel can take focus while a list's code is still loading. */}
               <Suspense fallback={null}>

@@ -14,6 +14,8 @@ const HINT_REM = 2
 /** The open ring's lift (`.today-lift-ring` in index.css, held equal by fit.property.test.ts): the most of an overhang
  *  the lift itself hides. */
 export const LIFT_ROOM = 14
+/** A question the app wrote into the composer wraps to this many lines at most; more is a long draft. */
+const DRAFT_LINES = 3
 
 export interface FitScaleInput {
   /** The middle's content height (its client height less padding). */
@@ -175,7 +177,8 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       // No room even at the floor: the header gives some up (index.css) before anything scrolls the switch away, first
       // its greeting and figures, then its notices. It stays folded until the composer closes, so it can't flap.
       const fold = Number(el.getAttribute('data-today-fold') ?? 0)
-      if (pin && fold < 2) {
+      // A long draft is the person's own to scroll past, and keeps the header.
+      if (pin && fold < 2 && !longDraft(composer)) {
         el.setAttribute('data-today-fold', String(fold + 1))
         measure()
         return
@@ -198,6 +201,15 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
     return () => observer.disconnect()
   }, [shown, composing, gate])
   return frame
+}
+
+/** Whether the draft has grown the composer's field past `DRAFT_LINES`. */
+function longDraft(composer: HTMLElement | null | undefined): boolean {
+  const field = composer?.querySelector('textarea')
+  if (!field) return false
+  const line = parseFloat(getComputedStyle(field).lineHeight)
+  if (!Number.isFinite(line)) throw new Error('Today fit: the composer field needs a pixel line height.')
+  return Math.round(field.clientHeight / line) > DRAFT_LINES
 }
 
 /** The y translation a lift wrapper currently carries; zero outside a compose or while it is off. */

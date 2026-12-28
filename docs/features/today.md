@@ -55,7 +55,7 @@ Today: the page frame and header (Today and New Task redesign)
             readable text and scroll by design rather than shrinking, inside the panel below the switch so the switch stays
             visible and the composer stays at the foot, their composer lift capped to the room above the switch. Where the
             open composer leaves the ring no room even at its floor, the greeting and the right side step aside, then the
-            header's notices if it still doesn't fit, so the switch stays in view; all stay readable to a screen reader and
+            header's notices if it still doesn't fit, so the switch stays in view (a draft over 3 lines keeps the header); all stay readable to a screen reader and
             return once the composer closes (after the click that closed it, so that click lands). The app's banner
             (a tool is disconnected, the spending limit reached) sits in the header under the status row, not above the
             page, so it arrives with the tools read without pushing the greeting down. The composer is docked at the foot in every state (cards, scenes, loading,
