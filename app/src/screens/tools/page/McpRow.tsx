@@ -18,9 +18,9 @@ export function McpRow({ detail, connection, who, onOpen, checking = false, foun
   checking?: boolean
   found?: UpdateLine | null
 }) {
-  const attention = needsAttention(connection)
-  const status = statusOf(who, connection, detail.paused === true)
-  const works = !attention && detail.paused !== true
+  // A person's pause comes first: until it's resumed, nothing else about it matters.
+  const paused = detail.paused === true
+  const attention = !paused && needsAttention(connection)
   return (
     <PluginCard
       cardHooks={{ 'data-tool-row': true, 'data-mcp-row': connection.id }}
@@ -31,9 +31,10 @@ export function McpRow({ detail, connection, who, onOpen, checking = false, foun
       line={checking ? 'Checking its actions' : attention ? noticeOf(who, connection, detail.name)?.title : detail.desc}
       warn={attention && !checking}
       onOpen={onOpen}
-      end={checking ? <Spinner aria-hidden="true" className="mx-1.5 text-muted-foreground" />
+      status={checking ? <Spinner aria-hidden="true" className="mx-1.5 text-muted-foreground" />
         : found !== null ? <CardStatus warn={found.warn}>{found.short}</CardStatus>
-        : works ? <InUse /> : <CardStatus warn={attention}>{status}</CardStatus>}
+        : paused ? <CardStatus>Access paused</CardStatus>
+        : attention ? <CardStatus warn>{statusOf(who, connection, false)}</CardStatus> : <InUse />}
     />
   )
 }

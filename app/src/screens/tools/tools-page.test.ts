@@ -134,6 +134,40 @@ test('Check for updates says what changed, and a checked tool leaves Needs you',
   expect(panel()?.textContent).toContain('Nothing changed.')
 })
 
+const type = async (text: string) => {
+  const input = host.querySelector<HTMLInputElement>('input[aria-label="Search connectors"], [aria-label="Search connectors"] input')!
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text); input.dispatchEvent(new Event('input', { bubbles: true })) })
+  return input
+}
+const showConnected = () => act(async () => [...host.querySelectorAll<HTMLElement>('[aria-label="Show connectors"] button')].at(-1)!.click())
+
+test("the Connected view says a search matched only what isn't connected, and See all connectors keeps the search", async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  await showConnected()
+  const input = await type('mailchimp')
+  expect(host.textContent).toContain('Nothing connected matches "mailchimp"')
+  // The one beside the search stays; nothing offers to add what is already offered.
+  expect([...host.querySelectorAll('button')].filter(b => b.textContent?.endsWith('Add by address'))).toHaveLength(1)
+  await act(async () => buttons('See all connectors')[0]!.click())
+  expect(input.value).toBe('mailchimp')
+  expect([...host.querySelectorAll('[data-tool-row]')].map(e => e.getAttribute('data-not-connected'))).toEqual(['mailchimp'])
+  await type('zzz')
+  expect(host.textContent).toContain('Nothing matches "zzz"')
+})
+
+test("while the custom tools can't be read, the list counts nothing and never says nothing matches or is connected", async () => {
+  act(() => demo!.setDemo({ scenario: 'Tool disconnected' }))
+  await openList()
+  expect(host.querySelector('[aria-label="Show connectors"]')!.textContent).toBe('AllConnected')
+  expect([...host.querySelectorAll('h2')].map(h => h.textContent).filter(t => /\d/.test(t!))).toEqual([])
+  await showConnected()
+  await type('zzz')
+  expect(host.querySelectorAll('[data-tool-row]')).toHaveLength(0)
+  expect(host.textContent).toContain("Couldn't load your custom tools")
+  expect(host.textContent).not.toMatch(/Nothing/)
+})
+
 test('a Member reads what needs an admin, with nothing to check or press', async () => {
   act(() => demo!.setDemo({ scenario: 'Normal', viewAs: 'member' }))
   await openList()

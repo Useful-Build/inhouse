@@ -252,7 +252,7 @@ function slackPage(nv: NotifyView, viewer: Me['role'] | null, openSettings: (tab
   const editRows: Row[] = []
   if (nv.canEdit) {
     if (nv.pickerError) {
-      editRows.push({ ...R('Add a channel', nv.pickerError === 'disconnected' ? "Slack isn't connected, or it's paused or needs a reconnect on the Tools page." : "Slack couldn't be reached. Try again in a moment.", 'button', 'Try again', 0, undefined, undefined, nv.retry), busy: nv.pickerLoading })
+      editRows.push({ ...R('Add a channel', nv.pickerError === 'disconnected' ? "Slack isn't connected, or it's paused or needs a reconnect on the Connectors page." : "Slack couldn't be reached. Try again in a moment.", 'button', 'Try again', 0, undefined, undefined, nv.retry), busy: nv.pickerLoading })
     } else if (nv.pickerLoading && !nv.available) {
       editRows.push({ ...R('Add a channel', 'Reading the channels from Slack.', 'button', 'Loading'), busy: true })
     } else if (nv.available) {

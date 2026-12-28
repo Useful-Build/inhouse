@@ -13,7 +13,7 @@ import { BusyLabel } from './page/BusyLabel'
 import { iconOf } from './page/icon-src'
 import { signedInWhen } from './page/view'
 import { lineOf, summaryOf } from './update-words'
-import { checkAgain, checkForUpdates, closeUpdates } from './updates'
+import { checkAgain, checkForUpdates, closeUpdates, isChecking } from './updates'
 import type { UpdateRun } from './updates'
 
 /** Under a minute old is "just now". */
@@ -27,7 +27,7 @@ const agoOf = (at: Instant): string => {
 const CHECK_BUTTON = 'data-check-updates'
 
 export function CheckForUpdates({ run }: { run: UpdateRun | null }) {
-  const busy = run !== null && run.finishedAt === null
+  const busy = isChecking(run)
   // Never `disabled` while it runs: it would drop the focus of whoever pressed it. A second press does nothing.
   return (
     <Button variant="ghost" size="lg" className="text-foreground" {...{ [CHECK_BUTTON]: true }} aria-disabled={busy || undefined} onClick={() => { void checkForUpdates() }}>

@@ -16,7 +16,7 @@ export const SAVE_REFUSED = {
   [REASON.notMember]: (n: string) => `The connected Slack account isn't in ${n}. Add it in Slack first.`,
   [REASON.channelNotFound]: (n: string) => `${n} isn't in Slack any more.`,
   [REASON.nameTaken]: (n: string) => `${n} has the same name as another listed channel.`,
-  [REASON.slackNotConnected]: () => "Slack isn't connected, or it's paused or needs a reconnect. Check it on the Tools page.",
+  [REASON.slackNotConnected]: () => "Slack isn't connected, or it's paused or needs a reconnect. Check it on the Connectors page.",
 } as const satisfies Record<ChannelRefusal | typeof REASON.slackNotConnected, (name: string) => string>
 
 export const STALE_TEXT = 'Someone changed the channel list. It shows the latest now.'

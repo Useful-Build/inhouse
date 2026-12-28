@@ -67,11 +67,10 @@ export function NotConnectedRow({ row, line, detail, onOpen, onAction, busy, min
       line={line}
       onOpen={onOpen}
       live={onOpen !== undefined || row.action !== null}
-      end={row.action !== null
-        ? mine
+      status={row.action === null && row.status !== null && <CardStatus>{row.status}</CardStatus>}
+      end={row.action !== null && (mine
           ? <Spinner label={`Connecting ${row.name}`} className="mx-2 text-muted-foreground" />
-          : <AddButton label={`${row.action.label}, ${row.name}`} tip={row.action.label} cover={onOpen === undefined} disabled={busy} {...(row.action.does === 'catalog' ? dialogSoon : {})} onClick={onAction} className={onOpen === undefined ? undefined : tap} />
-        : row.status !== null && <CardStatus>{row.status}</CardStatus>}
+          : <AddButton label={`${row.action.label}, ${row.name}`} tip={row.action.label} cover={onOpen === undefined} disabled={busy} {...(row.action.does === 'catalog' ? dialogSoon : {})} onClick={onAction} className={onOpen === undefined ? undefined : tap} />)}
     />
   )
 }

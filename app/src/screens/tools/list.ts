@@ -174,13 +174,15 @@ export interface NeedsInput {
 /**
  * The list with what waits for a person lifted out of its sections: what stopped working first, then a connect left
  * unfinished, then a check or a choice, by name within each. What it says and offers is the tool's own page's notice
- * (`noticeOf`), so the two never disagree. One that only isn't answering stays where it is: nobody has to do anything.
+ * (`noticeOf`), so the two never disagree. One that only isn't answering stays where it is, and so does a paused one,
+ * whatever else is wrong with it: nobody has to do anything.
  */
 export function needsYou({ connected, notConnected }: { connected: readonly ConnectedRow[]; notConnected: readonly NotConnectedRow[] }, input: NeedsInput): { needs: NeedsRow[]; connected: ConnectedRow[]; notConnected: NotConnectedRow[] } {
   const { who } = input
   const found: { rank: number; row: NeedsRow }[] = []
   const working: ConnectedRow[] = []
   for (const r of connected) {
+    if (input.details[r.key]?.paused === true) { working.push(r); continue }
     if (r.kind === 'tool' && input.view(r.key).state === 'disconnected') {
       const theirs = who === 'admin' ? (input.signsInBuiltIns ? null : LOGIN_BY_US) : askAdmins(input.admins)
       found.push({ rank: 0, row: { kind: 'tool', key: r.key, name: r.name, line: [`${r.name}'s sign-in ended`, theirs].filter(x => x !== null).join('. '), action: who === 'admin' && input.signsInBuiltIns ? { label: 'Reconnect', does: 'reconnect' } : null, remove: false, connected: true } })

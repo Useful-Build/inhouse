@@ -53,7 +53,7 @@ function Tip({ label, children }: { label: string | null; children: ReactElement
 }
 
 type Pop = null | 'attach' | 'tools' | 'model'
-const PAGE_TITLES: Record<string, string> = { today: 'Today', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_TITLES: Record<string, string> = { today: 'Today', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Connectors', app: 'Connectors', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 const MAX_LOGOS = 3
 /** A chat with no tool switched off. */
 const NONE_OFF: Readonly<Record<string, boolean>> = {}

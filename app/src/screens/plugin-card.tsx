@@ -12,10 +12,10 @@ export const SEARCH = 'w-50 flex-none xl:w-66'
 export const Count = ({ n }: { n: number }) => <>{' '}<span className="ml-0.5 font-normal text-muted-foreground tabular-nums">{n}</span></>
 
 /** A titled group of cards: two columns, one on a phone. */
-export function PluginSection({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+export function PluginSection({ title, count, children }: { title: string; /** Absent: how many isn't known. */ count: number | undefined; children: ReactNode }) {
   return (
     <section className="mt-7">
-      <SectionHeader title={<>{title}<Count n={count} /></>} className="mb-2.5" />
+      <SectionHeader title={<>{title}{count !== undefined && <Count n={count} />}</>} className="mb-2.5" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>
     </section>
   )
@@ -24,7 +24,7 @@ export function PluginSection({ title, count, children }: { title: string; count
 /** Lifts a card's own control over the name's cover, so a press on it is its own. */
 export const CARD_END = 'relative z-raised flex flex-none items-center gap-1.5'
 
-export function PluginCard({ tile, name, tag, line, warn, end, onOpen, live = onOpen !== undefined, hooks, cardHooks, locked }: {
+export function PluginCard({ tile, name, tag, line, warn, status, end, onOpen, live = onOpen !== undefined, hooks, cardHooks, locked }: {
   tile: ReactNode
   name: string
   /** Beside the name: who uses it, or that it's off. */
@@ -33,6 +33,9 @@ export function PluginCard({ tile, name, tag, line, warn, end, onOpen, live = on
   line?: ReactNode
   /** The line says something is wrong. */
   warn?: boolean
+  /** How it stands, at the end. Said with the name's button, as the tag and the line are. */
+  status?: ReactNode
+  /** The card's own controls, or what it reads, at the end. */
   end?: ReactNode
   /** Opens its page. Absent: the card itself does nothing. */
   onOpen?: (() => void) | undefined
@@ -45,7 +48,8 @@ export function PluginCard({ tile, name, tag, line, warn, end, onOpen, live = on
   locked?: boolean
 }) {
   const id = useId()
-  const described = line ? { 'aria-describedby': id } : {}
+  const [tagId, statusId] = [`${id}-tag`, `${id}-status`]
+  const described = [tag && tagId, line && id, status && statusId].filter(Boolean).join(' ') || undefined
   const title = cn('text-md font-strong wrap-anywhere', locked && 'text-foreground-3')
   return (
     <div {...cardHooks} className={cn(
@@ -56,12 +60,13 @@ export function PluginCard({ tile, name, tag, line, warn, end, onOpen, live = on
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {onOpen
-            ? <button type="button" data-card-open {...hooks} {...described} onClick={onOpen} className={cn(title, 'text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-ring')}>{name}</button>
+            ? <button type="button" data-card-open {...hooks} aria-describedby={described} onClick={onOpen} className={cn(title, 'text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-ring')}>{name}</button>
             : <span className={title}>{name}</span>}
-          {tag}
+          {tag && <span id={tagId} className="contents">{tag}</span>}
         </span>
         {line && <span id={id} className={cn('mt-0.5 block text-sm text-pretty wrap-anywhere', warn ? 'text-warning-text' : 'text-muted-foreground')}>{line}</span>}
       </span>
+      {status && <span id={statusId} className="contents">{status}</span>}
       {end}
     </div>
   )

@@ -145,6 +145,50 @@ describe('the check on the `none` path: it lists, and calls nothing', () => {
   })
 })
 
+describe('a connection that worked and stopped answering', () => {
+  /** Live on the server's four tools, then past every grace with the server down, so the check that fails leaves it `unavailable`. */
+  async function stopped(path: 'none' | 'key') {
+    const fx = createMcpFixtures()
+    let down = false
+    const { w } = world(async req => (down ? new Response('x', { status: 503 }) : fx.fetch(req)), fx)
+    const endpoint = `${MODERN}/changing/mcp`
+    const id = await prep(w, `down${path}`, binding(endpoint, { path }))
+    // A key's save is key.ts's own test; here the record is past it, waiting for its first confirm.
+    w.store(id).put('record', { ...(w.raw(id) as object), state: 'needs_review' })
+    const { confirmConnectionTools, listConnectionTools } = await import('./gateway')
+    const read = async (stored: boolean) => {
+      const r = await listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id, ...(stored ? { stored: true as const } : {}) })
+      if (!r.ok) throw new Error(JSON.stringify(r))
+      return r.value
+    }
+    const first = await read(false)
+    expect(await confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id, generation: first.generation, ifRev: first.policyRev, tools: first.tools.map(t => ({ name: t.name, defHash: t.defHash, mode: t.start ?? 'off' })) })).toMatchObject({ ok: true })
+    w.clock.ms += 3 * 3_600_000
+    down = true
+    expect(refusedWith(await check(w, id))).toBe('unreachable')
+    expect(w.raw(id)).toMatchObject({ state: 'unavailable' })
+    down = false
+    fx.log.clear()
+    return { w, fx, id, endpoint, read }
+  }
+
+  it.each(['none', 'key'] as const)('path %s: the next check that answers is stored, makes it live again and counts against the list it held', async path => {
+    const { w, fx, id, endpoint, read } = await stopped(path)
+    expect(fx.modern.setToolsVersion(endpoint, 2)).toBe(true)
+    expect(await check(w, id)).toEqual({ ok: true, value: { listed: 4, changes: { added: 0, addedAsk: 0, updated: 1, updatedAsk: 0, removed: 0 } } })
+    expect(w.raw(id)).toMatchObject({ state: 'live', lastError: null })
+    expect((await read(true)).list!.fetchedAtMs).toBe(w.clock.ms)
+    expect(fx.log.entries.every(e => e.credential === path)).toBe(true)
+  })
+
+  it.each(['none', 'key'] as const)('path %s: paused, it is refused and nothing leaves', async path => {
+    const { w, fx, id } = await stopped(path)
+    expect(await w.core(id).setPaused(id, true)).toMatchObject({ ok: true })
+    expect(await check(w, id)).toMatchObject({ ok: false, error: { code: 'paused' } })
+    expect(fx.log.entries).toEqual([])
+  })
+})
+
 describe('the check with a credential', () => {
   it('a key server: listed with the key, and nothing sent without it', async () => {
     const { w, fx } = world()

@@ -62,7 +62,7 @@ Today: the page frame and header (Today and New Task redesign)
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
-            "View routine", "Open Tools"), beside a skipped tool's own row too (that row stands in for the line only when
+            "View routine", "Open Connectors"), beside a skipped tool's own row too (that row stands in for the line only when
             the check missed nothing but the tools the rows name, `toolRowsSayIt`), and the headline says "Your store wasn't checked today."; the phone keeps its
             stacked list and its old header (decision 0031).
             In a scene the headline and status row are the scene's own (src/screens/today/scene-head.ts): Checking
@@ -70,7 +70,7 @@ Today: the page frame and header (Today and New Task redesign)
             check's notice stays hidden while it runs); Clear the headline with the quiet check line; All handled
             "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card led with money); Day one "The first check runs as soon as <Store> is
             connected." (or "<Store> is connected. The first check starts within a minute or two."; in amber, what holds it and
-            what to do: the agent paused, the check off or deleted, the store paused in Tools, the spending limit reached); Check stopped "The 2:00 PM check stopped early." over "Stopped
+            what to do: the agent paused, the check off or deleted, the store paused in Connectors, the spending limit reached); Check stopped "The 2:00 PM check stopped early." over "Stopped
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>" (Store disconnected says the login expired, as the banner does); Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
@@ -732,7 +732,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
             so the sources move); beside it "STILL OPEN FROM 11:30 AM" (or the day), the cards still open
             from the last full check (`previous`), each with its band and tools, asking where it stands now. Checks paused:
             "CHECKS PAUSED", "I can't read your store until Shopify is back", the 8 checks paused, the tools still
-            working, "Reconnect Shopify" (whoever may connect tools) and "Open Tools"; beside it a question for each
+            working, "Reconnect Shopify" (whoever may connect tools) and "Open Connectors"; beside it a question for each
             other tool read now (none, and the card stands alone, when no other tool has questions, as in the demo). The check off: the status card's words with "View routine". Couldn't load: one centred
             card with Try again (the list's own retry; none for an error a retry can't fix). The lists still being
             read: the dimmed cards and a hidden "Loading". Reduced motion stops the spinners and the sweep. Under about
@@ -741,7 +741,7 @@ Today: scenes with no finding cards (Today and New Task redesign)
             `useSceneMeter` gives the header the scene's figure, note and ring (src/screens/today/use-scene.ts). The
             scenes load on demand (src/screens/today/scenes/Body.tsx), outside Today's first-load budget
   Covered:  e2e/today-scenes.spec.ts (each scene in both themes with its board numbers and a shot, the composer fills,
-            Undo and Redo, Run the check now, Open Tools, reduced motion), e2e/today-redesign.spec.ts (Hide setup,
+            Undo and Redo, Run the check now, Open Connectors, reduced motion), e2e/today-redesign.spec.ts (Hide setup,
             Setup hidden), e2e/visual.spec.ts (act-today-checking, act-today-handled, act-today-paused,
             act-today-error, act-quiet-day, act-quiet-day-off (a tool switched off for the check), act-check-failed, act-first-day, act-setup-hidden, act-loading) and
             e2e/a11y.spec.ts (the same but act-first-day and act-loading), src/state/today-day.test.ts (the tools of a running, a stopped and a clear check, the sales line, a lead's gauge),

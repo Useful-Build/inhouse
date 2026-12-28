@@ -244,10 +244,10 @@ describe('who may connect', () => {
     expect(host.textContent).toContain('Only an Admin can connect tools.')
     expect(buttons()).toEqual(['Not now'])
   })
-  test('in the demo, an Admin is pointed to the Tools page, where connecting is shown, and offered Not now alone', async () => {
+  test('in the demo, an Admin is pointed to the Connectors page, where connecting is shown, and offered Not now alone', async () => {
     fake.demo = {}
     await show(card())
-    expect(host.textContent).toContain('In this demo, connect tools from the Tools page.')
+    expect(host.textContent).toContain('In this demo, connect tools from the Connectors page.')
     expect(host.textContent).not.toContain("isn't part of this demo")
     expect(buttons()).toEqual(['Not now'])
   })

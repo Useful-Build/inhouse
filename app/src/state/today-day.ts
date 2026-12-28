@@ -169,7 +169,7 @@ export function toolNotices(ctx: Ctx, d: Display, admin: boolean): ToolNotice[] 
     const skipped = `so ${checks} checks were skipped at ${at}.`
     const wasnt = `${names} ${many ? "weren't" : "wasn't"} read at ${at}`
     const key = stopped.find(s => s.vendor === first.tool)?.key ?? first.tool
-    const open = (verb: string): NoticeFix => (many || !ctx.data.tools.details[key] ? { kind: 'tools', label: 'Open Tools' } : { kind: 'tool', key, label: `${verb} ${first.name}` })
+    const open = (verb: string): NoticeFix => (many || !ctx.data.tools.details[key] ? { kind: 'tools', label: 'Open Connectors' } : { kind: 'tool', key, label: `${verb} ${first.name}` })
     const of = { tools: list.map(t => t.tool) }
     if (why === 'lost') {
       return [admin

@@ -81,11 +81,11 @@ const applied = (tools: readonly ConnectionTool[]): ModeCounts => countModes(too
 
 /** What the card says when it can't go on. */
 export const STOP_TEXT: Record<Extract<CatalogStep, { stop: unknown }>['stop'], (name: string) => string> = {
-  elsewhere: name => `A tool named ${name} is already set up another way. Open it from Tools.`,
-  notLive: () => "The tools were saved, but the connection isn't live yet. Open it from Tools in a moment.",
+  elsewhere: name => `A tool named ${name} is already set up another way. Open it from Connectors.`,
+  notLive: () => "The tools were saved, but the connection isn't live yet. Open it from Connectors in a moment.",
   unfinished: () => "The sign-in didn't finish. Press Connect to sign in again.",
-  reviewFirst: name => `Some of ${name}'s tools need a review first. Review them in Tools.`,
-  moved: name => `${name} can't be connected in one click right now. Connect it from Tools.`,
+  reviewFirst: name => `Some of ${name}'s tools need a review first. Review them in Connectors.`,
+  moved: name => `${name} can't be connected in one click right now. Connect it from Connectors.`,
 }
 
 /** The card's name for the tool: the catalog's, else only where it is. A name made up from a host could pass for a tool it isn't. */
@@ -103,5 +103,5 @@ export function connectedSummary(c: ModeCounts, name?: string): string {
   const head = name === undefined ? 'Connected.' : `Connected ${name}.`
   if (c.read > 0) return `${head} ${tools}, ${c.read} ${c.read === 1 ? 'read' : 'reads'} on.`
   if (c.write + c.ask > 0) return `${head} ${tools}, each use needs approval.`
-  return `${head} ${tools}, all blocked. Allow what you need on its Tools page.`
+  return `${head} ${tools}, all blocked. Allow what you need on its page in Connectors.`
 }

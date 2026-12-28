@@ -12,7 +12,7 @@
 // `checkConnection` is route 167's hub half: the credential the record holds (a list through `connectionCall`, inside
 // the object, op `checkList`), or for an open connection a list through the sender with no binding (send.ts). A known
 // server's settings (settings.ts) ride on either list's query.
-import type { ConnectionChecked, HubResult } from '../index/contract'
+import type { ConnectionChecked, ConnectionState, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { EraCache, sdkListTools, type McpFail, type McpListOk } from '../connectors/mcp/sdk'
@@ -125,11 +125,14 @@ export async function anonymousListing(send: GuardedSend, endpoint: string, opts
   return listingOfSdk(out)
 }
 
+/** Live, or `unavailable`: a live connection whose list couldn't be read again (snapshot.ts `listFailed`), and only that. */
+const hasWorked = (state: ConnectionState): boolean => state === 'live' || state === 'unavailable'
+
 /**
  * The op inside the connection's object (hooks.ts `objectOps.checkList`): one list with the credential the record holds,
  * through `connectionCall` (the fence, the credential hook, the destination rule on every hop). Answers counts only: how
- * many tools it listed and, on a live connection, what the stored list changed (snapshot.ts `listChanges`). One still
- * being set up has no list anyone confirmed to compare with.
+ * many tools it listed and, on a connection that worked, what the stored list changed (snapshot.ts `listChanges`). One
+ * still being set up has no list anyone confirmed to compare with.
  */
 export async function checkListOp(ctx: ObjectOpContext): Promise<HubResult<ConnectionChecked>> {
   const before = await shownNow(ctx)
@@ -137,7 +140,7 @@ export async function checkListOp(ctx: ObjectOpContext): Promise<HubResult<Conne
   if (!r.ok) return { ok: false, error: r.error }
   if (r.value.kind !== 'list') return err('internal')
   const after = await shownNow(ctx)
-  const changes = before?.state === 'live' && after?.state === 'live' && after.generation === before.generation ? listChanges(before.tools, after.tools) : null
+  const changes = before && hasWorked(before.state) && after?.state === 'live' && after.generation === before.generation ? listChanges(before.tools, after.tools) : null
   return ok({ listed: r.value.tools.length, ...(changes !== null ? { changes } : {}) })
 }
 
@@ -154,10 +157,10 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
   if (view.transport !== 'https' || view.destinations === null) return err('not_built', 'connector')
   const endpoint = endpointWithSettings(view.destinations.mcp, view.settings)
   if (endpoint === null) return refuse('settings_invalid')
-  // A live open connection stores its refreshed list through checkListOp (same as credentialed connections), so Check now
-  // updates the stored tools and fetchedAt timestamp unconditionally. An unconfirmed open connection keeps the read-only
+  // An open connection that has worked stores its refreshed list through checkListOp (same as credentialed connections), so Check now
+  // updates the stored tools and fetchedAt timestamp unconditionally. One still being set up keeps the read-only
   // anonymous listing so a failed probe leaves nothing in its record.
-  const anonymousOnly = view.path === 'none' && view.state !== 'live'
+  const anonymousOnly = view.path === 'none' && !hasWorked(view.state)
   if (anonymousOnly) {
     const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}, as))
     if (!gate.ok) return gate

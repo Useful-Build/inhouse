@@ -129,8 +129,8 @@ describe('the status cards', () => {
     }
   })
 
-  test('the fix follows what can be done: Open Tools, View routine, or Run the check again', () => {
-    expect(checkLine(ctxOf({ problems: [status('not_connected', "Shopify isn't connected yet")] }), NOW, D)?.fix).toEqual({ kind: 'tools', label: 'Open Tools' })
+  test('the fix follows what can be done: Open Connectors, View routine, or Run the check again', () => {
+    expect(checkLine(ctxOf({ problems: [status('not_connected', "Shopify isn't connected yet")] }), NOW, D)?.fix).toEqual({ kind: 'tools', label: 'Open Connectors' })
     expect(checkLine(ctxOf({ problems: [status('off', 'The morning check is off')] }), NOW, D)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
     const member = ctxOf({ problems: [status('failed', "The 6:00 AM check didn't finish")], routines: [morning({ canManage: false })] })
     expect(checkLine(member, NOW, D)?.fix).toEqual({ kind: 'routine', label: 'View routine' })
@@ -141,7 +141,7 @@ describe('the status cards', () => {
     expect(storeDisconnected(ctx)).toBe(true)
     expect(setupOpen(setupSteps(ctx, { admin: true }))).toBe(false)
     expect(todayKind(ctx, { loading: false, error: false, setup: false, findings: 0 })).toBe('check-failed')
-    expect(checkLine(ctx, NOW, D)).toEqual({ amber: true, text: "Shopify isn't connected.", fix: { kind: 'tools', label: 'Open Tools' } })
+    expect(checkLine(ctx, NOW, D)).toEqual({ amber: true, text: "Shopify isn't connected.", fix: { kind: 'tools', label: 'Open Connectors' } })
     const head = todayHead(ctx, { kind: 'check-failed', cards: 0, now: NOW, d: D, setupHidden: false, partOfDay: 'morning', waiting: 0, waitingReady: true })
     expect(head.greeting).toBe('Good morning, Sam.')
     expect(head.headline).toBe("Shopify isn't connected.")
@@ -281,7 +281,7 @@ describe("day one's checklist", () => {
       [agent({ paused: SIX_AM }), 'Paused', 'Your Inhouse agent is paused. Resume it and the first check runs.'],
       [ctxOf({ routines: [] }), 'Deleted', 'The store check is deleted. Restore it in Routines and the first check runs.'],
       [agent({ toggles: { [`r:${MORNING_CHECK}`]: false } }), 'Off', 'The store check is off. Turn it on in Routines and the first check runs.'],
-      [agent({ toolPaused: { shopify: true } }), 'Paused', 'Shopify is paused. Resume it in Tools and the first check runs.'],
+      [agent({ toolPaused: { shopify: true } }), 'Paused', 'Shopify is paused. Resume it in Connectors and the first check runs.'],
       [ctxOf({ routines: [morning()], usage }), 'Limit reached', "This month's spending limit is reached. Raise it in Settings and the first check runs."],
     ]
     for (const [ctx, note, text] of held) {
@@ -297,7 +297,7 @@ describe("day one's checklist", () => {
     expect(words(lost)).toEqual({ text: t("The first check didn't finish. The next one runs tomorrow at 6:00~AM."), held: true })
   })
 
-  // Today and the Tools page both work the steps out on every render, whatever has been read by then.
+  // Today and the Connectors page both work the steps out on every render, whatever has been read by then.
   const reading = (...keys: (keyof AgentData['resources'])[]) => ({ ...ALL_READ, ...Object.fromEntries(keys.map(k => [k, { status: 'loading' }])) }) as AgentData['resources']
   const NO_STORE = { ...EMPTY.tools, connected: [], readDone: 1, details: {} }
   const unread: [string, Ctx, string, string][] = [

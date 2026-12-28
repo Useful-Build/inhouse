@@ -8,7 +8,7 @@ import type { Instant, ToolDetail, ToolsData } from '../../agent/types'
 import type { ConnectionCheckChanges } from '../../../shared/contract/connections'
 import { instantOf } from '../../lib/format'
 import { nowOf } from '../../state/display'
-import { STATE, lostOf } from './page/states'
+import { STATE, isReview, lostOf } from './page/states'
 
 /** How many tools are read at once: each check is a call out to someone else's server. */
 export const AT_ONCE = 4
@@ -21,7 +21,7 @@ export interface UpdateRun {
   ids: readonly string[]
   /** The names left out from the start: Inhouse has no access to them now. */
   skipped: readonly string[]
-  /** The names whose sign-in turned out to have ended. */
+  /** The names that turned out to need someone: a sign-in that ended, or a list with no action in use to review. */
   moved: readonly string[]
   outcomes: Readonly<Record<string, Outcome>>
   /** Being read right now: the first time, or again after Try again. */
@@ -39,6 +39,8 @@ const put = (next: UpdateRun | null) => {
   listeners.forEach(l => l())
 }
 
+/** A check, or a Try again on one of its tools, is under way: another can't start. */
+export const isChecking = (r: UpdateRun | null): boolean => r !== null && (r.finishedAt === null || r.busy.size > 0)
 export const updatesNow = (): UpdateRun | null => run
 export const useUpdates = (): UpdateRun | null =>
   useSyncExternalStore(l => { listeners.add(l); return () => { listeners.delete(l) } }, updatesNow)
@@ -70,7 +72,7 @@ function follow(): void {
     const d = Object.hasOwn(details, id) ? details[id]! : undefined
     if (d?.connection === undefined || d.paused === true) return false
     const lost = lostOf(d.connection.state)
-    if (lost === 'login' || lost === 'key') { moved.push(d.name); return false }
+    if (lost === 'login' || lost === 'key' || isReview(d.connection.state)) { moved.push(d.name); return false }
     return STATE[d.connection.state].worked
   })
   if (ids.length === run.ids.length) return
@@ -115,7 +117,7 @@ let count = 0
 
 /** Checks every tool that can be read. Does nothing while a check is running, or with nothing to check. */
 export async function checkForUpdates(): Promise<void> {
-  if (run !== null && (run.finishedAt === null || run.busy.size > 0)) return
+  if (isChecking(run)) return
   const { ids, skipped } = checkable(agent.read().tools.details)
   if (ids.length === 0) return
   const me = ++count

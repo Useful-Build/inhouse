@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ToolDetail } from '../../../agent/types'
 import type { LogoKey } from '../../../../shared/known-logo'
+import type { UpdateLine } from '../update-words'
 import { McpRow } from './McpRow'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -28,6 +29,19 @@ test('the reader\'s own personal connection says Only you; everyone\'s says noth
     await act(async () => root.render(createElement(McpRow, { detail: d, connection: d.connection!, who: 'admin', onOpen: () => {} })))
     expect(host.querySelector('[data-only-you]')?.textContent ?? null, String(personal)).toBe(personal ? 'Only you' : null)
   }
+})
+
+test("the name's button is described by who uses it, what it's for and how it stands; a pause comes before anything else wrong", async () => {
+  const described = async (d: ToolDetail, found: UpdateLine | null = null) => {
+    await act(async () => root.render(createElement(McpRow, { detail: d, connection: d.connection!, who: 'admin', onOpen: () => {}, found })))
+    const ids = host.querySelector('[data-card-open]')!.getAttribute('aria-describedby')!.split(' ')
+    return ids.map(id => { const e = document.getElementById(id)!; return e.querySelector('[aria-label]')?.getAttribute('aria-label') ?? e.textContent })
+  }
+  expect(await described(detail(true))).toEqual(['Only you', 'Tickets', 'Connected'])
+  expect(await described(detail(false), { text: '', warn: false, action: 'View', short: '2 new' })).toEqual(['Tickets', '2 new'])
+  const lost = detail(false)
+  lost.connection!.state = 'sign_in_again'
+  expect(await described({ ...lost, paused: true })).toEqual(['Tickets', 'Access paused'])
 })
 
 test('a known vendor address shows its logo, not the initials; an unknown one keeps the initials', async () => {

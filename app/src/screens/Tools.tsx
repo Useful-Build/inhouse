@@ -94,7 +94,11 @@ export function Tools() {
   const all = needsYou(found, { who, details: tools.details, admins: adminNames(data.people.members), view: viewOf, signsInBuiltIns })
   const needs = view === 'all' ? all.needs : all.needs.filter(r => r.connected)
   const notConnected = view === 'all' ? all.notConnected : []
-  const nothing = needs.length + all.connected.length + notConnected.length === 0
+  // The connections by address couldn't be read, so nothing may be counted or called missing: the load error speaks for them.
+  const unreadable = tools.connectionsUnreadable === true
+  const nothing = !unreadable && needs.length + all.connected.length + notConnected.length === 0
+  // The Connected view hides what the search did find.
+  const elsewhere = all.needs.length + all.notConnected.length > 0
   const run = useUpdates()
   const canCheck = manage && gate.state === 'ready' && checkable(tools.details).ids.length > 0
   const shownRun = manage && gate.state === 'ready' ? run : null
@@ -143,7 +147,9 @@ export function Tools() {
       <Icon name="link" size={16} />Add by address
     </Button>
   )
-  const count = (n: number) => gate.state === 'ready' && <Count n={n} />
+  const count = (n: number) => gate.state === 'ready' && !unreadable && <Count n={n} />
+  const sectionCount = (n: number) => unreadable ? undefined : n
+  const seeAll = <Button variant="outline" size="lg" onClick={() => setView('all')}>See all connectors</Button>
 
   return (
     <Page>
@@ -160,27 +166,28 @@ export function Tools() {
       </div>
       {manage && <UpdatesPanel run={shownRun} details={tools.details} />}
       <ShowSetup />
-      {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so. */}
-      {tools.connectionsUnreadable === true && (
+      {unreadable && (
         <div data-connections-unreadable className="mt-4.5"><LoadError what="your custom tools" onRetry={retryTools} busy={retrying} /></div>
       )}
 
       {/* Until the tools read answers, which tools are connected isn't known: cards wait, and a failed read offers Retry. */}
       <ListGate {...gate} what="your tools" rows={6}>
-        {nothing && (needle
+        {nothing && (needle && elsewhere
+          ? <NothingHere title={`Nothing connected matches "${query.trim()}"`} text="A connector that isn't connected yet does.">{seeAll}</NothingHere>
+          : needle
           ? <NothingHere title={`Nothing matches "${query.trim()}"`} text={manage ? 'If the tool has an MCP address, you can add it yourself.' : 'Try another name.'}>{addByAddress}</NothingHere>
           : <NothingHere title="Nothing connected here yet" text={manage ? 'Connect one and Inhouse can start reading it.' : 'An admin connects the tools your team uses.'}>
-              {view === 'connected' && whole.notConnected.length > 0 && <Button variant="outline" size="lg" onClick={() => setView('all')}>See all connectors</Button>}
+              {view === 'connected' && whole.notConnected.length > 0 && seeAll}
             </NothingHere>)}
         {needs.length > 0 && (
-          <PluginSection title={who === 'admin' ? 'Needs you' : 'Need an admin'} count={needs.length}>
+          <PluginSection title={who === 'admin' ? 'Needs you' : 'Need an admin'} count={sectionCount(needs.length)}>
             {needs.map(r => (
               <NeedsCard key={r.key} row={r} {...cardOf(r.key)} onAction={() => act(r)} onRemove={() => setRemoving(r)} checking={shownRun?.busy.has(r.key) === true} />
             ))}
           </PluginSection>
         )}
         {all.connected.length > 0 && (
-          <PluginSection title="Connected" count={all.connected.length}>
+          <PluginSection title="Connected" count={sectionCount(all.connected.length)}>
             {all.connected.map(c => {
               const open = () => openTool(c.key)
               if (c.kind === 'mcp') return <McpRow key={c.key} detail={tools.details[c.key]!} connection={tools.details[c.key]!.connection!} who={who} onOpen={open} checking={shownRun?.busy.has(c.key) === true} found={foundIn(c.key)} />
@@ -188,13 +195,13 @@ export function Tools() {
               const d = toolDetail(data, c.key)
               return (
                 <PluginCard key={c.key} cardHooks={{ 'data-tool-row': true }} tile={<LogoTile k={c.key} />} name={d.name} line={d.desc} onOpen={open}
-                  end={c.working ? <InUse /> : <CardStatus>{viewOf(c.key).listLine}</CardStatus>} />
+                  status={c.working ? <InUse /> : <CardStatus>{d.paused === true ? 'Access paused' : viewOf(c.key).listLine}</CardStatus>} />
               )
             })}
           </PluginSection>
         )}
         {notConnected.length > 0 && (
-          <PluginSection title="Not connected" count={notConnected.length}>
+          <PluginSection title="Not connected" count={sectionCount(notConnected.length)}>
             {notConnected.map(r => <NotConnectedRow key={r.key} row={r} line={r.desc} {...cardOf(r.key)} onAction={() => act(r)} />)}
           </PluginSection>
         )}
@@ -218,7 +225,7 @@ function ChannelRow({ name, slack, onOpen }: { name: string; slack: SlackTeammat
   return (
     <PluginCard cardHooks={{ 'data-channel-row': true }} tile={<LogoTile k={SLACK_KEY} />} name={name} onOpen={onOpen}
       line={set === null ? CHANNEL_LINE : 'Tag @Inhouse in a channel or message it directly'}
-      end={wrong === null ? <InUse /> : <CardStatus warn={wrong !== 'Off'}>{wrong}</CardStatus>} />
+      status={wrong === null ? <InUse /> : <CardStatus warn={wrong !== 'Off'}>{wrong}</CardStatus>} />
   )
 }
 

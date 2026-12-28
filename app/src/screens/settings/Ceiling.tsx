@@ -136,7 +136,7 @@ export function Ceiling() {
       })}
       <p className="m-0 mt-7 text-sm text-muted-foreground">
         Connected tools are set on each tool&apos;s page.{' '}
-        <Button variant="link" size="sm" className="h-auto p-0 text-sm" onClick={() => go('apps')}>Open Tools</Button>
+        <Button variant="link" size="sm" className="h-auto p-0 text-sm" onClick={() => go('apps')}>Open Connectors</Button>
       </p>
       {turningOff && (
         <Confirm label={`Turn off “${turningOff.title}”?`} title={`Turn off “${turningOff.title}”?`} action="Turn off" onCancel={() => setTurningOff(null)}

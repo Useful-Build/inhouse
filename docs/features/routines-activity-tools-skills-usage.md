@@ -479,13 +479,15 @@ Tools: list and pages
             Pause access and Reconnect are on a tool's page
   Expected: a card shows the logo, the name and one line on what the tool is for; its name opens the tool's page and the
             whole card is its press area. A tool that works ends in a check ("Connected" to a screen reader), a paused one says
-            "Access paused", one that isn't answering says so in amber and keeps its place, because nobody has to do anything.
+            "Access paused", whatever else is wrong with it, and is never under Needs you, one that isn't answering says so in amber and keeps its place, because nobody has to do anything.
+            The name's button is described by the tag, the line and that end ("Only you", "Access paused", "2 new").
             Needs you comes first and holds what waits for a person: what stopped working (a lost sign-in or key, a
             built-in tool's ended login), then a connect left unfinished, then a check or a choice, by name within each
             (`src/screens/tools/list.ts` `needsYou`). Its line and button are the tool's own page's notice (`noticeOf`), so the
             two agree; a Member reads the line with who to ask and gets no button. Connected holds every other tool that has
             worked and the Slack card ("Tools: Slack" below), what works now first. The Connected view keeps only what has
-            worked, Needs you among it. The switch counts the whole list, a search doesn't change it. The catalog has no
+            worked, Needs you among it. The switch counts the whole list, a search doesn't change it. While the custom tools couldn't be read no count is shown,
+            and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). The catalog has no
             categories, so the list has none. Each stored state is in exactly one section: a connection by address waiting for
             its sign-in or key says "Finish connecting" (an Admin's Continue opens the connect dialog at it), one signed in and
             waiting for its tools to be checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin";
@@ -523,7 +525,9 @@ Tools: list and pages
             `src/agent/http/client.test.ts`); a paused tool carries who paused it and when (`pausedBy`, `pausedAt`) from
             its newest `tools.pause` audit line, and its page tells an Admin "Access is paused. Resume it and you can ask
             about <name> again." and a Member "Access is paused. An admin can resume it."; nothing on Tools sends a request until a button is pressed: a tool offered shows
-            "+" only to someone who can connect it, a search with no match says "Nothing matches ..." and offers an Admin Add by address; an
+            "+" only to someone who can connect it, a search with no match says "Nothing matches ..." and offers an Admin Add by address, and
+            in the Connected view one that matches only what isn't connected says "Nothing connected matches ..." with See all
+            connectors, which keeps the search; an
             Admin has every control (Pause access, Disconnect, Remove, Add by address, whose sign-in brings an Admin
             back to the brand's host), a Member none (refused at routes 69, 71, 72, 165 and 171); a failed Remove tells
             once in plain words, and one another admin already removed reads the list again so its row leaves; only a
@@ -532,13 +536,14 @@ Tools: list and pages
   Covered:  e2e/tools-list.spec.ts (the three sections, their order and counts, the Connected view; descriptions match the search),
             src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
-            the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
+            an unreadable list counts and claims nothing, a Connected search that matches elsewhere; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
             e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
             (route 171), e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts (no Request a tool for an Admin or
             a Member), e2e/real/tool-page-ui.spec.ts ("the Tools list": an Admin finds a connect left unfinished under Needs you and removes it),
-            e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
+            e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/screens/tools/page/mcp-row.test.ts (what a card's button
+            is described by), src/agent/http/connections.test.ts and
             src/agent/http/client.test.ts (route 171, its failures),
             server/db/connector-accounts.test.ts (route C's pause line reads only the pause lines, off its index),
             src/state/derive.tool-history.test.ts
@@ -554,15 +559,18 @@ Tools: Check for updates
             and not paused, and not one on a connector Inhouse builds (route C's `built`), whose tools change with an
             Inhouse release. Four are asked at a time and each card settles as its answer lands ("Checking its actions", then "2 new",
             "1 updated", "1 removed" or "No answer"). The panel says "Checking 2 of 7 connectors", then "Checked 7 connectors just
-            now" with how many have no changes, any whose sign-in turned out to have ended ("Quillbay moved to Needs you.") and any
+            now" with how many have no changes, how many "couldn't be checked", any that turned out to need someone (its sign-in ended, or its
+            list left no action in use: "Quillbay moved to Needs you.") and any
             skipped because Inhouse has no access to them now. A row says what changed: "1 new read. Inhouse can use it now.",
             "2 new actions. Both ask first until you choose.", "1 updated action. It keeps the permission you gave it.",
             "1 removed action. Inhouse can't use it now.", or "Didn't answer. Inhouse tries again when it needs it." View and Review
             open that tool's Permissions; Try again asks that one alone. The counts come from the hub
             (`hub/connections/snapshot.ts` `listChanges`: the stored list before and after, by the snapshot's own rules);
             from a hub that sends none the panel says only that it checked. The check and its results live outside the page (`src/screens/tools/updates.ts`),
-            so leaving and coming back finds them, until they are closed or the tab reloads. A second press while it runs does
-            nothing. A tool removed, paused or signed out before its answer shows no result, even if it comes back. The
+            so leaving and coming back finds them, until they are closed or the tab reloads. The title counts only what answered; when
+            none did it says "Couldn't check 3 connectors just now". While a check or a Try again runs the button reads "Checking"
+            and a press does nothing. The browser waits 70 seconds for each answer (the hub gives a list 60). A connection a failed
+            check left `unavailable` is checked, stored and counted as a live one is, with or without a sign-in. A tool removed, paused or signed out before its answer shows no result, even if it comes back. The
             start and the end are said to a screen reader, not each step
   Covered:  src/screens/tools/updates.test.ts (four at a time with a slow, a failed and a removed one; every line),
             src/screens/tools/tools-page.test.ts (the panel, the focus, a Member sees none), hub/connections/check.test.ts and
@@ -1093,7 +1101,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             changes need approval", "Not a tool Inhouse knows" on an address card, buttons Connect and Not now; once
             connected `[data-connected]` with what the hub applied, read back after the confirm ("Connected. 12 tools, 8
             reads on.", "Connected. 3 tools, each use needs approval." when no tool is read-only, or "Connected. 12
-            tools, all blocked. Allow what you need on its Tools page.") and "Open <name>"; on the connect dialog the line
+            tools, all blocked. Allow what you need on its page in Connectors.") and "Open <name>"; on the connect dialog the line
             `[data-from-chat]`, the back link "Back to the chat" (in place of "Tools") at every step, and at Connected,
             "Back to the chat" when the card couldn't be answered
   Expected: proposing fetches nothing: the address is checked by its text alone (`server/questions/connect.ts`: https
@@ -1129,7 +1137,7 @@ Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
             step that fails never strands the person; the card stays open there (Connect again, or Not now) until the
             connect finishes, and Approvals lists it under "Needs your answer" until then. Not now answers Not now. A
             Member sees the card's tool and only Not now ("Only an Admin can connect tools."); in the demo the card says
-            "In this demo, connect tools from the Tools page." with only Not now (the demo connects from Tools, and has no
+            "In this demo, connect tools from the Connectors page." with only Not now (the demo connects from Tools, and has no
             connect card today); a settled card offers nothing and drops its way back. When its buttons leave as the
             card settles, a keyboard that was on one of them moves to its settled line (or the card's heading), never
             the page, and a keyboard elsewhere stays put. Leaving

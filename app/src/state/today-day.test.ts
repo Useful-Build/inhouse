@@ -146,7 +146,7 @@ describe("the tools a check couldn't read", () => {
   })
   test('two tools with one reason share a row; two reasons make two', () => {
     const both = toolNotices(lostNow(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'), skip('gorgias', 'Gorgias', 'login_expired')), 'klaviyo', 'gorgias'), D, true)
-    expect(both).toEqual([{ tools: ['klaviyo', 'gorgias'], text: t('Klaviyo and Gorgias need reconnecting, so email and support checks were skipped at 2:00~PM.'), fix: { kind: 'tools', label: 'Open Tools' } }])
+    expect(both).toEqual([{ tools: ['klaviyo', 'gorgias'], text: t('Klaviyo and Gorgias need reconnecting, so email and support checks were skipped at 2:00~PM.'), fix: { kind: 'tools', label: 'Open Connectors' } }])
     expect(toolNotices(lostNow(withSkipped(skip('klaviyo', 'Klaviyo', 'login_expired'), skip('gorgias', 'Gorgias')), 'klaviyo'), D, true).map(n => n.tools)).toEqual([['klaviyo'], ['gorgias']])
   })
   test('clear only with other tools skipped, never the store (failure 5)', () => {

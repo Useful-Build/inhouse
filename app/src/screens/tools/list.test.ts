@@ -228,6 +228,12 @@ describe('what needs a person', () => {
     expect(needs.filter(r => !r.connected).map(r => r.name)).toEqual(['Ledger'])
   })
 
+  test('a paused one is paused first: a change to look at, a lost sign-in or an ended login leaves it under Connected', () => {
+    const paused = { shopify: detail('Shopify', { paused: true }), 'mcp:lark': mcp('Lark', 'live', { changed: 1 }, true), 'mcp:quill': mcp('Quill', 'sign_in_again', {}, true) }
+    const rows = needsYou(list({ connected: ['shopify'], details: paused }, { states }), { who: 'admin', details: paused, admins: [], signsInBuiltIns: true, view: () => ({ state: 'disconnected', listLine: '' }) })
+    expect([rows.needs, rows.connected.map(r => [r.name, r.working])]).toEqual([[], [['Lark', false], ['Quill', false], ['Shopify', false]]])
+  })
+
   test('a Member reads the same ones with who to ask, and gets no button', () => {
     const { needs } = group('member')
     expect(needs.map(r => r.action)).toEqual(needs.map(() => null))

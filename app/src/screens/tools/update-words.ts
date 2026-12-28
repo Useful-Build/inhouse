@@ -52,16 +52,19 @@ export function lineOf(o: Outcome): UpdateLine | null {
 
 const connectors = (n: number) => some(n, 'connector', 'connectors')
 
-/** The panel's title and the line under it. `when`: "just now", or a time once it is older. */
+/** The panel's title, which counts only what answered, and the line under it. `when`: "just now", or a time once it is older. */
 export function summaryOf(run: UpdateRun, when: string): { title: string; text: string } {
   const done = run.ids.filter(id => run.outcomes[id] !== undefined).length
   if (run.finishedAt === null) return { title: `Checking ${Math.min(done + 1, run.ids.length)} of ${connectors(run.ids.length)}`, text: 'You can keep working. Results show up here.' }
   const outcomes = run.ids.map(id => run.outcomes[id]!)
   const same = outcomes.filter(o => o.kind === 'checked' && o.changes !== undefined && nothing(o.changes)).length
+  const failed = outcomes.filter(o => o.kind === 'failed').length
+  const answered = outcomes.length - failed + run.moved.length
   const lines = [
     same > 0 && (same === outcomes.length && run.moved.length === 0 ? 'Nothing changed.' : `${same} ${same === 1 ? 'has' : 'have'} no changes.`),
+    failed > 0 && answered > 0 && `${failed} couldn't be checked.`,
     run.moved.length > 0 && `${listNames(run.moved)} moved to Needs you.`,
     run.skipped.length > 0 && `${listNames(run.skipped)} ${run.skipped.length === 1 ? 'was' : 'were'} skipped because Inhouse has no access right now.`,
   ].filter(Boolean)
-  return { title: `Checked ${connectors(run.ids.length + run.moved.length)} ${when}`, text: lines.join(' ') }
+  return { title: answered > 0 ? `Checked ${connectors(answered)} ${when}` : `Couldn't check ${connectors(failed)} ${when}`, text: lines.join(' ') }
 }

@@ -19,7 +19,7 @@ vi.mock('../../agent', () => ({
   },
 }))
 vi.mock('../../state/display', () => ({ nowOf: () => 1_000, display: () => ({ timeZone: 'UTC', locale: 'en-US' }) }))
-const { AT_ONCE, checkAgain, checkForUpdates, checkable, closeUpdates, updatesNow } = await import('./updates')
+const { AT_ONCE, checkAgain, checkForUpdates, checkable, closeUpdates, isChecking, updatesNow } = await import('./updates')
 const { lineOf, summaryOf } = await import('./update-words')
 
 const counts = (over: Partial<ConnectionCheckChanges> = {}): ConnectionCheckChanges => ({ added: 0, addedAsk: 0, updated: 0, updatedAsk: 0, removed: 0, ...over })
@@ -61,13 +61,17 @@ test('four at a time: a slow one holds nothing back, each settles as it answers,
   expect(summary().title).toBe('Checking 6 of 6 connectors')
   await give('A', counts())
   expect(updatesNow()!.finishedAt).not.toBeNull()
-  expect(summary()).toEqual({ title: 'Checked 6 connectors just now', text: '4 have no changes.' })
+  // Only what answered is counted as checked.
+  expect(summary()).toEqual({ title: 'Checked 5 connectors just now', text: "4 have no changes. 1 couldn't be checked." })
   // Try again asks only the one that didn't answer.
   world.answers.clear()
   const again = checkAgain('C')
   expect(asked()).toEqual(['C'])
+  // The button is busy meanwhile, as a second check couldn't start.
+  expect(isChecking(updatesNow())).toBe(true)
   await give('C', counts())
   expect(await again).toEqual({ kind: 'checked', changes: counts() })
+  expect(isChecking(updatesNow())).toBe(false)
   expect(summary().text).toBe('5 have no changes.')
 })
 
@@ -85,6 +89,14 @@ test('a tool removed, paused or signed out before its answer has no result, even
   expect(updatesNow()).toMatchObject({ ids: ['ok'], moved: ['Quillbay'], outcomes: { ok: { kind: 'checked' } } })
   expect(Object.keys(updatesNow()!.outcomes)).toEqual(['ok'])
   expect(summary()).toEqual({ title: 'Checked 2 connectors just now', text: '1 has no changes. Quillbay moved to Needs you.' })
+})
+
+test('a tool that answered with nothing left in use moved to Needs you: it is named, and the results stay open', async () => {
+  world.details = { a: row('Quillbay') }
+  void checkForUpdates(); await flush()
+  world.details = { a: row('Quillbay', 'needs_review') }; changed()
+  await give('a')
+  expect(summary()).toEqual({ title: 'Checked 1 connector just now', text: 'Quillbay moved to Needs you.' })
 })
 
 test("a list that couldn't be read takes nothing away; the last tool removed closes the results", async () => {
@@ -122,6 +134,8 @@ describe('the words', () => {
     const run = { ids: ['a'], skipped: [], moved: [], outcomes: { a: { kind: 'checked' as const, changes: counts() } }, busy: new Set<string>(), finishedAt: { iso: '', ms: 1 } }
     expect(summaryOf(run, 'just now')).toEqual({ title: 'Checked 1 connector just now', text: 'Nothing changed.' })
     expect(summaryOf({ ...run, outcomes: { a: { kind: 'checked' } } }, 'just now').text).toBe('')
+    const failed = { kind: 'failed' as const, silent: true }
+    expect(summaryOf({ ...run, ids: ['a', 'b'], outcomes: { a: failed, b: failed } }, 'just now')).toEqual({ title: "Couldn't check 2 connectors just now", text: '' })
     expect(summaryOf({ ...run, skipped: ['Quillbay'] }, 'just now').text).toBe('Nothing changed. Quillbay was skipped because Inhouse has no access right now.')
     expect(summaryOf({ ...run, skipped: ['Quillbay', 'Tide'] }, 'just now').text).toContain('Quillbay and Tide were skipped')
   })
