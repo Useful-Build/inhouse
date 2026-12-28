@@ -167,6 +167,32 @@ describe('supply_save', () => {
     await call('supply_save', { items: [{ sku: 'RIDGE-30', pack_size: 6 }] })
     expect(await shown()).toMatchObject({ sev: '#b23c22', redAtMs })
   })
+  it('updates redAtMs only when a saved supply fact makes a product late, not when one is only due', async () => {
+    // 9 days of stock each: late at 14 delivery days, due today at 9, unlisted without delivery days.
+    await readStock(NOW, [
+      { id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 190, vendor: 'Kestrel Supply', cost: 3850 },
+      { id: 2, sku: 'FLEECE', title: 'Summit Fleece', sold: 294, available: 190, vendor: 'Kestrel Supply', cost: 3850 },
+      { id: 3, sku: 'CAP', title: 'Trail Cap', sold: 294, available: 190, vendor: 'Kestrel Supply', cost: 1200 },
+    ])
+    const { key } = await addSlot({ claimed: NOW, localDate: '2026-11-16' })
+    const shown = async () => JSON.parse((await db.prepare('SELECT item_json FROM today_items').first<{ item_json: string }>())!.item_json) as Record<string, unknown>
+    await call('supply_save', { items: [{ sku: 'RIDGE-30', delivery_days: 14 }, { sku: 'FLEECE', delivery_days: 9 }] })
+    const card = lowStockCard((await stockRead(db, await brandZone(db), '2026-11-16', 0))!)!
+    await db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key, found_claimed_at_ms) VALUES ('ti_1', 'low-stock', '2026-11-16', ?1, ?2, 'r', ?3, 1, ?1, 1)")
+      .bind(key, NOW, JSON.stringify({ ...card, id: 'ti_1', foundAt: { iso: 'x', ms: 7 }, routineRun: 'r', redAtMs: 123 })).run()
+    // Adding CAP as due today (not late) leaves redAtMs alone.
+    await call('supply_save', { items: [{ sku: 'CAP', delivery_days: 9 }] })
+    expect(await shown()).toMatchObject({ sev: '#b23c22', redAtMs: 123 })
+    // Turning the already-listed FLEECE late updates redAtMs without marking the card moved up.
+    await call('supply_save', { items: [{ sku: 'FLEECE', delivery_days: 14 }] })
+    const updated = await shown()
+    expect(updated).toMatchObject({ sev: '#b23c22' })
+    expect(updated).not.toHaveProperty('escalated')
+    expect(updated.redAtMs).toBeGreaterThan(123)
+    // Saving a fact that doesn't add a late product keeps the new redAtMs.
+    await call('supply_save', { items: [{ sku: 'FLEECE', pack_size: 6 }] })
+    expect(await shown()).toMatchObject({ sev: '#b23c22', redAtMs: updated.redAtMs })
+  })
   it("works today's card out again with what was saved, and keeps when it was found", async () => {
     await readStock(NOW, [{ id: 1, sku: 'RIDGE-30', title: 'Ridge 30L Pack', sold: 294, available: 100, vendor: 'Kestrel Supply', cost: 3850 }])
     const card = lowStockCard((await stockRead(db, await brandZone(db), '2026-11-16', 0))!)!

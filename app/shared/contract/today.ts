@@ -103,7 +103,7 @@ export const TodayItemSchema = MorningCheckItemSchema.omit({ since: true }).exte
   key: STORED_KEY, id: z.string(), since: InstantSchema.nullable(), foundAt: InstantSchema, routineRun: z.string(),
   /** Set by the store when a later run of the same day found the card red after an earlier one found it amber. */
   escalated: z.literal(true).optional(),
-  /** When it turned red that day, or when a new product or record joined an already-red card, by a later run or a saved supply fact: one set aside before then comes back (server/today/store.ts `hides`). */
+  /** When it turned red that day, or when a product became late on an already-red low-stock card, by a later run or a saved supply fact: one set aside before then comes back (server/today/store.ts `hides`). */
   redAtMs: z.number().optional(),
   /** The low stock card's sum (server/stock/card.ts); absent from every other kind, and from a card the model once made. */
   reorder: ReorderSchema.optional(),

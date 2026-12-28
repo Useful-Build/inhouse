@@ -269,9 +269,10 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             earlier check of the day, "Still open from 7:30 AM, not checked again."; it stays in the header's count and
             at stake, since nothing says it's over; its window says the day it was checked, "on Mon, Jun 1 at 7:31 AM"; not one
             whose fix closed since it was found), so an open dispute stays while Stripe needs a sign-in; a failed or invalid run
-            changes nothing; snooze and "Not a problem" hold for the day, unless the card turns red after it, or a new product
-            or record joins an already-red card (a later check, or a supply fact a person saved): then it's back on Today
-            while it's red, without being marked moved up when it was already red, until someone sets it aside again. Long
+            changes nothing; snooze and "Not a problem" hold for the day, unless the card turns red after it, or a product
+            becomes late on an already-red low-stock card (a later check, or a supply fact a person saved): then it's back
+            on Today while it's red, without being marked moved up when it was already red, until someone sets it aside
+            again (a product that's only due, or another set of model `sources` examples, leaves it hidden). Long
             card text cut to a limit breaks at a word boundary when spaces are present. The bell rings only for ids not yet stored
             that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
             deadline with no run, the card names that time ("The 1:00 PM check hasn't run"); a first time moved later
