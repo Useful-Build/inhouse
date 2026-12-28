@@ -401,31 +401,34 @@ function DeskToday() {
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
           {/* The switch labels the cards under it, so the lift moves switch and panel together and the gap between them never changes. */}
           <div data-today-lift className={cn('origin-top today-lift', panelScrolls && 'flex min-h-0 flex-col', composing && (panelScrolls ? 'today-lift-page' : 'today-lift-ring'))}>
-            {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
-            <div ref={panel} tabIndex={-1} data-today-view={shown} className={cn('outline-none', panelScrolls && 'min-h-0 overflow-x-hidden overflow-y-auto')} {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
-              {shown === 'handled' ? (
-                <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
-                  dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
-                  hint={<><span className="flex-none">{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>{v.left}</>} />
-              ) : shown === 'todo' ? (
-                <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
-                  why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} rulesGone={rulesGone} onAnswer={a => act('dismissed', a)} holdAnswer={holdAnswer(front!.id)}
-                    onBack={() => { todoRing.flip(); panel.current?.querySelector<HTMLElement>('[role=toolbar] [aria-pressed]')?.focus() }} /></Suspense>}
-                  onHow={() => { setWhy(null); todoRing.flip() }}
-                  dock={front && <CardDock p={front} asked={about?.id === front.id} why={asking} onAct={act} onAsk={() => ask(front)} />}
-                  hint={<>{undoLine ?? <span className="flex-none">{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>}{v.left}</>} />
-              ) : (
-                <div className={cn('origin-top today-lift', composing && 'scale-96')}>
-                  {shown === 'list'
-                    ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
-                    : scene && <TodayScene {...scene} />}
-                </div>
-              )}
-            </div>
-            {/* The ring says it on its own line; a list or a scene has none. So the last card's saved rule is said here, also when a running check or a failed read takes the cards' place. */}
-            {panelScrolls && ruleSaved
-              ? <div data-list-hint role="status" className="flex h-8 flex-none items-center justify-center gap-2.5 px-11 text-sm text-muted-foreground">{undoLine}{v.left}</div>
-              : panelScrolls && v.left && <div className="flex h-8 flex-none items-center justify-center px-11 text-sm">{v.left}</div>}
+            {/* One boundary for both: the switch drawn ahead of a list still loading would jump once the list is in. */}
+            <Suspense fallback={null}>
+              {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
+              <div ref={panel} tabIndex={-1} data-today-view={shown} className={cn('outline-none', panelScrolls && 'min-h-0 overflow-x-hidden overflow-y-auto')} {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
+                {shown === 'handled' ? (
+                  <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
+                    dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
+                    hint={<><span className="flex-none">{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>{v.left}</>} />
+                ) : shown === 'todo' ? (
+                  <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
+                    why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} rulesGone={rulesGone} onAnswer={a => act('dismissed', a)} holdAnswer={holdAnswer(front!.id)}
+                      onBack={() => { todoRing.flip(); panel.current?.querySelector<HTMLElement>('[role=toolbar] [aria-pressed]')?.focus() }} /></Suspense>}
+                    onHow={() => { setWhy(null); todoRing.flip() }}
+                    dock={front && <CardDock p={front} asked={about?.id === front.id} why={asking} onAct={act} onAsk={() => ask(front)} />}
+                    hint={<>{undoLine ?? <span className="flex-none">{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>}{v.left}</>} />
+                ) : (
+                  <div className={cn('origin-top today-lift', composing && 'scale-96')}>
+                    {shown === 'list'
+                      ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
+                      : scene && <TodayScene {...scene} />}
+                  </div>
+                )}
+              </div>
+              {/* The ring says it on its own line; a list or a scene has none. So the last card's saved rule is said here, also when a running check or a failed read takes the cards' place. */}
+              {panelScrolls && ruleSaved
+                ? <div data-list-hint role="status" className="flex h-8 flex-none items-center justify-center gap-2.5 px-11 text-sm text-muted-foreground">{undoLine}{v.left}</div>
+                : panelScrolls && v.left && <div className="flex h-8 flex-none items-center justify-center px-11 text-sm">{v.left}</div>}
+            </Suspense>
           </div>
         </div>
       </div>

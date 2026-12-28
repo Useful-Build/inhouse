@@ -1,7 +1,7 @@
 // Today with no finding cards (TodayScene.dc.html): the page's centre shows one scene, picked by `sceneOf` from the
 // page's kind, the status card that matters most, a running check and the cards set aside today, and the header's right
 // shows the scene's figure and ring. Loaded on demand by ../TodayScenes.tsx, so a day with cards never downloads it.
-import { useState, type ComponentProps } from 'react'
+import { useState } from 'react'
 import { PROBLEM_KEYS } from '../../../../shared/contract/today-kinds'
 import { daysBefore, fmtClock, fmtTime } from '../../../lib/format'
 import { vendorTools } from '../../../state/derive'
@@ -19,15 +19,10 @@ import type { SceneProps } from '../TodayScenes'
 import { Checking, GhostStage } from './Checking'
 import { Clear } from './Clear'
 import { First } from './First'
-import { Handled } from './Handled'
 import { LoadFailed } from './LoadFailed'
 import { KeepList, OpenCardRow, StopCard, StopLayout, ToolQuestionRow, type StopAction, type StopRow } from './Stop'
 
-/** The page's middle: the day's handled cards as a list, or the scene. One component for both, so the list is already in
- *  hand after the loading scene and the switch above it never draws over an empty panel first. */
-export function SceneMiddle({ list, scene }: { list: ComponentProps<typeof Handled>; scene?: undefined } | { list?: undefined; scene: SceneProps }) {
-  return list ? <Handled {...list} /> : <SceneBody {...scene} />
-}
+export { Handled } from './Handled'
 
 /** What the scene puts on the header's right: its figure, what it counts and the 52px ring; nothing for the load error. */
 export function SceneSide(p: SceneProps) {
@@ -36,7 +31,7 @@ export function SceneSide(p: SceneProps) {
 }
 
 /** The page's middle with no finding cards: the board's 1032px column, 44px in from the sides. */
-function SceneBody(p: SceneProps) {
+export function SceneBody(p: SceneProps) {
   const { scene, failing, connects, admin, steps, summary, now, d } = p
   const ctx = useCtx()
   const status = checkStatus(ctx)
