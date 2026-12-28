@@ -22,6 +22,8 @@ export interface CardAnswersProps {
   hides?: Hides
   /** Each answer's key is shown on it (Approvals, once a key was used). */
   hints?: boolean
+  /** Labels long enough (a group's count) that three of them with their keys don't fit beside a second card. */
+  long?: boolean
   answers: readonly Answer[]
   /** Where the row sits: on the card (16px under what's above it, `data-card-actions`) or at a panel's foot (`data-sheet-actions`). */
   place: 'card' | 'sheet'
@@ -47,7 +49,7 @@ export interface CardAnswersProps {
 /** The key that gives each answer on Approvals. Never one for Always allow or a tool's level: those are pressed on purpose. */
 const ANSWER_KEY: Readonly<Record<string, string>> = { approve: 'A', once: 'A', change: 'C', deny: 'N' }
 
-export function CardAnswers({ card, captions, hides, hints = false, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
+export function CardAnswers({ card, captions, hides, hints = false, long = false, answers, place, busy, unread = false, tap, kept, pressed, going = false, onPress, pressStart, labelOf }: CardAnswersProps) {
   const coversId = useId()
   // The answer the pointer or the keyboard is on, and the one it was on before: the tint leaves toward where you went and
   // arrives from where you came. Not yet read, the card ignores both (no tint, the caption stays on its default).
@@ -64,9 +66,9 @@ export function CardAnswers({ card, captions, hides, hints = false, answers, pla
   }
 
   const held = busy || unread || going
-  // Four answers, or three with their keys on them, can be wider than their card or the side sheet, so No wraps alone.
+  // Four answers, or a group's three with their keys on them, can be wider than their card or the side sheet, so No wraps alone.
   // Their type and quiet padding step down together (the connected tool's longer label and a sheet's footer included).
-  const tight = answers.length >= 4 || (hints && answers.length === 3)
+  const tight = answers.length >= 4 || (hints && long)
   const keys = answers.map(a => a.key)
   // Only answers still drawn count: answers that changed under the pointer (a read took one away) leave nothing on.
   const onCur = on.cur !== null && keys.includes(on.cur) ? on.cur : null

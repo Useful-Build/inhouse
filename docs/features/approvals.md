@@ -52,7 +52,7 @@ Approvals: from the keyboard
             where it was. Nothing while typing, with a modifier, on a held key, in a dialog or menu, or for an answer the
             card doesn't offer. The card's answers show their keys once one was used. Four answers stay on one line at
             desktop width, with their keys shown or not, including a connected tool's "Always allow this tool" and in the
-            side sheet; so do three answers with their keys shown, a group's too; a narrower window may wrap them. The card
+            side sheet; so do a group's three answers with their keys shown; a narrower window may wrap them. The card
             the keyboard is on has a focus ring
   Covered:  src/screens/approvals/board.test.ts, e2e/approvals-page.spec.ts
 
