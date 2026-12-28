@@ -1,6 +1,6 @@
 // What a template's fields may hold: counts, fixed codes, routine ids (read as the routine's current name) and Today
-// card ids (read as the card's title), never a name or a member id, so a stored line or notice can't carry a person's
-// name and a person deletion needs no UPDATE of the tables.
+// card ids (read as the card's kind in fixed words), never a name or a member id, so a stored line or notice can't
+// carry a person's name and a person deletion needs no UPDATE of the tables.
 // Shared by the Activity and notice writers.
 
 export type FieldType = 'number' | 'code' | 'routine' | 'item'
@@ -11,7 +11,7 @@ export type FieldValues = Readonly<Record<string, string | number>>
 const CODE = /^[a-z0-9][a-z0-9_.:|-]{0,63}$/
 /** A routine's id (`rt_` and its random part, or a pack routine's fixed id): the reader looks its name up. */
 const ROUTINE = /^(rt_[A-Za-z0-9_-]{1,61}|routine-[a-z0-9-]{1,56})$/
-/** A Today card's id (`p_` and its hash part, or the status card's `p_check_...`): the reader looks its title up. */
+/** A Today card's id (`p_` and its hash part, or a status card's `p_check_...` without a row): the reader looks its kind up. */
 const ITEM = /^p_[A-Za-z0-9_-]{1,61}$/
 
 export class TemplateError extends Error {

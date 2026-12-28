@@ -4,6 +4,8 @@
 // served `actorId` stays the id (C2).
 import type { ActivityLine } from '../../shared/contract/activity.ts'
 import type { Instant } from '../../shared/contract/common.ts'
+import { KIND_REASONS } from '../../shared/contract/today-reasons.ts'
+import type { ProblemKey } from '../../shared/contract/today-kinds.ts'
 import { ACTIVITY_TEMPLATES, isActivityTemplate } from './templates.ts'
 import type { ActivityTemplate } from './templates.ts'
 
@@ -38,9 +40,16 @@ export function fill(text: string, slots: Readonly<Record<string, string>>): str
 /** A member's name for a slot: the current one with braces removed, or "A former member" when they have none. */
 export const nameOf = (id: string, names: ReadonlyMap<string, string>): string => (names.get(id) ?? FORMER).replace(/[{}]/g, '')
 
+/** A Today card's kind in fixed words: "the late orders card"; null for a key that names no kind of today's table. */
+const cardKind = (key: string | undefined): string | null => {
+  if (key === undefined || !Object.hasOwn(KIND_REASONS, key)) return null
+  const words = KIND_REASONS[key as ProblemKey].in
+  return words.startsWith('the ') ? `${words} card` : `the ${words} card`
+}
+
 /**
  * `names` holds the current name of each member who has one; a missing id is a former member. `items` holds the
- * current title of each Today card a line names by id; a missing one reads "an item".
+ * card key (kind) of each Today card a line names by id; a missing one reads "an item".
  */
 export function renderLine(row: LineRow, names: ReadonlyMap<string, string>, items: ReadonlyMap<string, string> = new Map()): ActivityLine {
   if (!isActivityTemplate(row.template)) throw new Error(`unknown activity template ${row.template}`)
@@ -52,10 +61,8 @@ export function renderLine(row: LineRow, names: ReadonlyMap<string, string>, ite
   if (row.actor_id !== null) slots.actor = nameOf(row.actor_id, names)
   if (row.subject_id !== null) slots.subject = nameOf(row.subject_id, names)
   for (const [k, v] of Object.entries(fields)) {
-    if (t.fields[k] === 'item') {
-      const title = typeof v === 'string' ? items.get(v)?.replace(/[{}]/g, '') : undefined
-      slots[k] = title ? `"${title}"` : 'an item'
-    } else slots[k] = String(v)
+    if (t.fields[k] === 'item') slots[k] = (typeof v === 'string' ? cardKind(items.get(v)) : null) ?? 'an item'
+    else slots[k] = String(v)
   }
   const at = instantOf(row.at_ms)
   const who = fill(t.who, slots)

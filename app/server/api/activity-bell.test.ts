@@ -199,26 +199,29 @@ describe('names render at read, from ids (failure 5)', () => {
   })
 })
 
-// A Today set-aside names the card by its id, read as the title Today stored; a line whose card row is gone keeps the
-// generic words. The line stores the id, never the title.
-describe('Activity: a Today set-aside names its card', () => {
-  it('reads the title from the card row at read time, and "an item" once the row is gone', async () => {
+// A Today set-aside names the card by its id, read as the card's kind in fixed words from its key; a line whose card
+// row is gone keeps the generic words, and a rewritten title never reaches it. The line stores the id, never the title.
+describe('Activity: a Today set-aside names its card by kind', () => {
+  it('reads the kind from the card row at read time, and "an item" once the row is gone; a later title never shows', async () => {
     const r = await insertRoutine(routine({ creator_id: B, checked_until_ms: NOW }))
     const slot = await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW })
     const itemId = 'p_AbCdEf0123456789_-AB'
-    const TITLE = '4 paid orders have not shipped after more than 3 days'
+    const title = (count: number) => `${count} paid orders have not shipped after more than 3 days`
     await db.batch([
       db.prepare("INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms) VALUES (?, 'late-orders', '2026-06-01', ?, ?, 'r_1', ?, ?)")
-        .bind(itemId, slot.slot_key, NOW, JSON.stringify({ title: TITLE }), NOW),
+        .bind(itemId, slot.slot_key, NOW, JSON.stringify({ title: title(4) }), NOW),
       recordActivity(db, { template: 'today_dismissed', fields: { item: itemId }, actorId: B, atMs: NOW + 10 }, { source: 'today-aside', key: 'ab-title' }),
       recordActivity(db, { template: 'today_dismissed', fields: { item: 'p_Missing0123456789_-AB' }, actorId: B, atMs: NOW + 11 }, { source: 'today-aside', key: 'ab-gone' }),
     ])
     const texts = async () => ((await send(WHO.admin, 'GET', '/api/activity')).body.items as { at: { ms: number }; text: string }[])
       .filter(l => l.at.ms === NOW + 10 || l.at.ms === NOW + 11).map(l => l.text)
     try {
-      expect(await texts()).toEqual([`${NAMES[B]} dismissed an item on Today`, `${NAMES[B]} dismissed "${TITLE}" on Today`])
+      expect(await texts()).toEqual([`${NAMES[B]} dismissed an item on Today`, `${NAMES[B]} dismissed the late orders card on Today`])
       const stored = await db.prepare("SELECT fields_json FROM activity_lines WHERE source_key = 'ab-title'").first<string>('fields_json')
       expect(stored).toBe(JSON.stringify({ item: itemId }))
+      // A later check upserts the same card with a new title: the line still names only the kind.
+      await db.prepare('UPDATE today_items SET item_json = ? WHERE id = ?').bind(JSON.stringify({ title: title(9) }), itemId).run()
+      expect(await texts()).toEqual([`${NAMES[B]} dismissed an item on Today`, `${NAMES[B]} dismissed the late orders card on Today`])
       await db.prepare('DELETE FROM today_items WHERE id = ?').bind(itemId).run()
       expect(await texts()).toEqual([`${NAMES[B]} dismissed an item on Today`, `${NAMES[B]} dismissed an item on Today`])
     } finally {

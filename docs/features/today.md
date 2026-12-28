@@ -1038,9 +1038,9 @@ Today: Not a problem, and the check's rules
             check stops using it; Undo puts it back. Members and Admins alike
             The demo: Normal's check left out 2 late orders by one of its three rules; its rules are in memory, and Reset demo
             brings the first three back. Activity shows each rule added or removed, and a Today dismissal or snooze names
-            the card's title ("Dana Kim dismissed "4 paid orders have not shipped after more than 3 days" on Today", or
-            "... an item on Today" once its card is gone); Activity's line has no Undo, so Handled today's Bring back is the
-            way back.
+            the card's kind in fixed words ("Dana Kim dismissed the late orders card on Today", from the card's key, never
+            its title, which later checks and saved facts rewrite; a card row gone reads "... an item on Today");
+            Activity's line has no Undo, so Handled today's Bring back is the way back.
             The phone's More menu and the problem panel ask the same question. The dock's Undo line on Today (a toast on a
             phone), and Bring back, also remove the rule made with that dismissal, after a reload and for a teammate too: the
             server ties the rule to the dismissal it was saved with, and removes both in one write. From the problem panel's window, "Dismissed

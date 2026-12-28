@@ -62,12 +62,12 @@ describe('slots (failures 2 and 3)', () => {
     // A later check names only its new finds.
     expect(renderNotice(n({ template: 'check_found_later', fields_json: JSON.stringify({ items: 2 }) }), new Map()).text).toBe('A later check found 2 new')
   })
-  it('a Today card field reads as its title in quotes, or "an item" once the card row is gone, with no braces', () => {
+  it('a Today card field reads as its kind in fixed words, or "an item" once its row or kind is gone', () => {
     const fields = JSON.stringify({ item: 'p_AbCdEf0123456789_-AB' })
     const render = (items: Map<string, string>) => renderLine(row({ template: 'today_dismissed', fields_json: fields }), new Map([['m_ada', 'Ada Example']]), items).text
-    expect(render(new Map([['p_AbCdEf0123456789_-AB', '4 paid orders have not shipped after more than 3 days']])))
-      .toBe('Ada Example dismissed "4 paid orders have not shipped after more than 3 days" on Today')
-    expect(render(new Map([['p_AbCdEf0123456789_-AB', 'Ship {actor} now']]))).toBe('Ada Example dismissed "Ship actor now" on Today')
+    expect(render(new Map([['p_AbCdEf0123456789_-AB', 'late-orders']]))).toBe('Ada Example dismissed the late orders card on Today')
+    expect(render(new Map([['p_AbCdEf0123456789_-AB', 'support-backlog']]))).toBe('Ada Example dismissed the support backlog card on Today')
+    expect(render(new Map([['p_AbCdEf0123456789_-AB', 'not-a-kind']]))).toBe('Ada Example dismissed an item on Today')
     expect(render(new Map())).toBe('Ada Example dismissed an item on Today')
   })
   it('a member named "{read} Kim" renders without the braces, so no text holds a demo placeholder', () => {

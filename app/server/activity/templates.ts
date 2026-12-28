@@ -79,13 +79,15 @@ export const ACTIVITY_TEMPLATES = {
     text: '{actor} brought back a routine', why: '{actor} undid the delete', result: 'It runs on its schedule again', who: '{actor}',
     fields: {},
   },
-  // "<person> snoozed "<title>" on Today", the person as `actorId`, the card's id as `item` (read as its title).
+  // "<person> snoozed the late orders card on Today", the person as `actorId`, the card's id as `item` (read as the
+  // card's kind in fixed words, never its text, which later checks and saved facts rewrite).
   today_snoozed: {
     kind: 'change', source: 'today-aside',
     text: '{actor} snoozed {item} on Today', why: '{actor} chose to', result: 'It leaves Today\'s list', who: '{actor}',
     fields: { item: 'item' },
   },
-  // "<person> dismissed "<title>" on Today", the person as `actorId`, the card's id as `item` (read as its title).
+  // "<person> dismissed the late orders card on Today", the person as `actorId`, the card's id as `item` (read as the
+  // card's kind in fixed words, never its text, which later checks and saved facts rewrite).
   today_dismissed: {
     kind: 'change', source: 'today-aside',
     text: '{actor} dismissed {item} on Today', why: '{actor} chose to', result: 'It leaves Today\'s list', who: '{actor}',
