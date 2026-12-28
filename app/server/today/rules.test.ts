@@ -9,7 +9,8 @@
 //  6. a member's words reach the turn as more than one quoted line, or the door takes a line break or a hidden character;
 //  7. a route answers a service token, a second press makes a second rule, the cap doesn't hold, a change writes no audit
 //     or Activity line or two, or a removed rule is still listed;
-//  8. why a card isn't a problem isn't kept, is kept for another set-aside, or outlives its Undo.
+//  8. why a card isn't a problem isn't kept, is kept for another set-aside, or outlives its Undo;
+//  9. an Undo leaves the rule saved with the dismissal in place, or takes one that wasn't saved with it.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -317,5 +318,54 @@ describe('the routes (rows 191 to 193, and 58 for the reason)', () => {
     expect((await put({ reason: 'dismissed', why: "They're preorders", ifRev: 0 })).body).toMatchObject({ reason: 'dismissed', why: "They're preorders", rev: 1 })
     expect((await today()).aside[id]).toMatchObject({ why: "They're preorders" })
     expect((await put({ reason: null, ifRev: 1 })).body).not.toHaveProperty('why')
+  })
+
+  describe('a rule saved with a dismissal (failure 9)', () => {
+    /** A card dismissed by the Member with the rule that press made, as a client that then forgets both. */
+    async function dismissed() {
+      await check([], result(['late-orders']))
+      const id = (await today()).items[0]!.id
+      const { rule: made } = (await send(person(MEMBER, 'member'), 'POST', '/api/today/rules', PRE)).body as { rule: { id: string } }
+      const put = (body: unknown) => send(person(ADMIN, 'admin'), 'PUT', `/api/today/${id}/aside`, body)
+      expect((await send(person(MEMBER, 'member'), 'PUT', `/api/today/${id}/aside`, { reason: 'dismissed', why: "They're preorders", rule: made.id, ifRev: 0 })).status).toBe(200)
+      return { id, ruleId: made.id, put }
+    }
+    const stored = (id: string) => db.prepare('SELECT removed_by, removed_at_ms IS NOT NULL AS removed FROM check_rules WHERE id = ?').bind(id).first()
+
+    it('goes with its Undo, whoever presses it, with one audit and one Activity line', async () => {
+      await db.prepare("DELETE FROM activity_lines WHERE source = 'check-rule'").run()
+      const { id, ruleId, put } = await dismissed()
+      expect(await stored(ruleId)).toEqual({ removed_by: null, removed: 0 })
+      const before = await lastLineId(db)
+      expect((await put({ reason: null, ifRev: 1 })).status).toBe(200)
+      expect(await stored(ruleId)).toEqual({ removed_by: ADMIN, removed: 1 })
+      expect((await today()).items.map(p => p.id)).toEqual([id])
+      expect((await linesSince(db, before)).map(l => [l.action, l.actor_id])).toEqual([['today.set_aside', ADMIN], ['today.rule_removed', ADMIN]])
+      expect(await activity()).toEqual([['check_rule_added', MEMBER], ['check_rule_removed', ADMIN]])
+    })
+
+    it('stays when the Undo is refused as stale, and when the dismissal it came with was replaced', async () => {
+      const { ruleId, put } = await dismissed()
+      expect((await put({ reason: null, ifRev: 7 })).status).toBe(409)
+      expect(await stored(ruleId)).toMatchObject({ removed: 0 })
+      expect((await put({ reason: 'done', ifRev: 1 })).status).toBe(200)
+      expect((await put({ reason: null, ifRev: 2 })).status).toBe(200)
+      expect(await stored(ruleId)).toMatchObject({ removed: 0 })
+    })
+
+    it('is not tied to a dismissal that was refused, and one saved without a card stays through any Undo', async () => {
+      const { id, ruleId, put } = await dismissed()
+      const { rule: other } = (await send(person(MEMBER, 'member'), 'POST', '/api/today/rules', { ...PRE, words: 'gift orders' })).body as { rule: { id: string } }
+      expect((await put({ reason: 'dismissed', rule: other.id, ifRev: 0 })).status).toBe(409)
+      expect((await put({ reason: null, ifRev: 1 })).status).toBe(200)
+      expect([await stored(ruleId), await stored(other.id)]).toMatchObject([{ removed: 1 }, { removed: 0 }])
+      expect((await today()).items.map(p => p.id)).toEqual([id])
+    })
+
+    it('goes only with a dismissal', async () => {
+      const { ruleId, put } = await dismissed()
+      expect((await put({ reason: 'snoozed', rule: ruleId, ifRev: 1 })).status).toBe(400)
+      expect((await put({ reason: 'dismissed', rule: 'nope', ifRev: 1 })).status).toBe(400)
+    })
   })
 })

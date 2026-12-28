@@ -117,7 +117,7 @@ export function setCardAside(id: string, state: AsideState, opts: { asked?: { ch
     stay: opts.onList === true && s.stay,
     asked: putIn(s.asked, id, state === 'asked' && asked ? { ...asked, atMs: Date.now() } : undefined),
     rules: putIn(s.rules, id, opts.rule),
-  }), () => (state === 'asked' ? agent.setAside(id, 'done', true) : agent.setAside(id, state, false, opts.why)), 'could not set the card aside', opts.saved)
+  }), () => (state === 'asked' ? agent.setAside(id, 'done', true) : agent.setAside(id, state, false, opts.why, opts.rule?.added ? opts.rule.id : undefined)), 'could not set the card aside', opts.saved)
 }
 
 /** Activity and the toast have an id but no list row to keep for Redo. */

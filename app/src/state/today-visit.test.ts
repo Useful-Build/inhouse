@@ -2,7 +2,8 @@
 //  1. Undo walks back in the wrong order, or brings back a card someone else has since handled again;
 //  2. a refused write leaves the page saying a card was handled;
 //  3. a slow refusal of an old click undoes a newer one;
-//  4. an asked card loses its task on Done, or keeps it after being brought back and marked done.
+//  4. an asked card loses its task on Done, or keeps it after being brought back and marked done;
+//  5. the server isn't told which rule a dismissal made, so its Undo after a reload leaves the rule, or is told a teammate's.
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Problem } from '../agent/types'
 import type { HandledCard } from './today-day'
@@ -65,6 +66,14 @@ describe("this visit's Undo", () => {
     expect(visit().asked).toEqual({})
     setCardAside('a', 'done')
     expect(visit().asked).toEqual({})
+  })
+
+  test("a dismissal names the rule its press made, never one that was already there (failure 5)", () => {
+    const said = { kind: 'late-orders', words: 'preorders', skus: [] } as const
+    setCardAside('a', 'dismissed', { why: 'Preorders', rule: { id: 'cr_mine', added: true, said: { ...said, skus: [] } } })
+    expect(setAside).toHaveBeenLastCalledWith('a', 'dismissed', false, 'Preorders', 'cr_mine')
+    setCardAside('b', 'dismissed', { why: 'Preorders', rule: { id: 'cr_theirs', added: false, said: { ...said, skus: [] } } })
+    expect(setAside).toHaveBeenLastCalledWith('b', 'dismissed', false, 'Preorders', undefined)
   })
 
   test('the list stays through Undo and Redo, until "Show it" or a new card handled from the ring', () => {

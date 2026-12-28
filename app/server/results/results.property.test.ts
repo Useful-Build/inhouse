@@ -11,6 +11,7 @@
 //  7. a card's title, amount or a task shown to someone who may not open it;
 //  8. the changes a stop moved off an approved batch left out of what that yes covered, or counted twice once the new card
 //     has a yes of its own, or items an answer moved on before (never covered) counted with them.
+//  9. a fix whose kind a team's rule left out of the checks reads as one nobody can tell about.
 // The recount here is the test's own, from the story it wrote, never through results.ts.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
@@ -255,6 +256,8 @@ describe('Results', () => {
         const cards = later.filter((c, i) => c.at <= until || later.slice(0, i).some(e => e.date === c.date && e.at <= until && e.saw[f.kind].how === 'found'))
           .filter(c => c.saw[f.kind].how === 'found' && !later.some(e => e.at > c.at && e.date === c.date && e.saw[f.kind].how === 'found'))
         const back = cards.some(c => (c.saw[f.kind] as { records: string[] }).records.some(x => f.records?.includes(x)))
+        const ruled = later.some(c => c.at >= f.at + 7 * DAY && c.at <= f.at + 10 * DAY && (c.saw[f.kind].how === 'leftOut' || (c.saw[f.kind] as { left?: boolean }).left === true))
+        expect(shown.leftOut === true).toBe(shown.state === 'unknown' && looks.length === 0 && ruled)
         expect({ id: f.id, state: shown.state, task: shown.taskId }).toEqual({ id: f.id, state: back ? 'back' : now < f.at + 7 * DAY || (looks.length === 0 && now < f.at + 10 * DAY) ? 'soon' : looks.length > 0 && !(f.records === null && cards.length > 0) ? 'held' : 'unknown', task: f.chat })
       }
     }
@@ -269,7 +272,7 @@ describe('Results', () => {
 
   test('a check just before the 7 days end never outweighs the one just after (failure 5)', () => {
     const [closedMs, end] = [START, START + 7 * DAY]
-    const check = (slot: string, atMs: number) => ({ slot, atMs, reads: new Set(['late-orders']) })
+    const check = (slot: string, atMs: number) => ({ slot, atMs, reads: new Set(['late-orders']), leftOut: new Set<string>() })
     const [before, after] = [check('before', end - 23 * HOUR), check('after', end + HOUR)]
     const again = { id: 'i', kind: 'late-orders', date: '2026-07-06', sev: 'x', firstMs: after.atMs, lastMs: after.atMs, firstSlot: 'after', lastSlot: 'after', records: ['#1'] }
     const fix = { kind: 'late-orders', closedMs, records: ['#1'] }
@@ -277,6 +280,23 @@ describe('Results', () => {
     expect(heldState(fix, [again], [before, after], end + 2 * HOUR)).toEqual({ state: 'back', slot: 'after' })
     expect(heldState(fix, [], [before, after], end + 2 * HOUR)).toEqual({ state: 'held', slot: 'after' })
     expect(heldState(fix, [], [before], end + 3 * DAY)).toEqual({ state: 'unknown', slot: null })
+  })
+
+  test('a fix whose kind a rule leaves out of every later check says so, never that nobody can tell (failure 9)', async () => {
+    await clean('Europe/Berlin')
+    const [chat, id] = [TASK_OF[ANA]!, `fx_res${++n}`]
+    const rows = [db.prepare("INSERT INTO today_fixes (id, kind, item_id, chat_id, started_by, started_at_ms, closed_at_ms, fixed_at_ms, outcome, line, records_json) VALUES (?, 'late-orders', 'td_ruled', ?, ?, ?, ?, ?, 'done', '1 change done.', '[\"#1\"]')")
+      .bind(id, chat, ANA, START - 1, START, START)]
+    for (let day = 1; day <= 10; day++) {
+      const claimed = START + day * DAY - HOUR
+      const slot = slotRows({ claimed, kind: 'manual', localDate: localDate(claimed, 'Europe/Berlin'), state: 'ended', ended: claimed + 1000, failure: null, text: 'found 1 thing' })
+      rows.push(...slot.rows, db.prepare('UPDATE routine_slots SET left_out_json = ? WHERE slot_key = ?')
+        .bind(JSON.stringify([{ rule: `cr_${'a'.repeat(22)}`, kind: 'late-orders', count: 2, sev: PROBLEM_KINDS['late-orders'].sevs[0] }]), slot.key))
+    }
+    await db.batch(rows)
+    const fixAt = async (nowMs: number) => ResultsAnswerSchema.parse(await store.read('2026-06', { memberId: ANA, role: 'member' }, nowMs)).fixes[0]
+    expect(await fixAt(START + 10 * DAY)).toMatchObject({ id, state: 'unknown', leftOut: true })
+    expect(await fixAt(START + 6 * DAY)).toMatchObject({ id, state: 'soon' })
   })
 
   test.each(['2026-13', 'week-2026-06-23', 'week-2026-02-30', '2026'])('%s is no period', async period => {

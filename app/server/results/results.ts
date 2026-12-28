@@ -15,8 +15,8 @@ const LOOK_MS = 3 * DAY
 /** The most records one card names (`sources`, shared/contract/today.ts): at this many it may have left some out. */
 export const NAMED_MAX = 10
 
-/** A valid check: when it began, and the kinds it read in full. */
-export interface Check { slot: string; atMs: number; reads: ReadonlySet<string> }
+/** A valid check: when it began, the kinds it read in full, and those a team's rule left something out of. */
+export interface Check { slot: string; atMs: number; reads: ReadonlySet<string>; leftOut: ReadonlySet<string> }
 /** A kind's card of one day: the first and the newest check that found it, by when they began (no newest slot when a check that couldn't read the area carried the card on). */
 export interface Find { id: string; kind: string; date: string; sev: string; firstMs: number; lastMs: number; firstSlot: string; lastSlot: string | null; records: readonly string[] }
 
@@ -65,15 +65,17 @@ export interface DoneFix { kind: string; closedMs: number; records: readonly str
  * Whether it held, and the check that says so. Only checks that began after the fix closed say anything: an earlier one may
  * have read the store before it.
  */
-export function heldState(fix: DoneFix, finds: readonly Find[], checks: readonly Check[], nowMs: number): { state: HeldState; slot: string | null } {
+export function heldState(fix: DoneFix, finds: readonly Find[], checks: readonly Check[], nowMs: number): { state: HeldState; slot: string | null; leftOut?: true } {
   const due = fix.closedMs + HOLD_MS
+  const after = checks.filter(c => c.atMs >= due && c.atMs <= Math.min(due + LOOK_MS, nowMs))
   // The first check once the 7 days are over says it: one before then can't speak for the time that was left.
-  const look = checks.filter(c => c.reads.has(fix.kind) && c.atMs >= due && c.atMs <= Math.min(due + LOOK_MS, nowMs)).sort((a, b) => a.atMs - b.atMs)[0]
+  const look = after.filter(c => c.reads.has(fix.kind)).sort((a, b) => a.atMs - b.atMs)[0]
   const until = look?.atMs ?? due
   const again = finds.filter(f => f.kind === fix.kind && f.lastMs > fix.closedMs && f.firstMs <= until)
   const same = again.find(f => f.records.some(r => fix.records.includes(r)))
   if (same !== undefined) return { state: 'back', slot: same.firstMs > fix.closedMs ? same.firstSlot : same.lastSlot }
   if (nowMs < due || (look === undefined && nowMs < due + LOOK_MS)) return { state: 'soon', slot: null }
+  if (look === undefined && after.some(c => c.leftOut.has(fix.kind))) return { state: 'unknown', slot: null, leftOut: true }
   const whole = (records: readonly string[]) => records.length > 0 && records.length < NAMED_MAX
   if (look === undefined || (again.length > 0 && !(whole(fix.records) && again.every(f => whole(f.records))))) return { state: 'unknown', slot: null }
   return { state: 'held', slot: look.slot }
