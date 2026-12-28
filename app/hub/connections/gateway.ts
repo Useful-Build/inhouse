@@ -11,7 +11,7 @@
 // - Detect, confirm, the defaults and the other methods below delegate to `hooks.ts`'s `methodHooks`.
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
-  ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
+  ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionChecked, ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
   ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, ListWriteToolsResult,
   ListToolsRequest,
 } from '../index/contract'
@@ -357,7 +357,7 @@ export async function setConnectionCredential(deps: ConnectionGatewayDeps, scope
   return deps.hooks.setConnectionCredential({ deps }, r.req)
 }
 
-export async function checkConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>> {
+export async function checkConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionChecked>> {
   const r = refusal(scope, ConnectionRefRequestSchema, req)
   return r.ok ? deps.hooks.checkConnection({ deps }, r.req) : r.error
 }

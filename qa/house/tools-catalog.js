@@ -19,7 +19,7 @@ await qa.step("A reload's first frames: the list never offers Connect for a conn
   }
   qa.note(`headings over 4 s: ${seen.join("  ->  ")}`);
   await qa.check("No frame offers Connect for every catalog tool (Not connected without Connected)", async () =>
-    !seen.some((h) => /Not connected/.test(h) && !/^Connected/.test(h)));
+    !seen.some((h) => /Not connected/.test(h) && !/(^|\/ )Connected/.test(h)));
 });
 
 await qa.step("All 12 open catalog connectors are listed with logos", async () => {
@@ -29,8 +29,7 @@ await qa.step("All 12 open catalog connectors are listed with logos", async () =
   const read = () => pg.evaluate((names) => {
     const m = document.querySelector("main");
     return names.map((n) => {
-      const hit = [...m.querySelectorAll("button, [data-not-connected]")].find((e) => e.innerText.replace(/\s+/g, " ").trim().startsWith(n + " ") || e.innerText.trim() === n);
-      const row = hit?.closest("[data-not-connected]") ?? hit;
+      const row = [...m.querySelectorAll("[data-tool-row]")].find((e) => e.innerText.replace(/\s+/g, " ").trim().startsWith(n + " ") || e.innerText.trim() === n);
       const img = row?.querySelector("img");
       return { n, listed: !!row, logo: !!img && img.complete && img.naturalWidth > 0 };
     });

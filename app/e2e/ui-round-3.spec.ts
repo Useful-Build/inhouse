@@ -116,19 +116,19 @@ test("A skill's page: Try in a task starts a task holding the skill; one of ours
 
 test('Brand skills: Create a skill starts a task; a brand skill shows its maker, a team skill has no Edit in a task while your private one does, and deletes after a confirmation in the page', async ({ fx, page }) => {
   await start(page, fx, '#/skills')
-  await page.getByRole('button', { name: 'Create a skill' }).click()
+  await page.getByRole('button', { name: 'Create in a task' }).click()
   await expect(page).toHaveURL(/#\/chats\/new$/)
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Create a skill that ')
 
   await page.goto('/?demo#/skills')
-  await page.getByRole('main').getByRole('combobox', { name: 'Show skills: All skills' }).click()
-  await page.getByRole('option', { name: 'By your team', exact: true }).click()
   const main = page.getByRole('main')
-  await expect(main.getByText('Made by Sam Mercer', { exact: false }).first()).toBeVisible()
+  await main.getByRole('radio', { name: /^By your team/ }).click()
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText(['By your team 4'])
   await main.getByRole('button', { name: 'Stuck order nudge', exact: true }).click()
   await expect(page).toHaveURL(/#\/skills\/stuck-order-nudge$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Stuck order nudge' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'About this skill' })).toContainText('Who can change itYou and admins')
+  await expect(page.getByRole('complementary', { name: 'About this skill' })).toContainText('Made bySam Mercer')
 
   // A team skill isn't edited in a chat (the agent refuses one); your own private skill is.
   await expect(page.getByRole('button', { name: 'Edit in a task' })).toHaveCount(0)

@@ -40,7 +40,7 @@ const ROUTES: [string, (p: Page) => Locator][] = [
   ['#/approvals', p => p.getByRole('heading', { level: 1, name: 'Approvals' })],
   ['#/routines', p => p.getByRole('heading', { level: 1, name: 'Routines' })],
   ['#/activity', p => p.getByRole('heading', { level: 1, name: 'Activity' })],
-  ['#/tools', p => p.getByRole('radio', { name: 'Tools', exact: true, checked: true })],
+  ['#/tools', p => p.getByRole('radio', { name: 'Connectors', exact: true, checked: true })],
   ['#/tools/shopify', p => p.getByRole('heading', { level: 1, name: 'Shopify' })],
   ['#/skills', p => p.getByRole('radio', { name: 'Skills', exact: true, checked: true })],
   ['#/memory', p => p.getByRole('radio', { name: 'Memory', exact: true, checked: true })],

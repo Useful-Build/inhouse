@@ -151,7 +151,7 @@ test('S2: a connected tool\'s Permissions tab sets each action to Always allow, 
 
 test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect with the defaults, and a tool for only you is listed only to you', async ({ page, context }) => {
   await openAs(page, context, 'admin', '#/tools')
-  await main(page).getByRole('button', { name: 'Connect a tool' }).click()
+  await main(page).getByRole('button', { name: 'Add by address' }).click()
   await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
 
   // Step 1: the address, and who uses it (Whole team by default).
@@ -196,7 +196,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   await expect(page.locator(`[data-mcp-row="${id}"] [data-only-you]`)).toHaveText('Only you')
   await shot(page, 'S3-tools-list-admin')
   await openAs(page, context, 'dana', '#/tools')
-  await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+  await expect(main(page).getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
   await expect(page.locator(row)).toHaveCount(0)
 })
 

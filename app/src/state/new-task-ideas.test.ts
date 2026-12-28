@@ -71,7 +71,7 @@ describe('the six states, each from its trigger (failures 1 and 4)', () => {
     const set = lost.sets[0]!
     expect(set.filter(c => c.kind === 'fix')).toEqual([expect.objectContaining({ id: 'fix:shopify', question: 'Shopify stopped connecting. Reconnect it to ask about your store.', fact: 'The login expired on Dec 12.' })])
     expect(set.some(c => c.kind === 'routine' || c.kind === 'connect')).toBe(false)
-    const paused = dealt({ ...base, empty: 'unreadable', fix: { tool: 'klaviyo', name: 'Klaviyo', paused: true, fact: 'An Admin paused it in Tools.' } })
+    const paused = dealt({ ...base, empty: 'unreadable', fix: { tool: 'klaviyo', name: 'Klaviyo', paused: true, fact: 'An Admin paused it in Connectors.' } })
     expect(paused.sets[0]!.find(c => c.kind === 'fix')!.question).toBe('Klaviyo is paused. Resume it to ask about your store.')
     // No built-in tool to fix (a connection by address that went down): what still works, still no connect card.
     expect(dealt({ ...base, empty: 'unreadable' }).sets).toEqual([[TOPICS.brand, TOPICS.returnsPolicy, TOPICS.description]])

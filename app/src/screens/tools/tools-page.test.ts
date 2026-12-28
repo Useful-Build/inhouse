@@ -5,6 +5,7 @@
 //  - a failed read still offers the catalog's Connect (which tools are connected isn't known then);
 //  - Retry doesn't bring the list back;
 //  - a Retry over a list already drawn (the custom-tools line) flashes its rows to skeletons while it reads;
+//  - Check for updates leaves a checked tool under Needs you, loses the focus when its results close, or shows for a Member;
 //  - a built-in tool's page offers a Reconnect that this client can only refuse, and doesn't say who fixes the login.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -27,6 +28,7 @@ const mock = agent as MockAgent
 const { useUi } = await import('../../state/store')
 const { Tools, ToolPage } = await import('../Tools')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
+const { closeUpdates, updatesNow } = await import('./updates')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -37,6 +39,7 @@ afterEach(() => { act(() => root?.unmount()); root = null; host?.remove() })
 beforeEach(() => {
   store.clear()
   demo!.reset()
+  closeUpdates()
   useUi.setState({ page: 'apps', phone: false })
 })
 
@@ -173,4 +176,77 @@ test('paused, Shopify keeps one notice with Resume access, asks nothing, and giv
   expect(host.querySelector('[data-tool-notice]')).toBeNull()
   // Resume went with the notice: focus is on Pause access, which took its place.
   expect(document.activeElement?.textContent).toBe('Pause access')
+})
+
+const openList = async () => {
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Tools))))
+  await flush()
+}
+const checkButton = () => host.querySelector<HTMLElement>('[data-check-updates]')
+/** Presses it and waits for the last answer (the demo's connections load on the first one). */
+const check = () => act(async () => { checkButton()!.click(); await vi.waitFor(() => expect(updatesNow()?.finishedAt).toBeTruthy()) })
+const needs = () => [...host.querySelectorAll('[data-needs]')].map(e => e.getAttribute('data-needs'))
+
+test('Check for updates says what changed, and a checked tool leaves Needs you', async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  expect(needs()).toEqual(['mcp:ledgerline', 'mcp:larkdesk', 'mcp:tidewell'])
+  await check()
+  const panel = () => host.querySelector('[data-updates=done]')
+  expect(panel()?.querySelector('h2')?.textContent).toBe('Checked 3 connectors just now')
+  expect(panel()?.textContent).toContain('1 has no changes.')
+  expect([...panel()!.querySelectorAll('[data-update-row]')].map(e => e.getAttribute('data-update-row'))).toEqual(['mcp:larkdesk', 'mcp:higgsfield'])
+  expect(needs()).toEqual(['mcp:ledgerline', 'mcp:tidewell'])
+  expect(host.querySelector('[data-mcp-row="mcp:higgsfield"] [data-row-status]')?.textContent).toBe('2 new')
+
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Close results"]')!.click())
+  expect(panel()).toBeNull()
+  expect(document.activeElement).toBe(checkButton())
+
+  // The next check finds nothing new.
+  await check()
+  expect(panel()?.textContent).toContain('Nothing changed.')
+})
+
+const type = async (text: string) => {
+  const input = host.querySelector<HTMLInputElement>('input[aria-label="Search connectors"], [aria-label="Search connectors"] input')!
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text); input.dispatchEvent(new Event('input', { bubbles: true })) })
+  return input
+}
+const showConnected = () => act(async () => [...host.querySelectorAll<HTMLElement>('[aria-label="Show connectors"] button')].at(-1)!.click())
+
+test("the Connected view says a search matched only what isn't connected, and See all connectors keeps the search", async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  await showConnected()
+  const input = await type('mailchimp')
+  expect(host.textContent).toContain('Nothing connected matches "mailchimp"')
+  // The one beside the search stays; nothing offers to add what is already offered.
+  expect([...host.querySelectorAll('button')].filter(b => b.textContent?.endsWith('Add by address'))).toHaveLength(1)
+  await act(async () => buttons('See all connectors')[0]!.click())
+  expect(input.value).toBe('mailchimp')
+  expect([...host.querySelectorAll('[data-tool-row]')].map(e => e.getAttribute('data-not-connected'))).toEqual(['mailchimp'])
+  await type('zzz')
+  expect(host.textContent).toContain('Nothing matches "zzz"')
+})
+
+test("while the custom tools can't be read, the list counts nothing and never says nothing matches or is connected", async () => {
+  act(() => demo!.setDemo({ scenario: 'Tool disconnected' }))
+  await openList()
+  expect(host.querySelector('[aria-label="Show connectors"]')!.textContent).toBe('AllConnected')
+  expect([...host.querySelectorAll('h2')].map(h => h.textContent).filter(t => /\d/.test(t!))).toEqual([])
+  await showConnected()
+  await type('zzz')
+  expect(host.querySelectorAll('[data-tool-row]')).toHaveLength(0)
+  expect(host.textContent).toContain("Couldn't load your custom tools")
+  expect(host.textContent).not.toMatch(/Nothing/)
+})
+
+test('a Member reads what needs an admin, with nothing to check or press', async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal', viewAs: 'member' }))
+  await openList()
+  expect(host.textContent).toContain('Need an admin')
+  expect(checkButton()).toBeNull()
+  expect(host.querySelectorAll('[data-needs] button:not([data-row-main]), [data-not-connected] button:not([data-row-main])')).toHaveLength(0)
 })

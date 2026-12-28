@@ -186,7 +186,7 @@
       "reply": [
         {
           "type": "error",
-          "text": "I couldn't read Gorgias: the login expired at 5:41 AM. Reconnect it in Tools, then try again. Nothing was changed."
+          "text": "I couldn't read Gorgias: the login expired at 5:41 AM. Reconnect it in Connectors, then try again. Nothing was changed."
         }
       ],
       "trace": "gorgias-failed"

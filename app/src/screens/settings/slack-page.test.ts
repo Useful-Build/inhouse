@@ -77,7 +77,7 @@ describe('Slack notifications', () => {
     const p = page(v)
     expect(p.sections[0]!.empty).toBe('No channels added yet. Your Inhouse agent can only post to channels listed here.')
     const add = p.sections.flatMap(s => s.rows).find(x => x.title === 'Add a channel')!
-    expect([add.kind, add.desc]).toEqual(['button', "Slack isn't connected, or it's paused or needs a reconnect on the Tools page."])
+    expect([add.kind, add.desc]).toEqual(['button', "Slack isn't connected, or it's paused or needs a reconnect on the Connectors page."])
     add.onClick!()
     expect(calls).toEqual(['retry'])
     expect(p.sections.flatMap(s => s.rows).some(x => x.title === 'Alerts channel')).toBe(false)

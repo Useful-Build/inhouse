@@ -18,6 +18,7 @@ vi.stubGlobal('localStorage', {
 const { agent, demo } = await import('../../agent')
 const { useUi } = await import('../../state/store')
 const { Tools } = await import('../Tools')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -26,7 +27,7 @@ let root: ReturnType<typeof createRoot> | null = null
 let host: HTMLDivElement
 const render = async () => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-  await act(async () => root!.render(createElement(Tools)))
+  await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Tools))))
 }
 afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); document.body.innerHTML = ''; vi.restoreAllMocks() })
 beforeEach(() => { store.clear(); demo!.reset(); useUi.setState({ page: 'apps' }) })

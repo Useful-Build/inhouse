@@ -1,31 +1,45 @@
-// One tool connected by address under Connected on the Tools list (it has worked): its tile, name and status by the same
-// rule as its page, in amber when something is wrong. One still being set up is a Not connected row
-// (tools/NotConnectedRow.tsx).
+// One tool connected by address that works, or that a person paused, on the Connectors list: its tile, name and line, and
+// how it stands by the same rule as its page. One that asks something of a person is a card under Needs you.
 import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 import type { ToolDetail } from '../../../agent/types'
-import { Dot, Icon } from '../../../ui'
+import { InUse, PluginCard } from '../../plugin-card'
+import type { UpdateLine } from '../update-words'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { needsAttention, statusOf } from './view'
+import { needsAttention, noticeOf, statusOf } from './view'
 import type { Who } from './view'
 
-const ROW = 'flex w-full items-center gap-3.5 rounded-xl p-3 text-left transition-colors hover:bg-card'
+export const OnlyYou = () => <Badge variant="muted" data-only-you>Only you</Badge>
 
-export function McpRow({ detail, connection, who, onOpen }: { detail: ToolDetail; connection: NonNullable<ToolDetail['connection']>; who: Who; onOpen: () => void }) {
-  const status = statusOf(who, connection, detail.paused === true)
-  const attention = needsAttention(connection)
+export function McpRow({ detail, connection, who, onOpen, checking = false, found = null }: {
+  detail: ToolDetail; connection: NonNullable<ToolDetail['connection']>; who: Who; onOpen: () => void
+  /** Check for updates is reading its list now; what it found, until the results are closed. */
+  checking?: boolean
+  found?: UpdateLine | null
+}) {
+  // A person's pause comes first: until it's resumed, nothing else about it matters.
+  const paused = detail.paused === true
+  const attention = !paused && needsAttention(connection)
   return (
-    <button type="button" data-tool-row data-mcp-row={connection.id} onClick={onOpen} className={ROW}>
-      <ToolMark name={detail.name} logo={connection.logo} icon={iconOf(connection)} />
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="text-md font-strong wrap-anywhere">{detail.name}</span>
-          {/* The reader's own personal connection: no one else's runs use it, and no one else sees it here. */}
-          {connection.personal === true && <Badge variant="muted" data-only-you>Only you</Badge>}
-        </span>
-      </span>
-      <span className={`flex items-center gap-1.5 text-xs whitespace-nowrap ${attention ? 'text-warning-text' : 'text-muted-foreground'}`}><Dot className={attention ? 'bg-warning' : detail.paused ? 'bg-faint' : 'bg-foreground'} size={6} />{status}</span>
-      <Icon name="chevron_right" size={18} className="text-faint" />
-    </button>
+    <PluginCard
+      cardHooks={{ 'data-tool-row': true, 'data-mcp-row': connection.id }}
+      tile={<ToolMark name={detail.name} logo={connection.logo} icon={iconOf(connection)} />}
+      name={detail.name}
+      /* The reader's own personal connection: no one else's runs use it, and no one else sees it here. */
+      tag={connection.personal === true && <OnlyYou />}
+      line={checking ? 'Checking its actions' : attention ? noticeOf(who, connection, detail.name)?.title : detail.desc}
+      warn={attention && !checking}
+      onOpen={onOpen}
+      status={checking ? <Spinner aria-hidden="true" className="mx-1.5 text-muted-foreground" />
+        : found !== null ? <CardStatus warn={found.warn}>{found.short}</CardStatus>
+        : paused ? <CardStatus>Access paused</CardStatus>
+        : attention ? <CardStatus warn>{statusOf(who, connection, false)}</CardStatus> : <InUse />}
+    />
   )
+}
+
+/** How a tool stands, in a word or two at the end of its card. */
+export function CardStatus({ warn, children }: { warn?: boolean; children: string }) {
+  return <span data-row-status className={`flex-none text-xs whitespace-nowrap ${warn ? 'text-warning-text' : 'text-muted-foreground'}`}>{children}</span>
 }

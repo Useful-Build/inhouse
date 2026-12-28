@@ -119,7 +119,7 @@ test('A chunk read ahead under a resting pointer that fails keeps the tab; going
 
 test('a failed Settings read-ahead leaves typed text in the Tools search form', async ({ fx, page }) => {
   await start(page, fx, '#/tools')
-  const search = page.getByLabel('Search tools')
+  const search = page.getByLabel('Search connectors')
   await search.fill('desk')
   await page.evaluate(() => {
     window.addEventListener('vite:preloadError', event => {

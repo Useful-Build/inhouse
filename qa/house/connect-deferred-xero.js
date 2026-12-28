@@ -4,7 +4,6 @@
 const pg = await qa.open("__TARGET__/#/tools/connect");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const ORIGIN = new URL("__TARGET__").origin;
-const UNFINISHED = /Finish connecting|Needs review|Being connected|Waiting on an admin|Not connected/;
 
 // The connect is one dialog (UI polish): its address step, then the server's answer in the same dialog.
 const dialog = pg.getByRole("dialog", { name: /^Connect a tool/ });
@@ -25,7 +24,7 @@ await qa.step("Check Xero's address", async () => {
 
 await qa.step("Back out to Tools", async () => {
   await qa.click(dialog.getByRole("button", { name: "Close" }).first(), "Close");
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 10000 });
-  const rows = await pg.getByRole("main").getByRole("button", { name: /^Xero/ }).allInnerTexts();
-  await qa.check("Xero isn't connected", async () => rows.every((r) => UNFINISHED.test(r)));
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Connectors" }), "Tools", { timeout: 10000 });
+  const connected = pg.locator("[data-tool-row]").filter({ hasText: /^Xero/ }).getByRole("img", { name: "Connected" });
+  await qa.check("Xero isn't connected", async () => (await connected.count()) === 0);
 });

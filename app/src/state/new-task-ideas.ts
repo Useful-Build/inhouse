@@ -105,7 +105,7 @@ export function ideasOf(input: IdeasInput): Ideas {
 
 /** Why a stopped tool can't be read, for its fix card. */
 function fixFact(ctx: Ctx, t: StoppedTool): string {
-  if (t.paused) return 'An Admin paused it in Tools.'
+  if (t.paused) return 'An Admin paused it in Connectors.'
   const since = ctx.data.tools.connection[t.key]?.since
   if (since) return `The login expired on ${fmtDay(since, display())}.`
   return t.lost === 'key' ? 'Its key was refused.' : t.lost === 'down' ? "Its tools can't be read right now." : 'Its login ended.'

@@ -122,7 +122,7 @@ test('Today: snooze one finding and dismiss another; Today, the Approvals line a
 
 test('Tools: a disconnected tool has its own Sign in again; Pause access has Undo', async ({ fx, page }) => {
   await start(page, fx, 'Tool disconnected', '#/tools')
-  await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
 
   await page.goto('/?demo#/tools/gorgias')
   // The page's own Sign in again is in its notice, apart from the Reconnect in the app's disconnected banner.

@@ -119,7 +119,7 @@ test('Deep links: an unknown page lands on Today and an unknown tool on the Tool
 
   const bogus = await context.newPage()
   await start(bogus, fxFor(bogus, baseURL), 'Normal', '#/tools/bogus')
-  await expect(bogus.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+  await expect(bogus.getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
   await expect.poll(() => hash(bogus)).toBe('#/tools')
   expect(await historyLength(bogus)).toBe(clean)
 
@@ -132,7 +132,7 @@ test('Deep links: an unknown page lands on Today and an unknown tool on the Tool
 
   await page.evaluate(() => { location.hash = '#/tools/bogus' })
   await expect.poll(() => hash(page)).toBe('#/tools')
-  await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
   expect(await historyLength(page)).toBe(before + 2)
 })
 

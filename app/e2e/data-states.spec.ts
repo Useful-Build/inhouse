@@ -55,7 +55,6 @@ for (const scenario of ['First day', 'Loading']) {
   }
 }
 
-const toolsCount = (page: Page) => page.getByRole('heading', { name: /^Connected/ })
 const toolRow = (page: Page, name: string) => page.locator('[data-tool-row]').filter({ hasText: name })
 const ability = (page: Page, key: string) => page.locator(`[data-ability="${key}"]`)
 const composerTools = (page: Page) => page.getByRole('button', { name: /^Tools read in this task:/ })
@@ -71,9 +70,8 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await page.getByRole('main').getByRole('tab', { name: 'Overview', exact: true }).click()
   await expect(page.locator('[data-try-asking]')).toHaveCount(0)
   await shot(page, 'tool-paused-page')
-  // Tools: eight of nine read now (Larkdesk, Tidewell and Higgsfield, connected by address, are three of them), Shopify's row says paused.
+  // Connectors: Shopify's card says paused, among the connected ones.
   await go(page, '#/tools')
-  await expect(toolsCount(page)).toContainText('8 of 9')
   await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
   // The composer: Shopify isn't among the tools read; it is the one tool that needs attention (its menu says why).
   await side(page).getByRole('button', { name: 'New Task' }).click()
@@ -96,8 +94,9 @@ test('Tools: a disconnected tool reads as off on its page, in the count and in t
   await expect(page.locator('[data-try-asking]')).toHaveCount(0)
   await shot(page, 'tool-disconnected-page')
   await go(page, '#/tools')
-  await expect(toolsCount(page)).toContainText('5 of 6')
-  await expect(toolRow(page, 'Gorgias')).toContainText('Needs reconnecting')
+  // This scenario's connections by address can't be read, so no section says how many it holds.
+  await expect(page.getByRole('heading', { name: 'Needs you', exact: true })).toBeVisible()
+  await expect(toolRow(page, 'Gorgias')).toContainText("Gorgias's sign-in ended")
   await go(page, '#/chats/new')
   await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Gorgias/)
@@ -166,7 +165,7 @@ test('A $50 cap shows the cap banner and never changes what was spent', async ({
 test('Slack is a connected channel', async ({ page }) => {
   await start(page, 'Normal', '#/tools')
   const slack = page.locator('[data-channel-row]').filter({ hasText: 'Slack' })
-  await expect(slack.getByText('On', { exact: true })).toBeVisible()
+  await expect(slack.getByRole('img', { name: 'Connected' })).toBeVisible()
   // A channel, not a tool the agent reads: its own row under Connected, never a tool row too.
   await expect(page.locator('[data-tool-row]').filter({ hasText: 'Slack' })).toHaveCount(0)
   await expect(page.locator('main').getByText('Slack', { exact: true })).toHaveCount(1)

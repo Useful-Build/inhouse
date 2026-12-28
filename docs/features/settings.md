@@ -263,7 +263,7 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
             limits: {title}"); switch "{title}"); the editor opens in place under the row (fields "Daily auto-approval
             limit ({units}, whole team)", "Max {units} per action" or "Largest refund", "Require approval above this
             count", "Max per batch", each with its help line, the approval fact, "Cancel" and "Save changes"); a confirm
-            "Turn off “{title}”?"; footer "Connected tools are set on each tool's page. Open Tools"; no row and no
+            "Turn off “{title}”?"; footer "Connected tools are set on each tool's page. Open Connectors"; no row and no
             switch for a connected tool's writes (one-door slice 4)
   Expected: every write operation in the server's table, grouped by tool, off with its suggested values until an Admin
             turns it on; an Admin switches an action on at once (toast "{title} is on."), turns it off after a confirm

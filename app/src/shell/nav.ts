@@ -18,7 +18,7 @@ export const itemOf = (page: Page): Page => UNDER[page] ?? page
  * Activity open, and Activity and Usage, which the account menu opens. */
 export const PAGES: NavDef[] = [
   TODAY, APPROVALS, LIBRARY, ROUTINES,
-  { icon: 'widgets', label: 'Tools', key: 'apps', need: 0, words: [PLUGINS] },
+  { icon: 'widgets', label: 'Connectors', key: 'apps', need: 0, words: ['Tools', PLUGINS] },
   { icon: 'menu_book', label: 'Skills', key: 'skills', need: 0, words: [PLUGINS] },
   { icon: 'bookmarks', label: 'Memory', key: 'memory', need: 0, words: ['Team memory', PLUGINS] },
   { icon: 'history', label: 'Activity', key: 'activity', need: 0 },

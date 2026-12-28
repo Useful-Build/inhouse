@@ -90,7 +90,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       await shot(page, `pages-polish-${size}-skills-${firstDay ? 'first-day' : 'loading'}`)
       // A suggestion's Create is the Skill Creator in a new chat, asked with the suggestion's own description.
       if (firstDay) {
-        await main.getByRole('button', { name: 'Create', exact: true }).first().click()
+        await main.getByRole('button', { name: /^Create, / }).first().click()
         await expect(page).toHaveURL(/#\/chats\/new$/)
         await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue(/^Create a skill that [a-z]/)
       }
@@ -100,7 +100,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       if (firstDay) await expect(page.getByRole('heading', { name: /^Not connected/ })).toBeVisible()
       else {
         await expect(main.locator('[data-list-loading]')).toBeVisible()
-        await expect(main.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0)
+        await expect(main.getByRole('button', { name: /^Connect, / })).toHaveCount(0)
       }
       // Usage: nothing spent, and the breakdown says so instead of an empty table.
       await go(page, '#/usage')

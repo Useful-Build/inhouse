@@ -1,6 +1,6 @@
 // Preview (demo build, no sign-in): the composer's tools menu and the Tools list. Tools has exactly
-// a Connected and a Not connected section; the composer's count, its "+N" and its menu match
-// Connected; each connected tool shows a logo image, not initials, in the menu and on Tools; each
+// a Needs you, a Connected and a Not connected section; the composer's count, its "+N" and its menu match
+// the tools that have connected; each connected tool shows a logo image, not initials, in the menu and on Tools; each
 // menu item is its own per-chat switch; each unfinished entry has its action and Remove. This is
 // the one place tool counts and logos are checked. Read-only: the menu closes with Escape.
 const pg = await qa.open("__TARGET__/#/chats/new");
@@ -43,14 +43,14 @@ await qa.step("The composer's tools menu", async () => {
 
 await qa.step("Tools matches the composer", async () => {
   await pg.goto("__TARGET__/#/tools");
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Plugins" }), "Tools", { timeout: 15000 });
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Connectors" }), "Tools", { timeout: 15000 });
   const heads = (await main.getByRole("heading", { level: 2 }).allInnerTexts()).map((h) => h.replace(/\s+/g, " ").trim());
   qa.note(`sections: ${heads.join(" | ")}`);
-  await qa.check("Exactly Connected and Not connected", async () => heads.length === 2 && /^Connected · /.test(heads[0]) && /^Not connected · /.test(heads[1]));
-  await qa.check(`Connected · N matches the composer's ${count}`, async () => Number(/^Connected · (\d+)/.exec(heads[0] || "")?.[1]) === count);
+  await qa.check("Exactly Needs you, Connected and Not connected", async () => heads.length === 3 && /^Needs you \d/.test(heads[0]) && /^Connected \d/.test(heads[1]) && /^Not connected \d/.test(heads[2]));
+  // One that needs a look has connected too; Slack's card is the channel, which the composer doesn't count.
+  await qa.check(`The tools that have connected match the composer's ${count}`, async () => (await main.locator("[data-tool-row]:not([data-not-connected])").count()) === count);
   for (const name of names) {
-    // A row without a logo carries its initials in its name ("LALarkdesk..."), so match its text.
-    const row = main.getByRole("button").filter({ hasText: name }).first();
+    const row = main.locator("[data-tool-row]").filter({ has: pg.getByRole("button", { name, exact: true }) }).first();
     await qa.check(`${name} is listed`, async () => await row.isVisible());
     if (!NO_LOGO.includes(name)) await qa.check(`${name}: logo on Tools`, async () => await hasLogo(row));
   }

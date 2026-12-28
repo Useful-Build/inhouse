@@ -34,7 +34,7 @@
 //   what is stored, which is exactly what the model reads, never a live answer.
 import type { Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
-import type { ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, DefaultsApplied, HubErrorCode, HubResult, ToolRefusal } from '../index/contract'
+import type { ConnectionCheckChanges, ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, DefaultsApplied, HubErrorCode, HubResult, ToolRefusal } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema, TOOL_TEXT_MAX } from '../index/schemas'
@@ -451,6 +451,34 @@ export function withList(r: ConnectionRecord, listed: readonly ListedTool[], lis
   // stop. An update that only moved a confirm to its new hash is the same policy (record.ts `samePolicy`).
   const revised = samePolicy(r, withEra) ? withEra : { ...withEra, policyRev: r.policyRev + 1 }
   return { ...revised, state: stateAfter(revised) }
+}
+
+const inUse = (t: ConnectionToolRecord): boolean => t.hidden === null || t.hidden === 'changed'
+
+/**
+ * What a stored list changed, as counts only, read off the tools before and after `withList`: its rules decided every
+ * mode and every `hidden`, so nothing is judged again here. A tool never held (or still waiting as `new`) is `added`; one
+ * held before with another definition or a lower level, or back from `gone` or `rejected`, is `updated`; one the agent can't use any more
+ * (the list dropped it, or it is outside the bounds now) is `removed`.
+ */
+export function listChanges(before: readonly ConnectionToolRecord[], after: readonly ConnectionToolRecord[]): ConnectionCheckChanges {
+  const held = new Map(before.map(t => [t.name, t] as const))
+  const now = new Set(after.filter(t => t.hidden === null).map(t => t.name))
+  const n: ConnectionCheckChanges = { added: 0, addedAsk: 0, updated: 0, updatedAsk: 0, removed: before.filter(t => inUse(t) && !now.has(t.name)).length }
+  for (const t of after) {
+    if (t.hidden !== null) continue
+    const prev = held.get(t.name)
+    if (prev === undefined || (prev.mode === 'new' && t.mode !== 'new')) {
+      n.added++
+      if (t.mode !== 'read') n.addedAsk++
+      continue
+    }
+    // A read whose mark turned write (`readStepsDown`): its text, so its hash, may be the same as before.
+    const asksNow = prev.mode === 'read' && t.mode === 'ask'
+    if (asksNow) n.updatedAsk++
+    if (asksNow || prev.defHash !== t.defHash || prev.hidden !== null) n.updated++
+  }
+  return n
 }
 
 /**

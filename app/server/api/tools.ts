@@ -115,6 +115,8 @@ export interface RuntimeConnection {
   lastReadAtMs?: number
   /** The leak guard left its tools out of the agent's list (the copy's `tools_left_out`); absent: offered. */
   toolsLeftOut?: true
+  /** The hub reaches it through a connector Inhouse builds, not an address. */
+  built?: true
 }
 
 /**
@@ -167,6 +169,7 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
           ...(hub.lastError ? { lastError: failureReason(hub.lastError.code) } : {}),
           ...(hub.stepUp !== undefined && hub.stepUp.length > 0 ? { stepUp: true as const } : {}),
           ...(hub.lastReadAtMs != null ? { lastReadAtMs: hub.lastReadAtMs } : {}), ...(toolsLeftOut ? { toolsLeftOut: true as const } : {}),
+          ...(hub.transport === 'connector' ? { built: true as const } : {}),
           ...(hub.icon === undefined ? {} : { icon: hub.icon }), ...(hub.iconDue ? { iconDue: true as const } : {}),
         })),
       }
@@ -285,7 +288,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
       ...(pause === undefined ? {} : { pausedBy: pause.by, pausedAt: instant(pause.atMs) }),
       connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }), ...(c.icon === undefined ? {} : { icon: c.icon }),
         ...(c.lastError === undefined ? {} : { lastError: c.lastError }), ...(c.stepUp ? { stepUp: true as const } : {}),
-        ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }), ...(c.toolsLeftOut && !c.paused ? { leftOut: true as const } : {}) },
+        ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }), ...(c.toolsLeftOut && !c.paused ? { leftOut: true as const } : {}), ...(c.built ? { built: true as const } : {}) },
     }
   }
 

@@ -163,13 +163,12 @@ export function Memory() {
 
   return (
     <Page>
-      <PluginsHeader view="memory" />
-      <div className="mt-5.5 flex flex-wrap items-center justify-between gap-2.5">
+      <PluginsHeader view="memory" actions={saves && <Button size="lg" onClick={() => newChat(team ? 'Remember for the team that ' : 'Remember that I ')}><Icon name="add" size={18} />Add in a task</Button>} />
+      <div>
         <Segmented<MemoryOf> label="Whose memory" value={of} onChange={v => patch({ memoryOf: v })} options={[
           ['team', segment('group', 'Team', teamGroups.reduce((n, g) => n + g.lines.length, 0))],
           ['you', segment('person', 'Only you', own.length)],
         ]} />
-        {saves && <Button size="lg" onClick={() => newChat(team ? 'Remember for the team that ' : 'Remember that I ')}><Icon name="add" size={18} />Add in a task</Button>}
       </div>
       {decides && <Waiting state={state} decide={waiting.decide} retry={() => { void waiting.read() }} />}
       <div className="mt-6.5 flex flex-wrap items-start gap-7">

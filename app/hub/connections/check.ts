@@ -12,7 +12,7 @@
 // `checkConnection` is route 167's hub half: the credential the record holds (a list through `connectionCall`, inside
 // the object, op `checkList`), or for an open connection a list through the sender with no binding (send.ts). A known
 // server's settings (settings.ts) ride on either list's query.
-import type { HubResult } from '../index/contract'
+import type { ConnectionChecked, ConnectionState, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { EraCache, sdkListTools, type McpFail, type McpListOk } from '../connectors/mcp/sdk'
@@ -24,9 +24,9 @@ import type { GuardedSend } from './send'
 import { endpointWithSettings } from './settings'
 import { hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { manifestOf } from './defaults'
+import { manifestOf, shownNow } from './defaults'
 import type { ConnectionRecord } from './record'
-import { readList, withList, type ListedTool, type ListRead } from './snapshot'
+import { listChanges, readList, withList, type ListedTool, type ListRead } from './snapshot'
 
 /** The SDK's answer to a list, as a listing. Nothing from the answer but its count. */
 export function listingOfSdk(out: McpListOk | McpFail): Listing {
@@ -80,9 +80,9 @@ export async function checkedList(r: Pick<ConnectionRecord, 'binding'>, list: Li
 export const withCheckedList = (r: ConnectionRecord, c: CheckedList | null): ConnectionRecord => (c === null ? r : withList(r, c.listed, c, c.atMs, c.manifest))
 
 /** The rule: one list, with the credential when the connection has one. It never calls a tool. */
-export async function runCheck(list: () => Promise<Listing>): Promise<HubResult<{ listed: number }>> {
+export async function runCheck(list: () => Promise<Listing>): Promise<HubResult<ConnectionChecked>> {
   const l = await list()
-  return l.ok ? ok({ listed: l.listed }) : failureOf(l)
+  return l.ok ? ok({ listed: l.listed, ...(l.changes !== undefined ? { changes: l.changes } : {}) }) : failureOf(l)
 }
 
 /** The sender with no binding as the SDK's upstream: each request is one hop (no credential, public, never redirected). */
@@ -125,19 +125,27 @@ export async function anonymousListing(send: GuardedSend, endpoint: string, opts
   return listingOfSdk(out)
 }
 
+/** Live, or `unavailable`: a live connection whose list couldn't be read again (snapshot.ts `listFailed`), and only that. */
+const hasWorked = (state: ConnectionState): boolean => state === 'live' || state === 'unavailable'
+
 /**
  * The op inside the connection's object (hooks.ts `objectOps.checkList`): one list with the credential the record holds,
- * through `connectionCall` (the fence, the credential hook, the destination rule on every hop). Answers the count only.
+ * through `connectionCall` (the fence, the credential hook, the destination rule on every hop). Answers counts only: how
+ * many tools it listed and, on a connection that worked, what the stored list changed (snapshot.ts `listChanges`). One
+ * still being set up has no list anyone confirmed to compare with.
  */
-export async function checkListOp(ctx: ObjectOpContext): Promise<HubResult<{ listed: number }>> {
+export async function checkListOp(ctx: ObjectOpContext): Promise<HubResult<ConnectionChecked>> {
+  const before = await shownNow(ctx)
   const r = await ctx.call({ kind: 'list' })
   if (!r.ok) return { ok: false, error: r.error }
   if (r.value.kind !== 'list') return err('internal')
-  return ok({ listed: r.value.tools.length })
+  const after = await shownNow(ctx)
+  const changes = before && hasWorked(before.state) && after?.state === 'live' && after.generation === before.generation ? listChanges(before.tools, after.tools) : null
+  return ok({ listed: r.value.tools.length, ...(changes !== null ? { changes } : {}) })
 }
 
 /** Route 167's hub half: the connection check with the credential the record holds. */
-export async function checkConnection(ctx: MethodHookContext, req: { accountId: string; actor: { memberId: string } }, opts: CheckOptions = {}): Promise<HubResult<{ listed: number }>> {
+export async function checkConnection(ctx: MethodHookContext, req: { accountId: string; actor: { memberId: string } }, opts: CheckOptions = {}): Promise<HubResult<ConnectionChecked>> {
   const object = ctx.deps.object(req.accountId)
   // As its Admin: a personal connection's object answers its owner only, so nothing below runs for anyone else.
   const as = req.actor.memberId
@@ -145,14 +153,14 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
   if (!viewed.ok) return viewed
   const view = viewed.value
   // A built connector's check is its own module's `check()` with the key held, inside the object (connector-check.ts).
-  if (view.transport === 'connector') return settledAnswer(object.connectionOp(req.accountId, 'checkConnector', {}, as)) as Promise<HubResult<{ listed: number }>>
+  if (view.transport === 'connector') return settledAnswer(object.connectionOp(req.accountId, 'checkConnector', {}, as)) as Promise<HubResult<ConnectionChecked>>
   if (view.transport !== 'https' || view.destinations === null) return err('not_built', 'connector')
   const endpoint = endpointWithSettings(view.destinations.mcp, view.settings)
   if (endpoint === null) return refuse('settings_invalid')
-  // A live open connection stores its refreshed list through checkListOp (same as credentialed connections), so Check now
-  // updates the stored tools and fetchedAt timestamp unconditionally. An unconfirmed open connection keeps the read-only
+  // An open connection that has worked stores its refreshed list through checkListOp (same as credentialed connections), so Check now
+  // updates the stored tools and fetchedAt timestamp unconditionally. One still being set up keeps the read-only
   // anonymous listing so a failed probe leaves nothing in its record.
-  const anonymousOnly = view.path === 'none' && view.state !== 'live'
+  const anonymousOnly = view.path === 'none' && !hasWorked(view.state)
   if (anonymousOnly) {
     const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}, as))
     if (!gate.ok) return gate
@@ -161,7 +169,7 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
   const anonymous = () => anonymousListing(ctx.deps.send, endpoint, { ...opts, ...(era !== undefined ? { era } : {}) })
   const credentialed = async (): Promise<Listing> => {
     const op = await settledAnswer(object.connectionOp(req.accountId, 'checkList', {}, as))
-    if (op.ok) return { ok: true, listed: (op.value as { listed: number }).listed }
+    if (op.ok) return { ok: true, ...(op.value as ConnectionChecked) }
     return listingOfHubError(op.error)
   }
   return runCheck(anonymousOnly ? anonymous : credentialed)

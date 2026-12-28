@@ -23,7 +23,7 @@
     {
       "icon": "link",
       "title": "Connect another tool",
-      "text": "An admin connects a tool from Tools: find it in the catalog and choose Connect. The login stays in your own account."
+      "text": "An admin connects a tool in Connectors: find it in the catalog and choose Connect. The login stays in your own account."
     },
     {
       "icon": "savings",

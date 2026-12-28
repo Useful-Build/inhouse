@@ -46,6 +46,8 @@ export const ToolConnectionDetailSchema = z.object({
    * once. Absent: offered. Cosmetic like `stepUp`: a shape this build can't read is absent.
    */
   leftOut: z.literal(true).optional().catch(undefined),
+  /** Inhouse builds its connector, so its tools change with an Inhouse release and checking them again finds nothing. Absent: connected by address, or an older server. */
+  built: z.literal(true).optional().catch(undefined),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
 

@@ -355,6 +355,12 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     expect(paused.details['mcp:desk']!.connection).not.toHaveProperty('leftOut')
     expect(ToolsDataSchema.safeParse(d).success).toBe(true)
   })
+  it('says which connection runs on a connector Inhouse builds, and a detail reached by address says nothing', () => {
+    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { built: true }), runtime('mcp:notes')] })
+    expect(d.details['mcp:desk']!.connection).toMatchObject({ built: true })
+    expect(d.details['mcp:notes']!.connection).not.toHaveProperty('built')
+    expect(ToolsDataSchema.safeParse(d).success).toBe(true)
+  })
   it('carries the hub\'s failed try, refused scope and last read to the connection\'s detail, and a detail that carries none has none', () => {
     const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [
       runtime('mcp:desk', { lastError: 'unreachable', stepUp: true, lastReadAtMs: NOW - MIN }), runtime('mcp:notes'),

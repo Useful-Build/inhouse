@@ -33,7 +33,7 @@ const inside = async (page: Page, selector: string) => {
 for (const theme of ['light', 'dark'] as const) {
   test(`the Tools list holds both tools connected by address, and the changed tool's page says one thing (${theme})`, async ({ page }) => {
     await startDemo(page, '#/tools', theme)
-    await expect(page.locator('[data-mcp-row="mcp:larkdesk"]')).toContainText('Connected')
+    await expect(page.locator('[data-mcp-row="mcp:larkdesk"]')).toContainText('One tool is waiting for a check')
     await expect(page.locator('[data-mcp-row="mcp:ledgerline"]')).toContainText("Didn't connect")
     await inside(page, '[data-mcp-row]')
     await shot(page, `demo-tools-by-address-phone-${theme}`)
