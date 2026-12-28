@@ -21,7 +21,12 @@ const CREW: ReadonlyMap<string, CrewKind> = new Map(Object.entries({
  * The helper for a raw call, never from its words: a tool with no row, or no tool, gets the Inhouse helper. A tool
  * connected by address counts as the vendor its address earned (`toolLogo`), never as the name a person gave it.
  */
-export function crewOf(data: AgentData, call: string | undefined): CrewKind {
+export function crewOf(data: AgentData, call: string | undefined): CrewKind | undefined {
   if (call === undefined) return 'home'
-  return CREW.get(call) ?? CREW.get(toolLogo(data, toolOfCall(data, call)) ?? '') ?? 'home'
+  const own = CREW.get(call)
+  if (own !== undefined) return own
+  const key = toolOfCall(data, call)
+  // A connected tool can't be told before the tools are read, and a guess would change colour under the person's eyes.
+  if (key === null && call.startsWith('mcp__') && data.resources.tools.status === 'loading') return undefined
+  return CREW.get(toolLogo(data, key) ?? '') ?? 'home'
 }

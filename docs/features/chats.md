@@ -362,7 +362,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             The character (`HelperFace.tsx`) is one round head in eight colours (`--app-crew-*`), picked from the tool its
             first step called (`crewOf` in `crew.ts`, finding a tool aside): Shopify store; Stripe money; Klaviyo,
             Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks
-            reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. It thinks
+            reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. A connected
+            tool's helper has no colour (grey) until the tools are read, after a reload. It thinks
             before its first step, then works; done and stopped play once when they happen in view, then hold, and only
             hold when drawn later. No logo, ring or glow. Motion is CSS only; with reduced motion each state keeps its
             still pose and nothing rolls or fades up.
@@ -1054,7 +1055,7 @@ Chat: a task in Slack (product; the demo shows one)
   Expected: "Working on it." appears in the thread at once and goes when the answer is there. The answer comes as text,
             tables and charts, up to 10 saved files of 25 MB each as files in the thread, and a link to the task. Only
             the turn's last words are the answer, as in the app: what it wrote on the way stays in Inhouse, but a chart it
-            drew there still comes. A chart has its subtitle and source under it (a pie its measure and unit too); one of
+            drew there still comes. A title longer than 30 characters is cut on the chart and said whole under it. A chart has its subtitle and source under it (a pie its measure and unit too); one of
             more than 20 points comes as a table of 20 rows, the latest ones when they're days or months, and says how
             many are left in Inhouse. A link to one of the app's own pages opens it in Inhouse. Each
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
@@ -2348,7 +2349,8 @@ Chat: a follow-up reuses the chat's session process
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. Once its
             process has ended, a chat's work folder stays only while its runner's disk has 2 GB free: under that, a start
             first deletes such folders, longest ended first (never one of a running or waiting process), and is refused,
-            so it goes to another runner, if the disk is still low. The chat's files come back at its next turn. At most
+            so it goes to another runner, if the disk is still low. A start on a kept or prestarted
+            process on such a disk ends it and takes a new user, so the same applies. The chat's files come back at its next turn. At most
             16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its
             30 minutes; one with 5 or less left at an answer's end still takes a message already waiting, and while sessions
             may be started ahead the ask after the answer replaces it, so the next one is up before the next message). Off (the Worker's switch, read on
@@ -2362,7 +2364,7 @@ Chat: a follow-up reuses the chat's session process
             during the read, the shared temp wipe per kept turn, none for a turn that won't be kept, and one that fails), runner/test/guards/host.test.ts and
             runner/test/guards/users.test.ts (that wipe: shared places only, the live session's own user only),
             runner/test/guards/host.test.ts and runner/test/run/root.test.ts (a low disk: which folders go and which
-            never do, and the refused start),
+            never do, and the refused start), runner/test/run/keep.test.ts (a kept process on a low disk),
             runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, a short list read
             once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short
             write list marked and not kept for the turn), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a

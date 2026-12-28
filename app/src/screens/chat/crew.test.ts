@@ -9,7 +9,7 @@ describe('crewOf', () => {
     ...['shopify', 'klaviyo', 'shipbob', 'zendesk'].map(k => [k, { name: k }]),
     ['mcp:books', { name: 'Our books', connection: { logo: 'stripe' } }], ['mcp:shop', { name: 'Shopify', connection: {} }],
   ])
-  const crew = { tools: { details: tools } } as unknown as AgentData
+  const crew = { tools: { details: tools }, resources: { tools: { status: 'ready' } } } as unknown as AgentData
   test.each([
     ['mcp__apps__shopify_orders_search', 'store'], ['mcp__apps__klaviyo_flows_search', 'talk'], ['mcp__apps__shipbob_shipments_list', 'ship'],
     ['Read', 'read'], ['WebSearch', 'web'], ['Bash', 'math'],
@@ -17,5 +17,10 @@ describe('crewOf', () => {
     ['mcp__apps__zendesk_tickets_list', 'home'], ['toString', 'home'], ['', 'home'], [undefined, 'home'],
   ])('%s: %s', (tool, kind) => {
     expect(crewOf(crew, tool)).toBe(kind)
+  })
+  test('a connected tool has no colour until the tools are read; one of the agent’s own does', () => {
+    const loading = { tools: { details: {} }, resources: { tools: { status: 'loading' } } } as unknown as AgentData
+    expect(crewOf(loading, 'mcp__apps__books_charges_list')).toBeUndefined()
+    expect(crewOf(loading, 'Read')).toBe('read')
   })
 })

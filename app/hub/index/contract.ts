@@ -650,8 +650,8 @@ export type SlackBotAnswers = {
   edit: Record<never, never>
   remove: Record<never, never>
   form: Record<never, never>
-  /** `cut`: the thread is too long to read to `beforeTs`, so the messages just before it are missing. `files`: a message's shared files' names. */
-  thread: { messages: { userId: string | null; text: string; ts: string; files?: string[] }[]; cut: boolean }
+  /** `cut`: the thread is too long to read to `beforeTs`, so the messages just before it are missing. `files`: a message's shared files' names. `values`: what its buttons stand for. */
+  thread: { messages: { userId: string | null; text: string; ts: string; files?: string[]; values?: string[] }[]; cut: boolean }
   sendFile: { fileId: string }
   readFile: { name: string; type: string; bytes: ArrayBuffer }
   linkStart: { url: string }

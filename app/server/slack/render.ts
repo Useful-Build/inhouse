@@ -18,6 +18,8 @@ const TEXT_MAX = 11_000
 const CHARTS_MAX = 2
 const POINTS_MAX = 20
 const NAME_MAX = 20
+/** A longer title is cut off in Slack's thread pane, so the chart takes a short one and the words under it say it whole. */
+const TITLE_MAX = 30
 /** Past this many messages the rest is read in Inhouse. */
 const MESSAGES_MAX = 5
 
@@ -92,7 +94,7 @@ export function chartBlock(c: ChartBlock): unknown | null {
   const labels = c.rows.map(r => short(calm(r.x), NAME_MAX)), names = c.columns.map(n => short(calm(n), NAME_MAX))
   const values = c.rows.flatMap(r => r.values)
   if (c.rows.length > POINTS_MAX || new Set(labels).size < labels.length || new Set(names).size < names.length || [...labels, ...names].includes('') || values.includes(null)) return null
-  const title = short(calm(c.title ?? (names.length === 1 ? names[0]! : 'Chart')), 50)
+  const title = short(calm(c.title ?? (names.length === 1 ? names[0]! : 'Chart')), TITLE_MAX)
   if (c.type === 'pie') {
     if (c.rows.length > 12 || values.some(v => v! <= 0)) return null
     return { type: 'data_visualization', title, chart: { type: 'pie', segments: c.rows.map((r, i) => ({ label: labels[i], value: r.values[0] })) } }
@@ -119,6 +121,9 @@ function pieMeasure(c: ChartBlock): string | undefined {
   if (c.title === undefined) return unit
   return unit === undefined ? c.columns[0] : `${c.columns[0]} (${unit})`
 }
+
+/** The title as the agent wrote it, when the drawn chart had to cut it. */
+const wholeTitle = (c: ChartBlock): string | undefined => (c.title !== undefined && calm(c.title).length > TITLE_MAX ? c.title : undefined)
 
 /** The rows a table has room for: the first ones, or of days and months the latest, in the order they were written. */
 function rowsShown(c: ChartBlock): ChartBlock['rows'] {
@@ -172,7 +177,7 @@ export function answerMessages(answer: readonly TextPart[], last: unknown[], ori
     const text = 'chart' in p ? short(chartTable(p.chart, noteOf(p.chart, p.part)), TEXT_MAX) : p.text
     // The table's room is kept beside the chart, so the message fits either way.
     const m = room(text.length, drawn !== null)
-    const note = 'chart' in p && drawn !== null ? noteOf(p.chart, p.part, p.chart.type === 'pie' ? pieMeasure(p.chart) : undefined) : ''
+    const note = 'chart' in p && drawn !== null ? noteOf(p.chart, p.part, [wholeTitle(p.chart), p.chart.type === 'pie' ? pieMeasure(p.chart) : undefined].filter(s => s !== undefined).join(' · ') || undefined) : ''
     m.blocks.push(drawn ?? markdown(text), ...(note === '' ? [] : [markdown(note)]))
     m.tables.push(markdown(text))
     m.chars += text.length

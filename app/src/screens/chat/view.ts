@@ -38,6 +38,8 @@ export interface TurnInfo {
   asker?: string
   /** The picker's model the turn runs on, known from `turn.started`: the model marker can show before the answer's first part. */
   model?: string
+  /** The thread's last message when the turn ended (null: none): where a card of a turn with no line of its own goes. */
+  endedUnder?: string | null
 }
 /** One live step emitted while a turn is running. */
 export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string; /** Its call failed or was refused (`step.failed`). */ failed?: boolean; /** Its change went out (`step.ran`). */ ran?: boolean }
@@ -230,6 +232,18 @@ const settlesWithoutJob = (ev: ChatEvent, turnId: string, budgetWait: boolean): 
   // and so does one that ends however it does after its start was put off for the budget.
   || ((ev.type === 'turn.cancelled' || (ev.type === 'turn.finished' && (budgetWait || ev.outcome === 'failed'))) && ev.turnId !== turnId)
 
+/**
+ * A question's card can come after its turn's end. One with a line of its own goes under it (`upsert`); a turn that said
+ * nothing holds its place in the stored thread all the same, so its card goes where the thread ended when the turn did,
+ * not under whatever was said since.
+ */
+function placeQuestion(v: ChatView, turnId: string, card: ChatMessage): ChatMessage[] {
+  const under = v.turns[turnId]?.endedUnder
+  if (under === undefined || v.messages.some(m => m.id.startsWith(`${turnId}.`))) return upsert(v.messages, card)
+  const at = under === null ? 0 : v.messages.findIndex(m => m.id === under) + 1
+  return at === 0 && under !== null ? upsert(v.messages, card) : v.messages.toSpliced(at, 0, card)
+}
+
 export function reduce(v: ChatView, ev: ChatEvent, at: Instant, runId = ''): ChatView {
   if (v.pendingEnd !== null && settlesWithoutJob(ev, v.pendingEnd.turnId, v.budgetWait)) {
     v = { ...v, messages: upsert(v.messages, v.pendingEnd.message), pendingEnd: null }
@@ -271,7 +285,9 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     case 'part': {
       // Real output of the live turn: the status line goes (its step is over), until a later step brings it back.
       const live = v.live === ev.turnId
-      return { ...v, ...(ev.part.type === 'question' ? { asker: ev.turnId } : {}), messages: upsert(v.messages, { id: ev.messageId, role: 'agent', part: ev.part, trace: ev.turnId, model: ev.model, at: ev.at }), ...(live ? { thinking: null, writing: true } : {}) }
+      const message: ChatMessage = { id: ev.messageId, role: 'agent', part: ev.part, trace: ev.turnId, model: ev.model, at: ev.at }
+      const messages = ev.part.type === 'question' ? placeQuestion(v, ev.turnId, message) : upsert(v.messages, message)
+      return { ...v, ...(ev.part.type === 'question' ? { asker: ev.turnId } : {}), messages, ...(live ? { thinking: null, writing: true } : {}) }
     }
     case 'step': {
       if (v.live !== ev.turnId) return v
@@ -349,7 +365,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       }
       if (end !== null) messages = upsert(messages, end)
       return nextStarting({
-        ...over(v, ev, at.ms, { state, ...(ev.reason ? { failure: ev.reason } : {}) }), messages, pendingEnd,
+        ...over(v, ev, at.ms, { state, endedUnder: messages.at(-1)?.id ?? null, ...(ev.reason ? { failure: ev.reason } : {}) }), messages, pendingEnd,
         // A held message taken out of the queue never ran: the chat still waits for the answer.
         waiting: ev.waits === true || (t.state === 'queued' && v.waiting),
       })
