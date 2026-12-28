@@ -168,7 +168,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await asState(page, id, { state: 'sign_in_again' })
     await toolsAre(page, TICKETS)
     await signedIn(page, context, 'admin', `#/tools/${id}`)
-    await expect(status(page)).toHaveText('Sign in again')
+    await expect(status(page)).toHaveText('Sign-in ended')
     const notice = page.locator('[data-tool-notice]')
     await expect(notice.getByRole('heading', { level: 2, name: `${name}'s sign-in ended` })).toBeVisible()
     await expect(notice).toContainText("can't read")
@@ -191,7 +191,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(page.locator('[data-toast]')).toHaveCount(0)
 
     await signedIn(page, context, 'dana', `#/tools/${id}`)
-    await expect(status(page)).toHaveText('Sign in again')
+    await expect(status(page)).toHaveText('Sign-in ended')
     await expect(notice).toContainText(`${name}'s sign-in ended`)
     await expect(notice).toContainText('Ask Sam.')
     await expect(notice.getByRole('button')).toHaveCount(0)
@@ -205,7 +205,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await toolsAre(page, [...TICKETS, tool('close_ticket', { hidden: 'changed', title: 'Close a ticket', defHash: hex(99) })])
     await signedIn(page, context, 'dana', `#/tools/${id}`)
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
-    await expect(status(page)).toHaveText('Connected')
+    await expect(status(page)).toHaveText('Needs a look')
     const notice = page.locator('[data-tool-notice]')
     await expect(notice.getByRole('heading', { level: 2, name: '"Close a ticket" changed' })).toBeVisible()
     await expect(notice).toContainText("Inhouse won't use it until an admin has looked.")
@@ -222,7 +222,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
 
     // The button opens the connect dialog at the review, with the changed tool in it.
     await signedIn(page, context, 'admin', `#/tools/${id}`)
-    await expect(status(page)).toHaveText('Connected')
+    await expect(status(page)).toHaveText('Needs a look')
     await expect(notice.getByRole('button', { name: 'See what changed' })).toBeVisible()
     await permissionsTab(page)
     const rows = page.locator('[data-permission]')

@@ -39,6 +39,7 @@ vi.mock('../../../agent', () => ({
   now: () => Date.now(),
 }))
 vi.mock('../connect/leave', () => ({ leaveFor: fake.leave }))
+vi.mock('../../plugin-trail', () => ({ useOpenedFrom: () => null }))
 vi.mock('../../../state/store', () => {
   const state = {
     go: fake.go, newChat: fake.newChat, showToast: fake.toast, clearToast: vi.fn(), phone: false,
@@ -49,7 +50,7 @@ vi.mock('../../../state/store', () => {
 })
 
 const { McpToolPage } = await import('./McpToolPage')
-const { ADMIN, MEMBER, hash, NOW, list, detailOf, tool, snapshot, detailFor, mount, unmount, flush, show, text, button, press, openTab, permRow, group, levelSwitch, setLevel, SIGNIN } = await import('./testing/mcp-tool-page')
+const { ADMIN, MEMBER, hash, NOW, list, detailOf, tool, snapshot, detailFor, mount, unmount, flush, show, text, button, press, openTab, permRow, group, levelSwitch, setLevel, answer, SIGNIN } = await import('./testing/mcp-tool-page')
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -124,7 +125,7 @@ describe('the app a sign-in uses, and when it signed in', () => {
     await press('Replace')
     const dialog = document.body.querySelector('[data-replace-app]')!
     expect(dialog.textContent).toContain("Replace Kestrel Desk's app?")
-    expect(dialog.textContent).toContain('Kestrel Desk moves to Sign in again until someone signs in with the new app. Its actions and permissions stay as they are.')
+    expect(dialog.textContent).toContain('Kestrel Desk stops until someone signs in with the new app. Its actions and permissions stay as they are.')
     const submit = () => [...dialog.querySelectorAll('button')].find(b => b.textContent === 'Replace app')!
     expect(submit().disabled).toBe(true)
     await typeInto(field('replace-client-id'), ' new-app ')
@@ -151,7 +152,39 @@ describe('the app a sign-in uses, and when it signed in', () => {
   })
 })
 
+describe('a row\'s details', () => {
+  const facts = (row: Element) => [...row.querySelectorAll('[data-row-fact]')].map(f => [...f.children].map(x => x.textContent))
+  test('name what the agent sees and what the action can be given; the full text is offered only where the server wrote more', async () => {
+    const inputs = (o: object) => ({ type: 'object', properties: { ticket_id: { type: 'string' }, note: { type: 'string', ...o } } })
+    fake.tools.mockResolvedValue(snapshot([
+      tool('add_note', { inputSchema: inputs({}) }),
+      tool('reply', { inputSchema: inputs({ description: 'Sent to the customer.' }), defHash: hash(41), confirmedHash: hash(41) }),
+    ]))
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    for (const name of ['Add note', 'Reply']) await act(async () => { iconButton(`Show details for ${name}`)!.click() })
+    expect(facts(permRow('add_note')!)).toEqual([['Name your agent sees', 'add_note'], ['What it can be given', 'ticket_id, note']])
+    expect(['add_note', 'reply'].map(n => [...permRow(n)!.querySelectorAll('[data-row-facts] button')].map(b => b.textContent))).toEqual([[], ['See the full text']])
+  })
+})
+
 describe('a level while it saves', () => {
+  test('its Undo saves back the mode the action had, and offers no undo of its own; a block of a change asks first', async () => {
+    const reply = tool('reply', { title: 'Reply', mode: 'ask', readOnlyHint: false, class: 'write' })
+    fake.tools.mockResolvedValue(snapshot([reply]))
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    fake.tools.mockResolvedValue(snapshot([{ ...reply, mode: 'off' }]))
+    await setLevel('Permission for Reply', 'Block')
+    expect(document.body.querySelector('[role="dialog"]')!.textContent).toContain('Block "Reply"?Inhouse stops doing this and nothing waiting for approval goes out.')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    await answer('Block')
+    expect(fake.toast).toHaveBeenLastCalledWith('Reply is blocked.', { undo: expect.any(Function) })
+    fake.tools.mockResolvedValue(snapshot([reply]))
+    await act(async () => { (fake.toast.mock.lastCall![1] as { undo: () => void }).undo() }); await flush()
+    expect(fake.confirmTools).toHaveBeenLastCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'reply', defHash: hash(5), mode: 'ask' }] })
+    expect(fake.toast).toHaveBeenLastCalledWith('Reply asks first.', undefined)
+  })
   const reads = () => snapshot([tool('list_tickets', { title: 'Read tickets' }), tool('get_customer', { title: 'Get a customer', defHash: hash(41), confirmedHash: hash(41) })])
   test('saved, then the read-back fails: the rows keep the saved levels, and Retry above them reads them in place', async () => {
     fake.tools.mockResolvedValue(reads())
@@ -249,7 +282,7 @@ describe('a level while it saves', () => {
 })
 
 describe('Check now', () => {
-  const checked = () => host.querySelector('[data-tools-checked]')
+  const row = () => host.querySelector('[data-fact="Actions checked"]')
   test('an Admin checks a live tool\'s list now: the row says it\'s checking, then that nothing changed', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', list }))
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
@@ -258,12 +291,12 @@ describe('Check now', () => {
     await show({ state: 'live' })
     await press('Check now')
     expect(fake.check).toHaveBeenCalledWith('mcp:kestreldesk')
-    expect(checked()!.querySelector('[role="status"]')?.textContent).toMatch(/Checking Kestrel Desk's actions$/)
-    expect(button('Check now')).toBeUndefined()
+    expect(row()!.querySelector('[role="status"]')?.textContent).toBe('Checking')
+    expect(button('Check now')!.disabled).toBe(true)
     await act(async () => { done({ listed: 1 }) })
     await flush()
-    expect(checked()!.textContent).toContain('Checked just now. No changes.')
-    expect(button('Check now')).toBeDefined()
+    expect(row()!.textContent).toContain('Just now. No changes.')
+    expect(button('Check now')!.disabled).toBe(false)
     expect(fake.tools).toHaveBeenLastCalledWith('mcp:kestreldesk', { stored: true, brief: true })
   })
   test('a check that added a tool says how many, with Review to the connect dialog; updates without review open Permissions', async () => {
@@ -273,14 +306,18 @@ describe('Check now', () => {
     await show({ state: 'live' })
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { defHash: hash(99) }), tool('close_ticket', { added: true })]))
     await press('Check now')
-    expect(checked()!.textContent).toContain('Checked just now. 2 actions changed.')
+    expect(row()!.textContent).toContain('Just now. 2 changed.')
     await press('Review')
     expect(fake.go).toHaveBeenCalledWith('connect', { connectKey: 'kestreldesk' })
 
+    // Opened again, the row offers the check again. A hub that counts what it found is quoted.
     fake.go.mockReset()
+    unmount(); ({ host, root } = mount())
+    await show({ state: 'live' })
+    fake.check.mockResolvedValue({ listed: 2, changes: { added: 0, addedAsk: 0, updated: 1, updatedAsk: 0, removed: 0 } })
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { defHash: hash(100) }), tool('close_ticket')]))
     await press('Check now')
-    expect(checked()!.textContent).toContain('Checked just now. One action changed.')
+    expect(row()!.textContent).toContain('Just now. 1 updated.')
     expect(button('Review')).toBeUndefined()
     await press('View')
     expect(fake.go).not.toHaveBeenCalled()
@@ -301,15 +338,15 @@ describe('Check now', () => {
     await show({ state: 'live', path: 'key' })
     expect(button('Check now')).toBeUndefined()
   })
-  test('a check after an earlier tools read failed says Checked just now without claiming No changes', async () => {
+  test('a check after an earlier tools read failed says Just now without claiming No changes', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', list }))
     fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'down'))
     fake.check.mockResolvedValue({ listed: 1 })
     await show({ state: 'live' })
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
     await press('Check now')
-    expect(checked()!.textContent).toContain('Checked just now.')
-    expect(checked()!.textContent).not.toContain('No changes.')
+    expect(row()!.textContent).toContain('Just now')
+    expect(row()!.textContent).not.toContain('No changes.')
   })
   test('a check the server doesn\'t answer says so, and Check now stays', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', list }))
@@ -317,7 +354,7 @@ describe('Check now', () => {
     fake.check.mockRejectedValue(new AgentError('unavailable', 'x', { reason: 'unreachable' }))
     await show({ state: 'live' })
     await press('Check now')
-    expect(checked()!.querySelector('[role="alert"]')?.textContent).toBe("Kestrel Desk isn't answering. Try again in a moment.")
+    expect(row()!.querySelector('[role="alert"]')?.textContent).toBe("Didn't answer")
     expect(button('Check now')).toBeDefined()
   })
   test('a paused tool, or one whose login is lost, offers no check', async () => {
@@ -330,22 +367,24 @@ describe('Check now', () => {
 })
 
 describe('the name and what it\'s for', () => {
-  test('an Admin\'s pencil opens both in place of the title; Save changes sends them at the revision read', async () => {
+  const form = () => document.body.querySelector('[data-edit-details]')
+  const inForm = (name: string) => [...form()!.querySelectorAll('button')].find(b => b.textContent === name)!
+  const pressInForm = async (name: string) => { await act(async () => { inForm(name).click() }); await flush() }
+  test('an Admin\'s pencil opens both in a window; Save changes sends them at the revision read', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 7 }))
     fake.update.mockResolvedValue(detailOf({ state: 'live', name: 'Kestrel', about: 'Tickets' }))
     await show({ state: 'live' })
     await act(async () => { iconButton("Edit name and what it's for")!.click() })
     await flush()
-    const form = host.querySelector('[data-edit-details]')!
-    expect(host.querySelector('h1')).toBeNull()
+    expect(form()!.querySelector('h2')?.textContent).toBe('Edit Kestrel Desk')
     expect(document.activeElement).toBe(field('tool-name'))
-    expect(form.textContent).toContain('Your Inhouse agent reads this to pick the right tool.')
+    expect(form()!.textContent).toContain('Inhouse reads this to pick the right connector.')
     await typeInto(field('tool-name'), 'Kestrel ')
     await typeInto(field('tool-about'), 'Tickets')
-    await press('Save changes')
+    await pressInForm('Save changes')
     expect(fake.update).toHaveBeenCalledWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel', about: 'Tickets' })
     expect(fake.toast).toHaveBeenCalledWith('Changes saved.')
-    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(form()).toBeNull()
   })
   test('a name it can\'t hold holds the save and says why; Cancel keeps the old words', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live' }))
@@ -353,9 +392,9 @@ describe('the name and what it\'s for', () => {
     await act(async () => { iconButton("Edit name and what it's for")!.click() })
     await flush()
     await typeInto(field('tool-name'), 'Kestrel <Desk>')
-    expect(button('Save changes')!.disabled).toBe(true)
-    expect(host.querySelector('#tool-name-problem')?.textContent).toMatch(/^Start with a letter or number/)
-    await press('Cancel')
+    expect(inForm('Save changes').disabled).toBe(true)
+    expect(form()!.querySelector('#tool-name-problem')?.textContent).toMatch(/^Start with a letter or number/)
+    await pressInForm('Cancel')
     expect(fake.update).not.toHaveBeenCalled()
     expect(host.querySelector('h1')?.textContent).toBe('Kestrel Desk')
   })
@@ -377,8 +416,8 @@ describe('the name and what it\'s for', () => {
     expect(fake.update).not.toHaveBeenCalled()
     expect(field('tool-about').value).toBe(DRAFT)
     expect(document.activeElement).toBe(field('tool-about'))
-    expect(host.querySelector('#tool-about-hint')?.textContent).toBe("Drafted from Kestrel Desk's actions. Your Inhouse agent reads this to pick the right tool.")
-    await press('Save changes')
+    expect(form()!.querySelector('#tool-about-hint')?.textContent).toBe("Drafted from Kestrel Desk's actions. Inhouse reads this to pick the right connector.")
+    await pressInForm('Save changes')
     expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel Desk', about: DRAFT })
   })
   test('a draft that fails says so and opens nothing; Cancel on a draft saves nothing; a Member sees no Draft it', async () => {
@@ -387,9 +426,9 @@ describe('the name and what it\'s for', () => {
     await showUnsaid()
     await press('Draft it')
     expect(fake.toast).toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', tier: 'error' })
-    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(form()).toBeNull()
     await press('Draft it')
-    await press('Cancel')
+    await pressInForm('Cancel')
     expect(fake.update).not.toHaveBeenCalled()
     expect(button('Draft it')).toBeDefined()
     fake.me = { name: 'Max', can: MEMBER }
@@ -409,10 +448,10 @@ describe('the name and what it\'s for', () => {
     await act(async () => { iconButton("Edit name and what it's for")!.click() })
     await flush()
     expect(text()).not.toContain('Drafting')
-    await press('Cancel')
+    await pressInForm('Cancel')
     await act(async () => { first.resolve('Stale draft.') })
     await flush()
-    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(form()).toBeNull()
     expect(button('Draft it')!.disabled).toBe(false)
     // Typing their own words while drafting: the late draft leaves them be, and Save keeps them.
     const second = later()
@@ -425,8 +464,8 @@ describe('the name and what it\'s for', () => {
     await flush()
     expect(field('tool-about').value).toBe('Tickets')
     expect(document.activeElement).toBe(field('tool-name'))
-    expect(host.querySelector('#tool-about-hint')?.textContent).not.toContain('Drafted from')
-    await press('Save changes')
+    expect(form()!.querySelector('#tool-about-hint')?.textContent).not.toContain('Drafted from')
+    await pressInForm('Save changes')
     expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel Desk', about: 'Tickets' })
     // Left again while drafting: a late failure says nothing.
     const third = later()
@@ -434,11 +473,11 @@ describe('the name and what it\'s for', () => {
     await press('Draft it')
     await act(async () => { iconButton("Edit name and what it's for")!.click() })
     await flush()
-    await press('Cancel')
+    await pressInForm('Cancel')
     await act(async () => { third.reject(new AgentError('unavailable', 'No draft.')) })
     await flush()
     expect(fake.toast).not.toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", expect.anything())
-    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(form()).toBeNull()
   })
   test('a stale revision says someone changed it, reads the connection again and keeps the form', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live' }))
@@ -448,8 +487,8 @@ describe('the name and what it\'s for', () => {
     await flush()
     await typeInto(field('tool-name'), 'Kestrel')
     const reads = fake.read.mock.calls.length
-    await press('Save changes')
-    expect(host.querySelector('[data-edit-details] [role="alert"]')?.textContent).toBe('Someone changed this connector meanwhile. Check it and save again.')
+    await pressInForm('Save changes')
+    expect(form()!.querySelector('[role="alert"]')?.textContent).toBe('Someone changed this connector meanwhile. Check it and save again.')
     expect(fake.read.mock.calls.length).toBeGreaterThan(reads)
     expect(fake.toast).not.toHaveBeenCalled()
   })
@@ -460,6 +499,7 @@ describe('searching Permissions', () => {
     tool('get_campaigns', { title: 'Get campaigns', description: 'Lists your email and SMS campaigns.' }),
     tool('get_coupons', { title: 'Get coupons', description: 'Lists your coupons.', defHash: hash(41), confirmedHash: hash(41) }),
     ...Array.from({ length: 5 }, (_, i) => tool(`w_${i}`, { mode: 'ask', readOnlyHint: false, class: 'write', title: i < 2 ? `Send campaign ${i}` : `Write ${i}`, defHash: hash(90 + i), confirmedHash: hash(90 + i) })),
+    ...Array.from({ length: 14 }, (_, i) => tool(`r_${i}`, { title: `Read ${i}`, defHash: hash(120 + i), confirmedHash: hash(120 + i) })),
   ])
   const search = () => host.querySelector<HTMLInputElement>('[data-permission-search] input')!
   const names = (kind: string) => [...(group(kind)?.querySelectorAll('[data-permission]') ?? [])].map(r => r.getAttribute('data-permission'))
@@ -473,17 +513,18 @@ describe('searching Permissions', () => {
     fake.tools.mockResolvedValue(many())
     await show({ state: 'live' })
     await openTab('Permissions')
-    expect(search().placeholder).toBe('Search 7 actions')
+    expect(search().placeholder).toBe('Search 21 actions')
     await typeInto(search(), 'CAMPAIGN')
-    expect(host.querySelector('[data-search-count]')?.textContent).toBe('3 of 7 actions')
+    expect(host.querySelector('[data-search-count]')?.textContent).toBe('3 of 21 actions')
     expect(names('read')).toEqual(['get_campaigns'])
     expect(names('write')).toEqual(['w_0', 'w_1'])
     expect(group('write')!.querySelector('h2')?.textContent).toBe('Changes 2 of 5')
     expect([...permRow('get_campaigns')!.querySelectorAll('mark')].map(m => m.textContent)).toEqual(['campaign', 'campaign'])
-    expect(group('write')!.querySelector('[data-search-scope]')?.textContent).toBe('For 2 matches')
+    expect(group('write')!.querySelector('[data-search-scope]')?.textContent).toBe('Sets the 2 matching changes only. The other 3 stay as they are.')
     const said = levelSwitch('Permission for matching changes')!.getAttribute('aria-describedby')!
     expect(document.getElementById(said)?.textContent).toBe('Sets the 2 matching changes only. The other 3 stay as they are.')
     await setLevel('Permission for matching changes', 'Block')
+    await answer('Block')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'w_0', defHash: hash(90), mode: 'off' }, { name: 'w_1', defHash: hash(91), mode: 'off' }] })
   })
   test('no match says so with Clear search, which brings every tool back', async () => {
@@ -491,11 +532,12 @@ describe('searching Permissions', () => {
     await show({ state: 'live' })
     await openTab('Permissions')
     await typeInto(search(), 'campagin')
-    expect(host.querySelector('[data-permission-empty]')?.textContent).toContain('No actions in Kestrel Desk match “campagin”.')
+    expect(host.querySelector('[data-permission-empty]')?.textContent).toBe('No actions match "campagin"')
     expect(group('read')).toBeNull()
-    await press('Clear search')
+    await act(async () => { iconButton('Clear search')!.click() })
+    await flush()
     expect(search().value).toBe('')
-    expect(names('read')).toEqual(['get_campaigns', 'get_coupons'])
+    expect(names('read').slice(0, 2)).toEqual(['get_campaigns', 'get_coupons'])
     expect(document.activeElement).toBe(search())
   })
   test('a list past LAZY_PAST rows lets the browser skip the rows off screen; a shorter one draws every row', async () => {

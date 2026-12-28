@@ -19,10 +19,10 @@ test('Skills on a phone: the tags and the sharing switch fit', async ({ fx, page
   const share = main(page).getByRole('switch', { name: 'Share Return reason summary with the whole team', exact: true })
   await expect(share).toBeVisible()
   await share.click()
-  const ask = page.getByRole('dialog', { name: 'Share with the whole team?' })
+  const ask = page.getByRole('dialog', { name: 'Share "Return reason summary" with the team?' })
   await expect(ask).toBeVisible()
   await noSidewaysScroll(page)
-  await ask.getByRole('button', { name: 'Share with team', exact: true }).click()
+  await ask.getByRole('button', { name: 'Share', exact: true }).click()
   await expect(main(page).locator('[data-sharing-help]')).toContainText("Everyone's tasks and routines use it.")
 })
 

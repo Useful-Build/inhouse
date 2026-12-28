@@ -63,7 +63,7 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await start(page, 'Normal', '#/tools/shopify')
   await page.getByRole('button', { name: 'Pause access' }).click()
   // The tool page: paused, its reads say so and its changes keep the limits an admin set, no suggested questions.
-  await expect(page.locator('main')).toContainText('Access paused')
+  await expect(page.locator('[data-tool-status]')).toHaveText('Paused')
   await page.getByRole('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
   await expect(ability(page, 'orders_search')).toContainText('Paused')
   await expect(ability(page, 'shopify.order.tag_add')).toContainText('Up to')
@@ -72,7 +72,7 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await shot(page, 'tool-paused-page')
   // Connectors: Shopify's card says paused, among the connected ones.
   await go(page, '#/tools')
-  await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
+  await expect(toolRow(page, 'Shopify')).toContainText('Paused')
   // The composer: Shopify isn't among the tools read; it is the one tool that needs attention (its menu says why).
   await side(page).getByRole('button', { name: 'New Task' }).click()
   await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
@@ -86,7 +86,7 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
 
 test('Tools: a disconnected tool reads as off on its page, in the count and in the composer', async ({ page }) => {
   await start(page, 'Tool disconnected', '#/tools/gorgias')
-  await expect(page.locator('main')).toContainText('Disconnected · login expired at 5:41 AM')
+  await expect(page.locator('[data-tool-status]')).toHaveText('Sign-in ended')
   // It says what stopped, and claims nothing it could do.
   await expect(page.locator('[data-tool-notice]')).toContainText("Gorgias's sign-in ended")
   await expect(page.locator('[data-can]')).toHaveCount(0)

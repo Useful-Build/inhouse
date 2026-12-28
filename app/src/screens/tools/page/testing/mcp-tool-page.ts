@@ -60,6 +60,14 @@ export const press = async (name: string | RegExp) => {
   await flush()
 }
 
+/** Answers the question on screen with its button of this name. */
+export const answer = async (name: string) => {
+  const b = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(x => x.textContent === name)
+  if (!b) throw new Error(`no ${name} in the question: ${document.body.querySelector('[role="dialog"]')?.textContent ?? 'none is open'}`)
+  await act(async () => { b.click() })
+  await flush()
+}
+
 export const openTab = async (name: string) => {
   const t = [...host.querySelectorAll('[role="tab"]')].find(x => label(x) === name)
   if (!t) throw new Error(`no tab ${name}`)

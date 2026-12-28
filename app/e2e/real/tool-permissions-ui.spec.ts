@@ -88,7 +88,7 @@ test('an Admin sets one tool and a whole group from the Permissions tab; a Membe
     await expect(choice('Permission for all changes', 'Always allow')).toBeEnabled()
     await choice('Permission for all changes', 'Always allow').click()
     const confirm = page.getByRole('dialog', { name: /^Always allow / })
-    await expect(confirm).toContainText('Each use goes out at once')
+    await expect(confirm).toContainText('without asking first')
     await confirm.getByRole('button', { name: 'Always allow', exact: true }).click()
     await expect(writes).toHaveAttribute('data-level', 'allow')
     await expect.poll(async () => (await modes(request, id)).notes_write).toBe('write')

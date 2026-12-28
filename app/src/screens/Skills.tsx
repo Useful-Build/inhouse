@@ -1,7 +1,7 @@
 // Skills: the list, and each skill's own page (#/skills/<name>).
 import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { listNames, stageLocked } from '../state/derive'
+import { firstName, listNames, stageLocked } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
@@ -16,10 +16,8 @@ import { Button, Icon, IconTile, LogoTile, PluginPage, PageHeader, Segmented, Sw
 import { AddButton, Count, NothingHere, PluginCard, PluginSection, SEARCH } from './plugin-card'
 import { PluginBack, PluginsHeader } from './view-header'
 import { Confirm, SearchBox } from '../ui/fields'
-import { DetailColumns, DetailFacts, DetailSection, TryAsking } from '../ui/detail'
-import { Disclosures } from '../ui/disclosures'
+import { DetailColumns, DetailFacts, DetailSection, PANEL, RailIcon, RailList, RailRow, TryAsking } from '../ui/detail'
 import { LoadError } from '../ui/retry'
-import { GiveQuestion } from './settings/GiveQuestion'
 import { useSkillRead } from './skill-read'
 import { mayUse, sharingHelp, sharingLabel, sharingOf, shareQuestion } from './skill-sharing'
 import { rememberTrigger } from '../ui/dialogs'
@@ -149,7 +147,7 @@ export function skillFacts(s: SkillDef): [string, string][] {
   const maker = s.by.replace(/, in a task$/, '')
   const facts: [string, string][] = [['Made by', s.mine ? maker : s.by]]
   // A brand skill: its maker and admins change it in a task, or admins only once the maker's data is deleted. Inhouse's built-in skills: only Inhouse changes them.
-  facts.push(['Who can change it', !s.mine ? 'Inhouse' : maker === 'a former member' ? 'Admins' : `${s.madeByMe === true ? 'You' : maker} and admins`])
+  facts.push(['Who can change it', !s.mine ? 'Inhouse' : maker === 'a former member' ? 'Admins' : `${s.madeByMe === true ? 'You' : firstName(maker)} and admins`])
   if (s.updatedAt) facts.push(['Changed', changedDay(s.updatedAt)])
   if (s.used) facts.push(['Used', s.used])
   return facts
@@ -158,10 +156,13 @@ export function skillFacts(s: SkillDef): [string, string][] {
 /** The agent's read of a skill's instructions, as one function for the page's whole life (the hook's effect depends on it). */
 const loadSkillOf = (name: string) => agent.loadSkill(name)
 
-const ROW = 'flex min-h-9 w-full items-center gap-2.5 text-left text-base text-foreground-2'
-const ROW_BUTTON = cn(ROW, '-mx-2 w-auto self-stretch rounded-xl px-2 transition-colors hover:bg-fill hover:text-foreground')
+/** A document under its card's own title: the title it opens with (its #, or any heading that says `title` again) goes. A comment before it, such as a licence line, stays. */
+const underTitle = (body: string, title?: string): string => {
+  const first = /^((?:\s*<!--[\s\S]*?-->)*)\s*(#{1,6})[ \t]+(.+?)[ \t]*(?:\n|$)/.exec(body)
+  return first !== null && (first[2] === '#' || first[3] === title) ? `${first[1]}\n${body.slice(first[0].length)}` : body
+}
 
-/** A skill's page: what it's for, questions to try, its instructions and the facts beside them. */
+/** A skill's page: what it's for, questions to try, its instructions (and its reference pages, one at a time) and the facts beside them. */
 export function SkillPage() {
   const ctx = useCtx()
   const { agent: st, data } = ctx
@@ -176,9 +177,11 @@ export function SkillPage() {
   // Deleting a brand skill asks first, in the page's own window (never the browser's confirm()). So does sharing it.
   const [deleting, setDeleting] = useState(false)
   // The sharing question, with the version on screen when it was opened (id and rev): confirming shares that one.
-  // It also keeps the saved time and label the question named, so a refresh behind it doesn't reword it. `reviewed` is the
+  // It also keeps the saved time the question named, so a refresh behind it doesn't reword it. `reviewed` is the
   // version on screen (id and rev); the demo's skills have none, so it is absent there and the question still opens.
-  const [sharing, setSharing] = useState<{ saved: string | null; label: string | null; reviewed?: { id: string; rev: number } } | null>(null)
+  const [sharing, setSharing] = useState<{ saved: string | null; reviewed?: { id: string; rev: number } } | null>(null)
+  // The reference page picked in place of the instructions, with the skill it was picked on: another skill's page starts at its own.
+  const [picked, setPicked] = useState<{ skill: string; path: string } | null>(null)
   // A sharing change in flight: the switch waits for it, so a second click never sends a rev the first one replaced.
   const [saving, setSaving] = useState(false)
   // The instructions come separately (the demo's are their own chunk): ask for them once the page knows its skill. A read that
@@ -194,13 +197,13 @@ export function SkillPage() {
   const toolsOf = (s.tools ?? []).map(k => ({ k, name: data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k }))
   const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))))
   const references = s.references ?? []
-  // References wait for the instructions: an opened reference never gets pushed down by a placeholder turning into the real text.
+  // The pages wait for the instructions: a page opened while they load would leave nobody to say how that ended.
   const settled = s.body !== undefined || failed !== null
+  const reference = picked?.skill === key ? references.find(r => r.path === picked.path) : undefined
   const canChange = !!s.mine && s.canChange === true
   // Who uses a brand skill. Its maker or an admin turns sharing on and off. A team skill is changed only after
   // sharing is off (the agent refuses a team skill), and then only by its maker in their own chat.
   const visibility = sharingOf(s)
-  const label = sharingLabel(s)
   const help = sharingHelp(s)
   const mayShare = canChange && visibility !== undefined
   // Sharing gives the team the version the person has read: while its instructions are not on screen (a refresh named a newer version and its page is being read) the switch waits to share it (taking sharing back needs no page).
@@ -212,7 +215,7 @@ export function SkillPage() {
     const name = s.n
     setDeleting(false)
     agent.deleteSkill(name).then(
-      () => { go('skills'); showToast(`Deleted "${name}". Your Inhouse agent stops using it from the next task.`, { icon: 'delete' }) },
+      () => { go('skills'); showToast(`Deleted "${name}".`, { icon: 'delete' }) },
       // The client has told the person why (a notice); the skill stays on its page.
       (err: unknown) => console.warn(`Inhouse: could not delete ${name}.`, err instanceof Error ? err.message : err),
     )
@@ -222,13 +225,13 @@ export function SkillPage() {
     if (saving) return
     setSaving(true)
     agent.setSkillSharing(s.n, to, reviewed).finally(() => setSaving(false)).then(
-      () => showToast(to === 'team' ? `"${s.n}" is shared with the whole team.` : `"${s.n}" is back to ${sharingLabel({ ...s, visibility: 'private' })}.`, { icon: to === 'team' ? 'group' : 'lock' }),
+      () => showToast(to === 'team' ? 'Shared with the whole team.' : `"${s.n}" is no longer shared.`, { icon: to === 'team' ? 'group' : 'lock' }),
       // The client has told the person why (a notice); the page shows the skill as the server has it.
       (err: unknown) => console.warn(`Inhouse: could not change who uses ${s.n}.`, err instanceof Error ? err.message : err),
     )
   }
   // The question opens on the version on screen: a skill with no id or rev (the demo's) has none to name.
-  const askShare = () => setSharing({ saved: s.updatedAt ? savedWhen(s.updatedAt) : null, label, ...(s.id !== undefined && s.rev !== undefined ? { reviewed: { id: s.id, rev: s.rev } } : {}) })
+  const askShare = () => setSharing({ saved: s.updatedAt ? savedWhen(s.updatedAt) : null, ...(s.id !== undefined && s.rev !== undefined ? { reviewed: { id: s.id, rev: s.rev } } : {}) })
   const sharingSection = visibility !== undefined && (
     <section aria-label="Share with the team">
       <div className="flex min-h-6 items-center justify-between gap-3">
@@ -246,7 +249,7 @@ export function SkillPage() {
     if (s.body) {
       return (
         <article aria-labelledby="skill-instructions">
-          <Markdown text={s.body} look="page" />
+          <Markdown text={underTitle(s.body)} look="page" />
         </article>
       )
     }
@@ -266,38 +269,38 @@ export function SkillPage() {
     )
   }
 
+  const pages = references.length > 0 && settled && (
+    <DetailSection title="Pages" gap="rows">
+      <RailList className="gap-0.5">
+        <li><RailRow mark={<RailIcon name="description" />} current={reference === undefined} hooks={{ 'data-skill-file': 'instructions' }} onClick={() => setPicked(null)}>Instructions</RailRow></li>
+        {references.map(r => (
+          <li key={r.path}><RailRow mark={<RailIcon name="description" />} current={reference === r} hooks={{ 'data-skill-file': r.path }} onClick={() => setPicked({ skill: key, path: r.path })}>{r.title}</RailRow></li>
+        ))}
+      </RailList>
+    </DetailSection>
+  )
   const rail = <>
+    {pages}
     {!phone && sharingSection}
-    <DetailSection title="About">
+    <DetailSection title="About" gap="facts">
       <DetailFacts facts={skillFacts(s).map(([label, value]) => ({ label, value }))} />
     </DetailSection>
     {toolsOf.length > 0 && (
-      <DetailSection title="Connectors it uses">
-        <ul className="flex flex-col">
-          {toolsOf.map(t => {
-            const row = <><LogoTile k={t.k} size="sm" />{t.name}</>
-            return (
-              <li key={t.k} className="flex flex-col">
-                {toolName(data.tools, t.k) === undefined
-                  ? <span className={ROW}>{row}</span>
-                  : <button type="button" onClick={() => openTool(t.k)} className={ROW_BUTTON}>{row}</button>}
-              </li>
-            )
-          })}
-        </ul>
+      <DetailSection title="Connectors it uses" gap="rows">
+        <RailList>
+          {toolsOf.map(t => (
+            <li key={t.k}>
+              <RailRow mark={<LogoTile k={t.k} size="sm" className="size-6.5 rounded-md" />} onClick={toolName(data.tools, t.k) === undefined ? undefined : () => openTool(t.k)}>{t.name}</RailRow>
+            </li>
+          ))}
+        </RailList>
       </DetailSection>
     )}
     {usedBy.length > 0 && (
-      <DetailSection title="Runs in">
-        <ul className="flex flex-col">
-          {usedBy.map(r => (
-            <li key={r.id} className="flex flex-col">
-              <button type="button" onClick={() => go('routines')} className={ROW_BUTTON}>
-                <Icon name="event_repeat" size={18} className="text-muted-foreground" />{r.name}
-              </button>
-            </li>
-          ))}
-        </ul>
+      <DetailSection title="Runs in" gap="rows">
+        <RailList>
+          {usedBy.map(r => <li key={r.id}><RailRow mark={<RailIcon name="event_repeat" />} onClick={() => go('routines')}>{r.name}</RailRow></li>)}
+        </RailList>
       </DetailSection>
     )}
   </>
@@ -307,7 +310,7 @@ export function SkillPage() {
       <PluginBack to="skills" />
       <PageHeader size="plugin" className="mt-8" title={s.n}
         leading={(
-          <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-2xl border border-border bg-card shadow-card', locked && 'text-foreground-3')}>
+          <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-plugin-card border border-border bg-card', locked && 'text-foreground-3')}>
             <Icon name={s.icon} size={30} />
           </span>
         )}
@@ -323,46 +326,40 @@ export function SkillPage() {
           {/* Who may edit a shared skill. */}
           {mayEdit && (
             <Button variant="outline" size="lg" aria-label="Edit in a task" onClick={() => newChat(editSkillPrompt(s.n))}>
-              <Icon name="edit" size={17} />Edit
+              <Icon name="edit" size={18} />Edit
             </Button>
           )}
           {usable && (
             <Button size="lg" aria-label="Use in a task" onClick={() => newChat(`Use the "${s.n}" skill: `)}>
-              <Icon name="chat_bubble" size={17} />Use
+              <Icon name="chat_bubble" size={18} />Use
             </Button>
           )}
         </>} />
 
       {/* One layout from the first paint: the instructions' card and the side rail are always here, so nothing moves sideways when the instructions arrive. */}
-      <DetailColumns className="mt-7" rail={rail} railLabel="About this skill">
+      <DetailColumns className="mt-7.5 animate-plugin-rise" rail={rail} railLabel="About this skill">
         {/* On a phone, sharing comes first: it says whose tasks these instructions reach before the long read. */}
         {phone && sharingSection}
         <TryAsking questions={questions} onAsk={q => { void ask(`Use the "${s.n}" skill: ${q}`) }} />
-        <div className="rounded-3xl border border-border bg-card px-5 pt-7 pb-9 shadow-card sm:px-9">
-          <h2 id="skill-instructions" className="mb-5 text-2xl font-medium">Instructions</h2>
-          {instructions()}
+        <div className={cn(PANEL, 'px-5 pt-7.5 pb-9.5 sm:px-9')}>
+          <div key={reference?.path ?? 'instructions'} className={picked === null ? undefined : 'animate-plugin-fade'}>
+            <h2 id="skill-instructions" className="mb-5.5 text-window-title leading-7 font-medium tracking-doc-title wrap-anywhere">{reference?.title ?? 'Instructions'}</h2>
+            {reference === undefined ? instructions() : (
+              <article aria-labelledby="skill-instructions"><Markdown text={underTitle(reference.body, reference.title)} look="page" /></article>
+            )}
+          </div>
         </div>
-        {references.length > 0 && settled && (
-          <section aria-labelledby="skill-references">
-            <h2 id="skill-references" className="px-1 pb-3 text-base font-medium text-foreground-3">References<span className="font-normal">{'\u00a0·\u00a0'}{references.length}</span></h2>
-            <div className="rounded-3xl border border-border bg-card shadow-card">
-              <Disclosures label="References" items={references.map(r => ({
-                id: r.path, title: r.title, hint: r.path, content: () => <Markdown text={r.body} look="page" />,
-              }))} />
-            </div>
-          </section>
-        )}
       </DetailColumns>
       {deleting && (
         <Confirm label="Delete skill" title={`Delete "${s.n}"?`} action="Delete skill" onCancel={() => setDeleting(false)} onConfirm={remove}>
-          {visibility === 'private' ? 'Your Inhouse agent stops using it, from the next task.' : 'Your Inhouse agent stops using it for everyone on the team, from the next task.'} This can't be undone.
+Inhouse stops using it{visibility === 'team' && ' for everyone on the team'} from the next task. This can't be undone.
         </Confirm>
       )}
       {/* Sharing gives the whole team these instructions, so it asks first and names the saved version (the rev it sends). */}
       {sharing && (() => {
-        const q = shareQuestion(sharing.saved, sharing.label)
+        const q = shareQuestion(s.n, sharing.saved)
         return (
-          <GiveQuestion title={q.title} action={q.action} onCancel={() => setSharing(null)} onConfirm={() => share('team', sharing.reviewed)}>{q.text}</GiveQuestion>
+          <Confirm label={q.title} title={q.title} action={q.action} tone="primary" onCancel={() => setSharing(null)} onConfirm={() => share('team', sharing.reviewed)}>{q.text}</Confirm>
         )
       })()}
     </PluginPage>

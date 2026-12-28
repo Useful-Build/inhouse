@@ -128,7 +128,7 @@ test('S2: a connected tool\'s Permissions tab sets each action to Always allow, 
   await expect(write.getByRole('radio', { name: 'Ask first', exact: true })).toBeChecked()
   await write.getByRole('radio', { name: 'Always allow', exact: true }).click()
   const confirm = page.getByRole('dialog', { name: /^Always allow / }).or(page.getByRole('alertdialog', { name: /^Always allow / }))
-  await expect(confirm).toContainText('Each use goes out at once')
+  await expect(confirm).toContainText('without asking first')
   await shot(page, 'S2-turn-on')
   await confirm.getByRole('button', { name: 'Always allow', exact: true }).click()
   await expect(write).toHaveAttribute('data-level', 'allow')

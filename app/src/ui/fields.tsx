@@ -57,9 +57,10 @@ export function useEscape(onEscape: () => void): void {
 /**
  * The one question before a change that takes something away (Delete, Replace, removing a role): a title, a line on
  * what happens and Cancel or the action. Cancel has focus first, and Escape cancels.
+ * `tone="primary"`: the action allows something and takes nothing away (Trust it, Share).
  */
-export function Confirm({ label, title, children, action, onCancel, onConfirm, closeFocus }: {
-  label: string; title: string; children: ReactNode; action: string; onCancel: () => void; onConfirm: () => void
+export function Confirm({ label, title, children, action, tone = 'destructive', onCancel, onConfirm, closeFocus }: {
+  label: string; title: string; children: ReactNode; action: string; tone?: 'destructive' | 'primary'; onCancel: () => void; onConfirm: () => void
   /** On close, focus this instead of what opened the question. */
   closeFocus?: () => HTMLElement | null
 }) {
@@ -71,7 +72,7 @@ export function Confirm({ label, title, children, action, onCancel, onConfirm, c
         <p className="mt-2 mb-0 text-base leading-prose text-foreground-3">{children}</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="outline" size="lg" data-cancel onClick={onCancel}>Cancel</Button>
-          <Button variant="destructive" size="lg" onClick={onConfirm}>{action}</Button>
+          <Button variant={tone} size="lg" onClick={onConfirm}>{action}</Button>
         </div>
       </div>
     </Window>

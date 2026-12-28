@@ -57,7 +57,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   // Always allow is given from an approval card, never here: its tooltip says so.
   await expect(choice('Add tags to orders', 'Always allow')).toBeDisabled()
   await choice('Add tags to orders', 'Always allow').hover()
-  await expect(page.getByRole('tooltip')).toContainText('Turned on from an approval card')
+  await expect(page.getByRole('tooltip')).toContainText('Turn this on from an approval card')
   // Off the switch first: a tooltip stays while the pointer could be on its way to it.
   await page.mouse.move(0, 0)
   await expect(page.getByRole('tooltip')).toHaveCount(0)
@@ -69,7 +69,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await expect(choice('Add tags to orders', 'Block')).toBeFocused()
   await expect(choice('Add tags to orders', 'Ask first')).toBeChecked()
   await page.keyboard.press('Enter')
-  await answer('Block “Add tags to orders”?')
+  await answer('Block "Add tags to orders"?')
   await expect(page.locator('[data-toast]').filter({ hasText: 'Add tags to orders is blocked.' })).toBeVisible()
   await expect(choice('Add tags to orders', 'Block')).toBeChecked()
   // One differs, so the group reads Mixed; its switch sets only what isn't there yet.

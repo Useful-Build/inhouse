@@ -8,6 +8,7 @@ import { Button, Icon, PageHeader, Segmented } from '../ui'
 import { preloadPage } from '../shell/page-chunks'
 import { useUi } from '../state/store'
 import type { Page } from '../state/store'
+import { useOpenedFrom } from './plugin-trail'
 
 /** The pages behind Plugins, in order, each with the line under its title. One more page is one more line here. */
 const PLUGINS = [
@@ -43,13 +44,14 @@ export function PluginsHeader({ view, actions }: { view: PluginsPage; actions?: 
   )
 }
 
-/** The way back from a connector's or a skill's own page to its list: it sits where the lists have their switch. */
+/** The way back from a connector's or a skill's own page, to the one it was opened from or to its list: it sits where the lists have their switch. */
 export function PluginBack({ to }: { to: 'apps' | 'skills' }) {
   const go = useUi(s => s.go)
+  const from = useOpenedFrom()
   return (
     <div className="flex h-9 items-center">
-      <Button variant="ghost" onClick={() => go(to)} className="-ml-2.5 gap-1.75 pr-3 pl-2 text-base font-normal text-muted-foreground hover:bg-fill">
-        <Icon name="arrow_back" size={18} />{PLUGINS.find(p => p.page === to)!.label}
+      <Button variant="ghost" onClick={from === null ? () => go(to) : from.open} className="-ml-2.5 max-w-full min-w-0 gap-1.75 pr-3 pl-2 text-base font-normal text-muted-foreground hover:bg-fill">
+        <Icon name="arrow_back" size={18} /><span className="truncate">{from?.name ?? PLUGINS.find(p => p.page === to)!.label}</span>
       </Button>
     </div>
   )

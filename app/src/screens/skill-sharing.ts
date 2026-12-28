@@ -39,10 +39,10 @@ export function sharingHelp(s: SkillDef): string | null {
 }
 
 /** The question before sharing: it names the saved version, so a person knows exactly which instructions go out. */
-export function shareQuestion(saved: string | null, label: string | null): { title: string; text: string; action: string } {
+export function shareQuestion(name: string, saved: string | null): { title: string; text: string; action: string } {
   return {
-    title: 'Share with the whole team?',
-    text: `Everyone's tasks and routines will use these instructions${saved ? `, as saved ${saved}` : ''}. To change them later, turn sharing off${label ? ` (back to "${label}")` : ''} first.`,
-    action: 'Share with team',
+    title: `Share "${name}" with the team?`,
+    text: `Everyone's tasks and routines will use these instructions${saved ? `, as saved ${saved}` : ''}. To change them later, turn sharing off first.`,
+    action: 'Share',
   }
 }

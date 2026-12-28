@@ -35,8 +35,8 @@ describe('the status by the name', () => {
   test('each state says its own words, by who is looking', () => {
     const say = (who: Who, state: State, path: (typeof PATHS)[number] = 'signin', paused = false) => statusOf(who, conn(state, path), paused)
     expect(say('member', 'live')).toBe('Connected')
-    expect(say('member', 'live', 'signin', true)).toBe('Access paused')
-    expect(say('admin', 'sign_in_again')).toBe('Sign in again')
+    expect(say('member', 'live', 'signin', true)).toBe('Paused')
+    expect(say('admin', 'sign_in_again')).toBe('Sign-in ended')
     expect(say('member', 'needs_key', 'key')).toBe('Needs a new key')
     expect(say('admin', 'unavailable')).toBe('Unavailable')
     expect(say('admin', 'needs_review')).toBe('Needs review')
@@ -54,12 +54,13 @@ describe('the status by the name', () => {
     expect(STATES.filter(isConnected)).toEqual(['live', 'sign_in_again', 'needs_key', 'unavailable'])
     expect(STATES.filter(state => needsAttention({ state }))).toEqual(['sign_in_again', 'needs_key', 'unavailable'])
   })
-  test('a connected tool whose tools are left out is amber with "Too many tools"; a lost login or key still says its own words, and a tool being set up never says it', () => {
+  test('a connected tool whose tools are left out, or with an action that changed, "Needs a look"; a lost login or key still says its own words, and a tool being set up never says it', () => {
     for (const state of STATES) for (const who of WHO) for (const paused of [false, true]) {
       const c = { ...conn(state, 'signin'), leftOut: true as const }
       const plain = statusOf(who, conn(state, 'signin'), paused)
-      const words = state === 'live' && !paused ? 'Too many tools' : plain
+      const words = state === 'live' && !paused ? 'Needs a look' : plain
       expect(statusOf(who, c, paused), `${who} ${state}`).toBe(words)
+      expect(statusOf(who, conn(state, 'signin', 1), paused), `${who} ${state} changed`).toBe(words)
       expect(needsAttention(c), state).toBe(state !== 'live' ? needsAttention({ state }) : true)
     }
   })
@@ -102,7 +103,7 @@ describe('the one notice', () => {
       const n = noticeOf(who, c, name, ['Sam'], { paused: true })
       if (!isConnected(state)) { expect(n, `${who} ${state}`).toBeNull(); continue }
       expect(n, `${who} ${state}`).toEqual(pausedNotice(who, name, ['Sam']))
-      expect(statusOf(who, c, true), `${who} ${state}`).toBe('Access paused')
+      expect(statusOf(who, c, true), `${who} ${state}`).toBe('Paused')
       // Resumed, it says what else is wrong.
       expect(noticeOf(who, c, name, ['Sam'])!.title, `${who} ${state}`).not.toBe(n!.title)
     }
@@ -192,9 +193,14 @@ describe('a check of the tools, and when it signed in', () => {
     expect(toolsChanged(before, [t('a', '1', 'changed'), t('b', '1'), t('c', '1')])).toBe(0)
   })
   test('says what came of it', () => {
-    expect(checkedWords(0)).toBe('Checked just now. No changes.')
-    expect(checkedWords(1)).toBe('Checked just now. One action changed.')
-    expect(checkedWords(4)).toBe('Checked just now. 4 actions changed.')
+    expect(checkedWords(0)).toBe('Just now. No changes.')
+    expect(checkedWords(4)).toBe('Just now. 4 changed.')
+    // Nothing to compare with: it claims no more than the check.
+    expect(checkedWords(null)).toBe('Just now')
+    // The hub's own counts say which kind, each only when there is one.
+    const by = { added: 2, addedAsk: 1, updated: 1, updatedAsk: 0, removed: 0 }
+    expect(checkedWords(3, by)).toBe('Just now. 2 new, 1 updated.')
+    expect(checkedWords(0, { ...by, added: 0, updated: 0 })).toBe('Just now. No changes.')
   })
   test('when it signed in, was checked and was last read: the day, then the time', () => {
     expect(whenOf('today', '9:41 AM')).toBe('Today, 9:41 AM')
@@ -205,10 +211,10 @@ describe('a check of the tools, and when it signed in', () => {
 describe('Remove', () => {
   test('the confirm says it signs out only where a login or key is held, then how routines, skills and waiting changes fare', () => {
     expect(removeWords('Klaviyo', true)).toEqual({
-      text: "Inhouse signs out of Klaviyo and deletes it here. Your Inhouse agent can't use it after that. You can add it again from Connectors.",
-      also: 'Routines and skills that use it run without Klaviyo, and its changes waiting for approval are withdrawn.',
+      text: 'Inhouse signs out of Klaviyo and deletes it here.',
+      also: 'Changes waiting for approval are withdrawn, and routines and skills that use it run without it. You can connect it again any time.',
     })
-    expect(removeWords('Notes', false).text).toBe("Inhouse deletes Notes here. Your Inhouse agent can't use it after that. You can add it again from Connectors.")
+    expect(removeWords('Notes', false).text).toBe('Inhouse deletes Notes here.')
   })
   test('the toast says when the tool kept its access, as Disconnect does', () => {
     expect(removedText('Klaviyo', true)).toBe('Klaviyo is removed.')

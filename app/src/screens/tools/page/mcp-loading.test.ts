@@ -36,6 +36,7 @@ vi.mock('../../../agent', () => ({
   },
 }))
 
+vi.mock('../../plugin-trail', () => ({ useOpenedFrom: () => null }))
 vi.mock('../../../state/store', () => {
   const uiState = {
     go: vi.fn(), newChat: vi.fn(), showToast: vi.fn(), clearToast: vi.fn(),
