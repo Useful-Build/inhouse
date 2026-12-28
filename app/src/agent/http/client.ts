@@ -525,7 +525,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
    * is refused. The write carries the record's rev; a refusal puts the card back and a conflict takes the server's
    * record and reads Today again.
    */
-  setAside = this.needs((k, id: string, reason: SetAsideReason | null, asked: boolean = false, why?: string): Promise<void> => {
+  setAside = this.needs((k, id: string, reason: SetAsideReason | null, asked: boolean = false, why?: string, ruleId?: string): Promise<void> => {
     if (reason === 'declined') return this.refuse()
     // A card on Today, or one of today's handled cards (read after a reload: All handled's rows) whose reason changes.
     const handledItem = (s: Slices) => s.todayScene.handled.find(h => h.item.id === id)?.item
@@ -560,7 +560,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       lane: `today:${id}`,
       apply: s => (reason === null ? show(s) : hide(s, reason)),
       // The rev as it is when the write leaves (an earlier write on this card may have moved it).
-      send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0, asked, why),
+      send: () => putAside(this.http, k, id, reason, this.s.aside[id]?.rev ?? 0, asked, why, ruleId),
       // A later write on this card is queued and its change is on screen: take in only the rev the server gave.
       done: (s, record, others) => this.withToday(s, s.problems, { ...s.aside, [id]: others ? { ...(s.aside[id] ?? record), rev: record.rev } : record }),
       undo: (s, before, others) => (others ? s : { ...this.withToday(s, before.problems, before.aside), todayScene: before.todayScene, todayFixes: before.todayFixes }),

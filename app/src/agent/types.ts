@@ -406,8 +406,8 @@ export interface AgentClient {
    */
   filePreviewUrl(id: string): string | null
 
-  /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. `why`: what the person said of a dismissal. */
-  setAside(id: string, reason: SetAsideReason | null, asked?: boolean, why?: string): Promise<void>
+  /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. `why`: what the person said of a dismissal; `ruleId`: the rule they made with it, which bringing the card back removes. */
+  setAside(id: string, reason: SetAsideReason | null, asked?: boolean, why?: string, ruleId?: string): Promise<void>
   /**
    * Starts the fix for a Today card's problem on a model (its picker id), or finds this person's own already running;
    * resolves to its task. No notice: the card says a refusal. `conflict`: a teammate was first, and their fix is on the

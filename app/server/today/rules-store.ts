@@ -28,10 +28,11 @@ const served = (r: Awaited<ReturnType<typeof openRows>>[number]): CheckRule =>
 export const openRules = async (db: D1Database): Promise<PinnedRule[]> =>
   (await openRows(db)).reverse().map(({ id, kind, words, skus }) => ({ id, kind, words, skus }))
 
-export function checkRuleStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
+interface Writer { db: D1Database; hook: AuditHook }
+/** The change with its audit and Activity lines, each written only when the change touched the row. */
+const changeBatch = ({ db, hook }: Writer, change: Stmt, id: string, kind: ProblemKey, did: 'added' | 'removed', stamp: string, at: At): D1PreparedStatement[] => {
   const prep = (s: Stmt): D1PreparedStatement => db.prepare(s.sql).bind(...s.params)
-  /** The change with its audit and Activity lines, each written only when the change touched the row. */
-  const write = (change: Stmt, id: string, kind: ProblemKey, did: 'added' | 'removed', stamp: string, at: At): Promise<D1Result[]> => storage('D1', () => db.batch([
+  return [
     prep(change),
     prep(hook(auditInsert(
       { atMs: at.nowMs, actorId: at.actorId, args: did === 'added' ? { action: 'today.rule_added', ruleId: id, kind } : { action: 'today.rule_removed', ruleId: id, kind }, target: null, requestId: at.requestId },
@@ -41,7 +42,39 @@ export function checkRuleStore({ db, hook = s => s }: { db: D1Database; hook?: A
       db, { template: `check_rule_${did}`, fields: {}, actorId: at.actorId, atMs: at.nowMs }, { source: 'check-rule', key: `${id}|${did}` },
       { sql: 'EXISTS (SELECT 1 FROM check_rules WHERE id = ? AND req_id = ?)', params: [id, stamp] },
     ),
-  ]))
+  ]
+}
+
+/** How long before a dismissal its rule may have been saved: one press makes both, a slow connection apart. */
+const SAME_PRESS_MS = 10 * 60_000
+const WROTE_ASIDE = 'EXISTS (SELECT 1 FROM today_aside WHERE item_id = ? AND req_id = ?)'
+
+/**
+ * Ties a rule to the dismissal it was saved with, in that dismissal's own batch: both rows carry the one write's stamp, so
+ * an Undo finds the rule from the card alone, in any browser and after a reload. A later write to either row unties them.
+ * Only a rule this person just made, tied to no other card, can be tied: an Undo never takes one that was already there.
+ */
+export const tieToAside = (ruleId: string, itemId: string, stamp: string, at: At): Stmt => stmt(
+  `UPDATE check_rules SET req_id = ? WHERE id = ? AND removed_at_ms IS NULL AND made_by = ? AND made_at_ms >= ? AND ${WROTE_ASIDE}
+    AND NOT EXISTS (SELECT 1 FROM today_aside a WHERE a.req_id = check_rules.req_id)`,
+  stamp, ruleId, at.actorId, at.nowMs - SAME_PRESS_MS, itemId, stamp,
+)
+
+/** For an Undo's batch: removes the rule tied to the card's record at `rev`, only if that Undo (`stamp`) goes through. */
+export async function untieWithAside(w: Writer, itemId: string, rev: number, stamp: string, at: At): Promise<D1PreparedStatement[]> {
+  const rule = await first<{ id: string; kind: string }>(w.db, stmt(
+    'SELECT r.id, r.kind FROM today_aside a JOIN check_rules r ON r.req_id = a.req_id WHERE a.item_id = ? AND a.rev = ? AND r.removed_at_ms IS NULL', itemId, rev,
+  ))
+  // A kind only a newer build knows is no rule of this one's checks, and its audit line can't be written here.
+  if (rule === null || !isKind(rule.kind)) return []
+  return changeBatch(w, stmt(
+    `UPDATE check_rules SET removed_by = ?, removed_at_ms = ?, req_id = ? WHERE id = ? AND removed_at_ms IS NULL AND ${WROTE_ASIDE}`,
+    at.actorId, at.nowMs, stamp, rule.id, itemId, stamp,
+  ), rule.id, rule.kind, 'removed', stamp, at)
+}
+
+export function checkRuleStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
+  const write = (...change: [Stmt, string, ProblemKey, 'added' | 'removed', string, At]): Promise<D1Result[]> => storage('D1', () => db.batch(changeBatch({ db, hook }, ...change)))
 
   return {
     /** Route 191. */

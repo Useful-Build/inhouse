@@ -419,4 +419,9 @@ describe("the store check's rules", () => {
     await agent.setAside(ID('a'), 'dismissed', false, "They're preorders")
     expect(puts(calls, ID('a'))).toEqual([{ reason: 'dismissed', why: "They're preorders", ifRev: 0 }])
   })
+  test('the rule made with a dismissal goes with it, for its Undo to remove', async () => {
+    const { agent, calls } = await loaded({ ...reads({ today: { items: [card('a')], aside: {}, newAt: {}, check: { lastAt: null, nextAt: null }, summary: null } }), [`PUT /api/today/${ID('a')}/aside`]: { body: rec('dismissed', 1) } })
+    await agent.setAside(ID('a'), 'dismissed', false, "They're preorders", RULE.id)
+    expect(puts(calls, ID('a'))).toEqual([{ reason: 'dismissed', why: "They're preorders", rule: RULE.id, ifRev: 0 }])
+  })
 })

@@ -10,7 +10,7 @@ import { LEAD_KINDS, PicksSchema } from './picks.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
 import { ModelIdSchema } from './runs.ts'
-import { LeftOutSchema, RuleWordsSchema } from './check-rules.ts'
+import { CheckRuleIdSchema, LeftOutSchema, RuleWordsSchema } from './check-rules.ts'
 import { CHECK_RULES_MAX } from './today-reasons.ts'
 import { AREAS, CHECK_TOOLS, GAPS, ITEMS_MAX, KIND_KEYS, LEAD_VALUE, MEASURES, SEVERITIES } from './today-kinds.ts'
 
@@ -386,8 +386,10 @@ export const SetAsideBodySchema = z.strictObject({
   reason: z.enum(TODAY_ASIDE_REASONS).nullable(),
   asked: z.literal(true).optional(),
   why: RuleWordsSchema.optional(),
+  /** The rule this dismissal's press made: an Undo of the dismissal removes it too. Never one that was already there. */
+  rule: CheckRuleIdSchema.optional(),
   ifRev: z.number().int().min(0),
-}).refine(body => !body.asked || body.reason === 'done').refine(body => body.why === undefined || body.reason === 'dismissed')
+}).refine(body => !body.asked || body.reason === 'done').refine(body => (body.why === undefined && body.rule === undefined) || body.reason === 'dismissed')
 
 type Json = Record<string, unknown>
 const KEEP = new Set(['type', 'enum', 'required', 'additionalProperties', 'properties', 'items', 'description'])

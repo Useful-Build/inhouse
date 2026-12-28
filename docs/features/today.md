@@ -796,7 +796,8 @@ Today: last week's line on Mondays, and Results
             changes later (`today_fixes.fixed_at_ms`), and never for a purchase order (its stock is on the way) or while it has orders on hold: those
             count only as changes; it held when
             the first check after its 7 days, and none before it, found the records it started from again, else it came back, is too early, or can't
-            be told (`server/results/results.ts`); money is only what a change that went out carried, per currency, never summed across them. A
+            be told (`server/results/results.ts`); when a team's rule left some of its kind out of the checks that would have told and none of them found it, it reads
+            "Left out by your rule." and isn't counted among the fixes that could have held; money is only what a change that went out carried, per currency, never summed across them. A
             card's title and amount show only to who may open the card, a task only to its owner; a step a halfway stop left out counts as not done, and so do the changes a stopped batch moved to a new card, until a person says yes to them there or on a later card. The arrows stop at the first
             check's month and at today; a period with no check says so
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
@@ -944,7 +945,8 @@ Today: the team's rules for the store check (server)
             even when the turn returned it, counted the same way, but only when its list is shown to be whole: it says how many
             SKUs it covers (a "SKUs" row, asked for when a rule names SKUs) and lists that many, and a sold-out card counts no more
             products than that. One more SKU, or a card that can't show it, stays.
-            `why` is kept with a dismissal only and leaves with its Undo; a card's `leaveOut` is the kind, and the SKUs, a rule from it is about
+            `why` is kept with a dismissal only and leaves with its Undo; `rule` names the rule that press made, which any Undo of
+            that dismissal removes in the same write, by whoever pressed it (only a rule the same person made in the last 10 minutes, tied to no other card). A card's `leaveOut` is the kind, and the SKUs, a rule from it is about
   Covered:  server/today/rules.test.ts (the real routes, tick, run's end and Today over the test D1, with the property that no
             kind a turn named leaves Today without its line), shared/contract/today-reasons.test.ts (every kind's three reasons,
             the sentences, the line), server/today/normalise.test.ts, the eval case `tools-team-rule`
@@ -1025,15 +1027,17 @@ Today: Not a problem, and the check's rules
             check stops using it; Undo puts it back. Members and Admins alike
             The demo: Normal's check left out 2 late orders by one of its three rules; its rules are in memory, and Reset demo
             brings the first three back. Activity shows each rule added or removed.
-            The phone's More menu and the problem panel ask the same question. Undo from Activity or the toast
-            also removes a rule made with that dismissal during this visit. From the problem panel's window, "Dismissed
+            The phone's More menu and the problem panel ask the same question. Undo from Activity or the toast,
+            and Bring back, also remove the rule made with that dismissal, after a reload and for a teammate too: the
+            server ties the rule to the dismissal it was saved with, and removes both in one write. From the problem panel's window, "Dismissed
             for today." or "Rule saved." (with Undo) shows once the server has taken the dismissal; a refused one shows
             only the refusal.
   Covered:  e2e/today-ring.spec.ts (the flow, and the line to the window with axe and screenshots in light and dark),
             src/screens/today/not-a-problem.test.ts (no message for a refused dismissal),
             src/screens/today/today-page.test.ts, src/overlays/ProblemPanel.test.ts, src/overlays/check-rules.test.ts, src/agent/http/today.test.ts; the server
             side is "Today: the team's rules for the store check (server)"
-  Gaps:     after a reload Undo brings back the card but leaves the rule
+  Gaps:     after a reload the list's Redo sets the card aside again without its rule; a rule saved before this release
+            isn't tied to its dismissal, so only an Undo in the same visit removes it
 
 Today: snooze and dismiss
   Path:     Today -> the dock's Tomorrow or Not a problem (the phone: the card's "···" menu)

@@ -43,8 +43,8 @@ export function hasStep(period: string, by: 1 | -1, firstMonth: string | null, n
 /** What a number on the page opens to. */
 export type Proof = 'found' | 'approved' | 'done' | 'held' | { money: string }
 const isHeld = (f: ResultsFix) => f.state === 'held'
-/** Fixes whose 7 days are over: they held, came back, or can't be told. */
-export const settled = (r: ResultsAnswer): ResultsFix[] => r.fixes.filter(f => f.state !== 'soon')
+/** Fixes whose 7 days are over: they held, came back, or can't be told. One the team's rule left out isn't judged, so it isn't counted. */
+export const settled = (r: ResultsAnswer): ResultsFix[] => r.fixes.filter(f => f.state !== 'soon' && !f.leftOut)
 export const heldOf = (r: ResultsAnswer): ResultsFix[] => r.fixes.filter(isHeld)
 export const moneyKey = (m: { what: string; currency: string }) => `${m.what} ${m.currency}`
 
@@ -87,7 +87,7 @@ export function fixLine(f: ResultsFix, d: Display): { state: string; line: strin
     case 'held': return { state: 'Held.', line: `${fixed} Not found again by ${fmtDay(f.dueAt, d)}.` }
     case 'back': return { state: 'Came back.', line: `${fixed} A later check found it again.` }
     case 'soon': return { state: 'Too early to say.', line: `${fixed} The first check after ${fmtDay(f.dueAt, d)} will tell.` }
-    case 'unknown': return { state: "Can't tell.", line: `${fixed} No check could read this 7 days later.` }
+    case 'unknown': return f.leftOut ? { state: 'Left out by your rule.', line: `${fixed} A rule left some of these out of later checks, so they can't tell if it held.` } : { state: "Can't tell.", line: `${fixed} No check could read this 7 days later.` }
   }
 }
 export function foundLine(f: ResultsFound, d: Display): string {

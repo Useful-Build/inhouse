@@ -150,7 +150,7 @@ export function resultsStore({ db }: { db: D1Database }) {
         first<{ date: string | null }>(db, stmt(`SELECT MIN(local_date) AS date FROM routine_slots WHERE routine_id = ? AND ${VALID}`, MORNING_CHECK_ROUTINE)),
       ])
       const known = (kind: string): kind is ProblemKey => Object.hasOwn(PROBLEM_KINDS, kind)
-      const checks: Check[] = slots.map(s => ({ slot: s.slot_key, atMs: s.claimed_at_ms, reads: readsOf(s) }))
+      const checks: Check[] = slots.map(s => ({ slot: s.slot_key, atMs: s.claimed_at_ms, reads: readsOf(s), leftOut: new Set(storedLeftOut(s.left_out_json).map(l => l.kind)) }))
       const finds: Find[] = found.filter(f => known(f.kind)).map(f => ({
         id: f.id, kind: f.kind, date: f.date, sev: f.sev, firstMs: f.first_ms, lastMs: f.last_ms, firstSlot: f.first_slot, lastSlot: f.last_slot, records: JSON.parse(f.records) as string[],
       }))
@@ -183,9 +183,9 @@ export function resultsStore({ db }: { db: D1Database }) {
           })),
         changes: { ...sum(cards), rows: cards },
         fixes: fixes.filter(f => known(f.kind)).map(f => {
-          const { state, slot } = heldState({ kind: f.kind, closedMs: f.fixed_at_ms, records: f.records === null ? [] : JSON.parse(f.records) as string[] }, finds, checks, nowMs)
+          const { state, slot, leftOut } = heldState({ kind: f.kind, closedMs: f.fixed_at_ms, records: f.records === null ? [] : JSON.parse(f.records) as string[] }, finds, checks, nowMs)
           return {
-            id: f.id, kind: f.kind, name: PROBLEM_KINDS[f.kind as ProblemKey].name, title: f.title, state, closedAt: instant(f.fixed_at_ms), dueAt: instant(f.fixed_at_ms + HOLD_MS),
+            id: f.id, kind: f.kind, name: PROBLEM_KINDS[f.kind as ProblemKey].name, title: f.title, state, ...(leftOut ? { leftOut } : {}), closedAt: instant(f.fixed_at_ms), dueAt: instant(f.fixed_at_ms + HOLD_MS),
             line: f.line, by: f.started_by, taskId: f.started_by === viewer.memberId && f.gone === 0 ? f.chat_id : null, ...run(slot),
           }
         }),
