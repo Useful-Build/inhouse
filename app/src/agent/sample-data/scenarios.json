@@ -39,7 +39,7 @@
       "note": "This morning's check didn't finish: the figures are the last full check's, on Friday.",
       "failedAt": "0d 07:33",
       "expiredTool": {
-        "accountId": "mcp:quillbay", "name": "Quillbay", "desc": "Warehouse records and deliveries",
+        "accountId": "mcp:quillbay", "name": "Quillbay", "desc": "Warehouse records and deliveries", "category": "store",
         "ex": [], "read": "", "draft": "", "run": "", "conn": "", "site": "", "paused": false,
         "connection": { "id": "mcp:quillbay", "state": "sign_in_again", "path": "signin", "trusted": false, "changed": 0 }
       },
@@ -47,7 +47,7 @@
         "sev": "#b97a14",
         "title": "The 7:30 AM check didn't finish",
         "sub": "Nothing from that run was saved.",
-        "next": "Check the Shopify connection in Tools"
+        "next": "Check the Shopify connection in Connectors"
       },
       "summary": {
         "asOf": "-3d 18:00",

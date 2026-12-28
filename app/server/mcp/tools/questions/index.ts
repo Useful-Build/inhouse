@@ -31,12 +31,12 @@ export const STOPPED_TEXT =
   + 'that task. If you have a newer message from them or other work of your own, carry on with that; otherwise end your reply.'
 export const NOT_YET_TEXT = "The question has no answer yet. Don't ask it again: end your reply and say you're waiting for the answer."
 
-export const ADMIN_ONLY_TEXT = "Only an Admin can connect tools. No card was shown: tell the person an Admin can connect it in Tools, and don't propose it again."
-export const NOT_IN_ROUTINE_TEXT = "No card was shown: a tool is connected only from an Admin's own chat, never from a routine. Say in your summary that an Admin can connect it in Tools."
+export const ADMIN_ONLY_TEXT = "Only an Admin can connect tools. No card was shown: tell the person an Admin can connect it in Plugins > Connectors, and don't propose it again."
+export const NOT_IN_ROUTINE_TEXT = "No card was shown: a tool is connected only from an Admin's own chat, never from a routine. Say in your summary that an Admin can connect it in Plugins > Connectors."
 export const NOT_SHOWN_TEXT =
   "No card was shown. A connect card shows only when connect_propose is the only tool call in your reply, in an Admin's own chat "
   + "(never a long job), and once for each message the person sends. If it was beside another tool call, call it again on its own; "
-  + "otherwise don't call it again for this message, and tell the person an Admin can connect the tool in Tools."
+  + "otherwise don't call it again for this message, and tell the person an Admin can connect the tool in Plugins > Connectors."
 
 /**
  * A card of several questions, answered: each question with its answer, in order, as data; the words say which answers

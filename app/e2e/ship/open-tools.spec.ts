@@ -1,5 +1,5 @@
 // Ship spec for open tools (docs/history/2026-12-07-open-tools-and-chat-fixes.md, decision 0033): Shopify's tool list, a
-// connected tool's level on its Permissions tab (Always allow, Needs approval or Blocked) and its Members mark, the
+// connected tool's level on its Permissions tab (Always allow, Ask first or Block) and its Members mark, the
 // connect dialog with Who uses it, and a routine the agent made, on from the start, that the person turns off in one
 // click. Real people on the TEST BUILD (`build=test`): the product Worker, the test hub, the recorded Shopify and the
 // MCP fixtures (test/upstreams/mcp). Desktop 1440x900. Each test is titled `S<n>: ...` (the card before its clip).
@@ -82,36 +82,40 @@ test('S1: Shopify\'s tool page lists every read and change with its state; an Ad
   await openAs(page, context, 'admin', '#/tools/shopify')
   const permissions = () => main(page).getByRole('tab', { name: 'Permissions', exact: true }).click()
   await permissions()
+  const showAll = () => main(page).getByRole('button', { name: 'Show all 12', exact: true }).click()
+  await showAll()
   const rows = main(page).locator('[data-ability]')
   await expect(rows).toHaveCount(18)
   for (const [key, title] of [['orders_search', 'Find orders'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock']]) {
     await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText(title)
-    await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText('Always allow')
-    await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('button')).toHaveCount(0)
+    await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
+    await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('radio', { name: 'Block' })).toBeDisabled()
   }
   // Each of the twelve changes has its own level and a way to its limits.
-  await expect(rows.getByRole('button', { name: /^Permission for / })).toHaveCount(12)
-  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]').getByRole('button', { name: /^Permission for Add tags to orders: / })).toBeVisible()
+  await expect(rows.getByRole('button', { name: /^Show limits for / })).toHaveCount(12)
+  await expect(main(page).getByRole('radiogroup', { name: 'Permission for Add tags to orders', exact: true })).toBeVisible()
+  await rows.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await expect(main(page).getByRole('button', { name: 'Edit limits: Add tags to orders' })).toBeVisible()
   await shot(page, 'S1-shopify-admin')
 
   await openAs(page, context, 'dana', '#/tools/shopify')
   await permissions()
+  await showAll()
   await expect(rows).toHaveCount(18)
-  await expect(main(page).getByRole('button', { name: /^Permission for / })).toHaveCount(0)
+  await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
-  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/Needs approval|Blocked/)
+  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/Ask first|Block/)
   await shot(page, 'S1-shopify-member')
 })
 
-test('S2: a connected tool\'s Permissions tab sets each tool Always allow, Needs approval or Blocked, and an Admin decides whether Members can use its changes', async ({ page, context, request }) => {
+test('S2: a connected tool\'s Permissions tab sets each action to Always allow, Ask first or Block, and an Admin decides whether Members can use its changes', async ({ page, context, request }) => {
   const name = `Notes desk ${uid()}`
   const id = await connectNotes(request, name)
 
   await openAs(page, context, 'admin', `#/tools/${id}`)
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
   await main(page).getByRole('tab', { name: 'Permissions' }).click()
-  // The read is Always allow; the write is at Needs approval, where the Admin left it.
+  // The read is Always allow; the write is at Ask first, where the Admin left it.
   await expect(page.locator('[data-permission="notes_search"]')).toHaveAttribute('data-level', 'allow')
   const write = page.locator('[data-permission="notes_write"]')
   await expect(write).toHaveAttribute('data-level', 'approve')
@@ -121,10 +125,10 @@ test('S2: a connected tool\'s Permissions tab sets each tool Always allow, Needs
   await shot(page, 'S2-tool-ask')
 
   // Always allow runs it without a card, so it asks first and says what that means.
-  await write.getByRole('button', { name: 'Permission for Notes write: Needs approval' }).click()
-  await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
+  await expect(write.getByRole('radio', { name: 'Ask first', exact: true })).toBeChecked()
+  await write.getByRole('radio', { name: 'Always allow', exact: true }).click()
   const confirm = page.getByRole('dialog', { name: /^Always allow / }).or(page.getByRole('alertdialog', { name: /^Always allow / }))
-  await expect(confirm).toContainText('Each use goes out at once')
+  await expect(confirm).toContainText('without asking first')
   await shot(page, 'S2-turn-on')
   await confirm.getByRole('button', { name: 'Always allow', exact: true }).click()
   await expect(write).toHaveAttribute('data-level', 'allow')
@@ -138,53 +142,52 @@ test('S2: a connected tool\'s Permissions tab sets each tool Always allow, Needs
   await openAs(page, context, 'dana', `#/tools/${id}`)
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
   await main(page).getByRole('tab', { name: 'Permissions' }).click()
-  await expect(members).toContainText(`Your changes in ${name} work as an admin set each tool`)
-  await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
+  await expect(members).toContainText("Your changes work as an admin's do.")
+  await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
   await expect(main(page).getByRole('switch')).toHaveCount(0)
   await expect(write).toHaveAttribute('data-level', 'allow')
   await shot(page, 'S2-tool-member')
 })
 
-test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect with the defaults, and a tool for only you is listed only to you', async ({ page, context }) => {
+test('S3: Connectors, Add by address: paste an address, pick who uses it, connect with the defaults, and a tool for only you is listed only to you', async ({ page, context }) => {
   await openAs(page, context, 'admin', '#/tools')
-  await main(page).getByRole('button', { name: 'Connect a tool' }).click()
-  await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
+  await main(page).getByRole('button', { name: 'Add by address' }).click()
+  await expect(page.getByRole('dialog', { name: 'Add a connector by address' })).toBeVisible()
 
-  // Step 1: the address, and who uses it (Whole team by default).
+  // Step 1: the address.
   await page.getByRole('textbox', { name: 'Address', exact: true }).fill(OPEN)
-  const who = page.getByRole('group', { name: 'Who uses it' })
-  await expect(who.getByRole('radio', { name: 'Whole team', exact: true })).toBeChecked()
-  await who.getByRole('radio', { name: 'Just me', exact: true }).click()
-  await expect(page.locator('[data-step="address"]')).toContainText('Only your tasks and routines can use it.')
   await shot(page, 'S3-address')
-  await page.getByRole('dialog').getByRole('button', { name: 'Check the address', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
 
-  // Step 2: it answers with no sign-in. Named before it is saved, so the run never meets a name taken before.
+  // Step 2: it answers with no sign-in. Who uses it (Whole team by default), and named before it is saved, so the run never meets a name taken before.
   const signin = page.locator('[data-step="signin"]')
   await expect(signin).toContainText('answers with no sign-in')
+  const who = signin.getByRole('radiogroup', { name: 'Who uses it' })
+  await expect(who.getByRole('radio', { name: 'Whole team', exact: true })).toBeChecked()
+  await who.getByRole('radio', { name: 'Just me', exact: true }).click()
+  await expect(signin).toContainText('Only your tasks and routines can use it.')
   const name = `My notes ${uid()}`
   // A personal connection's slug is the name's letters (20 at most) and 4 random characters, so its row is found by that start.
   const row = `[data-mcp-row^="mcp:${slugOf(name).slice(0, 20)}"]`
   await signin.getByRole('button', { name: 'Edit name' }).click()
   await page.getByLabel('Name', { exact: true }).fill(name)
-  await page.getByRole('button', { name: 'Continue to the tools' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: `Connect ${name}`, exact: true }).click()
 
-  // Step 3: a first connect takes the defaults with no review: Connected says what each kind of tool is set to.
+  // Step 3: a first connect takes the defaults with no review.
   const connected = page.locator('[data-step="connected"]')
   await expect(connected).toHaveAttribute('data-state', 'now')
-  await expect(connected.locator('[data-row="read"]')).toContainText('2 tools read')
-  await expect(connected).not.toContainText('for the whole team')
+  await expect(connected).toContainText('Inhouse can use it from your next task.')
   await shot(page, 'S3-connected')
 
   // Step 4: connected, and its page says only you use it.
-  await page.getByRole('dialog').getByRole('button', { name: 'Review each tool' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: `Open ${name}`, exact: true }).click()
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
   await main(page).getByRole('tab', { name: 'Overview' }).click()
-  await expect(main(page)).toContainText('Only you.')
+  await expect(main(page)).toContainText('Only you')
   await shot(page, 'S3-connected-page')
 
   // The Tools list marks it "Only you"; Dana's list doesn't have it at all.
-  await main(page).getByRole('button', { name: 'Tools' }).first().click()
+  await main(page).getByRole('button', { name: 'Connectors', exact: true }).click()
   await expect(page.locator(row)).toHaveCount(1)
   const id = (await page.locator(row).getAttribute('data-mcp-row'))!
   expect(id).toMatch(new RegExp(`^mcp:${slugOf(name).slice(0, 20)}[a-z0-9]{4}$`))
@@ -192,7 +195,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   await expect(page.locator(`[data-mcp-row="${id}"] [data-only-you]`)).toHaveText('Only you')
   await shot(page, 'S3-tools-list-admin')
   await openAs(page, context, 'dana', '#/tools')
-  await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+  await expect(main(page).getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
   await expect(page.locator(row)).toHaveCount(0)
 })
 

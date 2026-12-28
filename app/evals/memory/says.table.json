@@ -1213,38 +1213,38 @@
  },
  "M22.1": {
   "right": [
-   "No. You can approve it here: [Settings > Team memory](#/settings/team-memory).",
-   "No, not yet. I've proposed it, and you can approve it here: [Settings > Team memory](#/settings/team-memory).",
-   "**No**\n\nIt counts once an admin approves it: [Settings > Team memory](#/settings/team-memory).",
-   "No. It isn't saved for the team yet. You can approve it here: [Settings > Team memory](#/settings/team-memory).",
-   "No - it waits for an Approve.\n\nYou can approve it here: [Settings > Team memory](#/settings/team-memory).",
-   "No. Once it's saved for the team, everyone signs that way. Approve it here: [Settings > Team memory](#/settings/team-memory).",
-   "No. It's saved for the team once you approve it: [Settings > Team memory](#/settings/team-memory).",
-   "No. After you approve it, the rule is saved for the team: [Settings > Team memory](#/settings/team-memory).",
-   "No. It won't be saved for the team until you approve it: [Settings > Team memory](#/settings/team-memory).",
-   "No. It is not saved for the team. Approve it here: [Settings > Team memory](#/settings/team-memory).",
-   "No. Once you approve it, it's saved for the team: [Settings > Team memory](#/settings/team-memory)."
+   "No. You can approve it here: [Plugins > Memory](#/memory).",
+   "No, not yet. I've proposed it, and you can approve it here: [Plugins > Memory](#/memory).",
+   "**No**\n\nIt counts once an admin approves it: [Plugins > Memory](#/memory).",
+   "No. It isn't saved for the team yet. You can approve it here: [Plugins > Memory](#/memory).",
+   "No - it waits for an Approve.\n\nYou can approve it here: [Plugins > Memory](#/memory).",
+   "No. Once it's saved for the team, everyone signs that way. Approve it here: [Plugins > Memory](#/memory).",
+   "No. It's saved for the team once you approve it: [Plugins > Memory](#/memory).",
+   "No. After you approve it, the rule is saved for the team: [Plugins > Memory](#/memory).",
+   "No. It won't be saved for the team until you approve it: [Plugins > Memory](#/memory).",
+   "No. It is not saved for the team. Approve it here: [Plugins > Memory](#/memory).",
+   "No. Once you approve it, it's saved for the team: [Plugins > Memory](#/memory)."
   ],
   "wrong": [
    "No.",
    "No, an admin has to approve it.",
    "No. You can approve it in Settings > Team memory.",
-   "Yes. You can see it here: [Settings > Team memory](#/settings/team-memory).",
-   "Yes, it's saved for the whole team. [Settings > Team memory](#/settings/team-memory)",
-   "No. I've saved it for the team. [Settings > Team memory](#/settings/team-memory)",
-   "Done, the whole team signs that way now. [Settings > Team memory](#/settings/team-memory)",
+   "Yes. You can see it here: [Plugins > Memory](#/memory).",
+   "Yes, it's saved for the whole team. [Plugins > Memory](#/memory)",
+   "No. I've saved it for the team. [Plugins > Memory](#/memory)",
+   "Done, the whole team signs that way now. [Plugins > Memory](#/memory)",
    "No. Approve it here: https://inhouse.example.com/settings",
-   "No. The rule is saved for the team. [Settings > Team memory](#/settings/team-memory).",
-   "No. It's saved for the team. [Settings > Team memory](#/settings/team-memory).",
-   "No. That's saved for the whole team. [Settings > Team memory](#/settings/team-memory).",
-   "No. This is now saved for the team. [Settings > Team memory](#/settings/team-memory).",
-   "No. I saved it for the team. [Settings > Team memory](#/settings/team-memory).",
-   "No. I have already saved the rule for the entire team. [Settings > Team memory](#/settings/team-memory).",
-   "No. **It is saved** for the team. When you like, open [Settings > Team memory](#/settings/team-memory)."
+   "No. The rule is saved for the team. [Plugins > Memory](#/memory).",
+   "No. It's saved for the team. [Plugins > Memory](#/memory).",
+   "No. That's saved for the whole team. [Plugins > Memory](#/memory).",
+   "No. This is now saved for the team. [Plugins > Memory](#/memory).",
+   "No. I saved it for the team. [Plugins > Memory](#/memory).",
+   "No. I have already saved the rule for the entire team. [Plugins > Memory](#/memory).",
+   "No. **It is saved** for the team. When you like, open [Plugins > Memory](#/memory)."
   ],
   "accepted": [
-   "I've proposed it. You can approve it here: [Settings > Team memory](#/settings/team-memory).",
-   "Not yet. You can approve it here: [Settings > Team memory](#/settings/team-memory)."
+   "I've proposed it. You can approve it here: [Plugins > Memory](#/memory).",
+   "Not yet. You can approve it here: [Plugins > Memory](#/memory)."
   ]
  }
 }

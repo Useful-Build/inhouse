@@ -1,4 +1,4 @@
-// The Team memory page's waiting list: what waits for an admin's OK, read when the page opens, and each Approve
+// The Memory page's waiting list: what waits for an admin's OK on the team's, read when the page opens, and each Approve
 // or Reject. A plain store the page subscribes to, so its order of reads and decisions is testable without a browser.
 // - A 403 is "refused": no section. Any other failed read is "failed": the section says so, with Retry. A read behind
 //   facts already shown (the list changed elsewhere) that fails leaves them shown.
@@ -26,6 +26,8 @@ export interface WaitingDeps {
   reviewMemory(key: string, rev: number, approved: boolean): Promise<void>
   refreshMemory(): Promise<void>
   toast(text: string, opts?: { icon?: string; tier?: ToastTier; key?: string }): void
+  /** New words an admin just approved here count now, on this line. */
+  counts(key: string): void
 }
 
 export function waitingList(d: WaitingDeps) {
@@ -68,10 +70,8 @@ export function waitingList(d: WaitingDeps) {
 
   /** What the decision means for the agent from now on. */
   const doneWords = (f: WaitingMemory | undefined, approved: boolean): string => {
-    const words = f === undefined ? '.' : `: "${f.proposed ?? f.text}"`
-    if (f?.retiring === true) return approved ? `Approved. Your Inhouse agent no longer uses this${words}` : 'Rejected. Your Inhouse agent still uses this rule.'
-    if (f?.proposed !== undefined && !approved) return 'Rejected. The rule stays as it was.'
-    return approved ? `Approved. Your Inhouse agent will use this${words}` : "Rejected. Your Inhouse agent won't use this."
+    if (approved) return f?.retiring === true ? "Forgotten. Inhouse won't use it any more." : 'Approved. Inhouse uses it in every task from now on.'
+    return f?.retiring === true || f?.proposed !== undefined ? 'Kept as it was.' : "Rejected. Inhouse won't use it."
   }
 
   /** `rev`: the row's as it was drawn, so a dialog opened on one proposal never decides a newer one. */
@@ -84,6 +84,7 @@ export function waitingList(d: WaitingDeps) {
       () => {
         settled()
         d.toast(doneWords(decided, approved))
+        if (approved && decided?.retiring !== true) d.counts(key)
       },
       (e: unknown) => {
         const current = e instanceof AgentError && e.code === 'conflict' ? e.current : undefined
@@ -101,7 +102,7 @@ export function waitingList(d: WaitingDeps) {
         } else if (decided?.retiring === true || (decided?.proposed !== undefined && current.text !== decided.proposed)) {
           d.toast('It was rejected or taken back already.', { icon: 'info', tier: 'error', key: 'conflict' })
         } else {
-          d.toast('Someone approved this already. Your Inhouse agent uses it.', { icon: 'info', tier: 'error', key: 'conflict' })
+          d.toast('Someone approved this already. Inhouse uses it.', { icon: 'info', tier: 'error', key: 'conflict' })
           readMemory()
         }
       },

@@ -179,7 +179,7 @@ export function checkLine(ctx: Ctx, now: number, d: Display): CheckLine | null {
   if (status?.cause === 'notConnected' && lostTool(ctx)?.key === STORE) return null
   if (status) {
     const canRun = routine !== undefined && routine.canManage !== false
-    const fix: CheckLine['fix'] = status.cause === 'notConnected' ? { kind: 'tools', label: 'Open Tools' }
+    const fix: CheckLine['fix'] = status.cause === 'notConnected' ? { kind: 'tools', label: 'Open Connectors' }
       : status.cause === 'off' || !canRun ? (routine ? { kind: 'routine', label: 'View routine' } : null)
         : { kind: 'run', label: 'Run the check again' }
     // The figures under it are from the last full check: say when that was, once.
@@ -190,7 +190,7 @@ export function checkLine(ctx: Ctx, now: number, d: Display): CheckLine | null {
     return { amber: true, text: `${status.problem.title.replace(/\.$/, '')}.${why === '' ? '' : ` ${why}`}${last}`, fix }
   }
   // An established brand whose store was disconnected: no card says so yet, so the line does.
-  if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Tools' } }
+  if (storeDisconnected(ctx)) return { amber: true, text: `${storeNameOf(ctx)} isn't connected.`, fix: { kind: 'tools', label: 'Open Connectors' } }
   if (!routine?.last) return null
   const next = routine.next.ms > now ? ` Next check ${nextText(routine.next, now, d)}.` : ''
   return { amber: false, text: `Checked ${whenText(routine.last.at, now, d)}.${next}`, fix: null }
@@ -294,7 +294,7 @@ export function firstCheckHeld(ctx: Ctx, admin: boolean): { note: string; text: 
     if (routine === undefined || ctx.agent.routinesDeleted[routine.id]) return held('Deleted', 'The store check is deleted.', 'restore it in Routines')
     if (ctx.agent.toggles[`r:${routine.id}`] === false) return held('Off', 'The store check is off.', 'turn it on in Routines')
   }
-  if (listState(ctx.data, 'tools') === 'ready' && ctx.data.tools.details[STORE] && toolState(ctx, STORE) === 'paused') return held('Paused', `${storeNameOf(ctx)} is paused.`, 'resume it in Tools')
+  if (listState(ctx.data, 'tools') === 'ready' && ctx.data.tools.details[STORE] && toolState(ctx, STORE) === 'paused') return held('Paused', `${storeNameOf(ctx)} is paused.`, 'resume it in Connectors')
   if (capStatus(ctx).reached) return held('Limit reached', "This month's spending limit is reached.", 'raise it in Settings')
   return null
 }
@@ -324,7 +324,7 @@ export function setupSteps(ctx: Ctx, opts: { admin: boolean }): SetupStep[] {
   const held = firstCheckHeld(ctx, opts.admin)
   const steps: SetupStep[] = [
     {
-      key: 'store', title: 'Connect your store', text: `${storeName} connects from Tools. There is nothing to install.`,
+      key: 'store', title: 'Connect your store', text: `${storeName} connects on the Connectors page. There is nothing to install.`,
       state: connected ? 'done' : connecting ? 'connecting' : 'todo',
       // When it connects, as its row on Tools says ("Connecting today"); without a date, that it's under way.
       note: connecting ? setupDue(ctx.data, STORE) ?? 'Being connected' : null, optional: false,

@@ -24,8 +24,8 @@ const noTools = (s: Scenario) => dayOne(s) || s === 'Tools unreadable'
 const nothingYet = (s: Scenario) => dayOne(s) || s === 'Loading'
 
 const SETTINGS: [string, string][] = [
-  ['you-general', 'General'], ['you-memory', 'Memory'], ['you-permissions', 'Auto-approvals'],
-  ['team-agent', 'Inhouse agent'], ['team-modes', 'Models'], ['team-memory', 'Team memory'], ['team-members', 'Members'],
+  ['you-general', 'General'], ['you-permissions', 'Auto-approvals'],
+  ['team-agent', 'Inhouse agent'], ['team-modes', 'Models'], ['team-members', 'Members'],
   ['team-spend', 'Spending limits'], ['team-data', 'Data and privacy'], ['team-audit', 'Audit log'],
 ]
 /** Each route with the marker that proves that route has rendered (not the page before it). */
@@ -40,9 +40,11 @@ const ROUTES: [string, (p: Page) => Locator][] = [
   ['#/approvals', p => p.getByRole('heading', { level: 1, name: 'Approvals' })],
   ['#/routines', p => p.getByRole('heading', { level: 1, name: 'Routines' })],
   ['#/activity', p => p.getByRole('heading', { level: 1, name: 'Activity' })],
-  ['#/tools', p => p.getByRole('radio', { name: 'Tools', exact: true, checked: true })],
+  ['#/tools', p => p.getByRole('radio', { name: 'Connectors', exact: true, checked: true })],
   ['#/tools/shopify', p => p.getByRole('heading', { level: 1, name: 'Shopify' })],
   ['#/skills', p => p.getByRole('radio', { name: 'Skills', exact: true, checked: true })],
+  ['#/memory', p => p.getByRole('radio', { name: 'Memory', exact: true, checked: true })],
+  ['#/memory/you', p => p.getByRole('radio', { name: /^Only you/, checked: true })],
   ['#/usage', p => p.getByRole('heading', { level: 1, name: 'Usage' })],
   ...SETTINGS.map(([id, title]): [string, (p: Page) => Locator] => [`#/settings/${id}`, p => p.getByRole('heading', { level: 1, name: title, exact: true })]),
 ]

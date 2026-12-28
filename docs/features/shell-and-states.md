@@ -548,8 +548,8 @@ Notifications
               second notice): once it's
               resolved. Each card change reaches the deliver task
               (`server/do/brand-agent/asks.ts`), which marks them and tells the bells
-            - "Team memory is waiting for approval" (to every admin, one a day however many rules wait): opens Settings >
-              Team memory; turns read once no rule waits (approved, rejected, forgotten or withdrawn), and comes back
+            - "Team memory is waiting for approval" (to every admin, one a day however many rules wait): opens Plugins >
+              Memory; turns read once no rule waits (approved, rejected, forgotten or withdrawn), and comes back
               unread if another waits the same day (`server/mcp/tools/memory/notices.ts`)
             - Every other notice (a routine, a job, the store check, a tool, the agent's own message, "A question was
               closed", "An approval expired", "An admin decided on your team memory"): appears when it happens and turns read only when opened or by Mark all

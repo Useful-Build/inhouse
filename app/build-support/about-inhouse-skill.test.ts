@@ -1,6 +1,6 @@
 // The about-inhouse house skill (Today build 2, PR 4). It answers "what can you do", so what it says has to stay true
 // as the product changes. Ways it can go wrong, written first:
-//  1. a connector joins the Tools catalog and the skill doesn't say it (or the skill names a tool the catalog doesn't build);
+//  1. a connector joins the catalog and the skill doesn't say it (or the skill names a tool the catalog doesn't build);
 //  2. the skill lists a change Inhouse can't make, or drops one it can (the Shopify pack's operations and Slack's post);
 //  3. the skill says the agent sees customer names, emails or addresses, or discounts, or the catalog copy does;
 //  4. the store check's times drift from the schedule the skill states;
@@ -71,7 +71,7 @@ describe('about-inhouse: connectors', () => {
   it('every catalog tool is named in the skill, and the skill calls them the only built-in connectors', () => {
     for (const e of TOOL_CATALOG) expect(text, e.name).toContain(e.name)
     expect(section('Other tools')).toContain('Shopify is the only built-in connector. Slack and any other tool are connected')
-    expect(section('Other tools')).toContain('connected by an admin, by address, in Tools')
+    expect(section('Other tools')).toContain('connected by an admin, by address, in Connectors')
   })
   it("says a connect card is proposed only on the person's own ask, from an Admin's chat", () => {
     const other = section('Other tools')
@@ -161,8 +161,8 @@ describe('about-inhouse: the tools it names', () => {
 })
 
 describe('about-inhouse: every page and catalog server, named', () => {
-  /** A page whose file name isn't what the app calls it: the word the skill uses for it. */
-  const CALLED: Readonly<Record<string, string>> = { Chats: 'New Task' }
+  /** A page the skill has under other words: what it says. */
+  const CALLED: Readonly<Record<string, string>> = { Chats: 'New Task', Tools: 'Connectors' }
   /** Screens that aren't a page of their own, with why: the skill needn't name them. */
   const NOT_A_PAGE: Readonly<Record<string, string>> = { RoutineRun: "a routine run's report, opened from Routines" }
   const screens = readdirSync(new URL('../src/screens/', import.meta.url)).filter(f => /^[A-Z]\w*\.tsx$/.test(f)).map(f => f.slice(0, -'.tsx'.length))

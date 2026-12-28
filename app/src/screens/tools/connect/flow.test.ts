@@ -6,13 +6,12 @@
 //  - a key goes under a header the hub refuses, or its place is shown as something other than where it goes.
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED_CONNECTION_SLUGS } from '../../../../shared/contract/connections'
 import type { ConnectionTool } from '../../../agent/types'
 import { reviewGroups } from '../page/levels'
 import {
   RESERVED_SLUGS, appWhere, credentialProblem, foundOf, foundSub, keyWhere, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, defaultName, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
-  signInHost, slugOfName, personalSlugOf, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, usableLine, connectDefaults,
+  signInHost, slugOfName, personalSlugOf, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, connectedLine, connectDefaults,
 } from './flow'
 import { CATALOG } from '../../../../shared/catalog'
 import { KNOWN_ENDPOINTS } from '../../../../shared/known-logo'
@@ -33,12 +32,10 @@ describe('parseAddress', () => {
     expect(parseAddress('mcp.example.com?x=1')).toEqual({ ok: true, url: 'https://mcp.example.com/?x=1' })
   })
   test('each refusal says why and nothing is fixed quietly', () => {
-    expect(parseAddress('')).toEqual({ ok: false, text: "Paste the tool's address." })
-    expect(parseAddress('http://mcp.example.com/mcp')).toEqual({ ok: false, text: CONNECT_REASON_TEXT.address_not_https })
-    expect(parseAddress('ftp://mcp.example.com/mcp')).toEqual({ ok: false, text: CONNECT_REASON_TEXT.address_not_https })
+    const NOT_FULL = 'Use a full address that starts with https://'
+    for (const bad of ['', 'http://mcp.example.com/mcp', 'ftp://mcp.example.com/mcp', 'https://', 'not an address']) expect(parseAddress(bad), bad).toEqual({ ok: false, text: NOT_FULL })
     expect(parseAddress('https://a:b@mcp.example.com/mcp')).toMatchObject({ ok: false, text: 'Leave the name and password out of the address.' })
     expect(parseAddress('https://mcp.example.com/mcp#top')).toMatchObject({ ok: false, text: 'Paste the address without anything after a #.' })
-    expect(parseAddress('https://')).toMatchObject({ ok: false, text: "That doesn't look like an address." })
   })
   test('property: an address it accepts is one detect accepts; anything it refuses carries a sentence', () => {
     fc.assert(fc.property(fc.oneof(fc.webUrl(), fc.webUrl({ withQueryParameters: true }), fc.string({ maxLength: 60 }), fc.domain().map(d => `${d}/mcp`), fc.constantFrom('https://a.b/c?d', 'HTTP://x.y', 'https://u@h.io')), raw => {
@@ -248,9 +245,9 @@ describe('the defaults on connect, as the hub gave them', () => {
     ]
     expect(firstConnect(tools)).toBe(true)
     expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
-    // The review's groups are the Permissions tab's (by class), each tool at the level its start means.
+    // The review's groups are the Permissions tab's (by class) in the server's own order, each tool at the level its start means.
     const g = reviewGroups(tools, {})
-    expect([g.read, g.write].map(l => l.map(r => [r.name, r.level]))).toEqual([[['a_read', 'allow'], ['b_read', 'allow'], ['capped', 'blocked']], [['drop', 'blocked'], ['send', 'approve']]])
+    expect([g.read, g.write].map(l => l.map(r => [r.name, r.level]))).toEqual([[['b_read', 'allow'], ['a_read', 'allow'], ['capped', 'blocked']], [['send', 'approve'], ['drop', 'blocked']]])
     expect(rejectedTools(tools).map(t => [t.name, t.rejectedWhy])).toEqual([['bad_name', 'name'], ['wide', 'schema_too_wide']])
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
   })
@@ -266,13 +263,13 @@ describe('the defaults on connect, as the hub gave them', () => {
     expect(connectDefaults([...tools, tool('done', { mode: 'read', confirmedHash: hash(4) })])).toBeNull()
     expect(connectDefaults([tool('gone_one', { hidden: 'gone', start: null })])).toBeNull()
   })
-  test('the connected line counts every tool the agent can use (a blocked one is not), and says the whole team can only for a team connection', () => {
-    expect(usableLine('Desk', countModes(['read', 'read', 'ask', 'off']), false)).toBe('Your Inhouse agent can use 3 Desk tools, for the whole team.')
-    expect(usableLine('Desk', countModes(['write']), true)).toBe('Your Inhouse agent can use 1 Desk tool.')
+  test('the connected line says Inhouse can use it from the next task while any action is usable, and that none is when each is blocked', () => {
+    expect(connectedLine('Desk', countModes(['read', 'read', 'ask', 'off']))).toBe('Inhouse can use it from your next task.')
+    expect(connectedLine('Desk', countModes(['write']))).toBe('Inhouse can use it from your next task.')
     // A server that marks nothing read-only is usable all the same: each use asks first.
-    expect(usableLine('Desk', countModes(['ask', 'ask']), false)).toBe('Your Inhouse agent can use 2 Desk tools, for the whole team.')
-    expect(usableLine('Desk', countModes(['off']), false)).toBe("Your Inhouse agent can't use any Desk tools yet.")
-    expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 needs approval, 0 blocked')
+    expect(connectedLine('Desk', countModes(['ask', 'ask']))).toBe('Inhouse can use it from your next task.')
+    expect(connectedLine('Desk', countModes(['off']))).toBe("Inhouse can't use any of Desk's actions yet.")
+    expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 asks first, 0 blocked')
   })
 })
 
@@ -290,16 +287,16 @@ describe('a credential before it is sent', () => {
   })
 })
 
-describe('the steps window\'s words', () => {
-  const base = { name: 'GitHub', kind: 'signin' as const, renew: null, keyInstead: false, leaving: false, loginHost: 'github.com', line: null }
-  test('the line under the title says what was found, what a renewal asks or where the browser goes, the key choice first', () => {
-    expect(foundSub(base)).toBe('Found it. Sign in with your GitHub account.')
+describe('the sign-in step\'s words', () => {
+  const base = { name: 'GitHub', kind: 'signin' as const, renew: null, keyInstead: false, line: null }
+  test('the line under the title says what the connector is for, what was found or what a renewal asks, the key choice first', () => {
+    expect(foundSub(base)).toBe('Sign in to finish. You can change what it may do at any time.')
+    expect(foundSub({ ...base, kind: 'open' })).toBe('It needs no sign-in. You can change what it may do at any time.')
     expect(foundSub({ ...base, kind: 'app' })).toBe("Found it. GitHub needs your team's own app.")
     expect(foundSub({ ...base, kind: 'key' })).toBe('Found it. GitHub connects with an API key.')
     expect(foundSub({ ...base, line: 'Your tickets and customers.' })).toBe('Your tickets and customers.')
     expect(foundSub({ ...base, renew: 'signin' })).toBe('GitHub signs in with your GitHub account.')
-    expect(foundSub({ ...base, leaving: true })).toBe('Opening github.com.')
-    expect(foundSub({ ...base, leaving: true, keyInstead: true, kind: 'app' })).toBe('Use your GitHub API key instead of signing in.')
+    expect(foundSub({ ...base, keyInstead: true, kind: 'app' })).toBe('Use your GitHub API key instead of signing in.')
   })
   test('where to find an app or a key: GitHub\'s own places for GitHub, the usual place anywhere else', () => {
     expect(appWhere('github.com', 'GitHub')).toContain('OAuth Apps')

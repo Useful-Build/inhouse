@@ -20,7 +20,7 @@ vi.mock('../../agent', () => ({ agent: {
   onChanged: (lists: string[], l: () => void) => { if (lists.includes('memory')) fake.changed.add(l); return () => { fake.changed.delete(l) } },
 } }))
 vi.mock('../../state/store', () => {
-  const ui = { openSettings: (tab: string) => { fake.opened.push(tab) } }
+  const ui = { go: (page: string) => { fake.opened.push(page) } }
   return { useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useAgentData: () => ({}) }
 })
 const { MemoryCard } = await import('./MemoryCard')
@@ -140,7 +140,7 @@ test('a proposal that moved before the press: nothing of it can be approved, the
   expect(all('[data-rule-newer] dd')).toEqual([OLD, NEWER])
   expect(buttons()).toEqual(['Open team memory'])
   await press('Open team memory')
-  expect(fake.opened).toEqual(['team-memory'])
+  expect(fake.opened).toEqual(['memory'])
   expect(fake.reviewMemory).toHaveBeenCalledTimes(1)
 })
 

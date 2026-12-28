@@ -33,9 +33,10 @@ const CHAT_TAGS = ['h2', 'h3', 'h4', 'h5', 'h6', 'h6'] as const
 /** A page's document has its own h1 above it, so # and ## are both its h2, a section heading, with room above it. */
 const PAGE_TAGS = ['h2', 'h2', 'h3', 'h4', 'h5', 'h6'] as const
 
-const listClass = (page: boolean, ordered: boolean) => cn(
+const listClass = (look: Look, ordered: boolean) => cn(
   ordered ? 'list-decimal' : 'list-disc',
-  page ? 'flex max-w-reading-measure flex-col gap-2.5 pl-6.5 marker:text-foreground-3 marker:tabular-nums [li_&]:mt-2.5' : 'flex flex-col gap-1 pl-5 [li_&]:mt-1',
+  look === 'page' ? 'flex max-w-reading-measure flex-col gap-1.25 pl-5 marker:text-muted-foreground marker:tabular-nums [li_&]:mt-1.25'
+    : pageType(look) ? 'flex max-w-reading-measure flex-col gap-2.5 pl-6.5 marker:text-foreground-3 marker:tabular-nums [li_&]:mt-2.5' : 'flex flex-col gap-1 pl-5 [li_&]:mt-1',
 )
 
 /**
@@ -114,6 +115,7 @@ function build(look: Look): Components {
   const measure = page && 'max-w-reading-measure'
   const heading = (level: number) => function Heading({ children }: Props<'h2'>) {
     const Tag = (page ? PAGE_TAGS : CHAT_TAGS)[level - 1]
+    if (look === 'page') return <Tag className={cn('font-medium tracking-card text-foreground not-first:mt-5.5', measure, level <= 3 ? 'text-doc-heading' : 'text-md')}>{children}</Tag>
     return page
       ? <Tag className={cn('leading-card font-semibold tracking-section not-first:mt-6', measure, level <= 2 ? 'text-xl' : 'text-lg')}>{children}</Tag>
       : <Tag className={`-mb-3 leading-heading ${HEADING_LOOK[Math.min(level, 3) - 1]}`}>{children}</Tag>
@@ -121,11 +123,11 @@ function build(look: Look): Components {
   return {
     h1: heading(1), h2: heading(2), h3: heading(3), h4: heading(4), h5: heading(5), h6: heading(6),
     p: ({ children }: Props<'p'>) => <p className={cn(measure)}>{children}</p>,
-    strong: ({ children }: Props<'strong'>) => <strong className="font-semibold">{children}</strong>,
+    strong: ({ children }: Props<'strong'>) => <strong className={look === 'page' ? 'font-medium text-foreground' : 'font-semibold'}>{children}</strong>,
     hr: () => <hr className="border-0 border-t border-divider" />,
     blockquote: ({ children }: Props<'blockquote'>) => <blockquote className={cn('flex flex-col gap-3 border-l-2 border-border-strong pl-3.5 text-foreground-2', measure)}>{children}</blockquote>,
-    ul: ({ children }: Props<'ul'>) => <ul className={listClass(page, false)}>{children}</ul>,
-    ol: ({ children, start }: Props<'ol'>) => <ol start={start} className={listClass(page, true)}>{children}</ol>,
+    ul: ({ children }: Props<'ul'>) => <ul className={listClass(look, false)}>{children}</ul>,
+    ol: ({ children, start }: Props<'ol'>) => <ol start={start} className={listClass(look, true)}>{children}</ol>,
     li: ({ children }: Props<'li'>) => <li className={cn(page && 'pl-1')}>{children}</li>,
     code: ({ children }: Props<'code'>) => <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-sm">{children}</code>,
     a: Link,
@@ -155,20 +157,21 @@ function build(look: Look): Components {
       const n = Number(node?.properties?.dataMdN)
       // The first three named columns name the table.
       const head = node?.children.find((c): c is HastNode => c.type === 'element' && c.tagName === 'thead')
-      const cols = textOfCells(head).slice(0, 3).filter(Boolean).join(', ')
+      const names = textOfCells(head)
+      const cols = names.slice(0, 3).filter(Boolean).join(', ')
       return (
         // Focusable so a keyboard can scroll a wide table sideways.
-        <div data-md-table role="region" aria-label={cols ? `Table ${n}: ${cols}` : `Table ${n}`} tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-border">
-          <table className="w-full border-collapse text-sm tabular-nums">{children}</table>
+        <div data-md-table role="region" aria-label={cols ? `Table ${n}: ${cols}` : `Table ${n}`} tabIndex={0} className={cn('min-w-0 overflow-x-auto', look === 'page' ? 'my-1 max-w-reading-measure' : 'rounded-xl border border-border')}>
+          <table className={cn('w-full border-collapse tabular-nums', look === 'page' ? cn('text-base', names.length === 2 && 'table-fixed') : 'text-sm')}>{children}</table>
         </div>
       )
     },
     thead: 'thead', tbody: 'tbody',
-    tr: ({ children }: Props<'tr'>) => <tr className="border-b border-divider last:border-b-0">{children}</tr>,
-    th: ({ children }: Props<'th'>) => <th scope="col" className="border-b border-divider px-3 py-2 text-left font-strong whitespace-nowrap">{children}</th>,
+    tr: ({ children }: Props<'tr'>) => <tr className={cn('border-b', look === 'page' ? 'border-border' : 'border-divider last:border-b-0')}>{children}</tr>,
+    th: ({ children }: Props<'th'>) => <th scope="col" className={cn('text-left whitespace-nowrap', look === 'page' ? 'border-b border-border py-2.25 pr-4 text-sm font-normal text-muted-foreground' : 'border-b border-divider px-3 py-2 font-strong')}>{children}</th>,
     // S-51: a text cell wraps at a readable width; a number (an amount, a count, a date) stays on one line.
     td: ({ children, node }: Props<'td'>) => (
-      <td data-cell={numberLike(textOf(node)) ? 'number' : 'text'} className={cn('px-3 py-2 align-top text-foreground-2', numberLike(textOf(node)) ? 'whitespace-nowrap' : 'min-w-24 max-w-80 wrap-break-word')}>{children}</td>
+      <td data-cell={numberLike(textOf(node)) ? 'number' : 'text'} className={cn('align-top text-foreground-2', look === 'page' ? 'py-2.25 pr-4' : 'px-3 py-2', numberLike(textOf(node)) ? 'whitespace-nowrap' : 'min-w-24 max-w-80 wrap-break-word')}>{children}</td>
     ),
     sub: 'sub', sup: 'sup', section: 'section',
   }

@@ -138,7 +138,10 @@ test('a pasted address becomes a confirmed list: detect, prepare, the key, its c
     expect(await detail(request, id)).toMatchObject({ state: 'live' })
     const checked = await check(request, id)
     expect(checked.status, checked.text).toBe(200)
-    expect(checked.json).toEqual({ listed: 4 })
+    // Live with two of the four confirmed: the other two were held as `new`, which the agent can't use, and the check's list
+    // puts them on Needs approval, so they are its two new ones. Counts only: no tool's name or words.
+    expect(checked.json).toEqual({ listed: 4, changes: { added: 2, addedAsk: 2, updated: 0, updatedAsk: 0, removed: 0 } })
+    expect((await snapshot(request, id)).tools.map(t => [t.name, t.mode])).toEqual([['tickets_search', 'read'], ['ticket_get', 'read'], ['ticket_reply', 'ask'], ['macro_apply', 'ask']])
     const page = await call(request, member, 'GET', '/api/tools')
     expect(page.json.details[id]).toMatchObject({ connection: { id, state: 'live' } })
   } finally {

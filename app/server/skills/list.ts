@@ -11,15 +11,15 @@ const ICONS: Readonly<Record<string, string>> = {
 }
 const DEFAULT_ICON = 'auto_awesome'
 
-/** One short example request for each of our skills, shown on its page as the try-it strip. A skill folder added without one still lists; a test fails until its example is added here. */
-const EXAMPLES: Readonly<Record<string, string>> = {
-  pdf: "Turn last week's sales into a one-page PDF.",
-  word: "Write a one-page returns policy as a Word document.",
-  spreadsheet: "Put last month's orders in a spreadsheet and total them by product.",
-  slides: "Turn this week's sales into a five-slide deck.",
-  'skill-creator': "Create a skill that sums up each week's wholesale orders.",
-  'about-inhouse': 'How do I connect a helpdesk to Inhouse?',
-  'skill-scanner': 'Check whether this skill is safe to share with the team.',
+/** Three short example requests for each of our skills, the "Try asking" cards on its page. A skill folder added without them still lists; a test fails until they're added here. */
+const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
+  pdf: ["Turn last week's sales into a one-page PDF.", 'Make a printable price list of our products as a PDF.', "Make a one-page PDF of this month's best-selling products."],
+  word: ['Write a one-page returns policy as a Word document.', 'Draft a letter asking a supplier for a new delivery date.', 'Draft a wholesale welcome letter as a Word document.'],
+  spreadsheet: ["Put last month's orders in a spreadsheet and total them by product.", 'List products with under two weeks of stock in a spreadsheet.', "Export this week's unshipped orders as a CSV file."],
+  slides: ["Turn this week's sales into a five-slide deck.", "Make a deck on last month's returns and their reasons.", "Make a deck on this month's best sellers for the team meeting."],
+  'skill-creator': ["Create a skill that sums up each week's wholesale orders.", 'Create a skill that finds orders not shipped after 3 days.', 'Turn how we answer return requests into a skill.'],
+  'about-inhouse': ['How do I connect a helpdesk to Inhouse?', 'What can you change without asking me first?', 'How often do you check the store?'],
+  'skill-scanner': ["What can a skill do once it's shared with the team?", 'What makes a skill unsafe to use?', 'What do you check before a skill is shared with the team?'],
 }
 
 /**
@@ -32,8 +32,8 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   spreadsheet: { changedOn: '2026-12-24', sha256: 'f140838ec2a3db804c4d6685dbd09c1b760bdf8e2f56efcffb162d6cf55ea807' },
   slides: { changedOn: '2026-12-11', sha256: 'b6f601ce68666241d8a4786b6cfd1fda239d4666975ea17d53e74a0bf28202b4' },
   'skill-creator': { changedOn: '2026-12-24', sha256: '96fb7b0631c1668608986784b268f01fbc2b105aef5c940c642e3aa9d78b4605' },
-  'about-inhouse': { changedOn: '2026-12-23', sha256: 'faff636553e4e585fa2476c62621ef6fd8f3d0953509a17afcef06d60ed44a30' },
-  'skill-scanner': { changedOn: '2026-12-14', sha256: '1a634072372d2b2d15d33722b751ee72a7e70a326a27c92353437a38bd6d735b' },
+  'about-inhouse': { changedOn: '2026-12-28', sha256: '6ae732c106a0bbbe7b5ae4f0c392766aa272d0412b803ca33ee35e4559cf56dc' },
+  'skill-scanner': { changedOn: '2026-12-28', sha256: '5ae07c4559adfb03813c9eefbe56e0fe265196833eb9298c6b14a6748559ec8e' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */
@@ -48,7 +48,7 @@ export const skillDefOf = (s: { name: string; description: string }, changes?: R
   const ms = changedAtMs(s.name, changes)
   return {
     n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '',
-    ...(Object.hasOwn(EXAMPLES, s.name) ? { example: EXAMPLES[s.name]! } : {}),
+    ...(Object.hasOwn(EXAMPLES, s.name) ? { example: EXAMPLES[s.name]![0], examples: [...EXAMPLES[s.name]!] } : {}),
     updatedAt: { iso: new Date(ms).toISOString(), ms },
   }
 }

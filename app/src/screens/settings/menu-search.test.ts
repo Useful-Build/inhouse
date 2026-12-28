@@ -55,3 +55,15 @@ test('Enter does nothing in an empty box, with no match or while composing', asy
   expect(useUi.getState().setTab).toBe('team-audit')
   expect(document.activeElement).toBe(box())
 })
+
+test('Memory left Settings: no row, no page and no search there opens it', async () => {
+  const rows = () => [...host.querySelectorAll<HTMLElement>('[data-nav-row]')].map(r => r.textContent!)
+  expect(rows().join()).not.toMatch(/memory/i)
+  await search('team memory')
+  expect(rows()).toEqual([])
+  // Pages about the brand's data as a whole still say memory is part of it.
+  await search('memory')
+  expect(rows().every(r => /Data and privacy|Audit log/.test(r))).toBe(true)
+  await act(async () => useUi.setState({ setTab: 'team-agent' }))
+  expect(host.querySelector('main, div')!.textContent).not.toMatch(/memory/i)
+})

@@ -656,7 +656,7 @@ describe('a connection with 144 large write tools beside other connections', () 
       expect(connected.map(t => t.name).sort()).toEqual(all.flatMap(c => c.writeTools.map(t => t.hubName)).sort())
       const image = listed.find(t => t.name === 'media_generate_image')!
       const video = listed.find(t => t.name === 'media_generate_video')!
-      expect(image.description).toContain('A write on Media Studio, a tool connected by address, that needs approval.')
+      expect(image.description).toContain('A write on Media Studio, a tool connected by address, set to Ask first.')
       expect(image.description).toContain('"Generate an image from a text prompt with the chosen model and aspect ratio."')
       expect(video.description).toContain('"Generate a video from a text prompt or a start frame."')
       expect(image.description).toContain('call it once with only {"input_schema":true}')
@@ -686,7 +686,7 @@ describe('a connection with 144 large write tools beside other connections', () 
         expect(answer.isError).toBeUndefined()
         expect(answer.structuredContent.input_schema).toEqual(tool.inputSchema)
         expect(answer.content[0]!.text).toContain('Nothing went out.')
-        expect(answer.content[0]!.text).toContain('It needs approval: each call needs an OK before it goes out')
+        expect(answer.content[0]!.text).toContain('It\'s set to Ask first: each call needs an OK before it goes out')
         expect(answer.content[0]!.text).toContain(JSON.stringify(tool.description))
         expect(JSON.parse(answer.content[1]!.text)).toEqual({ input_schema: tool.inputSchema })
         // No approval id or status: the chat's step reads as done, never as a write that is waiting or failed.

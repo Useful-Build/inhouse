@@ -1,7 +1,7 @@
 // A list's result as the connection check reads it (check.ts), and how a failed one is answered. Apart from check.ts
 // so code that only answers a stored failure (snapshot.ts, which the server's own code loads) never loads the MCP SDK:
 // the server's packages don't carry it (the hub's do), and its tests fail to import one that does.
-import type { HubError, HubErrorCode, HubResult } from '../index/contract'
+import type { ConnectionCheckChanges, HubError, HubErrorCode, HubResult } from '../index/contract'
 import type { ConnectReason } from './reasons'
 import { refuse } from './refusal'
 
@@ -12,7 +12,7 @@ import { refuse } from './refusal'
  * answered as it is.
  */
 export type Listing =
-  | { ok: true; listed: number }
+  | { ok: true; listed: number; changes?: ConnectionCheckChanges }
   | { ok: false; reason: ConnectReason }
   | { ok: false; passthrough: HubError }
 

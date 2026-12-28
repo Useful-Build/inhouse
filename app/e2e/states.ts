@@ -85,23 +85,35 @@ const newTask = (name: string, scenario: string, note: string): UiState => ({
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
-  page_('act-tools', 'Normal', '#/tools', 'Not connected', true),
-  page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'Where the data stays', true),
+  page_('act-tools', 'Normal', '#/tools', 'Store and shipping', true),
   {
-    name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'Where the data stays', a11y: true,
+    name: 'act-tools-checked', scenario: 'Normal', hash: '#/tools', ready: 'Store and shipping', a11y: true,
     act: async page => {
-      await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
-      await expect(page.locator('main [data-ability]')).toHaveCount(18)
+      await page.getByRole('button', { name: 'Check for updates', exact: true }).click()
+      await expect(page.locator('[data-updates=done]')).toContainText('Checked 3 connectors just now')
+      await toTop(page)
       await pointerAway(page)
     },
   },
-  page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', 'Disconnected'),
-  page_('act-skills', 'Normal', '#/skills', 'Suggested for Shopify brands', true),
+  page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'On its own', true),
+  {
+    name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'On its own', a11y: true,
+    act: async page => {
+      await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
+      // Six reads, and the first six of the twelve changes until Show all.
+      await expect(page.locator('main [data-ability]')).toHaveCount(12)
+      await toTop(page)
+      await pointerAway(page)
+    },
+  },
+  page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', "Gorgias's sign-in ended"),
+  page_('act-skills', 'Normal', '#/skills', 'Ideas for Shopify brands', true),
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),
   page_('act-results', 'Normal', '#/results', 'Money on your records', true),
   page_('act-usage-cap', 'Cap reached', '#/usage', '$250.00'),
   page_('act-settings-general', 'Normal', '#/settings/you-general', 'Profile', true),
-  page_('act-settings-memory', 'Normal', '#/settings/team-memory', 'Suppliers'),
+  page_('act-settings-memory', 'Normal', '#/memory', 'Waiting for you', true),
+  page_('act-memory-you', 'Normal', '#/memory/you', 'Learn from my tasks', true),
   page_('act-settings-audit', 'Normal', '#/settings/team-audit', 'Audit log'),
   page_('act-settings-data', 'Normal', '#/settings/team-data', 'Data storage'),
   page_('act-first-day', 'First day', '#/today', "Let's get your Inhouse agent ready."),
@@ -421,14 +433,16 @@ export const STATES: UiState[] = [
     act: async page => {
       await page.getByRole('button', { name: 'Unlink' }).click()
       await expect(page.getByRole('button', { name: 'Link Slack' })).toBeEnabled()
+      await toTop(page)
       await pointerAway(page)
     },
   },
   {
     name: 'pop-slack-channels', scenario: 'Normal', hash: '#/tools/slack', ready: 'Linked as Sam Mercer', a11y: true,
     act: async page => {
-      await page.getByRole('combobox', { name: 'Add a channel: Choose a channel' }).click()
-      await expect(page.getByRole('option', { name: '#supplier-kestrel' })).toBeVisible()
+      await page.getByRole('button', { name: 'Add a channel' }).click()
+      await expect(page.getByRole('menuitem', { name: '#supplier-kestrel' })).toBeVisible()
+      await toTop(page)
     },
   },
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
@@ -439,35 +453,38 @@ export const STATES: UiState[] = [
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
   // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
   page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Add tags to orders', true),
-  // Ready with the picker's channels: they come last, and make the page a line taller.
-  page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Choose a channel', true),
+  // Ready with the picker's channels: its button says so once they're read.
+  page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Add a channel', true),
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
   // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
   // cap page with the spend bar and a cap over the plan's limit refused under the field. On a phone team settings are text.
   // Ready with the instructions: they load after the rest of the page, and make it taller.
   page_('act-skill-sharing', 'Normal', '#/skills/return-reason-summary', 'A list of return reasons with counts', true),
   {
-    name: 'act-skill-share-question', scenario: 'Normal', hash: '#/skills/return-reason-summary', ready: 'Who uses it', a11y: true,
+    name: 'act-skill-share-question', scenario: 'Normal', hash: '#/skills/return-reason-summary', ready: 'Share with the team', a11y: true,
     act: async page => {
       await page.getByRole('main').getByRole('switch', { name: 'Share Return reason summary with the whole team' }).click()
-      await expect(page.getByRole('dialog', { name: 'Share with the whole team?' })).toBeVisible()
+      await expect(page.getByRole('dialog', { name: 'Share "Return reason summary" with the team?' })).toBeVisible()
+      await toTop(page)
     },
   },
-  // A built-in skill's page while its instructions are being read (the How it works card and side rail are already
-  // there), and one with reference files, all collapsed and with one open. Axe scans these two in
-  // skill-references.spec.ts (the try-it button's known label mismatch is excluded there, as in a11y.spec.ts).
+  // A built-in skill's page while its instructions are being read (the Instructions card and side rail are already
+  // there), and one with reference pages, on its instructions and on one of them. Axe scans these two in
+  // skill-references.spec.ts.
   {
-    name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'How it works',
+    name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Instructions',
     // The sample instructions are their own chunk: held, the page stays in its first layout.
     before: async page => { await page.route(/skill-bodies/, () => new Promise<void>(() => undefined)) },
   },
-  page_('act-skill-references', 'Normal', '#/skills/reorder-check', 'References'),
+  page_('act-skill-references', 'Normal', '#/skills/reorder-check', 'Supplier terms'),
   {
-    name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
+    name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Supplier terms',
     act: async page => {
-      // References show only once the instructions are in, so a click cannot race content arriving above them.
-      await page.getByRole('button', { name: /Seasonal demand/ }).click()
+      // The pages are listed only once the instructions are in, so a click can't race them arriving.
+      await page.getByRole('button', { name: 'Seasonal demand', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
+      await toTop(page)
+      await pointerAway(page)
     },
   },
   {
@@ -511,6 +528,7 @@ export const STATES: UiState[] = [
       await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
       await expect(page.getByRole('button', { name: 'Show all 60', exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Show all 59', exact: true })).toBeVisible()
+      await toTop(page)
       await pointerAway(page)
     },
   },
@@ -520,19 +538,20 @@ export const STATES: UiState[] = [
     ['open', 'openmere.example', '[data-connected]'],
     ['refused', 'offline.quillbay.example', '[data-connect-notice]'],
   ] as const).map(([step, host, selector]): UiState => ({
-    name: `pop-connect-${step}`, scenario: 'Normal', hash: '#/tools', ready: 'Not connected', a11y: true,
+    name: `pop-connect-${step}`, scenario: 'Normal', hash: '#/tools', ready: 'Store and shipping', a11y: true,
     act: async page => {
-      await page.getByRole('button', { name: 'Connect a tool', exact: true }).click()
+      await page.getByRole('button', { name: 'Add by address', exact: true }).click()
       await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`https://${host}/mcp`)
-      await page.getByRole('button', { name: 'Check the address', exact: true }).click()
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      if (step === 'open') await page.getByRole('button', { name: 'Connect Openmere', exact: true }).click()
       await expect(page.getByRole('dialog').locator(selector)).toBeVisible()
       await pointerAway(page)
     },
   })),
-  page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', 'One tool is waiting for a check', true),
-  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline didn't connect", true),
-  // Connected, with its tools left out of the agent's list (too many to check at once): the one notice and Choose tools.
-  page_('act-tool-tidewell', 'Normal', '#/tools/mcp:tidewell', "Your Inhouse agent isn't using Tidewell's tools", true),
+  page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', '"Update a ticket" changed', true),
+  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline isn't connected yet", true),
+  // Connected, with its tools left out of the agent's list (too many to check at once): the one notice and Choose actions.
+  page_('act-tool-tidewell', 'Normal', '#/tools/mcp:tidewell', "Inhouse isn't using Tidewell yet", true),
   page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this custom tool yet", true),
   {
     name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,
@@ -552,6 +571,8 @@ export const STATES: UiState[] = [
 export async function pointerAway(page: Page) {
   await page.mouse.move(page.viewportSize()!.width - 1, 0)
 }
+/** The page back at its top: on one a little taller than the window, Playwright scrolls when it tries a click again, so its place would depend on timing. */
+const toTop = (page: Page) => page.locator('main').evaluate(m => m.scrollTo({ top: 0 }))
 
 /** What waits on the demo's Admin in Normal: the drafts, and the agent's cards and questions. */
 const NORMAL_WAITING = 16

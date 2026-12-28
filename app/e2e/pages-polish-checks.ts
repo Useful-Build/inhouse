@@ -17,51 +17,48 @@ const ability = (page: Page, key: string) => page.locator(`[data-ability="${key}
 /** Shopify's page opens on Overview; its tools and their levels are under Permissions. */
 const permissions = (page: Page) => page.getByRole('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
 const overview = (page: Page) => page.getByRole('main').getByRole('tab', { name: 'Overview', exact: true }).click()
-const detail = (page: Page, key: string) => page.locator('main dt', { hasText: new RegExp(`^${key}$`) }).locator('xpath=..')
+const notice = (page: Page) => page.locator('[data-tool-notice]')
 
 export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'desktop' | 'phone') {
-  test(`Tool page (${size}): pausing a tool changes its reads, Access and the suggestions, and Resume brings them back`, async ({ page }) => {
+  test(`Tool page (${size}): pausing a tool changes its reads, its notice and the suggestions, and Resume brings them back`, async ({ page }) => {
     await start(page, 'Normal', '#/tools/shopify')
     await permissions(page)
-    await expect(ability(page, 'orders_search')).toContainText('Always allow')
-    await expect(ability(page, 'shopify.order.tag_add').getByRole('button', { name: 'Permission for Add tags to orders: Needs approval' })).toBeVisible()
+    await expect(ability(page, 'orders_search').getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
+    await expect(ability(page, 'shopify.order.tag_add').getByRole('radio', { name: 'Ask first', checked: true })).toBeVisible()
     await overview(page)
-    await expect(detail(page, 'Access')).toContainText('Reads it, and makes the changes you allow, each after your approval where one is needed')
+    await expect(notice(page)).toHaveCount(0)
     // The suggested questions are plain rows: no tool chip in front of each.
-    const example = page.locator('[data-tool-example]').first()
+    const example = page.locator('[data-try-asking]').first()
     await expect(example).toBeVisible()
     expect((await example.innerText()).trim().startsWith('Shopify')).toBe(false)
     await page.getByRole('button', { name: 'Pause access' }).click()
-    await expect(page.locator('main')).toContainText('Access paused')
+    await expect(page.locator('[data-tool-status]')).toHaveText('Paused')
     await permissions(page)
     await expect(ability(page, 'orders_search')).toContainText('Paused')
     await expect(ability(page, 'shopify.order.tag_add')).toContainText('Paused')
     await overview(page)
-    await expect(detail(page, 'Access')).toContainText('None. A person paused it.')
-    await expect(page.locator('[data-tool-example]')).toHaveCount(0)
-    await expect(page.getByText('Access is paused. Resume it and you can ask about Shopify again.')).toBeVisible()
+    // Paused, it claims nothing Inhouse can do now.
+    await expect(page.locator('[data-can], [data-try-asking]')).toHaveCount(0)
+    await expect(notice(page)).toContainText('Inhouse stopped reading Shopify. Checks and skills that use it leave it out.')
     await expect.poll(() => noSideways(page)).toBe(true)
     await shot(page, `pages-polish-${size}-tool-paused`)
     // The list agrees, then Resume restores the page.
     await go(page, '#/tools')
-    await expect(page.locator('[data-tool-row]').filter({ hasText: 'Shopify' })).toContainText('Access paused')
+    await expect(page.locator('[data-tool-row]').filter({ hasText: 'Shopify' })).toContainText('Paused')
     await go(page, '#/tools/shopify')
     await page.getByRole('button', { name: 'Resume access' }).click()
     await permissions(page)
-    await expect(ability(page, 'orders_search')).toContainText('Always allow')
+    await expect(ability(page, 'orders_search').getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
     await overview(page)
-    await expect(detail(page, 'Access')).toContainText('Reads it, and makes the changes you allow, each after your approval where one is needed')
-    await expect(page.locator('[data-tool-example]').first()).toBeVisible()
+    await expect(notice(page)).toHaveCount(0)
+    await expect(page.locator('[data-try-asking]').first()).toBeVisible()
   })
 
-  test(`Tool disconnected (${size}): Access no longer claims read access`, async ({ page }) => {
+  test(`Tool disconnected (${size}): the page claims no read access, and offers the sign-in`, async ({ page }) => {
     await start(page, 'Tool disconnected', '#/tools/gorgias')
-    await expect(ability(page, 'read')).toContainText('Off')
-    await expect(detail(page, 'Access')).toContainText('None until the login is renewed.')
-    // A person's pause on top of the broken login shows both facts.
-    await page.getByRole('button', { name: 'Pause access' }).click()
-    await expect(detail(page, 'Access')).toContainText('A person paused it, and the login needs renewing.')
-    await expect(detail(page, 'Access')).not.toContainText('Reads it')
+    await expect(notice(page)).toContainText("Inhouse can't read Gorgias until someone signs in again.")
+    await expect(notice(page).getByRole('button', { name: 'Sign in again' })).toBeVisible()
+    await expect(page.locator('[data-can], [data-try-asking]')).toHaveCount(0)
   })
 
   for (const scenario of ['First day', 'Loading']) {
@@ -82,28 +79,28 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
         await expect(page.getByRole('switch')).toHaveCount(0)
       }
       await shot(page, `pages-polish-${size}-routines-${firstDay ? 'first-day' : 'loading'}`)
-      // Skills: no "Suggested" heading over nothing.
+      // Skills: no "Ideas" heading over nothing.
       await go(page, '#/skills')
       await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
-      if (firstDay) await expect(main).toContainText('Suggested for Shopify brands')
+      if (firstDay) await expect(main).toContainText('Ideas for Shopify brands')
       else {
         await expect(main.locator('[data-list-loading]')).toBeVisible()
-        await expect(page.getByRole('heading', { name: 'Suggested for Shopify brands' })).toHaveCount(0)
+        await expect(page.getByRole('heading', { name: 'Ideas for Shopify brands' })).toHaveCount(0)
       }
       await shot(page, `pages-polish-${size}-skills-${firstDay ? 'first-day' : 'loading'}`)
       // A suggestion's Create is the Skill Creator in a new chat, asked with the suggestion's own description.
       if (firstDay) {
-        await main.getByRole('button', { name: 'Create', exact: true }).first().click()
+        await main.getByRole('button', { name: /^Create, / }).first().click()
         await expect(page).toHaveURL(/#\/chats\/new$/)
         await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue(/^Create a skill that [a-z]/)
       }
       // Tools: the list opens with its headings, never an empty frame; while it's read, its skeleton (no Connect offered
       // before it's known which tools are connected).
       await go(page, '#/tools')
-      if (firstDay) await expect(page.getByRole('heading', { name: /^Not connected/ })).toBeVisible()
+      if (firstDay) await expect(page.getByRole('heading', { name: /^Store and shipping/ })).toBeVisible()
       else {
         await expect(main.locator('[data-list-loading]')).toBeVisible()
-        await expect(main.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0)
+        await expect(main.getByRole('button', { name: /^Connect, / })).toHaveCount(0)
       }
       // Usage: nothing spent, and the breakdown says so instead of an empty table.
       await go(page, '#/usage')

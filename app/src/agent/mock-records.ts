@@ -41,8 +41,8 @@ export class MockAgentRecords extends MockAgentCore {
   setToggle(key: string, on: boolean) {
     const row = settingRow(key)
     if (row && row.scope !== 'personal') { const refused = this.refuseMember<void>(); if (refused) return refused }
-    // `r:<routine>` and `s:<skill>` are the routine and skill switches; every other key must be a switch in the registry.
-    if (row ? !meetsRule(row.rule, on) : !/^[rs]:./.test(key)) return this.rejected('invalid', `"${key}" isn't a switch.`, true, { reason: row ? REASON.badType : REASON.wrongScope })
+    // `r:<routine>` is a routine's switch; every other key must be a switch in the registry.
+    if (row ? !meetsRule(row.rule, on) : !/^r:./.test(key)) return this.rejected('invalid', `"${key}" isn't a switch.`, true, { reason: row ? REASON.badType : REASON.wrongScope })
     const rec = `setting:${key}`
     const stale = this.conflict(rec, 0, () => this.settingRecord(key))
     if (stale) return stale
@@ -282,8 +282,10 @@ export class MockAgentRecords extends MockAgentCore {
     const memoryWaiting = this.server.memoryWaiting.filter(l => l.key !== key)
     const memoryDecided = { ...this.server.memoryDecided, [`${key}@${rev}`]: approved }
     if (line.retiring === true) return this.writeRecs([[rec, line.rev]], approved ? { forgot: { ...this.state.forgot, [key]: true } } : {}, { memoryWaiting, memoryDecided })
-    const { proposed, ...rest } = line
-    const next = proposed === undefined ? rest : { ...rest, text: proposed, previous: { text: line.text, approvedBy: me.name, at: this.stamp().at } }
+    const { proposed, note: _note, ...rest } = line
+    // Words that change count from the approval; a new memory keeps the day it was said, as the server dates them.
+    const at = this.stamp().at
+    const next = proposed === undefined ? rest : { ...rest, text: proposed, at, previous: { text: line.text, approvedBy: me.name, at } }
     const memoryApproved = approved ? [...this.server.memoryApproved.filter(l => l.key !== key), next] : this.server.memoryApproved
     return this.writeRecs([[rec, line.rev]], {}, { memoryWaiting, memoryApproved, memoryDecided })
   }

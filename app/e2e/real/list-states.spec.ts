@@ -76,7 +76,7 @@ test('a failed skills read says so with Retry, never "No skills in this list", a
   await open(page, 'admin', '#/skills')
   const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your skills." })
   await expect(alert).toBeVisible()
-  await expect(page.getByText('No skills in this list.')).toHaveCount(0)
+  await expect(page.getByText('No skills here yet')).toHaveCount(0)
   fail = false
   await alert.getByRole('button', { name: 'Retry' }).click()
   await expect(alert).toHaveCount(0)

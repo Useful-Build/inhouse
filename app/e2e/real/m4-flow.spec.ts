@@ -66,7 +66,7 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
 }
 async function paste(page: Page, address: string) {
   await page.getByRole('textbox', { name: 'Address', exact: true }).fill(address)
-  await page.getByRole('dialog').getByRole('button', { name: 'Check the address', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
 }
 /** Names the connection before it is saved (each test its own slug). */
 async function nameIt(page: Page): Promise<string> {
@@ -128,14 +128,10 @@ for (const [era, address] of [['2026-07-28-only', `${MODERN}/open/mcp`], ['2025-
     trackMade(page)
     await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, address)
-    // An open server connects straight away with the defaults; if its default name was taken by another spec (a removed name
-    // is never taken again), the step opens to fix it, and this fixes it.
-    const fix = page.getByRole('button', { name: 'Continue to the tools' })
-    await expect(page.locator('[data-step="connected"][data-state="now"]').or(fix)).toBeVisible()
-    if (await fix.isVisible()) {
-      await nameIt(page)
-      await fix.click()
-    }
+    // An open server needs no sign-in: named (a removed name is never taken again), it connects with the defaults.
+    await expect(stepOf(page, 'signin')).toContainText('answers with no sign-in')
+    const name = await nameIt(page)
+    await page.getByRole('dialog').getByRole('button', { name: `Connect ${name}`, exact: true }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await expect(page).toHaveURL(/#\/tools\/connect\/[a-z][a-z0-9]+$/)
     const slug = slugOnPage(page)
@@ -225,7 +221,7 @@ test('a sign-in: from the pasted address, through the login server\'s approval, 
   const slug = slugOf(name)
   const id = `mcp:${slug}`
   await expect(body.locator('[data-signin-host]')).toContainText(`You sign in at ${HOSTS.login}.`)
-  await body.getByRole('button', { name: `Continue to ${name}` }).click()
+  await body.getByRole('button', { name: `Sign in to ${name}`, exact: true }).click()
   // The browser goes to the login server's address the API gave (a stub page stands in for its screen); nothing is read yet.
   await page.waitForURL(u => u.host === HOSTS.login)
   expect(await detailOf(request, id)).toMatchObject({ state: 'waiting_signin' })

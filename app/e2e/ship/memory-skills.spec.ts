@@ -46,7 +46,7 @@ const uid = () => crypto.randomUUID().slice(0, 8)
 const newRef = () => `fx${crypto.randomUUID().replaceAll('-', '').slice(0, 8)}`
 
 // What the product says, copied (a spec reads no product string by import).
-const APPROVED_TOAST = 'Approved. Your Inhouse agent will use this: '
+const APPROVED_TOAST = 'Approved. Inhouse uses it in every task from now on.'
 const SKILL = BRAND_SKILL_SAVE_INPUT.name
 /** The line the saved skill's body ends with, once its frontmatter is dropped. */
 const SKILL_BODY_LINE = 'Read the wholesale orders.'
@@ -78,6 +78,12 @@ async function settingsPage(page: Page, group: 'Your settings' | 'Team settings'
   await accountItem(page, group)
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: label, exact: true }).click()
   await expect(h1(page)).toHaveText(label)
+}
+
+/** The Memory page (Plugins), the person's own or the team's. */
+async function memoryPage(page: Page, whose: 'you' | 'team') {
+  await page.evaluate(h => { location.hash = h }, whose === 'you' ? '#/memory/you' : '#/memory')
+  await expect(main(page).getByRole('region', { name: whose === 'you' ? 'Your memory' : 'Team memory' })).toBeVisible()
 }
 
 /** A person starts a chat from New Task with a message, on the Fast model, and waits for the answer `says` (the scripted turn's words). */
@@ -122,7 +128,9 @@ async function waiting(admin: Page): Promise<{ key: string; text: string; propos
 }
 
 const row = (page: Page, title: string | RegExp) => main(page).locator('div.py-4').filter({ hasText: title })
-/** A Settings switch by its name. */
+/** A line on the Memory page, or a card that waits there. */
+const memoryRow = (page: Page, text: string) => main(page).locator('[data-memory-line], [data-waiting]').filter({ hasText: text })
+/** A switch by its name. */
 const switchOf = (page: Page, name: string) => main(page).getByRole('switch', { name, exact: true })
 
 // ---------- S1: Learn from my chats ----------
@@ -141,12 +149,12 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
   try {
     await page.reload()
     await ready(page)
-    await settingsPage(page, 'Your settings', 'Memory')
+    await memoryPage(page, 'you')
     const learn = switchOf(page, 'Learn from my tasks')
     // Usable at Watch: it isn't greyed and its row carries no stage tag.
     await expect(learn).toBeEnabled()
     await expect(learn).toBeChecked()
-    await expect(row(page, 'Learn from my tasks')).not.toContainText(/\b(Act|Run)\b/)
+    await expect(main(page).getByRole('complementary', { name: 'About this memory' })).not.toContainText(/\b(Act|Run)\b/)
     await shot(page, 'S1-learn-on-at-watch')
     const saved = page.waitForResponse(r => r.request().method() === 'PUT' && decodeURIComponent(r.url()).endsWith('/api/settings/personal/m:learn') && r.status() === 200)
     await learn.click()
@@ -158,7 +166,7 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
     await shot(page, 'S1-not-saved-and-why')
     await page.reload()
     await ready(page)
-    await settingsPage(page, 'Your settings', 'Memory')
+    await memoryPage(page, 'you')
     await expect(main(page)).not.toContainText(MEMORY_SAVE_TEXT)
     // Back on: the same ask saves it, and it shows on the Memory page.
     const savedOn = page.waitForResponse(r => r.request().method() === 'PUT' && decodeURIComponent(r.url()).endsWith('/api/settings/personal/m:learn') && r.status() === 200)
@@ -168,7 +176,7 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
     await askInNewTask(page, `scenario:memory-save-learning please remember I like order tables sorted by date ${uid()}`, LEARNING_SAVED_ANSWER)
     await page.reload()
     await ready(page)
-    await settingsPage(page, 'Your settings', 'Memory')
+    await memoryPage(page, 'you')
     await expect(main(page)).toContainText(MEMORY_SAVE_TEXT)
     await shot(page, 'S1-saved-in-memory')
   } finally {
@@ -194,21 +202,21 @@ test('S2: The agent saves a team fact; a Member doesn\'t see it, an Admin approv
   // The Member's Team memory is read after the save (a reload waits for the server), so the fact's absence is of a loaded list.
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Team settings', 'Team memory')
+  await memoryPage(page, 'team')
   await expect(main(page)).not.toContainText(fact)
   await expect(main(page).getByRole('button', { name: /^Approve: / })).toHaveCount(0)
   await shot(page, 'S2-member-sees-no-team-fact')
   // The Admin sees it waiting, with Approve and Reject.
   // The server holds it first (so a miss below is the page's, not the save's), then the page lists it under its heading.
   expect((await waiting(admin)).map(f => f.text), 'the fact waits on the server').toContain(fact)
-  await settingsPage(admin, 'Team settings', 'Team memory')
-  await expect(row(admin, fact)).toBeVisible()
-  await expect(admin.getByRole('heading', { level: 2, name: 'Pending approval' })).toBeVisible()
+  await memoryPage(admin, 'team')
+  await expect(memoryRow(admin, fact)).toBeVisible()
+  await expect(admin.getByRole('heading', { level: 2, name: /^Waiting for you/ })).toBeVisible()
   await expect(admin.getByRole('button', { name: `Reject: ${fact}`, exact: true })).toBeVisible()
   await shot(admin, 'S2-admin-sees-it-waiting')
   await admin.getByRole('button', { name: `Approve: ${fact}`, exact: true }).click()
   await expect(toast(admin, APPROVED_TOAST)).toBeVisible()
-  await expect(row(admin, fact).getByRole('button', { name: `Approve: ${fact}` })).toHaveCount(0)
+  await expect(memoryRow(admin, fact).getByRole('button', { name: `Approve: ${fact}` })).toHaveCount(0)
   await shot(admin, 'S2-admin-approved')
   // A new chat's agent finds it now.
   await recall(page, ref, memoryRecallAnswer(fact))
@@ -227,9 +235,9 @@ test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows th
   await openAs(context, page, 'dana', '#/today')
   await saveTeamFact(page, approvedRef)
   await saveTeamFact(page, rejectedRef)
-  await settingsPage(admin, 'Team settings', 'Team memory')
-  await expect(row(admin, approvedFact)).toBeVisible()
-  await expect(row(admin, rejectedFact)).toBeVisible()
+  await memoryPage(admin, 'team')
+  await expect(memoryRow(admin, approvedFact)).toBeVisible()
+  await expect(memoryRow(admin, rejectedFact)).toBeVisible()
   await admin.getByRole('button', { name: `Approve: ${approvedFact}`, exact: true }).click()
   await expect(toast(admin, APPROVED_TOAST)).toBeVisible()
   // Reject asks first.
@@ -238,13 +246,13 @@ test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows th
   await expect(ask).toBeVisible()
   await shot(admin, 'S3-reject-asks-first')
   await ask.getByRole('button', { name: 'Reject', exact: true }).click()
-  await expect(toast(admin, "Rejected. Your Inhouse agent won't use this.")).toBeVisible()
-  await expect(row(admin, rejectedFact)).toHaveCount(0)
+  await expect(toast(admin, "Rejected. Inhouse won't use it.")).toBeVisible()
+  await expect(memoryRow(admin, rejectedFact)).toHaveCount(0)
   expect((await waiting(admin)).map(f => f.text)).not.toContain(rejectedFact)
   // And not among the team's rules after a reload either.
   await admin.reload()
   await ready(admin)
-  await settingsPage(admin, 'Team settings', 'Team memory')
+  await memoryPage(admin, 'team')
   await expect(main(admin)).not.toContainText(rejectedFact)
   await shot(admin, 'S3-rejected-is-gone')
   // The audit log (read when the app loads, which the reload did) names the Admin on both decisions, newest first.
@@ -264,7 +272,7 @@ test('S4: The agent rewords an approved team fact and it waits again; an approve
   await openAs(context, page, 'dana', '#/today')
   await saveTeamFact(page, ref)
   // The Admin's page, open on the fact as it is now: this is the "old page".
-  await settingsPage(admin, 'Team settings', 'Team memory')
+  await memoryPage(admin, 'team')
   await expect(admin.getByRole('button', { name: `Approve: ${old}`, exact: true })).toBeVisible()
   // Meanwhile it is approved (a second tab, here the API), and the agent rewords it: the new words wait beside the approved ones, at a new revision.
   const [first] = (await waiting(admin)).filter(f => f.text === old)
@@ -298,8 +306,8 @@ test("S5: An Admin's own team fact waits for an Approve like anyone's, on a page
   await saveTeamFact(page, ref)
   expect((await waiting(admin)).map(f => f.text), 'the fact waits on the server').toContain(fact)
   await recall(page, ref, MEMORY_RECALL_NONE)
-  await settingsPage(admin, 'Team settings', 'Team memory')
-  await expect(main(admin)).toContainText('A team rule counts once an admin approves it.')
+  await memoryPage(admin, 'team')
+  await expect(main(admin)).toContainText('A new one, or a change, counts once an admin approves it.')
   await expect(main(admin).getByRole('switch')).toHaveCount(0)
   await shot(admin, 'S5-an-admins-rule-waits')
   await admin.getByRole('button', { name: `Approve: ${fact}`, exact: true }).click()
@@ -391,8 +399,7 @@ test('S10: The maker deletes a skill and it is gone; another Member can\'t see o
     await goTo(page, '#/skills')
     await main(page).getByRole('button', { name: SKILL, exact: true }).click()
     await expect(h1(page)).toHaveText(SKILL)
-    await page.getByRole('button', { name: `More for ${SKILL}` }).click()
-    await page.getByRole('menuitem', { name: 'Delete skill' }).click()
+    await page.getByRole('button', { name: 'Delete skill' }).click()
     const ask = page.getByRole('dialog', { name: 'Delete skill' })
     await expect(ask).toBeVisible()
     await ask.getByRole('button', { name: 'Delete skill', exact: true }).click()
@@ -408,8 +415,7 @@ test('S10: The maker deletes a skill and it is gone; another Member can\'t see o
     await ready(admin)
     await main(admin).getByRole('button', { name: SKILL, exact: true }).click()
     await expect(h1(admin)).toHaveText(SKILL)
-    await admin.getByRole('button', { name: `More for ${SKILL}` }).click()
-    await admin.getByRole('menuitem', { name: 'Delete skill' }).click()
+    await admin.getByRole('button', { name: 'Delete skill' }).click()
     await admin.getByRole('dialog', { name: 'Delete skill' }).getByRole('button', { name: 'Delete skill', exact: true }).click()
     await expect(admin).toHaveURL(/#\/skills$/)
     await expect(main(admin).getByRole('button', { name: SKILL, exact: true })).toHaveCount(0)

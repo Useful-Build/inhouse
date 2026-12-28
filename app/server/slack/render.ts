@@ -149,7 +149,7 @@ export function answerOf(texts: readonly TextPart[]): TextPart[] {
   return [...drawn, last]
 }
 
-/** A link to one of the app's own pages (`#/settings/team-memory`) leads there from Slack too: the app's own address, kept as a tool's link is. */
+/** A link to one of the app's own pages (`#/memory`) leads there from Slack too: the app's own address, kept as a tool's link is. */
 function withAppLinks(part: TextPart, origin: string): TextPart {
   const pages: string[] = []
   const text = part.text.replace(/\]\((#\/[\w/%.~-]*)\)/g, (_link, page: string) => `](${pages[pages.push(`${origin}/${page}`) - 1]})`)

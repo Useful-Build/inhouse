@@ -163,7 +163,6 @@ describe('the setup list, by tool key', () => {
     const ctx = ctxOf(firstDay())
     expect(toolView(ctx, 'store').listLine).toBe('Connecting today')
     expect(toolView(ctx, 'help-desk').listLine).toBe('Tomorrow')
-    expect(toolView(ctx, 'store').connectedRow).toBe('Not yet')
   })
 
   test('with no setup entry, a tool being connected says when it goes live', () => {

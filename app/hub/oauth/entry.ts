@@ -7,7 +7,7 @@ import { homeObject } from '../../shared/home-region'
 import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
-  AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, CardStockFacts, CardStockRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
+  AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, CardStockFacts, CardStockRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor, ConnectionChecked,
   ConnectionCredential, ConnectionIconAnswer, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, ListWriteToolsResult,
   ListToolsRequest,
@@ -199,7 +199,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async setConnectionCredential(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>> {
     return guarded(this.env, async () => G.setConnectionCredential(await connectionDeps(this.env), scope, req))
   }
-  async checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>> {
+  async checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionChecked>> {
     return answered(this.env, async () => G.checkConnection(await connectionDeps(this.env), scope, req))
   }
   async listConnectionTools(scope: CallerScope, req: ListToolsRequest): Promise<HubResult<ConnectionTools>> {

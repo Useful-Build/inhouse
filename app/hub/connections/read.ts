@@ -157,7 +157,7 @@ export function refusedArgOf(message: string, args: Record<string, unknown>, sch
 }
 
 /** What a read that carries a quote is refused with, for the agent to act on: said here, so a script's call reads it too. */
-export const QUOTE_NEEDS_OK = "it carries a quote, so it would spend, and only a call a person approved may. Nothing was sent; don't retry. If one of your actions takes the quote, use that: it asks the person first. If none does, tell the person an admin can set this tool to Needs approval in Tools"
+export const QUOTE_NEEDS_OK = "it carries a quote, so it would spend, and only a call a person approved may. Nothing was sent; don't retry. If one of your actions takes the quote, use that: it asks the person first. If none does, tell the person an admin can set this tool to Ask first in Plugins > Connectors"
 
 /**
  * Inside the object: one read by our name. A name that isn't a confirmed, unhidden read tool of this record now answers

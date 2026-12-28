@@ -5,7 +5,7 @@ import { AgentError } from '../../../agent/types'
 import type { SlackClient, SlackTeammate, TeammateChannelChoices } from '../../../agent/types'
 import type { SLACK_CHANNELS_MAX } from '../../../../shared/contract/slack'
 import { CONFLICT, NOTIFY_REASON } from '../../../../shared/contract/error-codes'
-import { CHANGED, CHANNEL_REFUSED, LINK_ENDED, LINK_FAILED, NOT_CONNECTED, SAVE_FAILED, TURNED_OFF, UNLINK_FAILED } from './words'
+import { ADDED, CHANGED, CHANNEL_REFUSED, LINK_ENDED, LINK_FAILED, NOT_CONNECTED, REMOVED, SAVE_FAILED, TURNED_OFF, UNLINK_FAILED, UNLINKED } from './words'
 
 /** The contract's own number, held to it by its type: importing the value would bring zod to the page. */
 export const CHANNELS_MAX = 30 satisfies typeof SLACK_CHANNELS_MAX
@@ -24,8 +24,8 @@ export interface SlackState {
 
 export interface SlackDeps {
   slack: SlackClient
-  /** `failed`: what was asked for didn't happen. */
-  toast(text: string, failed?: boolean): void
+  /** `failed`: what was asked for didn't happen. `undo`: takes back what did. */
+  toast(text: string, failed?: boolean, undo?: () => void): void
   /** Sends the browser to Slack's sign-in page. */
   leave(url: string): void
 }
@@ -67,14 +67,15 @@ export function createSlackStore({ slack: client, toast, leave }: SlackDeps) {
     }
   }
 
-  /** One change at a time. `run` answers the settings after it, or null when it left for Slack (still busy: the page is going). */
-  async function change(busy: SlackBusy, run: () => Promise<SlackTeammate | null>, refused: (e: AgentError | null) => string): Promise<void> {
-    if (s.busy !== null) return
+  /** One change at a time. `run` answers the settings after it, or null when it left for Slack (still busy: the page is going). True once it's done. */
+  async function change(busy: SlackBusy, run: () => Promise<SlackTeammate | null>, refused: (e: AgentError | null) => string): Promise<boolean> {
+    if (s.busy !== null) return false
     changes++
     set({ busy })
     try {
       const slack = await run()
       if (slack !== null) set({ slack, busy: null })
+      return true
     } catch (e) {
       const err = e instanceof AgentError ? e : null
       // A save's conflict with no reason is a stale rev. Linking's only conflict is that it's turned off.
@@ -83,14 +84,19 @@ export function createSlackStore({ slack: client, toast, leave }: SlackDeps) {
       toast(stale ? CHANGED : refused(err), true)
       // What the change was made against may be old (a read it overtook was dropped).
       if (!(stale && err.current)) await read()
+      return false
     }
   }
 
   const save = (next: { on?: boolean; channelIds?: string[] }, name = 'That channel') => {
     const now = s.slack
-    if (now === null) return Promise.resolve()
+    if (now === null) return Promise.resolve(false)
     return change('save', () => client.save({ on: now.state === 'on', channelIds: now.channels.map(c => c.id), ...next, ifRev: now.rev }), e =>
       e?.reason && Object.hasOwn(CHANNEL_REFUSED, e.reason) ? CHANNEL_REFUSED[e.reason]!(name) : e?.reason === NOTIFY_REASON.slackNotConnected ? NOT_CONNECTED : SAVE_FAILED)
+  }
+
+  const add = async (c: { id: string; name: string }): Promise<void> => {
+    if (await save({ channelIds: [...(s.slack?.channels ?? []).map(x => x.id), c.id] }, `#${c.name}`)) toast(ADDED(`#${c.name}`))
   }
 
   return {
@@ -99,15 +105,18 @@ export function createSlackStore({ slack: client, toast, leave }: SlackDeps) {
     read,
     loadChannels,
     turn: (on: boolean) => save({ on }),
-    add: (c: { id: string; name: string }) => save({ channelIds: [...(s.slack?.channels ?? []).map(x => x.id), c.id] }, `#${c.name}`),
-    remove: (id: string) => save({ channelIds: (s.slack?.channels ?? []).map(c => c.id).filter(x => x !== id) }),
+    add,
+    remove: async (id: string): Promise<void> => {
+      const gone = s.slack?.channels.find(c => c.id === id)
+      if (gone !== undefined && await save({ channelIds: s.slack!.channels.map(c => c.id).filter(x => x !== id) })) toast(REMOVED(`#${gone.name}`), false, () => void add(gone))
+    },
     link: () => change('link', async () => {
       const url = await client.link()
       if (url !== null) { leave(url); return null }
       toast(LINK_ENDED.linked)
       return client.read()
     }, e => (e?.code === CONFLICT ? TURNED_OFF : LINK_FAILED)),
-    unlink: () => change('unlink', () => client.unlink(), () => UNLINK_FAILED),
+    unlink: async (): Promise<void> => { if (await change('unlink', () => client.unlink(), () => UNLINK_FAILED)) toast(UNLINKED) },
     /** Back from Slack's page through the browser's own cache: nothing is on its way any more. */
     restored: () => set({ busy: null }),
   }

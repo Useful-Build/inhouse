@@ -69,11 +69,11 @@ describe('the literal cases (failures 1 to 4)', () => {
     const refused = await call(P1, 'memory_save', { scope: 'person', text: 'Tia wants bold totals' })
     expect(refused.isError).toBe(true)
     expect(dataOf(refused)).toEqual({ error: 'learning_off' })
-    expect(refused.content[0].text).toBe('Not saved: this person turned off "Learn from my tasks" in Settings, so don\'t save their preferences. Don\'t save it for the team instead. If they want it saved, they can turn it back on.')
+    expect(refused.content[0].text).toBe('Not saved: this person turned off "Learn from my tasks" in Plugins > Memory, so don\'t save their preferences. Don\'t save it for the team instead. If they want it saved, they can turn it back on.')
     expect(await db.prepare("SELECT COUNT(*) AS n FROM memories WHERE text = 'Tia wants bold totals'").first<number>('n')).toBe(0)
     const upRefused = await call(P1, 'memory_update', { memory_id: mine, text: 'Tia likes very tidy tables' })
     expect(dataOf(upRefused)).toEqual({ error: 'learning_off' })
-    expect(upRefused.content[0].text).toBe('Not changed: this person turned off "Learn from my tasks" in Settings, so don\'t change their saved preferences. If they want that, they can turn it back on.')
+    expect(upRefused.content[0].text).toBe('Not changed: this person turned off "Learn from my tasks" in Plugins > Memory, so don\'t change their saved preferences. If they want that, they can turn it back on.')
     expect(await row(mine)).toEqual({ status: 'active', text: 'Tia likes tidy tables', rev: 1 })
     expect((await call(P1, 'memory_save', { scope: 'brand', text: 'Learn-off brand fact one' })).isError).toBeUndefined()
     expect(dataOf((await call(P1, 'memory_forget', { memory_id: mine })))).toEqual({ memory_id: mine, forgotten: true })
@@ -136,7 +136,7 @@ describe('the literal cases (failures 1 to 4)', () => {
   it('the waiting answer for a save says who approves it and where', async () => {
     await reset()
     const r = await call(P1, 'memory_save', { scope: 'brand', text: 'Waiting answer fact' })
-    expect(r.content[0].text).toMatch(new RegExp(`^Proposed for the team \\(memory_id: ${savedId(r)}\\)\\. An admin approves it in \\[Settings > Team memory\\]\\(#/settings/team-memory\\)\\. It isn't the team's rule until then\\.`))
+    expect(r.content[0].text).toMatch(new RegExp(`^Proposed for the team \\(memory_id: ${savedId(r)}\\)\\. An admin approves it in \\[Plugins > Memory\\]\\(#/memory\\)\\. It isn't the team's rule until then\\.`))
   })
 
   it('an admin\'s restore sends a fact to waiting; waiting facts are never found', async () => {

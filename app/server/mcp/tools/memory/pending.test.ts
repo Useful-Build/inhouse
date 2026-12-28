@@ -45,7 +45,7 @@ async function call(who: string, name: string, args: Record<string, unknown>, tu
   const { result } = (await res.json()) as { result: { structuredContent: Record<string, unknown>; content: { text: string }[]; isError?: true } }
   return { text: result.content[0].text, data: result.structuredContent, isError: result.isError === true }
 }
-const LINK = '[Settings > Team memory](#/settings/team-memory)'
+const LINK = '[Plugins > Memory](#/memory)'
 const ADMIN_DECIDES = `An admin approves it in ${LINK}.`
 const YOURS = `Tell the person: "You can approve it here: ${LINK}."`
 const at = (actorId = DANA) => ({ actorId, requestId: `r-${++n}`, nowMs: now })

@@ -1065,7 +1065,7 @@ Chat: a task in Slack (product; the demo shows one)
             What people write there while it works comes the same way with the next ask, without Inhouse's own answers. So
             does an earlier ask that never reached the task, such as one from before its writer linked their account. In a thread with
             over 500 messages before the ask, the quote says the messages just before it are missing.
-            Who asks comes only from their own Slack link (Tools > Slack), looked up on every message: someone not
+            Who asks comes only from their own Slack link (Plugins > Connectors > Slack), looked up on every message: someone not
             linked gets the private link and nothing else, a guest one private line, a bot nothing. It works only in
             public channels an Admin picked that no other company shares, asked of Slack again before each answer. Tagged
             in any other channel it was invited to, a private one or a picked one made private since included, it tells the
@@ -1075,7 +1075,7 @@ Chat: a task in Slack (product; the demo shows one)
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
             `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
-            instead: a message typed here could be answered in the channel once it's on again. A channel made private, archived or shared since is taken off the picked list when Inhouse finds it closed, so the line offers a new task and Tools > Slack no longer lists it. A tab that holds the task
+            instead: a message typed here could be answered in the channel once it's on again. A channel made private, archived or shared since is taken off the picked list when Inhouse finds it closed, so the line offers a new task and Plugins > Connectors > Slack no longer lists it. A tab that holds the task
             reads its page again when the tools change, so the line follows the switch. An answer Slack won't take is said to be in Inhouse.
             An answer that also holds a part from a newer build (after a server rollback) is still posted: only its text is read.
             A file Inhouse refused to save is named in the answer, never a bare "Done."; a long job names at its end those
@@ -1996,8 +1996,8 @@ Chat: a proposed team rule
             a save retried), that turn shows the card of the proposal that waits, in its stored words, and an
             earlier card of the same proposal leaves the task (Stop then Retry shows one card, not two). An Admin's card reserves room for
             Approve and Reject and their caption while it checks the proposal (e2e/real/chat-open-ahead.spec.ts).
-            An Admin has Approve and Reject, the same decision as Settings > Team
-            memory at the revision the words had; a note about the words (contact details, a character nobody can see)
+            An Admin has Approve and Reject, the same decision as Plugins > Memory
+            at the revision the words had; a note about the words (contact details, a character nobody can see)
             shows too. A Member reads that it waits for an admin, with no buttons. Once decided, here, on Team memory or
             by anyone, the card says how it ended and has no buttons, also after a reload. A proposal that newer words
             replaced can't be approved from its old card: an Admin's card says it changed, shows what waits now and opens
@@ -2151,7 +2151,7 @@ Chat: a job a connected tool started comes back on its own (check-back)
             tries again each minute for an hour) and forgets one waiting when the page reloads
 
 Chat: the saved notes a task starts with (prompt v29)
-  Path:     a fact saved in one task (chat, Settings > Memory or Team memory) -> a new task that never mentions it
+  Path:     a fact saved in one task (chat, or Plugins > Memory) -> a new task that never mentions it
   Selector: none: the notes are in what the agent reads, never on the page; the steps "Saving a memory" and "Changing a
             memory" show when it saves or changes one, "Proposing a team rule" when a save is for the whole team
   Expected: the agent uses what the brand and the person told it before without being reminded. A session's first message

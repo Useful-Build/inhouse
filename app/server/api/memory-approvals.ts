@@ -23,7 +23,7 @@ const waitingLine = (f: Fact): WaitingMemory => {
   const note = [
     ...(personalDataIn(text) !== null ? [CONTACT_DETAILS_NOTE] : []),
     ...(argsCharProblem({ text }) !== null ? [HIDDEN_CHARACTER_NOTE] : []),
-  ].join(' ')
+  ].join('. ')
   return { ...decisionLine(f), kind: 'memory', scope: 'brand', waiting: true, ...(note === '' ? {} : { note }) }
 }
 

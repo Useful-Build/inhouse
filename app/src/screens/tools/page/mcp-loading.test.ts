@@ -11,6 +11,7 @@ const fake = vi.hoisted(() => ({
   me: { name: 'Ada', can: { editTechnical: true, manageTeam: false, viewUsage: false, manageBrand: false } },
   read: vi.fn(),
   tools: vi.fn(),
+  snapshot: { settings: {} },
 }))
 
 vi.mock('../../../agent', () => ({
@@ -19,7 +20,7 @@ vi.mock('../../../agent', () => ({
   agent: {
     subscribe: () => () => {},
     me: () => fake.me,
-    settings: () => ({}),
+    getSnapshot: () => fake.snapshot,
     retry: vi.fn(() => Promise.resolve()),
     setSetting: vi.fn(() => Promise.resolve()),
     setToggle: vi.fn(() => Promise.resolve()),
@@ -35,6 +36,7 @@ vi.mock('../../../agent', () => ({
   },
 }))
 
+vi.mock('../../plugin-trail', () => ({ useOpenedFrom: () => null }))
 vi.mock('../../../state/store', () => {
   const uiState = {
     go: vi.fn(), newChat: vi.fn(), showToast: vi.fn(), clearToast: vi.fn(),
@@ -101,10 +103,10 @@ describe('McpToolPage connection card loading placeholders', () => {
     fake.read.mockReturnValueOnce(new Promise<ConnectionDetail>(r => { settle = r }))
     await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: 'mcp:kestreldesk', detail, connection: detail.connection! }))))
     expect(host.querySelectorAll('[data-conn-loading]').length).toBe(2)
-    expect(host.textContent).toContain('Sign-in')
+    expect(host.textContent).toContain('Since')
     expect(host.textContent).toContain('Address')
     await act(async () => { settle(conn); await Promise.resolve() })
     expect(host.querySelectorAll('[data-conn-loading]').length).toBe(0)
-    expect(host.textContent).toContain('Signed in at auth.kestreldesk.com')
+    expect(host.textContent).toContain('mcp.kestreldesk.com')
   })
 })

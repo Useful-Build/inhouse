@@ -23,8 +23,8 @@ describe('text (failure 1)', () => {
   ])('%s', (_what, text, want) => expect(safeText(part(text, { toolLinks: ['https://shop.example.com/o/1'] }))).toBe(want))
   it("a link to a page of the app opens that page, and nothing else becomes a link", () => {
     const shown = (text: string, more?: object) => (answerMessages([part(text, more)], [], APP)[0]!.blocks[0] as { text: string }).text
-    const told = 'You can approve it here: [Settings > Team memory](#/settings/team-memory).'
-    expect(shown(told)).toBe('You can approve it here: [Settings > Team memory](https://brand.example.com/#/settings/team-memory).')
+    const told = 'You can approve it here: [Plugins > Memory](#/memory).'
+    expect(shown(told)).toBe('You can approve it here: [Plugins > Memory](https://brand.example.com/#/memory).')
     expect(shown(told, { linksChecked: undefined })).toBe(shown(told))
     expect(shown('[Tools](#/tools) and [other](https://other.example/#/tools)')).toBe('[Tools](https://brand.example.com/#/tools) and other `https://other.example/#/tools`')
     expect(shown('[a](#/x|https://other.example) [b](#note)')).not.toContain('](')

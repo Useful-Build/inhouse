@@ -1,5 +1,6 @@
 // The store's sidebar and navigation actions.
 import { rememberTrigger } from '../ui/dialogs'
+import { memoryOfTab } from '../shell/memory-route'
 import type { SetUi, GetUi, UiState, UiActions } from './store-types'
 
 const SIDEBAR_KEY = 'inhouse.ui.sidebar.v1'
@@ -24,11 +25,16 @@ export function sidebar(set: SetUi, get: GetUi): Pick<UiState & UiActions, 'pale
 
 export function navigation(set: SetUi): Pick<UiActions, 'go' | 'openTool' | 'openSkill' | 'openSettings' | 'openProblem' | 'stepProblem' | 'closeProblem' | 'openPop' | 'closeOverlays'> {
   return {
-    go: (page, extra) => set({ page, openId: null, pop: null, sideOpen: false, ...extra }),
+    // Memory opens on the team's unless `extra` says whose.
+    go: (page, extra) => set({ page, openId: null, pop: null, sideOpen: false, memoryOf: 'team', ...extra }),
     openTool: key => set({ page: 'app', appKey: key, pop: null, openId: null, sideOpen: false }),
     openSkill: key => set({ page: 'skill', skillKey: key, pop: null, openId: null, sideOpen: false }),
     // The page itself, never the phone menu (openSettingsMenu asks for the menu).
-    openSettings: tab => set({ page: 'settings', setTab: tab, setMenu: false, pop: null, openId: null, sideOpen: false }),
+    // Memory was two of these pages: their ids (an older notice's link) open its page.
+    openSettings: tab => {
+      const memoryOf = memoryOfTab(tab)
+      set({ ...(memoryOf ? { page: 'memory', memoryOf } : { page: 'settings', setTab: tab, setMenu: false }), pop: null, openId: null, sideOpen: false })
+    },
     openProblem: (id, queue) => { rememberTrigger(); set({ openId: id, queue: queue?.includes(id) ? queue : [] }) },
     stepProblem: id => set({ openId: id, editing: null }),
     closeProblem: () => set({ openId: null, queue: [], editing: null }),

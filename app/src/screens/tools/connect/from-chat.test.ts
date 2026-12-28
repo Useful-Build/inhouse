@@ -54,7 +54,7 @@ describe('connectCatalog', () => {
   test.each([
     ['detect names another login host', { detect: vi.fn(async () => found({ destinations: { ...DEST, authorize: 'https://login.example.net/authorize' } })) }],
     ['detect says it needs a key', { detect: vi.fn(async () => found({ outcome: 'key' })) }],
-  ])('%s: nothing is set up, and the card says to connect it from Tools', async (_, o) => {
+  ])('%s: nothing is set up, and the card says to connect it from Connectors', async (_, o) => {
     const c = client(o)
     const step = await connectCatalog(c, KLAVIYO, { leave: true })
     expect(step).toEqual({ stop: 'moved', open: 'connect', connection: null })
@@ -130,14 +130,14 @@ describe('connectCatalog', () => {
 
 describe('what the card says', () => {
   test('connected, in one line, from what the hub applied: never "on" when no read is', () => {
-    expect(connectedSummary({ read: 8, write: 0, ask: 0, off: 4 })).toBe('Connected. 12 tools, 8 reads on.')
-    expect(connectedSummary({ read: 1, write: 0, ask: 0, off: 0 })).toBe('Connected. 1 tool, 1 read on.')
-    expect(connectedSummary({ read: 0, write: 0, ask: 0, off: 12 })).toBe('Connected. 12 tools, all blocked. Allow what you need on its Tools page.')
+    expect(connectedSummary({ read: 8, write: 0, ask: 0, off: 4 })).toBe('Connected. 12 actions, 8 reads on.')
+    expect(connectedSummary({ read: 1, write: 0, ask: 0, off: 0 })).toBe('Connected. 1 action, 1 read on.')
+    expect(connectedSummary({ read: 0, write: 0, ask: 0, off: 12 })).toBe('Connected. 12 actions, all blocked. Allow what you need on its page in Connectors.')
     // No tool marked read-only: every one needs approval, and none has to be turned on first.
-    expect(connectedSummary({ read: 0, write: 0, ask: 2, off: 1 })).toBe('Connected. 3 tools, each use needs approval.')
+    expect(connectedSummary({ read: 0, write: 0, ask: 2, off: 1 })).toBe('Connected. 3 actions, each use asks first.')
   })
   test('an address card says the tool by name, where the card only knew a host', () => {
-    expect(connectedSummary({ read: 2, write: 0, ask: 0, off: 0 }, 'Acme Ops')).toBe('Connected Acme Ops. 2 tools, 2 reads on.')
+    expect(connectedSummary({ read: 2, write: 0, ask: 0, off: 0 }, 'Acme Ops')).toBe('Connected Acme Ops. 2 actions, 2 reads on.')
   })
   test('every stop says where to carry on, with no dash', () => {
     for (const f of Object.values(STOP_TEXT)) expect(f('Klaviyo')).toMatch(/^[^—–]+\.$/)

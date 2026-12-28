@@ -302,7 +302,9 @@ describe('the tools connected by address, as an Admin reads them', () => {
     const a = new MockAgent()
     const lark = await a.connections.tools(LARK)
     // The changed one no longer matches what an Admin confirmed; the rest do.
-    expect(lark.tools.map(x => x.confirmedHash === x.defHash)).toEqual([true, true, true, false, false])
+    expect(lark.tools.map(x => x.confirmedHash === x.defHash)).toEqual([true, true, true, false, true])
+    // The new one asks first until an Admin has looked, as the hub starts one the server adds.
+    expect(lark.tools.filter(x => x.added).map(x => [x.name, x.mode])).toEqual([['list_ticket_tags', 'ask']])
     expect(lark.tools.every(x => /^[0-9a-f]{64}$/.test(x.defHash))).toBe(true)
     const ledger = await a.connections.read(LEDGER)
     expect([ledger.state, ledger.list]).toEqual(['waiting_signin', null])
@@ -458,12 +460,24 @@ describe('the tool page\'s own steps in the demo', () => {
     expect(d.clientId).toBe('lkd-app-4f7c2a9e81d3')
     expect(d.signedInAt?.ms).toBeLessThan(d.list!.fetchedAt.ms)
     const before = await a.connections.tools(LARK)
-    expect(await a.connections.check(LARK)).toEqual({ listed: before.tools.length })
+    const none = { added: 0, addedAsk: 0, updated: 0, updatedAsk: 0, removed: 0 }
+    expect(await a.connections.check(LARK)).toEqual({ listed: before.tools.length, changes: { ...none, updated: 1 } })
     const after = await a.connections.tools(LARK)
-    expect(after.tools).toEqual(before.tools)
+    expect(after.tools).toEqual(before.tools.map(t => (t.hidden === 'changed' ? { ...t, hidden: null, confirmedHash: t.defHash } : t)))
+    // Once: the next check finds nothing.
+    expect(await a.connections.check(LARK)).toEqual({ listed: before.tools.length, changes: none })
     expect(after.list!.fetchedAt.ms).toBeGreaterThan(before.list!.fetchedAt.ms)
-    // The list's row keeps what the sample said of it: the changed tool still counts, and the scope a call asked for.
-    expect(a.read().tools.details[LARK]?.connection).toMatchObject({ state: 'live', changed: 1, stepUp: true })
+    // The list's row keeps what the sample said of it, the scope a call asked for, and nothing waits any more.
+    expect(a.read().tools.details[LARK]?.connection).toMatchObject({ state: 'live', changed: 0, stepUp: true })
+  })
+  it('a check of Higgsfield finds two new actions that ask first, once', async () => {
+    const a = new MockAgent()
+    const id = 'mcp:higgsfield'
+    const before = await a.connections.tools(id)
+    expect((await a.connections.check(id)).changes).toMatchObject({ added: 2, addedAsk: 2, updated: 0 })
+    const after = await a.connections.tools(id)
+    expect(after.tools.slice(before.tools.length).map(t => [t.title, t.mode, t.added])).toEqual([['Upscale an image', 'ask', true], ['Make a video', 'ask', true]])
+    expect((await a.connections.check(id)).changes).toMatchObject({ added: 0 })
   })
   it('a new name and what it\'s for take at the revision read, on the page and in the list; a stale revision is a conflict', async () => {
     const a = new MockAgent()

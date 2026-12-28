@@ -100,7 +100,7 @@ describe('a brand with other tools and no store (failures 1 and 2)', () => {
       skipped_tools_json: '[{"tool":"stripe","reason":"paused"}]',
     })
     // Its report names the tool and the hub's reason, and no card the model claimed.
-    expect(await reportText(s.key)).toBe("Nothing I read needs you today.\n\nI couldn't read:\n- Stripe: paused in Tools\n\nCards an earlier check found there stay on Today.")
+    expect(await reportText(s.key)).toBe("Nothing I read needs you today.\n\nI couldn't read:\n- Stripe: paused in Connectors\n\nCards an earlier check found there stay on Today.")
     expect(await count('today_items')).toBe(0)
   })
 
@@ -156,7 +156,7 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
     const end = { iso: '2026-06-01T12:03:00.000Z', ms: at('2026-06-01T12:03:00Z') }
     expect(today.skippedTools).toEqual([
       { tool: 'stripe', name: 'Stripe', reason: 'login_expired', areaNote: 'Needs someone to sign in again', at: end },
-      { tool: 'klaviyo', name: 'Klaviyo', reason: 'paused', areaNote: 'Paused in Tools', at: end },
+      { tool: 'klaviyo', name: 'Klaviyo', reason: 'paused', areaNote: 'Paused in Connectors', at: end },
       { tool: 'gorgias', name: 'Gorgias', reason: 'unavailable', areaNote: "Wasn't answering", at: end },
       { tool: 'shipbob', name: 'ShipBob', reason: 'not_read', areaNote: "Couldn't read ShipBob shipments", at: end },
     ])
@@ -164,7 +164,7 @@ describe('skipped tools come from the hub and the turn (failure 3)', () => {
     // The run's report: the card it stored, then each skipped tool once, by name, with the hub's reason where it gave one.
     expect(await reportText(s.key)).toBe([
       'I checked Shopify and found 1 thing for Today.', '', '- **Title of late-orders**', '  sub', '  Next: Do the next thing', '',
-      "I couldn't read:", '- Stripe: needs someone to sign in again', '- Klaviyo: paused in Tools', "- Gorgias: wasn't answering", '- ShipBob', '',
+      "I couldn't read:", '- Stripe: needs someone to sign in again', '- Klaviyo: paused in Connectors', "- Gorgias: wasn't answering", '- ShipBob', '',
       'Cards an earlier check found there stay on Today.',
     ].join('\n'))
     // The run's own receipt is the store's and ShipBob's, the one readable tool it left unread: it checked nothing else.

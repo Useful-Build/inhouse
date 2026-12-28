@@ -48,7 +48,7 @@ test("a vendor key no tool lists yet (a lead's tool, a tool to connect) keeps it
 test("a fix card's tool reads Resume only when the ideas say it is paused; any other tool by its state", () => {
   const lapsed: Deal = { from: 'unreadable', fix: { tool: 'shopify', name: 'Shopify', paused: false, fact: 'The login expired on Dec 12.' } }
   expect(pausedOf(lapsed, 'shopify', 'paused'), 'paused and its login lapsed: Reconnect').toBe(false)
-  const paused: Deal = { from: 'unreadable', fix: { tool: 'mcp:email', name: 'Klaviyo', paused: true, fact: 'An Admin paused it in Tools.' } }
+  const paused: Deal = { from: 'unreadable', fix: { tool: 'mcp:email', name: 'Klaviyo', paused: true, fact: 'An Admin paused it in Connectors.' } }
   expect(pausedOf(paused, 'mcp:email', 'disconnected')).toBe(true)
   expect(pausedOf({ from: 'no-tools' }, 'shopify', 'paused')).toBe(true)
   expect(pausedOf({ from: 'no-tools' }, 'shopify', 'disconnected')).toBe(false)

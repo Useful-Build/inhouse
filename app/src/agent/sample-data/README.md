@@ -24,7 +24,7 @@ Help and guides, opened from the account menu. Short answers, written for the No
 
 ## memory.json
 
-Team memory starts in Act. Each line can be forgotten (with undo).
+The Memory page's lines, newest first: the team's and Sam's own, each with who said it and when. `previous` is what an approved change replaced. `waiting` is what an admin decides on: `rule` with `proposed` or `retiring` is about a team line, `text` alone is a new one, and `note` is what an admin should know first.
 
 ## problems.json
 

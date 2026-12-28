@@ -59,53 +59,46 @@ test('an Admin sets one tool and a whole group from the Permissions tab; a Membe
     await signedIn(page, context, 'admin', `#/tools/${id}`)
     const reads = page.locator('[data-permission-group="read"]')
     const writes = page.locator('[data-permission-group="write"]')
-    await expect(reads.getByRole('heading', { level: 2 })).toContainText('Read-only tools')
-    await expect(writes.getByRole('heading', { level: 2 })).toContainText('Write/delete tools')
+    await expect(reads.getByRole('heading', { level: 2 })).toContainText('Reads')
+    await expect(writes.getByRole('heading', { level: 2 })).toContainText('Changes')
     await expect(reads.locator('[data-permission="notes_read"]')).toHaveAttribute('data-level', 'allow')
     await expect(writes.locator('[data-permission="notes_write"]')).toBeVisible()
     await expect(reads).toHaveAttribute('data-level', 'allow')
     await checkBothThemes(page, 'tool-permissions-admin')
 
-    // One tool: notes_read to Needs approval. Saved as Ask each time, and the group turns Mixed.
-    await reads.getByRole('button', { name: 'Permission for Notes read: Always allow' }).click()
-    await expect(page.getByRole('menuitemradio')).toHaveCount(3)
-    await expect(page.getByRole('menuitemradio', { name: /^Needs approval/ })).toContainText('Your Inhouse agent asks before each use')
-    await checkBothThemes(page, 'tool-permissions-menu')
-    await page.getByRole('menuitemradio', { name: /^Needs approval/ }).click()
-    await expect(page.locator('[data-toast]').filter({ hasText: 'Notes read needs approval.' })).toBeVisible()
+    /** One of a switch's three choices, by the switch's name. */
+    const choice = (name: string, level: string) => main(page).getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: level, exact: true })
+    // One action: notes_read to Ask first. Saved as Ask each time, and the group turns Mixed.
+    await choice('Permission for Notes read', 'Ask first').click()
+    await expect(page.locator('[data-toast]').filter({ hasText: 'Notes read asks first.' })).toBeVisible()
     await expect(reads.locator('[data-permission="notes_read"]')).toHaveAttribute('data-level', 'approve')
     await expect(reads).toHaveAttribute('data-level', 'mixed')
-    await expect(reads.getByRole('button', { name: 'Permission for every read-only tool: Mixed' })).toBeVisible()
+    await expect(reads).toContainText('Mixed')
     expect((await modes(request, id)).notes_read).toBe('ask')
-    await expect(page.getByRole('menu')).toHaveCount(0)
 
-    // The read-only group, back to Always allow in one go: reads run as reads, so nothing to confirm.
-    await reads.getByRole('button', { name: 'Permission for every read-only tool: Mixed' }).click()
-    await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
+    // The reads, back to Always allow in one go: reads run as reads, so nothing to confirm.
+    await choice('Permission for all reads', 'Always allow').click()
     await expect(reads).toHaveAttribute('data-level', 'allow')
-    // The group's menu has closed (its exit animation done) before the next one opens, so only one menu's items show.
-    await expect(page.getByRole('menu')).toHaveCount(0)
     const readNames = await reads.locator('[data-permission]').evaluateAll(els => els.map(e => e.getAttribute('data-permission')!))
     // The page shows a group's new level as soon as it's picked, before its save lands: the server is polled until it
     // says the same, never read once.
     await expect.poll(async () => { const m = await modes(request, id); return readNames.filter(n => m[n] !== 'read') }).toEqual([])
 
-    // The write/delete group to Always allow: it asks first, then every write in it runs without a card.
-    const writeGroup = writes.getByRole('button', { name: /^Permission for every write\/delete tool: / })
-    await writeGroup.click()
-    await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
+    // The changes to Always allow: it asks first, then every one in the group runs without a card.
+    await expect(choice('Permission for all changes', 'Always allow')).toBeEnabled()
+    await choice('Permission for all changes', 'Always allow').click()
     const confirm = page.getByRole('dialog', { name: /^Always allow / })
-    await expect(confirm).toContainText('Each use goes out at once')
+    await expect(confirm).toContainText('without asking first')
     await confirm.getByRole('button', { name: 'Always allow', exact: true }).click()
     await expect(writes).toHaveAttribute('data-level', 'allow')
     await expect.poll(async () => (await modes(request, id)).notes_write).toBe('write')
 
-    // A Member reads the same levels, with no menu; the server refuses a Member's change.
+    // A Member reads the same levels, with no switch; the server refuses a Member's change.
     await signedIn(page, context, 'dana', `#/tools/${id}`)
-    await expect(page.getByText(/^An admin chooses when your Inhouse agent can use each tool in/)).toBeVisible()
+    await expect(page.getByText(/^An admin chooses these\./)).toBeVisible()
     await expect(reads.locator('[data-permission="notes_read"]')).toHaveAttribute('data-level', 'allow')
     await expect(writes.locator('[data-permission="notes_write"]')).toContainText('Always allow')
-    await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
+    await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
     await checkBothThemes(page, 'tool-permissions-member')
     const s = await toolsOf(request, id)
     const w = s.tools.find(t => t.name === 'notes_write')!

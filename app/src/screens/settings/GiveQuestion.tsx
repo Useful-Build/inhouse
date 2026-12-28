@@ -1,23 +1,9 @@
 // The one question before a change that gives something rather than taking it away (marking a
-// channel for alerts gives the agent a standing permission). `Confirm` (ui/fields.tsx) with its action drawn as a
-// normal one, not in the destructive colour (DESIGN.md). Its own file, in the Settings chunk: ui/fields.tsx loads with
-// Today, under its size budget.
+// channel for alerts gives the agent a standing permission): `Confirm` (ui/fields.tsx) with its action drawn as a
+// normal one, not in the destructive colour (DESIGN.md).
 import type { ReactNode } from 'react'
-import { Button, Window } from '../../ui'
-import { useEscape } from '../../ui/fields'
+import { Confirm } from '../../ui/fields'
 
 export function GiveQuestion({ title, children, action, onCancel, onConfirm }: { title: string; children: ReactNode; action: string; onCancel: () => void; onConfirm: () => void }) {
-  useEscape(onCancel)
-  return (
-    <Window onClose={onCancel} label={title} size="sm" layer="confirm" initialFocus="[data-cancel]">
-      <div className="px-5.5 pt-5.5 pb-5">
-        <h2 className="text-xl font-semibold tracking-stat">{title}</h2>
-        <p className="mt-2 mb-0 text-base leading-prose text-foreground-3">{children}</p>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="outline" size="lg" data-cancel onClick={onCancel}>Cancel</Button>
-          <Button size="lg" onClick={onConfirm}>{action}</Button>
-        </div>
-      </div>
-    </Window>
-  )
+  return <Confirm label={title} title={title} action={action} tone="primary" onCancel={onCancel} onConfirm={onConfirm}>{children}</Confirm>
 }

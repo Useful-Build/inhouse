@@ -42,7 +42,7 @@ export function useTrustOffer(readAgain: (now: ConnectionDetail) => void) {
       await agent.connections.setTrusted(c.id, { trusted: true, ifRev: c.rev })
       void agent.retry('tools')
       if (!alive.current) return
-      useUi.getState().showToast(`${c.name} is trusted with your other tools' data.`)
+      useUi.getState().showToast(`${c.name} can get your other tools' data.`)
       setSave(CLEAR)
       then()
     } catch (e) {
@@ -57,7 +57,7 @@ export function useTrustOffer(readAgain: (now: ConnectionDetail) => void) {
         setSave({ saving: false, error: null, landed: true })
         return
       }
-      setSave({ saving: false, landed: false, error: conflict ? 'Someone changed this tool meanwhile. Try again.' : `Trusting ${c.name} didn't save. Try again, or untick it.` })
+      setSave({ saving: false, landed: false, error: conflict ? 'Someone changed this connector meanwhile. Try again.' : `Sharing with ${c.name} didn't save. Try again, or untick it.` })
     } finally {
       leaving.current = false
     }

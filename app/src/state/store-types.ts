@@ -6,7 +6,9 @@ import type { ChatView } from '../screens/chat/view'
 import type { TurnFile } from '../../shared/contract/runs'
 import type { PanelFile, SidePanel } from './side-panel'
 
-export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'results' | 'settings'
+export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'memory' | 'usage' | 'results' | 'settings'
+/** Whose memory the Memory page shows: the team's or the person's own. */
+export type MemoryOf = 'team' | 'you'
 export type Pop = null | 'notif' | 'me' | 'help' | 'rules'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
 export type ActivityFilter = 'all' | 'change'
@@ -177,7 +179,7 @@ export interface UiState {
   connectKey: string
   /** A catalog entry (its key) whose Connect opened the connect dialog: the dialog takes it and clears it; '' for none. */
   connectEntry: string
-  /** The tab a tool page opens on next (the connect dialog's Review each tool opens Permissions); it takes it and clears it. */
+  /** The tab a tool page opens on next (Check for updates opens Permissions); it takes it and clears it. */
   toolTab: 'permissions' | null
   /** The tool whose own page is removing it: its leaving the list is this person's doing, not a link to a page that doesn't exist. */
   removingTool: string | null
@@ -186,6 +188,7 @@ export interface UiState {
   /** The routine whose panel Routines opens when it next shows (a chat's routine card's Open); it takes it and clears it. */
   routineOpen: string | null
   setTab: string
+  memoryOf: MemoryOf
   /** The review window. */
   openId: string | null
   /** The list the review window was opened from (Today's needs-you cards, Approvals' waiting drafts): what "1 of N" steps through. */

@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { ActivityLine, AgentData, Instant, StageIndex, ToolDetail } from '../agent/types'
-import { STAGE_TAGS, activityRows, stageLocked, toolAccess, toolView } from './derive'
+import { STAGE_TAGS, activityRows, stageLocked, toolView } from './derive'
 import type { Ctx } from './derive'
 
 const stub = new HttpAgent()
@@ -36,7 +36,6 @@ describe("a tool's abilities and access", () => {
   test('the product says read only while no write operation on the tool is enabled', () => {
     const ctx = ctxOf(1, true, { tools: toolsWith(false) })
     expect(toolView(ctx, 'shopify').abilities.map(a => [a.key, a.locked, a.tag])).toEqual([['read', false, 'On']])
-    expect(toolAccess(ctx, 'shopify')).toBe('Read only')
   })
   test('once one is enabled, the product offers Draft for your approval too, and never a stage tag or "Do by itself"', () => {
     const ctx = ctxOf(1, true, { tools: toolsWith(true) })
@@ -46,15 +45,12 @@ describe("a tool's abilities and access", () => {
       expect(ab.locked).toBe(false)
       expect(STAGE_TAGS as readonly string[]).not.toContain(ab.tag)
     }
-    expect(toolAccess(ctx, 'shopify')).toBe('Reads it, and makes the changes you allow, each after your approval where one is needed')
   })
   test('the demo follows its stage, whatever `acts` says: at Act "Do by itself" is locked with the Run tag', () => {
     for (const acts of [false, true]) {
       const ctx = ctxOf(1, false, { tools: toolsWith(acts) })
       expect(toolView(ctx, 'shopify').abilities.map(a => [a.key, a.locked, a.tag])).toEqual([['read', false, 'On'], ['draft', false, 'On'], ['run', true, 'Run']])
-      expect(toolAccess(ctx, 'shopify')).toBe('Read, plus drafts you approve')
     }
-    expect(toolAccess(ctxOf(0, false, { tools: toolsWith(true) }), 'shopify')).toBe('Read only')
   })
 })
 

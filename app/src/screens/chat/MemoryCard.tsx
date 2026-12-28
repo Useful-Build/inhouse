@@ -1,6 +1,6 @@
 // A team rule the agent proposed, as its card in the chat that proposed it. The words are the proposal's own; how it stands
 // is the server's, read when the card shows and again when the team's memory changes. An Admin approves or rejects it here
-// through the same call as Settings > Team memory, at the revision these words had, so a proposal that moved is never
+// through the same call as Plugins > Memory, at the revision these words had, so a proposal that moved is never
 // decided by a press on its old words. The card then shows the new words and leaves the decision to Team memory: a
 // second click meant for the old words must not land on ones the person hasn't read.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -32,7 +32,7 @@ export function MemoryCard({ rule }: { rule: ProposedRule }) {
   // What a read answers follows the person's role, so a changed role reads again.
   useAgentData()
   const approves = agent.me()?.can.approveMemory === true
-  const openSettings = useUi(s => s.openSettings)
+  const go = useUi(s => s.go)
   const [standing, setStanding] = useState<ProposalStanding | null>(() => agent.memoryStandingNow?.(key, rev) ?? null)
   const [failed, setFailed] = useState(false)
   const [pressed, setPressed] = useState<string | null>(null)
@@ -94,7 +94,7 @@ export function MemoryCard({ rule }: { rule: ProposedRule }) {
         <div data-rule-newer>
           {newer.retiring === true && <p className={cn(LABEL, 'mt-3')}>{RULE_TITLE.retire}</p>}
           <RuleWords rule={newer} />
-          <Button variant="outline" className="mt-4 border-border-strong" onClick={() => openSettings('team-memory')}>Open team memory</Button>
+          <Button variant="outline" className="mt-4 border-border-strong" onClick={() => go('memory')}>Open team memory</Button>
         </div>
       )}
       {failed && open ? (

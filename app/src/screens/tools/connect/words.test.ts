@@ -59,10 +59,10 @@ describe('a reason on the fixed list', () => {
   })
   test("a vendor deferred for later reads as not available yet, calm, with somewhere to go: never as asking the tool's team", () => {
     const n = noticeOf(new AgentError('invalid', 'x', { reason: 'not_approved' }), 'detect')
-    expect(n).toMatchObject({ text: "This tool isn't available in Inhouse yet.", advice: "It's on our list for later. You can connect any other tool now.", reason: 'not_approved' })
+    expect(n).toMatchObject({ text: "This connector isn't available in Inhouse yet.", advice: "It's on our list for later. You can add any other connector now.", reason: 'not_approved' })
     // Nothing went wrong: a calm heading, never "We couldn't check that address", from an error or an answer alike.
-    expect(n).toMatchObject({ title: "This tool isn't available yet", calm: true })
-    expect(noticeOfReason('not_approved', 'detect')).toMatchObject({ title: "This tool isn't available yet", calm: true })
+    expect(n).toMatchObject({ title: "This connector isn't available yet", calm: true })
+    expect(noticeOfReason('not_approved', 'detect')).toMatchObject({ title: "This connector isn't available yet", calm: true })
     expect(noticeOf(new AgentError('invalid', 'x', { reason: 'not_mcp' }), 'detect')).not.toHaveProperty('calm')
     expect(`${n.text} ${n.advice}`).not.toMatch(/team|ask|approved/i)
   })
@@ -73,9 +73,9 @@ describe('a refusal with no reason', () => {
     expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'signin').text).toBe("Signing in from here isn't ready yet.")
     expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'connector').text).toBe("This deployment doesn't carry that connector.")
     expect(noticeOf(new AgentError('unavailable', 'x', { reason: 'not_built' }), 'prepare').text).toBe("That part isn't ready yet.")
-    expect(noticeOf(new AgentError('forbidden', 'raw words'), 'prepare').text).toBe('Only admins can connect tools.')
+    expect(noticeOf(new AgentError('forbidden', 'raw words'), 'prepare').text).toBe('Only admins can add connectors.')
     expect(noticeOf(new AgentError('not_found', 'raw words'), 'load').text).toBe("We can't find that connection. It may have been removed.")
-    expect(noticeOf(new AgentError('conflict', 'raw words'), 'confirm').text).toBe("The tool's list changed while you were reviewing it. It's been read again.")
+    expect(noticeOf(new AgentError('conflict', 'raw words'), 'confirm').text).toBe("Its actions changed while you were reviewing them. They've been read again.")
     expect(noticeOf(new AgentError('conflict', 'raw words'), 'prepare').text).toBe('Someone changed this first. Read it again and try once more.')
     expect(noticeOf(new AgentError('invalid', 'raw words'), 'prepare').text).toBe("We couldn't set that up. Check the name and the address, then try again.")
     expect(noticeOf(new AgentError('invalid', 'raw words'), 'connector').text).toBe("We couldn't set that up. Check the name, then try again.")
@@ -123,7 +123,7 @@ describe('a sign-in that came back refused', () => {
   })
   test('says what to do for the codes a person retries into: wait, fix something, or ask the team', () => {
     expect(returnNoticeOf('upstream_unavailable', null, 'Notion')).toMatchObject({ text: "We couldn't reach Notion.", advice: 'Wait a minute, then sign in again.' })
-    expect(returnNoticeOf('needs_key', null, 'Notion').advice).toBe("Add a new key on the tool's page.")
+    expect(returnNoticeOf('needs_key', null, 'Notion').advice).toBe('Add a new key on its page.')
     expect(returnNoticeOf('client_fault', null, 'Notion')).toMatchObject({ text: "Notion's login server turned Inhouse away.", advice: "Ask the tool's team, or check its docs for another way to connect." })
     expect(returnLine({ code: 'connect_refused', reason: null })).toBe("The tool didn't finish the sign-in. It may have been cancelled on the tool's page. Try signing in again.")
     expect(returnLine({ code: 'connect_refused', reason: 'list_unreadable' })).toBe(`${CONNECT_REASON_TEXT.list_unreadable} Try again in a moment. If it keeps failing, the tool's team needs to fix its list.`)
@@ -143,7 +143,7 @@ describe("a connection route's hub refusal the server names by the hub's code", 
       })
       expect(new Set(texts).size, at).toBe(HUB_REASONS.length)
     }
-    expect(noticeOf(new AgentError('conflict', 'x', { reason: 'paused' }), 'confirm')).toMatchObject({ text: 'This tool is paused.', advice: "Resume it on the tool's page, then try again." })
+    expect(noticeOf(new AgentError('conflict', 'x', { reason: 'paused' }), 'confirm')).toMatchObject({ text: 'This connector is paused.', advice: 'Resume it on its page, then try again.' })
     expect(noticeOf(new AgentError('conflict', 'x'), 'load').text).toBe('Someone changed this first. Read it again and try once more.')
   })
 })
@@ -173,19 +173,19 @@ describe('a tool the hub left out', () => {
     const lines = ToolRefusalSchema.options.map(why => refusalText(why))
     expect(new Set(lines).size).toBe(ToolRefusalSchema.options.length)
     for (const line of lines) {
-      expect(line).toMatch(/^We can't use this tool\. [A-Z][^.]+\.$/)
+      expect(line).toMatch(/^Inhouse can't use it\. [A-Z][^.]+\.$/)
       expect(line).not.toMatch(/[—–!]/)
     }
-    expect(refusalText('name')).toBe("We can't use this tool. Its name is too long or has characters a tool name can't have.")
-    expect(refusalText('schema_too_large')).toBe("We can't use this tool. What it can be given is larger than we can read.")
+    expect(refusalText('name')).toBe("Inhouse can't use it. Its name is too long or has characters an action's name can't have.")
+    expect(refusalText('schema_too_large')).toBe("Inhouse can't use it. What it can be given is larger than we can read.")
   })
   test('one left out before reasons were kept says only that', () => {
-    expect(refusalText(null)).toBe("We can't use this tool as it's written.")
-    expect(refusalText(undefined)).toBe("We can't use this tool as it's written.")
+    expect(refusalText(null)).toBe("Inhouse can't use it as it's written.")
+    expect(refusalText(undefined)).toBe("Inhouse can't use it as it's written.")
   })
   test('the tools past what a connection holds are counted, one or many', () => {
-    expect(notStoredText(1)).toBe("1 more tool isn't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
-    expect(notStoredText(47)).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
+    expect(notStoredText(1)).toBe("1 more action isn't shown. One connector holds up to 500 actions, fewer when their descriptions and inputs are long.")
+    expect(notStoredText(47)).toBe("47 more actions aren't shown. One connector holds up to 500 actions, fewer when their descriptions and inputs are long.")
   })
 })
 

@@ -21,13 +21,11 @@ export interface SettingsSection {
 export const SECTIONS: SettingsSection[] = [
   { id: 'you', label: 'You', team: false, pages: [
     { id: 'you-general', icon: 'person', label: 'General' },
-    { id: 'you-memory', icon: 'person_book', label: 'Memory' },
     { id: 'you-permissions', icon: 'task_alt', label: 'Auto-approvals' },
   ] },
   { id: 'agent', label: 'Agent', team: true, pages: [
     { id: 'team-agent', icon: 'badge', label: 'Inhouse agent' },
     { id: 'team-modes', icon: 'auto_awesome', label: 'Models' },
-    { id: 'team-memory', icon: 'bookmarks', label: 'Team memory' },
     { id: 'team-ceiling', icon: 'tune', label: 'Actions and limits' },
   ] },
   { id: 'limits', label: 'Spending', team: true, pages: [

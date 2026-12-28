@@ -27,6 +27,11 @@ export const CHANNEL_REFUSED: Record<string, (name: string) => string> = {
   [REASON.channelNotFound]: n => `${n} isn't in Slack any more.`,
 }
 
+/** What a save did, once it's saved. */
+export const ADDED = (name: string): string => `Inhouse works in ${name} now.`
+export const REMOVED = (name: string): string => `Inhouse doesn't work in ${name} any more.`
+export const UNLINKED = 'Your Slack account is unlinked.'
+
 export const CHANGED = 'Someone changed this just now. It shows the latest.'
 export const SAVE_FAILED = "That wasn't saved. Try again in a moment."
 export const NOT_CONNECTED = 'Slack turned the Inhouse app away, so nothing was saved.'

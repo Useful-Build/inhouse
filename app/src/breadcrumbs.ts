@@ -37,10 +37,10 @@ export const API_WORDS = [
   'settings', 'sharing', 'shopify', 'signin', 'skills', 'slack', 'socket', 'start', 'stop', 'tasks', 'technical', 'test-fakes', 'title',
   'today', 'tools', 'traces', 'trusted', 'turns', 'undo', 'uploads', 'usage', 'waiting', 'warmup', 'withdraw',
 ]
-// The words of the app's own hash routes: its pages, its settings tabs, and the fixed names a chat or tools route can take.
+// The words of the app's own hash routes: its pages, its settings tabs, and the fixed names a chat, tools or memory route can take.
 // A tool, skill, connection or file named by a person is none of these, so it shows as `:id` however it is spelled.
 const ROUTE_WORDS: ReadonlySet<string> = new Set([
-  ...API_WORDS, ...Object.values(PAGE_SLUG), ...SETTINGS_PAGES.map(p => p.id), 'all', 'new', 'connect',
+  ...API_WORDS, ...Object.values(PAGE_SLUG), ...SETTINGS_PAGES.map(p => p.id), 'all', 'new', 'connect', 'you',
 ])
 
 /**

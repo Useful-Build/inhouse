@@ -29,7 +29,7 @@ export type ArgGuardDecision = { ok: true } | { ok: false; reason: 'leak'; code:
  * What the agent tells the person after the leak guard refused a send to an untrusted connection (`mcp:<slug>`): the one
  * step that lets it through. Catalog connections start untrusted, so this is the line a first cross-tool send meets.
  */
-export const trustAdvice = (accountId: string): string => `Mark "${accountId.replace(/^mcp:/, '')}" as trusted on its Tools page to send Shopify data to it.`
+export const trustAdvice = (accountId: string): string => `To send Shopify data to "${accountId.replace(/^mcp:/, '')}", turn on Share data from your other tools on its page in Plugins > Connectors.`
 
 export interface ArgGuardLookup {
   ownTokens(accountId: string, tokens: readonly string[]): Promise<ReadonlySet<string>>

@@ -14,6 +14,11 @@
         "xero"
       ],
       "example": "Check everything now and tell me what changed since yesterday.",
+      "examples": [
+        "Check everything now and tell me what changed since yesterday.",
+        "What needs me first today?",
+        "Which connector had trouble overnight?"
+      ],
       "routines": [
         "Morning check"
       ],
@@ -46,6 +51,11 @@
         "gorgias"
       ],
       "example": "How many Ridge 30L Packs did we sell last week, and where?",
+      "examples": [
+        "How many Ridge 30L Packs did we sell last week, and where?",
+        "Which products sold best on Amazon last month?",
+        "What did we spend on refunds in October?"
+      ],
       "updatedAt": "-12d 10:00",
       "versions": [
         {
@@ -67,6 +77,11 @@
         "xero"
       ],
       "example": "Check this week's Amazon payouts against Xero.",
+      "examples": [
+        "Check this week's Amazon payouts against Xero.",
+        "Why is the last payout lower than expected?",
+        "Which payouts are still missing in Xero?"
+      ],
       "routines": [
         "Amazon payout check"
       ],
@@ -91,6 +106,11 @@
         "shipbob"
       ],
       "example": "Do we need to reorder the Summit Fleece?",
+      "examples": [
+        "Do we need to reorder the Summit Fleece?",
+        "What runs out before the next delivery lands?",
+        "How many Ridge 30L Packs should I order?"
+      ],
       "routines": [
         "Monday reorder list"
       ],
@@ -119,6 +139,11 @@
         "shipbob"
       ],
       "example": "Is PO-1187 from Kestrel late, and what should I do?",
+      "examples": [
+        "Is PO-1187 from Kestrel late, and what should I do?",
+        "Which purchase orders are late right now?",
+        "Draft a message asking Kestrel for a new date."
+      ],
       "updatedAt": "-14d 16:10",
       "versions": [
         {
@@ -141,6 +166,11 @@
         "shipbob"
       ],
       "example": "Which orders haven't been picked in 3 days?",
+      "examples": [
+        "Which orders haven't been picked in 3 days?",
+        "Ask the team to chase the oldest ones.",
+        "Are any stuck orders wholesale?"
+      ],
       "routines": [
         "Stuck orders check"
       ],
@@ -166,7 +196,12 @@
       "tools": [
         "shopify"
       ],
-      "example": "How did wholesale do this week?"
+      "example": "How did wholesale do this week?",
+      "examples": [
+        "How did wholesale do this week?",
+        "Which wholesale orders still need to ship?",
+        "Who ordered more than last week?"
+      ]
     },
     {
       "n": "Return reason summary",
@@ -181,7 +216,12 @@
       "tools": [
         "shopify"
       ],
-      "example": "Why are returns up this week?"
+      "example": "Why are returns up this week?",
+      "examples": [
+        "Why are returns up this week?",
+        "Which product is over 5% returns?",
+        "What do customers say about sizing?"
+      ]
     },
     {
       "n": "Creator code check",
@@ -196,7 +236,12 @@
       "tools": [
         "shopify"
       ],
-      "example": "How is the creator code doing this week?"
+      "example": "How is the creator code doing this week?",
+      "examples": [
+        "How is the creator code doing this week?",
+        "Which code sold the most this week?",
+        "Is any code used more than it should be?"
+      ]
     },
     {
       "n": "Ticket review",
@@ -211,6 +256,11 @@
         "shipbob"
       ],
       "example": "What should I tell the customer on the newest ticket about a late order?",
+      "examples": [
+        "What should I tell the customer on the newest ticket about a late order?",
+        "Who has waited longest for an answer?",
+        "Which three tickets are the most urgent?"
+      ],
       "updatedAt": "-6d 13:45",
       "versions": [
         {
@@ -237,6 +287,11 @@
         "shipbob"
       ],
       "example": "Which returns came back this week, and which can go back on sale?",
+      "examples": [
+        "Which returns came back this week, and which can go back on sale?",
+        "Put the unopened returns back on sale.",
+        "Which returns came back damaged?"
+      ],
       "updatedAt": "-10d 11:20",
       "versions": [
         {
@@ -258,6 +313,11 @@
         "shipbob"
       ],
       "example": "Is anything oversold right now?",
+      "examples": [
+        "Is anything oversold right now?",
+        "Which variants are close to overselling?",
+        "What sold out in the last 24 hours?"
+      ],
       "updatedAt": "-8d 17:05",
       "versions": [
         {
@@ -268,7 +328,7 @@
       ]
     }
   ],
-  "suggestedTitle": "Suggested for Shopify brands",
+  "suggestedTitle": "Ideas for Shopify brands",
   "suggested": [
     {
       "n": "Black Friday stock plan",

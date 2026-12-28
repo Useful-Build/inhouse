@@ -4,11 +4,14 @@
 //  2. a closed address slips past in another spelling (upper-case host, a trailing slash, a query, a `#` part) or at the
 //     vendor's other address for the same server (Intercom's EU and SSE ones), so someone waits on a sign-in it turns away;
 //  3. the match is a prefix or a host match, so another path on the host, a host that only starts like one, or an open
-//     catalog entry reads as closed.
+//     catalog entry reads as closed;
+//  4. an entry has no category (the list would file it with the custom tools) or its questions repeat, end badly or name
+//     another tool.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { CATALOG, closedEntryFor, listedCatalog } from './catalog.ts'
 import type { CatalogEntry } from './catalog.ts'
+import { TOOL_CATEGORIES } from './tool-category.ts'
 
 const CLOSED = CATALOG.filter(e => e.closed !== undefined)
 const OPEN = CATALOG.filter(e => e.closed === undefined)
@@ -29,6 +32,16 @@ describe('listedCatalog: every open entry is listed, closed wins', () => {
       expect(listedCatalog(entries).map(e => e.key).sort()).toEqual(CATALOG.filter(e => !closed.has(e.key)).map(e => e.key).sort())
     },
   )
+})
+
+describe('what an entry carries for its card and its page', () => {
+  it('each has a category and three different questions, each one a sentence a person would type', () => {
+    for (const e of CATALOG) {
+      expect(TOOL_CATEGORIES, e.key).toContain(e.category)
+      expect(new Set(e.questions).size, e.key).toBe(3)
+      for (const q of e.questions) expect(q, `${e.key}: ${q}`).toMatch(/^[A-Z][^—–]{8,70}[?.a-z0-9]$/)
+    }
+  })
 })
 
 describe('closedEntryFor: a closed address in any spelling, and nothing else', () => {

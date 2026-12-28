@@ -1,17 +1,14 @@
 // Tools list and the single tool page.
-import { cn } from '@/lib/utils'
 import { agent } from '../agent'
-import { keepUnitsTogether } from '../agent/clock'
-import { loginExpiredAt, stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
-import type { ToolState } from '../state/derive'
+import { loginExpiredAt, setupDue, stageLocked, todayListsRead, toolDetail, toolView } from '../state/derive'
 import type { ToastTier } from '../state/store'
 import { useCtx, useUi } from '../state/store'
 import { useState, useSyncExternalStore } from 'react'
-import type { ReactNode } from 'react'
-import type { SlackTeammate, ToolChannel } from '../agent/types'
-import { LOGIN_BY_US } from '../../shared/support-contact'
-import { SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
-import { fmtDay } from '../lib/format'
+import type { ToolDetail } from '../agent/types'
+import { CATEGORY_TITLE, TOOL_CATEGORIES } from '../../shared/tool-category'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+import { fmtDay, fmtLongDay } from '../lib/format'
 import { intent } from '../lib/intent'
 import { useResetOnRestore } from '../lib/use-reset-on-restore'
 import { preloadPage } from '../shell/page-chunks'
@@ -20,45 +17,29 @@ import { SLACK_KEY, toolRoute } from '../shell/tool-route'
 import { display } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
-import { Badge } from '@/components/ui/badge'
-import { Separator } from '@/components/ui/separator'
-import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, PageHeader, PageTabs, SectionHeader, StageTag, TabPanel } from '../ui'
+import { Button, EmptyState, Icon, MenuItem, PluginPage, Segmented } from '../ui'
 import { PluginsHeader } from './view-header'
-import { McpRow } from './tools/page/McpRow'
-import { iconOf } from './tools/page/icon-src'
+import { Count, NothingHere, PluginSection, SEARCH } from './plugin-card'
+import { BuiltInRow, ChannelRow, McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { connectTool } from './tools/reconnect'
-import { adminNames } from '../lib/admins'
-import { BusyLabel } from './tools/page/BusyLabel'
-import { ShopifyPermissions } from './tools/page/ShopifyPermissions'
-import { isReview, pausedText, removedText, TOOL_TABS, whoIs } from './tools/page/view'
-import type { ToolTab } from './tools/page/view'
-import { connectedCount, toolsList } from './tools/list'
-import type { NotConnectedRow as NotConnected } from './tools/list'
-import { NotConnectedRow } from './tools/NotConnectedRow'
+import { adminNames, askAdmins } from '../lib/admins'
+import { BuiltInPage } from './tools/page/BuiltInPage'
+import { skillsUsing } from './tools/page/skills-using'
+import { whoIs } from './tools/page/view'
+import { countOf, sectionsOf, toolsList } from './tools/list'
+import type { Card, CategoryPick, NeedsRow, OfferedRow, View } from './tools/list'
+import { NeedsCard, OfferedCard, WaitsWindow } from './tools/NotConnectedRow'
+import { CheckForUpdates, UpdatesPanel } from './tools/UpdatesPanel'
+import { lineOf } from './tools/update-words'
+import { checkable, useUpdates } from './tools/updates'
 import { SlackPage } from './tools/slack/SlackPage'
 import { useSlack } from './tools/slack/use-slack'
 import { listedCatalog } from '../../shared/catalog'
-import { Confirm, SearchBox, TAP } from '../ui/fields'
+import { SearchBox, TAP } from '../ui/fields'
 import { LoadError } from '../ui/retry'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
-
-const AMBER_DOT = 'bg-warning'
-const GREY_DOT = 'bg-faint'
-const INK_DOT = 'bg-foreground'
-/** A tool's dot: amber while it can't be read (being connected, login expired), grey while a person paused it. */
-const DOT_OF: Record<ToolState, string> = { connecting: AMBER_DOT, disconnected: AMBER_DOT, paused: GREY_DOT, connected: INK_DOT, off: GREY_DOT }
-
-const SECTION_HEAD = 'mb-1.5'
-// A section with one item gives it the full width, so its status sits at the right edge like the rows above and below.
-const ONE = (n: number) => n === 1 ? 'grid-cols-1' : undefined
-const rule = <Separator className="my-4.5 bg-border" />
-const NAME = 'text-md font-strong'
-const DESC = 'text-sm text-pretty text-muted-foreground'
-const ROW = 'flex w-full items-center gap-3.5 rounded-xl p-3 text-left transition-colors hover:bg-card'
-const LABEL = 'mt-7 mb-2.5'
-const CARD = 'rounded-2xl border border-border bg-card'
 
 /**
  * Who may change a tool here: an Admin connects, pauses and disconnects (`me().can.editTechnical` is the server's answer for
@@ -70,6 +51,33 @@ function useToolControls() {
   return { manage: !!me?.can.editTechnical }
 }
 
+/** Which kind of tool the list shows, with how many of each the open view holds. */
+function CategoryMenu({ value, onPick, countIn }: { value: CategoryPick; onPick: (c: CategoryPick) => void; countIn: (c: CategoryPick) => number | null }) {
+  const picked = value !== 'all'
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" data-category-menu className={cn('group/category h-8.5 gap-1.75 text-base font-normal text-foreground hover:bg-fill', picked ? 'bg-brand-tint text-brand-text hover:bg-brand-tint' : '-mr-1')}>
+          {titleOf(value)}<Icon name="expand_more" size={18} className="-mr-1 transition-transform duration-150 group-aria-expanded/category:rotate-180 motion-reduce:transition-none" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" collisionPadding={16} className="w-59 rounded-plugin-tile p-1.25">
+        {(['all', ...TOOL_CATEGORIES] as const).map(c => {
+          const n = countIn(c)
+          return (
+            <MenuItem key={c} role="menuitemradio" aria-checked={value === c} className="h-8.5 gap-2.5 rounded-md py-0" onSelect={() => onPick(c)}>
+              <span className="flex-1">{titleOf(c)}</span>
+              {value === c && <Icon name="check" size={18} />}
+              {n !== null && <span className="min-w-4 text-right text-sm text-muted-foreground tabular-nums">{n}</span>}
+            </MenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+const titleOf = (c: CategoryPick) => c === 'all' ? 'All categories' : CATEGORY_TITLE[c]
+
 export function Tools() {
   const ctx = useCtx()
   const { data } = ctx
@@ -77,140 +85,135 @@ export function Tools() {
   const openTool = useUi(s => s.openTool)
   const showToast = useUi(s => s.showToast)
   const go = useUi(s => s.go)
-  const tap = useUi(s => s.phone) ? TAP : undefined
+  const phone = useUi(s => s.phone)
+  const tap = phone ? TAP : undefined
   const [query, setQuery] = useState('')
+  const [view, setView] = useState<View>('all')
+  const [category, setCategory] = useState<CategoryPick>('all')
+  /** The long sections someone opened, by title. */
+  const [opened, setOpened] = useState<readonly string[]>([])
+  /** The offered tool whose "who connects it" is open. */
+  const [asking, setAsking] = useState<OfferedRow | null>(null)
   const needle = query.trim().toLowerCase()
-  const hit = (name: string, desc: string) => !needle || `${name} ${desc}`.toLowerCase().includes(needle)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const who = whoIs(me?.can)
-  // An Admin connects a tool by its address (a dialog over Tools), in the demo too (it skips the sign-in). A Member never sees the button.
-  const { manage: byAddress } = useToolControls()
+  // An Admin connects a tool by its address (a dialog over this page), in the demo too (it skips the sign-in). A Member never sees the button.
+  const { manage } = useToolControls()
   const { slack } = useSlack()
-  // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
-  const { connected, notConnected } = toolsList({
-    who, byAddress, tools, slack, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
-    view: k => toolView(ctx, k),
-    signsInBuiltIns: agent.signsInBuiltIns(),
-    failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : loginExpiredAt(at, display()) },
+  const gate = gateOf(data, 'tools')
+  const detailOf = (k: string) => Object.hasOwn(tools.details, k) ? tools.details[k] : undefined
+  // A built-in tool's state is its page's own (toolView), so the list and the page agree.
+  const stateOf = (k: string) => toolView(ctx, k).state
+  const listOf = (hit: (name: string, desc: string) => boolean) => toolsList({
+    who, byAddress: manage, tools, slack, hit, listed: listedCatalog(), read: data.resources.tools.status === 'ready', locked: need => stageLocked(ctx, need),
+    stateOf, signsInBuiltIns: agent.signsInBuiltIns(),
+    liveBy: k => { const at = detailOf(k)?.liveBy; return setupDue(data, k) ?? (at === undefined ? 'Being set up' : `Live by ${fmtDay(at, display())}`) },
+    failedAt: k => { const at = detailOf(k)?.loginFailedAt; return at === undefined ? null : loginExpiredAt(at, display()) },
   })
+  // The switch and the menu count the whole list, whatever the search holds.
+  const whole = listOf(() => true)
+  const found = needle ? listOf((name, desc) => `${name} ${desc}`.toLowerCase().includes(needle)) : whole
+  const sections = sectionsOf(found, { who, view, category, searching: needle !== '', opened })
+  // The connections by address couldn't be read, so nothing may be counted or called missing: the load error speaks for them.
+  const unreadable = tools.connectionsUnreadable === true
+  const counted = gate.state === 'ready' && !unreadable
+  const nothing = !unreadable && sections.length === 0
+  // The view or the category hides what the search did find.
+  const elsewhere = countOf(found, 'all', 'all') > 0
+  const run = useUpdates()
+  const canCheck = manage && gate.state === 'ready' && checkable(tools.details).ids.length > 0
+  const shownRun = manage && gate.state === 'ready' ? run : null
+  const foundIn = (k: string) => { const o = shownRun?.outcomes[k]; return o && shownRun.ids.includes(k) ? lineOf(o) : null }
+
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))
   const say = (text: string, tier: ToastTier) => { showToast(text, { icon: 'info', tier }) }
-  const connect = async (k: string) => { setConnecting(k); if (!(await connectTool(k, 'Connect', say))) setConnecting(null) }
+  const connect = async (k: string, label: 'Connect' | 'Reconnect') => { setConnecting(k); if (!(await connectTool(k, label, say))) setConnecting(null) }
   const [retrying, setRetrying] = useState(false)
   const retryTools = () => { setRetrying(true); void agent.retry('tools').finally(() => setRetrying(false)) }
-  const [removing, setRemoving] = useState<NotConnected | null>(null)
-  // The row being removed: its Remove says so, and no row's button can be pressed until the remove settles.
-  const [busy, setBusy] = useState<string | null>(null)
-  const remove = async (r: NotConnected) => {
-    setRemoving(null)
-    // Only a sign-in that reached the review holds a login to revoke at the tool.
-    const c = tools.details[r.key]?.connection
-    const signedIn = c !== undefined && isReview(c.state) && c.path === 'signin'
-    setBusy(r.key)
-    try {
-      const { revoked } = await agent.connections.remove(r.key)
-      showToast(removedText(r.name, revoked || !signedIn), revoked || !signedIn ? undefined : { icon: 'info', tier: 'stays' })
-    } catch { /* told by the agent's notice: every code tells one */ } finally { setBusy(null) }
-  }
   const openConnect = (connectKey: string, connectEntry = '') => {
     // The loading dialog can take focus before the real dialog claims its trigger.
     rememberTrigger()
     go('connect', { connectKey, connectEntry })
   }
-  const act = (r: NotConnected) => {
+  const act = (r: NeedsRow | OfferedRow) => {
     const does = r.action?.does
     if (does === 'resume') openConnect(r.key.slice('mcp:'.length))
+    else if (does === 'permissions') go('app', { appKey: r.key, toolTab: 'permissions' })
     else if (does === 'catalog') openConnect('', r.key)
-    else if (does === 'signin') void connect(r.key)
+    else if (does === 'signin') void connect(r.key, 'Connect')
+    else if (does === 'reconnect') void connect(r.key, 'Reconnect')
   }
+  const cardOf = ({ at, row }: Card) => {
+    const detail = detailOf(row.key)
+    const open = () => openTool(row.key)
+    const shared = { onOpen: detail && open, busy: connecting !== null, mine: connecting === row.key, tap }
+    if (at === 'needs') return <NeedsCard key={row.key} row={row} detail={detail} {...shared} onAction={() => act(row)} checking={shownRun?.busy.has(row.key) === true} />
+    // One being set up has details but nothing on its page yet that its few words don't say.
+    if (at === 'offered') return <OfferedCard key={row.key} row={row} {...shared} onOpen={row.waits === 'live' ? undefined : shared.onOpen} onAsk={() => { rememberTrigger(); setAsking(row) }} onAction={() => act(row)} />
+    if (row.kind === 'channel') return <ChannelRow key={row.key} name={row.name} slack={row.key === SLACK_KEY ? slack : null} onOpen={open} />
+    if (row.kind === 'mcp') return <McpRow key={row.key} detail={detail!} connection={detail!.connection!} who={who} onOpen={open} checking={shownRun?.busy.has(row.key) === true} found={foundIn(row.key)} />
+    return <BuiltInRow key={row.key} toolKey={row.key} detail={toolDetail(data, row.key)} state={stateOf(row.key)} who={who} onOpen={open} />
+  }
+  const addByAddress = manage && (
+    <Button variant="outline" size="lg" className="gap-1.75" {...intent(() => preloadPage('connect'))} onClick={() => openConnect('')}>
+      <Icon name="link" size={18} />Add by address
+    </Button>
+  )
+  const count = (of: View) => counted && <Count n={countOf(whole, of, 'all')} />
+  const seeAll = <Button variant="outline" size="lg" onClick={() => { setView('all'); setCategory('all') }}>See all connectors</Button>
 
   return (
-    <Page>
-      <PluginsHeader view="apps" />
-      <div className={cn('mt-5.5 flex gap-2.5', byAddress && 'flex-wrap')}>
-        <SearchBox value={query} onChange={setQuery} placeholder="Search tools" label="Search tools" className={byAddress ? 'basis-55' : undefined} />
-        {byAddress && (
-          <Button variant="outline" size="lg" {...intent(() => preloadPage('connect'))} onClick={() => openConnect('')}>
-            <Icon name="link" size={18} />Connect a tool
-          </Button>
-        )}
+    <PluginPage>
+      <PluginsHeader view="apps" actions={<>
+        <SearchBox size="plugin" value={query} onChange={setQuery} placeholder="Search connectors" label="Search connectors" className={SEARCH} />
+        {addByAddress}
+      </>} />
+      <div className="mt-7 flex min-h-9 flex-wrap items-center justify-between gap-3">
+        <Segmented label="Show connectors" value={view} onChange={setView} options={[
+          ['all', <>All{count('all')}</>],
+          ['connected', <>Connected{count('connected')}</>],
+        ]} />
+        <div className="flex items-center gap-1">
+          {canCheck && <CheckForUpdates run={shownRun} />}
+          <CategoryMenu value={category} onPick={setCategory} countIn={c => counted ? countOf(whole, view, c) : null} />
+        </div>
       </div>
-      <Separator className="mt-6.5 mb-4.5 bg-border" />
+      {manage && <UpdatesPanel run={shownRun} details={tools.details} />}
       <ShowSetup />
-      {/* The connections by address couldn't be read just now: the list below is the built-in tools only, and says so. */}
-      {tools.connectionsUnreadable === true && (
-        <div data-connections-unreadable className="mb-4.5"><LoadError what="your custom tools" onRetry={retryTools} busy={retrying} /></div>
+      {unreadable && (
+        <div data-connections-unreadable className="mt-4.5"><LoadError what="your custom tools" onRetry={retryTools} busy={retrying} /></div>
       )}
 
-      {/* Until the tools read answers, which tools are connected isn't known: rows wait, and a failed read offers Retry. */}
-      <ListGate {...gateOf(data, 'tools')} what="your tools" rows={6}>
-      {needle && connected.length + notConnected.length === 0 && (
-        <EmptyState variant="inline">No tools match "{query.trim()}".</EmptyState>
-      )}
-      {connected.length > 0 && <>
-      <SectionHeader title="Connected" count={connectedCount(connected, needle !== '')} className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows" className={ONE(connected.length)}>
-        {connected.map(c => {
-          if (c.kind === 'mcp') return <McpRow key={c.key} detail={tools.details[c.key]!} connection={tools.details[c.key]!.connection!} who={who} onOpen={() => openTool(c.key)} />
-          if (c.kind === 'channel') return <ChannelRow key={c.key} name={c.name} channel={tools.channels.find(x => x.key === c.key)} slack={c.key === SLACK_KEY ? slack : null} onOpen={() => openTool(c.key)} />
-          const v = toolView(ctx, c.key)
-          const d = toolDetail(data, c.key)
-          const bad = v.state === 'disconnected'
-          return (
-            <button key={c.key} type="button" data-tool-row onClick={() => openTool(c.key)} className={ROW}>
-              <LogoTile k={c.key} />
-              <span className={`min-w-0 flex-1 ${NAME}`}>{d.name}</span>
-              <span className={`flex items-center gap-1.5 text-xs whitespace-nowrap ${bad ? 'text-warning-text' : 'text-muted-foreground'}`}>
-                <Dot className={DOT_OF[v.state]} size={6} />{v.listLine}
-              </span>
-              <Icon name="chevron_right" size={18} className="text-faint" />
-            </button>
-          )
-        })}
-      </CardGrid>
-      {notConnected.length > 0 && rule}
-      </>}
-
-      {notConnected.length > 0 && <>
-      <SectionHeader title="Not connected" count={notConnected.length} className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows" className={ONE(notConnected.length)}>
-        {notConnected.map(r => {
-          const d = Object.hasOwn(tools.details, r.key) ? tools.details[r.key] : undefined
-          return (
-            <NotConnectedRow key={r.key} row={r} logo={d?.connection?.logo} icon={iconOf(d?.connection)} personal={d?.connection?.personal === true}
-              onOpen={d !== undefined ? () => openTool(r.key) : null} onAction={() => act(r)} onRemove={() => setRemoving(r)}
-              busy={busy !== null || connecting !== null} removing={busy === r.key} tap={tap} />
-          )
-        })}
-      </CardGrid>
-      </>}
+      {/* Until the tools read answers, which tools are connected isn't known: cards wait, and a failed read offers Retry. */}
+      <ListGate {...gate} what="your tools" rows={6}>
+        <div key={`${view} ${category}`} className="animate-in duration-240 fade-in-0 motion-reduce:animate-none">
+          {nothing && (needle && elsewhere
+            ? <NothingHere title={`Nothing ${view === 'connected' ? 'connected ' : ''}${category === 'all' ? '' : `in ${CATEGORY_TITLE[category]} `}matches "${query.trim()}"`}
+                text={category === 'all' ? "A connector that isn't connected yet does." : 'Another connector does.'}>{seeAll}</NothingHere>
+            : needle
+            ? <NothingHere title={`Nothing matches "${query.trim()}"`} text={manage ? 'If the tool has an MCP address, you can add it yourself.' : 'Try another name.'}>{addByAddress}</NothingHere>
+            : <NothingHere title="Nothing connected here yet" text={manage ? 'Connect one and Inhouse can start reading it.' : 'An admin connects the tools your team uses.'}>
+                {elsewhere && seeAll}
+              </NothingHere>)}
+          {sections.map(({ title, count: n, cards, open }) => (
+            <PluginSection key={title} title={title} count={unreadable ? undefined : n}
+              fold={open === null ? undefined : { open, toggle: () => setOpened(o => open ? o.filter(t => t !== title) : [...o, title]) }}>
+              {cards.map(cardOf)}
+            </PluginSection>
+          ))}
+        </div>
       </ListGate>
-      {removing !== null && (
-        <Confirm label={`Remove ${removing.name}`} title={`Remove ${removing.name}?`} action="Remove" onCancel={() => setRemoving(null)} onConfirm={() => { void remove(removing) }}>
-          It wasn't finished, so your Inhouse agent never used it. Removing it deletes the setup. You can connect it again any time.
-        </Confirm>
-      )}
-
-    </Page>
+      {asking !== null && <WaitsWindow row={asking} text={waitsText(asking, detailOf(asking.key)?.liveBy, adminNames(data.people.members))} onClose={() => setAsking(null)} />}
+    </PluginPage>
   )
 }
 
-/**
- * Slack's row, listed with the tools: how Inhouse in Slack stands when it's set up, else since when the team gets notices there.
- */
-function ChannelRow({ name, channel, slack, onOpen }: { name: string; channel?: ToolChannel; slack: SlackTeammate | null; onOpen: () => void }) {
-  const [dot, line] = slack !== null && slack.state !== SLACK_NOT_SET_UP
-    ? slack.state === 'off' ? [GREY_DOT, 'Off'] : slack.working ? [INK_DOT, 'On'] : [AMBER_DOT, 'Not working']
-    : [INK_DOT, channel ? `Connected ${fmtDay(channel.since, display())}` : '']
-  return (
-    <button type="button" data-channel-row onClick={onOpen} className={ROW}>
-      <LogoTile k={SLACK_KEY} />
-      <span className={`min-w-0 flex-1 ${NAME}`}>{name}</span>
-      <span className={`flex items-center gap-1.5 text-xs whitespace-nowrap ${dot === AMBER_DOT ? 'text-warning-text' : 'text-muted-foreground'}`}><Dot className={dot} size={6} />{line}</span>
-      <Icon name="chevron_right" size={18} className="text-faint" />
-    </button>
-  )
+/** Who connects an offered tool with nothing to press, and when. */
+function waitsText({ waits }: OfferedRow, liveBy: ToolDetail['liveBy'], admins: readonly string[]): string {
+  if (waits === 'admin') return `Only an admin can connect it. ${askAdmins(admins)}`
+  if (waits === 'us') return "Inhouse support sets this one up for you, so there's nothing to connect yourself."
+  return `Inhouse support is setting this up.${liveBy === undefined ? '' : ` It goes live by ${fmtLongDay(liveBy, display())}.`}`
 }
 
 /** The way back to Today's checklist once someone hid it, while setup still has steps to do. */
@@ -226,7 +229,7 @@ function ShowSetup() {
   useClearDoneSetup(me, read && hidden && !setupOpen(steps))
   if (!read || !hidden || !setupOpen(steps)) return null
   return (
-    <div data-show-setup className="mb-4.5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-muted py-2.5 pr-2.5 pl-4 text-sm text-foreground-2">
+    <div data-show-setup className="mt-4.5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-muted py-2.5 pr-2.5 pl-4 text-sm text-foreground-2">
       <span className="min-w-0 flex-1">Setup is hidden on Today · {stepsLeftText(stepsLeft(steps))}</span>
       <Button variant="outline" onClick={() => { setSetupHidden(me, false); go('today') }}>Show setup</Button>
     </div>
@@ -235,7 +238,8 @@ function ShowSetup() {
 
 export function ToolPage() {
   const key = useUi(s => s.appKey)
-  const { data } = useCtx()
+  const ctx = useCtx()
+  const { data } = ctx
   const { channels, details } = data.tools
   const { manage } = useToolControls()
   // A link to a tool that arrives before the tools have been read (the sign-in's return) waits for them, not for a redirect.
@@ -244,21 +248,21 @@ export function ToolPage() {
   if (route === 'failed') return <ToolsFailed />
   // A tool connected by address has its own page (the hub's word, by the viewer's role).
   const found = Object.hasOwn(details, key) ? details[key] : undefined
-  if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} admins={adminNames(data.people.members)} />
+  if (found?.connection !== undefined) return <McpToolPage key={key} toolKey={key} detail={found} connection={found.connection} admins={adminNames(data.people.members)} skills={skillsUsing(ctx, key)} />
   if (key === SLACK_KEY) {
     // The brand's own Slack connection, whose page is by its id; one only its maker uses isn't the team's.
     const own = Object.entries(details).find(([, d]) => d.connection?.logo === SLACK_KEY && d.connection.personal !== true)
     return <SlackPage channel={channels.find(c => c.key === key)} connection={own && { key: own[0], name: own[1].name }} manage={manage} />
   }
-  return <ToolDetailPage />
+  return <BuiltInPage key={key} toolKey={key} manage={manage} admins={adminNames(data.people.members)} skills={skillsUsing(ctx, key)} />
 }
 
 function ToolsLoading() {
   return (
-    <Page className="pt-4.5">
+    <PluginPage>
       <PluginsHeader view="apps" />
       <EmptyState className="mt-6" variant="inline">Loading your tools.</EmptyState>
-    </Page>
+    </PluginPage>
   )
 }
 
@@ -266,170 +270,10 @@ function ToolsLoading() {
 function ToolsFailed() {
   const [again, setAgain] = useState(false)
   return (
-    <Page className="pt-4.5">
+    <PluginPage>
       <PluginsHeader view="apps" />
       <EmptyState className="mt-6" variant="inline">We couldn't load your tools.</EmptyState>
       <Button className="mt-4" size="lg" disabled={again} onClick={() => { setAgain(true); void agent.retry('tools').finally(() => setAgain(false)) }}>Try again</Button>
-    </Page>
-  )
-}
-
-function ToolDetailPage() {
-  const ctx = useCtx()
-  const { agent: st, data } = ctx
-  const key = useUi(s => s.appKey)
-  const go = useUi(s => s.go)
-  const ask = useUi(s => s.ask)
-  const newChat = useUi(s => s.newChat)
-  const showToast = useUi(s => s.showToast)
-  const clearToast = useUi(s => s.clearToast)
-  const tap = useUi(s => s.phone) ? TAP : undefined
-  const A = toolDetail(data, key)
-  const { manage } = useToolControls()
-  const [tab, setTab] = useState<ToolTab>('overview')
-  const [confirming, setConfirming] = useState(false)
-  const [signingIn, setSigningIn] = useState(false)
-  useResetOnRestore(() => setSigningIn(false))
-  // Status, abilities, last read and suggested questions all follow the tool's state (M17).
-  const view = toolView(ctx, key)
-  const bad = view.state === 'disconnected'
-  // A person's pause, even while the login is also broken: Pause access and Resume access follow it.
-  const off = !!st.toolPaused[key]
-  const pauseLabel = off ? 'Resume access' : 'Pause access'
-  const connectLabel = bad ? 'Reconnect' : 'Connect'
-  const noLogin = bad || view.state === 'off'
-  const signsIn = agent.signsInBuiltIns()
-  const reconnect = async () => {
-    setSigningIn(true)
-    if (!(await connectTool(key, connectLabel, (text, tier) => showToast(text, { icon: 'info', tier })))) setSigningIn(false)
-  }
-  // The pause or disconnect on its way: its button says so and neither can be pressed again until it settles.
-  const [working, setWorking] = useState<'pause' | 'disconnect' | null>(null)
-  useResetOnRestore(() => setWorking(null))
-  const disconnect = async () => {
-    setConfirming(false)
-    setWorking('disconnect')
-    try {
-      const { revoked } = await agent.disconnectTool(key)
-      showToast(revoked ? `${A.name} is disconnected.` : `${A.name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', tier: 'stays' })
-    } catch { /* told by the agent's notice: every code tells one */ } finally { setWorking(null) }
-  }
-  const onPause = () => {
-    setWorking('pause')
-    // The agent has already sent the person a notice if the save failed (every code tells one); this only keeps the
-    // rejection from going unhandled. The toast once the switch is saved.
-    agent.setToolPaused(key, !off).then(() => {
-      if (off) { showToast(`Your Inhouse agent can read ${A.name} again.`); return }
-      showToast(`Access paused. Your Inhouse agent has stopped reading ${A.name}.`, { undo: () => { agent.setToolPaused(key, false).catch(() => {}); clearToast() } })
-    }, () => {}).finally(() => setWorking(null))
-  }
-  // An ability that is on keeps its tint; one the stage hasn't reached, or that can't run now (paused, off), is muted.
-  const abilities = view.abilities.map(ab => ({ ...ab, on: !ab.locked && ab.tag === 'On',
-    tone: ab.locked || ab.tag !== 'On' ? 'bg-fill text-muted-foreground' : ab.need === 0 ? 'bg-secondary text-foreground' : 'bg-brand-tint text-brand' }))
-  const info: [string, ReactNode][] = [
-    ['Connected', view.connectedRow],
-    ['Access', toolAccess(ctx, key)],
-    ...(view.lastRead === null ? [] : [['Last read', view.lastRead] satisfies [string, ReactNode]]),
-    ['Where the data stays', `In your ${A.name} account. Your Inhouse agent reads what its jobs need.`],
-    ['Website', <a key="site" href={`https://${A.site}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-3">{A.site} ↗</a>],
-  ]
-
-  const examples = (
-    <>
-      {/* Suggested questions only while the agent can read the tool. */}
-      {view.examples.length > 0 && <div className="relative mt-6 overflow-hidden rounded-3xl bg-fill-hover p-7">
-        <div aria-hidden="true" className="absolute inset-0 bg-dot-grid-tool bg-size-(--app-dot-grid-size) mask-(--app-tool-hero-mask)" />
-        <div className="relative mx-auto flex max-w-160 flex-col gap-2.5">
-          {view.examples.map(t => (
-            <button key={t} type="button" data-tool-example onClick={() => { void ask(t) }} className="flex w-full items-center gap-3 rounded-2xl bg-card/90 py-3 pr-3 pl-4 text-left shadow-card transition-colors hover:bg-card">
-              <span className="min-w-0 flex-1 text-md text-pretty">{keepUnitsTogether(t)}</span>
-              <span className="flex size-8.5 flex-none items-center justify-center rounded-full bg-fill">
-                <Icon name="arrow_forward" size={18} />
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>}
-    </>
-  )
-  const abilityList = (
-    <>
-      <SectionHeader title={`What your Inhouse agent can do with ${A.name}`} className={LABEL} />
-      <div className={`${CARD} px-5`}>
-        {abilities.map((ab, i) => (
-          <div key={ab.title} data-ability={ab.key} className={`flex items-center gap-3.5 py-4 ${i === 0 ? '' : 'border-t border-divider'}`}>
-            <span className={`flex size-8.5 flex-none items-center justify-center rounded-lg ${ab.tone}`}>
-              <Icon name={ab.icon} size={18} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className={cn(NAME, ab.locked && 'text-foreground-3')}>{ab.title}</div>
-              <div className={DESC}>{ab.text}</div>
-            </div>
-            {ab.locked ? <StageTag tag={ab.tag} size="lg" /> : (
-              <Badge variant="outline" size="lg" className="gap-1">
-                {ab.on && <Icon name="check" size={13} />}{ab.tag}
-              </Badge>
-            )}
-          </div>
-        ))}
-      </div>
-    </>
-  )
-  const connection = (
-    <>
-      <SectionHeader title="Connection" className={LABEL} />
-      <div className={`${CARD} flex flex-wrap items-center gap-3.5 px-5 py-4.5`}>
-        <LogoTile k={key} />
-        <div className="min-w-0 grow basis-55">
-          <div className={NAME}>{A.conn}</div>
-          <div className={DESC}>The login stays in your account. Remove access any time and your Inhouse agent stops.</div>
-        </div>
-        {manage && (
-          <div className="flex flex-wrap gap-2">
-            {noLogin && signsIn && <Button size="lg" className={tap} disabled={signingIn} onClick={() => { void reconnect() }}>{connectLabel}</Button>}
-            {(view.state === 'connected' || view.state === 'paused' || bad) && (
-              <Button variant="secondary" size="lg" className={tap} disabled={working !== null} onClick={onPause}><BusyLabel busy={working === 'pause'} idle={pauseLabel} doing={off ? 'Resuming' : 'Pausing'} /></Button>
-            )}
-            {A.canDisconnect && <Button variant="outline" size="lg" className={tap} disabled={working !== null} onClick={() => setConfirming(true)}><BusyLabel busy={working === 'disconnect'} idle="Disconnect" doing="Disconnecting" /></Button>}
-          </div>
-        )}
-        {noLogin && manage && !signsIn && <div className={`basis-full ${DESC}`}>{LOGIN_BY_US}</div>}
-        {bad && manage && signsIn && A.canDisconnect && <div className={`basis-full ${DESC}`}>If Reconnect doesn't work, disconnect it, then connect again.</div>}
-        {A.revokeFailed && <div className="basis-full text-sm text-pretty text-warning-text">{`${A.name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</div>}
-      </div>
-      <SectionHeader title="Details" className={LABEL} />
-      <DetailList variant="relaxed" items={info} className={`${CARD} px-5 py-2.5 text-base`} />
-    </>
-  )
-
-  return (
-    <Page className="pt-4.5">
-      <Button variant="quiet" onClick={() => go('apps')} className="gap-1">
-        <Icon name="arrow_back" size={17} />Tools
-      </Button>
-      <PageHeader className="mt-4" title={A.name} description={A.desc}
-        leading={<LogoTile k={key} size="xl" className="shadow-card" />}
-        tag={<Badge variant="status" size="md">{view.statusText}</Badge>}
-        actions={(
-          <Button variant="outline" size="lg" onClick={() => newChat(`In ${A.name}, `)}>
-            <Icon name="chat_bubble" size={17} />Ask about {A.name}
-          </Button>
-        )} />
-
-      {view.state === 'paused' && <EmptyState className="mt-6">{pausedText(manage ? 'admin' : 'member', A.name)}</EmptyState>}
-
-      {key === 'shopify' ? (
-        // The built-in tool set: the same two tabs as a tool connected by address (McpToolPage).
-        <PageTabs value={tab} onChange={setTab} tabs={TOOL_TABS} label={A.name} className="mt-7">
-          <TabPanel value="overview">{examples}{connection}</TabPanel>
-          <TabPanel value="permissions"><ShopifyPermissions readTag={view.abilities.find(ab => ab.key === 'read')!.tag} /></TabPanel>
-        </PageTabs>
-      ) : <>{examples}{abilityList}{connection}</>}
-      {confirming && (
-        <Confirm label={`Disconnect ${A.name}`} title={`Disconnect ${A.name}?`} action="Disconnect" onCancel={() => setConfirming(false)} onConfirm={() => { void disconnect() }}>
-          Your Inhouse agent stops reading {A.name} and its access is removed. You can connect it again any time.
-        </Confirm>
-      )}
-    </Page>
+    </PluginPage>
   )
 }

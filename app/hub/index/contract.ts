@@ -243,7 +243,7 @@ export interface ConnectGateway {
    */
   setConnectionCredential(scope: CallerScope, req: { actor: ConnectionActor; accountId: string; credential: ConnectionCredential }): Promise<HubResult<{ state: ConnectionState }>>
   /** Route 167: the connection check, with the credential the record holds. */
-  checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>>
+  checkConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionChecked>>
   /**
    * Route 168: the stored snapshot, never a live list. A stale one is listed again first, unless `stored`: then it is
    * answered as it stands with `stale` (whether a read without `stored` would list again now), so a page can show it at
@@ -510,6 +510,14 @@ export type ConfirmToolsRequest = {
  * connect: refused once any tool of the connection has been confirmed.
  */
 export type ApplyDefaultsRequest = { actor: ConnectionActor; accountId: string; generation: number; ifRev: number; tools: { name: string; defHash: string }[] }
+/**
+ * What one check's list changed in the tools the connection holds, as counts only (never a tool's name or text):
+ * `addedAsk` of the new ones ask first, `updatedAsk` of the updated ones were reads and ask first now, and `removed` ones
+ * the agent can't use any more.
+ */
+export type ConnectionCheckChanges = { added: number; addedAsk: number; updated: number; updatedAsk: number; removed: number }
+/** Route 167's answer. `changes`: only on a live connection by address (a built connector's list is its code's). */
+export type ConnectionChecked = { listed: number; changes?: ConnectionCheckChanges }
 /** What the defaults set, counted by mode. */
 export type DefaultsApplied = { policyRev: number; read: number; ask: number; off: number }
 

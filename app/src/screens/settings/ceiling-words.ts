@@ -21,7 +21,7 @@ export const CEILING_BOUNDS = { limit: 1_000_000_000, bulkThreshold: 5, batch: 5
  * "s"); a money operation's as money in the shop's currency ("$500"), its units being the currency's minor units.
  * While no connected store names its currency the amount can't be shown as money, so it says what it counts.
  */
-function amount(r: CeilingRow, v: number): string {
+export function amount(r: CeilingRow, v: number): string {
   if (r.measure.kind === 'count') return `${n(v)} ${v === 1 && r.measure.label.endsWith('s') ? r.measure.label.slice(0, -1) : r.measure.label}`
   if (r.measure.currency) return fmtMoney({ minor: v, currency: r.measure.currency }, display())
   return `${n(v)} in the smallest unit of the shop's currency`

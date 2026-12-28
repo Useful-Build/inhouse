@@ -119,7 +119,7 @@ test('A chunk read ahead under a resting pointer that fails keeps the tab; going
 
 test('a failed Settings read-ahead leaves typed text in the Tools search form', async ({ fx, page }) => {
   await start(page, fx, '#/tools')
-  const search = page.getByLabel('Search tools')
+  const search = page.getByLabel('Search connectors')
   await search.fill('desk')
   await page.evaluate(() => {
     window.addEventListener('vite:preloadError', event => {
@@ -177,10 +177,10 @@ test('In-page hash changes leave focus where the person put it', async ({ fx, pa
   await sidebar(page).getByRole('button', { name: /account and settings/i }).click()
   await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Your settings', exact: true }).click()
   await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible()
-  const tab = page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Memory', exact: true })
+  const tab = page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Auto-approvals', exact: true })
   await tab.focus()
   await tab.click()
-  await expect(page).toHaveURL(/#\/settings\/you-memory/)
+  await expect(page).toHaveURL(/#\/settings\/you-permissions/)
   await expect(tab).toBeFocused()
 
   // Opening a Library file.

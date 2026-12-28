@@ -41,7 +41,7 @@ describe('parseConnectReturn', () => {
   test('each listed code has its line', () => {
     const line = (code: string) => toast('/tools/slack', `?connect_error=${code}`)
     expect(line('state_invalid')).toBe('That sign-in link expired before it came back. Try signing in again.')
-    expect(line('workspace_mismatch')).toBe("That's a different workspace from the one this tool is connected to. Try signing in again.")
+    expect(line('workspace_mismatch')).toBe("That's a different workspace from the one this connector is connected to. Try signing in again.")
     expect(line('scope_mismatch')).toBe('The tool gave Inhouse different permissions than the ones it needs. Sign in again and allow what the tool asks for.')
     expect(line('connect_refused')).toBe("The tool didn't finish the sign-in. It may have been cancelled on the tool's page. Try signing in again.")
     expect(line('connect_stale')).toBe('Something changed here while you signed in. Try signing in again.')

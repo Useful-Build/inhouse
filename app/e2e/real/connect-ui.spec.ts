@@ -66,7 +66,7 @@ test.afterEach(async ({ request, context }) => {
 
 async function paste(page: Page, address: string) {
   await page.getByRole('textbox', { name: 'Address', exact: true }).fill(address)
-  await dialog(page).getByRole('button', { name: 'Check the address', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'Continue', exact: true }).click()
 }
 /** Names the connection before it is saved: the first action prepares it under that slug. */
 async function nameIt(page: Page): Promise<string> {
@@ -80,25 +80,25 @@ const detailOf = async (request: APIRequestContext, id: string) => (await call(r
 test.describe('who sees it', () => {
   test('an Admin gets "Connect a tool", and it opens the dialog over Tools; a Member gets neither the button nor a field', async ({ page, context }) => {
     await signedIn(page, context, 'admin', '#/tools')
-    await expect(main(page).getByRole('button', { name: 'Connect a tool' }), 'admin sees the entry').toBeVisible()
-    await main(page).getByRole('button', { name: 'Connect a tool' }).click()
-    await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Add by address' }), 'admin sees the entry').toBeVisible()
+    await main(page).getByRole('button', { name: 'Add by address' }).click()
+    await expect(page.getByRole('dialog', { name: 'Add a connector by address' })).toBeVisible()
     expect(new URL(page.url()).hash).toBe('#/tools/connect')
-    await expect(dialog(page).getByRole('textbox', { name: 'Address', exact: true })).toBeVisible()
-    await dialog(page).getByRole('button', { name: 'Close' }).click()
+    await expect(dialog(page).getByRole('textbox', { name: 'Address', exact: true })).toBeFocused()
+    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Add by address' })).toBeVisible()
 
     // Away first: the Admin's tab is on this same address, and a goto that differs by its hash alone keeps the page
     // (and who it read as signed in) instead of loading it again as Dana.
     await page.goto('about:blank')
     await signedIn(page, context, 'dana', '#/tools')
-    await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+    await expect(main(page).getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
     await expect(main(page).getByRole('button', { name: 'Request a tool' })).toHaveCount(0)
-    await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toHaveCount(0)
+    await expect(main(page).getByRole('button', { name: 'Add by address' })).toHaveCount(0)
     await open(page, 'dana', '#/tools/connect')
-    await expect(page.getByRole('dialog', { name: 'Connect a tool' })).toBeVisible()
-    await expect(dialog(page).getByText('Ask Sam to connect tools.')).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Add a connector' })).toBeVisible()
+    await expect(dialog(page).getByText('Only an admin can connect one. Ask Sam.')).toBeVisible()
     await expect(dialog(page).getByRole('textbox')).toHaveCount(0)
     await checkBothThemes(page, 'connect-not-yours-dana')
   })
@@ -111,24 +111,33 @@ test.describe('who sees it', () => {
       await route.continue()
     })
     await signedIn(page, context, 'admin', '#/tools')
-    await main(page).getByLabel('Search tools').fill('desk')
-    const opener = main(page).getByRole('button', { name: 'Connect a tool' })
+    await main(page).getByLabel('Search connectors').fill('desk')
+    // Nothing is called that, so the empty result offers the same button as the header.
+    const openers = main(page).getByRole('button', { name: 'Add by address' })
+    await expect(openers).toHaveCount(2)
+    const opener = openers.first()
     try {
       await opener.click()
-      await expect(page.getByRole('dialog', { name: 'Connect a tool', exact: true })).toBeFocused()
+      await expect(page.getByRole('dialog', { name: 'Add a connector', exact: true })).toBeFocused()
     } finally { release() }
-    await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Add a connector by address' })).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     expect(new URL(page.url()).hash).toBe('#/tools')
-    await expect(main(page).getByLabel('Search tools')).toHaveValue('desk')
+    await expect(main(page).getByLabel('Search connectors')).toHaveValue('desk')
     await expect(opener).toBeFocused()
+    // The empty result's own button gets the focus back too.
+    await openers.last().click()
+    await expect(page.getByRole('dialog', { name: 'Add a connector by address' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(openers.last()).toBeFocused()
   })
 
   test('the tools by address couldn\'t be read: the page says so plainly, and says nothing when they were read', async ({ page, context }) => {
     await signInAs(context, 'admin')
     await open(page, 'admin', '#/tools')
-    await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+    await expect(main(page).getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
     await expect(page.locator('[data-connections-unreadable]'), 'control: a normal read says nothing').toHaveCount(0)
     await page.route('**/api/tools', async route => {
       const answer = await route.fetch()
@@ -161,13 +170,15 @@ test.describe('the address step', () => {
   test('one quiet line while it checks, then each refusal as one plain sentence of ours, and the address stays to fix', async ({ page, context }) => {
     await watch(page) // before the first open(): an init script only applies to later navigations
     await signedIn(page, context, 'admin', '#/tools/connect')
+    // The dialog's own code has loaded: its first step stands where "Loading" was.
+    await expect(stepOf(page, 'address')).toHaveAttribute('data-state', 'now')
     await checkBothThemes(page, 'connect-address')
 
     // The first screen's own refusals, before anything is asked.
     const asked: string[] = []
     page.on('request', r => { if (new URL(r.url()).pathname.endsWith('/connections/detect')) asked.push(r.url()) })
     await paste(page, 'http://mcp.example.com/mcp')
-    await expect(page.getByRole('alert').filter({ hasText: CONNECT_REASON_TEXT.address_not_https })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'Use a full address that starts with https://' })).toBeVisible()
     expect(asked, 'an http address is refused at the page, never asked').toEqual([])
 
     // The quiet line: the field stands still and names the host (held by a gate the spec opens, never a timer).
@@ -243,7 +254,7 @@ test.describe('a key', () => {
     expect(await page.content()).not.toContain(HELPDESK_KEY)
     expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(HELPDESK_KEY)
 
-    // The defaults, by the server's own hints: each read Always allowed, everything else Ask each time; an address
+    // The defaults, by the server's own hints: each read Always allowed, everything else Ask first; an address
     // outside the catalog stays untrusted with other tools' data.
     const now = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string; readOnlyHint: boolean | null }[] }
     const reads = now.tools.filter(t => t.readOnlyHint === true)
@@ -253,10 +264,8 @@ test.describe('a key', () => {
     expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(now.tools.map(t => [t.name, t.readOnlyHint === true ? 'read' : 'ask'])))
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'live', name, trusted: false })
     await expect(stepOf(page, 'connected')).toContainText(`${name} is connected`)
-    await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can use ${now.tools.length} ${name} tools, for the whole team.`)
-    await expect(stepOf(page, 'connected').locator('[data-row="read"]')).toContainText(`${reads.length} ${reads.length === 1 ? 'tool reads' : 'tools read'}`)
-    await expect(stepOf(page, 'connected').locator('[data-row="read"]')).toContainText('Allowed')
-    await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('Ask each time')
+    await expect(stepOf(page, 'connected')).toContainText('Inhouse can use it from your next task.')
+    await expect(dialog(page).getByRole('button', { name: `Open ${name}`, exact: true })).toBeVisible()
     await expect(page.locator('[data-step]')).toHaveCount(1)
     await checkBothThemes(page, 'connect-connected')
     // Nothing of the key anywhere, still.
@@ -266,24 +275,20 @@ test.describe('a key', () => {
     await page.reload()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await dialog(page).getByRole('button', { name: 'Done', exact: true }).click()
-    await expect(main(page).getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
+    await expect(main(page).getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
   })
 })
 
 test.describe('no sign-in needed', () => {
-  test('an address that answers openly connects straight away with the defaults', async ({ page, context, request }) => {
+  test('an address that answers openly says so, and connects with the defaults', async ({ page, context, request }) => {
     trackMade(page)
-    // Each project's run takes the connection's default name from the host, and a removed name is never taken again: the phone's
-    // run uses the other open server. If the name is taken anyway, the step opens to fix it, and the spec fixes it.
+    // Named before it's saved, so the run never meets a name taken before.
     const address = phone(page) ? `https://${HOSTS.legacy}/mcp` : `${MODERN}/open/mcp`
     await signedIn(page, context, 'admin', '#/tools/connect')
     await paste(page, address)
-    const fix = page.getByRole('button', { name: 'Continue to the tools' })
-    await expect(page.locator('[data-step="connected"][data-state="now"]').or(fix)).toBeVisible()
-    if (await fix.isVisible()) {
-      await nameIt(page)
-      await fix.click()
-    }
+    await expect(stepOf(page, 'signin')).toContainText('answers with no sign-in')
+    const name = await nameIt(page)
+    await dialog(page).getByRole('button', { name: `Connect ${name}`, exact: true }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await checkBothThemes(page, 'connect-open-connected')
     const id = `mcp:${new URL(page.url()).hash.split('/')[3]}`
@@ -319,9 +324,9 @@ test.describe('a sign-in', () => {
     const name = await nameIt(page)
     // The host is named right under the button, before anyone leaves.
     await expect(body.locator('[data-signin-host]')).toHaveText(`You sign in at ${HOSTS.login}. Your password stays with ${name}.`)
-    await expect(body.getByRole('button', { name: `Continue to ${name}` })).toBeVisible()
+    await expect(body.getByRole('button', { name: `Sign in to ${name}`, exact: true })).toBeVisible()
     await checkBothThemes(page, 'connect-signin')
-    await body.getByRole('button', { name: `Continue to ${name}` }).click()
+    await body.getByRole('button', { name: `Sign in to ${name}`, exact: true }).click()
     await page.waitForURL(AUTHORIZE)
     const slug = slugOf(name)
     expect(made).toEqual([`mcp:${slug}`])
@@ -335,7 +340,7 @@ test.describe('a sign-in', () => {
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
     // The Tools page is mounted under it; the modal dialog hides the page from the accessibility tree, hence includeHidden.
-    await expect(page.getByRole('main', { includeHidden: true }).getByRole('radio', { name: 'Tools', exact: true, checked: true, includeHidden: true })).toBeAttached()
+    await expect(page.getByRole('main', { includeHidden: true }).getByRole('radio', { name: 'Connectors', exact: true, checked: true, includeHidden: true })).toBeAttached()
   })
 
   test('a login server that needs a registered app asks for its ID and secret, write-only', async ({ page, context }) => {

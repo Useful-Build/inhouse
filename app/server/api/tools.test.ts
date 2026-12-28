@@ -9,6 +9,7 @@ import fc from 'fast-check'
 import { describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../auth/index.ts'
 import type { HandlerContext } from '../routes.ts'
+import { catalogEntry } from '../../shared/catalog.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { HubConnectionSchema } from '../db/tool-connections.ts'
 import type { UnreadableConnection } from '../db/tool-connections.ts'
@@ -354,6 +355,23 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     const paused = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { toolsLeftOut: true, paused: true })] })
     expect(paused.details['mcp:desk']!.connection).not.toHaveProperty('leftOut')
     expect(ToolsDataSchema.safeParse(d).success).toBe(true)
+  })
+  it('says which connection runs on a connector Inhouse builds, and a detail reached by address says nothing', () => {
+    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:desk', { built: true }), runtime('mcp:notes')] })
+    expect(d.details['mcp:desk']!.connection).toMatchObject({ built: true })
+    expect(d.details['mcp:notes']!.connection).not.toHaveProperty('built')
+    expect(ToolsDataSchema.safeParse(d).success).toBe(true)
+  })
+  it('a connection at a known address takes its catalog entry\'s category and questions; any other address has neither', () => {
+    const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:klaviyo', { logo: 'klaviyo' }), runtime('mcp:notes')] })
+    const known = catalogEntry('klaviyo')!
+    expect(d.details['mcp:klaviyo']).toMatchObject({ category: known.category, ex: known.questions })
+    expect(d.details['mcp:notes']).toMatchObject({ ex: [] })
+    expect(d.details['mcp:notes']).not.toHaveProperty('category')
+    expect(ToolsDataSchema.safeParse(d).success).toBe(true)
+    // A category only a newer server knows reads as none, never as a list that can't be read.
+    const newer = ToolsDataSchema.parse({ ...d, details: { ...d.details, 'mcp:notes': { ...d.details['mcp:notes']!, category: 'gardening' } } })
+    expect(newer.details['mcp:notes']!.category).toBeUndefined()
   })
   it('carries the hub\'s failed try, refused scope and last read to the connection\'s detail, and a detail that carries none has none', () => {
     const d = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [

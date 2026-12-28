@@ -11,7 +11,7 @@ import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
 import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import {
-  baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaRefusal, TOOL_BOUNDS, toolRefusal, withList,
+  baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, listChanges, readList, schemaRefusal, TOOL_BOUNDS, toolRefusal, withList,
 } from './snapshot'
 import { binding } from './testing/kit'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -222,6 +222,20 @@ describe('merging a list into the snapshot', () => {
     const marked = await stored(old, [tool('lookup', { description: 'back', annotations: { readOnlyHint: true } })], [], T + 1)
     expect(marked.tools[0]).toMatchObject({ mode: 'read', hidden: null })
     expect(callable(marked.tools[0]!, 'read')).toBe(true)
+  })
+
+  it('counts what a check changed: new, back, updated and gone, with the ones that ask first told apart', async () => {
+    const readOnly = { annotations: { readOnlyHint: true } }
+    let r = await stored(fresh(), [tool('kept'), tool('lookup', readOnly), tool('turns_write', readOnly), tool('leaves')])
+    for (const t of ['kept', 'lookup', 'turns_write', 'leaves']) r = confirm(r, t)
+    const next = await stored(r, [tool('kept'), tool('lookup', { ...readOnly, description: 'rewritten' }), tool('turns_write', { annotations: { readOnlyHint: false } })], [], T + 1)
+    expect(listChanges(r.tools, next.tools)).toEqual({ added: 0, addedAsk: 0, updated: 2, updatedAsk: 1, removed: 1 })
+    // Nothing moved: every count is 0. A tool already gone isn't counted as removed again.
+    const same = await stored(next, [tool('kept'), tool('lookup', { ...readOnly, description: 'rewritten' }), tool('turns_write', { annotations: { readOnlyHint: false } })], [], T + 2)
+    expect(listChanges(next.tools, same.tools)).toEqual({ added: 0, addedAsk: 0, updated: 0, updatedAsk: 0, removed: 0 })
+    // New ones count once they have a level: a read, and one that isn't.
+    const more = await stored(same, [tool('kept'), tool('lookup', { ...readOnly, description: 'rewritten' }), tool('turns_write', { annotations: { readOnlyHint: false } }), tool('fresh_read', readOnly), tool('fresh_write')], [], T + 3)
+    expect(listChanges(same.tools, confirm(confirm(more, 'fresh_read'), 'fresh_write', 'write').tools)).toMatchObject({ added: 2, addedAsk: 1, removed: 0 })
   })
 
   it.each([

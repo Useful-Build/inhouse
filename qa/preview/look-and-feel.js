@@ -10,7 +10,7 @@ const RAW = /`|\*\*|^#{1,4} |^-{3,}$|<\/?[a-z_]+>|[❌✅]/m;
 // [hash, its h1 (null: Today's greeting changes)]; the demo's Shopify page and one demo chat stand
 // in for every tool page and chat.
 const SCREENS = [["today", null], ["approvals", "Approvals"], ["activity", "Activity"], ["results", "Results"], ["library", "All files"],
-  ["routines", "Routines"], ["skills", "Plugins"], ["tools", "Plugins"], ["tools/shopify", "Shopify"], ["chats/all", "All tasks"],
+  ["routines", "Routines"], ["skills", "Skills"], ["tools", "Connectors"], ["tools/shopify", "Shopify"], ["chats/all", "All tasks"],
   ["settings/team-ceiling", "Actions and limits"], ["settings/team-slack", "Slack notifications"]];
 // Aside may be zoomed (110% on the house Mac), so setViewportSize sizes the window and the page's CSS viewport is the
 // zoom factor smaller. Size the window by that factor until innerWidth is the width this pass names.

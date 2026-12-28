@@ -214,6 +214,7 @@ function useFocusPick(pick: (v: string) => void) {
   }
 }
 
+const PILL = 'h-9 rounded-lg px-3.75 py-0 text-md font-normal text-muted-foreground hover:bg-fill hover:text-foreground data-[state=on]:bg-fill data-[state=on]:text-foreground data-[state=on]:shadow-none'
 // Muted text in a picked segment (a count) steps up so it keeps 4.5:1 on the picked fill (--app-picked-muted).
 const PICKED = 'data-[state=on]:picked-muted'
 
@@ -221,8 +222,10 @@ const PICKED = 'data-[state=on]:picked-muted'
  * Segmented control: one pick out of a few, as a radio group. One Tab stop (the picked option); the arrow keys move
  * to the next option and pick it, as in any radio group.
  */
-export function Segmented<T extends string>({ value, options, onChange, label, style, className }: {
+export function Segmented<T extends string>({ value, options, onChange, label, variant = 'track', style, className }: {
   value: T
+  /** `pills`: quiet pills with no track, for the switch above a page's title (Plugins). */
+  variant?: 'track' | 'pills'
   /** `[value, label]`, where the label can hold a count or other markup; or `[value, label, icon]` for an icon-only option (the label is its accessible name). */
   options: ([T, ReactNode] | [T, string, string])[]
   onChange: (v: T) => void; label: string; style?: CSSProperties; className?: string
@@ -232,7 +235,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
   const focusPick = useFocusPick(v => pick(v as T))
   return (
     // Radix empties a single group when the picked item is clicked again; a segmented control always keeps a pick.
-    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} style={style} className={className} onKeyDown={focusPick.onKeyDown}>
+    <ToggleGroup type="single" value={value} onValueChange={v => { if (v) pick(v as T) }} aria-label={label} style={style} data-pills={variant === 'pills' || undefined} className={cn(variant === 'pills' && 'gap-1 rounded-none bg-transparent p-0 text-base', className)} onKeyDown={focusPick.onKeyDown}>
       {options.map(([k, t, icon]) => (
         icon ? (
           <Tooltip key={k}>
@@ -246,7 +249,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
             <TooltipContent>{t}</TooltipContent>
           </Tooltip>
         ) : (
-          <ToggleGroupItem key={k} value={k} className={PICKED} onFocus={focusPick.onFocusOf(k)}>{t}</ToggleGroupItem>
+          <ToggleGroupItem key={k} value={k} className={cn(PICKED, variant === 'pills' && PILL)} onFocus={focusPick.onFocusOf(k)}>{t}</ToggleGroupItem>
         )
       ))}
     </ToggleGroup>
@@ -285,8 +288,8 @@ function Logo({ k, size }: { k: string; size: number }) {
 
 const logoTileVariants = cva('flex flex-none items-center justify-center border', {
   variants: {
-    /** meta 16px (an approval card's meta line, a run report's drafted approval), xs 18px (a logo in a line of text), sm 22px (a menu row, a card's label line), pick 22px with a 13px mark (New Task's idea cards), stack 24px (the opening composer's stack of tools), row 26px (Today's checking card), md 32px (a setup row), source 36px (a Today card's back), lg 46px (a tool row), xl 64px (a tool page). */
-    size: { meta: 'size-4 rounded-xs', xs: 'size-4.5 rounded-xs', sm: 'size-5.5 rounded-sm', pick: 'size-5.5 rounded-sm', stack: 'size-6 rounded-sm', row: 'size-6.5 rounded-scene-tile', md: 'size-8 rounded-md', source: 'size-9 rounded-lg', lg: 'size-11.5 rounded-xl', xl: 'size-16 rounded-2xl' },
+    /** meta 16px (an approval card's meta line, a run report's drafted approval), xs 18px (a logo in a line of text), sm 22px (a menu row, a card's label line), pick 22px with a 13px mark (New Task's idea cards), stack 24px (the opening composer's stack of tools), reads 24px with a 12px mark (what a skill reads, on its card), row 26px (Today's checking card), md 32px (a setup row), source 36px (a Today card's back), lg 46px (a tool row), xl 64px (a tool page). */
+    size: { meta: 'size-4 rounded-xs', xs: 'size-4.5 rounded-xs', sm: 'size-5.5 rounded-sm', pick: 'size-5.5 rounded-sm', stack: 'size-6 rounded-sm', reads: 'size-6 rounded-sm border-0', row: 'size-6.5 rounded-scene-tile', md: 'size-8 rounded-md', source: 'size-9 rounded-lg', lg: 'size-11.5 rounded-xl', xl: 'size-16 rounded-2xl' },
     /** A round tile (the composer's stack of tools). */
     round: { true: 'rounded-full', false: '' },
     /** `logo` holds a mark; `count` is the "+N" after a stack of them (the composer's tools), at the same size. */
@@ -294,7 +297,7 @@ const logoTileVariants = cva('flex flex-none items-center justify-center border'
   },
   defaultVariants: { size: 'lg', round: false, tone: 'logo' },
 })
-const LOGO_SIZE = { meta: 12, xs: 12, sm: 14, pick: 13, stack: 16, row: 16, md: 16, source: 20, lg: 22, xl: 30 } as const
+const LOGO_SIZE = { meta: 12, xs: 12, sm: 14, pick: 13, stack: 16, reads: 14, row: 16, md: 16, source: 20, lg: 23, xl: 30 } as const
 
 /**
  * Light tile holding a logo. Every logo sits on one, at any size (an 18px chip in a line of text up to the 64px tile),
@@ -410,20 +413,21 @@ export function SkyspaceBackground({ mode = 'hero', offset = 'none' }: { mode?: 
 const windowVariants = cva('left-window-center flex max-w-none bg-window-surface -translate-x-1/2 translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-none', {
   variants: {
     /**
-     * sm 420px (a question, a short notice, set lower on the screen), connect 460px (connecting a tool), md 600px (Help),
-     * lg 960px (the file viewer), steps 960 by 620px (the connect window's steps), wide 960px set lower for a short window
-     * (the review window), xl 1120px (the trace), fill the whole screen with no frame of its own (the media viewer, which
-     * draws its own ground).
+     * sm 420px (a question, a short notice, set lower on the screen), md 600px (Help), lg 960px (the file viewer), wide
+     * 960px set lower for a short window (the review window), xl 1120px (the trace), fill the whole screen with no frame of
+     * its own (the media viewer, which draws its own ground). The Plugins pages' own look (index.css `.plugin-dialog`):
+     * connect 460px, change 480px (reviewing a connector's actions), question 420px.
      */
     size: {
       sm: 'top-window-sm max-h-window-max w-window-sm',
-      connect: 'top-window max-h-window-max w-window-connect',
       md: 'top-window max-h-window-max w-window-md',
       lg: 'top-window-lg max-h-window-max-lg w-window-lg',
-      steps: 'top-window-lg h-window-steps max-h-window-max-lg w-window-lg',
       wide: 'top-window-wide max-h-window-max-wide w-window-lg',
       xl: 'top-window max-h-window-max w-window-xl',
       fill: 'inset-0 translate-x-0 rounded-none border-0 bg-transparent shadow-none',
+      connect: 'plugin-dialog',
+      change: 'plugin-dialog',
+      question: 'plugin-dialog',
     },
     /** Where it stacks (the one order in index.css): `window` for most, `trace` over a window, `viewer` over the
      * sheet or window the media viewer was enlarged from, `confirm` over everything it can be opened from. */
@@ -431,6 +435,8 @@ const windowVariants = cva('left-window-center flex max-w-none bg-window-surface
   },
   defaultVariants: { size: 'md', layer: 'window' },
 })
+/** The Plugins pages' dialogs: they rise into place over their own scrim (index.css `.plugin-dialog`). */
+const isPluginSize = (size: VariantProps<typeof windowVariants>['size']): boolean => size === 'connect' || size === 'change' || size === 'question'
 const SCRIM_LAYER = { window: 'z-window-scrim', trace: 'z-trace-scrim', viewer: 'z-viewer-scrim', confirm: 'z-confirm-scrim' } as const
 
 /**
@@ -450,6 +456,7 @@ export function Window({ onClose, label, size, layer, className, children, initi
 } & VariantProps<typeof windowVariants>) {
   const content = useRef<HTMLDivElement | null>(null)
   const before = useRef<HTMLElement | null>(null)
+  const plugin = isPluginSize(size)
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose() }}>
       <DialogContent
@@ -457,8 +464,9 @@ export function Window({ onClose, label, size, layer, className, children, initi
         aria-label={label}
         aria-describedby={undefined}
         showCloseButton={false}
-        // No open or close motion, like the app's windows before Radix (and screenshots catch them fully drawn).
-        overlayProps={{ className: cn(NO_MOTION, SCRIM_LAYER[layer ?? 'window']) }}
+        // No open or close motion, like the app's windows before Radix (and screenshots catch them fully drawn). A Plugins
+        // dialog has its own.
+        overlayProps={{ className: cn(plugin ? 'plugin-scrim' : NO_MOTION, SCRIM_LAYER[layer ?? 'window']) }}
         onOpenAutoFocus={e => {
           if (!keepTrigger) before.current = claimTrigger()
           e.preventDefault()
@@ -473,7 +481,8 @@ export function Window({ onClose, label, size, layer, className, children, initi
         onInteractOutside={keepForToast}
         // The window's ground: its rows' hover and its inset wells step off it (index.css).
         data-surface="window"
-        className={cn(windowVariants({ size, layer }), NO_MOTION, className)}>
+        data-window={plugin ? size : undefined}
+        className={cn(windowVariants({ size, layer }), !plugin && NO_MOTION, className)}>
         {children}
       </DialogContent>
     </Dialog>

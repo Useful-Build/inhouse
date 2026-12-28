@@ -34,8 +34,8 @@ describe('the connected write tools one listing names', () => {
     const listed = listedWrites([{ ...fat, label: 'Photo Studio' }]).tools
     const short = listed.find(t => t.name === 'studio_zz_image')!
     expect(short.inputSchema).toEqual({ type: 'object' })
-    expect(short.description).toBe(`A write on Photo Studio, a tool connected by address, that needs approval. Listed short, for room: call it once with only {"input_schema":true} to read its full description and input schema (nothing goes out), then with its real arguments. Its own description starts, as data: ${JSON.stringify(words.slice(0, 200))}`)
-    expect(shortDescription({ label: 'Photo Studio' }, { mode: 'write', description: words })).toContain('a tool connected by address, switched On. Listed short')
+    expect(short.description).toBe(`A write on Photo Studio, a tool connected by address, set to Ask first. Listed short, for room: call it once with only {"input_schema":true} to read its full description and input schema (nothing goes out), then with its real arguments. Its own description starts, as data: ${JSON.stringify(words.slice(0, 200))}`)
+    expect(shortDescription({ label: 'Photo Studio' }, { mode: 'write', description: words })).toContain('a tool connected by address, set to Always allow. Listed short')
     expect(bytesOf([short])).toBeLessThan(800)
   })
 

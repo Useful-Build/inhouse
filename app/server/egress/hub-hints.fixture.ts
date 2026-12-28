@@ -1,7 +1,7 @@
 // What to do next after a hub error, in Inhouse's words, by the kind of failure: written out here for the egress tests,
 // never read from the code's own table, so a dropped or changed hint fails them.
 const TEMPORARY = "Inhouse: a temporary error. Try this call once more; if it fails again, carry on and tell the person what you couldn't do."
-const PERSON = (what: string) => `Inhouse: the app's connection needs a person to ${what} in Tools. Don't retry; tell the person and carry on with the rest.`
+const PERSON = (what: string) => `Inhouse: the app's connection needs a person to ${what} in Plugins > Connectors. Don't retry; tell the person and carry on with the rest.`
 const HINTS: Partial<Record<string, string>> = {
   upstream_unavailable: TEMPORARY,
   internal: TEMPORARY,

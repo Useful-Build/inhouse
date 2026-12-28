@@ -23,7 +23,7 @@ function errorsOf(page: Page): string[] {
 }
 
 const PAGES = ['#/today', '#/library', '#/chats', '#/chats/all', '#/approvals', '#/routines', '#/activity', '#/tools', '#/tools/shopify', '#/skills', '#/usage',
-  '#/settings/you-general', '#/settings/team-spend', '#/settings/team-audit', '#/settings/team-memory']
+  '#/settings/you-general', '#/settings/team-spend', '#/settings/team-audit', '#/memory', '#/memory/you']
 
 for (const scenario of ['First day', 'Loading']) {
   {
@@ -55,7 +55,6 @@ for (const scenario of ['First day', 'Loading']) {
   }
 }
 
-const toolsCount = (page: Page) => page.getByRole('heading', { name: /^Connected/ })
 const toolRow = (page: Page, name: string) => page.locator('[data-tool-row]').filter({ hasText: name })
 const ability = (page: Page, key: string) => page.locator(`[data-ability="${key}"]`)
 const composerTools = (page: Page) => page.getByRole('button', { name: /^Tools read in this task:/ })
@@ -64,17 +63,16 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await start(page, 'Normal', '#/tools/shopify')
   await page.getByRole('button', { name: 'Pause access' }).click()
   // The tool page: paused, its reads say so and its changes keep the limits an admin set, no suggested questions.
-  await expect(page.locator('main')).toContainText('Access paused')
+  await expect(page.locator('[data-tool-status]')).toHaveText('Paused')
   await page.getByRole('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
   await expect(ability(page, 'orders_search')).toContainText('Paused')
   await expect(ability(page, 'shopify.order.tag_add')).toContainText('Up to')
   await page.getByRole('main').getByRole('tab', { name: 'Overview', exact: true }).click()
-  await expect(page.locator('[data-tool-example]')).toHaveCount(0)
+  await expect(page.locator('[data-try-asking]')).toHaveCount(0)
   await shot(page, 'tool-paused-page')
-  // Tools: eight of nine read now (Larkdesk, Tidewell and Higgsfield, connected by address, are three of them), Shopify's row says paused.
+  // Connectors: Shopify's card says paused, among the connected ones.
   await go(page, '#/tools')
-  await expect(toolsCount(page)).toContainText('8 of 9')
-  await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
+  await expect(toolRow(page, 'Shopify')).toContainText('Paused')
   // The composer: Shopify isn't among the tools read; it is the one tool that needs attention (its menu says why).
   await side(page).getByRole('button', { name: 'New Task' }).click()
   await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
@@ -88,16 +86,17 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
 
 test('Tools: a disconnected tool reads as off on its page, in the count and in the composer', async ({ page }) => {
   await start(page, 'Tool disconnected', '#/tools/gorgias')
-  await expect(page.locator('main')).toContainText('Disconnected · login expired at 5:41 AM')
-  await expect(ability(page, 'read')).toContainText('Off')
-  // Gorgias has no write operation, so its page offers no drafts at all (#654: only Shopify and Slack act).
-  await expect(ability(page, 'draft')).toHaveCount(0)
+  await expect(page.locator('[data-tool-status]')).toHaveText('Sign-in ended')
+  // It says what stopped, and claims nothing it could do.
+  await expect(page.locator('[data-tool-notice]')).toContainText("Gorgias's sign-in ended")
+  await expect(page.locator('[data-can]')).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText('Today, 6:00 AM')
-  await expect(page.locator('[data-tool-example]')).toHaveCount(0)
+  await expect(page.locator('[data-try-asking]')).toHaveCount(0)
   await shot(page, 'tool-disconnected-page')
   await go(page, '#/tools')
-  await expect(toolsCount(page)).toContainText('5 of 6')
-  await expect(toolRow(page, 'Gorgias')).toContainText('Needs reconnecting')
+  // This scenario's connections by address can't be read, so no section says how many it holds.
+  await expect(page.getByRole('heading', { name: 'Needs you', exact: true })).toBeVisible()
+  await expect(toolRow(page, 'Gorgias')).toContainText('Its sign-in ended')
   await go(page, '#/chats/new')
   await expect(composerTools(page)).toHaveAccessibleName(/1 needs attention$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Gorgias/)
@@ -115,7 +114,8 @@ test('First day: a tool being connected shows when it connects, as Today says, n
   await shot(page, 'first-day-tools')
   await go(page, '#/tools/shopify')
   await expect(page.locator('main')).toContainText('Being connected')
-  await expect(page.locator('main dt', { hasText: /^Connected$/ }).locator('xpath=..')).toContainText('Not yet')
+  await expect(page.locator('[data-fact="Status"]')).toContainText('Being connected')
+  await expect(page.locator('[data-fact="Since"]')).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText(/\bNov 2\b/)
   await shot(page, 'first-day-tool-page')
   // No chats yet: no Recent chats heading over an empty list.
@@ -165,8 +165,8 @@ test('A $50 cap shows the cap banner and never changes what was spent', async ({
 test('Slack is a connected channel', async ({ page }) => {
   await start(page, 'Normal', '#/tools')
   const slack = page.locator('[data-channel-row]').filter({ hasText: 'Slack' })
-  await expect(slack.getByText('On', { exact: true })).toBeVisible()
-  // A channel, not a tool the agent reads: its own row under Connected, never a tool row too.
+  await expect(slack.getByRole('img', { name: 'Connected' })).toBeVisible()
+  // A channel, not a tool the agent reads: its own row, never a tool row too.
   await expect(page.locator('[data-tool-row]').filter({ hasText: 'Slack' })).toHaveCount(0)
   await expect(page.locator('main').getByText('Slack', { exact: true })).toHaveCount(1)
   await shot(page, 'slack-act')

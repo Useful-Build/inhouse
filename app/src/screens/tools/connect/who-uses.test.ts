@@ -79,7 +79,7 @@ const check = async (url = 'https://mcp.kestreldesk.com/mcp') => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, url)
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await press('Check the address')
+  await press('Continue')
 }
 const picked = () => page().querySelector('[role="radio"][aria-checked="true"], [data-state="on"]')?.textContent
 const text = () => page().textContent ?? ''
@@ -88,13 +88,12 @@ describe('who uses it', () => {
   test('Whole team by default: no Library note, and the hub is asked for the team\'s connection', async () => {
     fake.prepare.mockResolvedValue(conn())
     await show()
-    expect(picked()).toBe('Whole team')
-    expect(text()).toContain('Every task and routine on the team can use it.')
-    expect(text()).not.toContain(LIBRARY_NOTE)
     await check()
-    // Still open to change on the found tool, until the connection is made.
+    // Open to change on the found connector, until the connection is made.
     expect(picked()).toBe('Whole team')
-    await press('Continue to Kestreldesk')
+    expect(text()).not.toContain('Only your tasks and routines can use it.')
+    expect(text()).not.toContain(LIBRARY_NOTE)
+    await press('Sign in to Kestreldesk')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.prepare.mock.calls[0]![0]).not.toHaveProperty('personal')
   })
@@ -102,13 +101,12 @@ describe('who uses it', () => {
   test('Just me says the team sees its files in Library, and the prepare asks for the Admin\'s own connection', async () => {
     fake.prepare.mockResolvedValue(conn({ personal: true }))
     await show()
+    await check()
     await press('Just me')
     expect(picked()).toBe('Just me')
     expect(text()).toContain('Only your tasks and routines can use it.')
     expect(text()).toContain(LIBRARY_NOTE)
-    await check()
-    expect(picked()).toBe('Just me')
-    await press('Continue to Kestreldesk')
+    await press('Sign in to Kestreldesk')
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: expect.stringMatching(/^kestreldesk[a-z0-9]{4}$/), personal: true })
     // Made: the choice is gone (it can't change now).
     expect(text()).not.toContain('Who uses it')
@@ -127,13 +125,14 @@ describe('who uses it', () => {
     await press('Just me')
     expect(text()).not.toContain(SEES_AS_ONE_LINE)
     expect(text()).toContain(LIBRARY_NOTE)
-    await press('Continue to Notion')
+    await press('Sign in to Notion')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: expect.stringMatching(/^notion[a-z0-9]{4}$/), personal: true })
   })
 
   test('back to Whole team takes the note away', async () => {
     await show()
+    await check()
     await press('Just me')
     await press('Whole team')
     expect(text()).not.toContain(LIBRARY_NOTE)
@@ -145,16 +144,16 @@ describe('who uses it', () => {
       .mockRejectedValueOnce(new AgentError('invalid', 'exists', { reason: 'slug_taken' }))
       .mockResolvedValue(conn({ personal: true }))
     await show()
-    await press('Just me')
     await check()
-    await press('Continue to Kestreldesk')
+    await press('Just me')
+    await press('Sign in to Kestreldesk')
     const first = fake.prepare.mock.calls[0]![0].slug
     expect(first).toMatch(/^kestreldesk[a-z0-9]{4}$/)
     // The answer was lost: trying again sends the same slug, so the hub joins the connection it already holds.
-    await press('Continue to Kestreldesk')
+    await press('Sign in to Kestreldesk')
     expect(fake.prepare.mock.calls[1]![0].slug).toBe(first)
     // The hub says that slug is already taken: the next try draws a new one.
-    await press('Continue to Kestreldesk')
+    await press('Sign in to Kestreldesk')
     expect(fake.prepare.mock.calls[2]![0].slug).toMatch(/^kestreldesk[a-z0-9]{4}$/)
     expect(fake.prepare.mock.calls[2]![0].slug).not.toBe(first)
   })

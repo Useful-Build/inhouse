@@ -11,6 +11,7 @@ import { Button, Icon, IconButton, InhouseMark } from '../ui'
 import { DemoButton } from './DemoButton'
 import { ChatMenu, ChatTitleInput } from '../ui/chat'
 import { TAP } from '../ui/fields'
+import { isPluginsPage } from './nav'
 
 export function TopBar() {
   const ctx = useCtx()
@@ -42,6 +43,8 @@ export function TopBar() {
   const title = page === 'today' ? (phone ? 'Today' : '') : page === 'chats' && !chatList ? (fresh ? 'New Task' : openChat?.title ?? '') : ''
   // On Skyspace pages (Today and an open chat), keep the bar transparent so the skylight cove flows uninterrupted to the top edge.
   const onSkyspace = page === 'today' || (page === 'chats' && !chatList)
+  // Over a Plugins page the bar floats (App.tsx): no fade, and the offline line has the page's colour behind it.
+  const floats = !phone && isPluginsPage(page)
   // The open conversation's own menu. Not for a new chat with nothing asked yet.
   // None while the app doesn't know who is signed in (the shell's frame on a reload): a chat started in this browser is the
   // saved session's, which may be another member's until then (state/store-session.ts).
@@ -71,7 +74,7 @@ export function TopBar() {
   return (
     // On a phone the bar is tighter: with the New Task icon an open task's title still fits at 360px. Each control
     // keeps a 44px tap area (TAP).
-    <header className={cn('relative flex h-14.5 items-center', phone ? 'gap-0.5 pr-2.5 pl-4' : 'gap-1.5 pr-4.5 pl-6', !onSkyspace && 'bg-topbar-fade')}>
+    <header className={cn('relative flex h-14.5 items-center', phone ? 'gap-0.5 pr-2.5 pl-4' : 'gap-1.5 pr-4.5 pl-6', !onSkyspace && !floats && 'bg-topbar-fade')}>
       {phone && (
         <IconButton data-drawer-opener icon="menu" label="Menu" tip={false} variant="chrome" size={21} aria-expanded={sideOpen} aria-controls={sideOpen ? 'sidebar' : undefined} onClick={() => patch({ sideOpen: true })} className={cn('-ml-2', TAP)} />
       )}
@@ -92,7 +95,7 @@ export function TopBar() {
         )}
       </div>
       {/* Always here, so a screen reader hears the words arrive once. The bar's height is fixed, so no work moves. */}
-      <div role="status" data-offline-line className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', offline && 'mr-1.5')}>
+      <div role="status" data-offline-line className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', offline && 'mr-1.5', offline && floats && 'rounded-full bg-background px-2 py-1')}>
         {offline && (
           <>
             <Icon name="cloud_off" size={16} weight={400} />

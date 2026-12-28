@@ -189,10 +189,10 @@ Inhouse: a temporary error. Try this call once more; if it fails again, carry on
 Inhouse: the app is busy for now (not a refusal). Do the rest of the task first, then try this call once more.
 
 === hub error hint: credentials_rejected ===
-Inhouse: the app's connection needs a person to sign in again in Tools. Don't retry; tell the person and carry on with the rest.
+Inhouse: the app's connection needs a person to sign in again in Plugins > Connectors. Don't retry; tell the person and carry on with the rest.
 
 === hub error hint: needs_key ===
-Inhouse: the app's connection needs a person to give its key again in Tools. Don't retry; tell the person and carry on with the rest.
+Inhouse: the app's connection needs a person to give its key again in Plugins > Connectors. Don't retry; tell the person and carry on with the rest.
 
 === hub error hint: scope_mismatch ===
 Inhouse: the app's connection doesn't allow this call. Don't retry; tell the person and carry on with the rest.

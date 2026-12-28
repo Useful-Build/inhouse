@@ -74,7 +74,7 @@ export function SceneBody(p: SceneProps) {
   }
 
   const viewRoutine: StopAction = { label: 'View routine', go: openRoutine }
-  const openTools: StopAction = { label: 'Open Tools', go: () => go('apps') }
+  const openTools: StopAction = { label: 'Open Connectors', go: () => go('apps') }
   const lastFull = lastFullOf(ctx, now, d)
   const lastRow: StopRow[] = lastFull ? [{ k: 'Last full check', v: lastFull, tone: 'plain' }] : []
 
@@ -104,10 +104,10 @@ export function SceneBody(p: SceneProps) {
       <StopLayout side={side || null} card={off
         ? <StopCard scene="paused" tag="CHECKS PAUSED" area="Routines" title={(status?.problem.title ?? 'The store check is off').replace(/\.$/, '')}
             sub={status?.problem.sub ?? "Today's list may be out of date."} rows={rows} main={routine ? viewRoutine : null} second={null} />
-        : <StopCard scene="paused" tag="CHECKS PAUSED" area="Tools" title={`I can't read your store until ${storeName} is back`}
+        : <StopCard scene="paused" tag="CHECKS PAUSED" area="Connectors" title={`I can't read your store until ${storeName} is back`}
             sub={ctx.data.tools.connection[STORE]?.status === 'disconnected'
               ? `The ${storeName} login expired. Reconnect to run today's check.`
-              : "The connection was removed from Tools. Reconnecting takes a minute, and today's check runs right after."} rows={rows}
+              : "The connection was removed from Connectors. Reconnecting takes a minute, and today's check runs right after."} rows={rows}
             main={connects ? reconnect : openTools} second={connects ? openTools : null} />
       } />
     </div>

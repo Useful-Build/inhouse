@@ -6,7 +6,7 @@
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  appRowOf, checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedText, removedText, removeWords, settingUp, signedInWhen, statusOf, toolsChanged, whoIs,
+  appRowOf, checkedWords, failedWhy, isConnected, needsAttention, noticeOf, pausedNotice, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs,
 } from './view'
 import type { State, Who } from './view'
 import { initialsOf } from './initials'
@@ -35,8 +35,8 @@ describe('the status by the name', () => {
   test('each state says its own words, by who is looking', () => {
     const say = (who: Who, state: State, path: (typeof PATHS)[number] = 'signin', paused = false) => statusOf(who, conn(state, path), paused)
     expect(say('member', 'live')).toBe('Connected')
-    expect(say('member', 'live', 'signin', true)).toBe('Access paused')
-    expect(say('admin', 'sign_in_again')).toBe('Sign in again')
+    expect(say('member', 'live', 'signin', true)).toBe('Paused')
+    expect(say('admin', 'sign_in_again')).toBe('Sign-in ended')
     expect(say('member', 'needs_key', 'key')).toBe('Needs a new key')
     expect(say('admin', 'unavailable')).toBe('Unavailable')
     expect(say('admin', 'needs_review')).toBe('Needs review')
@@ -46,19 +46,21 @@ describe('the status by the name', () => {
     expect(say('admin', 'waiting_key', 'key')).toBe('Being connected')
   })
   test('a paused tool tells only an Admin to resume it; a Member is told who can', () => {
-    expect(pausedText('admin', 'Kestrel Desk')).toBe('Access is paused. Resume it and you can ask about Kestrel Desk again.')
-    expect(pausedText('member', 'Kestrel Desk')).toBe('Access is paused. An admin can resume it.')
+    const text = 'Inhouse stopped reading Kestrel Desk. Checks and skills that use it leave it out.'
+    expect(pausedNotice('admin', 'Kestrel Desk')).toEqual({ icon: 'pause_circle', title: 'Access is paused', text, ask: 'resume', action: 'Resume access', who: null })
+    expect(pausedNotice('member', 'Kestrel Desk', ['Sam'])).toEqual({ icon: 'pause_circle', title: 'Access is paused', text, ask: 'none', action: null, who: 'Ask Sam.' })
   })
   test('a tool that worked is under Connected, one being set up is not; the amber ones are those that stopped working', () => {
     expect(STATES.filter(isConnected)).toEqual(['live', 'sign_in_again', 'needs_key', 'unavailable'])
     expect(STATES.filter(state => needsAttention({ state }))).toEqual(['sign_in_again', 'needs_key', 'unavailable'])
   })
-  test('a connected tool whose tools are left out is amber with "Too many tools"; a lost login or key still says its own words, and a tool being set up never says it', () => {
+  test('a connected tool whose tools are left out, or with an action that changed, "Needs a look"; a lost login or key still says its own words, and a tool being set up never says it', () => {
     for (const state of STATES) for (const who of WHO) for (const paused of [false, true]) {
       const c = { ...conn(state, 'signin'), leftOut: true as const }
       const plain = statusOf(who, conn(state, 'signin'), paused)
-      const words = state === 'live' ? 'Too many tools' : plain
+      const words = state === 'live' && !paused ? 'Needs a look' : plain
       expect(statusOf(who, c, paused), `${who} ${state}`).toBe(words)
+      expect(statusOf(who, conn(state, 'signin', 1), paused), `${who} ${state} changed`).toBe(words)
       expect(needsAttention(c), state).toBe(state !== 'live' ? needsAttention({ state }) : true)
     }
   })
@@ -83,15 +85,28 @@ describe('the one notice', () => {
     expect(noticeOf('member', conn('needs_key', 'key'), name, ['Sam'])).toMatchObject({ ask: 'none', action: null, who: 'Ask Sam.' })
     expect(noticeOf('member', conn('sign_in_again', 'signin'), name, ['Sam', 'Dana'])).toMatchObject({ ask: 'none', action: null, who: 'Ask Sam or Dana.' })
   })
-  test('"Tools changed" holds back only what changed, counts it, and says who checks it; an Admin gets "Review the change"', () => {
+  test('a changed action is held back on its own: the notice names it or counts them, says who looks, and an Admin gets "See what changed"', () => {
     const one = noticeOf('member', conn('live', 'signin', 1), 'Kestrel Desk')!
-    expect(one.title).toBe('One tool is waiting for a check')
-    expect(one.text).toContain("Your Inhouse agent won't use it until Inhouse reads Kestrel Desk's tools again. That happens on its own, or an admin can review it now.")
-    expect(one.text).toContain('Everything else works as before')
-    expect(one).toMatchObject({ ask: 'none', who: 'Ask an admin to review it.' })
-    expect(noticeOf('member', conn('live', 'signin', 1), 'Kestrel Desk', ['Sam', 'Dana', 'Priya'])).toMatchObject({ who: 'Ask Sam, Dana or Priya to review it.' })
-    expect(noticeOf('member', conn('live', 'signin', 3), 'Kestrel Desk')!.title).toBe('3 tools are waiting for a check')
-    expect(noticeOf('admin', conn('live', 'signin', 2), 'Kestrel Desk')).toMatchObject({ ask: 'admin', action: 'Review the change' })
+    expect(one.title).toBe("One of Kestrel Desk's actions changed")
+    expect(one.text).toBe("Inhouse won't use it until an admin has looked. Everything else works as before.")
+    expect(one).toMatchObject({ ask: 'none', who: 'Ask an admin.' })
+    expect(noticeOf('member', conn('live', 'signin', 1), 'Kestrel Desk', [], { changedTitle: 'Update ticket' })!.title).toBe('"Update ticket" changed')
+    expect(noticeOf('member', conn('live', 'signin', 1), 'Kestrel Desk', ['Sam', 'Dana', 'Priya'])).toMatchObject({ who: 'Ask Sam, Dana or Priya.' })
+    const more = noticeOf('member', conn('live', 'signin', 3), 'Kestrel Desk')!
+    expect(more.title).toBe("3 of Kestrel Desk's actions changed")
+    expect(more.text).toContain("won't use them until")
+    expect(noticeOf('admin', conn('live', 'signin', 2), 'Kestrel Desk')).toMatchObject({ ask: 'admin', action: 'See what changed' })
+  })
+  test('one at a time: a pause speaks over everything else that is wrong with a tool that has worked, so Resume is there and the status agrees', () => {
+    for (const state of STATES) for (const who of WHO) {
+      const c = { ...conn(state, 'signin', 2), leftOut: true as const }
+      const n = noticeOf(who, c, name, ['Sam'], { paused: true })
+      if (!isConnected(state)) { expect(n, `${who} ${state}`).toBeNull(); continue }
+      expect(n, `${who} ${state}`).toEqual(pausedNotice(who, name, ['Sam']))
+      expect(statusOf(who, c, true), `${who} ${state}`).toBe('Paused')
+      // Resumed, it says what else is wrong.
+      expect(noticeOf(who, c, name, ['Sam'])!.title, `${who} ${state}`).not.toBe(n!.title)
+    }
   })
   test('a connected tool with nothing changed says nothing, and so does every state still being set up', () => {
     for (const who of WHO) {
@@ -110,10 +125,11 @@ describe('the one notice', () => {
     }
   })
   test('tools left out of the agent\'s list: the notice says so and what to do; an Admin chooses tools in Permissions, a Member asks an admin; it speaks over a change, not over a lost login', () => {
-    const text = "Ledgerline offers more tools than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in Permissions and your agent can use the rest."
+    const title = "Inhouse isn't using Ledgerline yet"
+    const text = "It offers more actions than Inhouse can check at once. Block the ones you don't need and it can use the rest."
     const left = (state: State, changed = 0) => ({ ...conn(state, 'signin', changed), leftOut: true as const })
-    expect(noticeOf('admin', left('live', 2), name)).toEqual({ icon: 'tune', title: "Your Inhouse agent isn't using Ledgerline's tools", text, ask: 'permissions', action: 'Choose tools', who: null })
-    expect(noticeOf('member', left('live'), name)).toEqual({ icon: 'tune', title: "Your Inhouse agent isn't using Ledgerline's tools", text, ask: 'none', action: null, who: 'Ask an admin.' })
+    expect(noticeOf('admin', left('live', 2), name)).toEqual({ icon: 'tune', title, text, ask: 'permissions', action: 'Choose actions', who: null })
+    expect(noticeOf('member', left('live'), name)).toEqual({ icon: 'tune', title, text, ask: 'none', action: null, who: 'Ask an admin.' })
     expect(noticeOf('member', left('live'), name, ['Sam'])).toMatchObject({ who: 'Ask Sam.' })
     expect(noticeOf('admin', left('sign_in_again'), name)?.title).toBe("Ledgerline's sign-in ended")
     for (const state of ['waiting_signin', 'waiting_key', 'needs_review'] as const) expect(noticeOf('admin', left(state), name), state).toBeNull()
@@ -125,12 +141,12 @@ describe('while it is being set up', () => {
     expect(settingUp('member', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)!.title).toBe('An admin is setting this up')
     expect(settingUp('member', conn('waiting_key', 'key'), 'Kestrel Desk', true)!.text).toContain('nothing for you to do')
     expect(settingUp('admin', conn('waiting_key', 'key'), 'Kestrel Desk', true)).toMatchObject({ title: 'Finish connecting Kestrel Desk', text: 'It waits for its API key.' })
-    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', true)).toEqual({ title: 'Kestrel Desk is signed in', text: 'Your Inhouse agent reads nothing until you finish connecting. Its reads are then allowed, and its changes ask first.' })
+    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', true)).toMatchObject({ title: 'Kestrel Desk is signed in', text: 'Inhouse reads nothing until you finish connecting. Its reads are then allowed, and its changes ask first.', action: 'Finish connecting' })
     // A re-review (a tool confirmed before) or a list not read yet: what finishing sets isn't the defaults, so no promise.
-    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', false)).toEqual({ title: 'Kestrel Desk is signed in', text: 'Your Inhouse agent reads nothing until you finish connecting.' })
+    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', false)).toMatchObject({ title: 'Kestrel Desk is signed in', text: 'Inhouse reads nothing until you finish connecting.' })
     expect(settingUp('member', conn('needs_review', 'signin'), 'Kestrel Desk', true)!.title).toBe('An admin finishes connecting it next')
-    // A connect left before its sign-in is one slim line for an Admin, not the card.
-    expect(settingUp('admin', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)).toEqual({ title: 'Sign-in not finished.', text: 'Kestrel Desk connects as soon as someone signs in.', slim: true })
+    // A connect left before its sign-in goes straight to the sign-in.
+    expect(settingUp('admin', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)).toMatchObject({ title: "The sign-in isn't finished", text: 'Sign in to Kestrel Desk and Inhouse can start reading it.', ask: 'signin', action: 'Continue' })
     expect(settingUp('member', conn('live', 'signin'), 'Kestrel Desk', true)).toBeNull()
   })
 })
@@ -146,10 +162,10 @@ describe('a try the hub recorded as failed', () => {
     expect(statusOf('admin', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
     expect(statusOf('member', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
     expect(statusOf('admin', conn('waiting_signin', 'signin'), false)).toBe('Being connected')
-    expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk', true)).toEqual({ title: "Kestrel Desk didn't connect", text: "We couldn't reach the tool. Continue connecting to try again." })
+    expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk', true)).toMatchObject({ title: "Kestrel Desk isn't connected yet", text: "We couldn't reach the tool. Inhouse can't read it until it connects.", ask: 'admin', action: 'Try again' })
     expect(statusOf('admin', failed('waiting_signin', 'signin_refused'), false)).toBe("Didn't connect")
-    expect(settingUp('admin', failed('waiting_signin', 'signin_refused'), 'Kestrel Desk', true)!.text).toBe("The tool's login server refused the sign-in. Continue connecting to try again.")
-    expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk', true)!.text).toBe('The last try stopped before it finished. An admin can try again.')
+    expect(settingUp('admin', failed('waiting_signin', 'signin_refused'), 'Kestrel Desk', true)!.text).toBe("The sign-in was refused, so Inhouse can't read it. Check that your account there is allowed to connect apps, then try again.")
+    expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk', true)).toMatchObject({ text: "The last try stopped before it finished. Inhouse can't read it until it connects.", ask: 'none', who: 'Ask an admin.' })
   })
   test('a review that waits stays a review, whatever the list said', () => {
     expect(statusOf('admin', failed('needs_review', 'unreachable'), false)).toBe('Needs review')
@@ -177,23 +193,28 @@ describe('a check of the tools, and when it signed in', () => {
     expect(toolsChanged(before, [t('a', '1', 'changed'), t('b', '1'), t('c', '1')])).toBe(0)
   })
   test('says what came of it', () => {
-    expect(checkedWords(0)).toBe('Checked just now. No changes.')
-    expect(checkedWords(1)).toBe('Checked just now. One tool changed.')
-    expect(checkedWords(4)).toBe('Checked just now. 4 tools changed.')
+    expect(checkedWords(0)).toBe('Just now. No changes.')
+    expect(checkedWords(4)).toBe('Just now. 4 changed.')
+    // Nothing to compare with: it claims no more than the check.
+    expect(checkedWords(null)).toBe('Just now')
+    // The hub's own counts say which kind, each only when there is one.
+    const by = { added: 2, addedAsk: 1, updated: 1, updatedAsk: 0, removed: 0 }
+    expect(checkedWords(3, by)).toBe('Just now. 2 new, 1 updated.')
+    expect(checkedWords(0, { ...by, added: 0, updated: 0 })).toBe('Just now. No changes.')
   })
-  test('when a sign-in began reads in the Sign-in line\'s sentence', () => {
-    expect(signedInWhen('today', '9:41 AM')).toBe('today at 9:41 AM')
-    expect(signedInWhen('Dec 2', '9:41 AM')).toBe('on Dec 2 at 9:41 AM')
+  test('when it signed in, was checked and was last read: the day, then the time', () => {
+    expect(whenOf('today', '9:41 AM')).toBe('Today, 9:41 AM')
+    expect(whenOf('Dec 2', '9:41 AM')).toBe('Dec 2, 9:41 AM')
   })
 })
 
 describe('Remove', () => {
   test('the confirm says it signs out only where a login or key is held, then how routines, skills and waiting changes fare', () => {
     expect(removeWords('Klaviyo', true)).toEqual({
-      text: "Inhouse signs out of Klaviyo and deletes it here. Your Inhouse agent can't use it after that. You can add it again from Tools.",
-      also: 'Routines and skills that use it run without Klaviyo, and its changes waiting for approval are withdrawn.',
+      text: 'Inhouse signs out of Klaviyo and deletes it here.',
+      also: 'Changes waiting for approval are withdrawn, and routines and skills that use it run without it. You can connect it again any time.',
     })
-    expect(removeWords('Notes', false).text).toBe("Inhouse deletes Notes here. Your Inhouse agent can't use it after that. You can add it again from Tools.")
+    expect(removeWords('Notes', false).text).toBe('Inhouse deletes Notes here.')
   })
   test('the toast says when the tool kept its access, as Disconnect does', () => {
     expect(removedText('Klaviyo', true)).toBe('Klaviyo is removed.')

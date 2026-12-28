@@ -24,7 +24,6 @@ import { readParts } from './settings/read-text'
 import { single } from './settings/single'
 import { tell } from './settings/write'
 import { useNotifyChannels } from './settings/notify-channels'
-import { waitingList } from './settings/waiting-list'
 import { Input } from '@/components/ui/input'
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, PhotoDecodeError, squarePhoto } from '../ui/photo'
 import { hasSlack, menuFor, settingsPage } from './settings/content'
@@ -62,7 +61,7 @@ function PhotoControl({ personId, locked }: { personId: string; locked: boolean 
 }
 
 const RESOURCE_NAMES: Record<string, string> = {
-  members: 'the team', rules: 'the approval rules', audit: 'the audit log', memory: 'what your Inhouse agent remembers',
+  members: 'the team', rules: 'the approval rules', audit: 'the audit log',
   skills: 'your skills', models: 'your models', tools: 'your tools',
 }
 
@@ -214,22 +213,6 @@ export function Settings() {
   const [ask, setAsk] = useState<Ask | null>(null)
   // A "Saved" doesn't follow the person off the page, whether it waits for typing to stop or for the server.
   useEffect(() => dropSaved, [])
-  // A Memory page re-reads memory when it opens: what the agent saved since the app started isn't in the first read.
-  const readsMemory = pageResources(setTab).includes('memory')
-  useEffect(() => { if (readsMemory) agent.refreshMemory().catch(() => undefined) }, [readsMemory, setTab])
-  // Team memory reads what waits for an OK when it opens, for someone who may approve. Unread (or refused): no section.
-  const approves = setTab === 'team-memory' && !!me?.can.approveMemory
-  const [waitingStore] = useState(() => waitingList({
-    waitingMemory: () => agent.waitingMemory(),
-    reviewMemory: (key, rev, approved) => agent.reviewMemory(key, rev, approved),
-    refreshMemory: () => agent.refreshMemory(),
-    toast: (text, opts) => ui.showToast(text, opts),
-  }))
-  const waitingState = useSyncExternalStore(waitingStore.subscribe, waitingStore.get)
-  // The list shows only while `approves` (see `waiting` in env), so leaving the page needs no reset here.
-  useEffect(() => { if (approves) void waitingStore.open() }, [approves, waitingStore])
-  // A fact saved or decided elsewhere (the agent in a chat, another Admin) while the page is open: the waiting list again.
-  useEffect(() => (approves ? agent.onChanged(['memory'], () => void waitingStore.changed()) : undefined), [approves, waitingStore])
   // The audit log is read again when its page opens and, while it is open, whenever a change may have added a line. One
   // read at a time: a change that lands while a read is out reads once more after it (one write often sends two notices,
   // and the read on its way may have left before the second line was written).
@@ -252,7 +235,7 @@ export function Settings() {
 
   // The Slack notices page reads its channels while it's open; an Admin also reads the picker.
   const notify = useNotifyChannels(setTab === 'team-slack' && hasSlack(data.tools), mayEditNotify(me?.can))
-  const pick = (k: string) => ui.patch({ setTab: k, setMenu: false })
+  const pick = (k: string) => ui.openSettings(k)
   const { theme, setTheme } = useTheme()
   // Export everything's check-then-download, one at a time: a second click while route 96 is still planning shares the
   // first click's promise, so it never starts a second export (and a second audit line).
@@ -260,16 +243,11 @@ export function Settings() {
   const env: Env = {
     agent: st, data,
     spent: usage.total,
-    openSettings: ui.openSettings, newChat: ui.newChat,
+    openSettings: ui.openSettings,
     goSkills: () => ui.go('skills'),
     togglePause: ui.togglePause,
     theme, setTheme,
     toast: (text, opts) => ui.showToast(text, opts),
-    forget: key => {
-      // Said once it is saved; a refusal has the agent's own notice instead.
-      const refused = (e: unknown) => console.warn('Inhouse: the change was not saved.', e)
-      agent.forgetMemory(key, true).then(() => ui.showToast("Forgotten. Your Inhouse agent won't use this any more.", { undo: () => { agent.forgetMemory(key, false).catch(refused); ui.clearToast() } }), refused)
-    },
     download,
     setRole: (id, role) => { tell(agent.setMemberRole(id, role)) },
     me,
@@ -289,7 +267,6 @@ export function Settings() {
       return exportInFlight.current
     } : null,
     notify,
-    waiting: approves ? { state: waitingState, decide: waitingStore.decide, retry: () => { void waitingStore.read() } } : undefined,
   }
   const page = settingsPage(setTab, env)
   // The first part whose list is still being read: its loading rows stand in its place, so nothing else on the page moves.
@@ -419,7 +396,7 @@ export function Settings() {
                   const denied = !allowance(row, me?.can, demo === null)
                   const asText = (readOnly || denied) && row.kind !== 'button' && row.kind !== 'photo'
                   return (
-                    <div key={`${row.title}|${i}`} className={cn('flex gap-x-8 gap-y-3 py-3.5', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', row.also && '@sm:flex-nowrap', i > 0 && 'border-t border-divider')}>
+                    <div key={`${row.title}|${i}`} className={cn('flex gap-x-8 gap-y-3 py-3.5', asText ? 'items-start' : 'flex-wrap items-center', row.kind === 'mode' && '@xl:flex-nowrap', i > 0 && 'border-t border-divider')}>
                       <div className={cn('flex min-w-0 grow items-center gap-3.5', asText ? 'basis-0' : 'basis-65')}>
                         {row.avatar?.at === 'row' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={row.kind === 'photo' ? 48 : 36} /></span>}
                         <div className="min-w-0 flex-1">
@@ -432,7 +409,6 @@ export function Settings() {
                       <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 empty:hidden">
                       {row.avatar?.at === 'control' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={28} fontSize={11} /></span>}
                       <Control readOnly={readOnly || denied} denied={denied} row={row} locked={locked} on={on} onToggle={() => tell(agent.setToggle(row.key!, !on), row)} onAsk={setAsk} caption={i === 0 && !readOnly ? sec.caption : undefined} />
-                      {row.also && !denied && <Button variant="outline" {...button} aria-label={row.also.ariaLabel} disabled={row.busy} onClick={() => (row.also!.ask ? setAsk({ ...row.also!.ask, go: row.also!.go }) : row.also!.go())}>{row.also.label}</Button>}
                       {row.remove && showsRemove(row, me?.can) && !readOnly && <Button variant="outline" {...button} aria-label={row.remove.label} onClick={() => setAsk({ title: row.remove!.title, text: row.remove!.text, action: row.remove!.action, go: row.remove!.go })}>Remove</Button>}
                       </div>
                     </div>

@@ -1,64 +1,89 @@
-// One row under Not connected on the Tools list: the tool's mark and name, its one status, and an Admin's buttons: the
-// one that finishes, retries or starts it, and Remove on an unfinished connection. The name opens the tool's page when
-// it has one; with no buttons the row ends in the same chevron as a Connected row.
-import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
+// The Connectors list's cards for what isn't simply working: one that needs a person, with the button that settles it,
+// and one that isn't connected, with an Admin's "+" or how it gets connected. A card opens the tool's page when it has
+// one; an offered one with nothing to press opens a few words on who connects it.
+import type { ToolDetail } from '../../agent/types'
 import { intent } from '../../lib/intent'
 import { preloadPage } from '../../shell/page-chunks'
-import { Button, Icon, LogoTile } from '../../ui'
+import { Button, IconButton, LogoTile, Window } from '../../ui'
+import { useEscape } from '../../ui/fields'
+import { Spinner } from '@/components/ui/spinner'
+import { AddButton, CARD_END, CardStatus, PluginCard } from '../plugin-card'
 import { ToolMark } from './page/ToolMark'
+import { iconOf } from './page/icon-src'
+import { CARD_TILE, OnlyYou, cardLine } from './page/McpRow'
 import { BusyLabel } from './page/BusyLabel'
-import type { NotConnectedRow as Row } from './list'
+import type { NeedsRow, OfferedRow } from './list'
 
-const NAME = 'text-md font-strong wrap-anywhere'
-
-export function NotConnectedRow({ row, logo, icon, personal, onOpen, onAction, onRemove, busy, removing, tap }: {
-  row: Row
-  /** A connection's vendor logo (`ToolMark`); a built-in or catalog tool's tile is its key. */
-  logo?: string | undefined
-  /** Where a connection's own icon loads from (`iconOf`), shown when it has no logo. */
-  icon?: string | undefined
-  personal: boolean
-  onOpen: (() => void) | null
+interface Shared {
+  /** Its own details; a catalog tool by address has none until it is started. */
+  detail: ToolDetail | undefined
   onAction: () => void
-  onRemove: () => void
+  /** One of the list's requests is on its way, so no card starts another. */
   busy: boolean
-  /** This row's remove is on its way. */
-  removing: boolean
+  /** That request is this card's own. */
+  mine: boolean
   tap: string | undefined
-}) {
-  const failed = row.reason !== null
-  const line = row.status === null ? '' : row.reason === null ? row.status : `${row.status} · ${row.reason}`
-  const buttons = row.action !== null || row.remove
-  const body = (
-    <>
-      {row.kind === 'mcp' ? <ToolMark name={row.name} logo={logo} icon={icon} /> : <LogoTile k={row.key} />}
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={NAME}>{row.name}</span>
-          {personal && <Badge variant="muted" data-only-you>Only you</Badge>}
-        </span>
-        {line !== '' && <span data-row-status className={cn('block text-sm text-pretty', failed ? 'text-warning-text' : 'text-muted-foreground')}>{line}</span>}
-      </span>
-      {onOpen !== null && !buttons && <Icon name="chevron_right" size={18} className="text-faint" />}
-    </>
-  )
-  // Small buttons and a narrow basis keep the buttons beside the name in a half-width cell down to 1100 px; narrower, they
-  // wrap under it whole.
-  const main = 'flex min-w-0 grow basis-36 items-center gap-3.5 rounded-lg text-left'
-  // Only a row that does something lights up under the pointer.
-  const live = onOpen !== null || buttons
-  const warm = row.action !== null && (row.action.does === 'resume' || row.action.does === 'catalog') ? intent(() => preloadPage('connect')) : undefined
+}
+
+const tileOf = (row: { key: string; name: string }, d: ToolDetail | undefined) =>
+  d?.connection ? <ToolMark name={row.name} logo={d.connection.logo} icon={iconOf(d.connection)} className={CARD_TILE} /> : <LogoTile k={row.key} className={CARD_TILE} />
+const dialogSoon = intent(() => preloadPage('connect'))
+
+export function NeedsCard({ row, detail, onOpen, onAction, busy, mine, tap, checking }: Shared & { row: NeedsRow; onOpen: (() => void) | undefined; checking: boolean }) {
   return (
-    <div data-not-connected={row.key} data-tool-row {...(row.kind === 'mcp' ? { 'data-mcp-row': row.key } : {})}
-      className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl p-3', live && 'transition-colors hover:bg-card')}>
-      {onOpen !== null ? <button type="button" data-row-main onClick={onOpen} className={main}>{body}</button> : <div data-row-main className={main}>{body}</div>}
-      {buttons && (
-        <span className="ml-auto flex flex-none gap-2">
-          {row.action !== null && <Button variant="outline" size="sm" disabled={busy} {...warm} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>{row.action.label}</Button>}
-          {row.remove && <Button variant="ghost" size="sm" disabled={busy} onClick={onRemove} aria-label={`Remove, ${row.name}`} className={tap}><BusyLabel busy={removing} idle="Remove" doing="Removing" /></Button>}
+    <PluginCard
+      cardHooks={{ 'data-needs': row.key, 'data-tool-row': true, ...(row.kind === 'mcp' ? { 'data-mcp-row': row.key } : {}), ...(row.connected ? {} : { 'data-not-connected': row.key }) }}
+      hooks={{ 'data-row-main': true }}
+      tile={tileOf(row, detail)}
+      name={row.name}
+      tag={detail?.connection?.personal === true && <OnlyYou />}
+      line={checking ? 'Checking its actions' : <span data-row-status>{row.line}</span>}
+      warn={!checking}
+      onOpen={onOpen}
+      end={row.action !== null && (
+        <span className={CARD_END}>
+          <Button variant="outline" disabled={busy} {...(row.action.does === 'resume' ? dialogSoon : {})} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>
+            <BusyLabel busy={mine} idle={row.action.label} doing={row.action.label} />
+          </Button>
         </span>
       )}
-    </div>
+    />
+  )
+}
+
+/** `onOpen`: its page, when it has a history here. Without one, a card with nothing to press opens `onAsk`'s words. */
+export function OfferedCard({ row, onOpen, onAsk, onAction, busy, mine, tap }: Omit<Shared, 'detail'> & { row: OfferedRow; onOpen: (() => void) | undefined; onAsk: () => void }) {
+  const open = onOpen ?? (row.action === null ? onAsk : undefined)
+  return (
+    <PluginCard
+      cardHooks={{ 'data-not-connected': row.key, 'data-tool-row': true }}
+      hooks={{ 'data-row-main': true, ...(open === onAsk ? { 'aria-haspopup': 'dialog' } : {}) }}
+      tile={<LogoTile k={row.key} className={CARD_TILE} />}
+      name={row.name}
+      line={cardLine(row.desc)}
+      onOpen={open}
+      live
+      status={row.action === null && row.note !== null && <CardStatus>{row.note}</CardStatus>}
+      end={row.action !== null && (mine
+          ? <Spinner label={`Connecting ${row.name}`} className="mx-2 text-muted-foreground" />
+          : <AddButton label={`${row.action.label}, ${row.name}`} tip={row.action.label} cover={open === undefined} disabled={busy} {...(row.action.does === 'catalog' ? dialogSoon : {})} onClick={onAction} className={open === undefined ? undefined : tap} />)}
+    />
+  )
+}
+
+/** What a card with nothing to press says when it's opened: who connects the tool, and when. */
+export function WaitsWindow({ row, text, onClose }: { row: Pick<OfferedRow, 'key' | 'name'>; text: string; onClose: () => void }) {
+  useEscape(onClose)
+  return (
+    <Window onClose={onClose} label={row.name} size="connect">
+      <div className="min-h-0 overflow-y-auto p-6">
+        <div className="flex items-start justify-between">
+          <LogoTile k={row.key} size="xl" className="size-14" />
+          <IconButton icon="close" label="Close" tip={false} onClick={onClose} className="-mt-1.5 -mr-1.5 text-muted-foreground hover:bg-fill hover:text-foreground" />
+        </div>
+        <h2 className="mt-4.5 text-pretty wrap-anywhere">{row.name}</h2>
+        <p className="mt-0.5 text-md text-pretty text-muted-foreground">{text}</p>
+      </div>
+    </Window>
   )
 }

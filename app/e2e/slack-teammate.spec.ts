@@ -18,11 +18,11 @@ const row = (page: Page, title: string) => page.locator('[data-slack-row]').filt
 
 test('an Admin adds a channel, removes one, links again and turns it off, and Tools keeps one Slack row', async ({ page, fx }) => {
   await start(page, fx)
-  await page.getByRole('combobox', { name: 'Add a channel: Choose a channel' }).click()
-  const shared = page.getByRole('option', { name: '#supplier-kestrel' })
+  await page.getByRole('button', { name: 'Add a channel' }).click()
+  const shared = page.getByRole('menuitem', { name: '#supplier-kestrel' })
   await expect(shared).toBeDisabled()
   await expect(shared).toContainText('Shared with another company')
-  await page.getByRole('option', { name: '#marketing' }).click()
+  await page.getByRole('menuitem', { name: '#marketing' }).click()
   await expect(row(page, '#marketing')).toBeVisible()
   await page.getByRole('button', { name: 'Remove #ops' }).click()
   await expect(row(page, '#ops')).toHaveCount(0)
@@ -34,9 +34,9 @@ test('an Admin adds a channel, removes one, links again and turns it off, and To
   await expect(page).toHaveURL(/#\/tools\/slack$/)
 
   await page.getByRole('switch', { name: 'Inhouse in Slack' }).click()
-  await expect(row(page, 'Turned off')).toBeVisible()
+  await expect(row(page, 'Answer in Slack')).toContainText("Inhouse doesn't answer in Slack while this is off.")
   await expect(row(page, '#marketing')).toHaveCount(0)
-  await page.locator('main').getByRole('button', { name: 'Tools', exact: true }).click()
+  await page.locator('main').getByRole('button', { name: 'Connectors', exact: true }).click()
   await expect(page.locator('[data-channel-row]')).toHaveText(/Slack.*Off/)
 })
 
@@ -63,10 +63,10 @@ test('a Member reads the switch and the channels, and changes only their own lin
   const panel = page.getByRole('dialog', { name: 'Demo switches' })
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
-  await expect(row(page, 'Turned on')).toBeVisible()
+  await expect(row(page, 'Answer in Slack').getByText('On', { exact: true })).toBeVisible()
   await expect(row(page, '#ops')).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Inhouse in Slack' })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: /^Add a channel/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add a channel' })).toHaveCount(0)
   await expect(page.locator('[data-slack-row]').getByRole('button')).toHaveText(['Unlink'])
 })
 
@@ -84,6 +84,6 @@ test("the private link opens Slack's page, and a sign-in that came back says how
 test('at 390 px nothing scrolls sideways', async ({ page, fx }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await start(page, fx)
-  await expect(page.getByRole('combobox', { name: 'Add a channel: Choose a channel' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add a channel' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => [document.documentElement, document.querySelector('main')!].every(e => e.scrollWidth - e.clientWidth <= 1))).toBe(true)
 })

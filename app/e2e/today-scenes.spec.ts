@@ -201,10 +201,10 @@ for (const theme of ['dark'] as const) {
     await expect(page.locator('[data-toast]').filter({ hasText: 'The morning check is running now' })).toBeVisible()
   })
 
-  test(`${theme}: Store disconnected: checks paused, Reconnect Shopify and Open Tools, and what still works`, async ({ fx, page }) => {
+  test(`${theme}: Store disconnected: checks paused, Reconnect Shopify and Open Connectors, and what still works`, async ({ fx, page }) => {
     await open(page, fx, 'Store disconnected')
     await expect(page.locator('[data-check-line=amber]')).toHaveCount(0)
-    await expect(page.locator('[data-today-header]').getByRole('button', { name: 'Open Tools' })).toHaveCount(0)
+    await expect(page.locator('[data-today-header]').getByRole('button', { name: 'Open Connectors' })).toHaveCount(0)
     await expect(status(page)).toHaveText(/^Disconnected yesterday at 4:12\sPM\.$/)
     const card = page.locator('[data-scene-card=paused]')
     await expect(card).toContainText('CHECKS PAUSED')
@@ -217,7 +217,7 @@ for (const theme of ['dark'] as const) {
     await expect(page.locator('[data-keep]')).toHaveCount(1)
     await shot(page, `${theme}-scene-paused`)
 
-    await card.getByRole('button', { name: 'Open Tools' }).click()
+    await card.getByRole('button', { name: 'Open Connectors' }).click()
     await expect(page).toHaveURL(/#\/tools/)
   })
 

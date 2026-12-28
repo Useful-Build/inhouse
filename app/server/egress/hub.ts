@@ -421,7 +421,7 @@ export function leakText(code: 'leak' | 'overflow' | 'store_error', t: Pick<List
   const who = connectionName(t)
   const id = connectionOf(t)
   // The one step that lets it through, in words the agent passes on as they are.
-  const advice = id ? `, in these words: "${trustAdvice(id)}"` : ". An admin can mark it as trusted with other tools' data on its Tools page."
+  const advice = id ? `, in these words: "${trustAdvice(id)}"` : ". An admin can turn on Share data from your other tools on its page in Plugins > Connectors."
   switch (code) {
     case 'leak':
       return `leak: this call didn't run and nothing was sent to ${who}. Its arguments carry data another tool returned (an id, email or order number), and ${who} isn't trusted with other tools' data. Tell the person why it didn't run${advice}`

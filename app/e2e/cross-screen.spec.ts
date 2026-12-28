@@ -60,7 +60,7 @@ test('Chats: a chat started from Today, a tool page or New chat is kept, newest 
 
   // A tool page starts its own chat too.
   await page.goto('/?demo#/tools/shopify')
-  await main(page).locator('button[data-tool-example]').first().click()
+  await main(page).locator('button[data-try-asking]').first().click()
   const header = page.getByRole('banner').locator('[data-topbar-title]')
   await expect(header).not.toHaveText('Today')
   const toolQ = (await header.innerText()).trim()
@@ -138,7 +138,7 @@ test('Settings reach other screens: model, spending cap, alert level and member 
 
 test('Focus: Clear search goes back to the box, a dropdown closed from outside goes back to its button, Help closes to Settings', async ({ page }) => {
   await start(page, '#/tools')
-  const search = page.getByRole('searchbox', { name: 'Search tools' })
+  const search = page.getByRole('searchbox', { name: 'Search connectors' })
   await search.fill('ship')
   await page.getByRole('button', { name: 'Clear search' }).click()
   await expect(search).toBeFocused()

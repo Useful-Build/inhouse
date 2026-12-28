@@ -8,7 +8,7 @@
 //    Confirm answers the card.
 //  - A card for the Admin alone ("Only you") goes to that dialog too, opened on "Just me": the one click makes only the
 //    team's connection.
-//  - Only an Admin connects: anyone else sees why, and only Not now. The demo connects from the Tools page only (its
+//  - Only an Admin connects: anyone else sees why, and only Not now. The demo connects from the Connectors page only (its
 //    catalog sign-in address is empty, which connectCatalog would read as moved), so its card points there.
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../../agent'
@@ -154,7 +154,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
       {entry?.seesAsOne === true && !personal && <p className="m-0 text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}
       {open && phase.at !== 'done' && (
         <>
-          {!manage && <p className="m-0 text-muted-foreground">{demo !== null ? 'In this demo, connect tools from the Tools page.' : 'Only an Admin can connect tools.'}</p>}
+          {!manage && <p className="m-0 text-muted-foreground">{demo !== null ? 'In this demo, connect tools from the Connectors page.' : 'Only an Admin can connect tools.'}</p>}
           {unknownKey && <p className="m-0 text-muted-foreground">Inhouse doesn't know this tool any more.</p>}
           <div className="mt-1.5 flex flex-wrap gap-2">
             {manage && !unknownKey && <Button disabled={busy || working} {...(connect.kind === 'address' || personal ? intent(() => preloadPage('connect')) : undefined)} onClick={connectNow}>{phase.at === 'leaving' ? 'Opening the sign-in' : phase.at === 'working' ? 'Connecting' : CONNECT}</Button>}
@@ -167,7 +167,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
           <span className="min-w-0 flex-1">{phase.text}</span>
           {phase.open !== null && (
             <Button variant="outline" size="sm" onClick={() => { const o = phase.open; if (o === 'connect') go('connect', { connectKey: '' }); else if (o !== null) openTool(o.tool) }}>
-              {phase.open === 'connect' ? 'Connect a tool' : `Open ${name}`}
+              {phase.open === 'connect' ? 'Add a connector' : `Open ${name}`}
             </Button>
           )}
         </div>

@@ -18,9 +18,9 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  GROUP_TITLE, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf,
+  GROUP_TITLE, SHOWN, bulkChanges, canLines, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf,
   matching, matchesSearch, modeFor, permissionGroups, savedToast, searchScope, searchWords, shownRows, offersReview,
-  turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels, withPicks,
+  blocksWrites, turnsOnWrites, unchanged, unchangedToast, undoOf, unreadToast, withLevels, withPicks,
 } from './levels'
 import type { Level, PermRow, Picks } from './levels'
 
@@ -51,15 +51,15 @@ describe('the three levels and the hub\'s modes', () => {
 })
 
 describe('the groups', () => {
-  test('by class: read is read-only, send, write and destructive are write/delete; each group by title', () => {
+  test('by class: read is read-only, send, write and destructive are write/delete; each group in the server\'s own order', () => {
     const g = permissionGroups([
       write('send_mail', { class: 'send', title: 'Send a mail' }), tool('search', { title: 'Search tickets' }), write('purge', { class: 'destructive', mode: 'off' }),
       tool('get', { title: 'Get a ticket' }), write('reply', { mode: 'write' }),
     ], 'live')
-    expect(g.read.map(r => r.name)).toEqual(['get', 'search'])
-    expect(g.write.map(r => r.name)).toEqual(['purge', 'reply', 'send_mail'])
-    expect(g.write.map(r => [r.level, r.destructive])).toEqual([['blocked', true], ['allow', false], ['approve', false]])
-    expect(GROUP_TITLE).toEqual({ read: 'Read-only tools', write: 'Write/delete tools' })
+    expect(g.read.map(r => r.name)).toEqual(['search', 'get'])
+    expect(g.write.map(r => r.name)).toEqual(['send_mail', 'purge', 'reply'])
+    expect(g.write.map(r => [r.level, r.destructive])).toEqual([['approve', false], ['blocked', true], ['allow', false]])
+    expect(GROUP_TITLE).toEqual({ read: 'Reads', write: 'Changes' })
   })
   test('a read-only tool set to ask stays a read-only tool: the group is its class, never its mode', () => {
     const g = permissionGroups([tool('search', { mode: 'ask' }), write('note', { mode: 'read' })], 'live')
@@ -68,26 +68,31 @@ describe('the groups', () => {
   })
   test('a tool that left the list or that we can\'t use is apart, with its reason, and never in a group', () => {
     const g = permissionGroups([tool('gone_one', { hidden: 'gone' }), write('bad_one', { hidden: 'rejected', mode: 'new' }), tool('ok')], 'live')
-    expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([['bad_one', "We can't use this tool as it's written."], ['gone_one', "The tool isn't offered any more."]])
+    expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([['gone_one', "Inhouse can't use it. It isn't offered any more."], ['bad_one', "Inhouse can't use it as it's written."]])
     expect([...g.read, ...g.write].map(r => r.name)).toEqual(['ok'])
   })
   test('a tool the hub left out says why in our words, never its own text; one left out before reasons were kept says only that', () => {
     const g = permissionGroups([write('wide', { hidden: 'rejected', rejectedWhy: 'schema_too_wide', description: 'The server said this.' }), write('old', { hidden: 'rejected' })], 'live')
     expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([
-      ['old', "We can't use this tool as it's written."],
-      ['wide', "We can't use this tool. It takes more inputs than we can read."],
+      ['wide', "Inhouse can't use it. It takes more inputs than we can read."],
+      ['old', "Inhouse can't use it as it's written."],
     ])
   })
   test('a tool waiting for review or hidden since it changed shows that in place of a level, and can\'t be set', () => {
     const g = permissionGroups([write('fresh', { mode: 'new', confirmedHash: null }), write('moved', { hidden: 'changed', mode: 'write' })], 'live')
-    expect(g.write.map(r => [r.name, r.level, r.status, r.settable])).toEqual([['fresh', null, 'Waiting for review', false], ['moved', null, 'Hidden', false]])
-    expect(g.write[1]!.text).toBe('Hidden until Inhouse reads the tools again. An admin can review it now.')
+    expect(g.write.map(r => [r.name, r.level, r.status, r.settable])).toEqual([['fresh', null, 'New', false], ['moved', null, 'Changed', false]])
+    // Its line still says what it does: the tag, and the page's notice, say it changed.
+    expect(g.write[1]!.text).toBe('Does moved.')
   })
-  test('only an Admin is offered the review, and only on a tool waiting for its first one', () => {
+  test('an action the server added keeps its level and its switch, and says it is new', () => {
+    const g = permissionGroups([write('note', { added: true }), write('reply')], 'live')
+    expect(g.write.map(r => [r.name, r.added, r.level, r.status, r.settable])).toEqual([['note', true, 'approve', null, true], ['reply', false, 'approve', null, true]])
+  })
+  test('only an Admin is offered the review, on an action waiting for its first one or for another look', () => {
     const g = permissionGroups([write('fresh', { mode: 'new', confirmedHash: null }), write('moved', { hidden: 'changed', mode: 'write' }), write('set', { mode: 'ask' })], 'live')
     const byName = Object.fromEntries(g.write.map(r => [r.name, r]))
-    expect([byName.fresh!, byName.moved!, byName.set!].map(r => offersReview(r, true))).toEqual([true, false, false])
-    expect(offersReview(byName.fresh!, false)).toBe(false)
+    expect([byName.fresh!, byName.moved!, byName.set!].map(r => offersReview(r, true))).toEqual([true, true, false])
+    expect([byName.fresh!, byName.moved!].map(r => offersReview(r, false))).toEqual([false, false])
   })
   test('while the connection can\'t be read every tool keeps its level, can\'t be set, and says what it waits for', () => {
     for (const [state, words] of [['sign_in_again', 'Waiting for a sign-in'], ['needs_key', 'Waiting for a new key'], ['unavailable', 'Unavailable now']] as const) {
@@ -133,9 +138,20 @@ describe('a bulk change', () => {
     expect(turnsOnWrites(bulkChanges(g.read, 'approve'))).toEqual([])
     expect(turnsOnWrites(bulkChanges(g.write, 'allow')).map(c => c.row.name)).toEqual(['write_one'])
   })
+  test('blocking asks too, but only for a change: a read has nothing waiting for approval', () => {
+    const g = permissionGroups([tool('read_one'), write('write_one')], 'live')
+    expect(blocksWrites(bulkChanges([...g.read, ...g.write], 'blocked')).map(c => c.row.name)).toEqual(['write_one'])
+    expect(blocksWrites(bulkChanges(g.read, 'approve'))).toEqual([])
+  })
 })
 
 describe('after a change', () => {
+  test.prop([fc.array(fc.tuple(MODE, CLASS), { minLength: 1, maxLength: 12 }), LEVEL])('an undo puts back the exact mode each tool was read at, never another one at its level', (specs, level) => {
+    const read = specs.map(([mode, cls], i) => tool(`tool_${i}`, { mode, class: cls }))
+    const groups = permissionGroups(read, 'live')
+    const made = bulkChanges([...groups.read, ...groups.write], level)
+    expect(withLevels(withLevels(read, made), undoOf(made))).toEqual(read)
+  })
   const g = permissionGroups([write('reply', { title: 'Reply' }), write('note', { title: 'Note' }), write('tag', { title: 'Tag' })], 'live')
   const changes = bulkChanges(g.write, 'blocked')
   test('the tools read again that aren\'t at the new level (or are gone or hidden) are the ones named', () => {
@@ -145,12 +161,14 @@ describe('after a change', () => {
     expect(unchanged(changes, changes.map(c => write(c.row.name, { mode: 'off' })))).toEqual([])
   })
   test('the toasts say what holds, name each tool that didn\'t change, with no Oxford comma and no dashes', () => {
-    expect(savedToast(changes)).toBe("3 tools are blocked. Your Inhouse agent won't use them.")
-    expect(savedToast(bulkChanges(g.write, 'allow').slice(0, 1))).toBe('Note is always allowed. Your Inhouse agent uses it without asking, and each use goes out at once.')
-    expect(savedToast(bulkChanges(permissionGroups([tool('s', { title: 'Search', mode: 'off' })], 'live').read, 'allow'))).toBe('Search is always allowed. Your Inhouse agent uses it without asking.')
-    expect(savedToast(bulkChanges(permissionGroups([write('n', { title: 'Note', mode: 'off' })], 'live').write, 'approve'))).toBe('Note needs approval. Your Inhouse agent asks before each use.')
-    expect(unchangedToast(changes.slice(0, 1))).toBe("Note didn't change. The page shows how it's set now.")
-    expect(unchangedToast(changes)).toBe("These didn't change: Note, Reply and Tag. The page shows how they're set now.")
+    expect(savedToast(changes)).toBe('3 actions are blocked.')
+    expect(savedToast(bulkChanges(g.write, 'allow').slice(0, 1))).toBe('Reply is always allowed.')
+    expect(savedToast(bulkChanges(permissionGroups([tool('s', { title: 'Search', mode: 'off' })], 'live').read, 'allow'))).toBe('Search is always allowed.')
+    expect(savedToast(bulkChanges(permissionGroups([write('n', { title: 'Note', mode: 'off' })], 'live').write, 'approve'))).toBe('Note asks first.')
+    // Undoing a change to a group that was Mixed puts each back at its own level, so no one level names them all.
+    expect(savedToast([{ ...changes[0]!, level: 'allow' }, changes[1]!])).toBe('2 actions are back to what they were.')
+    expect(unchangedToast(changes.slice(0, 1))).toBe("Reply didn't change. The page shows how it's set now.")
+    expect(unchangedToast(changes)).toBe("These didn't change: Reply, Note and Tag. The page shows how they're set now.")
     expect(listOf(['A', 'B'])).toBe('A and B')
     for (const words of [savedToast(changes), unchangedToast(changes), unreadToast(changes, true), unreadToast(changes, false)]) expect(words).not.toMatch(/[–—!]/)
   })
@@ -188,7 +206,7 @@ describe('levels on connect', () => {
   test('the rows are the tab\'s groups at each start; nothing picked sends the hub\'s defaults', () => {
     const g = reviewGroups(TOOLS, {})
     expect(g.read.map(r => [r.name, r.level, r.settable])).toEqual([['read_a', 'allow', true], ['read_b', 'allow', true]])
-    expect(g.write.map(r => [r.name, r.level])).toEqual([['drop_d', 'blocked'], ['send_c', 'approve'], ['write_e', 'approve']])
+    expect(g.write.map(r => [r.name, r.level])).toEqual([['send_c', 'approve'], ['drop_d', 'blocked'], ['write_e', 'approve']])
     expect(reviewConfirm(TOOLS, {})).toEqual({ defaults: ['read_a', 'read_b', 'send_c', 'drop_d', 'write_e'].map(n => ({ name: n, defHash: hash(n.length) })) })
   })
   test('the write group set to Always allow sends every write as `write` and keeps each read at its own start', () => {
@@ -229,8 +247,8 @@ describe('levels on connect', () => {
 })
 
 describe('the review after connect (a tool added or changed, or a sign-in again)', () => {
-  const CHANGED = "This tool's description or inputs changed since you last confirmed it. Read it again."
-  const ADDED = 'The server added this tool since you last confirmed. It needs approval before each use.'
+  const CHANGED = "This action's description or inputs changed since you last confirmed it. Read it again."
+  const ADDED = 'The server added this action since you last confirmed. It waits for your approval each time.'
   const TOOLS = [
     tool('get_ticket'), // a read confirmed at this definition
     write('send_reply', { mode: 'write', confirmedHash: hash(10), defHash: hash(10) }), // On at this definition
@@ -245,7 +263,7 @@ describe('the review after connect (a tool added or changed, or a sign-in again)
   test('a tool confirmed at this definition keeps its mode, a kept confirm stored `changed` too; a changed text or an added tool needs approval, so no write turns On by itself', () => {
     expect(rows().map(r => [r.name, r.level, r.settable])).toEqual([
       ['get_ticket', 'allow', true], ['list_tags', 'allow', true],
-      ['add_note', 'allow', true], ['close_ticket', 'approve', true], ['drop_all', 'blocked', true], ['send_reply', 'allow', true], ['tag_ticket', 'approve', true],
+      ['send_reply', 'allow', true], ['drop_all', 'blocked', true], ['close_ticket', 'approve', true], ['add_note', 'allow', true], ['tag_ticket', 'approve', true],
     ])
     expect(reviewConfirm(TOOLS, {})).toEqual({ tools: [
       { name: 'get_ticket', defHash: hash(10), mode: 'read' }, { name: 'send_reply', defHash: hash(10), mode: 'write' }, { name: 'drop_all', defHash: hash(8), mode: 'off' },
@@ -321,9 +339,9 @@ describe('searching the tools', () => {
     expect(bulkChanges(found, 'blocked').map(c => c.row.name)).toEqual(['send_campaign'])
   })
   test('the menu says what it sets and that the rest stay, in plain words', () => {
-    expect(searchScope('write', 9, 208)).toEqual({ label: 'For 9 matches', note: 'Sets the 9 matching write/delete tools only. The other 199 stay as they are.' })
-    expect(searchScope('read', 1, 2)).toEqual({ label: 'For 1 match', note: 'Sets the one matching read-only tool only. The other one stays as it is.' })
-    expect(searchScope('read', 5, 5).note).toBe('Sets the 5 matching read-only tools only.')
+    expect(searchScope('write', 9, 208)).toBe('Sets the 9 matching changes only. The other 199 stay as they are.')
+    expect(searchScope('read', 1, 2)).toBe('Sets the one matching read only. The other one stays as it is.')
+    expect(searchScope('read', 5, 5)).toBe('Sets the 5 matching reads only.')
   })
 })
 
@@ -338,5 +356,23 @@ describe('the rows while a save is on its way', () => {
     // What the rows show is what the confirm sends.
     const changes = bulkChanges(g.write, 'approve')
     expect(unchanged(changes, withLevels(read, changes))).toEqual([])
+  })
+})
+
+describe('what Inhouse can do here', () => {
+  const at = (n: number, level: Level | null, title = 'Read') => Array.from({ length: n }, (_, i) => ({ title: `${title} item ${i}`, level }))
+  const said = (lines: ReturnType<typeof canLines>) => lines.map(l => [l.title, l.text, l.count])
+  test('each level that holds an action has its line, in the order Always allow, Ask first, Block; an action with no level is on none', () => {
+    const rows = [{ title: 'Close a ticket', level: 'approve' as const }, { title: 'Read tickets', level: 'allow' as const }, { title: 'Delete a ticket', level: 'blocked' as const }, { title: 'Tag a ticket', level: null }]
+    expect(said(canLines(rows, true, 'Larkdesk'))).toEqual([['On its own', 'Read tickets', 1], ['Asks first', 'Close a ticket', 1], ['Never', 'Delete a ticket', 1]])
+    expect(canLines([{ title: 'Tag a ticket', level: null }], true, 'Larkdesk')).toEqual([])
+  })
+  test('six are named; past that, five and how many more, so the count and the words add up', () => {
+    expect(canLines(at(6, 'allow'), true, 'X')[0]!.text).toBe('Read item 0, read item 1, read item 2, read item 3, read item 4, read item 5')
+    expect(canLines(at(12, 'allow'), true, 'X')[0]).toMatchObject({ text: 'Read item 0, read item 1, read item 2, read item 3, read item 4 and 7 more', count: 12 })
+  })
+  test('a name inside the sentence keeps its capital; a connector with only reads says it changes nothing', () => {
+    const rows = [{ title: 'Read lists', level: 'allow' as const }, { title: 'SMS sends', level: 'allow' as const }, { title: 'Tidewell search', level: 'allow' as const }]
+    expect(said(canLines(rows, false, 'Tidewell'))).toEqual([['On its own', 'Read lists, SMS sends, Tidewell search', 3], ["Can't change anything", 'Tidewell is read only for your agent', null]])
   })
 })

@@ -123,6 +123,12 @@ describe('route 167, the connection check', () => {
     expect(f.seen).toEqual([{ method: 'checkConnection', scope: { kind: 'server', job: 'tool_connections.check', requestId: 'req-test' }, req: { actor: { memberId: 'mem_ad_1' }, accountId: ID } }])
   })
 
+  it('passes on what the check changed as counts only, and nothing else the hub adds', async () => {
+    const changes = { added: 2, addedAsk: 1, updated: 1, updatedAsk: 0, removed: 3 }
+    const f = fakeHub({ check: { ok: true, value: { listed: 7, changes: { ...changes, names: ['a tool\'s own words'] }, tools: [] } } })
+    expect(await json(await checkConnection(call(f.hub, firstAdmin, { params: { id: ID } })))).toEqual({ listed: 7, changes })
+  })
+
   it('a Member and a service caller are refused (403); an Admin checks as an Admin', async () => {
     for (const p of [member, smoke]) {
       const f = fakeHub()

@@ -72,7 +72,7 @@ export const switchedOffLine = (names: readonly string[]): string => names.lengt
  * connected and send the person to connect it again.
  */
 export const stoppedAppsLine = (apps: readonly string[]): string =>
-  `Set up but not usable now: ${joinNames(apps)}. Don't call it and don't say it isn't connected: tell the person why it can't be used now. An admin can fix that in Tools.`
+  `Set up but not usable now: ${joinNames(apps)}. Don't call it and don't say it isn't connected: tell the person why it can't be used now. An admin can fix that in Plugins > Connectors.`
 /**
  * The listed channels (W4's list). Since M2-N a post there is a `slack.channel.post` action (Q3 = A), so the line says
  * the agent may post only while that operation is enabled; otherwise a post reaches the bell, and it says so.
@@ -121,7 +121,7 @@ export function connectionsLine(conns: readonly PromptConnection[], scripts: boo
     trusted.length === 0
       ? "None of them is trusted with other tools' data."
       : `Trusted with other tools' data: ${joinNames(trusted.map(connectionLabel))}; no other.`,
-    "What you read from one tool (an id, an email, an order number, a name) never goes to a connected tool that isn't trusted: such a call is refused with `leak` and nothing is sent. Don't try it again or reword the data; tell the person Inhouse kept that data from that tool. An admin can mark a tool as trusted with other tools' data in Tools. Giving a tool back what it returned itself (a search, then a get) is fine.",
+    "What you read from one tool (an id, an email, an order number, a name) never goes to a connected tool that isn't trusted: such a call is refused with `leak` and nothing is sent. Don't try it again or reword the data; tell the person Inhouse kept that data from that tool. An admin can turn on Share data from your other tools on that tool's page in Plugins > Connectors. Giving a tool back what it returned itself (a search, then a get) is fine.",
     ...(scripts
       ? [example === undefined
         ? 'No connected tool is in a `code_run` script, as none is trusted.'

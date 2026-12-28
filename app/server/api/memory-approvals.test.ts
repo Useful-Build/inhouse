@@ -62,7 +62,7 @@ describe('route 77, GET /api/memory/waiting (failures 1, 2 and 5)', () => {
     ])
     const notes = Object.fromEntries(((await waiting(person(ADMIN, 'admin'))).body.facts as { key: string; note?: string }[]).map(f => [f.key, f.note]))
     const hidden = "Holds a character you can't see. Reject it and have it written again."
-    expect(notes).toEqual({ [F.team]: hidden, [F.waitNew]: `Has contact details. Approve only if they are the business's own. ${hidden}`, [F.waitOld]: undefined })
+    expect(notes).toEqual({ [F.team]: hidden, [F.waitNew]: `Has contact details. ${hidden}`, [F.waitOld]: undefined })
   })
   it('an Admin sees the waiting team facts only, newest first, each a memory line with kind memory', async () => {
     const r = await waiting(person(ADMIN, 'admin'))

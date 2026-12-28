@@ -97,7 +97,7 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, toolLinks 
           data-tool-links={toolList.length > 0 ? toolList.length : undefined}
           data-diagrams-before={diagramsBefore}
           // The default root is `space-y-4`: ours is a column with its own gap.
-          className={cn('flex min-w-0 flex-col space-y-0', page ? 'gap-4 text-lg leading-reading' : 'gap-6')}
+          className={cn('flex min-w-0 flex-col space-y-0', look === 'page' ? 'gap-2 text-md leading-doc text-foreground-2' : page ? 'gap-4 text-lg leading-reading' : 'gap-6')}
         >
           {keepBareGreaterThan(page ? stripFrontmatter(text) : text)}
         </Streamdown>

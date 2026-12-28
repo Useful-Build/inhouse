@@ -568,21 +568,21 @@ demo's Larkdesk ticket chat)
             stack over values on a phone. Once sent it says "Sent." and the demo's agent adds its line to the chat
             (the demo's follow-up shows when the chat's history is next read, as the product's does). An Admin who may
             approve the card (the admins' card, or their own) also gets "Always allow this tool" when the card was made
-            only because the tool is on Needs approval (the card's `levelTool`: the tool's own name and the hash the
+            only because the tool is on Ask first (the card's `levelTool`: the tool's own name and the hash the
             call was scoped to; never for a Member, a batch, a card no longer waiting, a script's proposal or an
             `approval_request` card). It reads the tool's list (route 168) and, only when the tool is still listed at
-            that hash, not hidden and still on Needs approval (`ask`), approves this use ("Approved. Once it has gone
+            that hash, not hidden and still on Ask first (`ask`), approves this use ("Approved. Once it has gone
             out, <tool> is set to Always allow. Keep this page open until then."). The level waits for the use to settle
             (sent, failed or checked), because the hub stops a use already on its way when its tool's level moves, and
             refuses an approved use of a read-only tool once the tool is a read; then, read again and still the card's
-            tool on Needs approval, the tool is set to Always allow (`write` for a write tool, `read` for a read-only
+            tool on Ask first, the tool is set to Always allow (`write` for a write tool, `read` for a read-only
             one; a level as its Permissions tab sets it, never a grant): "<tool> is always allowed now, so your Inhouse
             agent won't ask next time.". A tool changed, hidden, Blocked or already Always allow at the press changes nothing ("This tool
             changed, or an admin set it, since the card was made, so nothing was done. ..."); one an admin set meanwhile
             is left as they set it ("<tool> wasn't set to Always allow: it changed, or an admin set it, since the card
             was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
             approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
-            settles leaves the tool on Needs approval. The tool's other waiting cards still go out once approved when a
+            settles leaves the tool on Ask first. The tool's other waiting cards still go out once approved when a
             write tool is set to Always allow. A read-only tool set to Always allow, from a card or its Permissions tab, runs
             without asking, so its other waiting cards are withdrawn at once, for everyone who asked, wherever they show
             (the task, Approvals, Slack): "This tool now runs without asking, so this approval isn’t needed. Your Inhouse
@@ -593,7 +593,7 @@ demo's Larkdesk ticket chat)
             because the tool now runs without asking (said only when the hub confirms that just then). Any other change of the level still stops them (the card says it
             didn't go out). A level changed while the agent is still working holds from its
             next call in the same task: a tool now on Always allow runs with no card (a read-only one as a read, though
-            the agent still calls it as the action it listed), and a read now on Needs approval doesn't run: the agent is told
+            the agent still calls it as the action it listed), and a read now on Ask first doesn't run: the agent is told
             which action to call, or that it can use it from the person's next message
   Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/any-tool-cards-ui-phone.spec.ts, shared/call-words.test.ts (the title is
             the tool's name alone) and src/screens/chat/AskCard.inputs.test.ts (every input of any call, and of each step
@@ -602,7 +602,7 @@ demo's Larkdesk ticket chat)
             note folded, Show all and Show less keeping the focus, and the joiner note for the Persian tag; axe, no
             sideways scroll and a screenshot in light and dark), e2e/visual.spec.ts (act-chat-ticket-refund,
             act-approvals), src/screens/chat/allow-tool.test.ts ("Always allow this tool": who gets it, the level only
-            after the use settles, the read-only mode, a tool not on Needs approval, a level set meanwhile, a refused
+            after the use settles, the read-only mode, a tool not on Ask first, a level set meanwhile, a refused
             approval or level), server/outbox/level-after-send.test.ts (sent before the level at the
             pinned revision; a level set before the claim makes the hub refuse the use; a tool that became a read: which
             cards are withdrawn, their words on the card, in Slack and to the agent, a whole fix, one approved at the same
@@ -678,7 +678,7 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
             Ask about it if you're not sure." A read that carries one (the agent's, a helper's or a
             script's, on a tool that calls itself a read) is refused before it leaves, and the agent is told to use an
-            action that asks, or to say an admin can set the tool to Needs approval. A card of any other tool that shows only an
+            action that asks, or to say an admin can set the tool to Ask first. A card of any other tool that shows only an
             id never says "exactly as shown": "It goes out now. This card only shows an id, so ask what it's for if you're
             not sure."
   Covered:  e2e/spend-card.spec.ts (the demo: title, rows, answers, caption, Show more, No; axe and a screenshot in light

@@ -140,7 +140,7 @@ describe('the sets with no readable tool (failure 4)', () => {
     const set = unreadableSet({ tool: 'shopify', name: 'Shopify', paused: false, fact: 'The login expired on Dec 12.' })
     expect(set.map(c => c.kind)).toEqual(['topic', 'fix', 'topic', 'topic'])
     expect(set[1]).toMatchObject({ question: 'Shopify stopped connecting. Reconnect it to ask about your store.', fact: 'The login expired on Dec 12.', tag: 'Shopify' })
-    expect(unreadableSet({ tool: 'klaviyo', name: 'Klaviyo', paused: true, fact: 'Paused in Tools.' })[1]).toMatchObject({ id: 'fix:klaviyo', question: 'Klaviyo is paused. Resume it to ask about your store.' })
+    expect(unreadableSet({ tool: 'klaviyo', name: 'Klaviyo', paused: true, fact: 'Paused in Connectors.' })[1]).toMatchObject({ id: 'fix:klaviyo', question: 'Klaviyo is paused. Resume it to ask about your store.' })
     parses(set)
   })
 })

@@ -282,7 +282,7 @@ test.describe('a fix from Today', () => {
     await expect(frontCard(page).locator('[data-fix-note]')).toContainText('started this. It stopped without proposing a change.')
     await expect(dock(page).getByRole('button', { name: 'Open task' })).toHaveCount(0)
     // No Admin has allowed the change yet: Dana, a Member, is told who to ask and can't start it.
-    await expect(frontCard(page).locator('[data-fix-note]')).toContainText(/Ask .+ to allow “Stop overselling” in What the agent can do\./)
+    await expect(frontCard(page).locator('[data-fix-note]')).toContainText(/Ask .+ to allow “Stop overselling” in Settings > Actions and limits\./)
     await expect(dock(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
     await setCeiling(request, STOP, true)
     // The test's switch sends no notice, so the page is read again.

@@ -184,7 +184,7 @@ test('the other states: a missing step, a teammate at work, and a stopped fix an
   await expect(dock(page).getByRole('button', { name: 'Prepare the evidence' })).toBeVisible()
 
   await turnTo(page, 'Paid orders still not shipped')
-  await expect(noteWords(page)).toHaveText('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).')
+  await expect(noteWords(page)).toHaveText('Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Connectors).')
   await shot(page, 'fix-missing-step')
 
   await turnTo(page, 'Returns open with no progress')

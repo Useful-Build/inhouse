@@ -45,23 +45,38 @@ afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); vi.re
 test('the demo starts on with #ops and linked; an Admin unlinks, links, removes the channel and turns it off', async () => {
   await draw({ manage: true })
   expect(host.textContent).toContain('Linked as Sam Mercer')
-  expect(controls()).toEqual(['Unlink', 'Inhouse in Slack', 'Remove #ops', 'Add a channel: Choose a channel'])
+  expect(controls()).toEqual(['Unlink', 'Inhouse in Slack', 'Remove #ops', 'addAdd a channel'])
   await press('Unlink')
   expect(controls()[0]).toBe('Link Slack')
   await press('Link Slack')
   expect(host.textContent).toContain('Linked as Sam Mercer')
   await press('Remove #ops')
   expect(host.textContent).not.toContain('#ops')
+  expect(host.textContent).toContain('No channels yetInhouse answers direct messages only.')
   await press('Inhouse in Slack')
-  expect(host.textContent).toContain('Turned off')
+  expect(host.textContent).toContain("Inhouse doesn't answer in Slack while this is off.")
   expect(controls()).toEqual(['Unlink', 'Inhouse in Slack'])
+})
+
+test("the Add a channel menu lists every channel not added yet; one shared with another company can't be picked and says why", async () => {
+  const save = vi.spyOn(agent.slack, 'save').mockResolvedValue({ state: 'on', working: true, rev: 2, channels: [{ id: 'C0TEST0001', name: 'ops' }, { id: 'C0TEST0002', name: 'design' }], me: { linked: false } })
+  vi.spyOn(agent.slack, 'channels').mockResolvedValue({ channels: [{ id: 'C0TEST0001', name: 'ops', shared: false }, { id: 'C0TEST0002', name: 'design', shared: false }, { id: 'C0TEST0003', name: 'partner', shared: true }], nextCursor: null })
+  stands({})
+  await draw({ manage: true })
+  const add = [...host.querySelectorAll('button')].find(b => b.textContent === 'addAdd a channel')!
+  await act(async () => { add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) }); await settle()
+  const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  expect(items.map(i => [i.textContent, i.getAttribute('aria-disabled')])).toEqual([['#design', null], ['#partnerShared with another company', 'true']])
+  await act(async () => { items[0]!.click() }); await settle()
+  expect(save).toHaveBeenCalledWith({ on: true, channelIds: ['C0TEST0001', 'C0TEST0002'], ifRev: 1 })
+  expect(useUi.getState().toasts.map(t => t.text)).toContain('Inhouse works in #design now.')
 })
 
 test('a Member reads the switch and the channels, and changes only their own link', async () => {
   const picker = vi.spyOn(agent.slack, 'channels')
   stands({})
   await draw({ manage: false })
-  expect(host.textContent).toContain('Turned on')
+  expect(host.textContent).toContain('Answer in SlackEveryone on the team can ask in Slack once they link their account.On')
   expect(host.textContent).toContain('#ops')
   expect(controls()).toEqual(['Link Slack'])
   expect(picker).not.toHaveBeenCalled()
@@ -93,7 +108,7 @@ test('on but not working: it says why, can be turned off or tried again, and its
 
 test("the separate Slack connection's own page is one press away, and with none there is no such section", async () => {
   await draw({ manage: true })
-  expect(host.textContent).not.toContain('Notices from your agent')
+  expect(host.textContent).not.toContain('Sent to')
   act(() => root!.unmount()); host.remove()
   await draw({ manage: true, connection: { key: 'mcp:slack', name: 'Slack workspace' } })
   await press('Slack workspace')

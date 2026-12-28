@@ -5,7 +5,7 @@
 //    browser's schema doesn't know is read as a bare status, so the screen shows a generic line instead of the reason's sentence;
 //  - the key's route read as a failure for its empty 204, or answering anything back;
 //  - an answer the shared schema refuses passed on.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons'
 import { AgentError } from '../types'
 import { Transport } from './transport'
@@ -97,6 +97,18 @@ describe('each route', () => {
     const s = server(200, { listed: 12 })
     expect(await checkConnection(s.transport, 'mcp:ledgerline')).toEqual({ listed: 12 })
     expect(s.calls).toEqual([{ method: 'POST', path: '/api/tools/connections/mcp%3Aledgerline/check', body: {} }])
+  })
+  test('167 waits past the 60 seconds the hub gives a list, then gives up', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetch: typeof globalThis.fetch = (_i, init) => new Promise<Response>((_, reject) => { init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)) })
+      let ended = false
+      const check = checkConnection(new Transport({ fetch }), 'mcp:ledgerline').catch((e: unknown) => { ended = true; return e })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(ended).toBe(false)
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(await check).toMatchObject({ code: 'unavailable' })
+    } finally { vi.useRealTimers() }
   })
   test('178 posts for a draft at the escaped id and reads one line; a draft the line can\'t hold, or none, is refused here', async () => {
     const s = server(200, { about: 'Invoices, payouts and refunds.' })

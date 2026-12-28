@@ -35,9 +35,12 @@ export async function updateConnection(http: Transport, id: string, input: Updat
   return http.call({ method: 'PUT', path: at(id), schema: 'connection', json: k.BODIES.connectionUpdate.parse(input) })
 }
 
+/** A little over the 60 seconds the hub gives a whole list (`LIST_BUDGET.ms`, hub/connectors/mcp/sdk.ts), so its answer lands first. */
+const CHECK_TIMEOUT_MS = 70_000
+
 /** Route 167: reads the connection's tools from its server now; how many it lists. */
 export const checkConnection = (http: Transport, id: string): Promise<ConnectionCheckResult> =>
-  http.call({ method: 'POST', path: at(id, '/check'), schema: 'connectionChecked', json: {} })
+  http.call({ method: 'POST', path: at(id, '/check'), schema: 'connectionChecked', json: {}, timeoutMs: CHECK_TIMEOUT_MS })
 
 /** Route 178: a model's draft of what it's for, from its tools. Nothing is saved: route 163 saves what the Admin confirms. */
 export const draftConnectionAbout = async (http: Transport, id: string): Promise<string> =>

@@ -78,7 +78,9 @@ describe('the sample skills', () => {
     const routineIds = new Set(data.routines.map(r => r.id))
     for (const s of data.skills) {
       expect(s.tools?.length, s.n).toBeGreaterThan(0)
-      expect(s.example?.trim(), s.n).toBeTruthy()
+      expect(s.examples, s.n).toHaveLength(3)
+      expect(new Set(s.examples).size, s.n).toBe(3)
+      expect(s.example, s.n).toBe(s.examples![0])
       for (const k of s.tools ?? []) expect(toolKeys.has(k), `${s.n}: ${k}`).toBe(true)
       for (const id of s.routines ?? []) expect(routineIds.has(id), `${s.n}: ${id}`).toBe(true)
       expect(s.updatedAt, s.n).toBeDefined()
@@ -116,15 +118,13 @@ describe('a brand skill whose maker had their personal data deleted', () => {
     const former = { ...active, by: 'a former member', canChange: false }
     expect(SkillsScreen.madeBy(active)).toBe('Made by Dana Example')
     expect(SkillsScreen.madeBy(former)).toBe('Made by a former member')
-    // Who made it is the side rail's "Made by", so the line under the title says only when it changed (U-08).
-    expect(SkillsScreen.byline(former)).toBe('')
-    expect(SkillsScreen.byline({ ...former, updatedAt: { iso: '2026-11-20T10:42:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 42) } })).toMatch(/^Changed on Nov 20\.$/)
-    expect(SkillsScreen.skillFacts(active)).toEqual([['Made by', 'Dana Example'], ['Who can change it', 'Dana Example and admins']])
+    // When it changed is an "About" row too, only for a skill with a date.
+    expect(SkillsScreen.skillFacts({ ...former, updatedAt: { iso: '2026-11-20T10:42:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 42) } })).toContainEqual(['Changed', 'Nov 20'])
+    expect(SkillsScreen.skillFacts(active)).toEqual([['Made by', 'Dana Example'], ['Who can change it', 'Dana and admins']])
     expect(SkillsScreen.skillFacts(former)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
     // Demo mock skill with the same "a former member" attribution behaves identically.
     const mockFormer = { ...former, by: 'a former member, in a task', canChange: true }
     expect(SkillsScreen.madeBy(mockFormer)).toBe('Made by a former member')
-    expect(SkillsScreen.byline(mockFormer)).toBe('')
     expect(SkillsScreen.skillFacts(mockFormer)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
   })
 })

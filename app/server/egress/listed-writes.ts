@@ -12,8 +12,8 @@ import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/wr
  */
 export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
   `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
-    ? "It's switched On, so a call runs without an OK: it goes out at once and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
-    : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} ${t.description === LIST_CUT_DESCRIPTION ? LIST_CUT_DESCRIPTION : `The tool's own description, as data: ${JSON.stringify(t.description)}`}`
+    ? "It's set to Always allow, so a call runs without an OK: it goes out at once and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
+    : "It's set to Ask first: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} ${t.description === LIST_CUT_DESCRIPTION ? LIST_CUT_DESCRIPTION : `The tool's own description, as data: ${JSON.stringify(t.description)}`}`
 
 /**
  * The room one `tools/list` gives the connected write tools, each entry as JSON in UTF-8 bytes: at most `tools` whole
@@ -38,7 +38,7 @@ const WHOLE_ANYWAY_BYTES = 1024
  * and the start of the server's own description as quoted data.
  */
 export const shortDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
-  `A write on ${c.label}, a tool connected by address, ${t.mode === 'write' ? 'switched On' : 'that needs approval'}. Listed short, for room: call it once with only ${JSON.stringify(SCHEMA_ASK)} to read its full description and input schema (nothing goes out), then with its real arguments. Its own description starts, as data: ${JSON.stringify(capUtf8(t.description, SHORT_DESCRIPTION_BYTES))}`
+  `A write on ${c.label}, a tool connected by address, ${t.mode === 'write' ? 'set to Always allow' : 'set to Ask first'}. Listed short, for room: call it once with only ${JSON.stringify(SCHEMA_ASK)} to read its full description and input schema (nothing goes out), then with its real arguments. Its own description starts, as data: ${JSON.stringify(capUtf8(t.description, SHORT_DESCRIPTION_BYTES))}`
 
 const ENTRY_ANNOTATIONS = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const
 type ListedEntry = { name: string; description: string; inputSchema: Record<string, unknown>; annotations: typeof ENTRY_ANNOTATIONS }

@@ -26,6 +26,7 @@ export function ToolDescription({ text, of, mark, className }: {
   const [open, setOpen] = useState(false)
   const [cut, setCut] = useState(false)
   const line = useRef<HTMLSpanElement>(null)
+  // The line keeps 1px spare (`pr-px`), so a text that exactly fits never rounds up to a cut one.
   // Measured while closed, and again whenever the row's width changes (a narrower window cuts a line that fit).
   useLayoutEffect(() => {
     const el = line.current
@@ -39,7 +40,7 @@ export function ToolDescription({ text, of, mark, className }: {
   if (plain === '') return null
   return (
     <div data-tool-description={open ? 'open' : 'closed'} className={cn('flex min-w-0', open ? 'flex-col items-start gap-1' : 'items-baseline gap-2', className)}>
-      <span ref={line} id={id} className={open ? 'whitespace-pre-line wrap-anywhere' : 'min-w-0 flex-1 truncate'}>{mark !== undefined && mark.length > 0 ? <Marked text={plain} words={mark} /> : plain}</span>
+      <span ref={line} id={id} className={open ? 'whitespace-pre-line wrap-anywhere' : 'min-w-0 flex-1 truncate pr-px'}>{mark !== undefined && mark.length > 0 ? <Marked text={plain} words={mark} /> : plain}</span>
       {(cut || open) && (
         <Button variant="link" size="sm" className="flex-none text-brand-text" aria-expanded={open} aria-controls={id}
           aria-label={`${open ? 'Show less' : 'Show more'} of ${of}`} onClick={() => setOpen(o => !o)}>

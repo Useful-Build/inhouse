@@ -25,7 +25,7 @@ import { bandOf } from '../../shared/today-cards'
 import type { TodaySummary } from '../../shared/contract/today'
 import type { CheckReportFacts } from '../../shared/check-report'
 import type {
-  ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
+  ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryPlace, MemoryLine, WaitingMemory, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
   SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, ToolChannel, ToolDetail,  UsageData, UsageRow,
 } from './types'
 
@@ -358,22 +358,26 @@ if (new Set((peopleJson.runLimits.jobsAgentMayFinish as { id?: unknown }[]).map(
 const { placeholders: _placeholders, ...runLimits } = peopleJson.runLimits
 export const people = { ...peopleJson, runLimits }
 
-type RawMemoryLine = { text: string; source: string; at?: string }
-const memLines = (group: string, rows: RawMemoryLine[]): MemoryLine[] =>
+type RawMemoryLine = { text: string; source: string; at: string; previous?: { text: string; approvedBy: string; at: string } }
+const memLines = (whose: 'team' | 'mine', rows: RawMemoryLine[]): MemoryLine[] =>
   rows.map((r, i) => {
     const what = `the memory "${r.text}"`
     return {
-      key: `${group}:${i}`, text: r.text, source: r.source, rev: 1,
-      ...(r.at !== undefined ? { at: sampleAt(what, r.at) } : {}),
+      key: `${whose}:${i}`, text: r.text, source: r.source, rev: 1, at: sampleAt(what, r.at),
+      ...(r.previous !== undefined ? { previous: { ...r.previous, at: sampleAt(`the earlier words of ${what}`, r.previous.at) } } : {}),
     }
   })
 export const memory = {
-  team: Object.entries(memoryJson.team).map(([group, rows]) => ({ group, lines: memLines(`team:${group}`, rows) })),
-  personal: memLines('me', memoryJson.personal.sam),
+  // One group, as the server sends it (server/api/memory.ts).
+  team: [{ group: 'Shared with the team', lines: memLines('team', memoryJson.team) }],
+  personal: memLines('mine', memoryJson.personal.sam),
 }
-/** What waits on the sample's own team rules: new words for one, a request to retire another. Oldest first, as the saved server keeps them. */
-type RawWaiting = { rule: string; proposed?: string; retiring?: boolean; source: string; at: string }
-export const memoryWaiting: MemoryLine[] = (memoryJson.waiting as RawWaiting[]).map(w => {
+/** A line that waits as the demo's server keeps it: `note` is what an admin should know before approving. */
+export type WaitingLine = MemoryLine & Pick<WaitingMemory, 'note'>
+/** What waits on the team's memory: new words for a rule it has, a new one, a request to retire another. Oldest first, as the saved server keeps them. */
+type RawWaiting = ({ rule: string; proposed?: string; retiring?: boolean } | { text: string; note?: string }) & { source: string; at: string }
+export const memoryWaiting: WaitingLine[] = (memoryJson.waiting as RawWaiting[]).map((w, i): WaitingLine => {
+  if ('text' in w) return { key: `team:new:${i}`, text: w.text, rev: 1, scope: 'brand', source: w.source, at: sampleAt(`the waiting memory "${w.text}"`, w.at), ...(w.note !== undefined ? { note: w.note } : {}) }
   const line = memory.team.flatMap(g => g.lines).find(l => l.text === w.rule)
   if (!line || (w.proposed === undefined) === (w.retiring !== true)) throw new Error(`Sample data: the waiting change to "${w.rule}" needs its rule and one of proposed or retiring.`)
   return { ...line, scope: 'brand' as const, source: w.source, at: sampleAt(`the waiting change to "${w.rule}"`, w.at), ...(w.proposed !== undefined ? { proposed: w.proposed } : { retiring: true as const }) }

@@ -1,7 +1,7 @@
 // The Slack notices page's store (notify-channels.ts) against a fake agent. Ways it can fail, written down first:
 //  1. a stale save keeps the old list (or loses the current one the answer carried, or doesn't re-read without one);
 //  2. a refusal's toast is generic, or names the wrong channel;
-//  3. the picker error is mapped wrong (Slack not connected must point to the Tools page, anything else is "unavailable");
+//  3. the picker error is mapped wrong (Slack not connected must point to the Connectors page, anything else is "unavailable");
 //  4. removing the alerts channel keeps its alerts mark, or the add drops it;
 //  5. a second save while one is in flight sends a second request (the busy guard);
 //  6. the picker reads past its page limit, or doesn't say it stopped there;
@@ -139,7 +139,7 @@ describe('the Slack notices store', () => {
     ['not_member', { channelId: 'C0TEST0005' }, "The connected Slack account isn't in #warehouse. Add it in Slack first."],
     ['not_found', { channelId: 'C9UNKNOWN0' }, "That channel isn't in Slack any more."],
     ['name_taken', { channelId: 'C0TEST0002' }, '#general has the same name as another listed channel.'],
-    ['slack_not_connected', undefined, "Slack isn't connected, or it's paused or needs a reconnect. Check it on the Tools page."],
+    ['slack_not_connected', undefined, "Slack isn't connected, or it's paused or needs a reconnect. Check it on the Connectors page."],
   ] as const)('a %s refusal says so, naming the channel', async (reason, current, text) => {
     const f = fake({ saveNotifyChannels: async () => { throw new AgentError(reason === 'slack_not_connected' ? 'unavailable' : 'conflict', 'x', { reason, ...(current ? { current } : {}) }) } })
     f.store.open(true)

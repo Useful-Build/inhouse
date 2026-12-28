@@ -4,9 +4,10 @@ import { chunk, lazyRoute, type Chunk } from './lib/lazy-route'
 import { agent, demo } from './agent'
 import { isChatUnknown } from './state/chat-known'
 import type { AgentErrorCode } from './agent/types'
-import type { Page } from './state/store'
+import type { MemoryOf, Page } from './state/store'
 import { readOnOpen } from './state/page-reads'
 import { PAGE_SLUG } from './shell/page-slug'
+import { memoryOfTab } from './shell/memory-route'
 import { reloadsForChunk, reloadsForVisit } from './shell/chunk-reload'
 import { setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
@@ -14,6 +15,7 @@ import { BannerSlot, PanelSlot } from './shell/panel-slot'
 import { KEEP_AHEAD } from './state/history-keep'
 import { AppSplit } from './shell/split'
 import { usePanelFull } from './shell/panel-full'
+import { isPluginsPage } from './shell/nav'
 import { Banner, TopBar } from './shell/TopBar'
 import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
@@ -25,6 +27,7 @@ import type { StartScreen } from './shell/start-screen'
 import { forgetChatSnapshot } from './state/chat-snapshot'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
+import { closeConnect, useConnectOver } from './screens/plugin-trail'
 import { parseConnectReturn, parseSlackArrival } from './screens/tools/connect-return'
 import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } from './screens/tools/connect/pending'
 import { SLACK_KEY, toolName, toolRoute } from './shell/tool-route'
@@ -55,7 +58,7 @@ async function visit<M>(c: Chunk<M>): Promise<M> {
 
 // The heavy routes load on first visit: Settings, Usage, the Library (its viewer and previews come with it) and
 // the Trace window are the biggest source files after Chats, which Today's first send needs anyway. Approvals, Routines,
-// Activity, Tools (and its tool page) and Skills load on first visit too (to keep Today's first load under its
+// Activity, Tools (and its tool page), Skills and Memory load on first visit too (to keep Today's first load under its
 // budget: build-support/entry-without-zod.test.ts pins them). Only Today and Chats stay in the entry chunk.
 // One chunk per file: Tools and its tool page, Skills and its skill page, share one, so neither flashes once the other loaded.
 const approvalsChunk = chunk(() => import('./screens/Approvals'))
@@ -63,6 +66,7 @@ const routinesChunk = chunk(() => import('./screens/Routines'))
 const activityChunk = chunk(() => import('./screens/Activity'))
 const toolsChunk = chunk(() => import('./screens/Tools'))
 const skillsChunk = chunk(() => import('./screens/Skills'))
+const memoryChunk = chunk(() => import('./screens/Memory'))
 const problemChunk = chunk(() => import('./overlays/ProblemPanel'))
 const paletteChunk = chunk(() => import('./overlays/CommandPalette'))
 const Approvals = lazyRoute(approvalsChunk, m => m.Approvals, visit)
@@ -82,12 +86,13 @@ const returnWordsChunk = chunk(() => import('./screens/tools/connect/return-word
 const slackWordsChunk = chunk(() => import('./screens/tools/slack/words'))
 const Skills = lazyRoute(skillsChunk, m => m.Skills, visit)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage, visit)
+const Memory = lazyRoute(memoryChunk, m => m.Memory, visit)
 // Once the shell has painted and the browser is idle, these load in the background, so a first visit finds its chunk
 // already there and the page renders at once (U-10: the chunk remembers its module). Library, Usage and Settings stay on first visit: they are the big ones.
 /** How many chats at the top of Recent tasks are read ahead at idle: the read-ahead keep's size (state/history-keep.ts). */
 const WARM_CHATS = KEEP_AHEAD
 const PREFETCH: (() => Promise<unknown>)[] = [
-  approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, connectChunk.load, warmConnections, skillsChunk.load,
+  approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, connectChunk.load, warmConnections, skillsChunk.load, memoryChunk.load,
   problemChunk.load, paletteChunk.load,
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
@@ -103,7 +108,7 @@ const Results = lazyRoute(resultsChunk, m => m.Results, visit)
 const Settings = lazyRoute(settingsChunk, m => m.Settings, visit)
 // The sidebar loads a page's chunk on intent too: its nav item (the account row for Settings) under a resting pointer, a press or focus.
 setPageChunks({
-  approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: warmTools, connect: warmConnect, skills: skillsChunk.load,
+  approvals: approvalsChunk.load, routines: routinesChunk.load, activity: activityChunk.load, apps: warmTools, connect: warmConnect, skills: skillsChunk.load, memory: memoryChunk.load,
   library: libraryChunk.load, settings: settingsChunk.load,
 })
 // Drawn by then, the logo's code is loaded, so this never shows late.
@@ -152,11 +157,10 @@ const closePop = () => useUi.getState().patch({ pop: null })
 const closePalette = () => useUi.getState().patch({ palette: false })
 
 function ConnectFallback() {
-  const close = () => useUi.getState().go('apps')
   return (
-    <Window onClose={close} label="Connect a tool" size="connect" keepTrigger>
+    <Window onClose={closeConnect} label="Add a connector" size="connect" keepTrigger>
       <div data-connect-dialog className="relative flex min-h-48 items-center justify-center px-7 pt-7 pb-6 text-sm text-muted-foreground">
-        <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={close}><Icon name="close" size={18} /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={closeConnect}><Icon name="close" size={18} /></Button>
         Opening…
       </div>
     </Window>
@@ -164,17 +168,20 @@ function ConnectFallback() {
 }
 
 /**
- * The Tools list, with the connect dialog over it on the connect route. One screen for both, so opening and closing the
- * dialog keeps the list as it was (its scroll, its search, and focus back on the button that opened it).
+ * The connect dialog on its route, over the Connectors list or, opened there, over its connector's own page. One screen
+ * with and without it, so opening and closing the dialog keeps the page as it was (its scroll, its search, its tab, and
+ * focus back on the button that opened it).
  */
-function ToolsWithConnect() {
+function Connecting() {
   const connecting = useUi(s => s.page === 'connect')
-  return <><Tools />{connecting && <Suspense fallback={<ConnectFallback />}><ConnectTool /></Suspense>}</>
+  return connecting && <Suspense fallback={<ConnectFallback />}><ConnectTool /></Suspense>
 }
+const ToolsWithConnect = () => <><Tools /><Connecting /></>
+const ToolPageWithConnect = () => <><ToolPage /><Connecting /></>
 
 const SCREENS: Record<Page, React.ComponentType> = {
   today: Today, library: Library, chats: Chats, approvals: Approvals, routines: Routines, activity: Activity,
-  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, usage: Usage, results: Results, settings: Settings,
+  apps: ToolsWithConnect, app: ToolPageWithConnect, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, memory: Memory, usage: Usage, results: Results, settings: Settings,
 }
 
 // Set right before the reload: a later failure in this same document (a CSS dependency, then the module) must not reach the screen's error boundary.
@@ -212,11 +219,11 @@ function RouteFocus({ slug }: { slug: string }) {
 }
 
 
-// ---------- hash routes: #/today, #/tools/shopify, #/skills/morning-check, #/settings/team-memory, #/chats/all, #/chats/<id> ----------
+// ---------- hash routes: #/today, #/tools/shopify, #/skills/morning-check, #/memory/you, #/settings/team-audit, #/chats/all, #/chats/<id> ----------
 // On a phone, #/settings alone is the settings menu, so Back from a settings page returns to it.
-const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu = false, skill = '', connect = '') =>
-  '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
-const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', results: 'Results', settings: 'Settings' }
+const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu = false, skill = '', connect = '', memoryOf: string = 'team') =>
+  '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'memory' ? (memoryOf === 'you' ? '/you' : '') : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
+const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Connectors', app: 'Connectors', connect: 'Connectors', skills: 'Skills', skill: 'Skills', memory: 'Memory', usage: 'Usage', results: 'Results', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
 const SETTINGS_DEFAULT = 'you-general'
@@ -225,7 +232,7 @@ const settingsLabel = (tab: string) => SETTINGS_PAGES.find(p => p.id === tab)?.l
 /** The hash names something (as opposed to an empty hash). */
 const hasSlug = (hash: string) => hash.startsWith('#/') && !!hash.slice(2).split('/')[0]
 /** `chat` is `all` (See all), `new` (a chat with nothing asked yet) or a chat id. */
-type Route = Partial<{ page: Page; appKey: string; connectKey: string; skillKey: string; setTab: string; chat: string; setMenu: boolean }>
+type Route = Partial<{ page: Page; appKey: string; connectKey: string; skillKey: string; memoryOf: MemoryOf; setTab: string; chat: string; setMenu: boolean }>
 /** A chat id as written in the hash: percent-encoded, like Copy link's URL. A malformed escape is read as typed, and names no chat. */
 function chatIdFrom(raw: string | undefined): string | undefined {
   if (!raw) return raw
@@ -246,6 +253,9 @@ function fromHash(hash: string): Route | null {
   if (slug === 'tools' && sub === 'connect') return { page: 'connect', connectKey: rawThird ?? '' }
   if (slug === 'tools') return sub ? { page: 'app', appKey: sub } : { page: 'apps' }
   if (slug === 'skills') return sub ? { page: 'skill', skillKey: sub } : { page: 'skills' }
+  if (slug === 'memory') return { page: 'memory', memoryOf: sub === 'you' ? 'you' : 'team' }
+  const memoryOf = slug === 'settings' && sub ? memoryOfTab(sub) : null
+  if (memoryOf) return { page: 'memory', memoryOf }
   if (slug === 'settings') return sub ? { page: 'settings', setTab: sub, setMenu: false } : { page: 'settings', setMenu: true }
   if (slug === 'chats') return sub ? { page: 'chats', chat: sub } : { page: 'chats' }
   const page = (Object.keys(PAGE_SLUG) as Page[]).find(p => PAGE_SLUG[p] === slug)
@@ -316,7 +326,7 @@ if (slackArrival) {
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)
 
 const hashSync = createHashSync(hashBar, {
-  toHash: p => toHash(p.page as Page, p.appKey, p.setTab, p.chatKey, p.menu, p.skillKey, p.connectKey), fromHash, takeReplaceEntry, fromMenuState: FROM_SETTINGS_MENU,
+  toHash: p => toHash(p.page as Page, p.appKey, p.setTab, p.chatKey, p.menu, p.skillKey, p.connectKey, p.memoryOf), fromHash, takeReplaceEntry, fromMenuState: FROM_SETTINGS_MENU,
 })
 
 function useHashRoute() {
@@ -324,6 +334,7 @@ function useHashRoute() {
   const appKey = useUi(s => s.appKey)
   const connectKey = useUi(s => s.connectKey)
   const skillKey = useUi(s => s.skillKey)
+  const memoryOf = useUi(s => s.memoryOf)
   const setTab = useUi(s => s.setTab)
   const chatId = useUi(s => s.chatId)
   const chatList = useUi(s => s.chatList)
@@ -359,8 +370,8 @@ function useHashRoute() {
       setReadTick(t => t + 1)
       if (r) { applyRoute(r, false); return }
       const named = hasSlug(location.hash)
-      hashBar.replace(toHash(ui.page, ui.appKey, ui.setTab, ui.chatList ? 'all' : openChatKey(ui, agent.read()) ?? 'new', ui.phone && ui.setMenu, ui.skillKey, ui.connectKey))
-      if (named) notFound(ui.page === 'app' ? toolName(agent.read().tools, ui.appKey) ?? 'Tools' : ui.page === 'settings' ? settingsLabel(ui.setTab) : PAGE_LABEL[ui.page])
+      hashBar.replace(toHash(ui.page, ui.appKey, ui.setTab, ui.chatList ? 'all' : openChatKey(ui, agent.read()) ?? 'new', ui.phone && ui.setMenu, ui.skillKey, ui.connectKey, ui.memoryOf))
+      if (named) notFound(ui.page === 'app' ? toolName(agent.read().tools, ui.appKey) ?? 'Connectors' : ui.page === 'settings' ? settingsLabel(ui.setTab) : PAGE_LABEL[ui.page])
     }
     window.addEventListener('hashchange', apply)
     // A hash changed before this listener existed (a link or Back while the loading screen showed, before the shell
@@ -390,7 +401,7 @@ function useHashRoute() {
     if (page === 'app' && toolRoute(data.tools, appKey, data.resources.tools.status) === 'unknown') {
       hashBar.replace(toHash('apps', appKey, setTab, chatKey))
       useUi.getState().patch({ page: 'apps' })
-      if (useUi.getState().removingTool !== appKey) notFound('Tools')
+      if (useUi.getState().removingTool !== appKey) notFound('Connectors')
       return
     }
     // An unknown skill likewise, once the skills themselves have loaded (the product reads them after the first paint,
@@ -410,8 +421,8 @@ function useHashRoute() {
     }
     if (chatUnknown) return // replaced above
     // The hash follows the app unless someone else just set one (see shell/route-sync.ts).
-    hashSync.sync({ page, appKey, connectKey, skillKey, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
-  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
+    hashSync.sync({ page, appKey, connectKey, skillKey, memoryOf, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
+  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, memoryOf, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
 }
 
 /**
@@ -528,22 +539,24 @@ function Shell({ frame = false }: { frame?: boolean }) {
     return () => mq.removeEventListener('change', on)
   }, [])
 
-  // The connect dialog sits over the Tools list: the same screen, so it neither scrolls nor refocuses the page.
-  const screenPage: Page = page === 'connect' ? 'apps' : page
+  // The connect dialog sits over a page: the same screen, so it neither scrolls nor refocuses it.
+  const connectOver = useConnectOver()
+  const screenPage: Page = page !== 'connect' ? page : connectOver !== null ? 'app' : 'apps'
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [screenPage])
 
   // The tab's title names the page ("Usage · Inhouse"), a tool or a settings page by its own name.
   // Settings pages read "<Page> · Settings · Inhouse". A layout effect runs before RouteFocus's effect, so the title is
   // already the new page's when its h1 takes focus.
-  const label = page === 'app' ? toolName(tools, appKey) ?? 'Tools' : page === 'connect' ? 'Connect a tool' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
+  const label = screenPage === 'app' ? toolName(tools, appKey) ?? 'Connectors' : page === 'connect' ? 'Add a connector' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
   useLayoutEffect(() => { document.title = `${label} · Inhouse` }, [label])
-  const focusKey = PAGE_SLUG[page] + (page === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
+  const focusKey = PAGE_SLUG[screenPage] + (screenPage === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
 
   // An unknown tool key shows the Tools list until `useHashRoute` has moved the route there.
   // While the tools are still being read, the tool page itself says so (it knows nothing of the key yet).
-  const Screen = page === 'app' && route === 'unknown' ? Tools : page === 'skill' && !skill ? Skills : SCREENS[page]
-  const subKey = page === 'app' ? appKey : page === 'connect' ? connectKey : page === 'skill' ? skillKey : page === 'settings' ? setTab : page === 'chats' ? (chatList ? 'all' : fresh ? 'new' : chatId ?? '') : ''
+  const Screen = page === 'app' && route === 'unknown' ? Tools : page === 'skill' && !skill ? Skills : SCREENS[screenPage]
+  const subKey = screenPage === 'app' ? appKey : page === 'connect' ? connectKey : page === 'skill' ? skillKey : page === 'settings' ? setTab : page === 'chats' ? (chatList ? 'all' : fresh ? 'new' : chatId ?? '') : ''
   // Full-shell Turrell Skyspace behind both the sidebar and main: hero on Today and blank New chat, softly quieted in an active chat, off on other pages.
+  const plugins = isPluginsPage(page)
   const skyspace = page === 'today' || (page === 'chats' && !chatList && chatBlank) ? 'hero' : page === 'chats' && !chatList ? 'subtle' : null
   const skyspaceOffset = phone ? 'none' : sideCollapsed ? 'rail' : 'full'
   return (
@@ -561,13 +574,14 @@ function Shell({ frame = false }: { frame?: boolean }) {
       <AppSplit panel={panelShown} slot={setPanelSlot} column={
       // On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line.
       <div data-page-column inert={panelFull || undefined} className={cn('relative flex h-full min-w-0 flex-col', !phone && 'side-rule pt-2', panelFull && 'invisible')}>
-        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. On Today on a
-            computer it floats over the page with no title (Today's own header starts at the top, as the approved board
-            draws it); only its buttons take the pointer. */}
-        <div className={!phone && page === 'today' ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
+        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. On Today and the
+            Plugins pages on a computer it floats over the page with no title (their own headers start at the top, as the
+            approved boards draw them); only its buttons take the pointer. */}
+        <div className={!phone && (page === 'today' || plugins) ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
           {/* On a computer, Today shows the banner under its own header (TodayHeader). */}
-          {(phone || page !== 'today') && <div className="flex-none"><Banner /></div>}
+          {/* On a Plugins page the banner starts under the floating bar's buttons. */}
+          {(phone || page !== 'today') && <div className={cn('flex-none', !phone && plugins && 'not-empty:pt-14.5')}><Banner /></div>}
           {/* Chats, and on desktop Settings, the Library, Approvals and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today' || page === 'approvals')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>

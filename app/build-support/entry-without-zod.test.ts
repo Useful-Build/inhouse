@@ -48,7 +48,7 @@ describe('the upload and download code loads with the first file, not with Today
 describe('the screens Today does not need load on first visit, not with the entry', () => {
   // Today and Chats stay in the entry; every other screen is a
   // lazy route in App.tsx (a dynamic import), and nothing else in src imports one at run time (that would pull it back in).
-  const LAZY_SCREENS = ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills', 'Library', 'Usage', 'Settings']
+  const LAZY_SCREENS = ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills', 'Memory', 'Library', 'Usage', 'Settings']
   it('each lazy screen is a dynamic import in App.tsx and imported at run time nowhere else', () => {
     for (const name of LAZY_SCREENS) {
       const app = read('src/App.tsx')
@@ -69,7 +69,7 @@ const chunkName = (path: string) => new RegExp(`const (\\w+) = chunk\\(\\(\\) =>
 describe('the five screens moved out of the entry are prefetched when the shell is idle', () => {
   // So a first visit finds its chunk already loaded, and (U-10) the page renders at once. Library, Usage and Settings are not prefetched.
   it("each screen's chunk is one named chunk, loaded by its routes and by the prefetch list", () => {
-    for (const name of ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills']) {
+    for (const name of ['Approvals', 'Routines', 'Activity', 'Tools', 'Skills', 'Memory']) {
       const c = chunkName(`./screens/${name}`)
       expect(c, `${name} has a named chunk in App.tsx`).toBeDefined()
       expect(prefetchList(), name).toContain(`${c}.load`)

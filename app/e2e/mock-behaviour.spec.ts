@@ -207,8 +207,8 @@ test("Links: an unknown page, tool, settings tab or chat lands where it did and 
   await shot(page, 'links-unknown-page')
 
   await page.evaluate(() => { location.hash = '#/tools/bogus' })
-  await expect(page.getByRole('radio', { name: 'Tools', exact: true, checked: true })).toBeVisible()
-  await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on Tools." })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
+  await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on Connectors." })).toBeVisible()
 
   await page.evaluate(() => { location.hash = '#/settings/bogus' })
   await expect(page.locator('[data-toast]').filter({ hasText: "That page doesn't exist. You're on General." })).toBeVisible()
