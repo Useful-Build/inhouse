@@ -1,10 +1,9 @@
 // App components for the shell, overlays and composer: the nav row (sidebar, Settings and Library menus), the icon tile,
-// the window header, a menu row, the selection bar, a Help guide and the attachment chip. Each part that has looks takes them as cva variants.
+// the window header, a menu row, the selection bar and the attachment chip. Each part that has looks takes them as cva variants.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode, RefObject } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
-import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle } from '@/components/ui/attachment'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -15,7 +14,7 @@ import { TAP } from './fields'
 const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded-lg text-left', {
   variants: {
     /** `fit` grows with a `detail` line (the Settings menu); `tap` is `fit` at a phone's 44px; `chip` is a pill in a row (the Library's places on a narrow screen). */
-    size: { default: 'h-9', sm: 'h-8', fit: 'min-h-8.5 py-1.5', tap: 'min-h-11 py-1.75', chip: 'h-8.5 w-auto gap-1.75 rounded-full border border-border bg-card py-0 whitespace-nowrap' },
+    size: { default: 'h-9', sm: 'h-8', fit: 'min-h-8 py-1.25', tap: 'min-h-11 py-1.75', chip: 'h-8.5 w-auto gap-1.75 rounded-full border border-border bg-card py-0 whitespace-nowrap' },
     /** `default` is the main nav (bigger, strong when open); `quiet` is the secondary nav and the account row. */
     tone: { default: 'text-base', quiet: 'text-sm' },
     /** The row leads with an avatar, which sits closer to the edge than an icon. */
@@ -245,24 +244,6 @@ export function SelectionBar({ label, status, over, children }: { label: string;
       <span className="ellipsis mr-2 min-w-0 tabular-nums">{status}</span>
       {children}
     </div>
-  )
-}
-
-// Inhouse's look on the stock accordion: a divider between guides, the tile and title centred with base text, the
-// chevron level with them, no underline on hover and the base focus outline in place of the stock ring.
-const GUIDE_TRIGGER = 'min-h-14 items-center gap-3 py-2 text-base font-strong hover:no-underline [&>.ms]:translate-y-0 ' +
-  'focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring'
-
-/** One guide in Help: an `Accordion` item with its icon tile and title, and the text that opens under it. */
-export function Guide({ title, icon, children }: { title: string; icon: string; children: ReactNode }) {
-  return (
-    <AccordionItem value={title} className="border-divider">
-      <AccordionTrigger className={GUIDE_TRIGGER}>
-        <IconTile icon={icon} />
-        <span className="min-w-0 flex-1">{title}</span>
-      </AccordionTrigger>
-      <AccordionContent className="ml-11.5 text-base leading-prose text-pretty text-foreground-3">{children}</AccordionContent>
-    </AccordionItem>
   )
 }
 

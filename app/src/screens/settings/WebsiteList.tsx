@@ -85,7 +85,7 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
             {hosts.map((h, i) => (
               <li key={h} className={cn('flex items-center gap-3 px-5 py-2.75', i > 0 && 'border-t border-divider')}>
                 <span className="min-w-0 flex-1 text-base font-medium break-all">{h}</span>
-                {editable && <Button variant="soft" size={size.button} aria-label={`Remove ${h}`} disabled={busy} onClick={() => { void remove(h) }}>Remove</Button>}
+                {editable && <Button variant="outline" {...size.button} aria-label={`Remove ${h}`} disabled={busy} onClick={() => { void remove(h) }}>Remove</Button>}
               </li>
             ))}
           </ul>
@@ -100,7 +100,7 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
                   {problem ?? (added && 'value' in added ? <>Adds {added.added.map((h, i) => <span key={h}>{i > 0 && ' and '}<strong className="font-strong text-foreground">{h}</strong></span>)}</> : null)}
                 </p>
               </div>
-              <Button size={size.button} type="submit" disabled={busy || !added || 'error' in added} className="max-sm:w-full">Add website</Button>
+              <Button {...size.button} type="submit" disabled={busy || !added || 'error' in added} className={cn(size.button.className, 'max-sm:w-full')}>Add website</Button>
             </form>
           )}
         </div>

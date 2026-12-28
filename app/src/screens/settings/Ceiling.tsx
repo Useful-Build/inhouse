@@ -196,8 +196,8 @@ function Editor({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean
         {'ok' in next && lowers(prev, next.ok) && (
           <p role="note" className="m-0 mr-auto flex items-start gap-2 text-sm text-pretty text-foreground-3"><Icon name="error" size={16} className="mt-0.5 flex-none" />Lowering a limit or turning this off removes existing auto-approvals for this action. People will be asked again.</p>
         )}
-        <Button variant="outline" size={size.button} type="button" onClick={onClose}>Cancel</Button>
-        <Button size={size.button} type="submit" disabled={busy || ('ok' in next && !changed)}>Save changes</Button>
+        <Button variant="outline" {...size.button} type="button" onClick={onClose}>Cancel</Button>
+        <Button {...size.button} type="submit" disabled={busy || ('ok' in next && !changed)}>Save changes</Button>
       </div>
     </form>
   )

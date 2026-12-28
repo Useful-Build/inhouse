@@ -55,8 +55,8 @@ function PhotoControl({ personId, locked }: { personId: string; locked: boolean 
     <div className="flex gap-2">
       <input ref={input} type="file" accept={PHOTO_TYPES.join(',')} aria-label="Photo file" hidden
         onChange={e => { void pick(e.target.files?.[0]); e.target.value = '' }} />
-      <Button variant="outline" disabled={locked} onClick={() => input.current?.click()} size={button}>Upload</Button>
-      <Button variant="outline" disabled={locked} onClick={() => tell(agent.setPhoto(personId, null))} size={button}>Remove</Button>
+      <Button variant="outline" disabled={locked} onClick={() => input.current?.click()} {...button}>Upload</Button>
+      <Button variant="outline" disabled={locked} onClick={() => tell(agent.setPhoto(personId, null))} {...button}>Remove</Button>
     </div>
   )
 }
@@ -163,7 +163,7 @@ function Control({ row, locked, on, onToggle, onAsk, readOnly, denied, caption }
     case 'value':
       return row.value ? <span className="text-right text-base text-foreground-2">{row.value}</span> : null
     case 'button':
-      return <Button variant="outline" aria-label={row.ariaLabel} disabled={locked || !row.onClick || row.busy} onClick={row.onClick} size={button}>{row.value}</Button>
+      return <Button variant="outline" aria-label={row.ariaLabel} disabled={locked || !row.onClick || row.busy} onClick={row.onClick} {...button}>{row.value}</Button>
     case 'toggle':
       return <Switch on={on} label={row.title} onChange={locked ? undefined : onToggle} />
     case 'mode':
@@ -316,7 +316,7 @@ export function Settings() {
   })()
   // From the search box: Down goes into the rows, Enter opens the first match. Not while an input method is composing, whose keys these are.
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.nativeEvent.isComposing) return
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       e.currentTarget.closest('nav')?.querySelector<HTMLElement>('[data-nav-row]')?.focus()
@@ -339,7 +339,7 @@ export function Settings() {
           const lockedForMe = sec.team && me?.can.editBrandSettings === false
           return (
             <div key={sec.id} role="group" aria-labelledby={`settings-sec-${sec.id}`}>
-              <div className="flex items-center gap-1.5 px-2.5 pt-5 pb-1.5 text-2xs font-medium text-muted-foreground">
+              <div className="flex items-center gap-1.5 px-2.5 pt-5 pb-1.5 text-xs font-medium text-muted-foreground">
                 <span id={`settings-sec-${sec.id}`}>{sec.label}</span>
                 {lockedForMe && (
                   <Tooltip>
@@ -357,7 +357,7 @@ export function Settings() {
                 const sel = setTab === k
                 const rows = found?.get(k) ?? []
                 return (
-                  <NavItem key={k} data-nav-row icon={icon} label={label} size={phone ? 'tap' : 'fit'} active={sel && !phone}
+                  <NavItem key={k} data-nav-row icon={icon} label={label} size={phone ? 'tap' : 'fit'} className={cn(!phone && 'text-sm')} active={sel && !phone}
                     detail={rows.length > 0 ? rows.join(' · ') : undefined} onClick={() => pick(k)} />
                 )
               })}
@@ -400,7 +400,7 @@ export function Settings() {
             <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null)} />
           ) : (
             <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
-              {sec.label && <SectionHeader title={sec.label} className="mt-8 mb-2.5" />}
+              {sec.label && <SectionHeader title={sec.label} className={cn('mb-2.5', si === 0 ? 'mt-5' : 'mt-8')} />}
               {sec.empty && <EmptyState>{sec.empty}</EmptyState>}
               {sec.rows.length > 0 && (
               <div className="@container rounded-2xl border border-border bg-card px-5">
@@ -432,8 +432,8 @@ export function Settings() {
                       <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 empty:hidden">
                       {row.avatar?.at === 'control' && memberFor(data, row.avatar.who, userName(ctx)) && <span className={cn('flex flex-none', locked && 'grayscale')}><Avatar who={row.avatar.who} size={28} fontSize={11} /></span>}
                       <Control readOnly={readOnly || denied} denied={denied} row={row} locked={locked} on={on} onToggle={() => tell(agent.setToggle(row.key!, !on), row)} onAsk={setAsk} caption={i === 0 && !readOnly ? sec.caption : undefined} />
-                      {row.also && !denied && <Button variant="outline" size={button} aria-label={row.also.ariaLabel} disabled={row.busy} onClick={() => (row.also!.ask ? setAsk({ ...row.also!.ask, go: row.also!.go }) : row.also!.go())}>{row.also.label}</Button>}
-                      {row.remove && showsRemove(row, me?.can) && !readOnly && <Button variant="outline" size={button} aria-label={row.remove.label} onClick={() => setAsk({ title: row.remove!.title, text: row.remove!.text, action: row.remove!.action, go: row.remove!.go })}>Remove</Button>}
+                      {row.also && !denied && <Button variant="outline" {...button} aria-label={row.also.ariaLabel} disabled={row.busy} onClick={() => (row.also!.ask ? setAsk({ ...row.also!.ask, go: row.also!.go }) : row.also!.go())}>{row.also.label}</Button>}
+                      {row.remove && showsRemove(row, me?.can) && !readOnly && <Button variant="outline" {...button} aria-label={row.remove.label} onClick={() => setAsk({ title: row.remove!.title, text: row.remove!.text, action: row.remove!.action, go: row.remove!.go })}>Remove</Button>}
                       </div>
                     </div>
                   )

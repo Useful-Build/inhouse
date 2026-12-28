@@ -105,6 +105,8 @@ for (const width of [1440, 390]) {
       await page.evaluate(() => { location.hash = '#/settings/you-general' })
       await page.getByRole('combobox', { name: /^Time zone/ }).click()
       await atRest(page)
+      // A computer's rows are smaller; a phone's stay easy to tap.
+      await expect(page.getByRole('option').first()).toHaveCSS('min-height', phone ? '36px' : '32px')
       const tz = await fits(page.getByRole('listbox'), 'time zone')
       expect(tz.scrolls, 'time zone list scrolls vertically').toBe(true)
       await shot(page, 'dropdown-longest')

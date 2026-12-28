@@ -3,9 +3,11 @@
 import { useRef, useState } from 'react'
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { useUi } from '../state/store'
 
-// 32px: `place` counts on it.
-const ITEM = 'min-h-8 rounded-md py-1 text-sm data-[state=checked]:font-medium'
+// A row is 32px on a computer; a phone keeps the base's 36px and text size, since rows are tapped there. `place` counts on both.
+const ITEM = 'rounded-md data-[state=checked]:font-medium'
+const ITEM_DESKTOP = 'min-h-8 py-1 text-sm'
 
 /** The box a dropdown has to fit in: its nearest scrolling ancestor (the window is always a limit too). */
 function scrollAreaOf(el: HTMLElement | null) {
@@ -31,6 +33,8 @@ export function Select({ value, options, onChange, label, disabled, size = 'defa
   /** Options shown but not pickable, each with why. */
   blocked?: Readonly<Record<string, string>>
 }) {
+  const phone = useUi(s => s.phone)
+  const row = cn(ITEM, !phone && ITEM_DESKTOP)
   const trigger = useRef<HTMLButtonElement>(null)
   const [area, setArea] = useState<HTMLElement | null>(null)
   const [up, setUp] = useState(false)
@@ -44,7 +48,7 @@ export function Select({ value, options, onChange, label, disabled, size = 'defa
     setArea(el)
     if (!r) return
     const a = el?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight }
-    const need = Math.min(288, items.length * 32 + 10)
+    const need = Math.min(288, items.length * (phone ? 36 : 32) + 10)
     const below = Math.min(window.innerHeight, a.bottom) - r.bottom - 12
     const above = r.top - Math.max(0, a.top) - 12
     setUp(below < need && above > below)
@@ -54,7 +58,7 @@ export function Select({ value, options, onChange, label, disabled, size = 'defa
       onValueChange={v => { if (v !== value) onChange(v) }}
       onOpenChange={open => { if (open) place() }}>
       {/* disabled:opacity-100 cancels ui-base's fade: a locked Select keeps its look, like every non-primary button. */}
-      <SelectTrigger ref={trigger} size={size} aria-label={`${label}: ${display ?? (value || placeholder)}`} className={cn('max-w-full flex-none shadow-xs transition enabled:hover:bg-accent disabled:opacity-100 data-[size=sm]:text-sm data-[state=open]:bg-accent', className)} style={{ minWidth }}
+      <SelectTrigger ref={trigger} size={size} aria-label={`${label}: ${display ?? (value || placeholder)}`} className={cn('max-w-full flex-none transition enabled:hover:bg-accent disabled:opacity-100 data-[size=sm]:text-sm data-[state=open]:border-border-strong! data-[state=open]:bg-accent data-[state=open]:shadow-none', className)} style={{ minWidth }}
         // A printable key other than Space would pick a match while the list is closed. Radix skips its own handler when this one prevents it.
         onKeyDown={e => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault() }}>
         {/* Radix shows the placeholder, never the children, while the value is empty, so an empty value's `display` goes there. */}
@@ -66,11 +70,11 @@ export function Select({ value, options, onChange, label, disabled, size = 'defa
         onEscapeKeyDown={e => e.stopPropagation()}
         side={up ? 'top' : 'bottom'} align={align === 'right' ? 'end' : 'start'} collisionBoundary={area} collisionPadding={{ top: 12, bottom: 12, left: 8, right: 8 }}
         // It opens from the trigger's side (ui-base cuts the motion short under reduced motion). It closes at once: Radix Select unmounts the list as it closes, so there is nothing to fade.
-        className="max-h-select-height max-w-select-menu rounded-xl animate-in duration-120 ease-out fade-in-0 zoom-in-98 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 *:data-radix-select-viewport:scroll-my-1 *:data-radix-select-viewport:p-1">
+        className="max-h-select-height max-w-select-menu animate-in rounded-xl dark:border-input duration-120 ease-out fade-in-0 zoom-in-98 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 *:data-radix-select-viewport:scroll-my-1 *:data-radix-select-viewport:p-1">
         {items.map(t => {
           const why = blocked !== undefined && Object.hasOwn(blocked, t) ? blocked[t] : undefined
-          return why === undefined ? <SelectItem key={t} value={t} className={ITEM}>{t}</SelectItem>
-            : <SelectItem key={t} value={t} disabled className={cn(ITEM, 'text-muted-foreground data-[disabled]:opacity-100')}>{t}<span className="block text-xs">{why}</span></SelectItem>
+          return why === undefined ? <SelectItem key={t} value={t} className={row}>{t}</SelectItem>
+            : <SelectItem key={t} value={t} disabled className={cn(row, 'text-muted-foreground data-[disabled]:opacity-100')}>{t}<span className="block text-xs">{why}</span></SelectItem>
         })}
       </SelectContent>
     </UiSelect>

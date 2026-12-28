@@ -59,7 +59,7 @@ export function Permissions() {
   if (list.status === 'error') return <LoadError what="auto-approvals" error={list.error} onRetry={() => { setList({ status: 'loading' }); void read() }} />
   return (
     <section aria-labelledby="always-allowed">
-      <SectionHeader id="always-allowed" title="Allowed without asking" className="mt-8 mb-2.5" />
+      <SectionHeader id="always-allowed" title="Allowed without asking" className="mt-5 mb-2.5" />
       {refusal && <p role="alert" className="m-0 mb-2.5 text-sm text-destructive-text">{refusal}</p>}
       {list.items.length === 0
         ? <EmptyState>No auto-approvals yet. When you choose Always allow on an action, it appears here.</EmptyState>
@@ -72,7 +72,7 @@ export function Permissions() {
                   <div className="mt-1 text-sm text-pretty text-muted-foreground">{permissionDesc(p, me?.memberId, nameOf)}</div>
                 </div>
                 {p.can.remove && (
-                  <Button variant="outline" size={button} aria-label={`Remove: ${p.title}`} disabled={busy !== null} onClick={() => setAsking(p)}>Remove</Button>
+                  <Button variant="outline" {...button} aria-label={`Remove: ${p.title}`} disabled={busy !== null} onClick={() => setAsking(p)}>Remove</Button>
                 )}
               </li>
             ))}

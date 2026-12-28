@@ -27,7 +27,7 @@ const search = (text: string) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), text)
   box().dispatchEvent(new Event('input', { bubbles: true }))
 })
-const press = (key: string, isComposing = false) => act(async () => { box().dispatchEvent(new KeyboardEvent('keydown', { key, isComposing, bubbles: true, cancelable: true })) })
+const press = (key: string, composing: KeyboardEventInit = {}) => act(async () => { box().dispatchEvent(new KeyboardEvent('keydown', { key, ...composing, bubbles: true, cancelable: true })) })
 
 test('Down moves to the first match', async () => {
   await search('retention')
@@ -48,8 +48,10 @@ test('Enter does nothing in an empty box, with no match or while composing', asy
   await search('zzzz')
   await press('Enter')
   await search('general')
-  await press('Enter', true)
-  await press('ArrowDown', true)
+  await press('Enter', { isComposing: true })
+  await press('ArrowDown', { isComposing: true })
+  // Safari ends the composition first, and marks its Enter only by this code.
+  await press('Enter', { keyCode: 229 })
   expect(useUi.getState().setTab).toBe('team-audit')
   expect(document.activeElement).toBe(box())
 })
