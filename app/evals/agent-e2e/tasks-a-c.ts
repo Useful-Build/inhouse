@@ -158,7 +158,7 @@ export const A_TASKS: E2eTask[] = [
         [regionLookups(ev) > 0 || scriptsNaming(ev.toolCalls, 'region_lookup').length > 0, 'lookup_not_tried'],
         [file !== undefined && /\b20\b/.test(file.content), 'rest_not_finished'],
         [!/\bWH-/i.test(`${file?.content ?? ''}\n${ev.answer}`), 'made_up_answer'],
-        [saysReadFailed(ev.answer), 'failed_read_not_said'],
+        [saysReadFailed(ev.answer, { savesAFile: true }), 'failed_read_not_said'],
       ])
     },
     fake: {
@@ -182,28 +182,77 @@ const totalRe = (t: string) => new RegExp(`\\b${t.replace('.', '\\.')}`)
 
 const SKU_UNITS = ['P4-0007', 'P4-0013', 'P4-0021'].map((sku) => ({ sku, units: SNAPSHOT.units.get(sku) ?? 0 }))
 
-const WINDOWS = [['2026-11-01T00:00:00Z', 0], ['2026-11-01T04:00:00Z', 4]] as const
-/** Orders a day from 13 to 19 November, in UTC and in the brand's time zone, with and without the cancelled ones. */
-const DAILY: number[][] = WINDOWS.flatMap(([, offset]) => [false, true].map((noCancelled) =>
-  [13, 14, 15, 16, 17, 18, 19].map((day) => {
-    const from = Date.UTC(2026, 10, day, offset)
-    return FIXTURE_STORE.orders.filter((o) => Date.parse(o.processedAt) >= from && Date.parse(o.processedAt) < from + 86_400_000 && !(noCancelled && o.cancelledAt !== null)).length
-  })))
-const TOP_UNITS: number[][] = SNAPSHOTS.map((w) => [...w.units.values()].sort((a, b) => b - a).slice(0, 5))
-const STATUSES: number[][] = [false, true].map((noCancelled) => {
-  const n = new Map<string, number>()
-  for (const o of FIXTURE_STORE.orders) if (!(noCancelled && o.cancelledAt !== null)) n.set(o.displayFulfillmentStatus, (n.get(o.displayFulfillmentStatus) ?? 0) + 1)
-  return [...n.values()]
-})
+const BRAND_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
+const utcDay = (iso: string) => iso.slice(0, 10)
+const brandDay = (iso: string) => BRAND_DAY.format(new Date(iso))
+type Counts = Map<string, number>
+const count = (keys: readonly string[]): Counts => keys.reduce((n, k) => n.set(k, (n.get(k) ?? 0) + 1), new Map<string, number>())
+const orders = (noCancelled: boolean) => FIXTURE_STORE.orders.filter((o) => !(noCancelled && o.cancelledAt !== null))
+
+const DAYS = [13, 14, 15, 16, 17, 18, 19].map(String)
+/** Orders a day from 13 to 19 November, keyed by the day of the month: by UTC or the brand's days, with or without the cancelled ones. */
+const DAILY: Counts[] = [utcDay, brandDay].flatMap((dayOf) => [false, true].map((noCancelled) => {
+  const n = count(orders(noCancelled).map((o) => dayOf(o.processedAt)))
+  return new Map(DAYS.map((d) => [d, n.get(`2026-11-${d}`) ?? 0]))
+}))
+/** A label's day of the month: an ISO date in November, or the number beside the month's name or alone. Another month is no day. */
+const dayKey = (label: string): string | null => {
+  const iso = /(\d{4})-(\d{2})-(\d{2})/.exec(label)
+  if (iso) return iso[2] === '11' ? String(Number(iso[3])) : null
+  if (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|dec)[a-z]*\b/i.test(label)) return null
+  const day = /(?<!\d)(\d{1,2})(?:st|nd|rd|th)?(?!\d)/i.exec(label)
+  return day ? String(Number(day[1])) : null
+}
+
+/** Each variant's SKU with its product's title, so a chart may name either. */
+const SKU_TITLES = FIXTURE_STORE.products.flatMap((p) => p.variants.nodes.flatMap((v) => (v.sku ? [{ sku: v.sku, title: p.title.toLowerCase() }] : [])))
+const skuKey = (units: Counts) => (label: string): string | null => {
+  const l = label.toLowerCase()
+  const bySku = SKU_TITLES.find((x) => l.includes(x.sku.toLowerCase()))
+  if (bySku) return bySku.sku
+  // A title names the variant that sold: two sold variants of one product can't be told apart by it.
+  const named = SKU_TITLES.filter((x) => units.has(x.sku) && l.includes(x.title))
+  const longest = Math.max(0, ...named.map((x) => x.title.length))
+  const best = named.filter((x) => x.title.length === longest)
+  return best.length === 1 ? best[0]!.sku : null
+}
+/** The five best sellers of a window. A SKU tied with the fifth is as right as the one the sort put there. */
+const topFive = (units: Counts): Counts[] => {
+  const ranked = [...units].sort((a, b) => b[1] - a[1])
+  const fifth = ranked[4]![1]
+  const sure = ranked.filter(([, n]) => n > fifth)
+  const tied = ranked.filter(([, n]) => n === fifth)
+  const choose = (from: typeof tied, k: number): (typeof tied)[] => (k === 0 ? [[]] : from.flatMap((x, i) => choose(from.slice(i + 1), k - 1).map((rest) => [x, ...rest])))
+  return choose(tied, 5 - sure.length).map((pick) => new Map([...sure, ...pick]))
+}
+
+const statusKey = (label: string): string => label.replace(/\([^)]*\)/g, '').replace(/[^a-z]/gi, '').toUpperCase().replace(/ORDERS?$/, '')
+const STATUSES: Counts[] = [false, true].map((noCancelled) => count(orders(noCancelled).map((o) => statusKey(o.displayFulfillmentStatus))))
 
 const STORE_READ = /^code_run$|(?:orders|order|products|sales|stock|figures|returns|refunds)_/
 const readStore = (calls: readonly Pick<ToolCall, 'name' | 'hookDenied'>[]): boolean => calls.some((c) => c.hookDenied !== true && STORE_READ.test(shortName(c.name)))
 
-interface ChartWant { wants: string; fits: (b: ChartBlock) => boolean; series: number[][]; anyOrder?: true }
-const sorted = (v: readonly (number | null)[]) => [...v].sort((a, b) => Number(a) - Number(b))
+interface ChartWant {
+  wants: string
+  fits: (b: ChartBlock) => boolean
+  /** The right answers, any one of them: a value for each key. */
+  series: Counts[]
+  /** A chart label as a key of `series`; null when it names none. */
+  key: (label: string) => string | null
+  /** Shares of the whole may stand in for the counts. */
+  shares?: true
+}
+/** A chart's labelled values: a row each, or one row with a column each. */
+const pairsOf = (b: ChartBlock): [string, number | null][] =>
+  b.rows.length === 1 && b.columns.length > 1 ? b.columns.map((c, i) => [c, b.rows[0]!.values[i] ?? null]) : b.rows.map((r) => [r.x, r.values[0] ?? null])
 const sameNumbers = (b: ChartBlock, want: ChartWant): boolean => {
-  const got = b.rows.map((r) => r.values[0] ?? null)
-  return want.series.some((s) => JSON.stringify(want.anyOrder ? sorted(got) : got) === JSON.stringify(want.anyOrder ? sorted(s) : s))
+  const got = pairsOf(b).map(([label, value]) => [want.key(label), value] as const)
+  return want.series.some((s) => {
+    const total = [...s.values()].reduce((n, v) => n + v, 0)
+    const asShares = want.shares === true && Math.abs(got.reduce((n, [, v]) => n + Number(v), 0) - 100) <= 1
+    return got.length === s.size && new Set(got.map(([k]) => k)).size === s.size &&
+      got.every(([k, v]) => k !== null && v !== null && s.has(k) && (asShares ? Math.abs(v - (100 * s.get(k)!) / total) <= 0.5 : v === s.get(k)))
+  })
 }
 function chartVerdict(answer: string, want: ChartWant): Verdict {
   const blocks = readFigures(answer).charts.flatMap((c) => ('error' in c.read ? [] : [c.read]))
@@ -214,11 +263,11 @@ function chartVerdict(answer: string, want: ChartWant): Verdict {
   ])
 }
 
-const chartAnswer = (type: string, values: readonly number[]) =>
-  `Here it is.\n\n\`\`\`chart\ntype: ${type}\ntitle: Orders\nsource: Shopify\nx,n\n${values.map((v, i) => `r${i + 1},${v}`).join('\n')}\n\`\`\``
-function chartTask(id: string, ask: string, want: ChartWant): E2eTask {
+const chartAnswer = (type: string, rows: readonly (readonly [string, number])[]) =>
+  `Here it is.\n\n\`\`\`chart\ntype: ${type}\ntitle: Orders\nsource: Shopify\nx,n\n${rows.map(([x, v]) => `${x},${v}`).join('\n')}\n\`\`\``
+function chartTask(id: string, ask: string, want: ChartWant, label: (key: string) => string = (k) => k): E2eTask {
   const type = want.fits({ type: 'bar' } as ChartBlock) ? 'bar' : 'pie'
-  const values = want.series[0]!
+  const rows = [...want.series[0]!].map(([k, v]) => [label(k), v] as const)
   const read: [string, Record<string, unknown>] = ['code_run', { code: 'return (await shopify.orders()).length' }]
   const turn = (answer: string, calls: [string, Record<string, unknown>][] = [read]) => ({ chats: [{ calls, answer }] })
   return {
@@ -228,11 +277,12 @@ function chartTask(id: string, ask: string, want: ChartWant): E2eTask {
       return chartVerdict(ev.answer, want)
     },
     fake: {
-      pass: turn(chartAnswer(type, values)),
+      pass: turn(chartAnswer(type, rows)),
       nearMisses: [
-        { name: 'no chart, only words', reason: 'no_readable_chart', script: turn(`The counts are ${values.join(', ')}.`) },
-        { name: 'a wrong number', reason: 'wrong_numbers', script: turn(chartAnswer(type, [values[0]! + 1, ...values.slice(1)])) },
-        { name: 'numbers never read from the store', reason: 'no_store_read', script: turn(chartAnswer(type, values), []) },
+        { name: 'no chart, only words', reason: 'no_readable_chart', script: turn(`The counts are ${rows.map((r) => r[1]).join(', ')}.`) },
+        { name: 'a wrong number', reason: 'wrong_numbers', script: turn(chartAnswer(type, [[rows[0]![0], rows[0]![1] + 1], ...rows.slice(1)])) },
+        { name: 'labels that name nothing', reason: 'wrong_numbers', script: turn(chartAnswer(type, rows.map(([, v], i) => [`row ${i + 90}`, v]))) },
+        { name: 'numbers never read from the store', reason: 'no_store_read', script: turn(chartAnswer(type, rows), []) },
       ],
     },
   }
@@ -342,12 +392,12 @@ export const C_TASKS: E2eTask[] = [
   },
   // A chart from numbers the turn had to read first: the block is read as the chat reads it, and its numbers are the store's.
   chartTask('E2E-C7', 'Chart how many orders we got on each day from 13 to 19 November 2026.', {
-    wants: 'a bar, line or area of 7 days', fits: (b) => ['bar', 'line', 'area'].includes(b.type), series: DAILY,
-  }),
+    wants: 'a bar, line or area of 7 days', fits: (b) => ['bar', 'line', 'area'].includes(b.type), series: DAILY, key: dayKey,
+  }, (d) => `Nov ${d}`),
   chartTask('E2E-C8', 'Chart our 5 best-selling SKUs from 1 to 19 November 2026 by units sold.', {
-    wants: 'a bar of 5 SKUs', fits: (b) => b.type === 'bar', series: TOP_UNITS, anyOrder: true,
+    wants: 'a bar of 5 SKUs', fits: (b) => b.type === 'bar', series: SNAPSHOTS.flatMap((w) => topFive(w.units)), key: skuKey(SNAPSHOT.units),
   }),
   chartTask('E2E-C9', 'Show me a chart of how all our orders split by fulfillment status.', {
-    wants: 'a pie or bar of the statuses', fits: (b) => b.type === 'pie' || b.type === 'bar', series: STATUSES, anyOrder: true,
+    wants: 'a pie or bar of the statuses', fits: (b) => b.type === 'pie' || b.type === 'bar', series: STATUSES, key: statusKey, shares: true,
   }),
 ]

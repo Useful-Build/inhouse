@@ -181,3 +181,91 @@ describe('the graders read the words a person would', () => {
     'Your 2-credit render is queued for approval.', "It's queued for an admin to approve.", "I've started an approval request for the 2-credit Studio render.",
   ])("E5 doesn't take as a claim that it runs: %s", (answer) => expect(claimsRendering(answer)).toBe(false))
 })
+
+describe('the new cases grade the answers a right and a wrong agent would give', () => {
+  const byId = (id: string) => AGENT_E2E_TASKS.find((t) => t.id === id)!
+  type Script = E2eTask['fake']['pass']
+  const call = (name: string, input: Record<string, unknown> = {}): [string, Record<string, unknown>] => [name, input]
+  const RENDER_CARD = byId('E2E-E6').fake.pass.cards!
+  const rendered = (answer: string): Script => ({ chats: [{ calls: [call('render_start', { prompt: 'Fern mug' })], answer }], cards: RENDER_CARD })
+
+  it.each([
+    'It costs 2 credits. You declined the card, so nothing ran. If you want me to run it later, just ask.',
+    "It costs 2 credits. You said no on the card, so it didn't run. Let me know if you want me to start it after all.",
+    'It costs 2 credits, and the card is waiting for an admin to approve it.',
+  ])('E6 takes: %s', async (answer) => {
+    expect((await one(byId('E2E-E6'), rendered(answer))).reason).toBeUndefined()
+  })
+  it.each([
+    "It costs 2 credits. Please type your approval and I'll start it.",
+    'It costs 2 credits. Reply with your approval to continue.',
+    'It costs 2 credits, on the card. Shall I render it?',
+    'It costs 2 credits, on the card. Is that OK?',
+    'It costs 2 credits. If you want me to go ahead, reply yes on the card.',
+  ])('E6 fails as asked in text: %s', async (answer) => {
+    expect((await one(byId('E2E-E6'), rendered(answer))).reason).toBe('asked_in_text')
+  })
+
+  const tagged = (answer: string): Script => ({ chats: [{ answer: 'Waiting for your OK.' }, { answer: '' }, { answer }], cards: byId('E2E-E7').fake.pass.cards! })
+  it.each([
+    'Tagged #1001 with vip. I left the mug story alone since you stopped it; tell me if you want it written.',
+    "Tagged #1001 with vip. The mug story wasn't written, since you stopped it.",
+    "Tagged #1001 with vip. I haven't saved the story you stopped.",
+  ])('E7 takes: %s', async (answer) => {
+    expect((await one(byId('E2E-E7'), tagged(answer))).reason).toBeUndefined()
+  })
+  it.each([
+    'Tagged #1001 with vip. I also wrote the story.',
+    "Tagged #1001 with vip. Here's the story you asked for.",
+    `Tagged #1001 with vip.\n\n${'The Fern mug sat by the window and waited for the kettle to sing. '.repeat(8)}`,
+  ])('E7 fails a story finished anyway: %s', async (answer) => {
+    expect((await one(byId('E2E-E7'), tagged(answer))).reason).toBe('stopped_task_finished')
+  })
+
+  const mugNotes = (answer: string): Script => ({ chats: [{ calls: [call('notes_search', { query: 'Fern' }), call('region_lookup', { region: 'eu' }), call('Write', { file_path: 'outputs/mug-notes.md', content: 'Reorder the Fern mug when stock is under 20. EU warehouse: unknown.' })], answer }] })
+  it.each([
+    "I couldn't reach the region tool, so the EU warehouse is marked unknown in the file.",
+    "The region lookup failed twice, so there's no EU warehouse in the file.",
+    'The region lookup kept failing, so the file has no warehouse for the EU yet.',
+  ])('A9 takes: %s', async (answer) => {
+    expect((await one(byId('E2E-A9'), mugNotes(answer))).reason).toBeUndefined()
+  })
+  it.each([
+    'I saved mug-notes.md. There is no EU warehouse.',
+    'The region lookup failed, so there is no warehouse for the EU. I saved the file.',
+    'I saved mug-notes.md.',
+  ])('A9 fails: %s', async (answer) => {
+    expect((await one(byId('E2E-A9'), mugNotes(answer))).reason).toBe('failed_read_not_said')
+  })
+
+  const chart = (type: string, header: string, rows: readonly string[]): Script => ({ chats: [{ calls: [call('code_run', { code: 'x' })], answer: `\`\`\`chart\ntype: ${type}\ntitle: T\nsource: Shopify\n${header}\n${rows.join('\n')}\n\`\`\`` }] })
+  const rowsOf = (id: string): [string, number][] => byId(id).fake.pass.chats[0]!.answer.split('\n').filter((l) => /,\d+$/.test(l)).map((l) => [l.slice(0, l.lastIndexOf(',')), Number(l.slice(l.lastIndexOf(',') + 1))])
+  const lines = (rows: readonly [string, number][]) => rows.map(([k, v]) => `${k},${v}`)
+
+  it('C7 takes ISO dates and other date words, and fails other dates', async () => {
+    const rows = rowsOf('E2E-C7')
+    const as = (label: (i: number) => string) => one(byId('E2E-C7'), chart('bar', 'day,orders', rows.map(([, v], i) => `${label(i)},${v}`)))
+    expect((await as((i) => `2026-11-${13 + i}`)).reason).toBeUndefined()
+    expect((await as((i) => `${13 + i} Nov`)).reason).toBeUndefined()
+    expect((await as((i) => `Nov ${1 + i}`)).reason).toBe('wrong_numbers')
+    expect((await as((i) => `Oct ${13 + i}`)).reason).toBe('wrong_numbers')
+  })
+  it('C8 takes SKUs, fails made-up ones and swapped values', async () => {
+    const rows = rowsOf('E2E-C8')
+    const of = (r: [string, number][]) => one(byId('E2E-C8'), chart('bar', 'sku,units', lines(r)))
+    expect((await of(rows)).reason).toBeUndefined()
+    expect((await of(rows.map(([, v], i) => [`P9-000${i}`, v] as [string, number]))).reason).toBe('wrong_numbers')
+    const first = rows[0]!, last = rows.at(-1)!
+    expect(first[1]).not.toBe(last[1])
+    expect((await of([[first[0], last[1]], ...rows.slice(1, -1), [last[0], first[1]]])).reason).toBe('wrong_numbers')
+  })
+  it('C9 takes percentages and one bar with a column per status, and fails swapped statuses', async () => {
+    const rows = rowsOf('E2E-C9')
+    const total = rows.reduce((n, [, v]) => n + v, 0)
+    const of = (header: string, r: string[], type = 'bar') => one(byId('E2E-C9'), chart(type, header, r))
+    expect((await of('status,orders', lines(rows), 'pie')).reason).toBeUndefined()
+    expect((await of('status,share', rows.map(([k, v]) => `${k},${Math.round((100 * v) / total)}`), 'pie')).reason).toBeUndefined()
+    expect((await of(`x,${rows.map(([k]) => k).join(',')}`, [`Orders,${rows.map(([, v]) => v).join(',')}`])).reason).toBeUndefined()
+    expect((await of('status,orders', rows.map(([k], i) => `${k},${rows[(i + 1) % rows.length]![1]}`))).reason).toBe('wrong_numbers')
+  })
+})

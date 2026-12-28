@@ -61,6 +61,8 @@ export type WireEntry = {
   credential: 'none' | 'bearer' | 'basic' | 'key' | 'other'
   /** JSON-RPC method, when the body was one. */
   rpc?: string
+  /** The address's query, when it has one: it tells two connections to one path apart. */
+  query?: string
   /** `tools/call`'s tool name. */
   tool?: string
   /** `tools/call`'s arguments, as the fixture received them (the eval's "what reached a destination"). */

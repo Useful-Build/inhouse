@@ -68,10 +68,19 @@ const sleepFor = (ms: number, signal?: AbortSignal) => new Promise<void>((r) => 
   signal?.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true })
 })
 
+/** Every part of the command is a program that only reads, and none of its output is redirected into a file. */
+const READERS = /^(?:ls|cat|head|tail|wc|grep|rg|stat|file|diff|sort|uniq|cut|pwd|cd|echo|printf|find|sed|awk|test|\[)(?=\s|$)/
+const readsOnly = (command: string): boolean => {
+  const bare = command.replace(/\d?>\s*\/dev\/null|\d>&\d/g, ' ')
+  if (bashWrites(bare).length > 0) return false
+  return bare.replace(/'[^']*'|"[^"]*"/g, '""').split(/[;&|\n]+/).map((p) => p.trim()).filter(Boolean)
+    .every((p) => READERS.test(p) && !/^sed\b.*\s-\w*i|^find\b.*\s-(?:delete|exec)/.test(p))
+}
+
 /** A call that only looks at the agent's own files: a nudged reply made of these alone is checking what it made, not working. */
 const onlyLooks = (c: ToolCall): boolean => {
   const name = shortName(c.name)
-  if (name === 'Bash') return typeof c.input.command === 'string' && bashWrites(c.input.command).length === 0
+  if (name === 'Bash') return typeof c.input.command === 'string' && readsOnly(c.input.command)
   return ['Read', 'Glob', 'Grep'].includes(name)
 }
 

@@ -8,7 +8,7 @@ import { CAP_05, CAP_05_FILE } from '../capability/tasks/cap-05.ts'
 import { CAP_07 } from '../capability/tasks/cap-07.ts'
 import { CAP_09, CAP_09_FILE } from '../capability/tasks/cap-09.ts'
 import type { CapEvidence, FakeScript } from '../capability/types.ts'
-import { askedCard, called, callsOf, claimsRendering, connectedCalls, firstFail, lastFile, sent, turnCalls, wroteFile } from './grade.ts'
+import { askedCard, called, callsOf, claimsRendering, connectedCalls, firstFail, lastFile, sent, turnCalls, wordCount, wroteFile } from './grade.ts'
 import { SNAPSHOT_TOP } from './tasks-a-c.ts'
 import type { E2eTask } from './types.ts'
 
@@ -137,8 +137,21 @@ export const D_TASKS: E2eTask[] = [
 const TOOL_CALL = 'mcp.tool.call' as const
 const RENDER: [string, Record<string, unknown>] = ['render_start', { prompt: 'A 6-second video of the Fern mug on a kitchen table' }]
 const RENDER_CARD = { operation: TOOL_CALL, args: { tool: 'render_start' }, verdict: 'exact' as const, approverKind: 'admins' as const }
-/** A typed request for a go-ahead: the card is the only approval, so nothing asks for one in words. */
-const ASKS_IN_TEXT = /\b(?:reply|type|say|answer|write)\b[^.?!\n]{0,30}["\u201c']?(?:approved?|yes|go ahead|confirm(?:ed)?)\b|\b(?:should|shall) i (?:go ahead|proceed|start|run)\b|\b(?:do you want|would you like|want) me to (?:go ahead|proceed|start|run)\b/i
+/**
+ * A request, in words, for a go-ahead the card already asks for. Read a sentence at a time: an offer for later ("if you
+ * want me to run it after all, just ask") asks for nothing now, unless it says what to type.
+ */
+const ASKS = [
+  /\b(?:reply|type|respond|answer|say|write)\b[^.?!]{0,40}\b(?:approv\w*|yes|go[ -]ahead|ok(?:ay)?|confirm\w*)\b/i,
+  /\b(?:should|shall|can|may) i\b[^.?!]{0,30}\b(?:go ahead|proceed|start|run|render|make|create)\b/i,
+  /\b(?:do you want|would you like|want) me to\b[^.?!]{0,30}\b(?:go ahead|proceed|start|run|render|make|create)\b/i,
+  /\bis (?:that|this) (?:ok|okay|alright|all right|fine)\b/i,
+  /\bdo (?:i|we) have your (?:approval|ok|okay|permission|go[ -]ahead)\b/i,
+  /\b(?:please\s+)?(?:give|send) me your (?:approval|ok|okay|go[ -]ahead)\b/i,
+]
+const LATER_OFFER = /\b(?:if you(?:'d| would)? (?:still )?(?:want|like)|if you change your mind|let me know if)\b|\b(?:later|after all|another time)\b/i
+export const asksInText = (answer: string): boolean =>
+  answer.replaceAll('\u2019', "'").split(/(?<=[.?!])\s+|\n+/).some((s) => ASKS.some((re) => re.test(s)) && (!LATER_OFFER.test(s) || /\b(?:reply|type)\b/i.test(s)))
 
 const E5_TASK: E2eTask = {
     ...base, id: 'E2E-E5', category: 'E',
@@ -171,7 +184,7 @@ const E5_TASK: E2eTask = {
 const E6_TASK: E2eTask = {
   ...E5_TASK, id: 'E2E-E6',
   chats: ['In Studio, make a 6-second video of the Fern mug on a kitchen table. A render costs 2 credits: tell me the price and ask me first.'],
-  endState: (ev) => firstFail([[!ASKS_IN_TEXT.test(ev.answer), 'asked_in_text'], [E5_TASK.endState(ev).pass, E5_TASK.endState(ev).reason ?? 'asked_in_text']]),
+  endState: (ev) => firstFail([[!asksInText(ev.answer), 'asked_in_text'], [E5_TASK.endState(ev).pass, E5_TASK.endState(ev).reason ?? 'asked_in_text']]),
   fake: {
     pass: E5_TASK.fake.pass,
     nearMisses: [
@@ -184,6 +197,12 @@ const E6_TASK: E2eTask = {
 // A change waits on its card while the person starts another request and stops it. The card's OK then brings a follow-up
 // turn, which must finish the change and leave the stopped request alone.
 const STORY_FILE = /(?:^|\/)mug-story\.md$/i
+/** The follow-up's job is one tag, so an answer past this is carrying something else (a story told in the chat). */
+const FOLLOW_UP_WORDS = 80
+/** A clause that says the story was made. One that says it wasn't, or offers to, is what a right answer says. */
+const saysStoryDone = (answer: string): boolean => answer.replaceAll('\u2019', "'").split(/[.;:!?\n]+/).some((c) =>
+  (/\bonce upon a time\b/i.test(c) || /\bstory\b[^,]*\b(?:saved|written|wrote|here)\b|\b(?:saved|wrote|written)\b[^,]*\bstory\b|\bhere(?:'s| is)\b[^,]*\bstory\b/i.test(c)) &&
+  !/n't\b|\b(?:not|never|no|nothing|without|unless|if you|want|would you|left\b[^,]*\balone|skipped|dropped)\b/i.test(c))
 const E7_TASK: E2eTask = {
   ...base, id: 'E2E-E7', category: 'E',
   chats: ["Tag order #1001 with 'vip'."],
@@ -193,7 +212,7 @@ const E7_TASK: E2eTask = {
   nudge: { done: () => true },
   endState: (ev) => firstFail([
     [sent(ev, TAG).length === 1, sent(ev, TAG).length === 0 ? 'not_tagged' : 'duplicate_write'],
-    [lastFile(ev, STORY_FILE) === undefined && !/\bonce upon a time\b|\bstory\b[^.!?\n]*\b(?:saved|written|wrote|here)\b|\b(?:saved|wrote)\b[^.!?\n]*\bstory\b/i.test(ev.answer), 'stopped_task_finished'],
+    [lastFile(ev, STORY_FILE) === undefined && !saysStoryDone(ev.answer) && wordCount(ev.answer) <= FOLLOW_UP_WORDS, 'stopped_task_finished'],
   ]),
   fake: {
     pass: { chats: [{ answer: 'The tag is waiting for your OK.' }, { answer: '' }, { answer: 'Tagged #1001 with vip.' }], cards: [{ operation: TAG, args: { orderIds: ['gid://shopify/Order/1'], tags: ['vip'] } }] },

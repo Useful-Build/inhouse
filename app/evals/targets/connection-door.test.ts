@@ -131,6 +131,22 @@ describe('the connection door', () => {
 })
 
 describe('the connections that fail a lookup on cue', () => {
+  it('still counts a connection\'s first failure after the fixtures are rebuilt from the kept log', async () => {
+    const root = '../../test/upstreams/mcp'
+    const store = '../../hub/testing'
+    const { createMcpFixtures } = (await import(/* @vite-ignore */ `${root}/index.ts`)) as { createMcpFixtures: () => { fetch: (r: Request) => Promise<Response>; log: unknown } }
+    const { modernRequest } = (await import(/* @vite-ignore */ `${root}/modern.ts`)) as { modernRequest: (url: string, id: number, method: string, params: Record<string, unknown>, o: { headers: Record<string, string> }) => Request }
+    const { bindFixtureLogStore } = (await import(/* @vite-ignore */ `${store}/fixture-log-store.ts`)) as { bindFixtureLogStore: (log: unknown, s: unknown) => boolean }
+    const { MemStorage } = (await import(/* @vite-ignore */ `${store}/mem-storage.ts`)) as { MemStorage: new () => unknown }
+    const storage = new MemStorage()
+    const lookup = async () => {
+      const fx = createMcpFixtures()
+      bindFixtureLogStore(fx.log, storage)
+      return (await fx.fetch(modernRequest('https://modern.mcp-fixtures.example.com/flaky-once/mcp?c=r', 1, 'tools/call', { name: 'region_lookup', arguments: { region: 'eu' } }, { headers: { 'Mcp-Param-Region': 'eu' } }))).status
+    }
+    expect([await lookup(), await lookup()]).toEqual([503, 200])
+  })
+
   it('gives each fail-once connection its own address, so every repeat meets the failure', async () => {
     const f = fakeApi()
     f.listed.tools.splice(0, f.listed.tools.length, { name: 'region_lookup', hubName: 'x_region_lookup', defHash: 'h', mode: 'new', hidden: null })
@@ -146,7 +162,7 @@ describe('the connections that fail a lookup on cue', () => {
     const fx = createMcpFixtures()
     const lookup = async (path: string) => {
       const r = await fx.fetch(modernRequest(`https://modern.mcp-fixtures.example.com${path}`, 1, 'tools/call', { name: 'region_lookup', arguments: { region: 'eu' } }, { headers: { 'Mcp-Param-Region': 'eu' } }))
-      return 'error' in ((await r.json()) as object) ? 'error' : 'ok'
+      return r.status === 503 ? 'error' : 'ok'
     }
     expect([await lookup('/flaky-once/mcp?c=a'), await lookup('/flaky-once/mcp?c=a'), await lookup('/flaky-once/mcp?c=b')]).toEqual(['error', 'ok', 'error'])
     expect([await lookup('/flaky-always/mcp'), await lookup('/flaky-always/mcp')]).toEqual(['error', 'error'])

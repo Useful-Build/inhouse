@@ -31,7 +31,7 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
   // The fixtures' clock (codes, tokens and requestState expire on it): fixed at FIXTURE_EPOCH_MS until a test moves it.
   let clockMs = FIXTURE_EPOCH_MS
   const as = new FixtureLoginServer({ now: opts.now ?? (() => clockMs) })
-  const modern = createModernServer(as, revokedKeys)
+  const modern = createModernServer(as, revokedKeys, log)
   const originLogin = createOriginLoginServer(as, revokedKeys)
   const legacy = new LegacyMcpServer(as)
   const helpdesk = createHelpdeskServer(as, revokedKeys)
@@ -67,7 +67,7 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
   /** One request to any fixture host, logged (method, path, credential kind, JSON-RPC method, tool and arguments). */
   const fetch = async (req: Request): Promise<Response> => {
     const url = new URL(req.url)
-    const seen: Omit<WireEntry, 'seq'> = { host: url.host, path: url.pathname, method: req.method, credential: credentialOf(req) }
+    const seen: Omit<WireEntry, 'seq'> = { host: url.host, path: url.pathname, method: req.method, credential: credentialOf(req), ...(url.search ? { query: url.search } : {}) }
     if (req.method === 'POST' && (req.headers.get('Content-Type') ?? '').includes('json')) {
       const body = await req.clone().json().catch(() => null)
       if (isObject(body) && typeof body.method === 'string') {

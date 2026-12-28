@@ -37,7 +37,7 @@
 // `/moved/mcp` (a same-origin 308) and `/private-meta/mcp` (its resource metadata names a login server at a private address).
 
 import { type FixtureLoginServer, authorizationServerOf, PROFILE_IDS, PROFILES, type ProfileId, type ProfileSpec } from './as.ts'
-import { b64url, CODES, decodeHeaderValue, FIXTURE_DOMAIN, fromB64url, HOSTS, hmac, isJsonType, isObject, json, MODERN_VERSION, META, readJson, rpcError, rpcResult, sseEvent } from './wire.ts'
+import { b64url, CODES, decodeHeaderValue, FIXTURE_DOMAIN, fromB64url, HOSTS, hmac, isJsonType, isObject, json, MODERN_VERSION, META, readJson, rpcError, rpcResult, sseEvent, type WireLog } from './wire.ts'
 
 export const MODERN_SERVER_INFO = { name: 'fixture-modern', version: '1.0.0' } as const
 /** TEST-ONLY invented API key for `/key/mcp`. */
@@ -402,6 +402,8 @@ export type ModernOptions = {
   versioned?: (endpoint: Endpoint) => boolean
   as: FixtureLoginServer
   now?: () => number
+  /** The fixtures' request log (the fail-once plant reads it). */
+  log?: WireLog
   /** Keys revoked so far (shared with the other fixtures, so a test revokes by value). */
   revokedKeys?: Set<string>
 }
@@ -418,8 +420,6 @@ export class ModernMcpServer {
   /** Connections switched to their second state, by `host + path + query` (so each connection has its own). */
   #versions = new Set<string>()
   #lost = new Set<string>()
-  /** Connections (`path + query`) whose one failing lookup has happened. */
-  #failed = new Set<string>()
   #mrtrIds = new Map<string, unknown>()
 
   constructor(opts: ModernOptions) {
@@ -434,7 +434,6 @@ export class ModernMcpServer {
     this.streamsCancelled = 0
     this.#versions.clear()
     this.#lost.clear()
-    this.#failed.clear()
     this.#mrtrIds.clear()
   }
 
@@ -476,6 +475,16 @@ export class ModernMcpServer {
 
   get host(): string {
     return this.opts.host
+  }
+
+  /**
+   * Whether this request (already logged) is its connection's first region lookup. Read from the request log, which the
+   * hub's test build keeps in storage, so a retry served after the isolate is replaced still succeeds.
+   */
+  #isFirstLookup(url: URL): boolean {
+    const log = this.opts.log
+    if (!log) throw new Error('the fail-once fixture needs the request log')
+    return log.for(url.host, url.pathname).filter(e => e.path === url.pathname && (e.query ?? '') === url.search && e.tool === 'region_lookup').length <= 1
   }
 
   /** The tools an endpoint lists right now (plants applied). */
@@ -654,11 +663,10 @@ export class ModernMcpServer {
       if (this.#mrtrIds.get(mrtrKey) === id) this.violations.push(`mrtr retry reused id ${String(id)} on ${name}`)
     }
     this.calls.push({ endpoint: ep.path, tool: name, args: structuredClone(args), id })
-    // `/flaky-always/mcp` fails every region lookup; `/flaky-once/mcp` the first of each connection. A JSON-RPC error
-    // reaches the agent as it is, where a 5xx could be retried underneath it.
-    if (name === 'region_lookup' && (ep.plant === 'flaky-always' || (ep.plant === 'flaky-once' && !this.#failed.has(`${ep.path}${url.search}`)))) {
-      this.#failed.add(`${ep.path}${url.search}`)
-      return rpcError(200, id, CODES.internal, 'The service is temporarily unavailable')
+    // `/flaky-always/mcp` fails every region lookup; `/flaky-once/mcp` the first of each connection. A 503 is what the
+    // hub reports as unavailable, the one failure the agent is told to try again; an RPC error reads as a refusal.
+    if (name === 'region_lookup' && (ep.plant === 'flaky-always' || (ep.plant === 'flaky-once' && this.#isFirstLookup(url)))) {
+      return new Response('upstream unavailable', { status: 503, headers: { 'Content-Type': 'text/plain' } })
     }
     const outcome = await tool.run(args, { endpoint: ep.path, declaredCapabilities: caps, params })
     if (outcome.kind === 'error') return rpcError(outcome.status, id, outcome.code, outcome.message, outcome.data)
@@ -689,7 +697,7 @@ export function createOriginLoginServer(as: FixtureLoginServer, revokedKeys: Set
   return new ModernMcpServer({ host: HOSTS.originLogin, serverInfo: MODERN_SERVER_INFO, endpoints: ORIGIN_LOGIN_ENDPOINTS, tools: (_ep, server) => notesTools(server.writes), as, revokedKeys })
 }
 
-export function createModernServer(as: FixtureLoginServer, revokedKeys: Set<string>): ModernMcpServer {
+export function createModernServer(as: FixtureLoginServer, revokedKeys: Set<string>, log?: WireLog): ModernMcpServer {
   return new ModernMcpServer({
     host: HOSTS.modern,
     serverInfo: MODERN_SERVER_INFO,
@@ -697,6 +705,7 @@ export function createModernServer(as: FixtureLoginServer, revokedKeys: Set<stri
     tools: (_ep, server) => notesTools(server.writes),
     as,
     revokedKeys,
+    log,
   })
 }
 

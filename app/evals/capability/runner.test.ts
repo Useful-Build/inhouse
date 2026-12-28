@@ -11,7 +11,8 @@ import { writeCapResults } from './report.ts'
 import { listenForCancel, selfCheck } from './run.ts'
 import { unshieldWranglerCallsForTests, wranglerCallsShielded } from '../targets/door.ts'
 import { parallelReads, taskRefusal } from './grade.ts'
-import { gateOf, POLL_BLIPS, runCapability } from './runner.ts'
+import { answerOf, gateOf, POLL_BLIPS, runCapability } from './runner.ts'
+import type { ChatResult } from '../types.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
 import { CAP_04 } from './tasks/cap-04.ts'
@@ -435,5 +436,19 @@ describe('what a stop and a row report', () => {
     const call = (name: string, step?: string) => ({ name: `mcp__inhouse__${name}`, input: {}, ...(step ? { step } : {}) })
     expect(parallelReads([call('order_get', 't#1'), call('e1_tickets_search', 't#1'), call('orders_search', 't#2'), call('memory_save', 't#2')])).toEqual({ reads: { total: 3, batched: 2 } })
     expect(parallelReads([call('order_get')])).toBeNull()
+  })
+})
+
+describe('a nudge that changed a file is not a look back', () => {
+  const after = (command: string) => {
+    const reply = (answer: string, calls: string[]) => ({ answer, toolCalls: calls.map((c) => ({ name: 'Bash', input: { command: c } })) }) as unknown as ChatResult
+    const nudge = reply('second', [command])
+    return answerOf([reply('first', ['echo x > outputs/a.md']), nudge], new Set([nudge]))
+  }
+  it.each(['ls outputs', 'cat outputs/a.md | head -5', 'wc -l outputs/a.md 2>/dev/null', 'grep -c "a|b" outputs/a.md', 'sed -n 1,5p outputs/a.md'])('%s only looks', (command) => {
+    expect(after(command)).toBe('first\n\nsecond')
+  })
+  it.each(['sed -i s/12/9/ outputs/a.md', 'cp b.md outputs/a.md', 'mv b.md outputs/a.md', 'python3 fix.py', 'ls && rm outputs/a.md', 'find outputs -name x -delete', 'cat b >> outputs/a.md'])('%s is work', (command) => {
+    expect(after(command)).toBe('second')
   })
 })
