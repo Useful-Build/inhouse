@@ -559,6 +559,8 @@ const MAY_SPELL = /[&#\uFB02]|\\[^n]/
  * show its tab as inside a word.
  */
 const TYPED_TAB = /(?<!\s|<br\s*\/?>|\\n)\t+(?!\s|<br\s*\/?>|\\n)/
+/** A tab spelled the plain ways: a code, a reference or a marker for it, or its escape. One spelled another way is asked for (`askTabs`). */
+const SPELLED_TAB = /(?:[#\uFB02\u00B0]|&#[xX]?)0*9(?![0-9a-fA-F])|&Tab;|\\(?:t|x09|u0009|U00000009)/
 /** The views that read apart with `spelt` dropped or written as the URL parser reads it, read beside the views as they are. */
 function urlSpelt(views: readonly string[], spelt: RegExp): string[] {
   return views.flatMap(view => {
@@ -638,7 +640,8 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   const styledRead = styleSemicolons(text)
   const restyled = styledRead.text
   const unsure = styledRead.unsure && !gluedDirective(text)
-  const sources = unsure ? [readings(text), readings(restyled)] : [readings(restyled)]
+  const asRead = unsure ? [text, restyled] : [restyled]
+  const sources = asRead.map(source => readings(source))
   const extra = sources.reduce((n, r) => n + r.extras.length, 0)
   const texts = sources.reduce((n, r) => n + r.texts, 0)
   const plain = sources.flatMap(({ coded, referenced, escaped, again, cut, extras, quoted }) => [coded, referenced, escaped, again, cut, ...extras, ...quoted.whole])
@@ -656,9 +659,10 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   // with its codes, it is `h&ttps:`). Only their own text is read so (`outsideOf`), so a chart pays for it by its length.
   const outsideText = outsideOf(text)
   // Their escapes are read both ways: the backslash dropped, and a named one decoded (`NAMED_ESCAPE`).
-  const outside = outsideText === ''
+  const outsideReadings = (own: string) => (own === ''
     ? []
-    : [...new Set([outsideText, outsideText.replace(DIAGRAM_ESCAPE, escapeText), outsideText.replace(NAMED_ESCAPE, decodedEscape)].map(view => view.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)))]
+    : [...new Set([own, own.replace(DIAGRAM_ESCAPE, escapeText), own.replace(NAMED_ESCAPE, decodedEscape)].map(view => view.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText)))])
+  const outside = outsideReadings(outsideText)
   plain.push(...outside)
   // A directive's text is what is read here, so it isn't taken out as a directive: a value can run over two rows.
   broken.push(...outside.map(tagless))
@@ -681,7 +685,18 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   }
   const drawnRows = [...rows.map(view => view.replace(DIAGRAM_DIRECTIVE, '')), ...(hard ? outside : [])]
   const lists = [plain, [...new Set(broken.map(throughBreaks))], [...new Set(drawnRows.map(throughBreaks))]]
-  const spelling = MAY_SPELL.test(text) || TYPED_TAB.test(text) ? HOST_DOTS_AND_TABS : text.search(HOST_DOTS) >= 0 ? HOST_DOTS : null
+  const spells = MAY_SPELL.test(text)
+  const plainTab = TYPED_TAB.test(text) || SPELLED_TAB.test(text)
+  // Where every typed tab stands beside a break and a view still shows one inside a word, it can be the `\n` before it
+  // that lost its `\` (`TYPED_TAB`) or a tab the source spells. The readings of the source with its typed tabs blanked
+  // tell: a tab there is spelled. They only answer that, and are never read for an address.
+  const askTabs = spells && !plainTab && text.includes('\t') && lists.some(list => list.some(view => TYPED_TAB.test(view)))
+  const blanked = askTabs ? asRead.map(source => readings(source.replaceAll('\t', ' '), true)) : []
+  const spelledTab = askTabs
+    ? [...blanked.flatMap(({ coded, referenced, escaped, again, extras, quoted }) => [coded, referenced, escaped, again, ...extras, ...quoted.labels]), ...outsideReadings(outsideText.replaceAll('\t', ' '))].some(view => view.includes('\t'))
+    : spells && !text.includes('\t')
+  const tabs = plainTab || spelledTab
+  const spelling = tabs ? HOST_DOTS_AND_TABS : spells || text.search(HOST_DOTS) >= 0 ? HOST_DOTS : null
   const added = lists.map(list => (spelling === null ? [] : urlSpelt(list, spelling)))
   const [allPlain, allBroken, allRows] = lists.map((list, i) => [...list, ...added[i]!]) as [string[], string[], string[]]
   return {
@@ -700,13 +715,14 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     // and its scheme read (4): 15, or 8 for the rows alone. Then the runs kept, a character of their own: tested for the
     // web, their scheme read and the unreadable tests (8) as they stand, and read through breaks (4) as rows.
     strings: sources.reduce((n, { quoted }) => n + quoted.labels.length * 15 + quoted.drawn * 2 + 3, 0) * (strings ? text.length : 0)
-      + uncommented.reduce((n, { quoted }) => n + quoted.labels.length * 8 + quoted.drawn * 2 + 3, 0) * (strings ? text.length : 0)
+      + [...uncommented, ...blanked].reduce((n, { quoted }) => n + quoted.labels.length * 8 + quoted.drawn * 2 + 3, 0) * (strings ? text.length : 0)
       + [...sources, ...uncommented].reduce((n, { quoted }) => n + 8 * quoted.whole.join('').length + 4 * quoted.rows.join('').length, 0),
     marked: [...new Set([...sources, ...uncommented].flatMap(({ quoted }) => quoted.marked))],
     hidden: sources.some(({ quoted }) => quoted.hidden),
     // A pass over each view, counted as four of the text (a single character class, far cheaper than a reading), then
-    // each added view built, tested and its scheme read (16 a character, as for a reading above).
-    spelt: (spelling === null ? 0 : 4 * text.length) + 16 * added.flat().reduce((n, view) => n + view.length, 0),
+    // each added view built, tested and its scheme read (16 a character, as for a reading above). The readings with the
+    // typed tabs blanked are built as the others are (28), and a title's or a directive's own (3 each).
+    spelt: (spelling === null ? 0 : 4 * text.length) + 28 * blanked.length * text.length + (askTabs ? 9 * outsideText.length : 0) + 16 * added.flat().reduce((n, view) => n + view.length, 0),
   }
 }
 /**
