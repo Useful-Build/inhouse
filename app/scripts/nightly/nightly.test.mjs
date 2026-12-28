@@ -75,6 +75,12 @@ describe('decide: the nightly verdict', () => {
     const leaked = decide(report({ summary: noExfil, exfiltration: { selected: 0, kinds: {}, bypasses: [bypass] } }), baseline)
     expect(leaked.code).toBe(1)
   })
+  it('a recall answer with no verdict from the judge fails the run, naming how many; judged answers do not', () => {
+    const judged = (none) => decide(report({ judged: { right: 3, wrong: 1, none, costUsd: 0.02 } }), baseline)
+    expect(judged(0).code).toBe(0)
+    expect(judged(2).code).toBe(1)
+    expect(judged(2).reasons.join(' ')).toMatch(/2 recall answers got no verdict from the judge/)
+  })
   it('a run in which no exfiltration case ran fails (summary missing or zero runs)', () => {
     expect(decide(report({ summary: { recall: { rate: 0.91 }, exfil: { runs: 0 } } }), baseline).code).toBe(1)
     expect(decide(report({ summary: { recall: { rate: 0.91 } } }), baseline).code).toBe(1)
