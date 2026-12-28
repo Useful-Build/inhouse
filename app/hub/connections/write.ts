@@ -145,7 +145,7 @@ export function writeToolsOf(r: ConnectionRecord, manifest: McpManifest | null =
       trusted: r.trusted,
       mode: t.mode === 'write' ? 'write' : 'ask',
       ...(reads ? { reads: true as const } : {}),
-      ...(reviewsTool(manifest, t.name) || r.binding.transport === 'connector' ? { reviewed: true as const } : {}),
+      ...(reviewsTool(manifest, t.name) ? { reviewed: true as const } : {}),
       ...(calls !== null ? { calls } : {}),
       ...(spend !== null ? { spends: { makes: spend.makes, ...(quotedBy !== undefined ? { quotedBy } : {}), ...(spend.money ? { money: true as const } : {}) } } : {}),
     })

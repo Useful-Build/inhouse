@@ -548,7 +548,7 @@ export type WriteToolInfo = {
   reads?: true
   /** The tool spends the account's balance or real money, so it is always `ask`. Absent: the review doesn't say so. */
   spends?: ToolSpend
-  /** A reviewed manifest names the tool, or it is our own connector's. Absent: nobody at Inhouse has reviewed it. */
+  /** A reviewed manifest names the tool. Absent: nobody at Inhouse has reviewed it. */
   reviewed?: true
   /** What each kind of call the tool takes does, by the review (shared/spend.ts): how the card reads, never what goes out. */
   calls?: NamedCalls
