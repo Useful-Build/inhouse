@@ -14,6 +14,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { PAYPAL_MANIFEST } from '../connectors/mcp/manifests/paypal'
 import { STRIPE_MANIFEST } from '../connectors/mcp/manifests/stripe'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
+import { WriteToolInfoSchema } from '../index/schemas'
 import { classOf, spendsAsk } from './defaults'
 import * as G from './gateway'
 import { objectOps } from './hooks'
@@ -104,6 +105,17 @@ describe('its level', () => {
     const pick = (mode: 'read' | 'write' | 'ask' | 'off') => confirmed(before, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'send_money', defHash: before.tools.find(t => t.name === 'send_money')!.defHash, mode }] }, STRIPE_MANIFEST)
     for (const mode of ['read', 'write'] as const) expect(pick(mode), mode).toMatchObject({ ok: false, code: 'invalid_args' })
     for (const mode of ['ask', 'off'] as const) expect(pick(mode).ok, mode).toBe(true)
+  })
+
+  it('the list says which tools the review names, and what each kind of Stripe\'s general write does', async () => {
+    const list = await readList({ tools: [tool('stripe_api_write', false), tool('stripe_new_tool', false)], excluded: [], ttlMs: 60_000, era: 'modern' })
+    const r = withList(fresh(), list, { era: 'modern', ttlMs: 60_000 }, 1_800_000_000_000, STRIPE_MANIFEST)
+    const asks = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: t.defHash, hidden: null })) }
+    const out = writeToolsOf(asks, STRIPE_MANIFEST)
+    expect(out.map(t => [t.name, t.reviewed])).toEqual([['stripe_api_write', true], ['stripe_new_tool', undefined]])
+    expect(out[0]!.calls).toMatchObject({ by: 'stripe_api_operation_id', inside: 'parameters', does: { PostRefunds: 'Refund' }, minor: { PostRefunds: 'amount' } })
+    for (const t of out) expect(WriteToolInfoSchema.safeParse(t).success, t.name).toBe(true)
+    expect(writeToolsOf(asks).map(t => [t.reviewed, t.calls])).toEqual([[undefined, undefined], [undefined, undefined]])
   })
 
   it('a tool its review classed keeps that class when it spends', () => {

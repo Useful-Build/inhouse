@@ -258,6 +258,19 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(w.rpc.calls.find(c => c.method === 'admitAction')!.args.slice(0, 2)).toEqual([w.turnId, 'mcp__actions__notes_notes_write'])
   })
 
+  it('a tool Inhouse reviewed says so on its card, still an exact `unreviewed` one; what goes out is the call as sent', async () => {
+    const calls = { by: 'operation', inside: 'parameters', does: { PostRefunds: 'Refund' }, minor: { PostRefunds: 'amount' }, digits: {} }
+    const w = setup({ connections: [{ ...NOTES, writeTools: [{ ...NOTES.writeTools[0]!, reviewed: true, calls }] }] })
+    const args = { operation: 'PostRefunds', parameters: { amount: 100, currency: 'usd' } }
+    const r = await w.call('notes_notes_write', args)
+    const row = (await rowOf(db, (r.structuredContent as Record<string, unknown>).approval_id as string))!
+    expect(cardOf(row, { memberId: ADMIN, role: 'admin' }, row.created_at_ms + 1)).toMatchObject({ title: 'Refund in Notes desk', guardrail: 'unreviewed', reviewed: true })
+    expect(JSON.parse(row.args_json).arguments).toEqual(args)
+    const plain = setup()
+    const other = (await rowOf(db, ((await plain.call('notes_notes_write', ARGS)).structuredContent as Record<string, unknown>).approval_id as string))!
+    expect(cardOf(other, { memberId: ADMIN, role: 'admin' }, other.created_at_ms + 1).reviewed).toBeUndefined()
+  })
+
   it('a connection switched off for the message has no write listed and none taken; another connection, or the next message, still has', async () => {
     const desk: ConnectionWriteTools = { ...NOTES, accountId: 'mcp:desk', label: 'Desk', writeTools: [{ ...NOTES.writeTools[0]!, name: 'ticket_reply', hubName: 'desk_ticket_reply' }] }
     const w = setup({ connections: [NOTES, desk] })

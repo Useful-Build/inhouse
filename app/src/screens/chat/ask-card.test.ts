@@ -115,7 +115,8 @@ describe('metaOf', () => {
 describe('riskLine', () => {
   it('reads the facts as one sentence, in the same order', () => {
     const card = single({ guardrail: 'money', reachesCustomer: true, reversible: false })
-    expect(riskLine(card)).toBe("Reaches customers, can't be taken back, moves money.")
+    expect(riskLine(card)).toBe("Gives money to the customer, can't be taken back.")
+    expect(riskLine(single({ guardrail: 'money', reversible: false }))).toBe("Can't be taken back, moves money.")
     expect(riskLine(single({ guardrail: 'count' }))).toBe('Past an auto-approval limit.')
   })
   it('is null with no sensitive fact, and for a batch', () => {
@@ -179,6 +180,10 @@ describe('a change that affects a customer without telling them', () => {
   it("doesn't say it reaches customers; one that does still says it", () => {
     expect(factsOf(single({ guardrail: 'customer', reachesCustomer: false }))).toEqual(['Shopify'])
     expect(factsOf(single({ guardrail: 'customer', reachesCustomer: true }))).toEqual(['Shopify', 'Reaches customers'])
+  })
+  it("a tool Inhouse reviewed doesn't ask for a closer look; one it didn't still does", () => {
+    expect(factsOf(single({ guardrail: 'unreviewed', reviewed: true }))).toEqual(['Shopify'])
+    expect(factsOf(single({ guardrail: 'unreviewed' }))).toEqual(['Shopify', 'Needs a closer look'])
   })
 })
 

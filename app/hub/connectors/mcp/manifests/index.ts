@@ -21,7 +21,7 @@ import { SQUARE_MANIFEST } from './square'
 import { STRIPE_MANIFEST } from './stripe'
 import { TRIPLEWHALE_MANIFEST } from './triplewhale'
 import { toolLinkKeys } from '../../../../shared/protocol/tool-links.ts'
-import type { ToolSpend } from '../../../../shared/spend.ts'
+import type { NamedCalls, ToolSpend } from '../../../../shared/spend.ts'
 import type { ArgRule, FixedValue, McpManifest } from './types'
 import { XERO_MANIFEST } from './xero'
 
@@ -77,6 +77,13 @@ export function hiddenTools(m: McpManifest | null, policies: readonly string[]):
 /** The review's word on a tool that spends the account's balance, or null. */
 export const spendOf = (m: McpManifest | null, tool: string): ToolSpend | null =>
   m !== null && m.spends !== undefined && Object.hasOwn(m.spends, tool) ? m.spends[tool]! : null
+
+/** What the review says of each kind of call a tool takes, or null. */
+export const callsOf = (m: McpManifest | null, tool: string): NamedCalls | null =>
+  m !== null && m.calls !== undefined && Object.hasOwn(m.calls, tool) ? m.calls[tool]! : null
+
+/** Whether the review names this tool, in its classes or among those that spend. */
+export const reviewsTool = (m: McpManifest | null, tool: string): boolean => m !== null && (Object.hasOwn(m.tools, tool) || spendOf(m, tool) !== null)
 
 /** The scopes a sign-in asks (the manifest's, plus each enabled policy's, sorted, once each), or null: the server's word. */
 export function scopesOf(m: McpManifest | null, policies: readonly string[]): string[] | null {

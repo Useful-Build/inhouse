@@ -3,6 +3,7 @@
 // schemas.ts mirrors every type here with zod, and schemas.test.ts asserts the two agree.
 import type { HubOperationKey as WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { ToolSpend } from '../../shared/spend.ts'
+import type { NamedCalls } from '../../shared/spend.ts'
 import type { CardFactsRequest, CardStockRequest, CardStockFacts, CardFacts } from './card-contract.ts'
 
 /** C1's time format. */
@@ -547,6 +548,10 @@ export type WriteToolInfo = {
   reads?: true
   /** The tool spends the account's balance or real money, so it is always `ask`. Absent: the review doesn't say so. */
   spends?: ToolSpend
+  /** A reviewed manifest names the tool, or it is our own connector's. Absent: nobody at Inhouse has reviewed it. */
+  reviewed?: true
+  /** What each kind of call the tool takes does, by the review (shared/spend.ts): how the card reads, never what goes out. */
+  calls?: NamedCalls
 }
 
 // ---- The facts an approval card shows ----

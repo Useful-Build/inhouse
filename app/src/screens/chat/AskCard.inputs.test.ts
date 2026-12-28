@@ -150,6 +150,19 @@ describe('the card of a tool nobody has reviewed', () => {
     'whatever a call carries, each value is in view or counted, and no sentence is added', (name, args) => holds(name, args))
 })
 
+describe('the card of a reviewed tool set to ask', () => {
+  test("never says nobody reviewed it or that it needs a closer look; a tool nobody reviewed still does", async () => {
+    const sentence = "Inhouse hasn't reviewed this custom tool yet"
+    await show(card('fetch', { id: 'page_1', view: 'full' }, { reviewed: true }))
+    expect(host.textContent).not.toMatch(/reviewed|closer look/)
+    expect(host.querySelector('[data-card-risk]')!.textContent).toBe("Can't be taken back.")
+    expect(rows(host).map(r => r.value)).toEqual(['page_1', 'full'])
+    await show(card('fetch', { id: 'page_1', view: 'full' }))
+    expect(host.querySelector('[data-card-unreviewed]')!.textContent).toContain(sentence)
+    expect(host.querySelector('[data-card-risk]')).toBeNull()
+  })
+})
+
 describe('how many inputs wait behind Show more', () => {
   const fields = (n: number, name = 'field') => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${name}_${i + 1}`, i + 1]))
   const CAPTION = { all: 'It goes out now, exactly as shown.', rest: 'It goes out now. The rest of what it sends is behind Show more.' }

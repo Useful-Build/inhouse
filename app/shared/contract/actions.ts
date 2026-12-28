@@ -170,6 +170,8 @@ export const ActionStepSchema = z.object({
   reachesCustomer: z.boolean(),
   reversible: z.boolean(),
   guardrail: GuardrailSchema.optional(),
+  /** Beside guardrail `unreviewed`: Inhouse reviewed this connected tool, so it asks by its level and the card doesn't say nobody reviewed it. Absent: not reviewed, or a card from before. */
+  reviewed: z.literal(true).optional(),
   batch: ActionBatchSchema.optional(),
   detail: ActionDetailSchema.optional(),
   /** What came of it, in server words, once it ran. */
@@ -208,6 +210,8 @@ export const ActionCardSchema = z.object({
   reachesCustomer: z.boolean(),
   reversible: z.boolean(),
   guardrail: GuardrailSchema.optional(),
+  /** As a step's. */
+  reviewed: z.literal(true).optional(),
   /** Null for a viewer who may not open the chat (an admin in Approvals). */
   chatId: ChatIdSchema.nullable(),
   /** Its task's thread is in a Slack channel, where everyone reads what comes of the answer. */

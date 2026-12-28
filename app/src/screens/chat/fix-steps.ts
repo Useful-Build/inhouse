@@ -6,16 +6,16 @@ import { PART_SHIPPED_LINE, saysShipped } from '../../../shared/order-part'
 import { withStockNames } from '../../../shared/stock-names'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
-import { factsOf, GUARDRAIL_TEXT, listed, resultText } from './ask-card'
+import { factsOf, GUARDRAIL_TEXT, listed, PAYS_CUSTOMER, resultText } from './ask-card'
 import { detailRows, plainLines, rowView } from './item-detail'
 import { argRows, isUnreviewed } from './unreviewed'
 
 /** The step as a card of its own. */
 export function stepCard(card: ActionCard, s: ActionStep): ActionCard {
-  const { steps: _steps, detail: _detail, batch: _batch, guardrail: _guardrail, result: _result, lapsed: _lapsed, changeNote: _note, ...rest } = card
+  const { steps: _steps, detail: _detail, batch: _batch, guardrail: _guardrail, reviewed: _reviewed, result: _result, lapsed: _lapsed, changeNote: _note, ...rest } = card
   return {
     ...rest, id: s.id, rev: s.rev, title: s.title, lines: s.lines, tool: s.tool, records: s.records, reachesCustomer: s.reachesCustomer, reversible: s.reversible,
-    ...(s.summary !== s.title ? { says: s.summary } : {}), ...(s.guardrail ? { guardrail: s.guardrail } : {}), ...(s.batch ? { batch: s.batch } : {}), ...(s.detail ? { detail: s.detail } : {}),
+    ...(s.summary !== s.title ? { says: s.summary } : {}), ...(s.guardrail ? { guardrail: s.guardrail } : {}), ...(s.reviewed ? { reviewed: true as const } : {}), ...(s.batch ? { batch: s.batch } : {}), ...(s.detail ? { detail: s.detail } : {}),
   }
 }
 
@@ -79,6 +79,7 @@ export function goingLine(card: ActionCard): string {
 
 /** A fact as a sentence about one step or several ("reaches customers", "reach customers"). The counts say nothing a step's own title doesn't. */
 const RISKS: readonly (readonly [fact: string, one: string, many: string])[] = [
+  [PAYS_CUSTOMER, 'gives money to the customer', 'give money to the customer'],
   [GUARDRAIL_TEXT.money, 'moves money', 'move money'],
   [GUARDRAIL_TEXT.customer, 'reaches customers', 'reach customers'],
   [GUARDRAIL_TEXT.access, 'changes who has access', 'change who has access'],

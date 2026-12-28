@@ -1,6 +1,6 @@
 // `mcp.tool.call` (Stage 1 M4-W2, N46): one confirmed `write` tool of a tool connected by address (`mcp:<slug>`). The
-// one operation for every such tool: its only effect flag is `unreviewed` (no one at Inhouse reviewed what the tool
-// does), so every call is an exact card for the admins (`memberMay: false`; a member's call on the tool marked "members can approve" is theirs, members-approve.ts), no grant ever covers it, it never collects
+// one operation for every such tool: its only effect flag is `unreviewed` (no one at Inhouse reviewed what a call
+// does; a tool our manifest names says so on its card, `reviewed`), so every call is an exact card for the admins (`memberMay: false`; a member's call on the tool marked "members can approve" is theirs, members-approve.ts), no grant ever covers it, it never collects
 // into a batch, and the 6th waiting card in a chat (across all connected tools: one operation, one bucket) is refused.
 //
 // - The model supplies only `arguments`. The egress (egress/actions.ts) sets `connection` and `tool` from the name it
@@ -14,7 +14,8 @@
 // - Arguments (S-39): at most 256 KB of JSON, 16 levels and 5,000 values, no direction controls, tag characters or other
 //   format characters (the two joiners are allowed in values), no `__proto__`, `constructor` or `prototype` key, or the
 //   call is refused before any card (shared/mcp-args-guard.ts, the hub holds the same). The card lists every value with
-//   its name (`argumentLines`): nothing is ever cut or stripped, so what goes out is exactly what the card shows.
+//   its name (`argumentLines`): nothing is ever cut or stripped, so what goes out is exactly what the card shows (an
+//   amount the review knows the unit of reads as money, with the number sent beside it).
 // - No ceiling row and no switch: a call is listed, asked for and claimed only for a tool an Admin confirmed `write` at
 //   its pinned hash, on a live, unpaused connection (the hub's `listWriteTools` now, and its WriteGateway at the send),
 //   and goes out only with its own exact OK. Pausing the tool or the agent stops it.
@@ -23,6 +24,7 @@ import { argsCharProblem, argsHaveFormatChars, argsHaveJoiners, argsHaveReserved
 import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '../../permissions/types.ts'
 import type { OperationEntry } from './types.ts'
 import { CONSENT_KEYS } from '../../../shared/spend.ts'
+import { callDoes, withMoneyWords } from '../named-calls.ts'
 import { MCP_TITLE_MAX, plainTitle } from '../../../shared/call-words.ts'
 
 export { MCP_TITLE_MAX }
@@ -109,6 +111,20 @@ const named = (f: ResolveFacts, a: McpCallArgs) => {
   return w
 }
 
+/**
+ * The card's title and lines. For a tool whose review says what each kind of call does, the title is the review's words for
+ * the one this call names (our words, picked by the argument, which itself never shows there) and an amount it knows the unit
+ * of reads as money beside the number that is sent. The arguments that go out are never touched.
+ */
+function wordsOf(f: ResolveFacts, a: McpCallArgs): { title: string; lines: string[] } {
+  const { c, t } = named(f, a)
+  const does = t.calls && callDoes(t.calls, a.arguments)
+  return {
+    title: does === undefined ? MCP_CARD.title(t, c.label) : `${does} in ${c.label}`,
+    lines: argumentLines(t.calls ? withMoneyWords(t.calls, a.arguments) : a.arguments),
+  }
+}
+
 export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' } = {
   key: 'mcp.tool.call',
   // Never a name the agent calls: each connected write tool is listed under its own name (egress/actions.ts), and
@@ -129,8 +145,8 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   units: () => 1,
   unitsLabel: 'calls',
   itemLine(a, f) {
-    const { c, t } = named(f, a)
-    return `${MCP_CARD.title(t, c.label)}: ${argumentLines(a.arguments).join('; ')}`
+    const { title, lines } = wordsOf(f, a)
+    return `${title}: ${lines.join('; ')}`
   },
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true },
   memberMay: false,
@@ -138,8 +154,5 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   idempotent: false,
   coalesces: false,
   defaults: { grant: null },
-  card(a, f) {
-    const { c, t } = named(f, a)
-    return { title: MCP_CARD.title(t, c.label), lines: argumentLines(a.arguments) }
-  },
+  card: (a, f) => wordsOf(f, a),
 }

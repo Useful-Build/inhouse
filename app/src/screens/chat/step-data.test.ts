@@ -481,6 +481,15 @@ describe('a step says its work and tool', () => {
     expect(spokenStatus(brand, ASK_READ, [{ label: ASK_READ, tool: call, failed: true }])).toBe('Reading from Slack')
   })
 
+  test('a look at what a connected tool takes names the tool, reviewed or not, and never says it asked or changed', () => {
+    const INPUTS = "Looking up a tool's inputs"
+    const call = 'mcp__actions__slackworkspace_slack_read_channel'
+    expect(said(call, INPUTS)).toBe("Looking up a tool's inputs in Slack")
+    expect(said('mcp__actions__kestreldesk_tickets_list', INPUTS)).toBe("Looking up a tool's inputs in Kestrel Desk")
+    expect(said('mcp__actions__nobody_things_list', INPUTS)).toBe(INPUTS)
+    for (const end of ['ran', 'unknown', undefined] as const) expect(pastWords(stepWords(brand, INPUTS, toolOfCall(brand, call), call, end))).toBe("Looked up a tool's inputs in Slack")
+  })
+
   test('a past task reads the same from its old stored label and kept call, running and finished alike', () => {
     for (const label of ['Using a tool', GENERIC]) {
       const [live] = mapLiveStepsToTraceRows(brand, [{ label, tool: 'mcp__apps__orders_search' }])

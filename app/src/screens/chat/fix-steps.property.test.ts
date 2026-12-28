@@ -85,7 +85,7 @@ describe('a whole fix says what became of each step', () => {
     const said = (risk ?? '').split(/(?<=\.) /)
     for (const s of card.steps!.items) {
       const own = said.find(x => (/^Steps? ([\d, and]+) /.exec(x)?.[1] ?? '').split(/, | and /).includes(String(s.n))) ?? ''
-      expect([/money/.test(own), /customers/.test(own), /can't be taken back/.test(own)]).toEqual([s.guardrail === 'money', s.reachesCustomer, !s.reversible])
+      expect([/money/.test(own), /customer/.test(own), /can't be taken back/.test(own)]).toEqual([s.guardrail === 'money', s.reachesCustomer, !s.reversible])
     }
   })
   test.prop([cardArb])('no dash in our words (6)', card => {

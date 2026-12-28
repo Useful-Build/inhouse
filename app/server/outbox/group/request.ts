@@ -142,7 +142,7 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
     steps.push({
       r, entry, guardrail, admins, detail: splits ? null : detail(r.args), payloads: await payloadsOf(entry, r),
       items: splits ? await splitItems({ r, entry, rf, detail: async a => detail(a) }) : [],
-      card: { title: words.title, lines: words.lines, label: account.label, nudge: false, ...(r.toolReads === true ? { reads: true } : {}) },
+      card: { title: words.title, lines: words.lines, label: account.label, nudge: false, ...(r.toolReads === true ? { reads: true } : {}), ...(r.toolReviewed === true ? { reviewed: true } : {}) },
     })
   }
 

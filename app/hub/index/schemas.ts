@@ -505,6 +505,11 @@ export const WriteToolInfoSchema = z.strictObject({
   mode: z.enum(['write', 'ask']),
   reads: z.literal(true).optional(),
   spends: z.strictObject({ makes: z.enum(SPEND_MAKES), quotedBy: z.string().regex(HUB_TOOL_NAME).optional(), money: z.literal(true).optional() }).optional(),
+  reviewed: z.literal(true).optional(),
+  calls: z.strictObject({
+    by: z.string().max(128), inside: z.string().max(128), does: z.record(z.string(), z.string().max(60)), minor: z.record(z.string(), z.string().max(128)),
+    digits: z.record(z.string(), z.int().min(0).max(4)),
+  }).optional(),
 })
 /** Every `iss` value a sign-in's return carried, in order, or null for none; two or more is a doubled `iss` (refused by the hub). */
 export const ReturnIssSchema = z.array(z.string().max(2048)).min(1).max(4).nullable()

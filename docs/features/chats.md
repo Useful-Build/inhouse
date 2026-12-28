@@ -167,7 +167,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             (finished: "Made a change in …" once it went out, under Always allow or an OK given while the task waited
             (`step.ran`), else "Got a change ready in …"); a tool that only reads but is set to ask first says "Asking to read
             in …", then "Asked to read in …", or "Read from …" once it went out; one that failed or was refused says "Reading from …" in red, never that it asked (our own review
-            or connector says which tools only read; on the server's word alone it keeps the change words). Any other connection by address
+            or connector says which tools only read; on the server's word alone it keeps the change words). A call that only asks a
+            connected tool what it takes (no card is made) says "Looking up a tool's inputs in …", then "Looked up …". Any other connection by address
             says "Using <its name>", and a call to nothing known "Using one of your tools". The line, the steps list,
             the helpers' rows, the trace window, Activity and what a screen reader hears all say the same, from the call
             the step keeps (`stepWords`), so past tasks read this way too. A finished list leaves out "Picking the right
