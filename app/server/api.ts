@@ -9,6 +9,7 @@ import { AccessRefusedError, closedAfterRefusal, objectGate } from './auth/index
 import type { AuthStores, authenticate, checkAccess, checkOrigin } from './auth/index.ts'
 import { StoreUnavailableError } from './db/sql.ts'
 import { SECURITY_HEADERS, apiError, isUnchanged, keepPhotoHeaders } from './http.ts'
+import { RELEASE_HEADER } from '../shared/release-header.ts'
 import { respond, withSecurityHeaders } from '../shared/security-headers.ts'
 import { STORE_BINDINGS, matchRoute } from './routes.ts'
 import type { HandlerEnv, Route } from './routes.ts'
@@ -16,6 +17,9 @@ import type { LiveList } from '../shared/contract/keys.ts'
 import type { Principal } from './auth/principal.ts'
 import { safeError } from './safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from './trace/span.ts'
+
+// The commit the build came from (vite.config.ts `define`), `dev` outside CI and deploys.
+declare const __RELEASE_SHA__: string
 
 export interface ApiParts {
   authenticate: typeof authenticate
@@ -53,6 +57,7 @@ export function api(parts: ApiParts, request: Request, env: Env, ctx: ExecutionC
   return withSpan('api.request', { 'inhouse.request_id': requestId }, async span => {
     const note: Outcome = { outcome: undefined }
     const res = await answer(parts, request, env, ctx, requestId, span, note)
+    res.headers.set(RELEASE_HEADER, __RELEASE_SHA__)
     span.setAttribute('http.response.status_code', res.status)
     markOutcome(span, note.outcome ?? (res.status >= 500 ? 'failed' : 'ok'), res.status >= 500)
     return res

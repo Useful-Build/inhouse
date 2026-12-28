@@ -11,8 +11,8 @@ Product build: startup and initial loading screen
             the read returns 503 and the load error with Retry replaces the requested page. The screen has no sample
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
             the absence of the demo clock). The logo stands in the middle over the status (next entry).
-            Across a release, an open tab ignores new fields on account and permission records, skill pages and
-            references, and the export size check. Known permissions must still be booleans.
+            Across a release, an open tab ignores new fields in any answer or live event, at any depth. A missing
+            field or a kind it doesn't know is still refused ("Old tab after a deploy").
   Covered:  src/agent/http/client.test.ts (new fields on account, skill and export answers),
             e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
@@ -600,15 +600,22 @@ Old tab after a deploy
             within 30 s shows the error screen with Reload instead of looping; offline, or while a file is attached or still
             uploading (only this page holds it, `src/shell/chunk-reload.ts`), it shows the error screen and doesn't reload; a chunk only read ahead (a pointer resting on a nav item or the account row, a press or
             focus there) that fails keeps the tab as it is, unsaved edits included, and going to that page then reloads
-            as above (`src/shell/page-chunks.ts` `onlyReadAhead`); a page that is already open across a deploy is not covered by that reload: its API answers
-            must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
-            (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
-            release, then drops the older shape (route 84 did so with a header, now retired)
+            as above (`src/shell/page-chunks.ts` `onlyReadAhead`).
+            A page already open across a deploy reads answers and live events with new fields (they are dropped,
+            `src/agent/http/schemas.ts` `lenient`). Each API answer names its build (`X-Release`); once that differs
+            from the tab's own, the tab reloads itself at a quiet moment (hidden, or left alone for a minute) with
+            nothing typed or filled in the focused field, no file held, no answer on its way, no write or recording out
+            and no dialog or sheet open; once per new build, never for a `dev` build (`src/shell/release-reload.ts`).
+            A new enum value or union member can still fail a read until that reload.
   Covered:  e2e/route-chunk-failure.spec.ts (a failed read-ahead keeps typed search text, a failed visit reloads
             even while Settings is still loading in the background),
             src/shell/page-chunks.test.ts (which failures count as only read ahead),
-            src/shell/chunk-reload.test.ts (a held file, one reload)
-  Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file)
+            src/shell/chunk-reload.test.ts (a held file, one reload),
+            src/release.test.ts (what holds the new-build reload, once per build),
+            src/agent/http/lenient-answers.test.ts and strict-answers.test.ts (new fields at any depth),
+            server/index.test.ts (every `/api` answer names its build)
+  Gaps:     no browser spec attaches a file and fails a chunk (the demo build's client holds no file), and none
+            serves a newer build to an open tab
 
 Content Security Policy
   Path:     every page any spec opens

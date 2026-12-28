@@ -3,7 +3,9 @@
 // parse is an `unknown` error with the schema's message logged, never passed on.
 import type { z } from 'zod'
 import { NOT_FOUND, RATE_LIMITED } from '../../../shared/contract/error-codes'
+import { RELEASE_HEADER } from '../../../shared/release-header'
 import { crumb, noteRequestId, template } from '../../breadcrumbs'
+import { holdReload, noteRelease } from '../../release'
 import { AgentError } from '../types'
 import type { AgentErrorCode } from '../types'
 
@@ -147,6 +149,8 @@ export class Transport {
     const timer = setTimeout(() => { timedOut = true; ctl.abort() }, timeoutMs ?? this.timeoutMs)
     const cancel = () => ctl.abort()
     signal?.addEventListener('abort', cancel, { once: true })
+    // A reload would cut a write off on its way.
+    const release = method === 'GET' ? undefined : holdReload()
     // Aborted while the schemas or the headers were awaited: the listener missed it.
     if (signal?.aborted) ctl.abort()
     try {
@@ -166,7 +170,7 @@ export class Transport {
       const text = await res.text().catch(() => '')
       if (timedOut) throw new AgentError('unavailable', MESSAGE.unavailable)
       return await this.answer(res, text, k)
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel) }
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); release?.() }
   }
 
   /** The sign-in is gone: whatever was kept for this person goes before anything can show it. */
@@ -179,6 +183,7 @@ export class Transport {
   private seen(path: string, res: Response) {
     this.onReach?.(true)
     noteRequestId(res.headers.get('X-Request-Id'))
+    noteRelease(res.headers.get(RELEASE_HEADER))
     if (!res.ok) crumb('fetch.fail', { n: res.status, p: template(path) })
   }
 

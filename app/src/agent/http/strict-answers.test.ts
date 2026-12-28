@@ -1,6 +1,6 @@
 // A tab left open across a release reads what a newer server sends. A schema that refuses what it hasn't heard of
 // (`z.strictObject`) fails that whole read over one new field, and the page says it couldn't load until somebody reloads.
-// So what the client reads drops a field it doesn't know (`z.object`). The answers listed here refused before this rule.
+// So what the client reads drops a field it doesn't know (`z.object`). An answer listed here still refuses one.
 // Each goes by its fields, so a field added to one fails here too. The order is what saves the open tab, and only a person
 // can keep it: loosen the answer, release that, and send the new field in the next release.
 // An entry read one by one (`known` in schemas.ts) isn't walked: a strict one there loses that entry, not the answer.
@@ -8,28 +8,8 @@ import { expect, test } from 'vitest'
 import { z } from 'zod'
 import { ANSWERS, SOCKET } from './schemas'
 
-const STILL_STRICT = [
-  'note rows', // chatPage.cards.actions.batch.firstDetails
-  'amount currency customer notFound order product quantity ref sku', // chatPage.cards.actions.batch.firstDetails.rows
-  'defHash name', // chatPage.cards.actions.levelTool
-  'reads result title', // chatPage.cards.actions.plain
-  'count makes maybe model price quote what', // chatPage.cards.actions.spend
-  'after balance credits until', // chatPage.cards.actions.spend.price
-  'options question', // chatPage.cards.settledQuestions.steps
-  'catalogKey kind', // chatPage.cards.settledQuestions.connect
-  'address host kind', // chatPage.cards.settledQuestions.connect
-  'files', // chatPage.cards.settledQuestions.libraryDelete
-  'id name size type', // chatPage.cards.settledQuestions.libraryDelete.files
-  'cut denied input', // trace.steps.io
-  // ceiling.items
-  'applies approverKind batchMax bulkThreshold customerNotTold description enabled guardrails measure operation perDayMax rev suggested title tool unitsMax updatedAt updatedBy',
-  'authorize issuer mcp metadata registration revoke token', // connectionDetect.destinations
-  'job model person tool', // usage.breakdown
-  'server status', // event.timing.container.mcp_down.servers
-  'at error status', // event.timing.container.sdk_end.retries
-  'append list load', // event.timing.container.store.n
-  'at ms op status', // event.timing.container.store.failed
-]
+// Empty since the client reads every answer through `lenient` (schemas.ts).
+const STILL_STRICT: string[] = []
 
 const isSchema = (v: object): v is z.core.$ZodTypes => '_zod' in v
 /** The keys a schema reads when it refuses every other: a strict object's fields, or a record's when they are a fixed set. */
