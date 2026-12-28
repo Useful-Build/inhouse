@@ -280,8 +280,6 @@ export interface ToolView {
   statusText: string
   /** The Tools list row's second line. */
   listLine: string
-  /** The tool page's "Connected" row: when and by whom, or "Not yet" while it is being connected. */
-  connectedRow: string
   /** "Last read" on the tool page: when the agent last read it, or null (no row) when that isn't known. */
   lastRead: string | null
   /** Read, Draft and Do by itself: a stage tag when the stage hasn't reached it, else On, Paused, Off or Not yet. */
@@ -294,21 +292,6 @@ export const sinceLine = (d: ToolDetail, d0: Display): string => {
   if (d.since) return fmtDay(d.since, d0)
   if (d.liveBy) return `Live by ${fmtWeekday(d.liveBy, d0)}`
   throw new Error(`Tools data: "${d.name}" has no connected or going-live date.`)
-}
-
-/**
- * The Access row: it follows the tool's state, so a paused or disconnected tool never claims access. The demo's follows its
- * stage; the product (no stages) says it reads, and changes only what an Admin allowed on the tool (`acts`).
- */
-export function toolAccess(ctx: Ctx, key: string): string {
-  const state = toolState(ctx, key)
-  const paused = !!ctx.agent.toolPaused[key]
-  if (state === 'disconnected') return paused ? 'None. A person paused it, and the login needs renewing.' : 'None until the login is renewed.'
-  if (state === 'paused') return 'None. A person paused it.'
-  if (state === 'connecting') return 'None yet. Being connected.'
-  if (state === 'off') return "None. It isn't connected."
-  if (ctx.noStages) return toolDetail(ctx.data, key).acts ? 'Reads it, and makes the changes you allow, each after your approval where one is needed' : 'Read only'
-  return ['Read only', 'Read, plus drafts you approve', 'Read, drafts and agreed jobs within limits'][ctx.S]!
 }
 
 /** When a login expired: its time today ("at 5:41 AM"), else the day ("on Nov 14"): a bare time on an earlier day reads as today's. */
@@ -338,7 +321,6 @@ export function toolView(ctx: Ctx, key: string): ToolView {
     statusText: failedFirst !== null ? `Disconnected · login expired ${failedFirst}` : { connecting: 'Being connected', connected: 'Connected', paused: 'Access paused', disconnected: `Disconnected · login expired ${lostAt}`, off: 'Not connected' }[state],
     // Being connected: on day one, when Today's setup list says it connects; else when it goes live ("Live by Fri, Nov 20").
     listLine: state === 'connecting' ? setup ?? sinceLine(d, d0) : failedFirst !== null ? 'Needs reconnecting' : { connected: !hasLastRead ? 'Connected' : readDay === 'today' ? `Read ${readAt}` : `Read ${readDay}, ${readAt}`, paused: 'Access paused', disconnected: 'Needs reconnecting', off: 'Not connected' }[state],
-    connectedRow: state === 'connecting' ? 'Not yet' : state === 'off' ? 'Not connected' : sinceLine(d, d0),
     // The real day of the read: "Today" only when it was today.
     lastRead: state === 'connecting' || state === 'off' || !hasLastRead ? null : `${cap1(readDay)}, ${readAt}`,
     abilities: [

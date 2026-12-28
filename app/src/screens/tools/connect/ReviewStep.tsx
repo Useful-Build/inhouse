@@ -1,6 +1,6 @@
 // The review of the tools after connect (a first connect takes the hub's defaults with no review): when the server adds
 // or changes a tool, or an Admin moves it to new details. The tools are in the Permissions tab's groups and rows, each at
-// where Confirm would leave it untouched (levels.ts `reviewStart`: what was confirmed at this definition, else Needs approval) until
+// where Confirm would leave it untouched (levels.ts `reviewStart`: what was confirmed at this definition, else Ask first) until
 // the Admin picks another level, one tool or a whole group at a time; Confirm applies exactly what the rows show. A row
 // says why it is back (a tool the server added, or one whose text changed). A tool the hub left out is named under them
 // with why, and tools past what a connection holds are counted. Each row opens to the exact text the agent reads; closed,
@@ -58,7 +58,7 @@ function LeftOut({ tools, notStored }: { tools: ConnectionTool[]; notStored: num
 }
 
 /**
- * The review: each tool in the Permissions tab's groups with its rows and menus (PermissionGroup), each at its start
+ * The review: each tool in the Permissions tab's groups with its rows and switches (PermissionGroup), each at its start
  * until the Admin picks another level for it or for its whole group. Confirm sends exactly what the rows show (levels.ts
  * `reviewConfirm`: on connect, the hub's defaults when nothing moved). Always allow on a write asks first, as on the tab.
  */

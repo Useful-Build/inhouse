@@ -3,9 +3,9 @@
 // The order matters: a write tool set to Always allow before the send keeps an approved use valid, but a use already on
 // its way is stopped when its tool's level moves, and a read-only tool becomes a read, so the hub would refuse the very
 // use just approved. So the card approves first and sets the level only when the card has settled (sent, failed,
-// checked, or taken back). Should the page close before then, the tool stays on Needs approval: the safe side, and the
+// checked, or taken back). Should the page close before then, the tool stays on Ask first: the safe side, and the
 // approval's toast says to keep the page open.
-// Both steps read the tool first: it must still be listed, not hidden, and still on Needs approval (`ask`), so a tool
+// Both steps read the tool first: it must still be listed, not hidden, and still on Ask first (`ask`), so a tool
 // another Admin set meanwhile is never overridden. A server's update of its text since the card doesn't stop either step:
 // the approval follows the tool, not its text (decision 0033 as amended on 2026-12-10), and the level is set at the
 // definition the hub holds now.
@@ -30,7 +30,7 @@ export const levelSetToast = (name: string, undone: boolean): string =>
 export const levelChangedText = (name: string): string => `${name} wasn't set to Always allow: it changed, or an admin set it, since the card was made. Its page shows how it's set.`
 export const levelFailedText = (name: string): string => `${name} still needs approval: it couldn't be set to Always allow. Set it on the tool's page.`
 
-/** The tool as the hub holds it now, when it is still listed, still on Needs approval and not one that spends (it always asks); else null. */
+/** The tool as the hub holds it now, when it is still listed, still on Ask first and not one that spends (it always asks); else null. */
 async function askingTool(accountId: string, want: LevelTool) {
   // As stored and without input schemas: a confirm names the tool by the hash read here, and the hub refuses a stale one.
   const snap = await agent.connections.tools(accountId, { stored: true, brief: true })
@@ -46,7 +46,7 @@ export async function approveForLevel(card: ActionCard): Promise<ActionCard> {
   return agent.answerAction(card.id, card.rev, 'approve')
 }
 
-/** Sets the tool to Always allow after its use settled: `changed` when it is no longer the card's tool on Needs approval. */
+/** Sets the tool to Always allow after its use settled: `changed` when it is no longer the card's tool on Ask first. */
 export async function setLevelAfter(accountId: string, want: LevelTool): Promise<'set' | 'changed'> {
   const now = await askingTool(accountId, want)
   if (now === null) return 'changed'

@@ -295,8 +295,8 @@ test('Tools and Skills: search filters the lists; the tool page links to the ven
   await shot(page, 'tools-search')
   await search.fill('qqq')
   await expect(page.getByText('No tools match "qqq"')).toBeVisible()
-  await page.goto('/?demo#/tools/shopify')
-  await expect(page.getByRole('link', { name: /shopify\.com/ })).toHaveAttribute('href', 'https://shopify.com')
+  await page.goto('/?demo#/tools/slack')
+  await expect(page.getByRole('link', { name: /slack\.com/ })).toHaveAttribute('href', 'https://slack.com')
 
   await page.goto('/?demo#/skills')
   const skills = page.getByRole('searchbox', { name: 'Search skills' })

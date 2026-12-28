@@ -137,30 +137,11 @@ const fill = async (id: string, value: string) => {
 const check = async (url = 'https://mcp.kestreldesk.com/mcp') => { await fill('connect-address', url); await press('Check the address') }
 const notice = () => page().querySelector('[data-connect-notice]')
 const step = (id: string) => page().querySelector(`[data-step="${id}"]`)!
-/** A level menu by its label (a row's "Permission for <title>", a group's "Permission for every … tool"). */
-const levelMenu = (name: string) => [...page().querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')].find(b => b.getAttribute('aria-label')?.startsWith(`${name}: `))!
-/**
- * Picks a level from a menu. Radix closes a menu in two steps: the menu leaves the page, then (a tick later) focus goes
- * back to its trigger. A next menu opened between the two is closed again by that late focus, so each pick waits for
- * both: the menu gone, and focus back on its trigger (or on the question a pick opened).
- */
+/** A level's switch by its name (a row's "Permission for <title>", a group's "Permission for all reads"). */
+const levelSwitch = (name: string) => [...page().querySelectorAll<HTMLElement>('[role="radiogroup"]')].find(b => b.getAttribute('aria-label') === name)!
 const pickLevel = async (name: string, level: string) => {
-  const b = levelMenu(name)
-  await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  await act(async () => { levelSwitch(name).querySelector<HTMLElement>(`[aria-label="${level}"]`)!.click() })
   await flush()
-  // Radix renders the menu after its own effects: wait for the item rather than a fixed number of ticks.
-  const item = await vi.waitFor(() => {
-    const found = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(i => i.querySelector('span.block')?.textContent === level)
-    if (!found) throw new Error(`no menu item ${level}`)
-    return found
-  })
-  await act(async () => { item.click() })
-  await flush()
-  await vi.waitFor(() => {
-    if (document.body.querySelector('[role="menu"]') !== null) throw new Error('the menu is still open')
-    // The connect dialog itself is one dialog; a question a pick opened is a second.
-    if (document.activeElement !== b && document.body.querySelectorAll('[role="dialog"], [role="alertdialog"]').length <= 1) throw new Error('focus is not back on the menu yet')
-  })
 }
 
 describe('who sees it', () => {
@@ -820,11 +801,11 @@ describe('the review after connect', () => {
     expect(fake.confirmTools).not.toHaveBeenCalled()
     expect(step('review').getAttribute('data-state')).toBe('now')
     const heads = [...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools · 2', 'Write/delete tools · 2'])
+    expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'Reads 2', 'Changes 2'])
     expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
     expect(page().querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
     expect(page().querySelector('[data-trust]')).toBeNull()
-    expect(text()).toContain('2 always allowed, 2 need approval, 0 blocked')
+    expect(text()).toContain('2 always allowed, 2 ask first, 0 blocked')
     expect(text()).toContain("This tool describes itself. Choose when your Inhouse agent can use each tool. You can change it later on the tool's page.")
     expect(page().querySelector('[data-left-out]')).toBeNull()
     expect(page().querySelector('[data-not-stored]')).toBeNull()
@@ -836,26 +817,26 @@ describe('the review after connect', () => {
     expect(text()).toContain("Choose when your Inhouse agent can use each tool. You can change it later on the tool's page.")
     expect(text()).not.toContain('This tool describes itself.')
     const heads = [...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 104 tools Kestreldesk offers', 'Read-only tools · 101', 'Write/delete tools · 3'])
-    expect(page().querySelector('[data-permission="drop_list"] [data-destructive]')?.textContent).toBe('This tool can delete things.')
+    expect(heads).toEqual(['Review the 104 tools Kestreldesk offers', 'Reads 101', 'Changes 3'])
+    expect(page().querySelector('[data-permission="drop_list"] [data-destructive]')?.textContent).toBe('Can delete things')
     expect(page().querySelectorAll('[data-destructive]')).toHaveLength(1)
-    expect(text()).toContain('101 always allowed, 2 need approval, 1 blocked')
+    expect(text()).toContain('101 always allowed, 2 ask first, 1 blocked')
   })
   test('the Permissions tab\'s menus set levels in the review: the write group to Always allow asks first, one read to Blocked; the tally and Confirm follow the rows', async () => {
     await reviewing()
-    expect(levelMenu('Permission for every write/delete tool').getAttribute('data-level')).toBe('approve')
-    await pickLevel('Permission for every write/delete tool', 'Always allow')
+    expect(levelSwitch('Permission for all changes').getAttribute('data-level')).toBe('approve')
+    await pickLevel('Permission for all changes', 'Always allow')
     // The tab's own question, with the caps the hub holds it to; nothing changes until it's answered.
-    expect(document.body.textContent).toContain('Always allow 2 tools?')
+    expect(document.body.textContent).toContain('Always allow 2 actions?')
     expect(document.body.textContent).toContain('after 10 uses in one reply, or 100 in a day, it asks again')
-    expect(text()).toContain('2 always allowed, 2 need approval, 0 blocked')
+    expect(text()).toContain('2 always allowed, 2 ask first, 0 blocked')
     const yes = [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Always allow')!
     await act(async () => { yes.click() })
     await flush()
-    expect(levelMenu('Permission for every write/delete tool').getAttribute('data-level')).toBe('allow')
-    await pickLevel('Permission for Get ticket', 'Blocked')
-    expect(levelMenu('Permission for every read-only tool').getAttribute('data-level')).toBe('mixed')
-    expect(text()).toContain('3 always allowed, 0 need approval, 1 blocked')
+    expect(levelSwitch('Permission for all changes').getAttribute('data-level')).toBe('allow')
+    await pickLevel('Permission for Get ticket', 'Block')
+    expect(levelSwitch('Permission for all reads').getAttribute('data-level')).toBe('mixed')
+    expect(text()).toContain('3 always allowed, 0 ask first, 1 blocked')
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
@@ -888,10 +869,10 @@ describe('the review after connect', () => {
     expect([...page().querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([
       ['get_ticket', 'approve'], ['list_tickets', 'approve'], ['close_ticket', 'approve'], ['send_reply', 'approve'],
     ])
-    expect(text()).toContain('0 always allowed, 4 need approval, 0 blocked')
-    await pickLevel('Permission for every read-only tool', 'Always allow')
-    await pickLevel('Permission for Close ticket', 'Blocked')
-    expect(text()).toContain('2 always allowed, 1 needs approval, 1 blocked')
+    expect(text()).toContain('0 always allowed, 4 ask first, 0 blocked')
+    await pickLevel('Permission for all reads', 'Always allow')
+    await pickLevel('Permission for Close ticket', 'Block')
+    expect(text()).toContain('2 always allowed, 1 asks first, 1 blocked')
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
@@ -932,7 +913,7 @@ describe('the review after connect', () => {
     await show()
     // The lists are the tools that can be used; the left-out ones aren't rows of them and take no part in the count.
     expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
-    expect([...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools · 2', 'Write/delete tools · 2', 'Left out 3'])
+    expect([...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Reads 2', 'Changes 2', 'Left out 3'])
     expect([...page().querySelectorAll('[data-left-out] [data-rejected]')].map(r => [r.getAttribute('data-rejected'), r.getAttribute('data-why'), r.querySelector('p')?.textContent])).toEqual([
       ['long_one', 'text_too_long', "We can't use this tool. Its title or description is too long."],
       ['old_one', '', "We can't use this tool as it's written."],

@@ -93,9 +93,51 @@ test.each([[true, true], [false, false]])('a signed-out Shopify, with a client t
     host = document.createElement('div'); document.body.append(host); root = createRoot(host)
     await act(async () => root!.render(createElement(TooltipProvider, null, createElement(ToolPage))))
     await flush()
-    expect(buttons('Reconnect')).toHaveLength(offered ? 1 : 0)
+    expect(buttons('Sign in again')).toHaveLength(offered ? 1 : 0)
     expect(host.textContent?.includes(`Inhouse sets up this login. ${SUPPORT_LINE}`)).toBe(!offered)
-    // Pausing still works either way.
-    expect(buttons('Pause access')).toHaveLength(1)
+    // One notice, for the login. There's nothing to pause while it can't be read.
+    expect(host.querySelectorAll('[data-tool-notice]')).toHaveLength(1)
+    expect(host.textContent).toContain("Shopify's sign-in ended")
+    expect(buttons('Pause access')).toHaveLength(0)
   } finally { read.mockRestore(); can.mockRestore() }
+})
+
+/** A built-in tool's page, over the demo's own data. */
+const openPage = async (key: string) => {
+  useUi.setState({ page: 'app', appKey: key })
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  await act(async () => root!.render(createElement(TooltipProvider, null, createElement(ToolPage))))
+  await vi.waitFor(async () => { await flush(); if (host.textContent!.includes('Reading its actions')) throw new Error('not read yet') })
+}
+const fact = (label: string) => host.querySelector(`[data-fact="${label}"] dd`)?.textContent
+
+test('Shopify and a sample tool fill the same page: what applies shows, and what does not is left out', async () => {
+  await openPage('shopify')
+  expect([...host.querySelectorAll('[data-fact]')].map(f => f.getAttribute('data-fact'))).toEqual(['Status', 'Since', 'Used by', 'Actions', 'Last read'])
+  expect(fact('Actions')).toBe('Kept up to date by Inhouse')
+  expect(host.querySelector('[data-connection-note]')?.textContent).toContain('Your data stays in your Shopify account.')
+  expect(host.querySelectorAll('[data-try-asking]').length).toBeGreaterThan(0)
+  expect([...host.querySelectorAll('[data-can-line] h3')].map(l => l.textContent)).toEqual(['On its own', 'Asks first'])
+  expect([...host.querySelectorAll('[role="tab"]')].map(t => t.textContent)).toEqual(['Overview', 'Permissions18'])
+  expect(host.querySelector('[data-remove-tool]')).toBeNull()
+  expect(buttons('Disconnect')).toEqual([])
+  act(() => root!.unmount()); host.remove()
+
+  await openPage('xero')
+  expect(host.querySelector('[role="tablist"]')).toBeNull()
+  expect([...host.querySelectorAll('[data-can-line] h3')].map(l => l.textContent)).toEqual(['On its own', "Can't change anything"])
+})
+
+test('paused, Shopify keeps one notice with Resume access, asks nothing, and gives focus back to Pause access', async () => {
+  await act(async () => { await agent.setToolPaused('shopify', true) })
+  await openPage('shopify')
+  expect(fact('Status')).toBe('Access paused')
+  expect(host.querySelector('[data-tool-notice]')?.textContent).toContain('Access is paused')
+  expect(host.querySelectorAll('[data-try-asking]')).toHaveLength(0)
+  expect(host.querySelector('[aria-label^="Ask about"]')).toBeNull()
+  buttons('Resume access')[0]!.focus()
+  await act(async () => { buttons('Resume access')[0]!.click() }); await flush()
+  expect(host.querySelector('[data-tool-notice]')).toBeNull()
+  // Resume went with the notice: focus is on Pause access, which took its place.
+  expect(document.activeElement?.textContent).toBe('Pause access')
 })

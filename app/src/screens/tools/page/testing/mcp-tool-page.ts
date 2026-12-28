@@ -2,7 +2,6 @@
 // as a person does. Each test mocks the agent and the store itself, so it loads this with `await import`, after its mocks.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, ToolDetail } from '../../../../agent/types'
 import { McpToolPage } from '../McpToolPage'
@@ -45,9 +44,9 @@ export const mount = () => {
 export const unmount = () => { act(() => root.unmount()); host.remove() }
 
 export const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
-export const show = async (c: Parameters<typeof detailFor>[0], opts: { name?: string; key?: string } = {}) => {
+export const show = async (c: Parameters<typeof detailFor>[0], opts: { name?: string; key?: string; paused?: boolean } = {}) => {
   const { detail, connection } = detailFor(c, opts.name)
-  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: opts.key ?? connection.id, detail, connection }))))
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpToolPage, { toolKey: opts.key ?? connection.id, detail: { ...detail, paused: opts.paused === true }, connection }))))
   await flush()
 }
 export const text = () => host.textContent ?? ''
@@ -62,29 +61,27 @@ export const press = async (name: string | RegExp) => {
 }
 
 export const openTab = async (name: string) => {
-  const t = [...host.querySelectorAll('[role="tab"]')].find(x => x.textContent === name)
+  const t = [...host.querySelectorAll('[role="tab"]')].find(x => label(x) === name)
   if (!t) throw new Error(`no tab ${name}`)
   await act(async () => { t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })) })
   await flush()
 }
 export const permRow = (name: string) => host.querySelector(`[data-permission="${name}"]`)
 export const group = (kind: string) => host.querySelector(`[data-permission-group="${kind}"]`)
-export const triggers = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')]
-export const trigger = (label: string) => triggers().find(b => b.getAttribute('aria-label')?.startsWith(`${label}: `))
-/** Opens a level's menu from the keyboard (Radix opens on Enter) and picks a level in it; the menu is outside the page. */
+/** Every level's switch on the page, a radio group each, and one by its name ("Permission for Reply"). */
+export const switches = () => [...host.querySelectorAll<HTMLElement>('[role="radiogroup"]')]
+export const levelSwitch = (label: string) => switches().find(b => b.getAttribute('aria-label') === label)
+/** The levels a switch offers: its name, whether it's the one that holds and whether it can't be picked. */
+export const choices = (label: string) => [...levelSwitch(label)!.querySelectorAll<HTMLElement>('[role="radio"]')]
+/** Picks a level on a switch; the switch marks the level that holds first (none for Mixed). */
 export const setLevel = async (label: string, level: string) => {
-  const b = trigger(label)
-  if (!b) throw new Error(`no menu ${label}: ${triggers().map(x => x.getAttribute('aria-label')).join(' | ')}`)
-  await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
-  await flush()
-  const items = [...document.body.querySelectorAll('[role="menuitemradio"]')]
-  const name = (i: Element) => i.querySelector('span.block')?.textContent
-  expect(items.map(name)).toEqual(['Always allow', 'Needs approval', 'Blocked'])
-  // Radix's radio group marks the level that holds (none for Mixed), matching the trigger.
-  const holds = b.getAttribute('data-level')
-  expect(items.filter(i => i.getAttribute('aria-checked') === 'true').map(name)).toEqual(LEVELS.filter(l => l.level === holds).map(l => l.label))
-  const item = items.find(i => name(i) === level)
-  if (!item) throw new Error(`no level ${level}`)
-  await act(async () => { (item as HTMLElement).click() })
+  const b = levelSwitch(label)
+  if (!b) throw new Error(`no switch ${label}: ${switches().map(x => x.getAttribute('aria-label')).join(' | ')}`)
+  const name = (i: Element) => i.getAttribute('aria-label')
+  const items = choices(label)
+  if (items.map(name).join() !== LEVELS.map(l => l.label).join()) throw new Error(`${label} offers ${items.map(name).join()}`)
+  const holds = LEVELS.filter(l => l.level === b.getAttribute('data-level')).map(l => l.label).join()
+  if (items.filter(i => i.getAttribute('aria-checked') === 'true').map(name).join() !== holds) throw new Error(`${label} doesn't mark ${holds}`)
+  await act(async () => { items.find(i => name(i) === level)!.click() })
   await flush()
 }

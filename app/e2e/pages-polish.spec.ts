@@ -28,26 +28,24 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await page.goto('/?demo#/tools/shopify')
   const main = page.getByRole('main')
   // The same two tabs as a tool connected by address, Overview first.
-  await expect(main.getByRole('tab')).toHaveText(['Overview', 'Permissions'])
+  await expect(main.getByRole('tab')).toHaveText(['Overview', /^Permissions/])
   await expect(main.getByRole('heading', { name: 'Connection', exact: true })).toBeVisible()
   await main.getByRole('tab', { name: 'Permissions' }).click()
   const rows = main.locator('[data-ability]')
+  const showAll = main.getByRole('button', { name: 'Show all 12', exact: true })
+  await showAll.click()
   await expect(rows).toHaveCount(18)
-  await expect(main.getByRole('heading', { name: 'Read-only tools · 6' })).toBeVisible()
-  await expect(main.getByRole('heading', { name: 'Write/delete tools · 12' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: 'Reads 6' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: 'Changes 12' })).toBeVisible()
+  /** A level's switch, by its row's or its group's name, and one of its three choices. */
+  const choice = (name: string, value: string) => main.getByRole('radiogroup', { name: `Permission for ${name}`, exact: true }).getByRole('radio', { name: value, exact: true })
   for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns']]) {
     await expect(main.locator(`[data-ability="${key}"]`)).toContainText(title)
-    await expect(main.locator(`[data-ability="${key}"]`)).toContainText('Always allow')
-    await expect(main.locator(`[data-ability="${key}"]`).getByRole('button')).toHaveCount(0)
+    // A read is always allowed: the other two can't be picked.
+    await expect(choice(title, 'Always allow')).toBeChecked()
+    await expect(choice(title, 'Block')).toBeDisabled()
   }
-  // An admin: a level on each write, which asks before it blocks one, and a way to its limits.
-  const level = (title: string, value: string) => main.getByRole('button', { name: `Permission for ${title}: ${value}`, exact: true })
-  // The menu is gone before the next step: pressed again while it fades out, it closes instead of opening.
-  const pick = async (value: string) => {
-    await page.getByRole('menuitemradio', { name: new RegExp(`^${value}`) }).click()
-    await expect(page.getByRole('menuitemradio')).toHaveCount(0)
-  }
-  // The question is gone too before the next step.
+  // The question is gone before the next step.
   const answer = async (title: string) => {
     const ask = page.getByRole('dialog', { name: title }).or(page.getByRole('alertdialog', { name: title }))
     await ask.getByRole('button', { name: 'Block', exact: true }).click()
@@ -55,31 +53,35 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   }
   const tag = main.locator('[data-ability="shopify.order.tag_add"]')
   await expect(tag).toContainText('Add tags to orders')
-  await expect(rows.getByRole('button', { name: /^Permission for / })).toHaveCount(12)
-  for (const [, title] of LATER_WRITES) await expect(level(title, 'Needs approval')).toBeVisible()
-  await level('Add tags to orders', 'Needs approval').click()
-  // Always allow is given from an approval card, never here: the menu says so.
-  const always = page.getByRole('menuitemradio', { name: /^Always allow/ })
-  await expect(always).toBeDisabled()
-  await expect(always).toContainText('Turned on from an approval card')
-  await expect(page.getByRole('menuitemradio', { name: /^Needs approval/ })).toContainText("unless someone's auto-approval covers it")
-  await pick('Blocked')
+  for (const [, title] of LATER_WRITES) await expect(choice(title, 'Ask first')).toBeChecked()
+  // Always allow is given from an approval card, never here: its tooltip says so.
+  await expect(choice('Add tags to orders', 'Always allow')).toBeDisabled()
+  await choice('Add tags to orders', 'Always allow').hover()
+  await expect(page.getByRole('tooltip')).toContainText('Turned on from an approval card')
+  await choice('Add tags to orders', 'Ask first').hover()
+  await expect(page.getByRole('tooltip')).toContainText("unless someone's auto-approval covers it")
+  // The arrow keys move between the three and change nothing; Enter picks.
+  await choice('Add tags to orders', 'Ask first').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(choice('Add tags to orders', 'Block')).toBeFocused()
+  await expect(choice('Add tags to orders', 'Ask first')).toBeChecked()
+  await page.keyboard.press('Enter')
   await answer('Block “Add tags to orders”?')
   await expect(page.locator('[data-toast]').filter({ hasText: 'Add tags to orders is blocked.' })).toBeVisible()
-  await expect(level('Add tags to orders', 'Blocked')).toBeVisible()
-  // One differs, so the group reads Mixed; its menu sets only what isn't there yet.
-  const every = (value: string) => level('every write/delete tool', value)
-  await every('Mixed').click()
-  await pick('Needs approval')
-  await expect(level('Add tags to orders', 'Needs approval')).toBeVisible()
-  await every('Needs approval').click()
-  await pick('Blocked')
-  await answer('Block 12 tools?')
-  await expect(page.locator('[data-toast]').filter({ hasText: '12 tools are blocked.' })).toBeVisible()
-  await expect(rows.getByRole('button', { name: /^Permission for .*: Blocked$/ })).toHaveCount(12)
-  await every('Blocked').click()
-  await pick('Needs approval')
-  await expect(rows.getByRole('button', { name: /^Permission for .*: Needs approval$/ })).toHaveCount(12)
+  await expect(choice('Add tags to orders', 'Block')).toBeChecked()
+  // One differs, so the group reads Mixed; its switch sets only what isn't there yet.
+  const changes = main.locator('[data-permission-group="write"]')
+  await expect(changes).toHaveAttribute('data-level', 'mixed')
+  await choice('all changes', 'Ask first').click()
+  await expect(choice('Add tags to orders', 'Ask first')).toBeChecked()
+  await expect(changes).toHaveAttribute('data-level', 'approve')
+  await choice('all changes', 'Block').click()
+  await answer('Block 12 actions?')
+  await expect(page.locator('[data-toast]').filter({ hasText: '12 actions are blocked.' })).toBeVisible()
+  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Block', checked: true })).toHaveCount(12)
+  await choice('all changes', 'Ask first').click()
+  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Ask first', checked: true })).toHaveCount(12)
+  await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await tag.getByRole('button', { name: 'Edit limits: Add tags to orders' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
   // A member: the same rows and states, read only.
@@ -89,12 +91,15 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await main.getByRole('tab', { name: 'Permissions' }).click()
+  await showAll.click()
   await expect(rows).toHaveCount(18)
-  await expect(main.getByRole('button', { name: /^Permission for / })).toHaveCount(0)
+  await expect(main.getByRole('radiogroup')).toHaveCount(0)
+  await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
+  await expect(tag.locator('[data-limits]')).toBeVisible()
   await expect(main.getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
-  await expect(main.locator('[data-ability="shopify.order.tag_add"]')).toContainText('Needs approval')
+  await expect(main.locator('[data-ability="shopify.order.tag_add"]')).toContainText('Ask first')
   for (const [key, title] of LATER_WRITES) {
     await expect(main.locator(`[data-ability="shopify.${key}"]`)).toContainText(title)
-    await expect(main.locator(`[data-ability="shopify.${key}"]`)).toContainText('Needs approval')
+    await expect(main.locator(`[data-ability="shopify.${key}"]`)).toContainText('Ask first')
   }
 })

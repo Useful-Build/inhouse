@@ -1,88 +1,38 @@
-// The Permissions tab of a tool connected by address (the rules are levels.ts). Read-only tools, then write/delete
-// tools, each a card of rows (the first 5 until Show all, when there are more than 6): the tool's name, its description
-// cut to one line (Show more opens it as plain text), its level and a chevron that opens what
-// the agent reads (the description in full and what it can be given). An Admin sets one tool from its row, or a whole
-// group from its header; a Member reads the same levels and gets nothing to press. A change is one route 169 confirm at
-// the generation, revision and hashes the page read, so a bulk change has the same per-tool checks as one tool, and the
-// tab reads the tools again either way and names any that didn't change. Tools the agent can't use are listed last,
-// closed, with the reason. A long list gets a search over the tools' titles and descriptions; while it's on, a group's
-// menu sets only its matches, and says so. A tool server can list hundreds of tools, so a row redraws only when its own
-// props change (one stable pick for every row), the groups are worked out once per list, and past LAZY_PAST rows the
-// browser skips laying out the rows off screen.
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+// The Permissions tab of a tool connected by address (the rules are levels.ts; the group and row parts are
+// ActionRows.tsx). Reads, then Changes, each a card of rows (the first 5 until Show all, when there are more than 6): the
+// action's name, its description cut to one line (Show more opens it as plain text), its level and an arrow that opens
+// what the agent reads (the description in full and what it can be given). An Admin sets one action from its row, or a
+// whole group from its title; a Member reads the same levels and gets nothing to press. A change is one route 169 confirm
+// at the generation, revision and hashes the page read, so a bulk change has the same per-tool checks as one tool, and the
+// tab reads the tools again either way and names any that didn't change. Actions the agent can't use are listed last,
+// closed, with the reason. A long list gets a search over titles and descriptions; while it's on, a group's switch sets
+// only its matches, and says so. A tool server can list hundreds of tools, so a row redraws only when its own props change
+// (one stable pick for every row), the groups are worked out once per list, and past LAZY_PAST rows the browser skips
+// laying out the rows off screen.
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agent } from '../../../agent'
 import type { ConnectionTool, ConnectionToolsAnswer } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { notStoredText } from '../connect/words'
 import { Button, Icon } from '../../../ui'
-import { triggerTogglesMenu } from '../../../ui/dialogs'
 import { Confirm, SearchBox } from '../../../ui/fields'
 import { Marked, ToolDescription } from '../ToolDescription'
-import { GROUP_TITLE, LEVELS, SHOWN, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, bulkChanges, confirmTools, folds, groupLevel, levelLook, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels } from './levels'
-import type { Change, GroupLevel, Kind, Level, NotUsedRow, PermRow } from './levels'
+import { ActionGroup, ActionRow, CARD } from './ActionRows'
+import { LevelSwitch, LevelText } from './LevelSwitch'
+import type { LevelNotes } from './LevelSwitch'
+import { SHOWN, SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, bulkChanges, confirmTools, folds, groupLevel, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels } from './levels'
+import type { Change, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
-// A radio item that shows its own marks (the level's icon, then a check), not the menu's dot.
-const OWN_MARK = 'pl-2.5 [&>span:first-child]:hidden'
 const DESC = 'text-sm text-pretty text-muted-foreground'
-const CARD = 'rounded-2xl border border-border bg-card'
-const PRE = 'm-0 max-h-80 overflow-auto rounded-lg border border-border bg-card px-3.5 py-3 font-mono text-xs/relaxed text-foreground-2'
+const PRE = 'm-0 max-h-80 overflow-auto rounded-lg border border-border bg-background px-3.5 py-3 font-mono text-xs/relaxed text-foreground-2'
 /** Past this many rows in one list, a row off screen isn't laid out until it's scrolled near (`skip-offscreen`). */
 export const LAZY_PAST = 60
 const NO_WORDS: readonly string[] = []
-
-/** A level as the trigger or a Member's row shows it: its icon, then its name. */
-export function LevelText({ level }: { level: GroupLevel }) {
-  const look = levelLook(level)
-  return <><Icon name={look.icon} size={17} className="flex-none" /><span className="truncate">{look.label}</span></>
-}
-
-/**
- * The level's menu: the three levels, Needs approval with its line, a check by the one that holds. A group's trigger
- * may show Mixed; the menu never offers it.
- */
-export function LevelMenu({ value, label, disabled, onPick, scope, className, spending = 'none', builtIn }: {
-  value: GroupLevel; label: string; disabled: boolean; onPick: (l: Level) => void; className?: string
-  /** Which of the tools it sets spend money or credits: `all` offers no Always allow and says why, `some` says those keep asking. */
-  spending?: 'none' | 'some' | 'all'
-  /** A built-in change's own lines: why Always allow can't be picked (it shows greyed), and when Needs approval asks. */
-  builtIn?: { noAllow: string; approve: string }
-  /** While a search is on, a group's menu: what the trigger says it sets ("For 5 matches") and the line atop the menu. */
-  scope?: { label: string; note: string }
-}) {
-  const id = useId()
-  const never = builtIn?.noAllow ?? (spending === 'all' ? SPENDS_NOTE : null)
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger disabled={disabled} aria-label={`${label}: ${levelLook(value).label}`} data-level={value} data-level-menu={id}
-        className={cn('flex h-8 max-w-full flex-none cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-foreground hover:bg-accent disabled:cursor-default disabled:text-foreground-3 aria-expanded:bg-accent', className)}>
-        {scope !== undefined && <span data-search-scope className="mr-0.5 flex-none border-r border-fill-hover pr-1.5 text-muted-foreground">{scope.label}</span>}
-        <LevelText level={value} />
-        <Icon name="expand_more" size={17} className="flex-none text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={16} aria-label={label} onInteractOutside={triggerTogglesMenu(`[data-level-menu="${id}"]`)} className="w-72 max-w-screen-gutter">
-        {scope !== undefined && <DropdownMenuLabel data-search-note className="text-sm font-normal text-pretty text-muted-foreground">{scope.note}</DropdownMenuLabel>}
-        {/* Mixed checks none of them. The item's own dot is hidden: the level's icon leads and the check follows (Composer's model menu). */}
-        <DropdownMenuRadioGroup value={value} onValueChange={v => { const l = LEVELS.find(x => x.level === v); if (l && v !== value) onPick(l.level) }}>
-        {LEVELS.map(l => ({ ...l, off: l.level === 'allow' && never !== null, hint: l.level === 'approve' ? builtIn?.approve ?? l.hint : l.level !== 'allow' ? l.hint : never ?? (spending === 'some' ? SPENDS_GROUP_NOTE : l.hint) })).map(l => (
-          <DropdownMenuRadioItem key={l.level} value={l.level} disabled={l.off} className={cn(OWN_MARK, 'items-start text-base text-foreground')}>
-            <Icon name={l.icon} size={18} className="mt-0.5 flex-none" />
-            <span className="min-w-0 flex-1">
-              <span className="block">{l.label}</span>
-              {l.hint !== null && <span className="block text-sm text-muted-foreground">{l.hint}</span>}
-            </span>
-            {value === l.level && <Icon name="check" size={18} className="mt-0.5 flex-none text-brand" />}
-          </DropdownMenuRadioItem>
-        ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
+const NEVER_ALLOW: LevelNotes = { allow: { tip: SPENDS_NOTE, off: true } }
+const SOME_SPEND: LevelNotes = { allow: { tip: SPENDS_GROUP_NOTE } }
 
 /** Reads one tool whole (route 168 for that tool): what a row opens when the page's list came without input schemas. */
 export type ReadTool = (name: string) => Promise<ConnectionTool | null>
@@ -92,7 +42,7 @@ export type ReadTool = (name: string) => Promise<ConnectionTool | null>
  * A tool listed without its input schema (the tool page's list) reads it when the row opens (`read`), and shows it only
  * for the definition the row stands for: a tool that changed since says so, never another definition's schema.
  */
-function Detail({ id, tool, read }: { id: string; tool: ConnectionTool; read?: ReadTool }) {
+function Detail({ tool, read }: { tool: ConnectionTool; read?: ReadTool }) {
   const [tries, setTries] = useState(0)
   const key = `${tool.name}|${tool.defHash}|${tries}`
   const [got, setGot] = useState<{ key: string; tool: ConnectionTool | null | 'failed' } | null>(null)
@@ -108,7 +58,7 @@ function Detail({ id, tool, read }: { id: string; tool: ConnectionTool; read?: R
   const schema = listed ?? whole?.inputSchema
   const NOTE = 'mt-3 mb-0 text-xs text-muted-foreground'
   return (
-    <div id={id} data-permission-detail className="px-4 pb-4">
+    <>
       <div className="mb-1.5 text-xs text-muted-foreground">What the agent reads <span className="font-mono">{tool.name}</span></div>
       <pre data-model-text tabIndex={0} className={cn(PRE, 'wrap-anywhere whitespace-pre-wrap')}>{tool.description === '' ? '(no description)' : tool.description}</pre>
       {schema !== undefined
@@ -120,117 +70,76 @@ function Detail({ id, tool, read }: { id: string; tool: ConnectionTool; read?: R
           ? <p data-schema-state="loading" aria-live="polite" className={NOTE}>Loading what it can be given…</p>
           : answer === 'failed'
             ? <p data-schema-state="failed" className={NOTE}>We couldn't load what it can be given. <Button variant="link" size="sm" className="h-auto p-0 text-xs text-brand-text" onClick={() => setTries(n => n + 1)}>Try again</Button></p>
-            : <p data-schema-state="changed" className={NOTE}>This tool changed after the page loaded. Reload the page to see what it can be given now.</p>}
-    </div>
+            : <p data-schema-state="changed" className={NOTE}>This action changed after the page loaded. Reload the page to see what it can be given now.</p>}
+    </>
   )
 }
 
-/** One tool's row. Memoised: every prop is stable while the row's tool and the page's state stay the same (`onPick` takes the row). */
-const Row = memo(function Row({ row, first, admin, busy, flush, lazy, words, onPick, onReview, readTool }: {
-  row: PermRow; first: boolean; admin: boolean; busy: boolean; flush: boolean
+/** One action's row. Memoised: every prop is stable while the row's tool and the page's state stay the same (`onPick` takes the row). */
+const Row = memo(function Row({ row, admin, busy, flush, lazy, words, onPick, onReview, readTool }: {
+  row: PermRow; admin: boolean; busy: boolean; flush: boolean
   /** Its list is long: laid out only once near the screen. */
   lazy: boolean
   /** The words searched for (lower case), marked in its title and description. */
   words: readonly string[]
   onPick: (row: PermRow, l: Level) => void; onReview?: () => void; readTool?: ReadTool
 }) {
-  const id = useId()
-  const [open, setOpen] = useState(false)
   return (
-    <li data-permission={row.name} data-level={row.level ?? undefined} className={cn(!first && 'border-t border-divider', lazy && 'skip-offscreen')}>
-      {/* Top-aligned, each part centred on the first 32px line: a description opened under Show more grows the row
-          downwards and the level and chevron stay where they were. */}
-      <div className={cn('flex items-start gap-3 py-2.5 pr-2', flush ? 'pl-4.5' : 'pl-4')}>
-        {/* A quarter of the row (never under 9rem): the description gets the room, about 260px at 1100px wide. */}
-        <div className="w-1/4 min-w-36 flex-none pt-1">
-          <div className="line-clamp-2 text-base font-strong wrap-anywhere">{words.length > 0 ? <Marked text={row.title} words={words} /> : row.title}</div>
-          {row.destructive && <div data-destructive className="text-sm text-warning-text">This tool can delete things.</div>}
-          {spends(row) && <div data-spends className="text-sm text-pretty text-muted-foreground">{SPENDS_NOTE}</div>}
-        </div>
-        <div data-permission-text className={cn(DESC, 'min-w-0 flex-1 pt-1.5')}>
-          <ToolDescription text={row.text} of={row.title} mark={words} />
-        </div>
-        {row.status !== null
-          ? (
-            <span className="flex h-8 flex-none items-center gap-2">
-              <Badge variant="outline" size="lg">{row.status}</Badge>
-              {/* A tool waiting for its first review is reviewed in the connect dialog, so an Admin gets the way in from its row. */}
-              {onReview !== undefined && <Button variant="secondary" size="sm" data-review-tool aria-label={`Review ${row.title}`} onClick={onReview}>Review</Button>}
-            </span>
-          )
-          : admin && row.settable
-            ? <LevelMenu value={row.level!} label={`Permission for ${row.title}`} disabled={busy} onPick={l => onPick(row, l)} spending={spends(row) ? 'all' : 'none'} />
-            : <span data-level={row.level!} className="flex h-8 flex-none items-center gap-1.5 px-2 text-sm"><LevelText level={row.level!} /></span>}
-        <button type="button" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={`${open ? 'Hide' : 'Show'} what the agent reads for ${row.title}`}
-          onClick={() => setOpen(o => !o)} className="flex size-8 flex-none cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent">
-          <Icon name={open ? 'expand_more' : 'chevron_right'} size={18} />
-        </button>
-      </div>
-      {/* Why the tool is back in a review, under the title on the row's whole width, not wrapped in its narrow column. */}
-      {row.note !== null && <p data-note className={cn('m-0 -mt-1 pr-2 pb-2.5 text-sm text-pretty text-warning-text', flush ? 'pl-4.5' : 'pl-4')}>{row.note}</p>}
-      {open && <Detail id={id} tool={row.tool} {...(readTool !== undefined ? { read: readTool } : {})} />}
-    </li>
+    <ActionRow hooks={{ 'data-permission': row.name, 'data-level': row.level ?? undefined }} lazy={lazy} flush={flush}
+      title={words.length > 0 ? <Marked text={row.title} words={words} /> : row.title}
+      tag={row.status ?? (row.added ? 'New' : null)}
+      text={<ToolDescription text={row.text} of={row.title} mark={words} />}
+      warn={[...(row.destructive ? [{ hook: 'data-destructive', text: 'Can delete things' } as const] : []), ...(spends(row) ? [{ hook: 'data-spends', text: SPENDS } as const] : [])]}
+      note={row.note}
+      end={row.level === null
+        // Still waiting for its first review, or for another look: an Admin's way in stands where the switch would.
+        ? onReview !== undefined && <Button variant="outline" size="sm" data-review-tool aria-label={`Review ${row.title}`} onClick={onReview}>Review</Button>
+        : admin && row.settable
+          ? <LevelSwitch value={row.level} label={`Permission for ${row.title}`} busy={busy} onPick={l => onPick(row, l)} notes={spends(row) ? NEVER_ALLOW : undefined} />
+          : <LevelText level={row.level} />}
+      what={`what the agent reads for ${row.title}`}
+      detail={<Detail tool={row.tool} {...(readTool !== undefined ? { read: readTool } : {})} />} />
   )
 })
 
 /**
- * One group (Read-only tools, Write/delete tools): its title and count, its level (an Admin's menu sets every tool in it,
- * the rows Show all hides included, and Mixed counts them too), then its rows. Past SHOWN + 1 rows only the first SHOWN
- * show until "Show all N". The Permissions tab shows it as a card; the connect review (`flush`) inside its own box.
- * While a search is on (`words`), `rows` are the group's matches and `total` its count: the count reads "5 of 142", and the
- * menu sets the matches only, and says so.
+ * One group (Reads, Changes): its title and count, its level (an Admin's switch sets every action in it, the rows Show
+ * all hides included, and Mixed counts them too), then its rows. Past SHOWN + 1 rows only the first SHOWN show until
+ * "Show all N". The Permissions tab shows it as a card; the connect review (`flush`) inside its own box. While a search is
+ * on (`words`), `rows` are the group's matches and `total` its count: the count reads "5 of 142", and the switch sets the
+ * matches only, and says so.
  */
 export function PermissionGroup({ kind, rows, total = rows.length, words = NO_WORDS, admin, busy, onPick, onReview, readTool, flush = false }: {
   kind: Kind; rows: readonly PermRow[]; admin: boolean; busy: boolean; onPick: (changes: Change[]) => void; flush?: boolean
-  /** How many tools the group holds, while `rows` are a search's matches. */
+  /** How many actions the group holds, while `rows` are a search's matches. */
   total?: number
   /** The words searched for (lower case); none: no search. */
   words?: readonly string[]
   /** Reads a tool whole when its row opens: for a list that came without input schemas (the tab's). */
   readTool?: ReadTool
-  /** Opens the review of a tool still waiting for its first one (the tab's rows only; the review itself is already there). */
+  /** Opens the review of an action waiting for one (the tab's rows only; the review itself is already there). */
   onReview?: () => void
 }) {
-  const id = useId()
   const [all, setAll] = useState(false)
-  const title = GROUP_TITLE[kind]
-  const level = groupLevel(rows)
-  const settable = admin && rows.some(r => r.settable)
-  const Heading = flush ? 'h3' : 'h2'
   const searching = words.length > 0
-  const scope = searching ? searchScope(kind, rows.length, total) : undefined
   const pickRow = useCallback((row: PermRow, l: Level) => onPick([{ row, level: l }]), [onPick])
   const shown = shownRows(rows, all)
   const lazy = shown.length > LAZY_PAST
   return (
-    <section aria-labelledby={id} data-permission-group={kind} data-level={level ?? undefined} className={flush ? 'border-t border-divider' : 'mt-6'}>
-      {/* The level sits over the rows' levels: right of it are the rows' chevron (32px), its gap and the row's inset. */}
-      <div className={cn('flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 pr-2', flush ? 'pt-3 pb-1 pl-4.5' : 'mb-2')}>
-        <Heading id={id} className="min-w-0 flex-1 text-base font-semibold">{title} <span className="font-normal text-muted-foreground">{'·\u00a0'}{searching ? `${rows.length} of ${total}` : rows.length}</span></Heading>
-        {level !== null && (settable
-          ? <LevelMenu value={level} label={`Permission for every ${searching ? 'matching ' : ''}${title.toLowerCase().replace(' tools', ' tool')}`} disabled={busy} onPick={l => onPick(bulkChanges(rows, l))} spending={!rows.some(spends) ? 'none' : rows.every(spends) ? 'all' : 'some'} className="mr-11" {...(scope !== undefined ? { scope } : {})} />
-          : <span className="mr-11 flex h-8 items-center gap-1.5 px-2 text-sm"><LevelText level={level} /></span>)}
-      </div>
-      <div className={cn(!flush && CARD)}>
-        <ul id={`${id}-rows`} className="m-0 list-none p-0">
-          {shown.map((r, i) => <Row key={r.name} row={r} first={i === 0} admin={admin} busy={busy} flush={flush} lazy={lazy} words={words} onPick={pickRow} {...(readTool !== undefined ? { readTool } : {})} {...(offersReview(r, admin) && onReview !== undefined ? { onReview } : {})} />)}
-        </ul>
-        {folds(rows) && (
-          <div className={cn('border-t border-divider py-1.5', flush ? 'pl-4.5' : 'pl-4')}>
-            <Button variant="link" size="sm" className="h-8 text-brand-text" aria-expanded={all} aria-controls={`${id}-rows`} onClick={() => setAll(a => !a)}>
-              {all ? 'Show fewer' : `Show all ${rows.length}`}
-            </Button>
-          </div>
-        )}
-      </div>
-    </section>
+    <ActionGroup kind={kind} flush={flush} busy={busy} level={groupLevel(rows)} count={searching ? `${rows.length} of ${total}` : String(rows.length)}
+      onPick={admin && rows.some(r => r.settable) ? l => onPick(bulkChanges(rows, l)) : undefined}
+      notes={!rows.some(spends) ? undefined : rows.every(spends) ? NEVER_ALLOW : SOME_SPEND}
+      scope={searching ? searchScope(kind, rows.length, total) : undefined}
+      fold={folds(rows) ? { total: rows.length, all, toggle: () => setAll(a => !a) } : undefined}>
+      {shown.map(r => <Row key={r.name} row={r} admin={admin} busy={busy} flush={flush} lazy={lazy} words={words} onPick={pickRow} {...(readTool !== undefined ? { readTool } : {})} {...(offersReview(r, admin) && onReview !== undefined ? { onReview } : {})} />)}
+    </ActionGroup>
   )
 }
 
 /** The question before a change lets a write run without a card, the same on the tab and on connect. */
 export function WritesConfirm({ changes, name, onCancel, onConfirm }: { changes: readonly Change[]; name: string; onCancel: () => void; onConfirm: () => void }) {
   const writes = turnsOnWrites(changes)
-  const asked = writes.length === 1 ? `Always allow ${writes[0]!.row.title}` : `Always allow ${writes.length} tools`
+  const asked = writes.length === 1 ? `Always allow ${writes[0]!.row.title}` : `Always allow ${writes.length} actions`
   return (
     <Confirm label={asked} title={`${asked}?`} action="Always allow" onCancel={onCancel} onConfirm={onConfirm}>
       Your Inhouse agent uses {writes.length === 1 ? 'it' : 'them'} in {name} without asking first. Each use goes out at once, and after 10 uses in one reply, or 100 in a day, it asks again.
@@ -238,19 +147,19 @@ export function WritesConfirm({ changes, name, onCancel, onConfirm }: { changes:
   )
 }
 
-function NotUsed({ rows }: { rows: readonly NotUsedRow[] }) {
+function LeftOut({ rows }: { rows: readonly NotUsedRow[] }) {
   return (
-    <Collapsible className="mt-6" data-permission-group="not-used">
-      <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 rounded-md text-base font-semibold">
+    <Collapsible data-permission-group="not-used">
+      <CollapsibleTrigger className="group -ml-1.5 flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-base text-muted-foreground hover:text-foreground">
         <Icon name="chevron_right" size={18} className="transition-transform group-aria-expanded:rotate-90" />
-        Not used <span className="font-normal text-muted-foreground">{'· '}{rows.length}</span>
+        Left out <span className="tabular-nums">{rows.length}</span>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <ul className={cn(CARD, 'm-0 mt-2 list-none p-0')}>
-          {rows.map((r, i) => (
-            <li key={r.name} data-permission={r.name} className={cn('flex min-h-13 flex-wrap items-center gap-x-3 px-4 py-2', i > 0 && 'border-t border-divider')}>
-              <span className="line-clamp-2 w-1/4 min-w-36 flex-none text-base font-strong wrap-anywhere">{r.title}</span>
-              <span className={cn(DESC, 'min-w-0 flex-1')}>{r.reason}</span>
+          {rows.map(r => (
+            <li key={r.name} data-permission={r.name} className="border-t border-divider px-5 py-2.75 first:border-t-0">
+              <div className="line-clamp-2 text-base font-strong wrap-anywhere">{r.title}</div>
+              <div className={DESC}>{r.reason}</div>
             </li>
           ))}
         </ul>
@@ -350,9 +259,6 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
     else void save(changes)
   }, [save])
 
-  const intro = admin
-    ? `Choose when your Inhouse agent can use each tool in ${name}.`
-    : `An admin chooses when your Inhouse agent can use each tool in ${name}.`
   const all = groups.read.length + groups.write.length + groups.notUsed.length
   const empty = all === 0
   // A search only where the groups fold: a short list is read at a glance.
@@ -362,32 +268,33 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   const matches = found.read.length + found.write.length + found.notUsed.length
   const clear = () => { setQuery(''); document.querySelector<HTMLInputElement>('[data-permission-search] input')?.focus() }
   return (
-    <div data-permissions aria-busy={busy || undefined}>
-      <p className={cn(DESC, 'mt-5')}>{empty ? `${name} offers no tools we can list.` : intro}</p>
+    <div data-permissions aria-busy={busy || undefined} className="flex flex-col gap-7">
+      {empty && <p className={DESC}>{name} offers no actions we can list.</p>}
       {unread !== null && unread.on === snap && (
-        <p role="alert" data-levels-unread className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-pretty text-destructive-text">
+        <p role="alert" data-levels-unread className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-pretty text-destructive-text">
           {UNREAD_LINE}
           <Button variant="outline" size="sm" disabled={unread.reading} onClick={() => { void readAgain() }}>Retry</Button>
         </p>
       )}
       {searchable && (
         // Stays at the top while the groups scroll under it.
-        <div data-permission-search className="sticky top-0 z-10 mt-1 flex items-center gap-3.5 bg-background py-3">
-          <SearchBox value={query} onChange={setQuery} placeholder={`Search ${all} tools`} label={`Search ${name}'s tools`} />
-          {searching && <span role="status" data-search-count className="flex-none text-sm text-muted-foreground tabular-nums"><span className="font-strong text-foreground-2">{matches}</span> of {all} tools</span>}
+        <div data-permission-search className="sticky top-0 z-10 -my-3 flex items-center gap-3.5 bg-background py-3">
+          <SearchBox value={query} onChange={setQuery} placeholder={`Search ${all} actions`} label={`Search ${name}'s actions`} />
+          {searching && <span role="status" data-search-count className="flex-none text-sm text-muted-foreground tabular-nums"><span className="font-strong text-foreground-2">{matches}</span> of {all} actions</span>}
         </div>
       )}
       {searching && matches === 0 && (
-        <div data-permission-empty className={cn(CARD, 'mt-2 px-5.5 py-5.5 text-center text-sm text-pretty text-foreground-3')}>
-          No tools in {name} match “{query.trim()}”.
+        <div data-permission-empty className={cn(CARD, 'px-5.5 py-5.5 text-center text-sm text-pretty text-foreground-3')}>
+          No actions in {name} match “{query.trim()}”.
           <div className="mt-2"><Button variant="link" size="sm" className="text-brand-text" onClick={clear}>Clear search</Button></div>
         </div>
       )}
       {shown.read.length > 0 && <PermissionGroup kind="read" rows={shown.read} total={groups.read.length} words={searching ? words : NO_WORDS} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
       {shown.write.length > 0 && <PermissionGroup kind="write" rows={shown.write} total={groups.write.length} words={searching ? words : NO_WORDS} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
-      {shown.notUsed.length > 0 && <NotUsed rows={shown.notUsed} />}
-      {/* Tools the server listed past what one connection holds: counted, so the list never reads as all of them. */}
-      {(snap.notStored ?? 0) > 0 && <p data-not-stored className={cn(DESC, 'mt-3')}>{notStoredText(snap.notStored ?? 0)}</p>}
+      {groups.read.length > 0 && groups.write.length === 0 && <p data-read-only className={DESC}>Read only. Inhouse can't change anything in {name}.</p>}
+      {shown.notUsed.length > 0 && <LeftOut rows={shown.notUsed} />}
+      {/* Actions the server listed past what one connection holds: counted, so the list never reads as all of them. */}
+      {(snap.notStored ?? 0) > 0 && <p data-not-stored className={DESC}>{notStoredText(snap.notStored ?? 0)}</p>}
       {asking !== null && <WritesConfirm changes={asking} name={name} onCancel={() => setAsking(null)} onConfirm={() => { void save(asking) }} />}
     </div>
   )

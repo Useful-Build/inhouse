@@ -331,7 +331,7 @@ async function pauseAndResume(page: Page, request: APIRequestContext) {
   await main(page).getByRole('button', { name: 'Pause access' }).click()
   await expect(toast(page, 'Access paused. Your Inhouse agent has stopped reading Slack.')).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Resume access' })).toBeVisible()
-  await expect(main(page)).toContainText('Access is paused. Resume it and you can ask about Slack again.')
+  await expect(main(page)).toContainText('Inhouse stopped reading Slack. Checks and skills that use it leave it out.')
   await shot(page, 'S5-paused')
   // What the agent sees: no Slack tool, a refused call, and a prompt that doesn't name Slack.
   await expect.poll(async () => slackToolsIn(await hubToolNames(request)), { message: 'the hub lists no Slack tool while paused' }).toEqual([])

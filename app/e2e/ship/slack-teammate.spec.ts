@@ -19,7 +19,7 @@ test('S1: Slack sits in your tools. An admin picks the channels Inhouse works in
   await start(page, fx, '#/tools')
   await page.locator('[data-channel-row]').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Slack' })).toBeVisible()
-  await look(row(page, 'Turned on'))
+  await look(row(page, 'Answer in Slack'))
   await page.getByRole('combobox', { name: 'Add a channel: Choose a channel' }).click()
   await expect(page.getByRole('option', { name: '#supplier-kestrel' })).toContainText('Shared with another company')
   await page.getByRole('option', { name: '#marketing' }).click()

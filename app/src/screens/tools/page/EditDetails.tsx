@@ -1,5 +1,5 @@
 // An Admin's edit of a tool's name and what it's for, in place of the page's title (route 163). The name is what the
-// Tools list and the agent call it; "what it's for" is the line the agent reads to pick the right tool. The connection's
+// Connectors list and the agent call it; "what it's for" is the line the agent reads to pick the right tool. The connection's
 // own id never changes, so a rename only checks the name's characters. Opened by "Draft it", the about field starts
 // with the model's draft (route 178), marked as drafted until it's changed; Save changes is what keeps it.
 import { useEffect, useRef, useState } from 'react'
@@ -50,7 +50,7 @@ export function EditDetails({ name, about, draft, onSave, onCancel }: {
           ? <p id="tool-about-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{aboutBad}</p>
           : <p id="tool-about-hint" className="mt-1.5 flex items-start gap-1.5 text-sm text-pretty text-muted-foreground">
               {fromDraft && <Icon name="spark" size={13} className="mt-1 flex-none text-brand" />}
-              <span>{fromDraft ? `Drafted from ${name}'s tools. ` : ''}Your Inhouse agent reads this to pick the right tool.</span>
+              <span>{fromDraft ? `Drafted from ${name}'s actions. ` : ''}Your Inhouse agent reads this to pick the right tool.</span>
             </p>}
       </div>
       {failed !== null && <p role="alert" className="text-sm text-pretty text-destructive-text">{failed}</p>}

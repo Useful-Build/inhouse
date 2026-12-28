@@ -116,7 +116,6 @@ function scenarioSections(scenario: Scenario): Record<string, string> {
     const v = toolView(ctx, key)
     put(`tools.${key}.since`, sinceLine(data.tools.details[key], d))
     put(`tools.${key}.listLine`, v.listLine)
-    put(`tools.${key}.connectedRow`, v.connectedRow)
     put(`tools.${key}.lastRead`, v.lastRead ?? 'No row')
   }
   for (const c of data.tools.channels) put(`channels.${c.key}.since`, F.fmtDay(c.since, d))

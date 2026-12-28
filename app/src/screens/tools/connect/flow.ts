@@ -218,7 +218,7 @@ export const rejectedTools = (tools: readonly ConnectionTool[]): ConnectionTool[
 
 /** The connect review's footer: how many tools start in each of the three levels. */
 export const startTally = (on: number, ask: number, off: number): string =>
-  `${on} always allowed, ${ask} ${ask === 1 ? 'needs' : 'need'} approval, ${off} blocked`
+  `${on} always allowed, ${ask} ${ask === 1 ? 'asks' : 'ask'} first, ${off} blocked`
 
 /** What the defaults send: each tool the page showed, at the hash it showed. The hub sets each one's mode. */
 export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; defHash: string }[] =>

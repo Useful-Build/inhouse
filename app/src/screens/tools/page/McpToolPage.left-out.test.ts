@@ -40,8 +40,8 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const ID = 'mcp:kestreldesk' as const
-const TITLE = "Your Inhouse agent isn't using Kestrel Desk's tools"
-const WHY = "Kestrel Desk offers more tools than Inhouse can check at once, so all of them are left out for now. Block the ones you don't need in Permissions and your agent can use the rest."
+const TITLE = "Inhouse isn't using Kestrel Desk yet"
+const WHY = "It offers more actions than Inhouse can check at once. Block the ones you don't need and it can use the rest."
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -73,9 +73,9 @@ describe("a connection whose tools are left out of the agent's list", () => {
     expect(notice()!.querySelector('h2')?.textContent).toBe(TITLE)
     expect(notice()!.textContent).toContain(WHY)
     expect(selectedTab()).toBe('Overview')
-    const choose = [...notice()!.querySelectorAll('button')].find(b => b.textContent === 'Choose tools')!
+    const choose = [...notice()!.querySelectorAll('button')].find(b => b.textContent === 'Choose actions')!
     await act(async () => { choose.click() })
-    expect(selectedTab()).toBe('Permissions')
+    expect(selectedTab()).toBe('Permissions0')
     expect(host.querySelector('[data-permissions]')).not.toBeNull()
     expect(fake.go).not.toHaveBeenCalled()
   })

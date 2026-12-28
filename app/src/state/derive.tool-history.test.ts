@@ -24,7 +24,7 @@ describe('a tool with a history here', () => {
     const ctx = ctxOf({ details: { slack: detail({ accountId: 'slack:workspace', revokeFailed: true, canDisconnect: false }) }, catalog: [{ k: 'slack', name: 'Slack', desc: 'd', accountId: 'slack:workspace' }] })
     expect(toolState(ctx, 'slack')).toBe('off')
     const v = toolView(ctx, 'slack')
-    expect(v).toMatchObject({ state: 'off', statusText: 'Not connected', listLine: 'Not connected', connectedRow: 'Not connected', lastRead: null, examples: [] })
+    expect(v).toMatchObject({ state: 'off', statusText: 'Not connected', listLine: 'Not connected', lastRead: null, examples: [] })
     expect(v.abilities[0]!.tag).toBe('Off')
     expect(ctx.data.tools.details.slack!.revokeFailed).toBe(true)
   })
@@ -42,7 +42,7 @@ describe('a tool with a history here', () => {
     expect(toolState(ctx, 'shopify')).toBe('off')
     const v = toolView(ctx, 'shopify')
     expect(v.statusText).toMatch(/^Disconnected · login expired at /)
-    expect(v).toMatchObject({ state: 'off', listLine: 'Needs reconnecting', connectedRow: 'Not connected', lastRead: null, examples: [] })
+    expect(v).toMatchObject({ state: 'off', listLine: 'Needs reconnecting', lastRead: null, examples: [] })
   })
 
   test('a tool being connected is still "connecting"; a connected one with a failed login is still "disconnected"', () => {

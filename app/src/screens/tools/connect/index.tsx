@@ -88,7 +88,7 @@ export function ConnectTool() {
   const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
   // The connection a first connect's defaults were sent for: its dialog stays the slim one until it's connected.
   const [defaultsSent, setDefaultsSent] = useState<string | null>(null)
-  // A live connection whose tools changed or grew (the tool page's "Review the change"): it opens at the review again, with those tools in the lists.
+  // A live connection whose tools changed or grew (the tool page's "See what changed"): it opens at the review again, with those tools in the lists.
   const [rereview, setRereview] = useState(false)
   // The sign-in's details changed since it was set up: what detect reads now, for an Admin to confirm (null until asked),
   // and whether that login server takes no Inhouse app by itself (what `app.needsApp` becomes once they're confirmed).
@@ -150,7 +150,7 @@ export function ConnectTool() {
       const t = await agent.connections.tools(c.id)
       if (!alive.current || mine !== seq.current) return false
       setSnap(t)
-      // A tool the server added since is already Needs approval (`added`): no admin has seen it, so the review opens for it too.
+      // A tool the server added since is already Ask first (`added`): no admin has seen it, so the review opens for it too.
       setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && (x.mode === 'new' || x.added === true))))
       if (c.state === 'live') {
         const counts = countModes(t.tools.filter(x => x.hidden === null).map(x => x.mode))

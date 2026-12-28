@@ -60,7 +60,7 @@ test('Chats: a chat started from Today, a tool page or New chat is kept, newest 
 
   // A tool page starts its own chat too.
   await page.goto('/?demo#/tools/shopify')
-  await main(page).locator('button[data-tool-example]').first().click()
+  await main(page).locator('button[data-try-asking]').first().click()
   const header = page.getByRole('banner').locator('[data-topbar-title]')
   await expect(header).not.toHaveText('Today')
   const toolQ = (await header.innerText()).trim()

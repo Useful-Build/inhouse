@@ -142,7 +142,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(page.locator('[data-permission]')).toHaveCount(2)
     await expect(page.locator('[data-permission]').first()).toContainText('Waiting for a new key')
     // Held, not blocked: nothing can be set until the key is back.
-    await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
+    await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
     await checkBothThemes(page, 'tool-page-needs-key-admin')
     await notice.getByRole('button', { name: 'Add a new key' }).click()
     await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
@@ -198,7 +198,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await checkBothThemes(page, 'tool-page-sign-in-again-member')
   })
 
-  test('"Tools changed": the tool stays connected and only the changed one is hidden; a Member is told who checks it, the team and an Admin get "Review the change"', async ({ page, context, request }) => {
+  test('"Tools changed": the tool stays connected and only the changed action is held back; a Member is told who looks, and an Admin gets "See what changed"', async ({ page, context, request }) => {
     const { id, name } = await prepareKey(request)
     await asState(page, id, { state: 'live', changed: 1 })
     await readAs(page, 'live')
@@ -207,33 +207,33 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(status(page)).toHaveText('Connected')
     const notice = page.locator('[data-tool-notice]')
-    await expect(notice.getByRole('heading', { level: 2, name: 'One tool is waiting for a check' })).toBeVisible()
-    await expect(notice).toContainText('That happens on its own, or an admin can review it now.')
+    await expect(notice.getByRole('heading', { level: 2, name: '"Close a ticket" changed' })).toBeVisible()
+    await expect(notice).toContainText("Inhouse won't use it until an admin has looked.")
     await expect(notice).toContainText('Everything else works as before')
-    await expect(notice).toContainText('Ask Sam to review it.')
+    await expect(notice).toContainText('Ask Sam.')
     await expect(notice.getByRole('button')).toHaveCount(0)
     // The Member reads every tool's level and can change none.
     await permissionsTab(page)
     await expect(page.locator('[data-permission]')).toHaveCount(3)
-    await expect(page.locator('[data-permission="close_ticket"]')).toContainText('Hidden')
+    await expect(page.locator('[data-permission="close_ticket"]')).toContainText('Changed')
     await expect(page.locator('[data-permission="send_reply"]')).toHaveAttribute('data-level', 'allow')
-    await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
+    await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
     await checkBothThemes(page, 'tool-page-tools-changed-member')
 
     // The button opens the connect dialog at the review, with the changed tool in it.
     await signedIn(page, context, 'admin', `#/tools/${id}`)
     await expect(status(page)).toHaveText('Connected')
-    await expect(notice.getByRole('button', { name: 'Review the change' })).toBeVisible()
+    await expect(notice.getByRole('button', { name: 'See what changed' })).toBeVisible()
     await permissionsTab(page)
     const rows = page.locator('[data-permission]')
     await expect(rows).toHaveCount(3)
-    await expect(page.locator('[data-permission="close_ticket"]')).toContainText('Hidden')
-    await expect(page.locator('[data-permission="close_ticket"]').locator('[aria-haspopup="menu"]')).toHaveCount(0)
+    await expect(page.locator('[data-permission="close_ticket"]')).toContainText('Changed')
+    await expect(page.locator('[data-permission="close_ticket"]').getByRole('radiogroup')).toHaveCount(0)
     await expect(page.locator('[data-permission="list_tickets"]')).toHaveAttribute('data-level', 'allow')
-    // TICKETS stores send_reply as `write` (it runs without a card), so its level is Always allow, never Needs approval.
-    await expect(page.locator('[data-permission="send_reply"]').getByRole('button', { name: 'Permission for Reply to a ticket: Always allow' })).toBeVisible()
+    // TICKETS stores send_reply as `write` (it runs without a card), so its level is Always allow, never Ask first.
+    await expect(page.locator('[data-permission="send_reply"]').getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
     await checkBothThemes(page, 'tool-page-tools-changed-admin')
-    await notice.getByRole('button', { name: 'Review the change' }).click()
+    await notice.getByRole('button', { name: 'See what changed' }).click()
     await expect(page.getByRole('dialog', { name: `Review changes to ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
     await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
@@ -250,7 +250,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await permissionsTab(page)
     const row = page.locator('[data-permission="tag_ticket"]')
-    await expect(row).toContainText('Waiting for review')
+    await expect(row).toContainText('New')
     // Only the unreviewed tool offers Review.
     await expect(page.locator('[data-review-tool]')).toHaveCount(1)
     await row.locator('[data-review-tool]').click()
@@ -317,7 +317,7 @@ test.describe('who sees what', () => {
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(page.locator('[data-tool-setup]')).toContainText(`Finish connecting ${name}`)
     await checkBothThemes(page, 'tool-page-waiting-admin')
-    await page.getByRole('button', { name: 'Continue connecting' }).click()
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await expect(page.getByRole('dialog', { name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 
@@ -346,7 +346,7 @@ test.describe('who sees what', () => {
     await checkBothThemes(page, 'tool-page-connected-admin')
 
     // The list files it under Connected.
-    await main(page).getByRole('button', { name: 'Tools' }).first().click()
+    await main(page).getByRole('button', { name: 'Connectors', exact: true }).click()
     await expect(page.locator(`[data-mcp-row="${id}"]`)).toContainText('Connected')
     await checkBothThemes(page, 'tools-list-connected-admin')
   })

@@ -161,23 +161,23 @@ export function EmptyState({ variant, className, children }: { className?: strin
 }
 
 /**
- * A page's tabs under its header (a tool's Overview and Permissions): the Radix tabs, so the arrow keys move between
- * them and each panel is labelled by its tab. A row of words on a hairline; the open tab is ink with an ink line under it.
+ * A page's tabs under its header (a connector's Overview and Permissions): the Radix tabs, so the arrow keys move between
+ * them and each panel is labelled by its tab. A soft track with the open tab raised on it, as the segmented control looks.
  * Put each panel's content in a `TabPanel` inside it.
  */
 export function PageTabs<T extends string>({ value, onChange, tabs, label, className, children }: {
   value: T; onChange: (v: T) => void
-  /** `[value, label]`, in the order they read. */
-  tabs: readonly (readonly [T, string])[]
+  /** `[value, label]` or `[value, label, count]`, in the order they read. The count is drawn only: the panel's headings say it. */
+  tabs: readonly (readonly [T, string, number?])[]
   label: string; className?: string; children: ReactNode
 }) {
   return (
     <TabsPrimitive.Root value={value} onValueChange={v => onChange(v as T)} className={className}>
-      <TabsPrimitive.List aria-label={label} className="flex gap-1 border-b border-border">
-        {tabs.map(([k, t]) => (
+      <TabsPrimitive.List aria-label={label} className="inline-flex rounded-xl bg-foreground/5 p-0.75">
+        {tabs.map(([k, t, n]) => (
           <TabsPrimitive.Trigger key={k} value={k}
-            className="-mb-px cursor-pointer rounded-t-md border-b-2 border-transparent px-3 pt-1.5 pb-2 text-base text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:text-foreground">
-            {t}
+            className="inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg px-3.25 text-sm font-strong text-foreground-3 transition-colors hover:text-foreground data-[state=active]:bg-fill-picked data-[state=active]:text-foreground data-[state=active]:shadow-xs">
+            {t}{n !== undefined && <span aria-hidden="true" className="font-normal text-foreground-3 tabular-nums">{n}</span>}
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>

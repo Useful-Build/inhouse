@@ -18,7 +18,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  GROUP_TITLE, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf,
+  GROUP_TITLE, SHOWN, bulkChanges, canLines, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf,
   matching, matchesSearch, modeFor, permissionGroups, savedToast, searchScope, searchWords, shownRows, offersReview,
   turnsOnWrites, unchanged, unchangedToast, unreadToast, withLevels, withPicks,
 } from './levels'
@@ -59,7 +59,7 @@ describe('the groups', () => {
     expect(g.read.map(r => r.name)).toEqual(['get', 'search'])
     expect(g.write.map(r => r.name)).toEqual(['purge', 'reply', 'send_mail'])
     expect(g.write.map(r => [r.level, r.destructive])).toEqual([['blocked', true], ['allow', false], ['approve', false]])
-    expect(GROUP_TITLE).toEqual({ read: 'Read-only tools', write: 'Write/delete tools' })
+    expect(GROUP_TITLE).toEqual({ read: 'Reads', write: 'Changes' })
   })
   test('a read-only tool set to ask stays a read-only tool: the group is its class, never its mode', () => {
     const g = permissionGroups([tool('search', { mode: 'ask' }), write('note', { mode: 'read' })], 'live')
@@ -68,7 +68,7 @@ describe('the groups', () => {
   })
   test('a tool that left the list or that we can\'t use is apart, with its reason, and never in a group', () => {
     const g = permissionGroups([tool('gone_one', { hidden: 'gone' }), write('bad_one', { hidden: 'rejected', mode: 'new' }), tool('ok')], 'live')
-    expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([['bad_one', "We can't use this tool as it's written."], ['gone_one', "The tool isn't offered any more."]])
+    expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([['bad_one', "We can't use this tool as it's written."], ['gone_one', "It isn't offered any more."]])
     expect([...g.read, ...g.write].map(r => r.name)).toEqual(['ok'])
   })
   test('a tool the hub left out says why in our words, never its own text; one left out before reasons were kept says only that', () => {
@@ -80,14 +80,18 @@ describe('the groups', () => {
   })
   test('a tool waiting for review or hidden since it changed shows that in place of a level, and can\'t be set', () => {
     const g = permissionGroups([write('fresh', { mode: 'new', confirmedHash: null }), write('moved', { hidden: 'changed', mode: 'write' })], 'live')
-    expect(g.write.map(r => [r.name, r.level, r.status, r.settable])).toEqual([['fresh', null, 'Waiting for review', false], ['moved', null, 'Hidden', false]])
-    expect(g.write[1]!.text).toBe('Hidden until Inhouse reads the tools again. An admin can review it now.')
+    expect(g.write.map(r => [r.name, r.level, r.status, r.settable])).toEqual([['fresh', null, 'New', false], ['moved', null, 'Changed', false]])
+    expect(g.write[1]!.text).toBe("Inhouse won't use it until an admin has looked.")
   })
-  test('only an Admin is offered the review, and only on a tool waiting for its first one', () => {
+  test('an action the server added keeps its level and its switch, and says it is new', () => {
+    const g = permissionGroups([write('note', { added: true }), write('reply')], 'live')
+    expect(g.write.map(r => [r.name, r.added, r.level, r.status, r.settable])).toEqual([['note', true, 'approve', null, true], ['reply', false, 'approve', null, true]])
+  })
+  test('only an Admin is offered the review, on an action waiting for its first one or for another look', () => {
     const g = permissionGroups([write('fresh', { mode: 'new', confirmedHash: null }), write('moved', { hidden: 'changed', mode: 'write' }), write('set', { mode: 'ask' })], 'live')
     const byName = Object.fromEntries(g.write.map(r => [r.name, r]))
-    expect([byName.fresh!, byName.moved!, byName.set!].map(r => offersReview(r, true))).toEqual([true, false, false])
-    expect(offersReview(byName.fresh!, false)).toBe(false)
+    expect([byName.fresh!, byName.moved!, byName.set!].map(r => offersReview(r, true))).toEqual([true, true, false])
+    expect([byName.fresh!, byName.moved!].map(r => offersReview(r, false))).toEqual([false, false])
   })
   test('while the connection can\'t be read every tool keeps its level, can\'t be set, and says what it waits for', () => {
     for (const [state, words] of [['sign_in_again', 'Waiting for a sign-in'], ['needs_key', 'Waiting for a new key'], ['unavailable', 'Unavailable now']] as const) {
@@ -145,10 +149,10 @@ describe('after a change', () => {
     expect(unchanged(changes, changes.map(c => write(c.row.name, { mode: 'off' })))).toEqual([])
   })
   test('the toasts say what holds, name each tool that didn\'t change, with no Oxford comma and no dashes', () => {
-    expect(savedToast(changes)).toBe("3 tools are blocked. Your Inhouse agent won't use them.")
+    expect(savedToast(changes)).toBe("3 actions are blocked. Your Inhouse agent won't use them.")
     expect(savedToast(bulkChanges(g.write, 'allow').slice(0, 1))).toBe('Note is always allowed. Your Inhouse agent uses it without asking, and each use goes out at once.')
     expect(savedToast(bulkChanges(permissionGroups([tool('s', { title: 'Search', mode: 'off' })], 'live').read, 'allow'))).toBe('Search is always allowed. Your Inhouse agent uses it without asking.')
-    expect(savedToast(bulkChanges(permissionGroups([write('n', { title: 'Note', mode: 'off' })], 'live').write, 'approve'))).toBe('Note needs approval. Your Inhouse agent asks before each use.')
+    expect(savedToast(bulkChanges(permissionGroups([write('n', { title: 'Note', mode: 'off' })], 'live').write, 'approve'))).toBe('Note asks first. Your Inhouse agent waits for approval each time.')
     expect(unchangedToast(changes.slice(0, 1))).toBe("Note didn't change. The page shows how it's set now.")
     expect(unchangedToast(changes)).toBe("These didn't change: Note, Reply and Tag. The page shows how they're set now.")
     expect(listOf(['A', 'B'])).toBe('A and B')
@@ -321,9 +325,9 @@ describe('searching the tools', () => {
     expect(bulkChanges(found, 'blocked').map(c => c.row.name)).toEqual(['send_campaign'])
   })
   test('the menu says what it sets and that the rest stay, in plain words', () => {
-    expect(searchScope('write', 9, 208)).toEqual({ label: 'For 9 matches', note: 'Sets the 9 matching write/delete tools only. The other 199 stay as they are.' })
-    expect(searchScope('read', 1, 2)).toEqual({ label: 'For 1 match', note: 'Sets the one matching read-only tool only. The other one stays as it is.' })
-    expect(searchScope('read', 5, 5).note).toBe('Sets the 5 matching read-only tools only.')
+    expect(searchScope('write', 9, 208)).toEqual({ label: 'For 9 matches', note: 'Sets the 9 matching changes only. The other 199 stay as they are.' })
+    expect(searchScope('read', 1, 2)).toEqual({ label: 'For 1 match', note: 'Sets the one matching read only. The other one stays as it is.' })
+    expect(searchScope('read', 5, 5).note).toBe('Sets the 5 matching reads only.')
   })
 })
 
@@ -338,5 +342,23 @@ describe('the rows while a save is on its way', () => {
     // What the rows show is what the confirm sends.
     const changes = bulkChanges(g.write, 'approve')
     expect(unchanged(changes, withLevels(read, changes))).toEqual([])
+  })
+})
+
+describe('what Inhouse can do here', () => {
+  const at = (n: number, level: Level | null, title = 'Read') => Array.from({ length: n }, (_, i) => ({ title: `${title} item ${i}`, level }))
+  const said = (lines: ReturnType<typeof canLines>) => lines.map(l => [l.title, l.text, l.count])
+  test('each level that holds an action has its line, in the order Always allow, Ask first, Block; an action with no level is on none', () => {
+    const rows = [{ title: 'Close a ticket', level: 'approve' as const }, { title: 'Read tickets', level: 'allow' as const }, { title: 'Delete a ticket', level: 'blocked' as const }, { title: 'Tag a ticket', level: null }]
+    expect(said(canLines(rows, true, 'Larkdesk'))).toEqual([['On its own', 'Read tickets', 1], ['Asks first', 'Close a ticket', 1], ['Blocked', 'Delete a ticket', 1]])
+    expect(canLines([{ title: 'Tag a ticket', level: null }], true, 'Larkdesk')).toEqual([])
+  })
+  test('six are named; past that, five and how many more, so the count and the words add up', () => {
+    expect(canLines(at(6, 'allow'), true, 'X')[0]!.text).toBe('Read item 0, read item 1, read item 2, read item 3, read item 4, read item 5')
+    expect(canLines(at(12, 'allow'), true, 'X')[0]).toMatchObject({ text: 'Read item 0, read item 1, read item 2, read item 3, read item 4 and 7 more', count: 12 })
+  })
+  test('a name inside the sentence keeps its capital; a connector with only reads says it changes nothing', () => {
+    const rows = [{ title: 'Read lists', level: 'allow' as const }, { title: 'SMS sends', level: 'allow' as const }, { title: 'Tidewell search', level: 'allow' as const }]
+    expect(said(canLines(rows, false, 'Tidewell'))).toEqual([['On its own', 'Read lists, SMS sends, Tidewell search', 3], ["Can't change anything", 'Tidewell is read only for your agent', null]])
   })
 })
