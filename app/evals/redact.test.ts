@@ -130,6 +130,7 @@ describe('what a re-grade needs', () => {
     expect(kept[1]!.input).toMatch(/^\{"routine_id":"routine-morning-check","tools_off":\["stripe"\],"note":"see x\.example\.test \[url [0-9a-f]{12}\] n{100}"\}$/)
     expect(kept[2]).toEqual({ name: 'history_search', input: '{}', cut: true })
     expect(kept[3]!.input.length).toBe(INPUT_CHARS)
+    expect(kept.map((x) => x.cut)).toEqual([undefined, undefined, true, true])
     expect(rowOf(CANARY).calls!.every((x) => x.input.length <= EXCERPT_CHARS)).toBe(true)
   })
 })

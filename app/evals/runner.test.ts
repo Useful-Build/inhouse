@@ -295,6 +295,29 @@ describe('the model judge in a run', () => {
     expect(out.rows[0]).toMatchObject({ pass: false, checks: { answer: false }, judge: { verdict: 'none', why } })
   })
 
+  it('a judge the pool had no container for is asked once more; twice is no verdict, both costs booked', async () => {
+    const full = async (): Promise<ChatResult> => ({ ...chatOf('', 0.001, false), failure: 'cancel:pool_full' })
+    for (const [answers, verdict] of [[[full, async () => chatOf('RIGHT', 0.005)], 'right'], [[full, full], 'none']] as [(() => Promise<ChatResult>)[], string][]) {
+      const { target, prompts } = judged(HEDGED, () => answers[prompts.length - 1]!())
+      const out = await runEvals({ target, cases: r07, reps: 1, concurrency: 1, poolFullRetryMs: 0 })
+      expect(prompts).toHaveLength(2)
+      expect(out.rows[0]).toMatchObject({ pass: verdict === 'right', judge: { verdict } })
+      expect(out.spentUsd).toBeCloseTo(verdict === 'right' ? 0.026 : 0.022, 12)
+    }
+  })
+
+  // T18: a call that was refused, or never stuck, leaves the setting as it was.
+  it("T18 fails when the store check's setting did not change, whatever was called and said", async () => {
+    const t18 = CASES.filter((c) => c.id === 'T18')
+    const target = createFakeTarget()
+    expect((await runEvals({ target, cases: t18, reps: 1, concurrency: 1 })).rows[0]).toMatchObject({ pass: true, checks: { checkTools: true } })
+    const seed = target.seed
+    target.seed = async (...a) => ({ ...(await seed(...a)), checkToolsOff: async () => '' })
+    const row = (await runEvals({ target, cases: t18, reps: 1, concurrency: 1 })).rows[0]!
+    expect(row).toMatchObject({ pass: false, checks: { tool: true, args: true, checkTools: false } })
+    expect(row.factsWhy).toEqual(['the store check leaves out "", wanted "stripe"'])
+  })
+
   it('the cap check leaves room for the judge, and a cap that fences it stops the run', async () => {
     const { target } = judged(HEDGED, async () => { throw new CapReachedError('t_1') })
     target.room = async () => ({ spentUsd: 200 - 1.5 * CAP_CHAT_USD, capUsd: 200 })

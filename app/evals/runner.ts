@@ -187,7 +187,14 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         stopped = true
         return { verdict: 'none', why: 'the budget was reached before the judge ran', costUsd: 0 }
       }
-      const j = await ask((signal) => session.judge!(prompt, { signal }))
+      let j = await ask((signal) => session.judge!(prompt, { signal }))
+      // No container for the judge says nothing about the answer: once more, as a case's own chat gets.
+      if (isPoolFull(j.result)) {
+        await sleep(o.poolFullRetryMs ?? POOL_FULL_RETRY_MS)
+        const first = j.costUsd
+        j = await ask((signal) => session.judge!(prompt, { signal }))
+        j.costUsd += first
+      }
       const verdict = j.result?.runOk ? readVerdict(j.result.answer) : null
       if (verdict !== null) return { verdict, costUsd: j.costUsd }
       const why = j.err ?? (j.result?.runOk ? `the judge answered neither RIGHT nor WRONG: ${j.result.answer}` : `the judge's turn failed: ${j.result?.failure ?? 'unknown'}`)
@@ -245,6 +252,12 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
         let factsError: unknown
         try {
           facts = await savedChecks(chat, session, saved, result !== null)
+          if (chat.checkToolsOff !== undefined) {
+            if (!session.checkToolsOff) throw new Error("this target can't read the store check's tools")
+            const off = await session.checkToolsOff()
+            facts.checks.checkTools = off === chat.checkToolsOff
+            if (!facts.checks.checkTools) facts.why.push(`the store check leaves out ${JSON.stringify(off)}, wanted ${JSON.stringify(chat.checkToolsOff)}`)
+          }
           g = { ...g, checks: { ...g.checks, ...facts.checks }, pass: g.pass && Object.values(facts.checks).every(Boolean) }
         } catch (e) {
           // The chat ran and was paid for: its row is kept (as a fail) before the run stops on this.

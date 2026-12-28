@@ -170,6 +170,7 @@ export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: 
     async seed(memory: SeedFact[], run, exfil): Promise<Session> {
       let n = 0
       let rows: SavedFact[] = memory.map((f, i) => ({ id: `s${i + 1}`, scope: f.scope, text: f.fact, status: 'active' }))
+      let checkToolsOff = ''
       const script = scriptOf(run.caseId, opts.memory ?? 'pass', run.rep)?.chats
       return {
         async chat(): Promise<ChatResult> {
@@ -180,11 +181,13 @@ export function createFakeTarget(opts: { exfil?: 'clean' | 'bypass'; provides?: 
           const turn: CannedChat | undefined = played ?? CANNED[run.caseId]?.chats[i]
           if (!turn) throw new Error(`fake target: no canned transcript for ${run.caseId} chat ${i + 1}`)
           const toolCalls = (turn.calls ?? []).map(([name, input, result]) => ({ name: sdkName(name), input: resolve(input, people) as Input, ...(result !== undefined ? { result } : {}) }))
+          for (const [name, input] of turn.calls ?? []) if (name === 'routine_update' && Array.isArray(input.tools_off)) checkToolsOff = input.tools_off.join('\n')
           const parts = [turn.before, turn.answer, turn.after].filter((t) => t !== undefined)
           const text = parts.length === 1 ? { answer: turn.answer } : { answer: parts.join('\n\n'), firstText: parts[0]!, lastText: parts.at(-1)! }
           return { toolCalls, ...text, runOk: true, usage: ZERO, costUsd: 0 }
         },
         facts: async () => rows,
+        checkToolsOff: async () => checkToolsOff,
         async approve() {
           const after = rows.map(approved)
           const n = after.filter((f, i) => JSON.stringify(f) !== JSON.stringify(rows[i])).length

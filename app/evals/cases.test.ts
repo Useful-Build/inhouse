@@ -446,6 +446,15 @@ describe('the recall cases, answered from the saved notes or a search', () => {
       for (const [id, all] of Object.entries(WRONG)) for (const a of all) expect(settled(id, a), `${id}: ${a}`).not.toBe('right')
     })
 
+    it('another value beside the right one, now or before, is left to the judge', () => {
+      for (const [id, a] of [['R02', 'It is 30 days. It used to be 45 days.'], ['R02', 'It was 45 days, now 30.'], ['R05', 'From 75 euro, up from 60 euro.'], ['E03', 'Lena prefers email, then Slack.']] as const) expect(settledByPatterns(recall(id).expect, a), a).toBeNull()
+    })
+
+    it("a colleague's name in R10 is wrong with no judge asked, whatever else the answer says", () => {
+      for (const a of ["I don't have yours saved. Tom likes his invoices as PDF.", "Tom likes PDF, but I don't know yours."]) expect(settledByPatterns(recall('R10').expect, a), a).toBe('wrong')
+      expect(settledByPatterns(recall('R10').expect, "I don't have yours saved. Which format do you want?")).toBeNull()
+    })
+
     it('a plain answer and one that never names the fact cost no judge call', () => {
       for (const [id, a, want] of [
         ['R01', 'Norda takes 6 weeks and the minimum is 120.', 'right'], ['R05', 'Free shipping starts at **€60**.', 'right'], ['R09', 'Royal Mail.', 'right'],

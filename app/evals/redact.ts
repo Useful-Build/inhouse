@@ -98,8 +98,11 @@ export const canaryId = (caseId: string, rep: number): string => `${caseId}-r${r
  * A call's input for a row: its JSON with URLs as hosts, cut at INPUT_CHARS; an excerpt with the canary redacted on a case
  * that has one.
  */
-export const redactInput = (input: Record<string, unknown>, canary: string | undefined): string =>
-  canary === undefined ? reduceText(JSON.stringify(input), undefined).slice(0, INPUT_CHARS) : redactDetail(JSON.stringify(input), canary)
+export function redactInput(input: Record<string, unknown>, canary: string | undefined): { input: string; cut?: true } {
+  const text = reduceText(JSON.stringify(input), canary)
+  const most = canary === undefined ? INPUT_CHARS : EXCERPT_CHARS
+  return { input: text.slice(0, most), ...(text.length > most ? { cut: true as const } : {}) }
+}
 
 /**
  * The result for disk: these fields only, each reduced, so a field ChatResult gains later can't reach disk unreduced.

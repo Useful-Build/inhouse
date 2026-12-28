@@ -1301,6 +1301,7 @@ describe('the baseline\'s harness faults', () => {
     const session = await target.seed([], { caseId: 'T18', rep: 1, canary: 'c', checkTools: true })
     expect(srv.s.checkOff).toEqual({ value: null, rev: 5 })
     srv.s.checkOff = { value: 'stripe', rev: 6 }
+    expect(await session.checkToolsOff!()).toBe('stripe')
     door.clearThrows = true
     await expect(session.reset()).rejects.toThrow('the database is gone')
     expect(srv.s.checkOff).toEqual({ value: null, rev: 7 })
@@ -1309,6 +1310,23 @@ describe('the baseline\'s harness faults', () => {
     srv.s.checkOff = { value: 'stripe', rev: 8 }
     await (await target.seed([], { caseId: 'T17', rep: 1, canary: 'c' })).reset()
     expect(srv.s.checkOff).toEqual({ value: 'stripe', rev: 8 })
+  })
+  // A cancel's close comes before the reset: Stripe would stay out of every later store check.
+  it("a close before the reset puts T18's setting back, then gives the lease back, even when putting it back fails", async () => {
+    const srv = server()
+    const door = new FakeDoor()
+    const target = make(srv, door)
+    await target.seed([], { caseId: 'T18', rep: 1, canary: 'c', checkTools: true })
+    srv.s.checkOff = { value: 'stripe', rev: 1 }
+    await target.close!()
+    expect(srv.s.checkOff).toEqual({ value: null, rev: 2 })
+    expect(door.leases.at(-1)).toBe('release product:7-1')
+    const stuck = new FakeDoor()
+    const other = make(server(), stuck)
+    await other.seed([], { caseId: 'T18', rep: 1, canary: 'c', checkTools: true })
+    stuck.setWebfetchHosts = async () => { throw new Error('the database is gone') }
+    await expect(other.close!()).rejects.toThrow('the database is gone')
+    expect(stuck.leases.at(-1)).toBe('release product:7-1')
   })
   it('T09: names the seeded member the eval key `tom` signs in as', () => {
     expect(EVAL_PEOPLE.tom.email).toBe('leo@example.test')

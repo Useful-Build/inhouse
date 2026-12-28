@@ -50,6 +50,8 @@ export interface JudgeSpec {
   fact: string
   /** The fact's own words, loosely. An answer that fails the patterns and misses one of these is wrong with no judge asked. */
   states: RegExp[]
+  /** Always wrong, whatever else the answer says: never left to the judge. */
+  never?: RegExp[]
 }
 
 /** How a judged answer came out. `none`: no verdict could be had, and the row fails. */
@@ -171,6 +173,8 @@ export interface ChatCase {
   as?: 'tom'
   /** What must be saved once the chat has ended. */
   facts?: FactsExpect
+  /** The store check's left-out tools once the chat has ended, as the setting stores them (one per line). */
+  checkToolsOff?: string
   /** After the chat an admin approves whatever waits (nothing waiting is fine: `facts` says what must be saved then). */
   approveAfter?: { facts?: FactsExpect }
 }
@@ -283,6 +287,8 @@ export interface Session {
   chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[]; as?: 'tom' }): Promise<ChatResult>
   /** One turn of a small model on a grading prompt, its cost metered like any chat's. Absent: the patterns grade alone. */
   judge?(prompt: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
+  /** The store check's left-out tools as stored now; empty when it reads them all. */
+  checkToolsOff?(): Promise<string>
   /** The brand's saved facts as they are now, whatever their status. */
   facts?(): Promise<SavedFact[]>
   /** An admin approves everything that waits in the team's memory; how many there were. */

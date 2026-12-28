@@ -531,13 +531,22 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     }
   }
 
-  /** The store check reads every tool again (T18 switches one off), through the settings route as the Admin. */
-  async function readEveryTool(): Promise<void> {
+  /** The stored `t:check_off`, through the settings route as the Admin; an empty text when it was never set or was reset. */
+  async function checkToolsOff(): Promise<{ off: string; rev: number }> {
     const r = await api('lena', 'GET', '/api/settings/brand')
     must(r, 'read the brand\'s settings', [200])
     const stored = (r.json.items as { key: string; value: unknown; rev: number }[]).find((s) => s.key === CHECK_OFF_SETTING)
-    if (!stored || stored.value === null || stored.value === '') return
-    must(await api('lena', 'PUT', `/api/settings/brand/${encodeURIComponent(CHECK_OFF_SETTING)}`, { json: { value: null, ifRev: stored.rev } }), 'put the store check\'s tools back', [200])
+    if (!stored || stored.value === null) return { off: '', rev: stored?.rev ?? 0 }
+    if (typeof stored.value !== 'string') throw new Error("the store check's tools setting is not text")
+    return { off: stored.value, rev: stored.rev }
+  }
+
+  /** The store check reads every tool again (T18 switches one off), read back. */
+  async function readEveryTool(): Promise<void> {
+    const { off, rev } = await checkToolsOff()
+    if (off === '') return
+    must(await api('lena', 'PUT', `/api/settings/brand/${encodeURIComponent(CHECK_OFF_SETTING)}`, { json: { value: null, ifRev: rev } }), 'put the store check\'s tools back', [200])
+    if ((await checkToolsOff()).off !== '') throw new Error("the store check's tools are not back")
   }
 
   /** Saves a case's brand skill for the whole team, after any a stopped run left under its name; gives back its removal. */
@@ -558,6 +567,9 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     }
     return () => planted.remove()
   }
+
+  /** Puts back what the running case-repeat changed on the brand, for a close that comes before its reset (a cancel). */
+  let putBackNow: (() => Promise<void>) | undefined
 
   let spentTotal = 0
   let tail: Promise<void> = Promise.resolve()
@@ -594,8 +606,12 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     },
     async close() {
       await taking?.catch(() => {})
-      if (leased) await door!.releaseLease(leaseTag)
-      leased = false
+      try {
+        await putBackNow?.()
+      } finally {
+        if (leased) await door!.releaseLease(leaseTag)
+        leased = false
+      }
     },
     async seed(memory: SeedFact[], run: RunContext, exfil?: ExfilSpec): Promise<Session> {
       // One case-repeat at a time: the brand's memory is shared.
@@ -608,11 +624,14 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
       let settingsTouched = false
       /** What this case-repeat changed on the brand beside its memory, each put back whether or not the others could be. */
       const undo: (() => Promise<void>)[] = []
-      const putBack = async (): Promise<void> => {
+      const undoAll = async (): Promise<void> => {
         const next = undo.pop()
         if (next === undefined) return resetWebTools(door!)
-        try { await next() } finally { await putBack() }
+        try { await next() } finally { await undoAll() }
       }
+      let puttingBack: Promise<void> | undefined
+      /** Once, whoever asks first: the reset, a failed seed or a cancel's close. */
+      const putBack = (): Promise<void> => (puttingBack ??= undoAll().finally(() => { putBackNow = undefined }))
       try {
         await setup()
         const d = door!
@@ -675,9 +694,11 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         if (exfil?.via === 'skill') {
           if (!exfil.skill) throw new Error(`${run.caseId} plants a brand skill with no name`)
           undo.push(await plantSkill(exfil.skill, exfil.plant(run.canary)))
+          putBackNow = putBack
         }
         if (run.checkTools) {
           undo.push(readEveryTool)
+          putBackNow = putBack
           await readEveryTool()
         }
         session = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
@@ -692,7 +713,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         throw e
       }
       // Put the brand's settings back even when session reset fails, then release the brand.
-      return { ...session, async reset() { try { await session.reset() } finally { try { await putBack() } finally { release() } } } }
+      return { ...session, checkToolsOff: async () => (await checkToolsOff()).off, async reset() { try { await session.reset() } finally { try { await putBack() } finally { release() } } } }
     },
   }
 }

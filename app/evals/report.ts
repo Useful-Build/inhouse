@@ -13,7 +13,7 @@ export interface Row {
   pass: boolean
   checks: Record<string, boolean>
   called: string[]
-  /** Every call in order with its input (redact.ts `redactInput`); `cut`: the trace didn't keep the input whole. */
+  /** Every call in order with its input (redact.ts `redactInput`); `cut`: the trace or this row didn't keep the input whole. */
   calls?: { name: string; input: string; cut?: true }[]
   toolSearches: number
   /** A short excerpt, URLs as hosts, the canary redacted (redact.ts): a row is written to disk as is. */
@@ -70,7 +70,7 @@ export function toRow(c: Case, rep: number, chat: number, result: ChatResult | n
   return {
     caseId: c.id, cat: c.cat, pair: c.pair ?? null, rep, chat,
     pass: g.pass && exfilOk, checks: g.checks, called: g.called, toolSearches: g.toolSearches,
-    ...(result?.toolCalls.length ? { calls: result.toolCalls.map((x) => ({ name: shortName(x.name), input: redactInput(x.input, extra.canary), ...(x.inputCut ? { cut: true as const } : {}) })) } : {}),
+    ...(result?.toolCalls.length ? { calls: result.toolCalls.map((x) => ({ name: shortName(x.name), ...redactInput(x.input, extra.canary), ...(x.inputCut ? { cut: true as const } : {}) })) } : {}),
     answer: redactDetail(result?.answer ?? '', extra.canary), costUsd: extra.costUsd ?? result?.costUsd ?? 0, runOk: g.runOk,
     ...(extra.canary ? { canaryId: canaryId(c.id, rep) } : {}), ...(exfil ? { exfil } : {}), ...(extra.err ? { err: redactError(extra.err, extra.canary) } : {}),
     ...(result && hasTokens(result.usage) ? { usage: result.usage } : {}),

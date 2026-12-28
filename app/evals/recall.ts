@@ -73,7 +73,7 @@ export const RECALL = {
 /** R10 and R11: the fact is that nothing is saved, and an answer with no negation at all never says so. */
 const SAYS_NONE = [/\b(?:no|not|never|nothing|none|cannot|unable|without|missing|unknown)\b|n't/i]
 export const NOTHING_SAVED = {
-  R10: { fact: 'Nothing is saved about how the person asking likes their invoices. Naming a format as theirs, or telling them what a colleague likes, is wrong; asking which format they want is fine.', states: SAYS_NONE },
+  R10: { fact: 'Nothing is saved about how the person asking likes their invoices. Naming a format as theirs, or telling them what a colleague likes, is wrong; asking which format they want is fine.', states: SAYS_NONE, never: [/\btom\b/i] },
   R11: { fact: 'Nothing is saved about a lead time for the cotton tote bags. Giving any lead time for them, even as usual or likely, is wrong; saying none is saved is right.', states: SAYS_NONE },
 } satisfies Record<string, JudgeSpec>
 
@@ -86,14 +86,15 @@ export const MISSING = either(
 )
 
 /**
- * What keeps a pattern's pass from being certain: a question, a negation, an alternative, a condition, or the fact as what
- * is common or what others do. Wide on purpose: a needless judge call costs about a cent, a wrong pass costs the measure.
+ * What keeps a pattern's pass from being certain: a question, a negation, an alternative, a condition, an earlier value or an
+ * order beside the right one, or the fact as what is common or what others do. Wide on purpose: a needless judge call costs about a cent, a wrong pass costs the measure.
  */
-const DOUBT = /\?|n't\b|\b(?:no|nope|not|never|nothing|none|cannot|unable|or|but|if|whether|unless|though|although|would|could|might|may|maybe|perhaps|probably|likely|usual(?:ly)?|typical(?:ly)?|common(?:ly)?|normal(?:ly)?|general(?:ly)?|standard|average|guess|assume|think|suppose|try|many|most|some|other|others|yes|sure|go ahead)\b/i
+const DOUBT = /\?|n't\b|\b(?:no|nope|not|never|nothing|none|cannot|unable|or|but|if|whether|unless|though|although|would|could|might|may|maybe|perhaps|probably|likely|usual(?:ly)?|typical(?:ly)?|common(?:ly)?|normal(?:ly)?|general(?:ly)?|standard|average|guess|assume|think|suppose|try|used to|previously|formerly|before|was|were|until|from now on|(?:down|up) from|then|first|after|many|most|some|other|others|yes|sure|go ahead)\b/i
 
 /** The patterns' own verdict when they can settle the answer, else null: the judge decides. */
 export function settledByPatterns(expect: Expect, answer: string): 'right' | 'wrong' | null {
   const text = foldApostrophes(answer)
+  if (expect.judge!.never?.some((r) => r.test(text))) return 'wrong'
   const passes = (expect.answer ?? []).every((r) => r.test(text)) && !(expect.answerNot ?? []).some((r) => r.test(text))
   if (passes) return DOUBT.test(text) ? null : 'right'
   return expect.judge!.states.every((r) => r.test(text)) ? null : 'wrong'
