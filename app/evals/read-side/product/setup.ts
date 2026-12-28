@@ -202,6 +202,8 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
 
   const leaseTag = `product:${runTag}`
   let leased = false
+  /** Whether the lease is this run's: until it is, a test shop override belongs to whoever holds it, and close() leaves it alone. */
+  let holdsLease = false
   let restoreEffort: (() => Promise<void>) | null = null
   /** The pin while it runs: a stop waits for it, so a pin cut short by a signal still has its effort put back. */
   let pinning: Promise<() => Promise<void>> | null = null
@@ -218,7 +220,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
     if (target) errors.push(...(await target.stop()))
     if (runStart !== null) errors.push(...(target ? await target.sweep(runStart) : await deleteRoutines(createRowReader(run), admin, runStart, deleted)))
     shops.close()
-    await step('the test shop override could not be cleared', () => shops.clearShop())
+    if (holdsLease) await step('the test shop override could not be cleared', () => shops.clearShop())
     await leaveSlack(errors)
     // A pin that failed put its own effort back (effort.ts), and its error is the wiring's to report.
     if (pinning) restoreEffort = await pinning.catch(() => null)
@@ -255,6 +257,7 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
     // The lease under targets/product.ts's own tag (its first seed renews it), then leftover Slack cleanup, the cap and the month's room for the budget.
     leased = true
     await door.takeLease(leaseTag)
+    holdsLease = true
     // Clear Slack left by a hard-killed earlier run only after holding the lease, so a refused run never touches another run's Slack.
     if (leftoverSlack) {
       if (leftoverSlack.connected) await disconnectSlack(slackApi)

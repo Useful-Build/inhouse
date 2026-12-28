@@ -329,6 +329,15 @@ describe('wireEval', () => {
     expect(f.http.some((h) => h.includes('/disconnect'))).toBe(false)
     expect(f.sql.some((q) => q.startsWith('DELETE FROM eval_slack_') || q.startsWith('DELETE FROM notify_channels'))).toBe(false)
   })
+  it('a refused lease leaves the test shop override alone; a run that held the lease clears it', async () => {
+    const clears = (f: ReturnType<typeof fakeEval>) => f.sql.filter((q) => q.startsWith('DELETE FROM settings') && q.includes('hub:shop')).length
+    const refused = fakeEval('lease')
+    await expect(wire(refused)).rejects.toThrow()
+    expect(clears(refused)).toBe(0)
+    const held = fakeEval(null)
+    expect(await (await wire(held)).close()).toEqual([])
+    expect(clears(held)).toBe(1)
+  })
   for (const failAt of ['me', 'tables', 'probe', 'r2', 'page', 'lease', 'shop', 'room', 'effort']) {
     it(`a refusal at ${failAt} stops before any spend and leaves no lease or effort behind`, async () => {
       const f = fakeEval(failAt)
