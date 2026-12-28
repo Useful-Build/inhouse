@@ -108,8 +108,8 @@ export function TodayHeader({ date, greeting, headline, status, approvals, week,
         {right}
       </div>
       {/* Here, not above the page as elsewhere: it arrives with the tools read, and above it would push the greeting down. */}
-      <div className="-mx-11 mt-3 empty:hidden">{banner}</div>
-      {notices.length > 0 && <div className="mt-3 flex flex-col gap-1.5">{notices.map(n => <ToolNoticeRow key={n.text} notice={n} onFix={onFix} />)}</div>}
+      <div data-today-notices className="-mx-11 mt-3 empty:hidden">{banner}</div>
+      {notices.length > 0 && <div data-today-notices className="mt-3 flex flex-col gap-1.5">{notices.map(n => <ToolNoticeRow key={n.text} notice={n} onFix={onFix} />)}</div>}
     </header>
   )
 }

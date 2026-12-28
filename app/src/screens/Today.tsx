@@ -7,7 +7,7 @@
 // remounts it or drops its focus. While it's open the middle makes room (it lifts and shrinks a little).
 //
 // The phone keeps its stacked layout (decision 0031, phone frozen): greeting, composer, then the findings as a list.
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { agent, demo, type Instant, type Problem } from '../agent'
 import { Composer } from '../components/Composer'
@@ -185,7 +185,11 @@ function DeskToday() {
   // The card whose back asks why it isn't a problem, in place of how it was found.
   const [why, setWhy] = useState<string | null>(null)
   // The composer is open: the middle makes room.
-  const [composing, setComposing] = useState(false)
+  const [composerOpen, setComposerOpen] = useState(false)
+  const composing = useHeldWhilePressed(composerOpen)
+  // The first view under the switch is in. A list or scene loads on demand, and a switch drawn ahead of it would jump.
+  const [drawn, setDrawn] = useState(false)
+  const onDrawn = useCallback(() => setDrawn(true), [])
   // The card attached to the composer by its Ask Inhouse lives beside Today's draft, so leaving Today, coming back or
   // reloading keeps its chip, question and facts.
   const about = useUi(s => s.todayAbout)
@@ -329,7 +333,7 @@ function DeskToday() {
       about: about?.title ?? null,
       quote: about?.quote ?? null,
       onClearAbout: leftComposer,
-      onOpen: setComposing,
+      onOpen: setComposerOpen,
     }} />
   )
 
@@ -394,17 +398,17 @@ function DeskToday() {
   const frameRef = useTodayFit(shown, composing, kind === 'cards' && v.failing !== null)
   return (
     // The middle is the scroll container for a fitted ring below its floor; lists and scenes scroll inside their panel.
-    <div ref={frameRef} data-today-frame data-composing={composing || undefined} className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
+    <div ref={frameRef} data-today-frame className="flex min-h-0 flex-1 basis-0 flex-col overflow-hidden leading-today">
       <TodayHeader date={fmtLongDay(now, d)} greeting={v.head.greeting} headline={headline} status={status} approvals={v.approvals} week={v.week} right={side} notices={notices} onFix={runFix} />
       <div data-today-middle className={cn('relative flex min-h-0 flex-1 flex-col overflow-x-hidden pb-1', panelScrolls ? 'overflow-y-hidden' : 'overflow-y-auto')}>
         <div className={cn('my-auto w-full', panelScrolls && 'flex max-h-full min-h-0 flex-col')}>
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
           {/* The switch labels the cards under it, so the lift moves switch and panel together and the gap between them never changes. */}
           <div data-today-lift className={cn('origin-top today-lift', panelScrolls && 'flex min-h-0 flex-col', composing && (panelScrolls ? 'today-lift-page' : 'today-lift-ring'))}>
-            {/* One boundary for both: the switch drawn ahead of a list still loading would jump once the list is in. */}
-            <Suspense fallback={null}>
-              {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
-              <div ref={panel} tabIndex={-1} data-today-view={shown} className={cn('outline-none', panelScrolls && 'min-h-0 overflow-x-hidden overflow-y-auto')} {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
+            {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} unseen={!drawn} />}
+            <div ref={panel} tabIndex={-1} data-today-view={shown} className={cn('outline-none', panelScrolls && 'min-h-0 overflow-x-hidden overflow-y-auto')} {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
+              {/* Inside the panel, so the switch stays and the panel can take focus while a list's code is still loading. */}
+              <Suspense fallback={null}>
                 {shown === 'handled' ? (
                   <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
                     dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
@@ -423,12 +427,13 @@ function DeskToday() {
                       : scene && <TodayScene {...scene} />}
                   </div>
                 )}
-              </div>
-              {/* The ring says it on its own line; a list or a scene has none. So the last card's saved rule is said here, also when a running check or a failed read takes the cards' place. */}
-              {panelScrolls && ruleSaved
-                ? <div data-list-hint role="status" className="flex h-8 flex-none items-center justify-center gap-2.5 px-11 text-sm text-muted-foreground">{undoLine}{v.left}</div>
-                : panelScrolls && v.left && <div className="flex h-8 flex-none items-center justify-center px-11 text-sm">{v.left}</div>}
-            </Suspense>
+                <Drawn on={onDrawn} />
+              </Suspense>
+            </div>
+            {/* The ring says it on its own line; a list or a scene has none. So the last card's saved rule is said here, also when a running check or a failed read takes the cards' place. */}
+            {panelScrolls && ruleSaved
+              ? <div data-list-hint role="status" className="flex h-8 flex-none items-center justify-center gap-2.5 px-11 text-sm text-muted-foreground">{undoLine}{v.left}</div>
+              : panelScrolls && v.left && <div className="flex h-8 flex-none items-center justify-center px-11 text-sm">{v.left}</div>}
           </div>
         </div>
       </div>
@@ -438,6 +443,42 @@ function DeskToday() {
       </div>
     </div>
   )
+}
+
+/**
+ * `open` as the page draws it: a close that comes with a pointer press (the field's blur) waits for the release and the
+ * click it makes, so what is being pressed doesn't move out from under the pointer.
+ */
+function useHeldWhilePressed(open: boolean): boolean {
+  const [held, setHeld] = useState(open)
+  const down = useRef(false)
+  const latest = useRef(open)
+  if (open && !held) setHeld(true)
+  useEffect(() => {
+    latest.current = open
+    if (!down.current) setHeld(open)
+  }, [open])
+  useEffect(() => {
+    let timer: number | undefined
+    const press = () => { down.current = true }
+    const release = () => { down.current = false; timer = window.setTimeout(() => setHeld(latest.current)) }
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+    }
+  }, [])
+  return open || held
+}
+
+/** Says its boundary's content is on the page. */
+function Drawn({ on }: { on: () => void }) {
+  useLayoutEffect(on, [on])
+  return null
 }
 
 /**

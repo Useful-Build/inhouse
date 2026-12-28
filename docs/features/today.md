@@ -53,9 +53,10 @@ Today: the page frame and header (Today and New Task redesign)
             kept at its end while composing, so the front card's actions stay in view above the composer and nothing is
             cut under it; handled lists and scenes keep their
             readable text and scroll by design rather than shrinking, inside the panel below the switch so the switch stays
-            visible and the composer stays at the foot, their composer lift capped to the room above the switch. On a short window
-            (a frame of 760px or less) the greeting and the right side step aside while the composer is open (the greeting
-            stays the heading for a screen reader), so the switch and the ring fit with a card attached. The app's banner
+            visible and the composer stays at the foot, their composer lift capped to the room above the switch. Where the
+            open composer leaves the ring no room even at its floor, the greeting and the right side step aside, then the
+            header's notices if it still doesn't fit, so the switch stays in view; all stay readable to a screen reader and
+            return once the composer closes (after the click that closed it, so that click lands). The app's banner
             (a tool is disconnected, the spending limit reached) sits in the header under the status row, not above the
             page, so it arrives with the tools read without pushing the greeting down. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
@@ -73,7 +74,7 @@ Today: the page frame and header (Today and New Task redesign)
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>" (Store disconnected says the login expired, as the banner does); Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
-            e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (Ask Inhouse at 1100 x 700 keeps the switch in view with the composer's card attached; short windows fit the ring
+            e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (Ask Inhouse at 1100 x 700 keeps the switch in view with the composer's card attached, also with a tool disconnected, and one click works from the empty focused composer; short windows fit the ring
             and scroll below its floor, the open composer composes its lift with the fit scale and fits at 1280 x 720 with the
             switch visible, a 12-line pasted draft at 1440 x 900 and 1280 x 800 keeping the front card's actions in view
             above the grown composer, 1100 x 800, 1440 x 800 and 2560 x 1440 for the ring, handled list and a scene, the header's 44px

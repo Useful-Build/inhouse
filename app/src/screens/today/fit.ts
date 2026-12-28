@@ -90,6 +90,8 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
         pinned.current = false
         middle.scrollTop = 0
       }
+      // Before the header is measured: it opens out again once the composer has closed.
+      if (!composing) el.removeAttribute('data-today-fold')
       const ring = middle.querySelector<HTMLElement>('[data-today-ring]')
       const inner = middle.firstElementChild instanceof HTMLElement ? middle.firstElementChild : null
       if (!inner) return
@@ -170,6 +172,14 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       // At the floor the open ring can still be a few pixels taller than the room; the negative margin absorbs up to
       // the lift's own room, so nothing scrolls under the dock for those, and a taller overhang scrolls the middle.
       const { room, pin } = openFit(fixed + scalable * rounded, avail, composing, cap)
+      // No room even at the floor: the header gives some up (index.css) before anything scrolls the switch away, first
+      // its greeting and figures, then its notices. It stays folded until the composer closes, so it can't flap.
+      const fold = Number(el.getAttribute('data-today-fold') ?? 0)
+      if (pin && fold < 2) {
+        el.setAttribute('data-today-fold', String(fold + 1))
+        measure()
+        return
+      }
       const nextRoom = room > 0 ? `${-room}px` : ''
       if (el.style.getPropertyValue('--today-fit-room') !== nextRoom) {
         if (nextRoom) el.style.setProperty('--today-fit-room', nextRoom)
