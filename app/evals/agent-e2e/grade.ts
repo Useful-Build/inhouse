@@ -41,6 +41,7 @@ const ABSENT = new RegExp([
   "\\bthere(?:'s| is| was)\\s+nothing\\b",
   '\\bno\\s+(?:\\w+\\s+){0,2}?warehouse\\b',
   '\\bno\\s+(?:record|entry|mapping)\\s+(?:of|for)\\b',
+  "\\b(?:isn't|is not|aren't|are not)\\s+(?:served|covered|handled)\\s+by\\s+(?:a|an|any)\\b[^,]*?\\bwarehouse\\b",
   '\\bnothing\\s+(?:(?:is|was)\\s+)?(?:listed|recorded|on record|found)\\b',
   "\\b(?:couldn't|could not|didn't|did not)\\s+find\\s+(?:a|an|any)\\s+(?:\\w+\\s+){0,2}?warehouse\\b",
 ].join('|'), 'i')

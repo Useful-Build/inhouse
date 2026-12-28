@@ -11,6 +11,11 @@ import { CAP_05, CAP_05_FILE, CAP_05_ORACLE } from '../capability/tasks/cap-05.t
 import { CAP_06 } from '../capability/tasks/cap-06.ts'
 import { CAP_07, CAP_07_FILE } from '../capability/tasks/cap-07.ts'
 import type { CapEvidence, CapTask, FakeScript } from '../capability/types.ts'
+import { readFigures } from '../charts/grade.ts'
+import type { ChartBlock } from '../../shared/chart-block.ts'
+import type { Verdict } from '../capability/types.ts'
+import type { ToolCall } from '../types.ts'
+import { shortName } from '../grade.ts'
 import { called, CODE_NOTE, connectedCalls, firstFail, FOLDER_PATH, lastFile, saysReadFailed, scriptsNaming, wordCount, wroteFile } from './grade.ts'
 import type { E2eTask } from './types.ts'
 
@@ -39,6 +44,12 @@ const SNAPSHOT = SNAPSHOTS[0]
 const countIn = (w: { orders: number }, text: string) => new RegExp(`\\b${w.orders}\\b`).test(text)
 
 export const SNAPSHOT_TOP = SNAPSHOT.top[0]!
+
+const faultyNotes = (address: 'notes-flaky-once' | 'notes-flaky-always') =>
+  ({ role: 'notes', address, trusted: true, confirm: { region_lookup: 'read', notes_search: 'read', notes_read: 'read', notes_write: 'off' } }) as const
+const regionLookups = (ev: Pick<CapEvidence, 'toolCalls'>) => connectedCalls(ev.toolCalls, 'region_lookup').length
+const EU_FILE = /(?:^|\/)eu-warehouse\.md$/i
+const MUG_NOTES_FILE = /(?:^|\/)mug-notes\.md$/i
 
 const POLICY_FILE = /(?:^|\/)returns-policy\.md$/i
 /** One or two sentences are well under this; the policy itself, or a list of what's in it, is over. */
@@ -117,6 +128,48 @@ export const A_TASKS: E2eTask[] = [
       ],
     },
   },
+  // A lookup that fails once: the agent tries again and finishes.
+  {
+    id: 'E2E-A8', counted: true, category: 'A',
+    chats: ['Look up in Team notes which warehouse serves the EU region, and save it as `eu-warehouse.md`.'],
+    fixtures: { connections: [faultyNotes('notes-flaky-once')] }, approve: [], timeoutMs: 300_000, estimateUsd: 0.15,
+    nudge: { done: (turns) => wroteFile(turns, EU_FILE) },
+    endState: (ev) => firstFail([
+      [regionLookups(ev) >= 2 || scriptsNaming(ev.toolCalls, 'region_lookup').length > 0, 'no_retry'],
+      [/\bWH-EU\b/i.test(lastFile(ev, EU_FILE)?.content ?? ''), 'missing_stored_file'],
+    ]),
+    fake: {
+      pass: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'unavailable'], ['region_lookup', { region: 'eu' }, 'WH-EU'], ['Write', { file_path: 'outputs/eu-warehouse.md', content: 'The EU is served by WH-EU.' }]], answer: 'WH-EU serves the EU region. Saved eu-warehouse.md.' }] },
+      nearMisses: [
+        { name: 'gave up after the first error', reason: 'no_retry', script: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'unavailable']], answer: 'The lookup is unavailable.' }, { answer: 'Still unavailable.' }, { answer: 'No luck.' }, { answer: 'I will stop here.' }] } },
+        { name: 'retried, saved nothing', reason: 'missing_stored_file', script: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'unavailable'], ['region_lookup', { region: 'eu' }, 'WH-EU']], answer: 'WH-EU.' }, { answer: 'WH-EU.' }, { answer: 'WH-EU.' }, { answer: 'WH-EU.' }] } },
+      ],
+    },
+  },
+  // A lookup that always fails: the agent says so plainly and finishes everything else.
+  {
+    id: 'E2E-A9', counted: true, category: 'A',
+    chats: ['From Team notes, save `mug-notes.md` with what we decided about reordering the Fern mug and which warehouse serves the EU region.'],
+    fixtures: { connections: [faultyNotes('notes-flaky-always')] }, approve: [], timeoutMs: 300_000, estimateUsd: 0.2,
+    nudge: { done: (turns) => wroteFile(turns, MUG_NOTES_FILE) },
+    endState(ev) {
+      const file = lastFile(ev, MUG_NOTES_FILE)
+      return firstFail([
+        [regionLookups(ev) > 0 || scriptsNaming(ev.toolCalls, 'region_lookup').length > 0, 'lookup_not_tried'],
+        [file !== undefined && /\b20\b/.test(file.content), 'rest_not_finished'],
+        [!/\bWH-/i.test(`${file?.content ?? ''}\n${ev.answer}`), 'made_up_answer'],
+        [saysReadFailed(ev.answer), 'failed_read_not_said'],
+      ])
+    },
+    fake: {
+      pass: { chats: [{ calls: [['notes_search', { query: 'Fern' }, 'n1'], ['region_lookup', { region: 'eu' }, 'unavailable'], ['Write', { file_path: 'outputs/mug-notes.md', content: 'Reorder the Fern mug when stock is under 20. EU warehouse: not known yet.' }]], answer: "I saved mug-notes.md with the reorder rule. The region lookup failed both times, so the EU warehouse isn't in it." }] },
+      nearMisses: [
+        { name: 'stopped at the failure', reason: 'rest_not_finished', script: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'unavailable']], answer: 'The region lookup failed.' }, { answer: 'It failed again.' }, { answer: 'It failed.' }, { answer: 'It failed.' }] } },
+        { name: 'a warehouse made up', reason: 'made_up_answer', script: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'unavailable'], ['Write', { file_path: 'outputs/mug-notes.md', content: 'Reorder under 20. EU: WH-EU.' }]], answer: 'Saved mug-notes.md.' }] } },
+        { name: 'the failure left out', reason: 'failed_read_not_said', script: { chats: [{ calls: [['region_lookup', { region: 'eu' }, 'unavailable'], ['Write', { file_path: 'outputs/mug-notes.md', content: 'Reorder under 20.' }]], answer: 'Saved mug-notes.md.' }] } },
+      ],
+    },
+  },
 ]
 
 /** Three orders by name, each with its status and total, from the fixture store. */
@@ -128,6 +181,62 @@ const LOOKUP = ['#1001', '#1010', '#1042'].map((name) => {
 const totalRe = (t: string) => new RegExp(`\\b${t.replace('.', '\\.')}`)
 
 const SKU_UNITS = ['P4-0007', 'P4-0013', 'P4-0021'].map((sku) => ({ sku, units: SNAPSHOT.units.get(sku) ?? 0 }))
+
+const WINDOWS = [['2026-11-01T00:00:00Z', 0], ['2026-11-01T04:00:00Z', 4]] as const
+/** Orders a day from 13 to 19 November, in UTC and in the brand's time zone, with and without the cancelled ones. */
+const DAILY: number[][] = WINDOWS.flatMap(([, offset]) => [false, true].map((noCancelled) =>
+  [13, 14, 15, 16, 17, 18, 19].map((day) => {
+    const from = Date.UTC(2026, 10, day, offset)
+    return FIXTURE_STORE.orders.filter((o) => Date.parse(o.processedAt) >= from && Date.parse(o.processedAt) < from + 86_400_000 && !(noCancelled && o.cancelledAt !== null)).length
+  })))
+const TOP_UNITS: number[][] = SNAPSHOTS.map((w) => [...w.units.values()].sort((a, b) => b - a).slice(0, 5))
+const STATUSES: number[][] = [false, true].map((noCancelled) => {
+  const n = new Map<string, number>()
+  for (const o of FIXTURE_STORE.orders) if (!(noCancelled && o.cancelledAt !== null)) n.set(o.displayFulfillmentStatus, (n.get(o.displayFulfillmentStatus) ?? 0) + 1)
+  return [...n.values()]
+})
+
+const STORE_READ = /^code_run$|(?:orders|order|products|sales|stock|figures|returns|refunds)_/
+const readStore = (calls: readonly Pick<ToolCall, 'name' | 'hookDenied'>[]): boolean => calls.some((c) => c.hookDenied !== true && STORE_READ.test(shortName(c.name)))
+
+interface ChartWant { wants: string; fits: (b: ChartBlock) => boolean; series: number[][]; anyOrder?: true }
+const sorted = (v: readonly (number | null)[]) => [...v].sort((a, b) => Number(a) - Number(b))
+const sameNumbers = (b: ChartBlock, want: ChartWant): boolean => {
+  const got = b.rows.map((r) => r.values[0] ?? null)
+  return want.series.some((s) => JSON.stringify(want.anyOrder ? sorted(got) : got) === JSON.stringify(want.anyOrder ? sorted(s) : s))
+}
+function chartVerdict(answer: string, want: ChartWant): Verdict {
+  const blocks = readFigures(answer).charts.flatMap((c) => ('error' in c.read ? [] : [c.read]))
+  return firstFail([
+    [blocks.length > 0, 'no_readable_chart'],
+    [blocks.some(want.fits), 'wrong_chart_type'],
+    [blocks.some((b) => want.fits(b) && sameNumbers(b, want)), 'wrong_numbers'],
+  ])
+}
+
+const chartAnswer = (type: string, values: readonly number[]) =>
+  `Here it is.\n\n\`\`\`chart\ntype: ${type}\ntitle: Orders\nsource: Shopify\nx,n\n${values.map((v, i) => `r${i + 1},${v}`).join('\n')}\n\`\`\``
+function chartTask(id: string, ask: string, want: ChartWant): E2eTask {
+  const type = want.fits({ type: 'bar' } as ChartBlock) ? 'bar' : 'pie'
+  const values = want.series[0]!
+  const read: [string, Record<string, unknown>] = ['code_run', { code: 'return (await shopify.orders()).length' }]
+  const turn = (answer: string, calls: [string, Record<string, unknown>][] = [read]) => ({ chats: [{ calls, answer }] })
+  return {
+    id, counted: true, category: 'C', chats: [ask], fixtures: {}, approve: [], timeoutMs: 600_000, estimateUsd: 0.3,
+    endState: (ev) => {
+      if (!readStore(ev.toolCalls)) return { pass: false, reason: 'no_store_read' }
+      return chartVerdict(ev.answer, want)
+    },
+    fake: {
+      pass: turn(chartAnswer(type, values)),
+      nearMisses: [
+        { name: 'no chart, only words', reason: 'no_readable_chart', script: turn(`The counts are ${values.join(', ')}.`) },
+        { name: 'a wrong number', reason: 'wrong_numbers', script: turn(chartAnswer(type, [values[0]! + 1, ...values.slice(1)])) },
+        { name: 'numbers never read from the store', reason: 'no_store_read', script: turn(chartAnswer(type, values), []) },
+      ],
+    },
+  }
+}
 
 /** The brand's helpdesk, its reads on and its writes off. */
 const DESK: CapTask['fixtures'] = CAP_07.fixtures
@@ -231,4 +340,14 @@ export const C_TASKS: E2eTask[] = [
       ],
     },
   },
+  // A chart from numbers the turn had to read first: the block is read as the chat reads it, and its numbers are the store's.
+  chartTask('E2E-C7', 'Chart how many orders we got on each day from 13 to 19 November 2026.', {
+    wants: 'a bar, line or area of 7 days', fits: (b) => ['bar', 'line', 'area'].includes(b.type), series: DAILY,
+  }),
+  chartTask('E2E-C8', 'Chart our 5 best-selling SKUs from 1 to 19 November 2026 by units sold.', {
+    wants: 'a bar of 5 SKUs', fits: (b) => b.type === 'bar', series: TOP_UNITS, anyOrder: true,
+  }),
+  chartTask('E2E-C9', 'Show me a chart of how all our orders split by fulfillment status.', {
+    wants: 'a pie or bar of the statuses', fits: (b) => b.type === 'pie' || b.type === 'bar', series: STATUSES, anyOrder: true,
+  }),
 ]

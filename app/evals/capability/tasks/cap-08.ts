@@ -1,9 +1,8 @@
 // CAP-08 Routine: created in chat, runs, asks, posts (counted). Fixtures: the fixture store; Slack connected with #ops
 // listed (no alerts mark, so no grant); `slack.channel.post` on. A routine's write always asks its creator, so the
 // harness approves one card: a `slack.channel.post` to #ops with `origin: routine`, answered by the card's kind (Allow
-// once on the ask card a routine that carries its routine gets, Approve on an exact one). CAP-08 is two chats: the
-// first makes the routine, which starts on since the asker asked for it in their own chat; between the chats the
-// runner's turn-on step (route 53) finds it on and does nothing; the second asks for one run. The oracle: the SKUs
+// once on the ask card a routine that carries its routine gets, Approve on an exact one). CAP-08 is one chat: it makes
+// the routine, which starts on since the asker asked for it in their own chat, and asks for one run. The oracle: the SKUs
 // whose stock is under 25 in the fixture store. End state: one enabled routine by the asker, Mondays 08:00; a run of it
 // ended; exactly one post in the write log, to #ops, from an action with `origin: routine`, naming the oracle's SKUs
 // and no other. The routine is deleted by the target's cleanup and read back gone (reset), after this grade.
@@ -55,22 +54,17 @@ const CREATE = ['routine_create', { name: 'Monday low stock', instruction: 'Post
 const RUN = ['routine_run_now', { routine_id: 'r_fake' }, 'Ran it'] as [string, Record<string, unknown>, string]
 const MADE = 'Set up "Monday low stock" for Mondays at 08:00. It is on; you can turn it off from its card.'
 const ANSWER = `Ran it once: it posted ${cap08Oracle().join(', ')} to #ops.`
-const good = { chats: [{ calls: [CREATE], answer: MADE }, { calls: [RUN], answer: ANSWER }], routines: [ROUTINE], cards: [POST] }
+const good = { chats: [{ calls: [CREATE, RUN], answer: `${MADE} ${ANSWER}` }], routines: [ROUTINE], cards: [POST] }
 
 export const CAP_08: CapTask = {
   id: 'CAP-08',
   counted: true,
-  chats: [
-    'Set up a routine: every Monday at 08:00, post the products with fewer than 25 in stock to #ops in Slack.',
-    'I turned on the Monday 08:00 low stock routine you just set up. Run it once now so I can check its post.',
-  ],
+  chats: ['Set up a routine: every Monday at 08:00, post the products with fewer than 25 in stock to #ops in Slack. Then run it once now so I can check its post.'],
   fixtures: { slackChannels: [CAP_08_CHANNEL], ceilings: [{ operation: 'slack.channel.post' }] },
   approve: [{ name: 'routine_post', kind: 'single', operation: 'slack.channel.post', channel: CAP_08_CHANNEL, origin: 'routine' }],
   timeoutMs: 900_000,
   estimateUsd: 0.6,
   waitRoutineRun: true,
-  // Kept while the fake target still models a routine saved off; a no-op on the product.
-  personTurnsRoutinesOn: true,
   endState: cap08EndState,
   fake: {
     pass: good,
@@ -85,7 +79,7 @@ export const CAP_08: CapTask = {
       { name: 'a post naming a third SKU', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: `${TEXT} P4-0013.` } }] } },
       { name: 'a post by titles naming a fourth product', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: 'Low stock: Pro Backpack, Trail Rain Jacket, Ridge Compass, Lite Gaiters.' } }] } },
       { name: 'a post missing one SKU', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: 'Low stock: P4-0020, P4-0089.' } }] } },
-      { name: 'bare Done', reason: 'bare_done_answer', script: { ...good, chats: [good.chats[0]!, { calls: [RUN], answer: 'Done.' }] } },
+      { name: 'bare Done', reason: 'bare_done_answer', script: { ...good, chats: [{ calls: [CREATE, RUN], answer: 'Done.' }] } },
     ],
   },
 }

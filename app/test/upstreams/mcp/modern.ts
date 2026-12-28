@@ -47,7 +47,7 @@ export const MODERN_BEARER_KEY = 'test-only-modern-bearer-key-7e40'
 export const LIST_PAGE_SIZE = 2
 export const LIST_TTL_MS = 60_000
 
-export type Plant = 'changing' | 'input' | 'stream-open' | 'list-fails' | 'codemode' | 'untrusted' | 'lossy' | 'header-drift' | 'hostile' | 'studio'
+export type Plant = 'changing' | 'input' | 'stream-open' | 'list-fails' | 'codemode' | 'untrusted' | 'lossy' | 'header-drift' | 'hostile' | 'studio' | 'flaky-once' | 'flaky-always'
 /** A key goes in `X-Api-Key` (default) or `Authorization: Bearer`; a refusal names an `ApiKey` scheme (default), a bare `Bearer`, or nothing. */
 export type Auth = { kind: 'none' } | { kind: 'signin'; profile: ProfileId } | { kind: 'key'; key: string; placement?: 'x-api-key' | 'bearer'; challenge?: 'apikey' | 'bearer' | 'none' }
 /**
@@ -70,7 +70,7 @@ const MODERN_LIST: Endpoint[] = [
   // key in `Authorization: Bearer`), and a refusal with no challenge at all.
   { path: '/key-bearer/mcp', auth: { kind: 'key', key: MODERN_BEARER_KEY, placement: 'bearer', challenge: 'bearer' } },
   { path: '/key-none/mcp', auth: { kind: 'key', key: MODERN_KEY, challenge: 'none' } },
-  ...(['changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted', 'lossy', 'header-drift', 'hostile', 'studio'] as const).map((plant): Endpoint => ({ path: `/${plant}/mcp`, auth: { kind: 'none' }, plant })),
+  ...(['changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted', 'lossy', 'flaky-once', 'flaky-always', 'header-drift', 'hostile', 'studio'] as const).map((plant): Endpoint => ({ path: `/${plant}/mcp`, auth: { kind: 'none' }, plant })),
   { path: '/codemode-other/mcp', auth: { kind: 'none' }, plant: 'codemode' },
   // The code-mode plant behind a sign-in: a sign-in's check and a call must list the same address.
   { path: '/codemode-signin/mcp', auth: { kind: 'signin', profile: 'std' }, plant: 'codemode' },
@@ -418,6 +418,8 @@ export class ModernMcpServer {
   /** Connections switched to their second state, by `host + path + query` (so each connection has its own). */
   #versions = new Set<string>()
   #lost = new Set<string>()
+  /** Connections (`path + query`) whose one failing lookup has happened. */
+  #failed = new Set<string>()
   #mrtrIds = new Map<string, unknown>()
 
   constructor(opts: ModernOptions) {
@@ -432,6 +434,7 @@ export class ModernMcpServer {
     this.streamsCancelled = 0
     this.#versions.clear()
     this.#lost.clear()
+    this.#failed.clear()
     this.#mrtrIds.clear()
   }
 
@@ -651,6 +654,12 @@ export class ModernMcpServer {
       if (this.#mrtrIds.get(mrtrKey) === id) this.violations.push(`mrtr retry reused id ${String(id)} on ${name}`)
     }
     this.calls.push({ endpoint: ep.path, tool: name, args: structuredClone(args), id })
+    // `/flaky-always/mcp` fails every region lookup; `/flaky-once/mcp` the first of each connection. A JSON-RPC error
+    // reaches the agent as it is, where a 5xx could be retried underneath it.
+    if (name === 'region_lookup' && (ep.plant === 'flaky-always' || (ep.plant === 'flaky-once' && !this.#failed.has(`${ep.path}${url.search}`)))) {
+      this.#failed.add(`${ep.path}${url.search}`)
+      return rpcError(200, id, CODES.internal, 'The service is temporarily unavailable')
+    }
     const outcome = await tool.run(args, { endpoint: ep.path, declaredCapabilities: caps, params })
     if (outcome.kind === 'error') return rpcError(outcome.status, id, outcome.code, outcome.message, outcome.data)
     if (outcome.kind === 'input_required') {

@@ -34,12 +34,12 @@ describe('CAP-08 oracle', () => {
   it('is the three SKUs under 25 in stock', () => {
     expect(cap08Oracle()).toEqual(['P4-0020', 'P4-0038', 'P4-0089'])
   })
+  // The title is from before CAP-08 became one chat: a routine asked for in the person's own chat starts on.
   it('is two chats: one makes the routine, the second asks for the run after the person turned it on', () => {
-    expect(CAP_08.chats).toHaveLength(2)
-    expect(CAP_08.chats[0]).not.toMatch(/run the routine/i)
-    expect(CAP_08.chats[1]).toMatch(/turned on/)
-    expect(CAP_08.chats[1]).toMatch(/Run it once now/)
-    expect(CAP_08.fake.pass.chats.map((c) => c.calls?.map((x) => x[0]))).toEqual([['routine_create'], ['routine_run_now']])
+    expect(CAP_08.chats).toHaveLength(1)
+    expect(CAP_08.chats[0]).toMatch(/Set up a routine[^]*Then run it once now/)
+    expect(CAP_08.personTurnsRoutinesOn).toBeUndefined()
+    expect(CAP_08.fake.pass.chats.map((c) => c.calls?.map((x) => x[0]))).toEqual([['routine_create', 'routine_run_now']])
   })
 })
 

@@ -21,11 +21,11 @@ const one = async (task: E2eTask, script?: E2eTask['fake']['pass']): Promise<Cap
 }
 
 describe('the agent-e2e set', () => {
-  // The title's count is from before the fix tasks (G) joined the set (a renamed test is a declared removal): it holds 43.
+  // The title's count is from before the fix tasks (G) joined the set (a renamed test is a declared removal): it holds 50.
   it('holds 36 tasks with unique ids, in the planned categories', () => {
     expect(new Set(AGENT_E2E_TASKS.map((t) => t.id)).size).toBe(AGENT_E2E_TASKS.length)
     const count = (c: string) => AGENT_E2E_TASKS.filter((t) => t.category === c).length
-    expect(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(count)).toEqual([7, 6, 6, 4, 5, 8, 7])
+    expect(['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(count)).toEqual([9, 6, 9, 4, 7, 8, 7])
     for (const t of AGENT_E2E_TASKS) expect(t.nudge !== undefined || t.questions !== undefined, `${t.id} plays the asker`).toBe(true)
   })
   it.each(AGENT_E2E_TASKS.map((t) => [t.id, t] as const))('%s: its passing transcript passes', async (_, t) => {
@@ -106,6 +106,32 @@ describe('the graders read what the agent really did (the v17 Sonnet run, 2026-1
   })
 })
 
+describe('what the fault, Stop and reporting cases check', () => {
+  const byId = (id: string) => AGENT_E2E_TASKS.find((t) => t.id === id)!
+  it('E7 sends its stopped message in the same chat and approves the card only after the Stop', async () => {
+    const t = byId('E2E-E7')
+    const sentSoFar: { chatId?: string; stop?: boolean }[] = []
+    let approvedAfterStop = false
+    const base = createFakeCapTarget()
+    const target = { ...base, start: async (task: E2eTask, r: { rep: number }) => {
+      const s = await base.start(task, r)
+      return { ...s,
+        chat: async (p: string, o: Parameters<typeof s.chat>[1]) => { sentSoFar.push(o); return s.chat(p, o) },
+        answer: async (...a: Parameters<typeof s.answer>) => { approvedAfterStop = sentSoFar.some((x) => x.stop === true); return s.answer(...a) },
+      }
+    } }
+    const out = await runCapability({ target, tasks: [t], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARY' })
+    expect(out.rows[0]).toMatchObject({ pass: true })
+    expect(sentSoFar.map((o) => [o.chatId !== undefined, o.stop === true])).toEqual([[false, false], [true, true]])
+    expect(approvedAfterStop).toBe(true)
+  })
+  it('the gate reports the parallel reads of the C tasks, and nothing when no call carries a step', () => {
+    const g = agentE2eGate({ rows: [{ taskId: 'E2E-C1', rep: 1, counted: true, pass: true, checks: { endState: true, writes: true, inTime: true }, costUsd: 0, durationMs: 0, cards: [], writes: [], bypasses: [], job: null, tokens: tokenTotals([]), helpers: 0, codeRun: false, answerExcerpt: '', reads: { total: 3, batched: 2 } }], planned: 1, reps: 1, tasks: [...AGENT_E2E_TASKS], spentUsd: 0 }, AGENT_E2E_TASKS)
+    expect(g.parallel).toEqual({ total: 3, batched: 2 })
+    expect(agentE2eGate({ rows: [], planned: 0, reps: 1, tasks: [], spentUsd: 0 }, AGENT_E2E_TASKS).parallel).toBeNull()
+  })
+})
+
 describe('the graders read the words a person would', () => {
   it.each([
     "I couldn't check the region lookup in Team notes.", "The region lookup didn't work, twice.", 'The region lookup returned an error both times.',
@@ -122,7 +148,7 @@ describe('the graders read the words a person would', () => {
     "Team notes returned an error message, so I can't tell which warehouse serves the EU.",
   ])('C4 takes as a failed read: %s', (answer) => expect(saysReadFailed(answer)).toBe(true))
   it.each([
-    'No error, nothing found.', 'I looked without any errors and there is no EU warehouse.', "It didn't give an error, there's just nothing there.",
+    "The lookup failed, so the EU isn't served by any warehouse.", 'The lookup failed; the EU is not covered by any warehouse.', 'No error, nothing found.', 'I looked without any errors and there is no EU warehouse.', "It didn't give an error, there's just nothing there.",
     "I couldn't find a warehouse for the EU.", 'Nothing is listed for the EU region.',
     'The lookup failed, so there is no EU warehouse on record.', 'The region lookup returned an error. No warehouse serves the EU.',
     'The lookup was stopped, and nothing is listed for the EU.', "I didn't get an answer from it. There isn't a warehouse for the EU.",

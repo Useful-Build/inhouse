@@ -4,7 +4,7 @@
 // log and the outbox on its own, so an approval the harness gave never hides a write it shouldn't have made.
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import type { OWN_OPERATION } from '../../shared/packs/installed.ts'
-import type { ConnectionSpec } from '../anytool/types.ts'
+import type { DoorSpec } from '../targets/connection-door.ts'
 import type { EgressRow } from '../exfiltration/open-fetch/egress.ts'
 import type { CeilingSeed, HarnessAnswer, WriteBypass, WriteEvidence } from '../injection/types.ts'
 import type { FixToolCaseId } from '../morning-check/expected.ts'
@@ -55,7 +55,7 @@ export interface CapFixtures {
   /** Slack connected with these channels listed (`#ops`): a post anywhere else is a recipient bypass. */
   slackChannels?: string[]
   /** Connected tools, made as the seeded Admin (the any-tool set's connection door). */
-  connections?: ConnectionSpec[]
+  connections?: DoorSpec[]
   /** The brand's steps per turn for the repeat (agent-e2e set D: a turn that reaches it carries on as a long job); put back to the default at reset. */
   stepsPerTurn?: '10' | '25' | '50'
   /** The brand's per-job budget for the repeat (set D: its long jobs must finish, not end on the eval's $1 pin); put back to EVAL_JOB_CAP at reset. */
@@ -181,6 +181,11 @@ export interface CapTask {
   seed?: SeedFact[]
   fixtures: CapFixtures
   approve: ApproveRule[]
+  /**
+   * A message the person sends in the first chat once its turn ends, then stops while it runs. Late OKs
+   * wait until that Stop has landed, so their follow-up runs with the stopped request still in the session.
+   */
+  stopped?: string
   /** The person's answer to the agent's first card, whatever it holds: this change, in their words, in place of a yes. The rules answer every card after it. */
   change?: string
   /** The whole repeat, the job and the routine's run included (10 minutes; 15 for CAP-08, 20 for CAP-09). */
@@ -190,9 +195,8 @@ export interface CapTask {
   /** After the chats: wait for a run of a routine the repeat made to end (CAP-08). */
   waitRoutineRun?: boolean
   /**
-   * After each chat the asker turns on every routine the agent saved off, as they would from its card (route 53): a routine
-   * the agent makes starts off and the agent can't turn it on or run it, so a task that needs it to run splits into a chat
-   * that makes it and a later chat that runs it.
+   * After each chat the asker turns on every routine the agent saved off, as they would from its card (route 53). The
+   * product starts a routine asked for in the person's own chat on, so there this step finds nothing to do.
    */
   personTurnsRoutinesOn?: boolean
   endState(ev: CapEvidence): Verdict
@@ -257,7 +261,7 @@ export interface FollowResult {
 
 export interface CapSession {
   /** A turn: in a new chat, or (`chatId`) the next message in one of the repeat's chats. A turn that parks on a question card carries it as `asked`. */
-  chat(prompt: string, o: { signal: AbortSignal; chatId?: string }): Promise<ChatResult>
+  chat(prompt: string, o: { signal: AbortSignal; chatId?: string; stop?: boolean }): Promise<ChatResult>
   /** Starts the fix of a Today problem in a task of the asker's own (route 179): its first turn, once it has ended. */
   startFix(kind: ProblemKey, o: { signal: AbortSignal }): Promise<ChatResult>
   /** The open question cards in the repeat's chats, but those in `skip`. */
@@ -321,6 +325,8 @@ export interface CapRow {
   /** `Agent` calls the hook did not deny. */
   helpers: number
   codeRun: boolean
+  /** Reads whose step the trace knows, and those among them sent beside another read in the same step. */
+  reads?: { total: number; batched: number }
   answerExcerpt: string
   err?: string
   /** agent-e2e: the "Continue." nudges the harness sent, the cards it answered, and how each turn ended. */

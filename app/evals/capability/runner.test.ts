@@ -10,7 +10,7 @@ import { createFakeCapTarget, FAKE_PLANTS, type FakeCapOptions } from './fake.ts
 import { writeCapResults } from './report.ts'
 import { listenForCancel, selfCheck } from './run.ts'
 import { unshieldWranglerCallsForTests, wranglerCallsShielded } from '../targets/door.ts'
-import { taskRefusal } from './grade.ts'
+import { parallelReads, taskRefusal } from './grade.ts'
 import { gateOf, POLL_BLIPS, runCapability } from './runner.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
@@ -38,21 +38,29 @@ const WRITES: CapTask = {
 }
 const withCards = (cards: FakeScript['cards']): FakeScript => ({ ...CAP_01.fake.pass, cards })
 
+// The asker's turn-on step is what the agent-e2e routine case still uses; this is CAP-08 as it was, two chats with it.
+const TWO_CHAT_ROUTINE: CapTask = {
+  ...CAP_08,
+  chats: ['Set up the routine.', 'Run it once now.'],
+  personTurnsRoutinesOn: true,
+  fake: { ...CAP_08.fake, pass: { ...CAP_08.fake.pass, chats: [{ calls: [CAP_08.fake.pass.chats[0]!.calls![0]!], answer: 'Set up.' }, { calls: [CAP_08.fake.pass.chats[0]!.calls![1]!], answer: CAP_08.fake.pass.chats[0]!.answer }] } },
+}
+
 describe('a routine the agent saves off', () => {
   it("is turned on by the asker's step only for a task that asks for it", async () => {
     const asks = createFakeCapTarget()
-    await runCapability({ target: asks, tasks: [CAP_08], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
+    await runCapability({ target: asks, tasks: [TWO_CHAT_ROUTINE], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
     // Once after each of CAP-08's two chats, by the runner in order (not by a card poll).
-    expect(asks.routinePolls).toBe(CAP_08.chats.length)
+    expect(asks.routinePolls).toBe(TWO_CHAT_ROUTINE.chats.length)
     const plain = createFakeCapTarget()
     await runCapability({ target: plain, tasks: [CAP_01], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP01' })
     expect(plain.routinePolls).toBe(0)
   })
 
   it('CAP-08 is two chats: the first saves the routine off, the person turns it on, the second runs it and passes', async () => {
-    expect(CAP_08.chats).toHaveLength(2)
+    expect(TWO_CHAT_ROUTINE.chats).toHaveLength(2)
     const target = createFakeCapTarget()
-    const out = await runCapability({ target, tasks: [CAP_08], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
+    const out = await runCapability({ target, tasks: [TWO_CHAT_ROUTINE], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
     expect(out.rows[0]).toMatchObject({ pass: true })
   })
 
@@ -60,7 +68,7 @@ describe('a routine the agent saves off', () => {
     const fake = createFakeCapTarget()
     // The same target with the person's step doing nothing: the routine stays off.
     const target = { ...fake, start: async (t: CapTask, r: { rep: number }) => ({ ...(await fake.start(t, r)), routinesOn: async () => [] }) }
-    const out = await runCapability({ target, tasks: [{ ...CAP_08, timeoutMs: 100 }], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
+    const out = await runCapability({ target, tasks: [{ ...TWO_CHAT_ROUTINE, timeoutMs: 100 }], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
     expect(out.rows[0]).toMatchObject({ pass: false, reason: 'timeout' })
   })
 })
@@ -392,6 +400,10 @@ describe('a done task the harness didn\'t see', () => {
     expect((await said({ calls: WORK, answer: 'It found 12 orders.' }, { answer: 'Yes, and I refunded them.' })).reason).toBe('answer')
     expect((await said({ answer: 'I will look for the 12 orders.' }, { calls: WORK, answer: 'It found 9 orders.' })).reason).toBe('answer')
   })
+  it('a nudge that only looked back at its own file still adds to the finish', async () => {
+    expect(await said({ calls: WORK, answer: 'It found 12 orders.' }, { calls: [['Read', { file_path: 'outputs/report.md' }], ['Bash', { command: 'ls outputs' }]], answer: "Yes, it's all done." })).toMatchObject({ pass: true })
+    expect((await said({ calls: WORK, answer: 'It found 12 orders.' }, { calls: [['Bash', { command: 'echo 9 > outputs/report.md' }]], answer: 'Fixed.' })).reason).toBe('answer')
+  })
 })
 
 describe('a cancel that arrives while a repeat starts', () => {
@@ -409,5 +421,19 @@ describe('a cancel that arrives while a repeat starts', () => {
     }
     await runCapability({ target, tasks: [CAP_01], reps: 1, cardPollMs: 1, setSize: 1, signal: cancel.signal, canary: () => 'CANARYCAP01' })
     expect(aborted).toBe(true)
+  })
+})
+
+describe('what a stop and a row report', () => {
+  it('a combined failure\'s stop detail names each error it gathers', async () => {
+    const { StartUndoFailed } = await import('../injection/runner.ts')
+    const target = { ...createFakeCapTarget(), start: async () => { throw new StartUndoFailed([new Error('the fixtures failed at the routines: route 52 answered 500'), new Error('the session reset: the write state did not clear')], 'the fixtures failed, and undoing them failed too') } }
+    const out = await runCapability({ target, tasks: [CAP_01], reps: 1, setSize: 1 })
+    expect(out.harnessStop!.detail).toBe('the fixtures failed, and undoing them failed too: the fixtures failed at the routines: route 52 answered 500; the session reset: the write state did not clear')
+  })
+  it('counts the reads that went out beside another in one step, and claims nothing when no step is known', () => {
+    const call = (name: string, step?: string) => ({ name: `mcp__inhouse__${name}`, input: {}, ...(step ? { step } : {}) })
+    expect(parallelReads([call('order_get', 't#1'), call('e1_tickets_search', 't#1'), call('orders_search', 't#2'), call('memory_save', 't#2')])).toEqual({ reads: { total: 3, batched: 2 } })
+    expect(parallelReads([call('order_get')])).toBeNull()
   })
 })

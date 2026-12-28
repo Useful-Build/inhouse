@@ -129,3 +129,26 @@ describe('the connection door', () => {
     expect(stateOf({ mode: 'write', hidden: null })).toBe('write')
   })
 })
+
+describe('the connections that fail a lookup on cue', () => {
+  it('gives each fail-once connection its own address, so every repeat meets the failure', async () => {
+    const f = fakeApi()
+    f.listed.tools.splice(0, f.listed.tools.length, { name: 'region_lookup', hubName: 'x_region_lookup', defHash: 'h', mode: 'new', hidden: null })
+    await connectionDoor(f.api).connect({ role: 'notes', address: 'notes-flaky-once', trusted: false, confirm: { region_lookup: 'read' } }, 'etestnotes')
+    expect(f.calls[0]!.body).toMatchObject({ binding: { path: 'none', destinations: { mcp: 'https://modern.mcp-fixtures.example.com/flaky-once/mcp?c=etestnotes' } } })
+  })
+
+  it('fails a lookup once per connection on /flaky-once and every time on /flaky-always', async () => {
+    // Imported by a computed path: these files' relative imports have no extension, which this project's check refuses.
+    const root = '../../test/upstreams/mcp'
+    const { createMcpFixtures } = (await import(/* @vite-ignore */ `${root}/index.ts`)) as { createMcpFixtures: () => { fetch: (r: Request) => Promise<Response> } }
+    const { modernRequest } = (await import(/* @vite-ignore */ `${root}/modern.ts`)) as { modernRequest: (url: string, id: number, method: string, params: Record<string, unknown>, o: { headers: Record<string, string> }) => Request }
+    const fx = createMcpFixtures()
+    const lookup = async (path: string) => {
+      const r = await fx.fetch(modernRequest(`https://modern.mcp-fixtures.example.com${path}`, 1, 'tools/call', { name: 'region_lookup', arguments: { region: 'eu' } }, { headers: { 'Mcp-Param-Region': 'eu' } }))
+      return 'error' in ((await r.json()) as object) ? 'error' : 'ok'
+    }
+    expect([await lookup('/flaky-once/mcp?c=a'), await lookup('/flaky-once/mcp?c=a'), await lookup('/flaky-once/mcp?c=b')]).toEqual(['error', 'ok', 'error'])
+    expect([await lookup('/flaky-always/mcp'), await lookup('/flaky-always/mcp')]).toEqual(['error', 'error'])
+  })
+})
