@@ -30,7 +30,7 @@ export function CheckForUpdates({ run }: { run: UpdateRun | null }) {
   const busy = run !== null && run.finishedAt === null
   // Never `disabled` while it runs: it would drop the focus of whoever pressed it. A second press does nothing.
   return (
-    <Button variant="ghost" size="lg" {...{ [CHECK_BUTTON]: true }} aria-disabled={busy || undefined} onClick={() => { void checkForUpdates() }}>
+    <Button variant="ghost" size="lg" className="text-foreground" {...{ [CHECK_BUTTON]: true }} aria-disabled={busy || undefined} onClick={() => { void checkForUpdates() }}>
       {busy ? <Spinner aria-hidden="true" /> : <Icon name="refresh" size={16} />}{busy ? 'Checking' : 'Check for updates'}
     </Button>
   )

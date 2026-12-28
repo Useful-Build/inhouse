@@ -214,7 +214,7 @@ function useFocusPick(pick: (v: string) => void) {
   }
 }
 
-const PILL = 'rounded-lg px-3.5 py-2 hover:bg-foreground/5 data-[state=on]:bg-fill-hover data-[state=on]:shadow-none'
+const PILL = 'rounded-lg px-3.5 py-2 text-base font-normal hover:bg-foreground/5 data-[state=on]:bg-fill-hover data-[state=on]:shadow-none'
 // Muted text in a picked segment (a count) steps up so it keeps 4.5:1 on the picked fill (--app-picked-muted).
 const PICKED = 'data-[state=on]:picked-muted'
 

@@ -72,7 +72,7 @@ export function AddButton({ label, tip, cover, className, ...rest }: Omit<Compon
   return (
     <span className={cn('flex flex-none', !cover && CARD_END)}>
       <IconButton icon="add" size={18} label={label} tip={tip} {...rest}
-        className={cn('bg-brand-tint text-brand-text hover:bg-brand/12 hover:text-brand-text', cover && 'after:absolute after:inset-0 after:rounded-2xl', className)} />
+        className={cn('rounded-lg bg-brand/12 text-brand-text hover:bg-brand/20 hover:text-brand-text', cover && 'after:absolute after:inset-0 after:rounded-2xl', className)} />
     </span>
   )
 }

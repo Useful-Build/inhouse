@@ -48,6 +48,7 @@ const FINE: Fine[] = [
   { missing: ['tools'], pages: ['Usage'], line: /^(?:\w+ ){2}\d{5}$/, why: 'a tool goes by the name Usage has for it' },
   { missing: ['tools'], pages: ['Routines', 'a routine'], line: /^(?:Uses .*|(?:1 tool · )?Read only)$/, why: 'that it only reads is right; which tool it reads comes with the list' },
   { missing: ['connection'], pages: ['a tool being connected'], line: /^(?:Address|Today at|\d+:\d\d\s[AP]M|Copy details)$/, why: 'a screen reader hears the first step until the connection says which it is at; a failure says when, and gives its details' },
+  { missing: ['connection'], pages: ['a tool being connected'], line: /^Connect a tool$/, why: "the dialog's title is the step someone is on, and names the tool (Connect <name>) once the connection says which" },
   { missing: ['members'], pages: ['Usage'], line: /^[A-Z]{2}$/, why: 'initials stand in for the photos the team list has' },
   { missing: ['members'], pages: ['Settings, you-general'], line: /(?:^| · )Member$/, why: 'the role is right; only the job title beside it is missing' },
   { missing: ['models'], pages: ['Today'], line: /^(?:Model: )?(?:\w+ ){2}\d{5}$|^Send$/, why: 'Send says why it waits; the bar with Retry shows once the composer is open' },
