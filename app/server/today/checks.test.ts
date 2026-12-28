@@ -188,6 +188,61 @@ describe('a card that turns urgent after it was set aside', () => {
     const { check } = await backAt10()
     expect((await check('13:00', { coverage: 'incomplete', gaps: ['orders'], items: [item('g', 0)] })).sort()).toEqual(['a', 'g'])
   })
+
+  it('keeps a dismissed red model card hidden when a later run lists different source examples', async () => {
+    const run = async (time: string, sources: { n: string; text: string }[]) => {
+      const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
+      await deliver(s, { coverage: 'complete', gaps: [], items: [{ ...item('a', 0, RED), sources }] }, s.claimed + 180_000)
+    }
+    const today = async (time: string) => {
+      const t = await read(`2026-06-01T${time}:00-04:00`)
+      return { listed: t.items.map(p => nameOfTitle(p.title)), handled: t.handled.map(h => nameOfTitle(h.item.title)), escalated: t.escalatedIds ?? [], rev: t.aside[await idOf('a')]?.rev ?? 0 }
+    }
+    await run('06:00', [{ n: '#1001', text: 'first' }])
+    expect(await todayStore({ db }).setAside({ id: await idOf('a'), reason: 'dismissed', ifRev: 0 }, { actorId: MEMBER, requestId: 'rj-07', nowMs: at('2026-06-01T07:00:00-04:00') })).toHaveProperty('ok')
+    await run('08:00', [{ n: '#1002', text: 'different example' }, { n: '#1003', text: 'another example' }])
+    expect(await today('08:30')).toEqual({ listed: [], handled: ['a'], escalated: [], rev: 1 })
+  })
+
+  it('brings back a dismissed red low-stock card only when a product is newly late, not when one is only due', async () => {
+    const id = await itemId('low-stock', DAY)
+    const line = (variantId: string, orderBy: string | null) => ({
+      variantId, sku: variantId, title: variantId, supplier: null, deliveryDays: orderBy === null ? null : 7, minOrder: null, packSize: null, unitCost: null,
+      sold: 14, available: 1, onWay: 0, daysLeft: 1, runOut: DAY, orderBy, need: orderBy === null ? null : 10, quantity: null, cost: null, missing: [],
+    })
+    const card = (lines: ReturnType<typeof line>[]) => ({
+      key: 'low-stock', id, sev: RED as '#b23c22', area: 'Stock' as const, title: 'Low stock', sub: '', cost: null, costNote: '', next: 'Order',
+      found: [] as [string, string][], sources: [] as { n: string; text: string }[], since: null, foundAt: { iso: '2026-06-01T10:00:00.000Z', ms: at('2026-06-01T10:00:00Z') }, routineRun: 'r',
+      reorder: { today: DAY, readAt: { iso: '2026-06-01T10:00:00.000Z', ms: at('2026-06-01T10:00:00Z') }, soldDays: 14, coverDays: 30, lines, total: lines.length },
+    })
+    const { itemUpsert } = await import('./result.ts')
+    const save = async (time: string, lines: ReturnType<typeof line>[]) => {
+      const endMs = at(`2026-06-01T${time.slice(0, 2)}:03:00-04:00`)
+      const s = await addSlot(time, `2026-06-01T${time}:00-04:00`)
+      await itemUpsert(db, { slot_key: s.key, local_date: DAY, claimed_at_ms: s.claimed }, s.runId, card(lines), endMs).run()
+      await db.prepare("UPDATE routine_slots SET state = 'ended', ended_at_ms = ? WHERE slot_key = ?").bind(endMs, s.key).run()
+    }
+    const dismiss = (time: string, ifRev: number) => todayStore({ db }).setAside({ id, reason: 'dismissed', ifRev }, { actorId: MEMBER, requestId: `ls-${time}`, nowMs: at(`2026-06-01T${time}:00-04:00`) })
+    const lateDay = '2026-05-31'
+
+    await save('06:00', [line('v1', lateDay), line('v2', DAY)])
+    expect(await dismiss('07:00', 0)).toHaveProperty('ok')
+
+    // A newly listed product that is only due (or has no order-by date) stays hidden.
+    await save('08:00', [line('v1', lateDay), line('v2', DAY), line('v3', DAY), line('v4', null)])
+    expect((await read('2026-06-01T08:30:00-04:00')).items.map(p => p.id)).not.toContain(id)
+
+    // An already-listed product turning late brings the card back without marking it moved up.
+    await save('10:00', [line('v1', lateDay), line('v2', lateDay), line('v3', DAY), line('v4', null)])
+    const back = await read('2026-06-01T10:30:00-04:00')
+    expect(back.items.map(p => p.id)).toContain(id)
+    expect(back.escalatedIds).toEqual([])
+
+    // Dismissed again with the same late products, it stays hidden.
+    expect(await dismiss('11:00', back.aside[id]!.rev)).toHaveProperty('ok')
+    await save('12:00', [line('v1', lateDay), line('v2', lateDay), line('v3', DAY), line('v4', null)])
+    expect((await read('2026-06-01T12:30:00-04:00')).items.map(p => p.id)).not.toContain(id)
+  })
 })
 
 describe('overlapping runs: the one claimed later wins', () => {

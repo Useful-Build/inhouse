@@ -21,7 +21,7 @@ import {
   approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, nextCheckName, nextText, sceneOf, setupOpen, setupSteps, stepsLeft,
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
-import { checkDots, checkedLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, toolRowsSayIt, type HandledCard } from '../state/today-day'
+import { checkDots, checkedLine, checkingLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, toolRowsSayIt, type HandledCard } from '../state/today-day'
 import { cardClicks, leaveList, rulesGone, setCardAside, takeRuleBack, undoable, useTodayVisit } from '../state/today-visit'
 import type { AttachedCard } from '../state/store-types'
 import { mac } from '../shell/nav'
@@ -343,6 +343,7 @@ function DeskToday() {
   // The clear day says it in its own card, and a stopped or running check in its rows.
   const notices = shown === 'todo' || shown === 'list' || (shown === 'handled' && (kind === 'cards' || sceneName === 'handled')) ? tools : []
   const checked = checkedLine(ctx, now, d)
+  const running = checkingLine(ctx, d)
   const dots = checkDots(ctx, now, d)
   let status: HeaderStatus | null
   let { headline } = v.head
@@ -350,9 +351,12 @@ function DeskToday() {
     const head = sceneHead(ctx, { scene: scene.scene, head: v.head, now, d, admin: v.admin })
     ;({ status, headline } = head)
   } else {
-    status = v.line?.amber && !(notices.length > 0 && toolRowsSayIt(ctx))
-      ? { kind: 'notice', text: v.line.text, fix: v.line.fix ? { label: v.line.fix.label, onClick: () => runFix(v.line!.fix!) } : null }
-      : checked ? { kind: 'line', text: checked, tone: 'brand', checks: dots } : null
+    // A running check replaces an earlier check's line while cards stay open, matching the Checking scene.
+    status = running
+      ? { kind: 'line', text: running, tone: 'brand', checks: dots }
+      : v.line?.amber && !(notices.length > 0 && toolRowsSayIt(ctx))
+        ? { kind: 'notice', text: v.line.text, fix: v.line.fix ? { label: v.line.fix.label, onClick: () => runFix(v.line!.fix!) } : null }
+        : checked ? { kind: 'line', text: checked, tone: 'brand', checks: dots } : null
   }
   let side: ReactNode
   if (scene && shown === 'scene') side = <TodaySceneSide {...scene} />

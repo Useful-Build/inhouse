@@ -22,9 +22,7 @@ const MOVES_TODAY: { states: string[]; upTo: number; why: string }[] = [
 // Other faults that are there today, each only at the window sizes it names and no bigger than `px`. One that is gone from a
 // state or size it names fails the sweep too, so this list only shrinks. `element` is part of the element's description in
 // the message.
-const KNOWN: { states: string[]; at: string[]; rule: Fault['rule']; element: string; px: number; why: string }[] = [
-  { states: ['act-today-ask'], at: ['1100x700', '1280x800'], rule: 'reach', element: 'today-tab-todo', px: 5, why: 'on a short window the lift for the open composer takes the top 5px off the switch' },
-]
+const KNOWN: { states: string[]; at: string[]; rule: Fault['rule']; element: string; px: number; why: string }[] = []
 const unknown = [...MOVES_TODAY, ...KNOWN].flatMap(k => k.states).filter(name => !STATES.some(s => s.name === name))
 if (unknown.length) throw new Error(`MOVES_TODAY or KNOWN names states that states.ts doesn't have: ${unknown.join(', ')}`)
 

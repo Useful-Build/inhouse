@@ -21,7 +21,9 @@ Today: the page frame and header (Today and New Task redesign)
             from `check.lastAt` and `check.nextAt` (the check's own time, not the minute it ended; the routine's last and
             next when the server sends neither; every "Last full check" on Today is `check.lastAt` too, not the
             time the figures were read, which a check that then fails also writes; with no `lastAt` it's that time,
-            except beside a status card, where no time is named), or the amber line with its fix for a status card or a store that isn't
+            except beside a status card, where no time is named), or while a check runs (even a Run now outside a scheduled
+            slot, with cards open too) "The <time> check started. Usually done in about 3 minutes." (hiding an earlier check's
+            notice while it runs), or the amber line with its fix for a status card or a store that isn't
             connected (no line when the store's login ran out: the banner above says it, with Reconnect); a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
             everything: refunds, returns."); and the Approvals chip ("{n} waiting for you · Open Approvals", hidden at 0,
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
@@ -43,7 +45,8 @@ Today: the page frame and header (Today and New Task redesign)
             bottom air ease down with the frame's own height from their board values at 1440 x 900 to short-window floors,
             and the ring (stage, dock and hint) scales continuously between 0.76 and 1 to fit the room left between the
             header and the composer, giving the freed room back so its dock and hint stay above the composer at any height;
-            while the composer is open the ring's 0.94 lift composes with that scale and its hint folds away, keeping the
+            while the composer is open the ring's 0.94 lift composes with that scale, its lift is capped to the room above
+            the switch (so the switch stays in view on short windows) and its hint folds away, keeping the
             combined scale at or above 0.76, and nothing scrolls under the dock (1280 x 720 open fits at the floor with its
             margin giving back the last few pixels, at most the lift's 14px). As a long draft grows the composer (to its
             8-line cap) the middle gets what's left and the ring refits down to its floor; past that the middle scrolls,
@@ -96,7 +99,8 @@ Today: To do and Handled today (Wave 4)
             0.12 darker; a stamp takes the band's place (DONE, BACK TOMORROW, NOT A PROBLEM, ASKED INHOUSE), and the dock
             holds "Done at 2:16 PM", Open task (an asked card) and Bring back to To do, which stays on the next card until
             none is left. Once nothing is to do, the day's handled cards are a list ("You handled all 8 cards today", "Next
-            check at 6:00 PM. Anything new lands here.") with an 8px gap below the switch: state, tools, title, time and Undo. Undoing keeps the list: the row
+            check at 6:00 PM. Anything new lands here.") with an 8px gap below the switch: state, tools, title (wrapping up
+            to two lines), time and Undo. Undoing keeps the list: the row
             reads "Back on Today" with Redo, and a banner says how many are back with "Show it" or "Show them", which brings
             the ring. A card a new check finds brings the ring by itself
   Covered:  src/screens/today/today-page.test.ts (the page over the demo's agent: the switch, Undo by button and keys, the
@@ -265,8 +269,11 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             earlier check of the day, "Still open from 7:30 AM, not checked again."; it stays in the header's count and
             at stake, since nothing says it's over; its window says the day it was checked, "on Mon, Jun 1 at 7:31 AM"; not one
             whose fix closed since it was found), so an open dispute stays while Stripe needs a sign-in; a failed or invalid run
-            changes nothing; snooze and "Not a problem" hold for the day, unless the card turns red after it (a later check, or a
-            supply fact a person saved): then it's back on Today while it's red, until someone sets the red one aside. The bell rings only for ids not yet stored
+            changes nothing; snooze and "Not a problem" hold for the day, unless the card turns red after it, or a product
+            becomes late on an already-red low-stock card (a later check, or a supply fact a person saved): then it's back
+            on Today while it's red, without being marked moved up when it was already red, until someone sets it aside
+            again (a product that's only due, or another set of model `sources` examples, leaves it hidden). Long
+            card text cut to a limit breaks at a word boundary when spaces are present. The bell rings only for ids not yet stored
             that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
             deadline with no run, the card names that time ("The 1:00 PM check hasn't run"); a first time moved later
             after the day's scheduled check already had its turn isn't owed that day. `GET /api/today` adds

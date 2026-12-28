@@ -29,7 +29,7 @@ import { checkOffValue, checkReads, fillActivity, morningReadTools } from './der
 import { setNow } from './display'
 import { ideasInput } from './new-task-ideas'
 import { MORNING_CHECK, storeDisconnected } from './today'
-import { STATE_WORD, checkClock, checkDots, checkedLine, clearButSkipped, dayCards, freshnessOf, minutesIn, offTools, toolNotices, type HandledCard } from './today-day'
+import { STATE_WORD, checkClock, checkDots, checkedLine, checkingLine, clearButSkipped, dayCards, freshnessOf, minutesIn, offTools, toolNotices, type HandledCard } from './today-day'
 import { checkingTools, leadLine, receiptGroups, salesChange, sceneMeter, stillAsk, stoppedAt } from './today-scene'
 
 const D: Display = { timeZone: 'America/New_York', locale: 'en-US' }
@@ -86,6 +86,13 @@ describe("the day's checks", () => {
     expect(checkClock(ctxOf(), on('15:12'), D)).toBe(t('3:12~PM'))
     expect(minutesIn(ctxOf(), on('14:03'), D)).toBe(3)
     expect(minutesIn(ctxOf(), on('15:12'), D)).toBeNull()
+  })
+  test("the running check's line names its start time, including a Run now outside a scheduled slot", () => {
+    expect(checkingLine(ctxOf(), D)).toBeNull()
+    const scheduled = { startedAt: on('14:02'), found: null, sources: [] }
+    expect(checkingLine(ctxOf({ todayScene: { ...NO_TODAY_SCENE, progress: scheduled } }), D)).toBe(t('The 2:00~PM check started. Usually done in about 3 minutes.'))
+    const runNow = { startedAt: on('15:12'), found: null, sources: [] }
+    expect(checkingLine(ctxOf({ todayScene: { ...NO_TODAY_SCENE, progress: runNow } }), D)).toBe(t('The 3:12~PM check started. Usually done in about 3 minutes.'))
   })
   test("without the check's times, the routine's own last and next runs stand in", () => {
     const old = { lastAt: null, nextAt: null, newAt: {}, escalatedIds: [] }

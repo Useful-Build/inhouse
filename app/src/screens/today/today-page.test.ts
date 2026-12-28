@@ -761,6 +761,19 @@ describe('what each person gets', () => {
     })
   })
 
+  test('a running Run now replaces the checked line and an earlier amber line while cards stay open', async () => {
+    await scenesReady
+    act(() => demo!.setDemo({ scenario: 'Busy morning', viewAs: 'admin' }))
+    const from = agent.read()
+    const startedAt = { iso: new Date(from.todayCheck.lastAt!.ms + 69 * 60_000).toISOString(), ms: from.todayCheck.lastAt!.ms + 69 * 60_000 }
+    const failed = { ...from.problems.find(p => p.title === DISPUTE)!, id: 'p_check_2026-12-15_failed_BBBBBBBBBBBBBBBBBBBBBB', title: "The 11:30 AM check didn't finish", sub: '', logos: ['shopify'], draftedAt: startedAt }
+    vi.spyOn(agent, 'read').mockReturnValue({ ...from, problems: [...from.problems, failed], todayScene: { ...from.todayScene, progress: { startedAt, found: null, sources: [] } } })
+    await open()
+    expect(q('article[data-front]')).not.toBeNull()
+    expect(q('[data-check-line=amber]')).toBeNull()
+    expect(q('[data-check-line]')?.textContent).toMatch(/^The \d{1,2}:\d\d\s[AP]M check started\. Usually done in about 3 minutes\.$/)
+  })
+
   test('each scene opens with its own words', async () => {
     const said = async (s: Scenario) => { await open(s); const t = host.textContent ?? ''; close(); return t.replaceAll(' ', ' ') }
     const checking = await said('Checking now')

@@ -32,15 +32,21 @@ const [AMBER, RED] = SEVERITIES
  * claimed_at_ms)). `first_slot_key` and `created_at_ms` are the first insert's: a later run updates the card, not when it
  * was first found (Today build 2, dedupe rule 2). A card a later run finds red after the stored row was amber (or was
  * already marked) is marked `escalated`, read from the row it replaces: no other table holds a card's history. `redAtMs`,
- * when it turned red, goes with it, and both stay while it's red.
+ * when it turned red, goes with it, and both stay while it's red. A product that becomes late on an already-red low-stock
+ * card refreshes `redAtMs` without setting `escalated`, so a card set aside before it turned late comes back without
+ * reading as moved up. Other cards stay put because their `sources` hold examples, not a full list.
  * `found_claimed_at_ms` is this run's claim: it found the kind.
  */
+const LATE_LINES = (json: string) => `SELECT json_extract(l.value, '$.variantId') FROM json_each(${json}, '$.reorder.lines') l WHERE json_extract(l.value, '$.orderBy') < json_extract(${json}, '$.reorder.today')`
+const HAS_NEW_LATE = `EXISTS (${LATE_LINES('excluded.item_json')} EXCEPT ${LATE_LINES('today_items.item_json')})`
+
 export const itemUpsert = (db: D1Database, slot: Pick<EndSlot, 'slot_key' | 'local_date' | 'claimed_at_ms'>, runId: string, item: TodayItem, nowMs: number): D1PreparedStatement =>
   db.prepare(
     `INSERT INTO today_items (id, key, local_date, slot_key, claimed_at_ms, run_id, item_json, created_at_ms, first_slot_key, found_claimed_at_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?4, ?5)
       ON CONFLICT (id) DO UPDATE SET slot_key = excluded.slot_key, claimed_at_ms = excluded.claimed_at_ms, run_id = excluded.run_id, found_claimed_at_ms = excluded.found_claimed_at_ms,
         item_json = CASE WHEN json_extract(excluded.item_json, '$.sev') <> ?9 THEN excluded.item_json
           WHEN json_extract(today_items.item_json, '$.sev') = ?10 THEN json_set(excluded.item_json, '$.escalated', json('true'), '$.redAtMs', ?8)
+          WHEN ${HAS_NEW_LATE} THEN json_patch(excluded.item_json, json_object('escalated', today_items.item_json -> '$.escalated', 'redAtMs', ?8))
           ELSE json_patch(excluded.item_json, json_object('escalated', today_items.item_json -> '$.escalated', 'redAtMs', today_items.item_json -> '$.redAtMs')) END
       WHERE excluded.local_date = today_items.local_date AND excluded.claimed_at_ms > today_items.claimed_at_ms`,
   ).bind(item.id, item.key, slot.local_date, slot.slot_key, slot.claimed_at_ms, runId, JSON.stringify(item), nowMs, RED, AMBER)

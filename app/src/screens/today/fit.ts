@@ -113,29 +113,34 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       const avail = settled > 0 ? settled : live
       if (!(avail > 0)) return
 
-      if (!ring) {
-        el.style.removeProperty('--today-scale')
-        el.style.removeProperty('--today-fit-height')
-        el.style.removeProperty('--today-fit-room')
+      const liftRoom = (): number | null => {
         const lift = middle.querySelector<HTMLElement>('[data-today-lift]')
         const switchEl = middle.querySelector<HTMLElement>('[data-today-switch]')
-        if (!lift || !composing) { el.style.removeProperty('--today-lift-room'); return }
+        if (!lift || !composing) { el.style.removeProperty('--today-lift-room'); return null }
         const applied = translateY(lift)
         const switchTop = switchEl ? switchEl.getBoundingClientRect().top - applied : lift.getBoundingClientRect().top - applied
         const prev = lift.previousElementSibling
         const floor = Math.max(middleRect.top, prev instanceof HTMLElement ? prev.getBoundingClientRect().bottom : -Infinity)
         const allowed = Math.max(0, switchTop - floor)
         el.style.setProperty('--today-lift-room', `${-allowed}px`)
+        return allowed
+      }
+
+      if (!ring) {
+        el.style.removeProperty('--today-scale')
+        el.style.removeProperty('--today-fit-height')
+        el.style.removeProperty('--today-fit-room')
+        liftRoom()
         return
       }
 
-      el.style.removeProperty('--today-lift-room')
       // jsdom has no layout; in a browser the stage has its fixed height from the first layout.
       const scalable = ring.offsetHeight
       if (scalable <= 0) {
         el.style.removeProperty('--today-scale')
         el.style.removeProperty('--today-fit-height')
         el.style.removeProperty('--today-fit-room')
+        el.style.removeProperty('--today-lift-room')
         return
       }
       // The wrapper's transform doesn't change inner's own box; its margin-bottom is the room the current scale frees.
@@ -159,9 +164,12 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
       const nextHeight = `${scalable}px`
       if (el.style.getPropertyValue('--today-fit-height') !== nextHeight) el.style.setProperty('--today-fit-height', nextHeight)
       if (el.style.getPropertyValue('--today-scale') !== nextScale) el.style.setProperty('--today-scale', nextScale)
+      // Cap the ring's lift to the room above the switch too, and never give back more margin than the lift carries up.
+      const allowed = liftRoom()
+      const cap = allowed === null ? LIFT_ROOM : Math.min(LIFT_ROOM, allowed)
       // At the floor the open ring can still be a few pixels taller than the room; the negative margin absorbs up to
       // the lift's own room, so nothing scrolls under the dock for those, and a taller overhang scrolls the middle.
-      const { room, pin } = openFit(fixed + scalable * rounded, avail, composing)
+      const { room, pin } = openFit(fixed + scalable * rounded, avail, composing, cap)
       const nextRoom = room > 0 ? `${-room}px` : ''
       if (el.style.getPropertyValue('--today-fit-room') !== nextRoom) {
         if (nextRoom) el.style.setProperty('--today-fit-room', nextRoom)
