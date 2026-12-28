@@ -18,11 +18,14 @@ import { ConnectorPage } from './ConnectorPage'
 import type { PageNotice } from './ConnectorPage'
 import { canLines, readOnlyLine } from './levels'
 import type { CanLine } from './levels'
-import { ASK_FIRST_MEANS, ASKS_FIRST_TITLE, levelOf, ShopifyPermissions, useShopifyActions } from './ShopifyPermissions'
+import { ASK_FIRST_MEANS, levelOf, ShopifyPermissions, useShopifyActions } from './ShopifyPermissions'
 import type { UsedBy } from './skills-using'
 import { useControls } from './use-controls'
 import { pausedNotice, signInEnded } from './view'
 import type { Notice, ToolTab } from './view'
+
+/** How Shopify is connected: ours to set up, so there's no sign-in to renew here. */
+const SHOPIFY_NOTE = 'Connected through a custom app on your store, set up by Inhouse support.'
 
 export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: string; manage: boolean; admins: readonly string[]; skills: UsedBy }) {
   const ctx = useCtx()
@@ -64,8 +67,8 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
         ? login({ icon: 'link_off', title: `${name} isn't connected yet`, text: "Inhouse can't read it until it connects.", ask: manage ? 'signin' : 'none', action: manage ? 'Connect' : null, who: manage ? null : askAdmins(admins) }, 'Connecting')
         : null
 
-  const connected = view.state === 'connected' || held || lost
-  const facts: DetailFact[] = [{ label: 'Status', value: <span data-tool-status className={lost ? 'text-warning-text' : undefined}>{held ? 'Access paused' : view.statusText}</span> }]
+  const connected = view.state === 'connected' || held
+  const facts: DetailFact[] = [{ label: 'Status', value: <span data-tool-status>{held ? 'Paused' : lost ? 'Sign-in ended' : view.statusText}</span> }]
   if (connected && tool.since !== undefined) facts.push({ label: 'Since', value: fmtDay(tool.since, display()) })
   facts.push({ label: 'Used by', value: 'Whole team' }, { label: 'Actions', value: 'Kept up to date by Inhouse' })
   if (view.lastRead !== null) facts.push({ label: 'Last read', value: view.lastRead })
@@ -76,7 +79,7 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
   const drafts = view.abilities.find(ab => ab.key === 'draft')
   const can: CanLine[] = !usable ? []
     : isShopify
-      ? list === null ? [] : canLines([...list.reads.map(r => ({ title: r.title, level: 'allow' as const })), ...list.writes.map(w => ({ title: w.title, level: levelOf(w) }))], list.writes.length > 0, name).map(l => (l.key === 'approve' ? { ...l, title: ASKS_FIRST_TITLE } : l))
+      ? list === null ? [] : canLines([...list.reads.map(r => ({ title: r.title, level: 'allow' as const })), ...list.writes.map(w => ({ title: w.title, level: levelOf(w) }))], list.writes.length > 0, name)
       : reads.tag === 'On' ? [{ key: 'allow', icon: 'check_circle', title: 'On its own', text: reads.text, count: null }, ...(!tool.acts ? [readOnlyLine(name)] : drafts?.tag === 'On' ? [{ key: 'approve' as const, icon: 'front_hand', title: 'Asks first', text: drafts.text, count: null }] : [])] : []
   const unread = !isShopify || list !== null ? undefined
     : shopify.state.status === 'error' ? <LoadError what="Shopify's actions" error={shopify.state.error} onRetry={shopify.retry} />
@@ -84,17 +87,17 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
 
   return (
     <>
-      <ConnectorPage name={name} mark={<LogoTile k={toolKey} size="xl" className="shadow-card" />} about={tool.desc}
+      <ConnectorPage name={name} mark={<LogoTile k={toolKey} size="xl" className="rounded-plugin-card" />} about={tool.desc}
         actions={<>
           {manage && tool.canDisconnect && disconnectButton}
           {manage && view.state === 'connected' && pauseButton}
-          {view.state === 'connected' && <Button size="lg" aria-label={`Ask about ${name}`} onClick={() => newChat(`In ${name}, `)}><Icon name="chat_bubble" size={17} />Ask</Button>}
+          {view.state === 'connected' && <Button size="lg" aria-label={`Ask about ${name}`} onClick={() => newChat(`In ${name}, `)}><Icon name="chat_bubble" size={18} />Ask</Button>}
         </>}
         notice={notice}
-        problem={tool.revokeFailed && <p data-revoke-failed className="mt-4 text-sm text-pretty text-warning-text">{`${name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</p>}
+        problem={tool.revokeFailed && <p data-revoke-failed className="mt-6.5 text-sm text-pretty text-warning-text">{`${name}'s access wasn't removed on its side when it was last disconnected. Remove the app there too.`}</p>}
         tab={tab} onTab={setTab} questions={view.examples} onAsk={q => { void ask(q) }}
         can={can} waiting={usable ? unread : undefined}
-        facts={facts} note={`${tool.conn}. Your data stays in your ${name} account.`} skills={skills}
+        facts={facts} note={isShopify ? SHOPIFY_NOTE : undefined} skills={skills}
         permissions={!isShopify ? undefined : {
           count: list === null || !usable ? undefined : list.reads.length + list.writes.length,
           edits: list?.can.edit === true, ask: list === null || list.can.edit ? null : askAdmins(admins, 'change one'), asksFirst: ASK_FIRST_MEANS,

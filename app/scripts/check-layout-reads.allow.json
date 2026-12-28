@@ -23,7 +23,6 @@
   "e2e/settings-agent-data.spec.ts": 1,
   "e2e/ship/setup-gaps.spec.ts": 1,
   "e2e/ship/split-view.spec.ts": 2,
-  "e2e/skill-references-phone.spec.ts": 1,
   "e2e/slack-channel-phone.spec.ts": 1,
   "e2e/today-approvals-phone.spec.ts": 2,
   "e2e/today-fit.spec.ts": 2,

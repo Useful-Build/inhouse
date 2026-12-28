@@ -29,6 +29,7 @@ vi.mock('../../../agent', () => ({
   now: () => Date.now(),
 }))
 vi.mock('../connect/leave', () => ({ leaveFor: vi.fn() }))
+vi.mock('../../plugin-trail', () => ({ useOpenedFrom: () => null }))
 vi.mock('../../../state/store', () => {
   const state = { go: fake.go, newChat: vi.fn(), showToast: vi.fn(), clearToast: vi.fn(), phone: false, toolTab: null as 'permissions' | null, patch: (p: { toolTab?: 'permissions' | null }) => { Object.assign(state, p) } }
   return { useUi: Object.assign(<T>(sel: (s: typeof state) => T): T => sel(state), { getState: () => state }) }
@@ -66,10 +67,10 @@ const notice = () => host.querySelector('[data-tool-notice]')
 const selectedTab = () => host.querySelector('[role="tab"][aria-selected="true"]')?.textContent
 
 describe("a connection whose tools are left out of the agent's list", () => {
-  test('an Admin reads why and what to do in amber, and Choose tools opens Permissions, never the connect dialog', async () => {
+  test('an Admin reads why and what to do in amber, and Choose actions opens Permissions, never the connect dialog', async () => {
     await show({ leftOut: true })
-    expect(status()?.textContent).toBe('Too many tools')
-    expect(status()?.className).toContain('warning')
+    expect(status()?.textContent).toBe('Needs a look')
+    expect(notice()!.className).toContain('warning')
     expect(notice()!.querySelector('h2')?.textContent).toBe(TITLE)
     expect(notice()!.textContent).toContain(WHY)
     expect(selectedTab()).toBe('Overview')
@@ -77,13 +78,15 @@ describe("a connection whose tools are left out of the agent's list", () => {
     await act(async () => { choose.click() })
     expect(selectedTab()).toBe('Permissions')
     expect(host.querySelector('[data-permissions]')).not.toBeNull()
+    // It opened what it asks for: the notice stays to say why, with nothing left to press.
+    expect([notice()!.textContent!.includes(WHY), notice()!.querySelector('button')]).toEqual([true, null])
     expect(fake.go).not.toHaveBeenCalled()
   })
 
   test('a Member reads the same words and is told to ask an admin, with no button', async () => {
     fake.me = { name: 'Max', can: { editTechnical: false, editBrandSettings: false } }
     await show({ leftOut: true })
-    expect(status()?.textContent).toBe('Too many tools')
+    expect(status()?.textContent).toBe('Needs a look')
     expect(notice()!.textContent).toContain(WHY)
     expect(notice()!.textContent).toContain('Ask Sam.')
     expect(notice()!.querySelector('button')).toBeNull()
@@ -91,7 +94,7 @@ describe("a connection whose tools are left out of the agent's list", () => {
 
   test('a lost login speaks over it, and without the mark the page is quiet again', async () => {
     await show({ state: 'sign_in_again', leftOut: true })
-    expect(status()?.textContent).toBe('Sign in again')
+    expect(status()?.textContent).toBe('Sign-in ended')
     expect(notice()!.textContent).toContain("Kestrel Desk's sign-in ended")
     await show({})
     expect(status()?.textContent).toBe('Connected')

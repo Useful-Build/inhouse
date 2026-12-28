@@ -7,12 +7,12 @@ import type { ConfigExtension } from 'tailwind-merge'
 export const appMergeConfig: ConfigExtension<string, string> = {
   extend: {
     theme: {
-      text: ['hero', 'parent', 'window-title', 'chip', 'stack-count', 'scene-row', 'scene-figure', 'scene-alert', 'scene-tag', 'today-display', 'today-heading', 'today-lead', 'note', 'caps', 'notice', 'approval-title', 'approval-meta', 'approval-row', 'approval-run-title', 'approval-small'],
-      shadow: ['composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab', 'slab-lift', 'ring-front', 'answer'],
-      tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps', 'today', 'band', 'label-wide', 'ask', 'pick', 'approval-title'],
-      leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading', 'ring-title', 'body', 'today', 'pick'],
-      radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'slab', 'ring-note', 'pick', 'ghost', 'scene-tile', 'approval-open'],
-      animate: ['mark-1', 'mark-2', 'mark-3', 'step-in', 'edge-light', 'spark'],
+      text: ['hero', 'parent', 'window-title', 'chip', 'stack-count', 'scene-row', 'scene-figure', 'scene-alert', 'scene-tag', 'today-display', 'today-heading', 'today-lead', 'note', 'caps', 'notice', 'approval-title', 'approval-meta', 'approval-row', 'approval-run-title', 'approval-small', 'plugin-mark', 'doc-heading'],
+      shadow: ['composer-focus', 'selected', 'sheet', 'sheet-lift', 'composer-glow', 'slab', 'slab-lift', 'ring-front', 'answer', 'plugin-lift', 'plugin-thumb'],
+      tracking: ['card', 'section', 'stat', 'heading', 'display', 'caps', 'today', 'band', 'label-wide', 'ask', 'pick', 'approval-title', 'doc-title'],
+      leading: ['figure', 'hero', 'title', 'heading', 'icon', 'card', 'note', 'menu', 'prose', 'reading', 'ring-title', 'body', 'today', 'pick', 'doc'],
+      radius: ['bar', 'composer-pill', 'composer-open', 'composer-chip', 'slab', 'ring-note', 'pick', 'ghost', 'scene-tile', 'approval-open', 'plugin-card', 'plugin-control'],
+      animate: ['mark-1', 'mark-2', 'mark-3', 'step-in', 'edge-light', 'spark', 'plugin-rise', 'plugin-fade'],
       // --container-* (w-, max-w-, columns-) and --spacing-* (min-h-, max-h-, inset, margins) names.
       container: ['sidebar', 'sidebar-rail', 'settings-nav', 'library-nav', 'today-column', 'chat-column', 'composer', 'page-narrow', 'page-default', 'page-wide', 'detail-rail', 'reading-measure',
         'screen-gutter', 'screen-gutter-sm', 'menu-message', 'menu-attach', 'menu-tools', 'menu-mode', 'menu-mode-phone', 'menu-account', 'popover-notifications', 'select-menu', 'problem-panel', 'run-panel-wide', 'activity-panel',
@@ -31,7 +31,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
       // The opening composer's morphs (index.css): each sets `transition`, so it replaces a component's own transition-*.
       transition: ['composer-morph', 'composer-morph-box'],
       'border-w': [{ border: ['hairline'] }],
-      'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'library-list', 'usage-totals', 'trace-stats', 'trace', 'scene-clear', 'scene-stop'] }],
+      'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'library-list', 'usage-totals', 'trace-stats', 'trace', 'scene-clear', 'scene-stop', 'asks'] }],
       // The stacking layers (--app-z-*): z has no theme scale in tailwind-merge.
       z: [{ z: ['raised', 'sidebar', 'composer', 'panel', 'window-scrim', 'window', 'bar', 'trace-scrim', 'trace', 'sheet-scrim', 'sheet', 'viewer-scrim', 'viewer', 'confirm-scrim', 'confirm', 'toast', 'dev'] }],
     },

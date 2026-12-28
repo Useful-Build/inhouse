@@ -2,7 +2,7 @@
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
 // asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
-import type { ConnectionDetail, ConnectionToolsAnswer } from '../../../../shared/contract/connections'
+import type { ConnectionCheckChanges, ConnectionDetail, ConnectionToolsAnswer } from '../../../../shared/contract/connections'
 import { catalogEntryFor } from '../../../../shared/catalog'
 import { CONNECT_REASON_TEXT, connectReasonText } from '../../../../shared/connect-reasons'
 import { askAdmins } from '../../../lib/admins'
@@ -12,7 +12,7 @@ import { STATE, isLeftOut } from './states'
  * Where a personal connection's files go: the Library is the team's, so a file the agent saves from someone's own tool is
  * the team's to see. Said when "Only me" is picked and on that tool's page.
  */
-export const LIBRARY_NOTE = 'Files your Inhouse agent saves from this tool are in Library, where your team can see them.'
+export const LIBRARY_NOTE = 'Files Inhouse saves from it go to Library, where your team can see them.'
 
 /** Who is looking: an Admin connects and reviews, a Member reads. */
 export type Who = 'admin' | 'member'
@@ -41,13 +41,13 @@ export function failedWhy(c: Pick<ToolConnectionDetail, 'lastError'>): string | 
 const REFUSED = CONNECT_REASON_TEXT.signin_refused
 
 /** The status, on the page's Connection rows and in the list. A pause speaks first, as its notice does. */
-export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError' | 'leftOut'>, paused: boolean): string {
+export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError' | 'leftOut' | 'changed'>, paused: boolean): string {
   const s = STATE[c.state]
-  if (s.worked && paused) return 'Access paused'
-  if (s.lost === 'login') return 'Sign in again'
+  if (s.worked && paused) return 'Paused'
+  if (s.lost === 'login') return 'Sign-in ended'
   if (s.lost === 'key') return 'Needs a new key'
   if (s.lost === 'down') return 'Unavailable'
-  if (isLeftOut(c)) return 'Too many tools'
+  if (isLeftOut(c) || (c.state === 'live' && c.changed > 0)) return 'Needs a look'
   if (s.worked) return 'Connected'
   if (s.review) return who === 'admin' ? 'Needs review' : 'Being connected'
   return c.lastError !== undefined ? "Didn't connect" : 'Being connected'
@@ -55,12 +55,12 @@ export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'last
 
 /**
  * Remove's confirm: what it does (it signs out only where the tool holds a login or a key), then what else it touches.
- * No routine or skill records which connected tool it uses, so the second line says how any of them behaves after.
+ * No routine or skill records which connected tool it uses, so the second part says how any of them behaves after.
  */
 export function removeWords(name: string, signsOut: boolean): { text: string; also: string } {
   return {
-    text: `${signsOut ? `Inhouse signs out of ${name} and deletes it here.` : `Inhouse deletes ${name} here.`} Your Inhouse agent can't use it after that. You can add it again from Connectors.`,
-    also: `Routines and skills that use it run without ${name}, and its changes waiting for approval are withdrawn.`,
+    text: signsOut ? `Inhouse signs out of ${name} and deletes it here.` : `Inhouse deletes ${name} here.`,
+    also: 'Changes waiting for approval are withdrawn, and routines and skills that use it run without it. You can connect it again any time.',
   }
 }
 
@@ -218,9 +218,12 @@ export function toolsChanged(before: readonly Pick<ConnectionToolsAnswer['tools'
 /** A moment in a Connection row, from its day ("today", "Dec 2") and time: "Today, 9:41 AM", "Dec 2, 9:41 AM". */
 export const whenOf = (day: string, time: string): string => `${day.charAt(0).toUpperCase()}${day.slice(1)}, ${time}`
 
-/** What a finished check says: no baseline, no change, or how many tools changed. */
-export const checkedWords = (changed: number | null): string =>
-  changed === null ? 'Checked just now.' : changed === 0 ? 'Checked just now. No changes.' : `Checked just now. ${changed === 1 ? 'One action' : `${changed} actions`} changed.`
+/** How many actions a check found new, changed or gone. */
+export const foundIn = (c: ConnectionCheckChanges): number => c.added + c.updated + c.removed
+/** What a finished check says: the hub's own counts, or from a hub that sends none, how many tools changed (null: nothing to compare with). */
+export const checkedWords = (changed: number | null, by?: ConnectionCheckChanges): string =>
+  by !== undefined && foundIn(by) > 0 ? `Just now. ${[by.added > 0 && `${by.added} new`, by.updated > 0 && `${by.updated} updated`, by.removed > 0 && `${by.removed} removed`].filter(Boolean).join(', ')}.`
+    : changed === null ? 'Just now' : changed === 0 ? 'Just now. No changes.' : `Just now. ${changed} changed.`
 
 /** Said for an app the hub holds without its ID (one saved before the hub kept IDs). */
 export const APP_ID_UNSHOWN = "Its ID isn't shown here."

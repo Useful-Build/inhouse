@@ -11,7 +11,8 @@ import { BusyLabel } from './BusyLabel'
 
 export type Working = 'pause' | 'disconnect' | 'remove' | null
 
-export function useControls({ toolKey, name, paused }: { toolKey: string; name: string; paused: boolean }) {
+/** `keeps`: its levels stay through a disconnect, for the next time it's connected. */
+export function useControls({ toolKey, name, paused, keeps = false }: { toolKey: string; name: string; paused: boolean; keeps?: boolean }) {
   const showToast = useUi(s => s.showToast)
   const clearToast = useUi(s => s.clearToast)
   const [working, setWorking] = useState<Working>(null)
@@ -34,8 +35,8 @@ export function useControls({ toolKey, name, paused }: { toolKey: string; name: 
     moved.current = true
     // The toast once the switch is saved; a refusal has the agent's own notice instead (every code tells one).
     agent.setToolPaused(toolKey, !paused).then(() => {
-      if (paused) { showToast(`Your Inhouse agent can read ${name} again.`); return }
-      showToast(`Access paused. Your Inhouse agent has stopped reading ${name}.`, { undo: () => { agent.setToolPaused(toolKey, false).catch(() => {}); clearToast() } })
+      if (paused) { showToast(`Inhouse can read ${name} again.`); return }
+      showToast(`Paused. Inhouse has stopped reading ${name}.`, { undo: () => { agent.setToolPaused(toolKey, false).catch(() => {}); clearToast() } })
     }, () => {}).finally(() => { if (alive.current) setWorking(null) })
   }
   async function disconnect(): Promise<void> {
@@ -55,7 +56,7 @@ export function useControls({ toolKey, name, paused }: { toolKey: string; name: 
   )
   const confirm: ReactNode = confirming && (
     <Confirm label={`Disconnect ${name}`} title={`Disconnect ${name}?`} action="Disconnect" onCancel={() => setConfirming(false)} onConfirm={() => { void disconnect() }}>
-      Your Inhouse agent stops reading {name} and its access is removed. You can connect it again any time.
+      Inhouse signs out of {name} and stops reading it. {keeps ? 'Its permissions are kept for when you connect it again.' : 'You can connect it again any time.'}
     </Confirm>
   )
   return { working, setWorking, resume: flipPause, disconnectButton, pauseButton, confirm }

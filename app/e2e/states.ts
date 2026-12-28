@@ -99,12 +99,12 @@ export const STATES: UiState[] = [
     name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'On its own', a11y: true,
     act: async page => {
       await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
-      // Six reads, and the first five of the twelve changes until Show all.
-      await expect(page.locator('main [data-ability]')).toHaveCount(11)
+      // Six reads, and the first six of the twelve changes until Show all.
+      await expect(page.locator('main [data-ability]')).toHaveCount(12)
       await pointerAway(page)
     },
   },
-  page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', 'Disconnected'),
+  page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', "Gorgias's sign-in ended"),
   page_('act-skills', 'Normal', '#/skills', 'Suggested for Shopify brands', true),
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),
   page_('act-results', 'Normal', '#/results', 'Money on your records', true),
@@ -437,8 +437,8 @@ export const STATES: UiState[] = [
   {
     name: 'pop-slack-channels', scenario: 'Normal', hash: '#/tools/slack', ready: 'Linked as Sam Mercer', a11y: true,
     act: async page => {
-      await page.getByRole('combobox', { name: 'Add a channel: Choose a channel' }).click()
-      await expect(page.getByRole('option', { name: '#supplier-kestrel' })).toBeVisible()
+      await page.getByRole('button', { name: 'Add a channel' }).click()
+      await expect(page.getByRole('menuitem', { name: '#supplier-kestrel' })).toBeVisible()
     },
   },
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
@@ -449,8 +449,8 @@ export const STATES: UiState[] = [
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
   // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
   page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Add tags to orders', true),
-  // Ready with the picker's channels: they come last, and make the page a line taller.
-  page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Choose a channel', true),
+  // Ready with the picker's channels: its button says so once they're read.
+  page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Add a channel', true),
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
   // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
   // cap page with the spend bar and a cap over the plan's limit refused under the field. On a phone team settings are text.
@@ -460,29 +460,25 @@ export const STATES: UiState[] = [
     name: 'act-skill-share-question', scenario: 'Normal', hash: '#/skills/return-reason-summary', ready: 'Share with the team', a11y: true,
     act: async page => {
       await page.getByRole('main').getByRole('switch', { name: 'Share Return reason summary with the whole team' }).click()
-      await expect(page.getByRole('dialog', { name: 'Share with the whole team?' })).toBeVisible()
+      await expect(page.getByRole('dialog', { name: 'Share "Return reason summary" with the team?' })).toBeVisible()
     },
   },
   // A built-in skill's page while its instructions are being read (the Instructions card and side rail are already
-  // there), and one with reference files, all collapsed and with one open. Axe scans these two in
+  // there), and one with reference pages, on its instructions and on one of them. Axe scans these two in
   // skill-references.spec.ts.
   {
     name: 'act-skill-loading', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Instructions',
     // The sample instructions are their own chunk: held, the page stays in its first layout.
     before: async page => { await page.route(/skill-bodies/, () => new Promise<void>(() => undefined)) },
   },
-  page_('act-skill-references', 'Normal', '#/skills/reorder-check', 'References'),
+  page_('act-skill-references', 'Normal', '#/skills/reorder-check', 'Supplier terms'),
   {
-    name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'References',
+    name: 'act-skill-reference-open', scenario: 'Normal', hash: '#/skills/reorder-check', ready: 'Supplier terms',
     act: async page => {
-      // References show only once the instructions are in, so a click cannot race content arriving above them.
-      const trigger = page.getByRole('button', { name: /Seasonal demand/ })
-      await trigger.click()
+      // The pages are listed only once the instructions are in, so a click can't race them arriving.
+      await page.getByRole('button', { name: 'Seasonal demand', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Outdoor packs' })).toBeVisible()
-      // The click scrolls as far as it needs to, which varies: the shot is taken from one place, once the section has
-      // grown to its full height.
-      await atRest(page)
-      await trigger.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await pointerAway(page)
     },
   },
   {

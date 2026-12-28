@@ -32,7 +32,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await expect(example).toBeVisible()
     expect((await example.innerText()).trim().startsWith('Shopify')).toBe(false)
     await page.getByRole('button', { name: 'Pause access' }).click()
-    await expect(page.locator('main')).toContainText('Access paused')
+    await expect(page.locator('[data-tool-status]')).toHaveText('Paused')
     await permissions(page)
     await expect(ability(page, 'orders_search')).toContainText('Paused')
     await expect(ability(page, 'shopify.order.tag_add')).toContainText('Paused')
@@ -44,7 +44,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await shot(page, `pages-polish-${size}-tool-paused`)
     // The list agrees, then Resume restores the page.
     await go(page, '#/tools')
-    await expect(page.locator('[data-tool-row]').filter({ hasText: 'Shopify' })).toContainText('Access paused')
+    await expect(page.locator('[data-tool-row]').filter({ hasText: 'Shopify' })).toContainText('Paused')
     await go(page, '#/tools/shopify')
     await page.getByRole('button', { name: 'Resume access' }).click()
     await permissions(page)

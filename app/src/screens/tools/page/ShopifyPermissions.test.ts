@@ -41,7 +41,7 @@ async function tip(name: string, level: string): Promise<string> {
 }
 
 test('a change an auto-approval can cover says so', async () => {
-  expect(await tip('Add tags to orders', 'Always allow')).toContain('Turned on from an approval card')
+  expect(await tip('Add tags to orders', 'Always allow')).toContain('Turn this on from an approval card')
   expect(choice('Add tags to orders', 'Always allow').getAttribute('aria-disabled')).toBe('true')
   expect(await tip('Add tags to orders', 'Ask first')).toContain("unless someone's auto-approval covers it")
 })
@@ -74,7 +74,9 @@ test('a read shows Always allow and nothing else can be picked, with why; the li
   expect(set).not.toHaveBeenCalled()
   expect(host.querySelector('[data-limits]')).toBeNull()
   await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Show limits for Add tags to orders"]')!.click() })
-  expect(host.querySelector('[data-limits]')!.textContent).toContain('with auto-approval, across the team')
+  expect([...host.querySelectorAll('[data-limits] [data-row-fact]')].map(f => [...f.children].map(x => x.textContent))).toEqual([
+    ['Without asking, once you allow it', 'Up to 200 orders a day'], ['In one action', 'Up to 100 orders'], ['In one batch', 'More than 5 always asks, up to 500'],
+  ])
   await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Edit limits: Add tags to orders"]')!.click() })
   expect(useUi.getState().page).toBe('settings')
 })

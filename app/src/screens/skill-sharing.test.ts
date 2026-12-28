@@ -54,7 +54,7 @@ describe('sharing words', () => {
     const name = fc.stringMatching(/^[A-Z][a-z]{1,8}( [A-Z][a-z]{1,8})?$/)
     fc.assert(fc.property(name, fc.boolean(), fc.boolean(), fc.constantFrom<'private' | 'team'>('private', 'team'), (maker, madeByMe, makerLeft, visibility) => {
       const s = skill({ by: maker, visibility, madeByMe, makerLeft })
-      const q = shareQuestion('today at 10:42 AM', sharingLabel(skill({ by: maker, madeByMe })))
+      const q = shareQuestion(s.n, 'today at 10:42 AM')
       for (const text of [sharingLabel(s), sharingHelp(s), q.title, q.text, q.action]) {
         expect(text).not.toMatch(/just me/i)
         expect(text).not.toContain('—')
@@ -66,11 +66,11 @@ describe('sharing words', () => {
   })
 
   test('the sharing question names the saved version and how to take it back', () => {
-    const q = shareQuestion('today at 10:42 AM', 'Only you')
-    expect(q.title).toBe('Share with the whole team?')
+    const q = shareQuestion('Reorder check', 'today at 10:42 AM')
+    expect(q.title).toBe('Share "Reorder check" with the team?')
     expect(q.text).toContain('as saved today at 10:42 AM')
-    expect(q.text).toContain('Only you')
-    expect(q.action).toBe('Share with team')
-    expect(shareQuestion(null, null).text).not.toContain('as saved')
+    expect(q.text).toContain('turn sharing off first')
+    expect(q.action).toBe('Share')
+    expect(shareQuestion('Reorder check', null).text).not.toContain('as saved')
   })
 })

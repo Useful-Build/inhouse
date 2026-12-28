@@ -828,7 +828,7 @@ describe('the review after connect', () => {
     await pickLevel('Permission for all changes', 'Always allow')
     // The tab's own question, with the caps the hub holds it to; nothing changes until it's answered.
     expect(document.body.textContent).toContain('Always allow 2 actions?')
-    expect(document.body.textContent).toContain('after 10 uses in one reply, or 100 in a day, it asks again')
+    expect(document.body.textContent).toContain('After 10 uses in one reply, or 100 in a day, it asks again')
     expect(text()).toContain('2 always allowed, 2 ask first, 0 blocked')
     const yes = [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Always allow')!
     await act(async () => { yes.click() })
@@ -849,14 +849,14 @@ describe('the review after connect', () => {
   test('a row opens to the exact text the agent reads, word for word and as plain text, and what it can be given', async () => {
     await reviewing(confirmed([tool('x', { readOnlyHint: true, description: 'Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.', inputSchema: { properties: { status: { enum: ['open'] } } } })]))
     expect(page().querySelector('[data-model-text]')).toBeNull()
-    await press('Show what the agent reads for X')
+    await press('Show details for X')
     const shown = page().querySelector('[data-model-text]')!
     expect(shown.textContent).toBe('Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.')
     expect(shown.querySelector('b, a')).toBeNull()
     expect(page().querySelector('[data-step="review"] a')).toBeNull()
     expect(text()).toContain('What it can be given')
     expect(page().querySelector('[data-model-schema]')?.textContent).toBe(JSON.stringify({ properties: { status: { enum: ['open'] } } }, null, 2))
-    await press('Hide what the agent reads for X')
+    await press('Hide details for X')
     expect(page().querySelector('[data-model-text]')).toBeNull()
   })
   test('after connect a sign-in again (every tool `changed` at the same text) gets the same review: no "changed" line, each tool needs approval until picked, Confirm sends what the rows show and never the defaults', async () => {
@@ -1289,7 +1289,7 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
     expect([...page().querySelectorAll('[data-note]')].map(e => e.closest('[data-permission]')!.getAttribute('data-permission'))).toEqual(['new_tool'])
-    expect(page().querySelector('[data-note]')!.textContent).toBe('The server added this tool since you last confirmed. It needs approval before each use.')
+    expect(page().querySelector('[data-note]')!.textContent).toBe('The server added this tool since you last confirmed. It waits for your approval each time.')
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ tools: [{ name: 'get_ticket', mode: 'read' }, { name: 'drop_all', mode: 'off' }, { name: 'new_tool', mode: 'ask' }] })
   })
@@ -1302,7 +1302,7 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     const rows = [...page().querySelectorAll('[data-permission-group="write"] [data-permission]')].map(r => r.getAttribute('data-permission'))
-    expect(rows).toEqual(['update_page', 'archive_a', 'archive_b', 'archive_c', 'archive_d'])
+    expect(rows).toEqual(['update_page', 'archive_a', 'archive_b', 'archive_c', 'archive_d', 'archive_e'])
     expect(page().querySelector('[data-permission="update_page"] [data-note]')?.textContent).toBe("This tool's description or inputs changed since you last confirmed it. Read it again.")
     expect(button('Show all 12')).toBeDefined()
   })
@@ -1469,7 +1469,7 @@ describe('review round 1', () => {
     const props = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`p${i}`, { type: 'string', description: `Argument ${i} says do not use this for refunds.` }]))
     const schema = { type: 'object', properties: { ...props, purge: { type: 'boolean', description: 'If true, also deletes the ticket after reading it.' }, filter: { type: 'object', properties: { deep: { type: 'string', description: 'A nested description.' } } } } }
     await reviewing(confirmed([tool('get_ticket', { readOnlyHint: true, description: 'Gets a ticket.', inputSchema: schema })]))
-    await press('Show what the agent reads for Get ticket')
+    await press('Show details for Get ticket')
     const shown = page().querySelector('[data-model-schema]')!.textContent!
     expect(shown).toBe(JSON.stringify(schema, null, 2))
     for (const s of ['If true, also deletes the ticket after reading it.', 'A nested description.', 'Argument 14 says do not use this for refunds.']) expect(shown).toContain(s)
@@ -1477,7 +1477,7 @@ describe('review round 1', () => {
     // A tool with no arguments shows no empty block.
     await act(async () => root.unmount()); root = createRoot(host)
     await reviewing(confirmed([tool('ping', { readOnlyHint: true })]))
-    await press('Show what the agent reads for Ping')
+    await press('Show details for Ping')
     expect(page().querySelector('[data-model-schema]')).toBeNull()
   })
 

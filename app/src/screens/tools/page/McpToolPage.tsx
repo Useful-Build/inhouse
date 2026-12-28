@@ -13,13 +13,13 @@ import { AgentError } from '../../../agent/types'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
-import { Spinner } from '@/components/ui/spinner'
 import { Button, Icon } from '../../../ui'
-import { DetailSection } from '../../../ui/detail'
+import { DetailSection, PANEL } from '../../../ui/detail'
 import type { DetailFact } from '../../../ui/detail'
 import { Confirm } from '../../../ui/fields'
 import { LoadError } from '../../../ui/retry'
 import { askAdmins } from '../../../lib/admins'
+import type { ConnectionCheckChanges } from '../../../../shared/contract/connections'
 import { membersApproveTools, MEMBERS_APPROVE_SETTING } from '../../../../shared/contract/settings-table'
 import { firstConnect, shortAddress } from '../connect/flow'
 import { startSignInAgain } from '../connect/signin'
@@ -31,10 +31,9 @@ import { EditDetails } from './EditDetails'
 import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { APP_ID_UNSHOWN, LIBRARY_NOTE, appRowOf, checkedWords, isConnected, isLeftOut, isReview, laterThan, lostOf, needsAttention, noticeOf, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs } from './view'
+import { APP_ID_UNSHOWN, LIBRARY_NOTE, appRowOf, checkedWords, foundIn, isConnected, isLeftOut, isReview, laterThan, lostOf, noticeOf, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs } from './view'
 import { ConnectorPage, FactLink } from './ConnectorPage'
 import type { PageNotice } from './ConnectorPage'
-import { CARD } from './ActionRows'
 import { canLines, permissionGroups } from './levels'
 import type { UsedBy } from './skills-using'
 import { useControls } from './use-controls'
@@ -120,13 +119,12 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   }, [reads, listed, connection.id, connection.state, connection.changed, reread])
 
   const status = statusOf(who, connection, paused)
-  const attention = !paused && needsAttention(connection)
   const lost = lostOf(connection.state)
   const live = connection.state === 'live'
   // Inhouse can use it now. Otherwise the notice says why not, and the page makes no claim beside it.
   const usable = live && !paused && !isLeftOut(connection)
 
-  const { working, setWorking, resume, disconnectButton, pauseButton, confirm } = useControls({ toolKey, name, paused })
+  const { working, setWorking, resume, disconnectButton, pauseButton, confirm } = useControls({ toolKey, name, paused, keeps: true })
 
   // Remove, in any state: the page stays, Remove saying it's on its way, until the remove answers. Then back to Connectors,
   // whose list was read again by then and shows the tool under Not connected, ready to add fresh. A refusal keeps the
@@ -175,7 +173,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   // revision too, so the connection is read again (the trust switch then saves at the new one).
   const onRead = useCallback((id: string, t: ConnectionToolsAnswer) => { if (alive.current) { setSnap({ id, snap: t }); setRereadConn(n => n + 1) } }, [])
 
-  // The name and what it's for, edited in place of the title (an Admin's, at the revision read). `draft`: opened by
+  // The name and what it's for, edited in a window (an Admin's, at the revision read). `draft`: opened by
   // "Draft it", with the model's line in the field (route 178); nothing is saved until Save changes.
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<{ at: 'drafting' } | { at: 'ready'; about: string } | null>(null)
@@ -213,22 +211,22 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   }
 
   // "Check now": the hub reads the tools from the server now (and stores them for every live MCP path); the page then reads what it stored and says what changed.
-  const [checking, setChecking] = useState<{ at: 'checking' } | { at: 'done'; changed: number | null; review: boolean } | { at: 'failed'; text: string } | null>(null)
+  const [checking, setChecking] = useState<{ at: 'checking' } | { at: 'done'; changed: number | null; by?: ConnectionCheckChanges; review: boolean } | { at: 'failed'; text: string } | null>(null)
   async function checkNow(): Promise<void> {
     const id = connection.id
     const before = snap
     setChecking({ at: 'checking' })
     try {
-      await agent.connections.check(id)
+      const { changes: by } = await agent.connections.check(id)
       const t = await agent.connections.tools(id, { stored: true, brief: true })
       if (!alive.current) return
       setSnap({ id, snap: t }); setRereadConn(n => n + 1)
-      const changed = before === null ? null : toolsChanged(before.tools, t.tools)
+      const changed = by !== undefined ? foundIn(by) : before === null ? null : toolsChanged(before.tools, t.tools)
       const review = t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && (x.mode === 'new' || x.added === true)))
-      setChecking({ at: 'done', changed, review })
+      setChecking({ at: 'done', changed, ...(by !== undefined ? { by } : {}), review })
     } catch (e) {
       if (!alive.current) return
-      setChecking({ at: 'failed', text: e instanceof AgentError && e.reason === 'unreachable' ? `${name} isn't answering. Try again in a moment.` : "We couldn't check its actions. Try again." })
+      setChecking({ at: 'failed', text: e instanceof AgentError && e.reason === 'unreachable' ? "Didn't answer" : "Couldn't check" })
     }
   }
 
@@ -260,7 +258,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   const reading = reads && conn === null && ended === null
   const signedIn = connection.path === 'signin' && holdsCredential && lost !== 'login'
   const since = signedIn ? conn?.signedInAt : undefined
-  facts.push({ label: 'Status', value: <span data-tool-status className={attention ? 'text-warning-text' : undefined}>{status}</span>, action: since === undefined && !reading ? stepUp : undefined })
+  facts.push({ label: 'Status', value: <span data-tool-status>{status}</span>, action: since === undefined && !reading ? stepUp : undefined })
   if (since !== undefined) facts.push({ label: 'Since', value: when(since), action: stepUp })
   if (reading) {
     if (connection.path === 'key') facts.push({ label: 'API key', value: <Waiting w="w-28" /> })
@@ -273,12 +271,12 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
     if (app !== null) {
       facts.push({
         label: 'App ID',
-        value: app === 'unshown' ? <span data-client-id-unshown>{APP_ID_UNSHOWN}</span> : <span data-client-id className="font-mono text-xs/relaxed wrap-anywhere">{app.clientId}</span>,
+        value: app === 'unshown' ? <span data-client-id-unshown>{APP_ID_UNSHOWN}</span> : <span data-client-id className="font-mono text-xs">{app.clientId}</span>,
         action: <FactLink label={`Replace ${name}'s app`} onClick={() => setReplacing(true)}>Replace</FactLink>,
       })
     }
     if (connection.path === 'key') facts.push({ label: 'API key', value: lost === 'key' ? `Refused by ${name}. It can't be viewed.` : holdsCredential ? "Saved. It can't be viewed." : 'Not added yet' })
-    if (conn.destinations !== null && conn.transport !== 'connector') facts.push({ label: 'Address', value: <span className="font-mono text-xs/relaxed">{shortAddress(conn.destinations.mcp)}</span> })
+    if (conn.destinations !== null && conn.transport !== 'connector') facts.push({ label: 'Address', value: <span className="font-mono text-xs">{shortAddress(conn.destinations.mcp)}</span> })
   }
   // The rest needs no read of the connection, so a Member has them too.
   facts.push({ label: 'Used by', value: connection.personal === true ? 'Only you' : 'Whole team' })
@@ -288,19 +286,17 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   else if (checkedAt !== null) {
     facts.push({
       label: 'Actions checked',
-      value: when(checkedAt.fetchedAt),
+      // What this visit's check said stands in for the time until the page is opened again.
+      value: checking === null || !live || paused ? when(checkedAt.fetchedAt)
+        : checking.at === 'checking' ? <span role="status">Checking</span>
+          : checking.at === 'done' ? <span data-checked role="status">{checkedWords(checking.changed, checking.by)}</span>
+            : <span role="alert">{checking.text}</span>,
       action: admin && live && !paused && conn !== null ? (
-        <span data-tools-checked className="flex flex-col items-end gap-1">
-          {checking?.at === 'done' && <span data-checked className="text-success-text">{checkedWords(checking.changed)}</span>}
-          {checking?.at === 'failed' && <span role="alert" className="text-destructive-text">{checking.text}</span>}
-          <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-            {checking?.at === 'done' && checking.changed !== null && checking.changed > 0 && (
-              <FactLink label={checking.review ? 'Review the changed actions' : 'View permissions'} onClick={checking.review ? goConnect : openPermissions}>{checking.review ? 'Review' : 'View'}</FactLink>
-            )}
-            {checking?.at === 'checking'
-              ? <span role="status" className="flex items-center gap-1.5 text-muted-foreground"><Spinner aria-hidden="true" />Checking {name}'s actions</span>
-              : <FactLink onClick={() => { void checkNow() }}>Check now</FactLink>}
-          </span>
+        <span data-tools-checked>
+          {checking?.at === 'done' && checking.changed !== null && checking.changed > 0
+            ? <FactLink label={checking.review ? 'Review the changed actions' : 'View permissions'} onClick={checking.review ? goConnect : openPermissions}>{checking.review ? 'Review' : 'View'}</FactLink>
+            // Stays while the check runs, so the rows under it don't move.
+            : <FactLink disabled={checking?.at === 'checking'} onClick={() => { void checkNow() }}>Check now</FactLink>}
         </span>
       ) : undefined,
     })
@@ -319,6 +315,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   const notice: PageNotice | null = issue !== null
     ? {
         ...issue, hooks: { 'data-tool-notice': true },
+        action: issue.ask === 'permissions' && tab === 'permissions' ? null : issue.action,
         onAct: issue.ask === 'permissions' ? openPermissions : issue.ask === 'resume' ? resume : goConnect,
         disabled: working !== null, doing: issue.ask === 'resume' && working === 'pause' ? 'Resuming' : undefined,
       }
@@ -339,21 +336,18 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   return (
     <>
       <ConnectorPage hooks={{ 'data-mcp-tool': toolKey }} name={name}
-        mark={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" className="shadow-card" />}
+        mark={<ToolMark name={name} logo={connection.logo} icon={iconOf(connection)} size="xl" />}
         about={detail.desc !== '' ? detail.desc : admin && conn !== null && conn.about === '' && live ? (
-          <span data-no-about className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-muted-foreground">No line on what it's for yet.</span>
-            <Button variant="link" size="sm" className="h-auto gap-1.25 p-0 text-brand-text" disabled={draft !== null} onClick={() => { void draftAbout() }}>
-              {draft?.at === 'drafting' ? <><Spinner aria-hidden="true" />Drafting</> : <><Icon name="spark" size={12} />Draft it</>}
-            </Button>
+          <span data-no-about>
+            No line on what it's for yet.
+            <span className="ml-2"><FactLink disabled={draft !== null} onClick={() => { void draftAbout() }}>{draft?.at === 'drafting' ? 'Drafting' : 'Draft it'}</FactLink></span>
           </span>
         ) : undefined}
         onEdit={admin && conn !== null ? startEditing : undefined}
-        editing={editing && conn !== null ? <EditDetails name={conn.name} about={conn.about} draft={draft?.at === 'ready' ? draft.about : undefined} onSave={saveDetails} onCancel={stopEditing} /> : undefined}
         actions={<>
           {admin && listed && connection.path !== 'none' && disconnectButton}
           {admin && live && !paused && pauseButton}
-          {usable && <Button size="lg" aria-label={`Ask about ${name}`} onClick={() => newChat(`In ${name}, `)}><Icon name="chat_bubble" size={17} />Ask</Button>}
+          {usable && <Button size="lg" aria-label={`Ask about ${name}`} onClick={() => newChat(`In ${name}, `)}><Icon name="chat_bubble" size={18} />Ask</Button>}
         </>}
         notice={notice}
         problem={ended?.failed && <LoadError what="its connection details" error={ended.failed.code} onRetry={() => { setReadEnd(null); setRereadConn(n => n + 1) }} />}
@@ -366,8 +360,8 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
         permissions={!listed ? undefined : {
           count: usable && groups !== null ? rows.length : undefined, edits: admin, ask: admin ? null : askAdmins(admins, 'change one'),
           body: <>
-            <DetailSection title="Access">
-              <div className={CARD}>
+            <DetailSection title="Access" gap="access">
+              <div className={PANEL}>
                 <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} />
                 <TrustData key={connection.id} connectionId={connection.id} name={name} trusted={trusted}
                   rev={admin && conn !== null ? conn.rev : null} onSaved={() => { if (alive.current) setReread(n => n + 1) }} />
@@ -377,15 +371,14 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
             {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={admin} onRead={onRead} onReview={goConnect} />}
           </>,
         }} />
+      {editing && conn !== null && <EditDetails name={conn.name} about={conn.about} draft={draft?.at === 'ready' ? draft.about : undefined} onSave={saveDetails} onCancel={stopEditing} />}
       {replacing && <ReplaceApp name={name} signedIn={listed && holdsCredential && lost === null} onCancel={() => setReplacing(false)} onSave={replaceApp} />}
       {confirm}
       {confirmingRemove && (() => {
         const words = removeWords(name, connection.path !== 'none' && holdsCredential)
         return (
           <Confirm label={`Remove ${name}`} title={`Remove ${name}?`} action="Remove" onCancel={() => setConfirmingRemove(false)} onConfirm={() => { void remove() }}>
-            {/* The confirm's text is one paragraph already, so the two parts are blocks inside it. */}
-            <span className="block">{words.text}</span>
-            <span className="mt-2.5 block">{words.also}</span>
+            {words.text} {words.also}
           </Confirm>
         )
       })()}

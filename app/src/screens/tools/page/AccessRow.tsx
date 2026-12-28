@@ -12,12 +12,12 @@ export function AccessRow({ hooks, title, text, on, label, onChange }: {
 }) {
   const word = on ? 'On' : 'Off'
   return (
-    <div {...hooks} className="flex items-center gap-6 border-t border-divider px-5 py-4 first:border-t-0">
+    <div {...hooks} className="flex items-center gap-7 border-t border-border px-5 py-4 first:border-t-0">
       <div className="min-w-0 flex-1">
-        <div className="text-base font-strong">{title}</div>
-        <div className="mt-0.5 text-sm text-pretty text-muted-foreground">{onChange !== undefined ? `${word}. ${text}` : text}</div>
+        <h3 className="text-base font-medium">{title}</h3>
+        <p className="mt-px text-sm leading-normal text-pretty text-muted-foreground">{`${word}. ${text}`}</p>
       </div>
-      {onChange !== undefined ? <Switch on={on} label={label} onChange={onChange} /> : <span data-access-word className="flex-none text-sm">{word}</span>}
+      {onChange !== undefined ? <Switch on={on} label={label} onChange={onChange} /> : <span data-access-word aria-hidden="true" className="flex-none text-base text-muted-foreground">{word}</span>}
     </div>
   )
 }

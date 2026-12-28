@@ -602,11 +602,13 @@ Tools: Shopify's page lists each tool (route 152)
   Path:     Plugins -> Tools -> Shopify (`#/tools/shopify`), the product and the demo
   Selector: the page every connector has (see "Tools: a tool connected by address"), filled by `BuiltInPage.tsx`.
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
-            Used by, Actions, Last read, then "Your data stays in your Shopify account."). Permissions: groups "Reads
-            6" and "Changes 12" (the first 5 until "Show all 12"), one row `[data-ability=<key>]` for each of the six
+            Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
+            Permissions: groups "Reads
+            6" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the six
             reads (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
             `returns_search`) and each of the twelve writes (`shopify.order.tag_add` and the others on the ceiling:
-            title and the main limit, with the rest `[data-limits]` behind the arrow "Show limits for {title}"). An
+            title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
+            {title}"). An
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
             and "Permission for all reads" and "Permission for all changes" on the groups; a Member reads the level
             and gets nothing to press (`src/screens/tools/page/ShopifyPermissions.tsx`, its rows and switch shared
@@ -615,9 +617,9 @@ Tools: Shopify's page lists each tool (route 152)
             from the Shopify pack's data (`shared/packs/ecommerce-shopify/pack.ts`, checked against the hub's read
             tools) and the writes are the pack's operations with the ceiling's state and limits, off with the suggested
             values until an Admin turns one on. A read says Always allow; its other two levels are held back and say
-            so. A write's level is the ceiling's `enabled` (route 151): on is Ask first, off is Block. Blocking asks
-            first ("Block
-            “{title}”?") and then says "{title} is blocked."; Ask first saves at once ("{title} asks first."). The words beside the levels
+            so. A write's level is the ceiling's `enabled` (route 151): on is Ask first, off is Block. Blocking asks first
+            ("Block "{title}"?") and then says "{title} is blocked.", with no Undo (the auto-approvals under it are
+            removed for good); Ask first saves at once ("{title} asks first.") and has Undo. The words beside the levels
             and Overview's line say "unless someone's auto-approval covers it". Its tooltip says when it asks: first, unless someone's auto-approval covers it, or every time for a
             change that always asks. Always allow is held back with why: a person turns it on from an approval card for
             one kind of change, and
@@ -846,7 +848,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             anything else, an added tool or a changed text, Ask first, so a review never turns a write On or a
             blocked tool back on by itself), and Confirm sends every shown
             tool once at its hash and the level its row shows, never the defaults. A row says why it is back
-            (`[data-note]`): "The server added this tool since you last confirmed. It needs approval before each use."
+            (`[data-note]`): "The server added this tool since you last confirmed. It waits for your approval each time."
             or, only when its description or inputs changed (another hash than the one confirmed), "This tool's
             description or inputs changed since you last confirmed it. Read it again."; a `changed` tool with the same text says
             nothing. A row with such a note comes first in its group and is never folded behind "Show all N", so no
@@ -1259,35 +1261,41 @@ only)
             and pages"; under Connected: Connected, "Sign in again", "Needs a new key", "Unavailable" with an amber
             dot where someone must act); the page is the one every connector has (`ConnectorPage.tsx`; this one is
             filled by `McpToolPage.tsx`, Shopify's and the demo's sample tools by `BuiltInPage.tsx`): the link
-            "Connectors", the mark at xl, h1 (the name), an Admin's pencil "Edit name and what it's for", the line on
-            what it's for, then the buttons an Admin has, "Disconnect" and "Pause access" (`[data-pause-toggle]`), and
+            "Connectors" (or the page of the plugin it was opened from, by name), the mark at xl, h1 (the name), an
+            Admin's pencil "Edit name and what it's for" (a window), the line on what it's for, then the buttons an Admin
+            has, "Disconnect" and "Pause access" (`[data-pause-toggle]`), and
             everyone's "Ask" (named "Ask about <name>"; only while Inhouse can use the tool now). Under the header one notice at
             most: `[data-tool-notice]`, or `[data-tool-setup]` (`=signin` before the sign-in) while it's being set up,
             each with a title, a sentence, and a button or who to ask (`[data-notice-who]`). A tool that has worked
             has two tabs (`role="tab"`), Overview (opens first) and "Permissions" with how many actions it has; one
             still being set up has only its Connection.
-            Overview: "Try asking" `[data-try-asking]` (only a tool with questions to suggest), "What Inhouse can do
+            Overview: "Try asking" `[data-try-asking]` (one card per question; only a tool with questions to suggest),
+            "What Inhouse can do
             here" `[data-can]` (a line `[data-can-line=allow|approve|blocked|none]` for each level in use, with its
             actions named and counted, and an Admin's "Change"), and beside them "Connection": rows
             `[data-fact=<label>]` in one order, each left out when it doesn't apply: Status `[data-tool-status]`,
-            Since, App ID, API key, Address, Used by, Actions or "Actions checked", Last read, "Members' changes",
-            "Other tools' data"; `[data-connection-note]` (where the data stays on a built-in tool, the Library line
-            on a personal one); "Skills that use it"; and last, an Admin's red "Remove <name>" `[data-remove-tool]`.
+            Since, App ID, API key, Address, Used by, Actions or "Actions checked" (what a check just said stands in for
+            its time, `[data-checked]`), Last read, "Members' changes",
+            "Other tools' data"; `[data-connection-note]` (how Shopify is connected, the Library line on a personal one);
+            "Skills that use it"; and last, an Admin's red "Remove <name>" `[data-remove-tool]`.
             Permissions (`[data-permissions]`): "Access" with the two switches ("Members can use changes"
             `[data-members-approve=on|off]`, "Share data from your other tools" `[data-tool-trust=trusted|untrusted]`;
             a Member reads On or Off, `[data-access-word]`), the search `[data-permission-search]`, then the groups
             `[data-permission-group=read|write]` "Reads N" and "Changes N" with their level `data-level` and, for an
             Admin, a three-way switch (a radio group: Always allow, Ask first, Block) named "Permission for all reads"
-            or "Permission for all changes" ("matching" for "all" while a search is on); a group past 6 rows shows its
-            first 5 with "Show all N" under them (`aria-expanded`), which turns into "Show fewer"; rows
+            or "Permission for all changes" ("matching" for "all" while a search is on); a group past 7 rows shows its
+            first 6 with "Show all N" under them (`aria-expanded`), which turns into "Show fewer"; rows
             `[data-permission=<tool>]` with the title (the MCP `title` as plain text, else the name made readable,
             `toolTitle`; never empty, up to two lines, never cut with "..."), the tag `[data-action-tag=New|Changed]`,
             the description cut to one line as plain text (`readableText`, shared/tool-text.ts: no markdown marks,
             emoji, wrapper or attribute tags, and a literal "\n" is a line break, never markup) with "Show more"
             (named "Show more of <title>") only when the line is cut, the switch "Permission for <title>" (a Member:
-            the level's icon and word) or an Admin's "Review" `[data-review-tool]`, and an arrow "Show what the agent
-            reads for <title>" that opens `[data-permission-detail]`; "Left out N" `[data-permission-group=not-used]`,
-            closed, each row saying why in the review's own sentence; `[data-not-stored]` when the server listed more
+            the level's icon and word) or an Admin's "Review" `[data-review-tool]`, and an arrow "Show details for
+            <title>" that opens `[data-permission-detail]`: the name the agent sees, the names of what the action can be
+            given (`[data-row-fact]`), and "See the full text" only where the server wrote more than the row shows, which
+            opens it as the agent reads it (`[data-model-text]`, `[data-model-schema]`); "Left out N"
+            `[data-permission-group=not-used]` (a button that opens it), closed, each row saying why in the review's own
+            sentence; `[data-not-stored]` when the server listed more
             tools than a connection holds; `[data-read-only]` when it has no changes; and beside them "What each one
             means", which for a Member ends with who sets the levels (`[data-levels-ask]`)
   Expected: a known address (Slack, GitHub, Gmail, Google Drive, Firecrawl or an exact catalog endpoint) wears its vendor logo on the row and the page; any
@@ -1302,7 +1310,8 @@ only)
             logo key (`connection.logo`; a key the build doesn't know reads as none, and a hub `destinations` we can't
             read costs the logo only); the status is the first Connection row and the page says one thing at a time; a
             connected tool with nothing wrong says nothing. A pause speaks first on
-            a tool that has worked, whatever else is wrong ("Access is paused", status "Access paused", with an Admin's "Resume access" in
+            a tool that has worked, whatever else is wrong ("Access is paused", status "Paused", with an Admin's "Resume
+            access" in
             it, the only place it is; the hub neither checks a paused connection nor takes a key for it), Shopify's page too; once
             resumed, a lost login or key shows, then a server that doesn't answer, then too many tools, then a changed action. While Inhouse can't use the
             tool (a lost login or key, no answer, a pause, or too many tools; Shopify's page too), the page claims nothing beside the
@@ -1310,7 +1319,7 @@ only)
             levels stay on Permissions, and so does an error reading them. While a login is lost or the tool is being set up there is no Pause access, and no Disconnect before it has worked (Remove signs out). An Admin's buttons open the
             connect dialog (the sign-in and the key are
             given there, never on this page). "Needs a new key" (the key was refused on use; "<name> stopped accepting
-            the saved key") and "Sign in again" (the login ended; "<name>'s sign-in ended") show one notice that says
+            the saved key") and "Sign-in ended" (the login ended; "<name>'s sign-in ended") show one notice that says
             what stopped and what it means; an Admin gets "Add a new key" or "Sign in again", which opens the
             connect dialog, and a Member reads "Ask Sam." (the active Admins by first name; "Ask an admin" when none is
             known) and gets no button. A new key or sign-in keeps every tool's
@@ -1321,7 +1330,8 @@ only)
             mode (`plain_tools` set) keeps that list only when its check read the address calls read; else its first call
             lists, so the review and a sign-in again show its plain tools and none goes `gone`. A changed action
             (`connection.changed` > 0: only a tool an older rule stored `changed`, which the next sync read clears on its
-            own): the tool stays Connected, only those actions are tagged Changed and held back, one notice (""<title>"
+            own): the tool keeps working with the status "Needs a look", only those actions are tagged Changed and held
+            back, one notice (""<title>"
             changed" / "N
             of <name>'s actions changed") says Inhouse won't use them until an admin has looked, and everything else
             works
@@ -1377,10 +1387,13 @@ only)
             row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
             every tool it can set that isn't at the level yet, through the same per-tool checks as one tool); Always
-            allow on a write asks first ("Always allow <title>?" or "Always allow N actions?", with
-            the 10 per reply, 100 per day limits); the rows show the new level at once while it saves, and go back to
-            the level as read when the save is refused; then the tab reads the tools again and toasts what holds, or
-            names each action that didn't change ("These didn't change: A, B and C. The page shows how they're set
+            allow on a write asks first ("Always allow <title>?" or "Always allow N actions?", "Inhouse uses it in <name>
+            without asking first. After 10 uses in one reply, or 100 in a day, it asks again."), and so does Block on a
+            change ("Block "<title>"?": "Inhouse stops doing this and nothing waiting for approval goes out."; a read is
+            blocked at once); the rows show the new level at once while it saves, and go back to
+            the level as read when the save is refused; then the tab reads the tools again and toasts what holds, with
+            Undo when every action can go back to the mode it had, or names each action that didn't change ("These didn't
+            change: A, B and C. The page shows how they're set
             now."). When that read
             fails, the toast says whether the save went through, and a line above the rows ("The levels couldn't be read
             again, so they may be out of date.", `[data-levels-unread]`) has Retry, which reads them in place. A tool waiting
@@ -1391,8 +1404,8 @@ only)
             Members for it) with the levels as words and no switch; route 169 stays an Admin's. The page reads the
             tools as the hub stores them (`?stored=1&brief=1`: at once, without input schemas), and when that list is
             old it asks again in the background and shows the newer one; a row reads its own input schema when it
-            opens (`?tool=`), with "Loading what it can be given…", a "Try again" on failure, and "This action changed
-            after the page loaded. Reload the page to see what it can be given now." for a changed one. The Since row
+            opens (`?tool=`), with "Loading", "We couldn't load it." and "Try again" on failure, and "This action changed
+            after the page loaded. Reload the page to see it." for a changed one. The Since row
             says when
             it signed in ("Today, 9:41 AM" / "Dec 2, 9:41 AM", the hub's `signedInAtMs`) from the review on, and is
             left out before
@@ -1409,14 +1422,14 @@ only)
             This is the place the leak guard's refusal ("turn on Share data from your other tools on its page in Plugins > Connectors") points to;
             Overview's "Other tools' data" row (Shared or Not shared) and "Members' changes" row lead an Admin to it
             with Change.
-            An Admin's pencil beside the title ("Edit name and what it's for") swaps the header for the name and "What
-            it's for" fields (`[data-edit-details]`, "Your Inhouse agent reads this to pick the right tool.", Save
+            An Admin's pencil beside the title ("Edit name and what it's for") opens a window with the name and "What it's
+            for" fields (`[data-edit-details]`, "Your Inhouse agent reads this to pick the right tool.", Save
             changes and Cancel; an unchanged form just closes): it saves through route 163 at the revision the page
             read, toasts "Changes saved." and reads the connection again; a stale revision says "Someone changed this
             connector meanwhile. Check it and save again.". A live tool with no line shows an Admin "No line on what
             it's
-            for yet." and a "Draft it" pill (`[data-no-about]`, route 178): it opens the same form with the drafted
-            line in place, focused and marked "Drafted from <name>'s tools.", saved only by Save changes; a draft that
+            for yet." and a "Draft it" link (`[data-no-about]`, route 178): it opens the same window with the drafted line
+            in place, focused and marked "Drafted from <name>'s tools.", saved only by Save changes; a draft that
             fails toasts "We couldn't draft it. Try again, or write it yourself.". A draft that answers after the Admin
             took the pencil, cancelled or saved is dropped: it never reopens the form or replaces their words. A Member
             sees nothing there. A sign-in that uses a
@@ -1431,18 +1444,18 @@ only)
             the old login (no revoke at the provider) and moves the tool to Sign in again (or waits for its sign-in
             when no tool was ever confirmed), keeping its tools and levels. "Actions checked" says when its tools were
             last
-            read, and a live tool gives an Admin "Check now" there (`[data-tools-checked]`, route 167): "Checking
-            <name>'s actions" while it runs, then
-            "Checked just now. No changes." or "N actions changed." with Review (the connect dialog's review); a failure
-            reads "<name> isn't answering. Try again in a moment." or "We couldn't check its actions. Try again.". A
+            read, and a live tool gives an Admin "Check now" there (`[data-tools-checked]`, route 167): the row's time
+            reads "Checking" while it runs, then "Just now. No changes." or "Just now. 1 new, 2 updated.", with Review
+            (the connect dialog's review) or View (Permissions) in the link's place; a failure reads "Didn't answer" or
+            "Couldn't check". A
             connector we built says
             "Actions: Kept up to date by Inhouse" instead. A
             Member sees none of the pencil, the App ID row, Replace or Check now. Remove (an Admin, in every state, a
             tool still being set up
-too) asks once ("Remove <name>?": "Inhouse signs out of <name> and deletes it here. Your Inhouse agent
-can't use it after that. You can add it again from Connectors.", "signs out of" only where a login or key is held,
-then "Routines and skills that use it run without <name>, and its changes waiting for approval are
-withdrawn."), then removes it (route 171) while the page stays with Remove saying "Removing" and the
+            too) asks once ("Remove <name>?": "Inhouse signs out of <name> and deletes it here. Changes waiting for
+            approval are withdrawn, and routines and skills that use it run without it. You can connect it again any
+            time.", "signs out of" only where a login or key is held), then removes it (route 171) while the page stays
+            with Remove saying "Removing" and the
 controls held; once it's removed, back to the list: the row leaves Connected, a catalog entry shows
 again under Not connected to add fresh, and the toast says "<name> is removed." (or, when its access wasn't
 revoked at the tool, Disconnect's words). That is the only notice: the list is read again before the page leaves,
@@ -1457,13 +1470,11 @@ waited settle at once instead of waiting for the sweep. Activity keeps naming it
             tool <slug>"). The demo
 removes too, a sample tool included, until Reset demo: Larkdesk's waiting "Close ticket in Larkdesk" card is
 withdrawn in both views, its bell waiting notices follow, and its "members can use changes" mark goes, so
-added again it starts clean. Permissions with more than six reads and
-            changes gets a search that stays at the top as the tab scrolls ("Search N actions", a count "N of M
-            actions", a clear button):
-            it matches every word against an action's name and plain description, marks the matches, filters Left out
+            added again it starts clean. Permissions with more than 20 reads and changes gets a search over the groups
+            ("Search N actions"): it matches every word against an action's name and plain description, marks the matches,
+            filters Left out
             too, and with none says
-            "No actions in <name> match “<words>”." with Clear search; while searching a group reads "For N matches"
-            and its switch sets only the
+            "No actions match "<words>""; while searching a group counts "N of M" and its switch sets only the
             matching ones, and says so to a screen reader. Past 60 rows
             a group's rows skip layout and paint while off screen (`content-visibility: auto`).
   Covered:  e2e/real/tool-permissions-ui.spec.ts (the Permissions tab on a live tool: an Admin sets one tool and the
@@ -1477,8 +1488,8 @@ added again it starts clean. Permissions with more than six reads and
             no marker left, never longer, settled; examples), src/screens/tools/ToolDescription.test.ts (one line, Show
             more only when cut, opened in place with focus kept, never markup), e2e/api/connections-tools.spec.ts (a Member reads route
             168, can't confirm), server/api/tool-connections/tools.test.ts, e2e/real/tool-page-ui.spec.ts (desktop and
-            phone, light and dark, axe and a screenshot of each state: "Needs a new key" and "Sign in again" for an
-            Admin (to the connect dialog, and a sign-in that granted less) and a Member, a changed action for a Member
+            phone, light and dark, axe and a screenshot of each state: "Needs a new key" and "Sign-in ended" for an Admin
+            (to the connect dialog, and a sign-in that granted less) and a Member, a changed action for a Member
             and an Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a
             quiet
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
@@ -1491,7 +1502,9 @@ added again it starts clean. Permissions with more than six reads and
             read-back fails (says it saved, with Retry above the rows), a save and read-back that both fail, the
             switch's keys and held choices, a
             held connection, a Member's read-only tab; S-40: the switch and the words per role; its mark: the logo or
-            the initials), src/screens/tools/page/tool-mark.test.ts (logo, then icon, then initials; a failed icon
+            the initials), src/screens/plugin-trail.test.ts (the way back names the page it came from),
+            src/screens/tools/page/limit-words.test.ts, src/screens/tools/page/tool-mark.test.ts (logo, then icon, then
+            initials; a failed icon
             keeps the initials), server/api/tool-connections/icon.test.ts (route 176: who may load it, the same 404
             for another's personal connection, a stale hash or an unknown id; its headers; the background ask),
             hub/connections/icon.test.ts and hub/connections/icon.property.test.ts (the fetch's order and rules, "none found" kept a
@@ -1544,17 +1557,17 @@ added again it starts clean. Permissions with more than six reads and
             measures the off-screen rows
 
 Tools: a connection's tools left out of the agent's list (too much to check at once)
-  Path:     Plugins -> Tools (`#/tools`) -> a connection under Connected reading "Too many tools" -> its page (`#/tools/mcp:<slug>`)
-  Selector: the row's status in `[data-mcp-row]` (amber dot), the page's `[data-tool-status]` (amber) and the one
-            notice `[data-tool-notice]`
+  Path:     Plugins -> Tools (`#/tools`) -> a connection reading "Needs a look" -> its page (`#/tools/mcp:<slug>`)
+  Selector: the row's status in `[data-mcp-row]` (amber dot), the page's `[data-tool-status]` and the one notice
+            `[data-tool-notice]`
   Expected: when one connection's part of the hub's `tools/list` holds more ids than one leak-guard capture checks,
             the egress leaves that connection's tools out of the agent's list (every other connection's stay) and marks
             it in the product's copy (`tool_connections.tools_left_out`, migration 0910; written after the answer, only
             where it changes; a failed write is logged `egress_list_left_out_unrecorded` and the list is still answered).
             A later list of that connection captured whole clears it; a part the memo served isn't re-marked (it was
             cleared when captured), so a mark set elsewhere can last until the memo's hour runs out. The sync never writes
-            the mark and carries it to route C (`connection.leftOut`). The row and the page say "Too many tools" in amber,
-            and the page's one notice reads "Inhouse isn't using <name> yet" / "It offers more actions than Inhouse can
+            the mark and carries it to route C (`connection.leftOut`). The row and the page say "Needs a look", and the
+            page's one notice reads "Inhouse isn't using <name> yet" / "It offers more actions than Inhouse can
             check at once.
             Block the ones you don't need and it can use the rest."; an Admin's "Choose actions" opens the Permissions
             tab, a Member
@@ -1564,8 +1577,8 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
   Covered:  server/egress/list-capture.test.ts (the refusal marks that connection only, a fitting list clears it, a
             memo hit writes nothing, a failed write is logged and the list still answered), server/db/tool-connections.test.ts
             (written only where it changes, the sync carries it and never writes it),
-            server/api/tools.test.ts (route C carries `leftOut`), src/screens/tools/page/view.test.ts (status, amber and
-            the notice per state and role), src/screens/tools/page/McpToolPage.left-out.test.ts (the notice for an Admin and a
+            server/api/tools.test.ts (route C carries `leftOut`), src/screens/tools/page/view.test.ts (the status and the
+            notice per state and role), src/screens/tools/page/McpToolPage.left-out.test.ts (the notice for an Admin and a
             Member, Choose actions opens Permissions), src/agent/mock.connections.test.ts (Tidewell), `act-tool-tidewell`
   Gaps:     the mark clears only when the agent next lists the tool's tools, so after an Admin blocks tools it
             stays until then, and a connection with every tool blocked never clears it (a paused one doesn't show it);
@@ -1867,8 +1880,8 @@ Tools: Slack (Inhouse in Slack, and your own link to it)
   Path:     Plugins -> Connectors -> Slack (`#/tools/slack`); the address `/tools/slack` (the private link in Slack), and
             `/tools/slack?slack_link=<outcome>` (Slack's sign-in coming back)
   Selector: the Slack row (`[data-channel-row]`); the page's rows (`[data-slack-row]`): "Link Slack" or "Unlink", the
-            switch "Inhouse in Slack" on the row "Answer in Slack", "Remove #<channel>", the dropdown "Add a channel",
-            "Try again"
+            switch "Inhouse in Slack" on the row "Answer in Slack", "Remove #<channel>", the button "Add a channel" (a
+            menu of channels), "Try again"
   Expected: the page opens for everyone, with or without a Slack connection, and says "On", "Off", "Not working" or
             "Not set up" as the Status in its Connection column (`[data-tool-status]`). Tools has one Slack row: once
             Inhouse in Slack is set up it says On, Off or Not
@@ -1876,11 +1889,14 @@ Tools: Slack (Inhouse in Slack, and your own link to it)
             connection's own row, "Slack workspace", stays a tool). Your Slack account: Link Slack goes to Slack's sign-in
             page; back, one sentence says how it ended (linked, cancelled, expired, a guest, another workspace, taken, or
             not finished; an unknown outcome reads as not finished) and the address is `/#/tools/slack` again; then
-            "Linked as <name>" with Unlink. While Inhouse in Slack is off nobody can link, and the row says who turns it on.
-            Inhouse in Slack: an Admin has the switch, Remove on each channel and the dropdown of public channels (a shared
-            one is listed, not pickable, "Shared with another company"; the first 2,000; none past 30 channels); a
-            Member reads the same rows with no control (On or Off as a word). A save sends the whole choice at the
-            revision read: one that lost to
+            "Linked as <name>" with Unlink ("Not linked yet" with Link Slack before it). While Inhouse in Slack is off
+            nobody can link, and the row says who turns it on.
+            Inhouse in Slack: an Admin has the switch, Remove on each channel and the menu of public channels not added
+            yet (a shared one is listed, not pickable, "Shared with another company"; the first 2,000; none past 30
+            channels); a
+            Member reads the same rows with no control (On or Off as a word). A saved change says so ("Inhouse works in
+            #<channel> now.", "Inhouse doesn't work in #<channel> any more." with Undo, "Your Slack account is
+            unlinked."). A save sends the whole choice at the revision read: one that lost to
             another Admin's shows the latest and says so, a refused channel says why by name. Not set up: our team sets it
             up, with no switch. On while Slack refuses the app or can't be reached: a row says so with Try again, and only
             the switch works. A change in another tab or by another Admin shows by itself. The Connection column also
@@ -2006,18 +2022,21 @@ Skills: a skill's page
   Path:     Plugins -> Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep
             the plain slug and a team-made skill with the same name gets "-2"; an unknown slug goes back to Skills once
             the skills have loaded)
-  Selector: link "Skills" (back), the h1 with the icon tile and the description; buttons "Delete skill" (reads "Delete"),
+  Selector: link "Skills" (back; or the page of the plugin it was opened from, by name), the h1 with the icon tile and the
+            description; buttons "Delete skill" (reads "Delete"),
             "Edit in a task" (reads "Edit") and "Use in a task" (reads "Use"), no menu; region "Try asking" (one
             `data-try-asking` card per example, absent for a skill with none, as every brand skill in the product); the
-            "Instructions" card (the skill's body as clean text in `article` "Instructions"; a placeholder of the same
-            place until it is read), group "References" under it once the instructions are in or have failed to load
-            (U-09, a heading "References · N" and one collapsed section per reference file); complementary "About this
-            skill": "Share with the team" (the switch "Share <name> with the whole team", or "On"/"Off"
+            "Instructions" card (the skill's body as clean text in `article` "Instructions", without the title it opens
+            with; a placeholder of the same place until it is read); complementary "About this skill": "Pages" once the
+            instructions are in or have failed to load, only for a skill with reference files (a row for the instructions
+            and one for each reference, `[data-skill-file]`, the open one `aria-current`), "Share with the team" (the
+            switch "Share <name> with the whole team", or "On"/"Off"
             (`data-sharing-state`) for someone who may not change it, and its line `data-sharing-help`), "About" (Made
             by, Who can change it, Changed, Used), "Connectors it uses" (a row opens the connector's page), "Runs in" (a
             row opens Routines). Each part shows only when there is something to say
-  Expected: turning sharing on asks first ("Share with the whole team?", naming the saved version: "as saved today at
-            10:42 AM") and sends route 87 with the rev of the version the page read; turning it off needs no question;
+  Expected: turning sharing on asks first ("Share "<name>" with the team?", naming the saved version: "as saved today at
+            10:42 AM"; its button is "Share") and sends route 87 with the rev of the version the page read; turning it off
+            needs no question;
             the line under the switch reads "Only you can use it now." on your own private skill (the demo's Wholesale order
             summary, which keeps "Edit in a task"), "Only <first name> can use it now." on another person's, and
             "Everyone's tasks and routines use it." once shared (its maker is also told "To change its steps, stop
@@ -2033,8 +2052,8 @@ Skills: a skill's page
             get); Use starts a new task holding `Use the "<name>" skill: `; a "Try asking" card shows its question alone and
             asks `Use the "<name>" skill: <question>`; every built-in has three examples (route 79 sends `examples`, and
             still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in
-            or brand, shows its instructions open under "Instructions"; references wait until the instructions are read or
-            have failed to load, so a reference opened early is never pushed down; the product reads the instructions from
+            or brand, shows its instructions open under "Instructions"; the Pages rows wait until the instructions are
+            read or have failed to load; the product reads the instructions from
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
             (U-08): the line under the title is the file's `description`, the header has no byline (who
@@ -2064,10 +2083,9 @@ Skills: a skill's page
             carried instructions opens with some made from its description; reference files (U-09, `references` on route
             84: path, title and text; a built-in's are `references/**/*.md` beside its SKILL.md in path order with
             frontmatter stripped and licence and notice files left out; none today, and a brand skill's come with U-09b)
-            are one collapsible section each under the instructions, all collapsed (`aria-expanded="false"`, no
-            reference text in the page), several can be open at once, an open one's text renders like the instructions
-            and is built only while it is open, Enter and Space toggle and Up and Down move between the triggers, a
-            reload collapses them all, and a skill with none shows no "References" heading (the demo's Reorder check has
+            are one row each under "Pages", and opening one shows it in the card in place of the instructions, under its
+            own title: one at a time, rendered like the instructions and built only while it is open, a reload is back at
+            the instructions, and a skill with none shows no "Pages" (the demo's Reorder check has
             three: Supplier terms, Seasonal demand and Stock alerts) and shows no "Works from" and no stage tag (Stage 1
             M2-I; the demo too since decision A13) and no "Used" when there is none; "Made by a former member" shows
             when the maker's personal data was deleted; "Who can change it" says "<maker> and admins" for a brand skill

@@ -133,7 +133,7 @@ test('Tools: a disconnected tool has its own Sign in again; Pause access has Und
 
   await page.goto('/?demo#/tools/shopify')
   await page.getByRole('button', { name: 'Pause access' }).click()
-  const paused = toast(page, 'Access paused.')
+  const paused = toast(page, 'Paused. Inhouse has stopped reading Shopify.')
   await expect(paused).toBeVisible()
   await expect(page.getByRole('button', { name: 'Resume access' })).toBeVisible()
   await paused.getByRole('button', { name: 'Undo', exact: true }).click()

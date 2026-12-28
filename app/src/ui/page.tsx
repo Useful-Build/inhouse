@@ -51,13 +51,13 @@ export function PageHeader({ title, description, actions, leading, tag, truncate
   const text = <>
     {tag
       // The tag's box centres on the line box, which sits 2px above the title's capitals: it moves down by that much.
-      ? <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">{named}<div className="flex flex-none sm:translate-y-0.5">{tag}</div></div>
+      ? <div className={cn('flex flex-col items-start gap-2 sm:flex-row sm:items-center', plugin ? 'sm:gap-1.5' : 'sm:gap-3')}>{named}<div className={cn('flex flex-none', !plugin && 'sm:translate-y-0.5')}>{tag}</div></div>
       : named}
     {description && <p className={cn('text-md text-pretty', plugin ? cn('text-muted-foreground', leading ? 'mt-0.75' : 'mt-1.25') : 'mt-2 text-foreground-3')}>{description}</p>}
   </>
   const basis = description ? 'basis-80' : truncate ? 'basis-40' : 'basis-0'
   return (
-    <div className={cn('flex flex-wrap items-end gap-x-5 gap-y-3.5', plugin && 'items-start gap-x-4', leading && 'items-center', className)}>
+    <div className={cn('flex flex-wrap items-end gap-x-5 gap-y-3.5', plugin && 'items-start gap-x-4', leading && 'items-center', plugin && leading && 'gap-x-4.5', className)}>
       {leading
         ? <div className={cn('flex min-w-32 grow items-center gap-4', plugin && 'gap-4.5', basis)}>{leading}<div className="min-w-0 flex-1">{text}</div></div>
         : <div className={cn('min-w-32 grow', basis)}>{text}</div>}
@@ -168,7 +168,8 @@ export function EmptyState({ variant, className, children }: { className?: strin
 
 /**
  * A page's tabs under its header (a connector's Overview and Permissions): the Radix tabs, so the arrow keys move between
- * them and each panel is labelled by its tab. A soft track with the open tab raised on it, as the segmented control looks.
+ * them and each panel is labelled by its tab. A soft track with the open tab raised on it; on a
+ * Plugins page the raised part slides to the next one (index.css `plugin-page`).
  * Put each panel's content in a `TabPanel` inside it.
  */
 export function PageTabs<T extends string>({ value, onChange, tabs, label, className, children }: {
@@ -179,11 +180,11 @@ export function PageTabs<T extends string>({ value, onChange, tabs, label, class
 }) {
   return (
     <TabsPrimitive.Root value={value} onValueChange={v => onChange(v as T)} className={className}>
-      <TabsPrimitive.List aria-label={label} className="inline-flex rounded-xl bg-foreground/5 p-0.75">
+      <TabsPrimitive.List aria-label={label} className="inline-flex rounded-xl bg-fill p-0.75">
         {tabs.map(([k, t, n]) => (
           <TabsPrimitive.Trigger key={k} value={k}
-            className="inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg px-3.25 text-sm font-strong text-foreground-3 transition-colors hover:text-foreground data-[state=active]:bg-fill-picked data-[state=active]:text-foreground data-[state=active]:shadow-xs">
-            {t}{n !== undefined && <span aria-hidden="true" className="font-normal text-foreground-3 tabular-nums">{n}</span>}
+            className="inline-flex h-7.5 cursor-pointer items-center gap-1.5 rounded-md px-3.25 text-sm font-strong text-muted-foreground transition-colors hover:text-foreground data-[state=active]:picked-muted data-[state=active]:bg-fill-picked data-[state=active]:text-foreground data-[state=active]:shadow-plugin-thumb">
+            {t}{n !== undefined && <span aria-hidden="true" className="font-normal text-muted-foreground tabular-nums">{n}</span>}
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>

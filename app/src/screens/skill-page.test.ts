@@ -78,6 +78,18 @@ test('a skill from a server with one example and no list shows that one', async 
   expect(host.querySelectorAll('[data-try-asking]')).toHaveLength(1)
 })
 
+test("the title the instructions open with isn't said again under the card's own, also after a licence comment", async () => {
+  const base = agent.read()
+  const data = { ...base, skills: base.skills.map(s => (s.n === 'Reorder check' ? { ...s, body: '<!-- Adapted, Apache 2.0 -->\n\n# Reorder files\n\nCheck stock at each run.' } : s)) }
+  vi.spyOn(agent, 'read').mockImplementation(() => data)
+  await open('reorder-check')
+  expect(article()!.textContent).toContain('Check stock at each run.')
+  expect(article()!.textContent).not.toContain('Reorder files')
+})
+
+const pages = () => [...host.querySelectorAll<HTMLButtonElement>('[data-skill-file]')]
+const current = () => pages().filter(b => b.getAttribute('aria-current') === 'true').map(b => b.textContent)
+
 test('references wait for the instructions to be in, then show', async () => {
   const base = agent.read()
   const refs = [{ path: 'references/seasonal-demand.md', title: 'Seasonal demand', body: '# Seasonal demand\n\nSales climb from March.' }]
@@ -92,12 +104,22 @@ test('references wait for the instructions to be in, then show', async () => {
   vi.spyOn(agent, 'read').mockImplementation(() => data)
   vi.spyOn(agent, 'loadSkill').mockImplementation(() => new Promise<void>(() => {}))
   await open('reorder-check')
-  expect(host.querySelector('#skill-references')).toBeNull()
+  expect(pages()).toEqual([])
   expect(host.textContent).not.toContain('Seasonal demand')
   data = withSkill('## When to use\n\nCheck stock at each run.')
   await act(async () => { for (const l of listeners) l() })
-  expect(host.querySelector('#skill-references')).not.toBeNull()
-  expect(host.textContent).toContain('Seasonal demand')
+  expect([pages().map(b => b.textContent!.replace('description', '')), current()]).toEqual([['Instructions', 'Seasonal demand'], ['descriptionInstructions']])
+  // A page is built only once it's picked, in the instructions' place, under its own title said once.
+  expect(host.textContent).not.toContain('Sales climb from March.')
+  await act(async () => { pages()[1]!.click(); await vi.dynamicImportSettled() })
+  expect(host.querySelector('#skill-instructions')!.textContent).toBe('Seasonal demand')
+  expect(current()).toEqual(['descriptionSeasonal demand'])
+  expect(article()!.textContent).toContain('Sales climb from March.')
+  expect(article()!.textContent).not.toContain('Seasonal demand')
+  expect(host.textContent).not.toContain('Check stock at each run.')
+  await act(async () => { pages()[0]!.click() })
+  expect(host.querySelector('#skill-instructions')!.textContent).toBe('Instructions')
+  expect(article()!.textContent).toContain('Check stock at each run.')
 })
 
 test('references show when the instructions failed to load', async () => {
@@ -109,9 +131,9 @@ test('references show when the instructions failed to load', async () => {
   let fail!: (e: unknown) => void
   vi.spyOn(agent, 'loadSkill').mockImplementation(() => new Promise<void>((_, reject) => { fail = reject }))
   await open('reorder-check')
-  expect(host.querySelector('#skill-references')).toBeNull()
+  expect(pages()).toEqual([])
   await act(async () => { fail(new AgentError('unavailable', 'down')); await Promise.resolve(); await Promise.resolve() })
-  expect(host.querySelector('#skill-references')).not.toBeNull()
+  expect(pages()).toHaveLength(2)
   expect(host.textContent).toContain('Seasonal demand')
 })
 

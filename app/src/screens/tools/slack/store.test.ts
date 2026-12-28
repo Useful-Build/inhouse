@@ -10,11 +10,11 @@ import { AgentError } from '../../../agent/types'
 import type { SlackClient, SlackTeammate } from '../../../agent/types'
 import { SlackLinkOutcomeSchema } from '../../../../shared/contract/slack'
 import { createSlackStore, MAX_PAGES } from './store'
-import { CHANGED, isLinked, LINK_ENDED, linkEnded, NOT_CONNECTED, SAVE_FAILED, TURNED_OFF } from './words'
+import { ADDED, CHANGED, isLinked, LINK_ENDED, linkEnded, NOT_CONNECTED, REMOVED, SAVE_FAILED, TURNED_OFF } from './words'
 
 const NOW: SlackTeammate = { state: 'on', working: true, rev: 4, channels: [{ id: 'C0TEST0001', name: 'ops' }, { id: 'C0TEST0002', name: 'general' }], me: { linked: false } }
 
-function make(over: Partial<SlackClient> = {}) {
+function make(over: Partial<SlackClient> = {}, onUndo: (undo: (() => void) | undefined) => void = () => {}) {
   const saves: unknown[] = []
   const toasts: [string, boolean][] = []
   const left: string[] = []
@@ -26,7 +26,7 @@ function make(over: Partial<SlackClient> = {}) {
     unlink: async () => NOW,
     ...over,
   }
-  const store = createSlackStore({ slack: client, toast: (text, failed = false) => toasts.push([text, failed]), leave: url => left.push(url) })
+  const store = createSlackStore({ slack: client, toast: (text, failed = false, undo?: () => void) => { toasts.push([text, failed]); onUndo(undo) }, leave: url => left.push(url) })
   return { store, saves, toasts, left }
 }
 const refuse = (...e: ConstructorParameters<typeof AgentError>) => () => Promise.reject(new AgentError(...e))
@@ -35,6 +35,21 @@ beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}) })
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('saves', () => {
+  test('a channel added or removed is said once it is saved, and a removed one can be put back', async () => {
+    const names: Record<string, string> = { C0TEST0001: 'ops', C0TEST0002: 'general', C0TEST0005: 'design' }
+    let undo: (() => void) | undefined
+    const { store, toasts } = make({ save: async i => ({ ...NOW, rev: i.ifRev + 1, channels: i.channelIds.map(id => ({ id, name: names[id]! })) }) }, u => { undo = u })
+    const shown = () => store.getSnapshot().slack!.channels.map(c => c.name)
+    await store.read()
+    await store.add({ id: 'C0TEST0005', name: 'design' })
+    expect(undo).toBeUndefined()
+    await store.remove('C0TEST0001')
+    expect([shown(), toasts]).toEqual([['general', 'design'], [[ADDED('#design'), false], [REMOVED('#ops'), false]]])
+    undo!()
+    await vi.waitFor(() => expect(store.getSnapshot().busy).toBeNull())
+    expect(shown()).toEqual(['general', 'design', 'ops'])
+  })
+
   test('each sends the whole choice at the rev read, and shows the answer', async () => {
     const { store, saves } = make()
     await store.read()

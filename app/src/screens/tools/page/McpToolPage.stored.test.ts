@@ -30,6 +30,7 @@ vi.mock('../../../agent', () => ({
   now: () => Date.now(),
 }))
 vi.mock('../connect/leave', () => ({ leaveFor: vi.fn() }))
+vi.mock('../../plugin-trail', () => ({ useOpenedFrom: () => null }))
 vi.mock('../../../state/store', () => {
   const state = { go: vi.fn(), newChat: vi.fn(), showToast: vi.fn(), clearToast: vi.fn(), phone: false, toolTab: 'permissions' as 'permissions' | null, patch: (p: { toolTab?: 'permissions' | null }) => { Object.assign(state, p) } }
   fake.ui = state
@@ -77,7 +78,7 @@ const show = async () => {
 }
 const rows = () => [...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))
 const open = async (name: string) => {
-  await act(async () => { host.querySelector<HTMLButtonElement>(`[data-permission="${name}"] button[aria-label^="Show what the agent reads"]`)!.click() })
+  await act(async () => { host.querySelector<HTMLButtonElement>(`[data-permission="${name}"] button[aria-label^="Show details for"]`)!.click() })
   await flush()
 }
 const state = () => host.querySelector('[data-schema-state]')?.getAttribute('data-schema-state') ?? null
@@ -126,6 +127,8 @@ describe('the tools show from the stored list, then from a newer one', () => {
 })
 
 describe("a row reads its tool's input schema when it opens", () => {
+  const given = () => host.querySelector('[data-row-fact="What it can be given"]')?.textContent?.replace('What it can be given', '')
+  const fullText = async () => { await act(async () => { [...host.querySelectorAll('button')].find(b => b.textContent === 'See the full text')!.click() }) }
   beforeEach(() => fake.tools.mockResolvedValue(snap([brief('list_tickets')], { stale: false })))
 
   test('loading, then the schema of the definition the row stands for', async () => {
@@ -138,6 +141,8 @@ describe("a row reads its tool's input schema when it opens", () => {
     expect(state()).toBe('loading')
     whole.resolve({ ...brief('list_tickets'), inputSchema: SCHEMA })
     await flush()
+    expect(given()).toBe(Object.keys(SCHEMA.properties).join(', '))
+    await fullText()
     expect(host.querySelector('[data-model-schema]')?.textContent).toBe(JSON.stringify(SCHEMA, null, 2))
     expect(state()).toBeNull()
   })
@@ -157,6 +162,7 @@ describe("a row reads its tool's input schema when it opens", () => {
     expect(state()).toBe('failed')
     await act(async () => { [...host.querySelectorAll('button')].find(b => b.textContent === 'Try again')!.click() })
     await flush()
+    await fullText()
     expect(host.querySelector('[data-model-schema]')?.textContent).toBe(JSON.stringify(SCHEMA, null, 2))
   })
 
@@ -164,7 +170,7 @@ describe("a row reads its tool's input schema when it opens", () => {
     fake.tool.mockResolvedValue({ ...brief('list_tickets'), inputSchema: {} })
     await show()
     await open('list_tickets')
-    expect(state()).toBeNull()
+    expect([state(), given()]).toEqual([null, 'Nothing'])
     expect(host.querySelector('[data-model-schema]')).toBeNull()
   })
 })
