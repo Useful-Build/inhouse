@@ -225,7 +225,7 @@ test('Opening a file shows the viewer, and its link goes back to the chat, routi
   await expect(v).toContainText('Inhouse agent')
   await expect(v).toContainText('Task: Stuck orders over 3 days')
   await expect(v.getByText('#4807')).toBeVisible()
-  await v.getByRole('button', { name: 'Open the task →' }).click()
+  await v.getByRole('button', { name: 'Open the task' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('3 orders · $556').first()).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Stuck orders over 3 days' })).toHaveAttribute('aria-current', 'page')
@@ -237,13 +237,13 @@ test('Opening a file shows the viewer, and its link goes back to the chat, routi
   await expect(v).toContainText('Today: Amazon paid out $1,240 less than expected')
   await expect(v.getByText('$1,240 over').first()).toBeVisible()
   await shot(page, 'library-viewer-document')
-  await v.getByRole('button', { name: 'Open the approval →' }).click()
+  await v.getByRole('button', { name: 'Open the approval' }).click()
   await expect(page.getByRole('dialog')).toContainText('Post to #ops-alerts in Slack')
   await page.keyboard.press('Escape')
 
   // Routine link.
   v = await open('weekly-ops-report-week-46.pdf')
-  await v.getByRole('button', { name: 'Open Routines →' }).click()
+  await v.getByRole('button', { name: 'Open Routines' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Routines')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
 

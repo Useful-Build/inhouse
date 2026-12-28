@@ -123,6 +123,7 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
     ['Date', fmtWeekdayTime(file.at, display())],
     [file.madeByAgent ? 'Made by' : 'Uploaded by', file.by],
   ]
+  const details: [string, ReactNode][] = rows.map(([k, v]): [string, ReactNode] => [k, k === 'Uploaded by' ? <span key={k} className="inline-flex items-center gap-1.5">{memberFor(data, v, me) && <Avatar who={v} size={20} fontSize={9} />}{v}</span> : v])
   return (
     <Window onClose={onClose} label={`File: ${file.name}`} size="lg">
       <div className="flex items-center gap-2.5 border-b border-divider pt-3.5 pr-3.5 pb-3 pl-5.5">
@@ -135,15 +136,39 @@ export function Viewer({ file, place, onClose, onLeave, onDownload, onPrev, onNe
       </div>
       <div className={`flex min-h-0 flex-1 overflow-auto ${phone ? 'flex-col' : 'flex-row'}`}>
         <div ref={preview} className={`min-w-0 grow basis-0 bg-muted ${phone ? 'p-4' : 'p-5.5'}`}><Preview file={file} phone={phone} /></div>
-        <div className={`box-border flex flex-col gap-4.5 px-5.5 pt-5.5 pb-6 ${phone ? 'flex-none' : 'shrink-0 basis-73'}`}>
-          <DetailList strong className="text-sm" items={[
-            ...rows.map(([k, v]): [string, ReactNode] => [k, k === 'Uploaded by' ? <span key={k} className="inline-flex items-center gap-1.5">{memberFor(data, v, me) && <Avatar who={v} size={20} fontSize={9} />}{v}</span> : v]),
-            ['From', <span key="from">
-              <span className="inline-flex items-center gap-1.5"><Icon name={place.icon} size={15} />{file.link ? file.from : place.name}</span>
-              {file.link && <div><Button variant="link" className="mt-1.5 text-sm" onClick={open}>{OPEN[file.link.to]} →</Button></div>}
-            </span>],
-          ]} />
-          <Button size="lg" onClick={onDownload}><Icon name="download" size={18} />Download</Button>
+        <div className={`box-border flex flex-col gap-4.5 px-5.5 pt-5.5 pb-6 ${phone ? 'flex-none' : 'shrink-0 basis-73 border-l border-divider'}`}>
+          {phone ? (
+            <>
+              <DetailList strong className="text-sm" items={[
+                ...details,
+                ['From', <span key="from">
+                  <span className="inline-flex items-center gap-1.5"><Icon name={place.icon} size={15} />{file.link ? file.from : place.name}</span>
+                  {file.link && <div><Button variant="link" className="mt-1.5 text-sm" onClick={open}>{OPEN[file.link.to]} →</Button></div>}
+                </span>],
+              ]} />
+              <Button size="lg" onClick={onDownload}><Icon name="download" size={18} />Download</Button>
+            </>
+          ) : (
+            <>
+              <DetailList className="text-sm" items={details} />
+              <div className="mt-4 border-t border-divider pt-4">
+                <div className="mb-2 text-xs text-muted-foreground">From</div>
+                {file.link ? (
+                  <button type="button" onClick={open}
+                    className="flex w-full items-start gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:bg-accent">
+                    <Icon name={place.icon} size={18} className="mt-px flex-none text-muted-foreground" />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-2 text-sm font-medium">{file.from}</span>
+                      <span className="mt-1 flex items-center gap-0.5 text-xs text-muted-foreground">{OPEN[file.link.to]}<Icon name="chevron_right" size={14} /></span>
+                    </span>
+                  </button>
+                ) : <div className="text-sm">{place.name}</div>}
+              </div>
+              <div className="mt-auto border-t border-divider pt-4">
+                <Button className="w-full" onClick={onDownload}><Icon name="download" size={16} />Download</Button>
+              </div>
+            </>
+          )}
         </div>
       </div>
       {large && shown?.id === file.id && (
