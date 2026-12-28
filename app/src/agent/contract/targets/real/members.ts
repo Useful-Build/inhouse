@@ -3,6 +3,7 @@
 // API as the seed's Admin and undoes what the cases did (an invitation left open, a role changed, a person removed),
 // each case still reads the current state first and invites its own person. The audit log is append-only and keeps
 // every line; nothing here depends on its length.
+import type { MemberRecord } from '../../../types'
 import { SEED, SEED_INVITE, allMembers, whoAmI } from './me'
 import type { Seeded, Signer } from './me'
 
@@ -23,27 +24,59 @@ export async function resetTeam(s: Signer): Promise<void> {
     [SEED.admin.email]: { who: 'admin', ...SEED.admin }, [SEED.dana.email]: { who: 'dana', ...SEED.dana }, [SEED.leo.email]: { who: 'leo', ...SEED.leo },
     [SEED_INVITE.email]: { who: 'invite', ...SEED_INVITE },
   }
-  let by = await actor()
+  // Fast path: most iterations leave the team untouched, so one list read confirms both Admin access and clean state.
+  let by: Seeded | undefined
+  let members: MemberRecord[] | undefined
+  const probe = await s.api('admin', 'GET', '/api/members')
+  if (probe.status === 200 && !(probe.json as { nextCursor?: string }).nextCursor) {
+    const items = (probe.json as { items: MemberRecord[] }).items
+    const adminRow = items.find(m => m.email === SEED.admin.email)
+    if (adminRow !== undefined && adminRow.status !== 'removed' && adminRow.role === 'admin') {
+      const clean = items.every(m => {
+        if (!m.email) return true
+        const w = wanted[m.email]
+        return w === undefined ? m.status === 'removed' : m.status !== 'removed' && m.role === w.role
+      })
+      if (clean) return
+      by = 'admin'
+      members = items
+    }
+  }
+  by ??= await actor()
   // 1. Anyone the cases invited who is still open goes (removed rows stay; inviting them again brings the row back).
-  for (const m of await allMembers(s, by)) {
-    if (m.email && wanted[m.email] === undefined && m.status !== 'removed') await settle(s.api(by, 'DELETE', `/api/members/${m.id}?ifRev=${m.rev}`), `removing ${m.id}`)
+  members ??= await allMembers(s, by)
+  let dirty = false
+  for (const m of members) {
+    if (m.email && wanted[m.email] === undefined && m.status !== 'removed') {
+      await settle(s.api(by, 'DELETE', `/api/members/${m.id}?ifRev=${m.rev}`), `removing ${m.id}`)
+      dirty = true
+    }
   }
   // 2. Seeded people who were removed are invited again; signing in brings a person back (the invite's role is the seed's).
-  for (const m of await allMembers(s, by)) {
+  if (dirty) { members = await allMembers(s, by); dirty = false }
+  for (const m of members) {
     const w = m.email ? wanted[m.email] : undefined
     if (!w || m.status !== 'removed') continue
     await settle(s.api(by, 'POST', '/api/members/invites', { name: w.name, email: w.email, title: w.title, role: w.role }), `inviting ${w.email} again`)
     if (w.who !== 'invite') await whoAmI(s, w.who)
+    dirty = true
   }
   // 3. Roles: promotions first (so there is always an Admin), then demotions, by someone who is an Admin now.
   const roles = async (pick: 'member' | 'admin') => {
-    for (const m of await allMembers(s, by)) {
+    if (dirty) { members = await allMembers(s, by!); dirty = false }
+    for (const m of members!) {
       const w = m.email ? wanted[m.email] : undefined
-      if (w && m.status !== 'removed' && w.role === pick && m.role !== pick) await settle(s.api(by, 'PUT', `/api/members/${m.id}/role`, { role: pick, ifRev: m.rev }), `setting ${w.email} to ${pick}`)
+      if (w && m.status !== 'removed' && w.role === pick && m.role !== pick) {
+        await settle(s.api(by!, 'PUT', `/api/members/${m.id}/role`, { role: pick, ifRev: m.rev }), `setting ${w.email} to ${pick}`)
+        dirty = true
+      }
     }
   }
   await roles('admin')
-  by = await actor()
-  if ((await whoAmI(s, 'admin'))?.role === 'admin') by = 'admin'
+  if (by !== 'admin') {
+    by = await actor()
+    if ((await whoAmI(s, 'admin'))?.role === 'admin') by = 'admin'
+    dirty = true
+  }
   await roles('member')
 }

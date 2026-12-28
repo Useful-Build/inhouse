@@ -249,7 +249,7 @@ const STAGES = {
 
   async result() {
     let title = "", task = "", line = "";
-    const COUNTED = /^(1 order on hold, not shipped\.( 1 other change done\.)?|1 change done\.)/;
+    const COUNTED = /^(1 order on hold\. What’s left won’t ship until the hold is released\.( 1 other change done\.)?|1 change done\.)/;
     await qa.step("The agent reports back in the task", async () => {
       title = await openTask();
       task = await hash();

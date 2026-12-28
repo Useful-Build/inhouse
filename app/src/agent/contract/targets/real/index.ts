@@ -217,13 +217,16 @@ function realTarget(origin: string): ContractTarget {
       armedErrors.clear(); armedReads.clear()
       const seeded = await ready()
       await resetTeam(s)
-      await resetSettings(s)
       // Unknown until the world's reset is through: one that throws leaves no stale state behind.
       slack = 'unknown'
-      await world.reset()
-      slack = 'disconnected'
-      await resetWaitingMemory(s)
-      await actionsWorld.reset(s)
+      const resets = await Promise.allSettled([
+        resetSettings(s),
+        world.reset().then(() => { slack = 'disconnected' }),
+        resetWaitingMemory(s),
+        actionsWorld.reset(s),
+      ])
+      const failedReset = resets.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+      if (failedReset) throw failedReset.reason
       // Only a build with containers can end a Run now: a containerless one (CI's contract step) would wait out the deadline.
       if (watchBuild()) await settleRuns()
       this.fixtures.personId = seeded.admin

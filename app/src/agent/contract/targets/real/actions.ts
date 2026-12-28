@@ -60,6 +60,7 @@ export function actionWorld(brandOrigin: string): ActionWorld {
     const read = await hook({ ...SHOPIFY_READ })
     if (read?.ok !== true) throw new Error(`The real contract target's hub Shopify read failed: ${JSON.stringify(read)}`)
   }
+  let faultDirty = true
   const fault = (f: 'succeed' | 'timeout') => hook({ op: 'set', shopifyWrite: { faults: { [OPERATION]: f } } })
   return {
     async seedAction(adminId) {
@@ -86,9 +87,9 @@ export function actionWorld(brandOrigin: string): ActionWorld {
       }
       return batchId
     },
-    async failNextSend(on) { await fault(on ? 'timeout' : 'succeed') },
+    async failNextSend(on) { await fault(on ? 'timeout' : 'succeed'); faultDirty = on },
     async reset(s) {
-      await fault('succeed')
+      if (faultDirty) { await fault('succeed'); faultDirty = false }
       const r = await s.api('admin', 'GET', '/api/permissions')
       if (r.status !== 200) throw new Error(`The real contract target couldn't read the Admin's permissions: ${r.status}`)
       for (const p of (r.json as { items: unknown }).items as { id: string; rev: number; holder: { kind: string; memberId?: string }; can: { remove: boolean } }[]) {
