@@ -1,0 +1,12 @@
+Inhouse word skill
+
+Parts of this skill are adapted from Anthropic's docx skill:
+  https://github.com/anthropics/skills/tree/719bc4d770751e89b8937629f83a2f87bcdef070/skills/docx
+Copyright Anthropic, PBC. Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+
+Changes made by Inhouse (2026-12-28):
+- SKILL.md is Inhouse's own file, written for this product: its tools, its safety rules, its folders and its code
+  samples. Only some of its guidance is adapted, rewritten in our words.
+- Adapted: a table's widths set on both its columns and its cells and adding up to the text width, `clear` shading
+  (never `solid`), and no table used as a horizontal rule.
+- Not copied: the upstream scripts, tracked changes, comments and anything that needs docx-js, pandoc or LibreOffice.

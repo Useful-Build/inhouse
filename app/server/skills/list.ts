@@ -7,7 +7,7 @@ import { BUILT_IN_SKILLS } from './built-in.ts'
 
 /** The icon a skill's file can't say. A skill not named here (a new folder in the plugin) takes the default. */
 const ICONS: Readonly<Record<string, string>> = {
-  pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info', 'skill-scanner': 'shield_lock',
+  pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info', 'skill-scanner': 'shield_lock', 'brand-writing': 'edit_note',
 }
 const DEFAULT_ICON = 'auto_awesome'
 
@@ -20,6 +20,7 @@ const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
   'skill-creator': ["Create a skill that sums up each week's wholesale orders.", 'Create a skill that finds orders not shipped after 3 days.', 'Turn how we answer return requests into a skill.'],
   'about-inhouse': ['How do I connect a helpdesk to Inhouse?', 'What can you change without asking me first?', 'How often do you check the store?'],
   'skill-scanner': ["What can a skill do once it's shared with the team?", 'What makes a skill unsafe to use?', 'What do you check before a skill is shared with the team?'],
+  'brand-writing': ['Write a product description for our best seller.', 'Draft an email to announce our winter sale.', 'Draft a reply to a customer whose parcel is late.'],
 }
 
 /**
@@ -28,12 +29,13 @@ const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
  */
 export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = {
   pdf: { changedOn: '2026-12-14', sha256: '1d33057024b425c7882e43ce2c79eafaca0a954a4cb6450800063dfa1daf3e16' },
-  word: { changedOn: '2026-12-04', sha256: 'db6e3860e23aa432bb6514a50c1176204948d0c845b2bdfc2ef7edf1e18771f2' },
-  spreadsheet: { changedOn: '2026-12-24', sha256: 'f140838ec2a3db804c4d6685dbd09c1b760bdf8e2f56efcffb162d6cf55ea807' },
-  slides: { changedOn: '2026-12-11', sha256: 'b6f601ce68666241d8a4786b6cfd1fda239d4666975ea17d53e74a0bf28202b4' },
-  'skill-creator': { changedOn: '2026-12-24', sha256: '96fb7b0631c1668608986784b268f01fbc2b105aef5c940c642e3aa9d78b4605' },
-  'about-inhouse': { changedOn: '2026-12-28', sha256: '6ae732c106a0bbbe7b5ae4f0c392766aa272d0412b803ca33ee35e4559cf56dc' },
-  'skill-scanner': { changedOn: '2026-12-28', sha256: '5ae07c4559adfb03813c9eefbe56e0fe265196833eb9298c6b14a6748559ec8e' },
+  word: { changedOn: '2026-12-28', sha256: '3ca8f203ae3361c26106b9297693283f18621ad09423960b8871c0e8fde40417' },
+  spreadsheet: { changedOn: '2026-12-28', sha256: '7e0a07055e648cd4afd2d47a8a7817c1a9376c272da7cbb1811569e0fbb1d507' },
+  slides: { changedOn: '2026-12-28', sha256: 'b4368435ecdba70c9badb98bb872ac5dae09168d252ee1d2076d93cda408b97a' },
+  'skill-creator': { changedOn: '2026-12-28', sha256: '17463341c676f21bc11cde0be53e1397aca29bc4c4a9ddea5b3a6612d1123210' },
+  'about-inhouse': { changedOn: '2026-12-28', sha256: '89108f92e04b9122cd4159c42504ad9904fe423d8933c2640eee3e0aa881af95' },
+  'skill-scanner': { changedOn: '2026-12-28', sha256: '3c2572cef1b1316428c68c3e23a02d51c6c00ddfac465acbf55e710fa00fa406' },
+  'brand-writing': { changedOn: '2026-12-28', sha256: '67f1d06215bd7f236020bf9a0c6c7e9afd615cdd9f253a5ea420375e9e7e3218' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */

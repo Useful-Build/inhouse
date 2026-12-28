@@ -1,6 +1,6 @@
 ---
 name: slides
-description: Create and read PowerPoint (.pptx) slide decks for the team using Python, python-pptx, and matplotlib for charts.
+description: Make or read a PowerPoint slide deck (.pptx) when someone wants a presentation, pitch or review to show in a meeting.
 ---
 
 # Slide decks

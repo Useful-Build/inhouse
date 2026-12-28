@@ -1,7 +1,9 @@
 ---
 name: spreadsheet
-description: Create and read Excel (.xlsx) workbooks and CSV files for the team using Python, openpyxl, and csv.
+description: Make, read or edit an Excel workbook (.xlsx) or CSV file when someone wants a stock list, order export, price sheet, budget or another table to keep working in.
 ---
+
+<!-- Partly adapted by Inhouse from Anthropic's xlsx skill (anthropics/skills 719bc4d, Apache 2.0). Changes are listed in NOTICE beside this file. -->
 
 # Spreadsheets
 
@@ -68,6 +70,8 @@ for name in wb.sheetnames:
 - **Say the totals yourself:** openpyxl saves a formula without its result, so Inhouse's preview shows "Not calculated" in that cell until the file is opened and saved in Excel. Keep the formulas, tell the person this in one short sentence, and give the main totals in your answer, worked out in Python.
 - **Number formatting:** Apply explicit `number_format` strings (`$#,##0.00`, `#,##0`, `0.0%`, `yyyy-mm-dd`) to numeric and date cells.
 - **Layout:** Bold header rows with a subtle fill, freeze the header row (`ws.freeze_panes = "A2"`), turn on auto-filter if helpful, and size column widths to fit content plus a small buffer (capped at a reasonable max like 45 characters).
+- **Inputs apart from formulas:** In a workbook that calculates (a reorder plan, a budget, a price sheet with margins), put each number someone may change, such as a margin, a growth rate or a lead time, in its own labelled cell, and point the formulas at it (`=B5*(1+$B$2)`, never `=B5*1.05`). Colour the text so people see what they can edit: blue (`Font(color="0000FF")`) for typed-in inputs, black for formulas, green (`Font(color="008000")`) for formulas that read another sheet. Fill the cells you want the person to complete in light yellow (`FFF9DB`), and say what the colours mean in one line on the sheet. A plain list or export needs none of this.
+- **A workbook you were given:** Keep its own colours, formats and layout. Write only where its inputs go, and leave its formulas as they are.
 - **Separate sheets:** Put raw data, summary metrics, and assumptions on clearly named tabs when the workbook has more than one table.
 
 ## Charts in a workbook
