@@ -2,14 +2,13 @@
 // schema, so cosmetic overruns are fixed here and counted, never failed; a structural error is `invalid_result`. Leads
 // are never fatal: a bad one is dropped and counted, and a result with no list of them has none. Gaps come out in their
 // stored form (shared/contract/today-kinds.ts `gapOf`), each once.
-import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KINDS, WIRE_CELL_MAX, WIRE_SOURCE_TEXT_MAX } from '../../shared/contract/today.ts'
+import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckLeadSchema, MorningCheckResultSchema, PROBLEM_KINDS } from '../../shared/contract/today.ts'
 import type { MorningCheckIgnored, MorningCheckLead, MorningCheckResult, ProblemKey, StoredGap } from '../../shared/contract/today.ts'
 import { MEASURES, gapOf, unitOf } from '../../shared/contract/today-kinds.ts'
 import type { Measure } from '../../shared/contract/today-kinds.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS, leadValueOf } from '../../shared/picks.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
-import { STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes } from '../../shared/protocol/index.ts'
 import { headlineNumber } from '../../shared/today-headline.ts'
 
 export interface Normalised {
@@ -64,7 +63,6 @@ export type Checked =
 /** Item strings that may be cut (`key` may not: a cut key breaks its pattern, so it stays and fails). */
 const ITEM_MAX = { title: 120, sub: 200, costNote: 100, next: 140, since: 40 } as const
 const CELL_MAX = 160
-const SOURCE_NAME_MAX = 40
 const LEAD_FACT_MAX = 100
 
 /** `s` cut to `max` characters, preferring a word boundary and ending in `…` (a surrogate pair is never split). */
@@ -81,35 +79,6 @@ export function cut(s: string, max: number): string {
   const last = head.charCodeAt(head.length - 1)
   if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1)
   return `${head}…`
-}
-
-/** `s` cut as `cut` does until its JSON takes at most `max` bytes, its quotes aside. */
-function cutBytes(s: string, max: number): string {
-  let out = s
-  for (let n = s.length - 1; jsonBytes(out) - 2 > max; n--) out = cut(s, n)
-  return out
-}
-
-/**
- * A result over the structured-output cap, with every text cut to as many bytes as the wire allows it characters: a full
- * result at those limits fits the cap in ASCII, so it then fits in any script. No item is dropped. One under it is kept as it is.
- */
-function fitCap<T extends Pick<MorningCheckResult, 'items' | 'leads'>>(result: T, counts: Normalised): T {
-  if (jsonBytes(result) <= STRUCTURED_OUTPUT_MAX_BYTES) return result
-  const fit = (s: string, max: number): string => {
-    const out = cutBytes(s, max)
-    if (out !== s) counts.truncated++
-    return out
-  }
-  return {
-    ...result,
-    items: result.items.map(i => ({
-      ...i, title: fit(i.title, ITEM_MAX.title), sub: fit(i.sub, ITEM_MAX.sub), costNote: fit(i.costNote, ITEM_MAX.costNote), next: fit(i.next, ITEM_MAX.next),
-      found: i.found.map(row => row.map(c => fit(c, WIRE_CELL_MAX))),
-      sources: i.sources.map(s => ({ ...s, n: fit(s.n, SOURCE_NAME_MAX), text: fit(s.text, WIRE_SOURCE_TEXT_MAX) })),
-    })),
-    leads: result.leads.map(l => ({ ...l, fact: fit(l.fact, LEAD_FACT_MAX) })),
-  }
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -247,7 +216,7 @@ export function normaliseResult(raw: unknown, itemsMax: number = ITEMS_MAX): Che
       if (Array.isArray(it.sources)) {
         const kept10 = it.sources.slice(0, 10)
         counts.dropped += it.sources.length - kept10.length
-        next.sources = kept10.map(s => (isObject(s) ? { ...s, ...('n' in s ? { n: fit(s.n, SOURCE_NAME_MAX) } : {}), ...('text' in s ? { text: fit(s.text, CELL_MAX) } : {}) } : s))
+        next.sources = kept10.map(s => (isObject(s) ? { ...s, ...('n' in s ? { n: fit(s.n, 40) } : {}), ...('text' in s ? { text: fit(s.text, CELL_MAX) } : {}) } : s))
       }
       // Any real currency stands: the store's own is what its reads show, whatever "Display currency" says, and Today
       // formats each amount in its own and never adds two. An amount in a code with no known minor unit can't be read.
@@ -270,5 +239,5 @@ export function normaliseResult(raw: unknown, itemsMax: number = ITEMS_MAX): Che
   const parsed = MorningCheckResultSchema.safeParse({ ...raw, items, leads: normaliseLeads(raw.leads, counts), more, ignored: normaliseIgnored(raw.ignored, counts) })
   if (!parsed.success) return { invalid: true }
   // A Shopify unit named either way is one gap, stored by its bare area.
-  return { ok: { result: { ...fitCap(parsed.data, counts), gaps: [...new Set(parsed.data.gaps.map(g => gapOf(unitOf(g)!)))], more, ignored: parsed.data.ignored ?? [] }, counts } }
+  return { ok: { result: { ...parsed.data, gaps: [...new Set(parsed.data.gaps.map(g => gapOf(unitOf(g)!)))], more, ignored: parsed.data.ignored ?? [] }, counts } }
 }

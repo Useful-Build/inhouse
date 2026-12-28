@@ -14,9 +14,7 @@
 //     being dropped and counted; a second lead of a kind or a ninth lead is kept; a long fact isn't cut; a result with
 //     no leads list fails; a value other than the sales change's strict percent is kept (or cut) instead of nulled;
 //  7. what the rules left out is lost to a slip (a suffixed kind, a severity its kind never has), counts nothing, or saves
-//     malformed;
-//  8. a result with every text at its limit in a three-byte script stays over the structured-output cap, loses an item to
-//     get under it, or one already under the cap is cut.
+//     malformed.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { ITEMS_MAX, KIND_KEYS, LEADS_MAX, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS } from '../../shared/contract/today.ts'
@@ -24,7 +22,6 @@ import { LEAD_KINDS } from '../../shared/contract/picks.ts'
 import type { LeadKind } from '../../shared/contract/picks.ts'
 import { LEADS } from '../../shared/picks.ts'
 import type { ProblemKey } from '../../shared/contract/today.ts'
-import { STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes } from '../../shared/protocol/index.ts'
 import { cut, kindOf, normaliseResult } from './normalise.ts'
 
 const AMBER = '#b97a14'
@@ -56,35 +53,6 @@ describe('what the rules left out (failure 7)', () => {
   })
   it.each([['not a list', 'none'], ['not an entry', ['late-orders']], ['a kind it can\'t name', [left({ kind: 'stuck-carts' })]]])('refuses %s', (_what, ignored) => {
     expect(bad(result({ ignored }))).toBe(true)
-  })
-})
-
-describe('a result over the structured-output cap (failure 8)', () => {
-  const full = (ch: string) => {
-    const s = (n: number) => ch.repeat(n)
-    return result({
-      items: KIND_KEYS.slice(0, ITEMS_MAX).map(key => item(key, {
-        area: PROBLEM_KINDS[key].area, sev: PROBLEM_KINDS[key].sevs[0], title: s(120), sub: s(200), costNote: s(100), next: s(140), found: Array.from({ length: 6 }, () => [s(160), s(160)]), sources: Array.from({ length: 10 }, () => ({ n: s(40), text: s(160) })),
-      })),
-      leads: LEAD_KINDS.slice(0, LEADS_MAX).map(kind => lead(kind, { fact: s(100), value: null })),
-    })
-  }
-  it.each([['three-byte', '検'], ['quoted', '"']])('fits with every text at its limit in %s characters, and keeps every item and row', (_what, ch) => {
-    const raw = full(ch)
-    expect(jsonBytes(raw)).toBeGreaterThan(STRUCTURED_OUTPUT_MAX_BYTES)
-    const r = ok(raw)
-    expect(jsonBytes(r.result)).toBeLessThanOrEqual(STRUCTURED_OUTPUT_MAX_BYTES)
-    expect(r.result.items.map(i => i.key)).toEqual(KIND_KEYS.slice(0, ITEMS_MAX))
-    for (const i of r.result.items) {
-      expect([i.found.length, i.sources.length]).toEqual([6, 10])
-      expect(i.title).toMatch(new RegExp(`^${ch}+…$`))
-    }
-    expect(r.result.leads).toHaveLength(LEADS_MAX)
-    expect(r.counts.truncated).toBeGreaterThan(0)
-  })
-  it('leaves a three-byte result under the cap as it is', () => {
-    const raw = result({ items: [item('late-orders', { title: '検'.repeat(120), sub: '検'.repeat(200) })] })
-    expect(ok(raw)).toMatchObject({ result: { items: raw.items }, counts: { truncated: 0 } })
   })
 })
 
