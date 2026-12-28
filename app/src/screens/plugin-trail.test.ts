@@ -9,6 +9,7 @@ vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, 
 const { useUi } = await import('../state/store')
 const { demo } = await import('../agent')
 const { PluginBack } = await import('./view-header')
+const { closeConnect } = await import('./plugin-trail')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -48,4 +49,18 @@ test('leaving these pages ends the way, and one opened from a page that is gone 
   await act(async () => { useUi.getState().openTool('mcp:gone'); useUi.getState().openSkill('reorder-check') })
   await act(async () => { useUi.getState().go('apps'); useUi.getState().openTool('mcp:gone'); useUi.getState().openTool('shopify') })
   expect(label()).toBe('Connectors')
+})
+
+test("the connect dialog sits over the connector's page it was opened from, and closes back onto it; from anywhere else, the list", async () => {
+  const ui = useUi.getState()
+  await act(async () => { ui.openTool('shopify'); ui.openTool('mcp:larkdesk'); ui.go('connect', { connectKey: 'larkdesk' }) })
+  // The way back is kept: the page under the dialog hasn't been left.
+  expect([at(), label()]).toEqual(['connect', 'Shopify'])
+  await act(async () => closeConnect())
+  expect([at(), label()]).toEqual(['mcp:larkdesk', 'Shopify'])
+  // From the list, or for another connector, it's the list, whichever page was open last.
+  await act(async () => { ui.go('apps'); ui.go('connect', { connectKey: 'larkdesk' }); closeConnect() })
+  expect(at()).toBe('apps')
+  await act(async () => { ui.openTool('mcp:larkdesk'); ui.go('connect', { connectKey: '' }); closeConnect() })
+  expect(at()).toBe('apps')
 })

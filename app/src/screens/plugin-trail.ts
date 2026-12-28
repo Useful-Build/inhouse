@@ -1,5 +1,6 @@
 // The way through the plugins' own pages (a connector's, a skill's): a page opened from another one goes back to it, by
-// name, and any other goes back to its list. Leaving these pages ends the way.
+// name, and any other goes back to its list. Leaving these pages ends the way. The connect dialog opened from its own
+// connector's page isn't leaving: it sits over that page, and closing it is back there.
 import { useSyncExternalStore } from 'react'
 import { skillBySlug, useCtx, useUi } from '../state/store'
 
@@ -7,8 +8,16 @@ interface Step { page: 'app' | 'skill'; key: string }
 let trail: readonly Step[] = []
 const same = (a: Step | undefined, b: Step) => a?.page === b.page && a.key === b.key
 
+// The connector's page the connect dialog sits over (its key), or null when that's the list.
+let over: string | null = null
+let before = useUi.getState().page
+
 function follow(): void {
-  const { page, appKey, skillKey } = useUi.getState()
+  const { page, appKey, skillKey, connectKey } = useUi.getState()
+  if (page !== 'connect') over = null
+  else if (before === 'app' && appKey === `mcp:${connectKey}`) over = appKey
+  before = page
+  if (over !== null) return
   if (page !== 'app' && page !== 'skill') { if (trail.length > 0) trail = []; return }
   const now: Step = { page, key: page === 'app' ? appKey : skillKey }
   if (same(trail.at(-1), now)) return
@@ -17,6 +26,16 @@ function follow(): void {
 }
 follow()
 useUi.subscribe(follow)
+
+/** The key of the connector whose own page the connect dialog sits over, or null: it sits over the list, or isn't open. */
+export const useConnectOver = (): string | null => useSyncExternalStore(useUi.subscribe, () => over)
+
+/** Closes the connect dialog, onto the page it sits over. */
+export function closeConnect(): void {
+  const { go } = useUi.getState()
+  if (over !== null) go('app', { appKey: over })
+  else go('apps')
+}
 
 /** The page this one was opened from, or null when that's the list (or it's gone since). */
 export function useOpenedFrom(): { name: string; open: () => void } | null {

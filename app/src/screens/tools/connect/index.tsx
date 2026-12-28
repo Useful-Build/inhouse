@@ -12,6 +12,7 @@ import { useChanged } from '../../../state/store-hooks'
 import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { Button } from '../../../ui'
 import { catalogEntry, catalogEntryFor, isSignInOnlyEndpoint, randomSuffix, receivesStoreData, SEES_AS_ONE_LINE, type CatalogEntry } from '../../../../shared/catalog'
+import { closeConnect } from '../../plugin-trail'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
 import { otherLoginHosts, toolLoginHost } from '../../../../shared/login-server'
 import { REASON_SIGNIN_CHANGED, REASON_SLUG_TAKEN } from '../../../../shared/connect-reasons'
@@ -554,8 +555,8 @@ export function ConnectTool() {
 
   if (me === null) return null
   // Opened from a chat's card, closing goes back to that chat at every step (its card still offers Connect and Not now until
-  // the connect finishes); otherwise to Tools, which the dialog sits over.
-  const close = () => { if (fromChat !== null) openChat(fromChat.chatId); else go('apps') }
+  // the connect finishes); otherwise to the page the dialog sits over.
+  const close = () => { if (fromChat !== null) openChat(fromChat.chatId); else closeConnect() }
   if (!manage) {
     const title = entry !== null ? entry.name : 'Add a connector'
     return (

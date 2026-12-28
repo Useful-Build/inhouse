@@ -80,6 +80,10 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   const [reread, setReread] = useState(0)
   // Bumped to read only the connection again: after a level saved, the tab has already read the tools.
   const [rereadConn, setRereadConn] = useState(0)
+  // The connect dialog, open over this page, may have changed what was read: read again once it closes.
+  const connecting = useUi(s => s.page === 'connect')
+  const [wasConnecting, setWasConnecting] = useState(connecting)
+  if (wasConnecting !== connecting) { setWasConnecting(connecting); if (!connecting) setReread(n => n + 1) }
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 

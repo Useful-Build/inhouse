@@ -27,6 +27,7 @@ import type { StartScreen } from './shell/start-screen'
 import { forgetChatSnapshot } from './state/chat-snapshot'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
+import { closeConnect, useConnectOver } from './screens/plugin-trail'
 import { parseConnectReturn, parseSlackArrival } from './screens/tools/connect-return'
 import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } from './screens/tools/connect/pending'
 import { SLACK_KEY, toolName, toolRoute } from './shell/tool-route'
@@ -156,11 +157,10 @@ const closePop = () => useUi.getState().patch({ pop: null })
 const closePalette = () => useUi.getState().patch({ palette: false })
 
 function ConnectFallback() {
-  const close = () => useUi.getState().go('apps')
   return (
-    <Window onClose={close} label="Add a connector" size="connect" keepTrigger>
+    <Window onClose={closeConnect} label="Add a connector" size="connect" keepTrigger>
       <div data-connect-dialog className="relative flex min-h-48 items-center justify-center px-7 pt-7 pb-6 text-sm text-muted-foreground">
-        <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={close}><Icon name="close" size={18} /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-3.5 right-3.5" onClick={closeConnect}><Icon name="close" size={18} /></Button>
         Opening…
       </div>
     </Window>
@@ -168,17 +168,20 @@ function ConnectFallback() {
 }
 
 /**
- * The Tools list, with the connect dialog over it on the connect route. One screen for both, so opening and closing the
- * dialog keeps the list as it was (its scroll, its search, and focus back on the button that opened it).
+ * The connect dialog on its route, over the Connectors list or, opened there, over its connector's own page. One screen
+ * with and without it, so opening and closing the dialog keeps the page as it was (its scroll, its search, its tab, and
+ * focus back on the button that opened it).
  */
-function ToolsWithConnect() {
+function Connecting() {
   const connecting = useUi(s => s.page === 'connect')
-  return <><Tools />{connecting && <Suspense fallback={<ConnectFallback />}><ConnectTool /></Suspense>}</>
+  return connecting && <Suspense fallback={<ConnectFallback />}><ConnectTool /></Suspense>
 }
+const ToolsWithConnect = () => <><Tools /><Connecting /></>
+const ToolPageWithConnect = () => <><ToolPage /><Connecting /></>
 
 const SCREENS: Record<Page, React.ComponentType> = {
   today: Today, library: Library, chats: Chats, approvals: Approvals, routines: Routines, activity: Activity,
-  apps: ToolsWithConnect, app: ToolPage, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, memory: Memory, usage: Usage, results: Results, settings: Settings,
+  apps: ToolsWithConnect, app: ToolPageWithConnect, connect: ToolsWithConnect, skills: Skills, skill: SkillPage, memory: Memory, usage: Usage, results: Results, settings: Settings,
 }
 
 // Set right before the reload: a later failure in this same document (a CSS dependency, then the module) must not reach the screen's error boundary.
@@ -536,21 +539,22 @@ function Shell({ frame = false }: { frame?: boolean }) {
     return () => mq.removeEventListener('change', on)
   }, [])
 
-  // The connect dialog sits over the Tools list: the same screen, so it neither scrolls nor refocuses the page.
-  const screenPage: Page = page === 'connect' ? 'apps' : page
+  // The connect dialog sits over a page: the same screen, so it neither scrolls nor refocuses it.
+  const connectOver = useConnectOver()
+  const screenPage: Page = page !== 'connect' ? page : connectOver !== null ? 'app' : 'apps'
   useEffect(() => { mainRef.current?.scrollTo({ top: 0 }) }, [screenPage])
 
   // The tab's title names the page ("Usage · Inhouse"), a tool or a settings page by its own name.
   // Settings pages read "<Page> · Settings · Inhouse". A layout effect runs before RouteFocus's effect, so the title is
   // already the new page's when its h1 takes focus.
-  const label = page === 'app' ? toolName(tools, appKey) ?? 'Connectors' : page === 'connect' ? 'Add a connector' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
+  const label = screenPage === 'app' ? toolName(tools, appKey) ?? 'Connectors' : page === 'connect' ? 'Add a connector' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
   useLayoutEffect(() => { document.title = `${label} · Inhouse` }, [label])
-  const focusKey = PAGE_SLUG[page] + (page === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
+  const focusKey = PAGE_SLUG[screenPage] + (screenPage === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
 
   // An unknown tool key shows the Tools list until `useHashRoute` has moved the route there.
   // While the tools are still being read, the tool page itself says so (it knows nothing of the key yet).
-  const Screen = page === 'app' && route === 'unknown' ? Tools : page === 'skill' && !skill ? Skills : SCREENS[page]
-  const subKey = page === 'app' ? appKey : page === 'connect' ? connectKey : page === 'skill' ? skillKey : page === 'settings' ? setTab : page === 'chats' ? (chatList ? 'all' : fresh ? 'new' : chatId ?? '') : ''
+  const Screen = page === 'app' && route === 'unknown' ? Tools : page === 'skill' && !skill ? Skills : SCREENS[screenPage]
+  const subKey = screenPage === 'app' ? appKey : page === 'connect' ? connectKey : page === 'skill' ? skillKey : page === 'settings' ? setTab : page === 'chats' ? (chatList ? 'all' : fresh ? 'new' : chatId ?? '') : ''
   // Full-shell Turrell Skyspace behind both the sidebar and main: hero on Today and blank New chat, softly quieted in an active chat, off on other pages.
   const plugins = isPluginsPage(page)
   const skyspace = page === 'today' || (page === 'chats' && !chatList && chatBlank) ? 'hero' : page === 'chats' && !chatList ? 'subtle' : null
