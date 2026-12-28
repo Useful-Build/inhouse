@@ -2,10 +2,10 @@
 // and the status row (the day's checks as dots with the check's line, or an amber notice with its fix, and the line to
 // Approvals) on the left; on the right, what the state puts there: with cards, the money at stake, the progress ring and
 // the band dots. Under both, a row for tools the check couldn't read, and the app's notice (a tool disconnected, the spending limit).
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useUi } from '../../state/store'
-import { Banner } from '../../shell/TopBar'
+import { BannerSlot } from '../../shell/panel-slot'
 import { listWords } from '../../state/today'
 import type { CheckDot, ToolNotice } from '../../state/today-day'
 import { Icon } from '../../ui'
@@ -62,6 +62,7 @@ export function TodayHeader({ date, greeting, headline, status, approvals, week,
   notices: ToolNotice[]; onFix: (fix: NonNullable<ToolNotice['fix']>) => void
 }) {
   const go = useUi(s => s.go)
+  const banner = useContext(BannerSlot)
   return (
     // 40px from the top of the window: the page's column starts 8px down (the shell's air over the top bar).
     <header data-today-header className="relative box-border w-full flex-none px-11">
@@ -107,7 +108,7 @@ export function TodayHeader({ date, greeting, headline, status, approvals, week,
         {right}
       </div>
       {/* Here, not above the page as elsewhere: it arrives with the tools read, and above it would push the greeting down. */}
-      <div className="-mx-11 mt-3 empty:hidden"><Banner /></div>
+      <div className="-mx-11 mt-3 empty:hidden">{banner}</div>
       {notices.length > 0 && <div className="mt-3 flex flex-col gap-1.5">{notices.map(n => <ToolNoticeRow key={n.text} notice={n} onFix={onFix} />)}</div>}
     </header>
   )
