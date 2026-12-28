@@ -156,7 +156,7 @@ test('The viewer\'s link to a chat, Routines or an approval leaves no dead histo
 
   // A chat: the chat opens, the first Back lands on the Library's list, the second on the page before it.
   await items(page).filter({ hasText: 'stuck-orders-over-3-days.csv' }).first().click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Open the task →' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Open the task' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('3 orders · $556').first()).toBeVisible()
   expect(hash(page)).toMatch(/^#\/chats\//)
@@ -171,7 +171,7 @@ test('The viewer\'s link to a chat, Routines or an approval leaves no dead histo
   await page.goForward()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
   await items(page).filter({ hasText: 'weekly-ops-report-week-46.pdf' }).first().click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Open Routines →' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Open Routines' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Routines')
   expect(hash(page)).toBe('#/routines')
   await page.goBack()
@@ -184,7 +184,7 @@ test('The viewer\'s link to a chat, Routines or an approval leaves no dead histo
   await page.evaluate(() => { location.hash = '#/library' })
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
   await items(page).filter({ hasText: 'amazon-fee-reimbursement-case.pdf' }).first().click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Open the approval →' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Open the approval' }).click()
   // The payout's Slack post.
   await expect(page.getByRole('dialog')).toContainText('Post to #ops-alerts in Slack')
   await expect(page.getByRole('dialog', { name: /^File: / })).toHaveCount(0)

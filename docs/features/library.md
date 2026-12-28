@@ -81,7 +81,12 @@ Library: viewer
   Path:     Library -> open a file
   Selector: viewer window, link back to the source
   Expected: the viewer opens, its link goes to the chat, routine or approval, arrow keys step through files, Back closes
-            it; a video plays in the viewer with the browser's own controls over its poster (`playsInline`,
+            it; on a desktop the details rail has a hairline beside the preview, the facts Type, Size, Date and Made by
+            or Uploaded by at regular weight, then a From block under its own hairline: a small muted label and, when
+            the file has a link, one card (the place's icon, the source title on up to two lines, then Open the task,
+            Open Routines or Open the approval with a chevron) that opens the source, or plain text with no icon when
+            the file has no link; Download sits at the foot of the rail behind a hairline, full width, and a phone
+            keeps the older details list and arrow link; a video plays in the viewer with the browser's own controls over its poster (`playsInline`,
             `preload="metadata"`), and a recording under its waveform, each from the file itself (the download route
             answers byte ranges, so it starts and seeks without the whole file; one with no bytes to play keeps its
             still face); a picture or a video has an Enlarge button ("Enlarge <name>") in the header that opens the
