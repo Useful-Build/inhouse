@@ -1,5 +1,5 @@
 // A tab left open across a release reloads itself once, at a quiet moment: hidden, or left alone for a minute, with
-// nothing typed in any field still on the page, attached, answering, being saved or open over the page. The saved session and the hash bring the person
+// nothing typed in any field still on the page, attached, answering, being saved, open over the page or still to undo. The saved session and the hash bring the person
 // back where they were.
 import { newerRelease, reloadHeld } from '../release'
 import { hasHeldFiles } from '../state/pending-files'
@@ -31,6 +31,8 @@ function busy(): boolean {
   if (!navigator.onLine || reloadHeld() || hasHeldFiles()) return true
   const s = useUi.getState()
   if (s.chatDraft.trim() !== '' || s.todayDraft.trim() !== '') return true
+  // An Undo is only in its toast: once that is gone, nothing on the page can take the change back.
+  if (s.toasts.some(t => t.undo)) return true
   if (Object.keys(s.runs).some(id => chatAnswering(s, id))) return true
   for (const f of typedIn) if (!f.isConnected) typedIn.delete(f)
   if ([...typedIn].some(holdsWords)) return true
