@@ -329,8 +329,6 @@ function throughMarkedBreaks(view: string): string {
     return row.slice(start, end)
   }).join('')
 }
-/** An escape no other reading takes as `stringText` does: a control but `\n`, a backslash, a blank, or what looks like a hex one. */
-const STRING_ESCAPE = /\\(?:[0bfrtv\\\s]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})/
 /**
  * The first word of each diagram type Mermaid reads with its parser package (its detectors, mermaid 12.3.0; `railroad`
  * starts four of them), at the start of a line. Mermaid finds the type at the start of the source once frontmatter,
@@ -341,15 +339,16 @@ const STRING_ESCAPE = /\\(?:[0bfrtv\\\s]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-
 const STRING_TYPE = /^[^\S\r\n\u2028\u2029]*(?:pie|gitGraph|info|packet|radar|treeView|architecture|eventmodeling|treemap|wardley|cynefin|railroad)/im
 /**
  * Whether a diagram needs its quoted strings read as `stringText` does: it may be of a type that reads them so
- * (`STRING_TYPE`), and it has a `STRING_ESCAPE`, or a `\n` beside a dropped backslash. With `\n` alone the source as
- * written reads right, and with dropped ones alone `DIAGRAM_ESCAPE` does. Frontmatter is left out of the escapes (YAML
- * has its own reading): only to the first line that can end it, so no label is.
+ * (`STRING_TYPE`), and it has an escape other than `\n` (with `\n` alone the source as written reads right). Which escape
+ * it is can't be told from the source: a code can spell the character after a backslash, and a backslash can stand inside
+ * a marker. So the string is read, and kept only where it reads apart (`quotedRuns`). Frontmatter is left out of the
+ * escapes (YAML has its own reading): only to the first line that can end it, so no label is.
  */
 function readsStrings(text: string): boolean {
   if (!STRING_TYPE.test(text)) return false
   const end = FRONTMATTER.test(text) ? /[\r\n][^\S\r\n]*---/.exec(text) : null
   const body = end === null ? text : text.slice(end.index + end[0].length)
-  return STRING_ESCAPE.test(body) || (body.includes('\\n') && /\\[^n]/.test(body))
+  return /\\[^n]/.test(body)
 }
 /** A directive, which Mermaid takes out of the source wherever it stands (its own `directiveRegex`, mermaid 12.3.0). */
 const DIAGRAM_DIRECTIVE = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi
@@ -548,16 +547,18 @@ const HOST_DOTS = /[\u3002\uFF0E\uFF61]/g
 /** Those dots, and a tab inside a word, which the URL parser drops. */
 const HOST_DOTS_AND_TABS = /(?<=\S)\t+(?=\S)|[\u3002\uFF0E\uFF61]/g
 /**
- * Whether a source can draw one of those dots: one itself, or a numeric code, reference, marker or escape that spells
- * it. A diagram that can't is left as it is: ordinary ones sit close to the work budget.
+ * Whether a source can spell a character it doesn't show: it holds the start of a code, a reference or a marker, or an
+ * escape other than `\n`. Which character isn't asked: a code or an escape can stand inside another's spelling
+ * (`&#\9`), and HTML ends a decimal reference at a letter (`&#9e` draws a tab and an `e`). A diagram that can't is left
+ * as it is: ordinary ones sit close to the work budget.
  */
-const MAY_SPELL_DOT = /[\u3002\uFF0E\uFF61\uFB02]|#[\dxX]|\\[uU]/
+const MAY_SPELL = /[&#\uFB02]|\\[^n]/
 /**
- * Whether a source can draw a tab inside a word: a tab with no blank or label break beside it, or what spells one. A tab
- * beside a break is trimmed reading through the break (`throughBreaks`), and the source is asked, not each view, since a
- * view that drops the `\` of a `\n` would show its tab as inside a word.
+ * A tab typed inside a word: one with no blank or label break beside it. A tab beside a break is trimmed reading through
+ * the break (`throughBreaks`), and the source is asked, not each view, since a view that drops the `\` of a `\n` would
+ * show its tab as inside a word.
  */
-const MAY_SPELL_TAB = /(?<!\s|<br\s*\/?>|\\n)\t+(?!\s|<br\s*\/?>|\\n)|(?:[#\uFB02\u00B0]|&#[xX]?)0*9(?![0-9a-fA-F])|&Tab;|\\(?:t|x09|u0009|U00000009)/
+const TYPED_TAB = /(?<!\s|<br\s*\/?>|\\n)\t+(?!\s|<br\s*\/?>|\\n)/
 /** The views that read apart with `spelt` dropped or written as the URL parser reads it, read beside the views as they are. */
 function urlSpelt(views: readonly string[], spelt: RegExp): string[] {
   return views.flatMap(view => {
@@ -584,9 +585,11 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   // other readings only inside its runs, and an address is one run, so only its runs that name the web are kept
   // (`webRuns`), each list a small reading of its own: `whole` as the string stands, with and without `DIAGRAM_MARKUP`,
   // and `rows` with its tags out through its line breaks. A reading with the comment lines out is for the rows only.
-  const quotedRuns = (source: string, rowsOnly: boolean) => {
+  // One that comes out as a reading already taken (`known`: a string whose escapes only drop their backslash) is done.
+  const quotedRuns = (source: string, known: readonly string[], rowsOnly: boolean) => {
     const read = stringText(source.replace(DIAGRAM_CODE, codeMarker))
-    const labels = (read.search(TYPED_LOOSE) >= 0 ? [read.replace(TYPED_LOOSE, '&amp;'), read] : [read]).map(label => label.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText))
+    const drawn = (read.search(TYPED_LOOSE) >= 0 ? [read.replace(TYPED_LOOSE, '&amp;'), read] : [read]).map(label => label.replace(DIAGRAM_MARKER, markerText).replace(LOOSE_REFERENCES, referenceText))
+    const labels = drawn.filter(label => !known.includes(label))
     const whole = rowsOnly ? [] : [...new Set(labels.flatMap(label => {
       const stands = webRuns(label)
       // A run with its marks out is read from the run as it stands (`views`): only one their going makes or joins is new.
@@ -597,6 +600,7 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     // Two spaces keep the runs apart: a mark the figure draws nothing for can take one space with it (`DIAGRAM_MARKUP`).
     const view = (runs: string[]) => (runs.length > 0 ? [unmarked(runs.join('  '))] : [])
     return {
+      drawn: drawn.length,
       labels,
       whole: view(whole),
       rows: view(rows),
@@ -606,7 +610,7 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
       hidden: !rowsOnly && labels.some(label => hiddenScheme(unmarked(label))),
     }
   }
-  const NO_QUOTED: ReturnType<typeof quotedRuns> = { labels: [], whole: [], rows: [], marked: [], hidden: false }
+  const NO_QUOTED: ReturnType<typeof quotedRuns> = { drawn: 0, labels: [], whole: [], rows: [], marked: [], hidden: false }
   const readings = (source: string, rowsOnly = false) => {
     const coded = source.replace(DIAGRAM_CODE, diagramCode).replace(DIAGRAM_MARKER, markerText)
     const referenced = coded.replace(LOOSE_REFERENCES, referenceText)
@@ -626,7 +630,7 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     // Each is kept (and charged) only where it reads apart from the others: with no code, `joined` is `referenced`.
     const base = [coded, referenced, escaped, again]
     const extras = [...new Set([joined, ...texts.map(drawn)])].filter(view => !base.includes(view))
-    return { coded, referenced, escaped, again, cut: untagged(again), extras, texts: texts.length, quoted: strings ? quotedRuns(source, rowsOnly) : NO_QUOTED }
+    return { coded, referenced, escaped, again, cut: untagged(again), extras, texts: texts.length, quoted: strings ? quotedRuns(source, [coded, referenced, again, ...extras], rowsOnly) : NO_QUOTED }
   }
   // A style line's last `;` goes before Mermaid decodes its codes (`styleSemicolons`), so that is the source read; where
   // a line it changed may be frontmatter or a directive's, which keep theirs, the source as written is read too.
@@ -677,8 +681,7 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
   }
   const drawnRows = [...rows.map(view => view.replace(DIAGRAM_DIRECTIVE, '')), ...(hard ? outside : [])]
   const lists = [plain, [...new Set(broken.map(throughBreaks))], [...new Set(drawnRows.map(throughBreaks))]]
-  const tabs = MAY_SPELL_TAB.test(text)
-  const spelling = tabs ? HOST_DOTS_AND_TABS : MAY_SPELL_DOT.test(text) ? HOST_DOTS : null
+  const spelling = MAY_SPELL.test(text) || TYPED_TAB.test(text) ? HOST_DOTS_AND_TABS : text.search(HOST_DOTS) >= 0 ? HOST_DOTS : null
   const added = lists.map(list => (spelling === null ? [] : urlSpelt(list, spelling)))
   const [allPlain, allBroken, allRows] = lists.map((list, i) => [...list, ...added[i]!]) as [string[], string[], string[]]
   return {
@@ -692,12 +695,12 @@ function diagramViews(text: string): { plain: string[]; views: string[]; broken:
     texts,
     outside: outside.length * outsideText.length,
     // A quoted string's reading, a character of the diagram: its codes hidden, its escapes read and its typed references
-    // looked for (3), then each way it is read (`labels`): its markers and references decoded (2), its runs found as it
-    // stands (1), with its marks out (2) and with its tags out through its breaks (8), and its scheme read (4): 17, or
-    // 10 for the rows alone. Then the runs kept, a character of their own: tested for the web, their scheme read and the
-    // unreadable tests (8) as they stand, and read through breaks (4) as rows.
-    strings: sources.reduce((n, { quoted }) => n + quoted.labels.length * 17 + 3, 0) * (strings ? text.length : 0)
-      + uncommented.reduce((n, { quoted }) => n + quoted.labels.length * 10 + 3, 0) * (strings ? text.length : 0)
+    // looked for (3), then each way it is read (`drawn`): its markers and references decoded (2). Each one that reads apart
+    // (`labels`): its runs found as it stands (1), with its marks out (2) and with its tags out through its breaks (8),
+    // and its scheme read (4): 15, or 8 for the rows alone. Then the runs kept, a character of their own: tested for the
+    // web, their scheme read and the unreadable tests (8) as they stand, and read through breaks (4) as rows.
+    strings: sources.reduce((n, { quoted }) => n + quoted.labels.length * 15 + quoted.drawn * 2 + 3, 0) * (strings ? text.length : 0)
+      + uncommented.reduce((n, { quoted }) => n + quoted.labels.length * 8 + quoted.drawn * 2 + 3, 0) * (strings ? text.length : 0)
       + [...sources, ...uncommented].reduce((n, { quoted }) => n + 8 * quoted.whole.join('').length + 4 * quoted.rows.join('').length, 0),
     marked: [...new Set([...sources, ...uncommented].flatMap(({ quoted }) => quoted.marked))],
     hidden: sources.some(({ quoted }) => quoted.hidden),
