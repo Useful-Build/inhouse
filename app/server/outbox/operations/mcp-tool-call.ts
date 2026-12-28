@@ -110,16 +110,20 @@ const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typ
 /** Where a record's own links and pictures sit in Klaviyo's documented shapes: never more records to change. */
 const BESIDE_RECORDS: ReadonlySet<string> = new Set(['relationships', 'images'])
 
+/** Whether a string is JSON the call packed: what it holds isn't read here, so nothing beside or around it is a sure count. */
+const isPacked = (v: unknown): boolean => typeof v === 'string' && /^\s*[[{]/.test(v)
+
 /** Whether a record holds a list, so counting it as one could say fewer than the call changes (events under a profile). */
 function holdsList(record: unknown): boolean {
   if (Array.isArray(record)) return record.length > 0
+  if (isPacked(record)) return true
   return isObject(record) && Object.entries(record).some(([k, v]) => !BESIDE_RECORDS.has(k) && holdsList(v))
 }
 
 /**
  * How many records a bulk call holds, or null when that isn't plain: a wrong number is worse than none. It is the length
  * of the call's one list, wherever wrappers put it, and only while no record holds a list of its own. A list under
- * `relationships` (the lists that imported profiles join) counts only when it is the one there is.
+ * `relationships` (the lists that imported profiles join) counts only when it is the one there is. Records sent as a JSON string aren't read, so they give none.
  */
 export function recordsIn(args: Record<string, unknown>): number | null {
   const own: unknown[][] = []
@@ -127,6 +131,7 @@ export function recordsIn(args: Record<string, unknown>): number | null {
   const stack = [{ v: args as unknown, aside: false }]
   while (stack.length > 0) {
     const { v, aside } = stack.pop()!
+    if (isPacked(v)) return null
     if (Array.isArray(v)) { if (v.length > 0) (aside ? related : own).push(v) }
     else if (isObject(v)) for (const [k, x] of Object.entries(v)) stack.push({ v: x, aside: aside || k === 'relationships' })
   }

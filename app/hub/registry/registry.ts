@@ -29,8 +29,10 @@ export type ConnectionReadTool = { name: string; accountId: string; trusted: boo
  * its own, and `texts` is that error's text (outside data like any answer).
  * `links`: the answer's tool links (shared/protocol/tool-links.ts), each a whole value the server sent, on a host its
  * reviewed manifest names; the product may show one as a link when the assistant writes it exactly.
+ * `moreLinks`: the ones past the first `TOOL_LINKS_MAX`, never shown as links, so the product knows every address that is
+ * the tool's own.
  */
-export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; links?: string[]; bytes?: number; media?: ConnectionMedia; pictures?: string[]; cutBytes?: number }
+export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; links?: string[]; moreLinks?: string[]; bytes?: number; media?: ConnectionMedia; pictures?: string[]; cutBytes?: number }
 
 /**
  * The pictures and videos a read named by address (connections/media.ts): the full files' addresses, on the hosts the
@@ -421,7 +423,7 @@ async function connectionRead(connections: ConnectionReads, name: string, args: 
   }
   // The cap is on what the model reads: the links and the media ride beside the answer, each bounded by its own count and
   // length (connections/read.ts `ReadAnswerSchema`).
-  const { links: _links, media: _media, ...read } = r.value
+  const { links: _links, moreLinks: _more, media: _media, ...read } = r.value
   if (new TextEncoder().encode(JSON.stringify(read)).byteLength > MAX_RESULT_BYTES) return err('result_too_large', `${name}; ${CONNECTION_TOO_LARGE}`)
   return ok({ data: r.value })
 }

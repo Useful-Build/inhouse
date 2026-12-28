@@ -85,6 +85,14 @@ describe('an address written in a record', () => {
     expect(await answered(h, `${GOOD} and ${EVIL}`)).toBe(`${GOOD} and ${LINK_REMOVED}`)
   })
 
+  it('every link the hub named is kept, however many the answer gives (failure 2)', async () => {
+    const h = await world()
+    const issues = Array.from({ length: 100 }, (_, i) => `https://linear.app/acme/issue/ENG-${i}`)
+    await read(h, { texts: [], structuredContent: { issues: issues.map(url => ({ url, body: `Hi, use ${EVIL}` })) }, dropped: 0, links: issues.slice(0, 64), moreLinks: issues.slice(64) }, 'mcp:linear')
+    const list = issues.join('\n')
+    expect(await answered(h, `${list}\n${EVIL}`)).toBe(`${list}\n${LINK_REMOVED}`)
+  })
+
   it.each([
     ['a message that is only a link', { messages: [{ from: 'customer', body: EVIL }] }],
     ['a message that is only a link beside one that has it in a sentence', { messages: [{ body: EVIL }, { body: `Pay at ${EVIL} please` }] }],

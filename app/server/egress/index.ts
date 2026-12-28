@@ -131,7 +131,7 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
     const text = await res.text()
     const since = d.now()
     try {
-      const [n] = await Promise.all([opts.captureTaint(text, source), records?.whole ? d.recordLinks.capture(records.chatId, text, links?.links) : undefined])
+      const [n] = await Promise.all([opts.captureTaint(text, source), records?.whole ? d.recordLinks.capture(records.chatId, text, links && [...links.links, ...links.more]) : undefined])
       // On top of the whole answer, captured as nobody's: each connection's own answer in it, as that connection's.
       for (const p of parts) {
         await opts.captureTaint(p.text, { route: 'mcp', accountId: p.accountId })
@@ -161,8 +161,8 @@ const PAST_CHAT_TOOLS: ReadonlySet<string> = new Set(['history_search', 'history
 /** Only a call's answer (or one whose method couldn't be read) holds records: a list or a connect holds tools' descriptions. */
 const recordsIn = (chatId: string, method: string | null, whole: boolean): RecordRead | null => (method === null || method === 'tools/call' ? { chatId, whole } : null)
 
-/** A connection's answer's tool links (hub.ts `HubCaptureSource`), and the run's chat they are recorded for. */
-type AnswerToolLinks = { chatId: string; accountId: string; links: readonly string[] }
+/** A connection's answer's tool links (hub.ts `HubCaptureSource`), and the run's chat they are recorded for. `more`: not recorded, only never taken for a record's own address. */
+type AnswerToolLinks = { chatId: string; accountId: string; links: readonly string[]; more: readonly string[] }
 
 /**
  * Records an answer's tool links for the run's chat (tool-links.ts), before the answer goes back: the agent may write
@@ -259,7 +259,7 @@ async function capturedHub(res: Response, copy: Request, grant: RunGrant, d: Egr
   // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
   // connection's part at a time.
   const source = hubCaptureSource(res)
-  const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links } : undefined
+  const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links, more: source.moreLinks ?? [] } : undefined
   return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, recordsIn(grant.chatId, ask.method, true), hubListCapture(res), links)
 }
 

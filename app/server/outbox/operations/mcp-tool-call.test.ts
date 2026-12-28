@@ -160,6 +160,9 @@ describe('a call that changes many records at once', () => {
     expect(recordsIn({ lists: [{ id: '1' }], data: { profiles: events(500) } })).toBeNull()
     expect(recordsIn({ add: events(2), remove: events(3) })).toBeNull()
     expect(recordsIn({ events: [] })).toBeNull()
+    const packed = JSON.stringify({ data: events(500) })
+    expect(recordsIn({ data: { attributes: { profiles: packed }, relationships: { lists: { data: [{ id: '1' }] } } } })).toBeNull()
+    expect(recordsIn({ profiles: [{ id: 'p', events: packed }] })).toBeNull()
   })
 })
 
