@@ -27,6 +27,7 @@ export function frameClock(monotonic: () => number = () => performance.now()): F
   let lastAt = -Infinity
   let lastNow = 0
   let lastMono = 0
+  let owed = 0
   return {
     arrived(at, now) {
       const mono = monotonic()
@@ -34,14 +35,19 @@ export function frameClock(monotonic: () => number = () => performance.now()): F
       else {
         // A frame older than the newest one seen is a replay: its gap is bigger, so it moves nothing.
         if (at <= lastAt) return
-        const monoElapsed = mono - lastMono
-        const serverElapsed = at - lastAt
-        const step = (now - lastNow) - monoElapsed
-        // During sleep the monotonic clock pauses while wall and server clocks keep moving, so a
-        // replayed frame from early in the sleep would otherwise look like a large forward step.
-        const slept = step >= CLOCK_STEP_MS && (monoElapsed <= 0 || serverElapsed - monoElapsed >= CLOCK_STEP_MS)
-        if (Math.abs(step) >= CLOCK_STEP_MS && !slept) gap += step
+        const step = (now - lastNow) - (mono - lastMono)
+        if (step <= -CLOCK_STEP_MS) {
+          // Spend any unconfirmed forward step first so a forward-then-back swing never drags gap below reality.
+          const taken = Math.min(owed, -step)
+          owed -= taken
+          gap += step + taken
+        }
+        // Forward: a corrected clock, or a sleep (the monotonic clock pauses). Only a live frame that lands at the
+        // stepped gap proves a correction; one near the old gap proves a sleep.
+        else if (step >= CLOCK_STEP_MS) owed += step
         const seen = now - at
+        if (owed > 0 && Math.abs(seen - (gap + owed)) < CLOCK_STEP_MS) { gap += owed; owed = 0 }
+        else if (seen < gap + CLOCK_STEP_MS) owed = 0
         if (seen < gap) gap = seen
       }
       lastAt = at
