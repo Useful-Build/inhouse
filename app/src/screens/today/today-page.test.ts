@@ -571,7 +571,7 @@ describe('fixing a card from Today', () => {
     expect(sum.textContent).toMatch(/12 units last 4 days at that pace, to Nov 20\. Read from Shopify at 7:31\sAM\.$/)
   })
   test('a missing step is a button for an admin and only words for a member', async () => {
-    const words = 'Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Tools).'
+    const words = 'Let your Inhouse agent write to customers in Gorgias (turn on “Create ticket” in Connectors).'
     await open('Busy morning'); await ready()
     await press('Done')
     expect([front(), note()?.textContent]).toEqual([UNSHIPPED, expect.stringContaining(words)])
@@ -579,7 +579,7 @@ describe('fixing a card from Today', () => {
     close(); demo!.reset()
     await open('Busy morning', 'member'); await ready()
     await press('Done')
-    expect(note()?.textContent).toMatch(/^.*Ask .* to let your Inhouse agent write to customers in Gorgias \(turn on “Create ticket” in Tools\)\.$/)
+    expect(note()?.textContent).toMatch(/^.*Ask .* to let your Inhouse agent write to customers in Gorgias \(turn on “Create ticket” in Connectors\)\.$/)
     expect(dockButtons().at(-1)).toBe('Ask Inhouse')
   })
 })

@@ -101,9 +101,8 @@ test('Settings: search filters the menu to matching pages and rows', async ({ pa
   const nav = page.getByRole('navigation', { name: 'Settings' })
   const menu = nav.locator('button[data-nav-row]')
   const search = page.getByRole('searchbox', { name: 'Search settings' })
-  // An admin's pages, Slack notifications among them (the sample brand has Slack connected) and one row for Memory, which
-  // opens under Plugins.
-  await expect(menu).toHaveCount(11)
+  // An admin's pages, Slack notifications among them (the sample brand has Slack connected).
+  await expect(menu).toHaveCount(10)
 
   await search.fill('time zone')
   await expect(menu).toHaveCount(1)

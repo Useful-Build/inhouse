@@ -1,5 +1,6 @@
 // The mock's saved state (only known shapes are read back), what the server would keep, and the run types.
 import { memoryWaiting, problems } from './data'
+import type { WaitingLine } from './data'
 import { madeSkillBody } from './made-skill'
 import type { TraceKey } from './data'
 import type { MessagePart } from '../../shared/contract/chat'
@@ -121,7 +122,7 @@ export interface Server {
    * own lines, under that line's key. And the lines approved since: a new one joins the team's memory, a changed one
    * takes its line's place. Each line's rev is its first; `revs` moves it.
    */
-  memoryWaiting: MemoryLine[]
+  memoryWaiting: WaitingLine[]
   memoryApproved: MemoryLine[]
   /** Each decision on what waited, by `<key>@<the rev it was made at>`: true when approved. */
   memoryDecided: Record<string, boolean>
@@ -154,7 +155,7 @@ const teamLineOf = (l: MemoryLine): MemoryLine => ({
   ...(isRec(l.previous) && str(l.previous.text) && str(l.previous.approvedBy) && isInstant(l.previous.at) ? { previous: l.previous } : {}),
 })
 /** The same for a line that waits, with what is proposed on it. */
-const waitingLineOf = (l: MemoryLine): MemoryLine => ({ ...teamLineOf(l), ...(str(l.proposed) ? { proposed: l.proposed } : l.retiring === true ? { retiring: true as const } : {}) })
+const waitingLineOf = (l: WaitingLine): WaitingLine => ({ ...teamLineOf(l), ...(str(l.note) ? { note: l.note } : {}), ...(str(l.proposed) ? { proposed: l.proposed } : l.retiring === true ? { retiring: true as const } : {}) })
 /** A first-run server: the sample team. */
 export const defaultServer = (): Server => ({
   roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting, memoryApproved: [], memoryDecided: {}, skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},

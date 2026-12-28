@@ -123,7 +123,6 @@ export interface Env {
   spent: Money
   openSettings: (tab: string) => void
   goSkills: () => void
-  goMemory: () => void
   togglePause: () => void
   /** The theme saved on this device, and how to change it (src/lib/theme.ts). */
   theme: Theme
@@ -317,11 +316,10 @@ const WEBFETCH_REACH: Record<WebFetchMode, string> = { list: 'Only the listed we
 
 export function settingsPage(tab: string, env: Env): Page {
   const { agent, data } = env
-  const { auditLog, memory, meta, people, skills, usage } = data
+  const { auditLog, meta, people, skills, usage } = data
   const me = meta.currentUser
   const d0 = display()
   const now = nowOf()
-  const memCount = memory.team.flatMap(g => g.lines).filter(l => !agent.forgot[l.key]).length
   const auditRow = (e: AuditLine) => withAvatar(R(`${e.who} ${e.what}`, `${e.detail} · ${fmtWhen(e.at, now, d0)}`, 'value'), e.who)
   /** The audit log's two groups: changes made today, and earlier ones. */
   const auditDay = (e: AuditLine) => fmtAuditDay(e.at, now, d0)
@@ -402,7 +400,7 @@ export function settingsPage(tab: string, env: Env): Page {
       ] },
       // The list of websites has its own list with Add and Remove (WebsiteList.tsx).
       { label: 'Allowed websites', rows: [], websites: { saved: saved['t:webfetch'] ?? '', open: reach === 'open' } },
-      { label: 'Memory and skills', needs: ['memory', 'skills'], rows: [R('Team memory', `Shared rules for suppliers, customers and stock. ${memCount} saved.`, 'button', 'Open team memory', 0, undefined, undefined, env.goMemory), R('Skills', `Saved workflows your Inhouse agent knows how to run. ${skills.length} available.`, 'button', 'Open skills', 0, undefined, undefined, env.goSkills)] },
+      { label: 'Skills', needs: ['skills'], rows: [R('Skills', `Saved workflows your Inhouse agent knows how to run. ${skills.length} available.`, 'button', 'Open skills', 0, undefined, undefined, env.goSkills)] },
     ] },
     'team-modes': { title: 'Models', sections: [
       { label: '', needs: ['models'], caption: 'Thinking effort', rows: modeRows },

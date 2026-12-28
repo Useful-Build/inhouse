@@ -125,7 +125,9 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // set up but stopped is named with why, and actions that couldn't be read are told as unread (connected.ts).
 // v30: a lasting rule or correction said beside a small task is saved or proposed in the same turn, also when the person
 // asked to reply with only the answer: the agent did the task and dropped the rule, so the next person's work ignored it.
-export const SYSTEM_PROMPT_VERSION = 30
+// v31: the static block is v30's, byte for byte. The turn lines name the app's places by their names now: Plugins >
+// Connectors, and the levels Always allow and Ask first (connected.ts, actions.ts).
+export const SYSTEM_PROMPT_VERSION = 31
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

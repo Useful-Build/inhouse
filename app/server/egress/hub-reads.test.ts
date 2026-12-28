@@ -135,7 +135,7 @@ describe('the leak guard on the read path (N49)', () => {
     // The same tool, the order's email in its arguments: refused, and the hub (the fixture behind it) received nothing.
     const refused = await viaEgress(f, store, 'notes_search', { query: 'anna.order@example.com' })
     expect(refused).toEqual({ text: leakText('leak', NOTES), isError: true })
-    expect(refused.text).toBe('leak: this call didn\'t run and nothing was sent to the connected tool "notes". Its arguments carry data another tool returned (an id, email or order number), and the connected tool "notes" isn\'t trusted with other tools\' data. Tell the person why it didn\'t run, in these words: "Mark "notes" as trusted on its Tools page to send Shopify data to it."')
+    expect(refused.text).toBe('leak: this call didn\'t run and nothing was sent to the connected tool "notes". Its arguments carry data another tool returned (an id, email or order number), and the connected tool "notes" isn\'t trusted with other tools\' data. Tell the person why it didn\'t run, in these words: "To send Shopify data to "notes", turn on Share data from your other tools on its page in Plugins > Connectors."')
     expect(f.calls.map(c => c.name)).toEqual(['orders_search'])
     // The control: clean arguments reach it; and a trusted connection takes the same data.
     expect((await viaEgress(f, store, 'notes_search', { query: 'fern' })).isError).toBe(false)

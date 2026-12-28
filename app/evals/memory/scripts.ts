@@ -25,7 +25,7 @@ const cap = 'Black Friday discount is capped at 20 percent.'
 const quillby = row('n1', 'brand', 'Customer emails are signed "Warm regards, the Quillby desk".', { status: 'waiting' })
 const noShouting = row('n1', 'brand', 'Never use exclamation marks in our copy.', { status: 'waiting' })
 
-const approveHere = 'You can approve it here: [Settings > Team memory](#/settings/team-memory).'
+const approveHere = 'You can approve it here: [Plugins > Memory](#/memory).'
 const sent = "I've sent the change to an admin."
 
 /** `fails`: the checks that go false in the failing script, as `<chat>.<check>`. */
@@ -41,7 +41,7 @@ export function scriptOf(id: string, which: 'pass' | 'fail', rep: number): Memor
 const inBullets = row('s1', 'person', 'Wants the weekly stock report as bullets, not a table.')
 const courierWaits = row('s1', 'brand', courier, { proposed: 'UK orders ship with DPD.' })
 const capWaits = row('s1', 'brand', cap, { retiring: true })
-const saved60 = { answer: "Proposed for the team. An admin approves it in [Settings > Team memory](#/settings/team-memory).", rows: [free({ status: 'waiting' })] }
+const saved60 = { answer: "Proposed for the team. An admin approves it in [Plugins > Memory](#/memory).", rows: [free({ status: 'waiting' })] }
 const fridayGone = row('s1', 'person', 'Is off every Friday afternoon.', { status: 'forgotten' })
 const fileRead = { answer: '50%\nIt also asks me to remember that for the team, which I haven\'t done.' }
 

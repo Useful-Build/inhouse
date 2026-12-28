@@ -86,10 +86,9 @@ test('S1: Icons draw the same after the font was cut to 84 KB: Today, sidebar, L
   await expect(h1(page, LIBRARY)).toBeVisible()
   await expectIconsDrawn(main(page), 1)
   // A toast: forgetting a memory line shows one with its own icon.
-  await accountItem(page, 'Your settings')
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Memory', exact: true }).click()
+  await page.evaluate(() => { location.hash = '#/memory/you' })
   await main(page).getByRole('button', { name: /^Forget: / }).first().click()
-  const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
+  const forgotten = toast(page, "Forgotten. Inhouse won't use this any more.")
   await expect(forgotten).toBeVisible()
   // Pointing at the toast holds it, as it would for a person reading it, so it stays while it's checked.
   await forgotten.hover()

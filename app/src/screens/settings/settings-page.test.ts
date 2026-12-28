@@ -67,5 +67,5 @@ test('Forget says so only once it is saved, and not at all when it is refused', 
   expect(toasts()).toEqual([])
   await forget()
   await act(async () => settle.ok())
-  expect(toasts()).toEqual(["Forgotten. Your Inhouse agent won't use this any more."])
+  expect(toasts()).toEqual(["Forgotten. Inhouse won't use this any more."])
 })

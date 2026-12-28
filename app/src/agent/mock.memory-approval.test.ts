@@ -42,31 +42,34 @@ describe('the mock: team memory approval', () => {
     expect(teamTexts(a)).not.toContain('Ship by courier')
     expect(await a.waitingMemory()).toEqual([])
   })
-  it('a fresh demo has one change and one retirement waiting; the rules count as they are until each is decided', async () => {
+  it('a fresh demo has a change, a new memory and a retirement waiting; the rules count as they are until each is decided', async () => {
     const a = fresh()
-    const [change, retire] = await a.waitingMemory()
-    expect([change, retire].map(f => [f.text, f.proposed, f.retiring])).toEqual([
+    const [change, added, retire] = await a.waitingMemory()
+    expect([change, added, retire].map(f => [f.text, f.proposed, f.retiring])).toEqual([
       ['Reorder when a product has under 21 days of stock.', 'Reorder when a product has under 28 days of stock.', undefined],
+      ['Wholesale returns go to Dock 4, 218 Harbor Road, not to ShipBob.', undefined, undefined],
       ['The Amazon rate card was last updated on Sep 30.', undefined, true],
     ])
+    expect(added.note).toBe('Has contact details')
     const before = teamTexts(a)
     expect(before).toEqual(expect.arrayContaining([change.text, retire.text]))
+    expect(before).not.toContain(added.text)
     await a.reviewMemory(change.key, change.rev, true)
     expect(new MockAgent().read().memory.team.flatMap(g => g.lines).find(l => l.key === change.key)?.previous)
       .toMatchObject({ text: change.text, approvedBy: a.me()!.name })
     expect(teamTexts(a)).toEqual(before.map(t => (t === change.text ? change.proposed : t)))
     await a.reviewMemory(retire.key, retire.rev, true)
     expect(a.getSnapshot().forgot).toEqual({ [retire.key]: true })
-    expect(await a.waitingMemory()).toEqual([])
+    expect((await new MockAgent().waitingMemory()).map(f => [f.key, f.note])).toEqual([[added.key, 'Has contact details']])
   })
   it('rejecting a change or a retirement leaves the rules as they were; forgetting a rule takes what waits on it along', async () => {
     const a = fresh()
     const before = teamTexts(a)
-    const [change, retire] = await a.waitingMemory()
+    const [change, added, retire] = await a.waitingMemory()
     await a.reviewMemory(change.key, change.rev, false)
-    expect((await a.waitingMemory()).map(f => f.key)).toEqual([retire.key])
+    expect((await a.waitingMemory()).map(f => f.key)).toEqual([added.key, retire.key])
     await a.forgetMemory(retire.key, true)
-    expect(await a.waitingMemory()).toEqual([])
+    expect((await a.waitingMemory()).map(f => f.key)).toEqual([added.key])
     expect(teamTexts(a)).toEqual(before)
   })
   it('a decision drawn at an earlier revision is a conflict with what waits now, and nothing moves', async () => {

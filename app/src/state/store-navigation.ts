@@ -30,7 +30,7 @@ export function navigation(set: SetUi): Pick<UiActions, 'go' | 'openTool' | 'ope
     openTool: key => set({ page: 'app', appKey: key, pop: null, openId: null, sideOpen: false }),
     openSkill: key => set({ page: 'skill', skillKey: key, pop: null, openId: null, sideOpen: false }),
     // The page itself, never the phone menu (openSettingsMenu asks for the menu).
-    // Memory was two of these pages: their ids (a notice's link, Settings' own row) open its page.
+    // Memory was two of these pages: their ids (an older notice's link) open its page.
     openSettings: tab => {
       const memoryOf = memoryOfTab(tab)
       set({ ...(memoryOf ? { page: 'memory', memoryOf } : { page: 'settings', setTab: tab, setMenu: false }), pop: null, openId: null, sideOpen: false })

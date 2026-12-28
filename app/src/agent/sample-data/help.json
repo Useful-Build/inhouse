@@ -18,7 +18,7 @@
     {
       "icon": "neurology",
       "title": "Teach a rule",
-      "text": "Tell your Inhouse agent once, in a task. For example: late means 2 days unshipped for wholesale orders. Your Inhouse agent shows the rule, an approver confirms it, and the rule is saved in Team memory."
+      "text": "Tell your Inhouse agent once, in a task. For example: late means 2 days unshipped for wholesale orders. Your Inhouse agent shows the rule, an approver confirms it, and the rule is saved in Memory, under Plugins."
     },
     {
       "icon": "link",

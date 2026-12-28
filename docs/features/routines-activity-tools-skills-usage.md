@@ -283,7 +283,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             result), so its chat holds no report of its own, and the run's end writes one in fixed words from what it
             stored (`routine_slots.report_text`, shared/check-report.ts): "I checked Shopify and Stripe and found 3
             things for Today.", then each card's title, detail and "Next:" step, what it couldn't read (an area, or a
-            tool once with the hub's reason: "Stripe: paused in Tools"), "Worth a look" (each lead's fixed question and
+            tool once with the hub's reason: "Stripe: paused in Connectors"), "Worth a look" (each lead's fixed question and
             figure), and for a run a newer check overtook that Today shows the newer check's cards; a clear run reads
             "Nothing needs you today.", or "I checked Shopify and found nothing outside your rules." when the team's rules
             left something out, which it then names; a run that saved nothing says why in fixed words ("This check stopped before it
@@ -1011,8 +1011,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             be confirmed a read, any other starts Ask first; Airtable's names its pathless `resource`). A tool the
             server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
             classes it a read: its own read-only hint never makes it a read. Every connection starts untrusted; a
-            cross-tool send the leak guard refuses tells the person "Mark <tool>
-            as trusted on its Tools page to send Shopify data to it." The sign-in: an issuer with a path is found by
+            cross-tool send the leak guard refuses tells the person to turn on "Share data from your other tools" on the
+            tool's page in Plugins > Connectors. The sign-in: an issuer with a path is found by
             path insertion; `resource` is sent exactly as the resource metadata spells it; a login server that doesn't
             list S256 PKCE is refused (`metadata_unreadable`) and plain is never sent; `offline_access` is asked beside
             the other scopes when the login server lists it (never on a manifest that pins its scopes); a scope a call
@@ -1406,7 +1406,7 @@ only)
             trusting without a question, reads the connection again after either answer, and a stale revision says
             "Someone changed this connector meanwhile. The page shows how it is now."; a Member gets the words and no
             switch.
-            This is the place the leak guard's refusal ("Mark <tool> as trusted on its Tools page") points to;
+            This is the place the leak guard's refusal ("turn on Share data from your other tools on its page in Plugins > Connectors") points to;
             Overview's "Other tools' data" row (Shared or Not shared) and "Members' changes" row lead an Admin to it
             with Change.
             An Admin's pencil beside the title ("Edit name and what it's for") swaps the header for the name and "What
@@ -1663,7 +1663,7 @@ Tools: connected by address (Stage 1 M4; the server side)
             `notStored`) instead of refused; the agent's list of connected write tools gives at most 200 tools and 512
             KiB their whole entries (one tool a connection a round, each connection's switched-On tools first and by
             name, so no connection crowds out another), and lists every tool past that short, in 1 MiB more: its name,
-            its connection, whether it is On or needs approval, the first 200 bytes of its own description and an open
+            its connection, whether it is On or asks first, the first 200 bytes of its own description and an open
             schema, so the agent still finds it (a small entry stays whole); calling any connected write tool with
             only `{"input_schema": true}` answers its full description and input schema and sends, asks and admits
             nothing, which is how the agent reads a short entry's arguments before the real call (a script's proposal
@@ -1909,17 +1909,17 @@ Plugins: Tools, Skills and Memory behind one switch
   Covered:  e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
 
 Plugins: Memory
-  Path:     sidebar -> Plugins -> Memory (`#/memory`, the team's; `#/memory/you`, the person's own); Settings -> Memory; the
-            command palette ("Memory", "Team memory", "Plugins"); the admins' bell; "Open team memory" on Settings, Inhouse
-            agent and on a proposed rule's card in a task. `#/settings/team-memory` and `#/settings/you-memory`, its old
-            addresses (the agent's answers still link to the first), open it too
+  Path:     sidebar -> Plugins -> Memory (`#/memory`, the team's; `#/memory/you`, the person's own); the command
+            palette ("Memory", "Team memory", "Plugins"); the admins' bell; "Open team memory" on a proposed rule's card in a
+            task. Settings has no Memory row. `#/settings/memory`, `#/settings/team-memory` and `#/settings/you-memory`, its
+            old addresses (older answers of the agent link to the second), open it too
   Selector: radiogroup "Whose memory" (Team, Only you, each with its count); button "Add in a task"; region "Waiting for
             you" with one card (`[data-waiting]`) per proposal; regions "Team memory" and "Your memory" with one line
             (`[data-memory-line]`) per memory and its buttons "Change in a task: ..." and "Forget: ..."; switch "Learn from my
             tasks"
-  Expected: one list, newest first (a memory with no date last), each with who and when; more than one group from the
-            server (the demo) keeps its names as quiet headings. The pencil and the bin show when a line is pointed at or
-            holds the keyboard, always on a touch screen. The pencil opens a new task holding "Change what you remember
+  Expected: one list, newest first (a memory with no date last), with no topic headings, each with who and
+            when at its right ("Sam, Nov 9", "From a routine, Nov 8", "You, Nov 9" on Only you; no weekday). The pencil and the
+            bin take that place when a line is pointed at or holds the keyboard, always on a touch screen. The pencil opens a new task holding "Change what you remember
             from ..." and the words; Add in a task opens one holding "Remember for the team that " or "Remember that I ".
             Memory is read again when the page opens or changes between Team and Only you. Loading shows quiet rows, a
             failed read says so with Retry, and an empty list says so. An old address is replaced by the new one, with no
@@ -1947,10 +1947,9 @@ Plugins: Memory
             Each rule names who last changed it and when, and the words before the last change are kept. The admins
             get one bell a day while something waits (it opens this page and turns read once nothing does), and
             whoever proposed a rule gets one with the decision, also when an admin's Forget settles it. No line says
-            how often it was used. The demo has one change and one retirement waiting; Forget (an Admin's; a Member
+            how often it was used. The demo has a change, a new rule and a retirement waiting; Forget (an Admin's; a Member
             sees the rules with only the pencil) removes a line at once, with an Undo toast once it's saved (an undone
-            team line waits for approval again), and the Inhouse agent page's count follows; it survives a reload and
-            Reset demo clears it; the page says "A new one, or a change, counts once an admin approves it." and has no
+            team line waits for approval again); it survives a reload and Reset demo clears it; the page says "A new one, or a change, counts once an admin approves it." and has no
             switch for it (a brand's older choice stays stored and changes nothing)
   Covered:  e2e/settings-team-pages.spec.ts, e2e/settings-your-pages.spec.ts, e2e/settings-pages-phone.spec.ts,
             e2e/ship/memory-skills.spec.ts (S1 to S5), e2e/visual.spec.ts (act-settings-memory, act-memory-you),

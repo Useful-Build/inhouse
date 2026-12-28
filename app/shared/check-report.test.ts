@@ -64,8 +64,8 @@ describe('a run with a result (failure 2)', () => {
   test('a clear day is all clear only when everything was read', () => {
     expect(result()).toBe('I checked Shopify. Nothing needs you today.')
     expect(result({ checked: [] })).toBe('Nothing needs you today.')
-    expect(result({ unread: ['refunds'], skipped: [{ name: 'Stripe', note: 'Paused in Tools' }, { name: 'Klaviyo', note: null }] })).toBe([
-      'I checked Shopify. Nothing I read needs you today.', '', "I couldn't read:", '- Refunds', '- Stripe: paused in Tools', '- Klaviyo', '', 'Cards an earlier check found there stay on Today.',
+    expect(result({ unread: ['refunds'], skipped: [{ name: 'Stripe', note: 'Paused in Connectors' }, { name: 'Klaviyo', note: null }] })).toBe([
+      'I checked Shopify. Nothing I read needs you today.', '', "I couldn't read:", '- Refunds', '- Stripe: paused in Connectors', '- Klaviyo', '', 'Cards an earlier check found there stay on Today.',
     ].join('\n'))
   })
 

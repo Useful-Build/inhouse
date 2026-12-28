@@ -46,7 +46,7 @@ const uid = () => crypto.randomUUID().slice(0, 8)
 const newRef = () => `fx${crypto.randomUUID().replaceAll('-', '').slice(0, 8)}`
 
 // What the product says, copied (a spec reads no product string by import).
-const APPROVED_TOAST = 'Approved. Your Inhouse agent will use this: '
+const APPROVED_TOAST = 'Approved. Inhouse uses it in every task from now on.'
 const SKILL = BRAND_SKILL_SAVE_INPUT.name
 /** The line the saved skill's body ends with, once its frontmatter is dropped. */
 const SKILL_BODY_LINE = 'Read the wholesale orders.'
@@ -246,7 +246,7 @@ test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows th
   await expect(ask).toBeVisible()
   await shot(admin, 'S3-reject-asks-first')
   await ask.getByRole('button', { name: 'Reject', exact: true }).click()
-  await expect(toast(admin, "Rejected. Your Inhouse agent won't use this.")).toBeVisible()
+  await expect(toast(admin, "Rejected. Inhouse won't use it.")).toBeVisible()
   await expect(memoryRow(admin, rejectedFact)).toHaveCount(0)
   expect((await waiting(admin)).map(f => f.text)).not.toContain(rejectedFact)
   // And not among the team's rules after a reload either.

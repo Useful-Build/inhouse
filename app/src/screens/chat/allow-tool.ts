@@ -28,7 +28,7 @@ export const levelPendingToast = (name: string): string => `Approved. Once it ha
 export const levelSetToast = (name: string, undone: boolean): string =>
   `${undone ? 'Taken back. Nothing went out. ' : ''}${name} is always allowed now, so your Inhouse agent won't ask next time.`
 export const levelChangedText = (name: string): string => `${name} wasn't set to Always allow: it changed, or an admin set it, since the card was made. Its page shows how it's set.`
-export const levelFailedText = (name: string): string => `${name} still needs approval: it couldn't be set to Always allow. Set it on the tool's page.`
+export const levelFailedText = (name: string): string => `${name} still asks first: it couldn't be set to Always allow. Set it on the tool's page.`
 
 /** The tool as the hub holds it now, when it is still listed, still on Ask first and not one that spends (it always asks); else null. */
 async function askingTool(accountId: string, want: LevelTool) {

@@ -8,6 +8,7 @@ import { EXACT_ROWS, settingRow } from '../../../shared/contract/settings-table'
 import type { Can } from '../../agent/types'
 import type { Row } from './content'
 import { allowance, mayEditNotify, pageResources, showsRemove } from './allowance'
+import { settingsTabs } from './menu'
 import { nowIs } from './now-is'
 
 const row = (r: Partial<Row>): Row => ({ title: 't', desc: '', kind: 'select', value: '', need: 0, ...r })
@@ -75,9 +76,8 @@ describe('pageResources: the pages that read memory', () => {
     await act(async () => useUi.setState({ memoryOf: 'you' }))
     expect(read).toHaveBeenCalledTimes(2)
     act(() => root.unmount())
-    // The Inhouse agent page counts the team's.
-    expect(pageResources('team-agent')).toContain('memory')
-    expect(pageResources('team-members')).not.toContain('memory')
+    // Memory has no part in Settings any more, so no page there reads it.
+    for (const tab of settingsTabs) expect(pageResources(tab)).not.toContain('memory')
   })
 })
 

@@ -42,7 +42,7 @@ const move = (go: () => void) => act(async () => {
 
 test('an old address opens the memory it named at its new one, says nothing is missing, and Back leaves it', async () => {
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(App))))
-  for (const [old, now, whose] of [['#/settings/team-memory', '#/memory', 'Team'], ['#/settings/you-memory', '#/memory/you', 'Only you']] as const) {
+  for (const [old, now, whose] of [['#/settings/team-memory', '#/memory', 'Team'], ['#/settings/memory', '#/memory', 'Team'], ['#/settings/you-memory', '#/memory/you', 'Only you']] as const) {
     await move(() => { location.hash = old })
     await vi.waitFor(() => expect(shown()).toContain(whose))
     expect(location.hash).toBe(now)

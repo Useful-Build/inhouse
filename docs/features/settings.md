@@ -4,7 +4,7 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 
 Settings: menu
   Path:     Settings (`#/settings/<page>`), the menu beside the app's sidebar (on a phone the menu is the first screen)
-  Selector: search "Search settings", groups You (General, Memory, Auto-approvals), Agent (Inhouse agent, Models,
+  Selector: search "Search settings", groups You (General, Auto-approvals), Agent (Inhouse agent, Models,
             Actions and limits), Spending (Spending limits), Team (Members; Slack notifications when Slack is
             connected), Workspace (Data and privacy, Audit log); a lock button "Only admins can change these. Ask an
             admin." on a team group's heading
@@ -13,9 +13,8 @@ Settings: menu
             Member (Stage 1 M3-C; in the demo since the demo catch-up's PR 3, where "View as" Member takes it away); Who
             approves what, Run limits, Notifications and Stage and plan are gone from both (Stage 1 M2-I; the demo with
             A13): a link to one lands on General with "That page doesn't exist. You're on General."; the command palette
-            lists the same pages; Memory's row opens its own page (`#/memory/you`, "Plugins: Memory" in
-            routines-activity-tools-skills-usage.md), the search finds it as "Memory" and "Team memory", and the palette
-            lists it once, under Pages; Slack notifications appears only when Slack is connected (`hasSlack`); search filters
+            lists the same pages; memory isn't here, in the menu or its search: it is under Plugins ("Plugins: Memory" in
+            routines-activity-tools-skills-usage.md); Slack notifications appears only when Slack is connected (`hasSlack`); search filters
             pages and rows (a page's matching rows show under it) and "No settings match" shows for none; from the search
             box Down moves to the first row and Enter opens the first match (nothing while the box is empty); for someone
             who can't change brand settings (a Member, test build) every team group's heading has the lock with the
@@ -307,12 +306,12 @@ Settings: Inhouse agent
   Path:     Settings -> Inhouse agent
   Selector: text field "Brand name"; dropdown "Max steps per answer"; switches "Search the web" and "Read web pages";
             dropdown "Which websites it can read" (Only the listed websites, Any public website); the "Allowed websites"
-            list; buttons "Open team memory" and "Open skills"
+            list; button "Open skills"
   Expected: the brand name is the brand's `b:name` setting (an Admin edits it; the product's sidebar subtitle and
             Library previews read it; the test seed sets it, a new brand starts empty); "Max steps per answer" (100 by
             default; past it a person's answer carries on as a long job) and the web switches save, survive a
-            reload and Reset demo clears them; Open team memory opens Plugins > Memory, Open skills opens Skills; the memory
-            count follows Team memory; on a phone the values read as text and the buttons work
+            reload and Reset demo clears them; Open skills opens Skills; on a phone the values read as text and the
+            button works
   Covered:  e2e/settings-agent-data.spec.ts, e2e/settings-team-pages.spec.ts, e2e/page-details.spec.ts,
             e2e/settings-pages-phone.spec.ts, e2e/real/product-settings.spec.ts, src/agent/http/client.test.ts
 

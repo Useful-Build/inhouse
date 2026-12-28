@@ -38,7 +38,7 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
       (`hub/connectors/mcp/slack/route.ts`), so the connected token stays at those, and the existing connection works
       without a reconnect. Slack allows MCP only for internal apps (not distributed) and Marketplace apps, never an
       unlisted distributed one.
-- [ ] **The app for Inhouse in Slack** (Tools > Slack), only if the brand wants to ask Inhouse in Slack. It's a second app
+- [ ] **The app for Inhouse in Slack** (Plugins > Connectors > Slack), only if the brand wants to ask Inhouse in Slack. It's a second app
       beside the one above, in the brand's workspace, made from a manifest: api.slack.com/apps, Create New App, From a
       manifest.
       1. Bot scopes: `app_mentions:read`, `channels:history`, `channels:join`, `channels:read`, `chat:write`,
@@ -50,7 +50,7 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
          the client secret and bot token on its hub (`SLACK_CLIENT_SECRET`, `SLACK_BOT_TOKEN`). The client ID and
          workspace ID are the hub's plain vars (`SLACK_CLIENT_ID`, `SLACK_TEAM_ID`).
       4. Add the two exemptions in section 2, then press Retry on the app's Event Subscriptions page: it reads Verified.
-      5. An Admin turns it on in Tools > Slack and picks its channels, and each person links their own account there.
+      5. An Admin turns it on in Plugins > Connectors > Slack and picks its channels, and each person links their own account there.
 - [ ] **Payload logging off on the brand's Anthropic key.** Create the key in the brand's own workspace, turn payload
       logging off, and check the setting reads off before the key goes on the Worker.
 

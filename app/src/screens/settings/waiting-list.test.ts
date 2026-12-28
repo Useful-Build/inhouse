@@ -27,14 +27,16 @@ function harness() {
   const reads: ReturnType<typeof deferred<WaitingMemory[]>>[] = []
   const decisions: { key: string; rev: number; approved: boolean; d: ReturnType<typeof deferred<void>> }[] = []
   const toasts: string[] = []
+  const counts: string[] = []
   let memoryReads = 0
   const list = waitingList({
     waitingMemory: () => { const d = deferred<WaitingMemory[]>(); reads.push(d); return d.promise },
     reviewMemory: (key, rev, approved) => { const d = deferred<void>(); decisions.push({ key, rev, approved, d }); return d.promise },
     refreshMemory: async () => { memoryReads++ },
     toast: text => { toasts.push(text) },
+    counts: key => { counts.push(key) },
   })
-  return { list, reads, decisions, toasts, memoryReads: () => memoryReads }
+  return { list, reads, decisions, toasts, counts, memoryReads: () => memoryReads }
 }
 const conflict = (current: Record<string, unknown>) => new AgentError('conflict', 'Someone changed this.', { current })
 
@@ -95,7 +97,8 @@ describe('a decision settles (failures 2 to 4)', () => {
     h.list.decide('a', 2, true)
     expect(h.list.get().deciding.has('a')).toBe(true)
     h.decisions[0].d.resolve(); await flush()
-    expect(h.toasts).toEqual(['Approved. Your Inhouse agent will use this: "Rule a"'])
+    expect(h.toasts).toEqual(['Approved. Inhouse uses it in every task from now on.'])
+    expect(h.counts).toEqual(['a'])
     expect(h.list.get().facts.map(f => f.key)).toEqual(['b'])
     expect(h.list.get().deciding.has('a')).toBe(true)
     h.reads[1].resolve([fact('b')]); await flush()
@@ -106,13 +109,14 @@ describe('a decision settles (failures 2 to 4)', () => {
     const h = await ready(fact('a'))
     h.list.decide('a', 2, false)
     h.decisions[0].d.resolve(); await flush()
-    expect(h.toasts).toEqual(["Rejected. Your Inhouse agent won't use this."])
+    expect(h.toasts).toEqual(["Rejected. Inhouse won't use it."])
+    expect(h.counts).toEqual([])
     expect(h.memoryReads()).toBe(0)
   })
 
   it('a conflict says what current is: approved already (and memory is read), rejected already, or the new wording', async () => {
     const cases: [Record<string, unknown>, string, number][] = [
-      [{ key: 'a', text: 'Rule a', rev: 3 }, 'Someone approved this already. Your Inhouse agent uses it.', 1],
+      [{ key: 'a', text: 'Rule a', rev: 3 }, 'Someone approved this already. Inhouse uses it.', 1],
       [{ key: 'a', text: 'Rule a', rev: 3, forgotten: true }, 'It was rejected or taken back already.', 0],
       [{ key: 'a', text: 'Ship by courier', rev: 3, waiting: true }, 'Someone changed this. It\'s now "Ship by courier".', 0],
     ]
@@ -132,8 +136,8 @@ describe('a decision settles (failures 2 to 4)', () => {
     const change = { ...fact('a'), proposed: 'Rule b' }
     const retire = { ...fact('a'), retiring: true as const }
     for (const [f, approved, words] of [
-      [change, true, 'Approved. Your Inhouse agent will use this: "Rule b"'], [change, false, 'Rejected. The rule stays as it was.'],
-      [retire, true, 'Approved. Your Inhouse agent no longer uses this: "Rule a"'], [retire, false, 'Rejected. Your Inhouse agent still uses this rule.'],
+      [change, true, 'Approved. Inhouse uses it in every task from now on.'], [change, false, 'Kept as it was.'],
+      [retire, true, "Forgotten. Inhouse won't use it any more."], [retire, false, 'Kept as it was.'],
     ] as const) {
       const h = await ready(f)
       h.list.decide('a', 2, approved)
@@ -142,7 +146,7 @@ describe('a decision settles (failures 2 to 4)', () => {
     }
     for (const [f, current, words] of [
       [change, { text: 'Rule a', rev: 3 }, 'It was rejected or taken back already.'],
-      [change, { text: 'Rule b', rev: 3 }, 'Someone approved this already. Your Inhouse agent uses it.'],
+      [change, { text: 'Rule b', rev: 3 }, 'Someone approved this already. Inhouse uses it.'],
       [change, { text: 'Rule a', proposed: 'Rule c', rev: 3, waiting: true }, 'Someone changed this. It\'s now "Rule c".'],
       [retire, { text: 'Rule a', rev: 3, forgotten: true }, 'This rule is retired already.'],
       [retire, { text: 'Rule a', rev: 3 }, 'It was rejected or taken back already.'],

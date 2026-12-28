@@ -15,7 +15,7 @@ async function start(page: Page, fx: Fx, hash: string) {
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 const combo = (page: Page, name: string) => main(page).getByRole('combobox', { name, exact: true })
 
-test('Inhouse agent: the brand name is saved, survives a reload and Reset demo clears it; its links open Team memory and Skills', async ({ fx, page }) => {
+test('Inhouse agent: the brand name is saved, survives a reload and Reset demo clears it; its link opens Skills', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-agent')
   await expect(h1(page, 'Inhouse agent')).toBeVisible()
   const brand = main(page).getByRole('textbox', { name: 'Brand name', exact: true })
@@ -26,11 +26,8 @@ test('Inhouse agent: the brand name is saved, survives a reload and Reset demo c
   await page.reload()
   await expect(brand).toHaveValue('Northline Trail')
 
-  // Open team memory goes to Team memory; Open skills goes to the Skills page.
-  await main(page).getByRole('button', { name: 'Open team memory', exact: true }).click()
-  await expect(main(page).getByRole('region', { name: 'Team memory' })).toBeVisible()
-  await expect(page).toHaveURL(/#\/memory$/)
-  await goTo(page, 'team-agent')
+  // Open skills goes to the Skills page. Memory is under Plugins, so nothing here opens it.
+  await expect(main(page).getByText(/memory/i)).toHaveCount(0)
   await main(page).getByRole('button', { name: 'Open skills', exact: true }).click()
   await expect(main(page).getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/skills$/)

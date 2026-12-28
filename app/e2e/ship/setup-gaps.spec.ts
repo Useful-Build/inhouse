@@ -32,9 +32,12 @@ async function pickPage(page: Page, name: string) {
   await expect(h1(page, name)).toBeVisible()
 }
 
-/** Settings' Memory row, which opens the page under Plugins. */
+/** The person's own memory: Plugins, Memory, Only you. */
 async function openMemory(page: Page) {
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Memory', exact: true }).click()
+  if (phone()) await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Plugins', exact: true }).click()
+  await main(page).getByRole('radio', { name: 'Memory', exact: true }).click()
+  await main(page).getByRole('radio', { name: /^Only you/ }).click()
   await expect(page).toHaveURL(/#\/memory\/you$/)
 }
 
@@ -52,22 +55,21 @@ test('S1: Notifications: change when approvals alert you, reload, the choice is 
 
 test('S2: Memory: forget a personal memory line, Undo brings it back', async ({ fx, page }) => {
   await start(page, fx)
-  await accountItem(page, 'Your settings')
   await openMemory(page)
-  const line = main(page).getByText('You like numbers in a table, most urgent first.', { exact: true })
+  const line = main(page).getByText('For the Friday numbers, compare with the same week last year, not last week, and leave wholesale out.', { exact: true })
   const forgets = main(page).getByRole('button', { name: /^Forget: / })
-  await expect(forgets).toHaveCount(3)
+  await expect(forgets).toHaveCount(4)
   await forgets.first().click()
   await expect(line).toHaveCount(0)
-  await expect(forgets).toHaveCount(2)
-  const forgotten = toast(page, "Forgotten. Your Inhouse agent won't use this any more.")
+  await expect(forgets).toHaveCount(3)
+  const forgotten = toast(page, "Forgotten. Inhouse won't use this any more.")
   await expect(forgotten).toBeVisible()
   await forgotten.getByRole('button', { name: 'Undo' }).click()
   await expect(line).toBeVisible()
-  await expect(forgets).toHaveCount(3)
+  await expect(forgets).toHaveCount(4)
 })
 
-test('S3: Inhouse agent: change which websites it can read, then Open team memory goes to Team memory', async ({ fx, page }) => {
+test('S3: Inhouse agent: change which websites it can read, then Open skills goes to Skills', async ({ fx, page }) => {
   await start(page, fx)
   await accountItem(page, 'Team settings')
   await pickPage(page, 'Inhouse agent')
@@ -80,9 +82,9 @@ test('S3: Inhouse agent: change which websites it can read, then Open team memor
     await page.getByRole('option', { name: 'Any public website' }).click()
     await expect(combo(page, 'Which websites it can read: Any public website')).toBeVisible()
   }
-  await main(page).getByRole('button', { name: 'Open team memory', exact: true }).click()
-  await expect(main(page).getByRole('region', { name: 'Team memory' })).toBeVisible()
-  await expect(page).toHaveURL(/#\/memory$/)
+  await main(page).getByRole('button', { name: 'Open skills', exact: true }).click()
+  await expect(main(page).getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
+  await expect(page).toHaveURL(/#\/skills$/)
 })
 
 test('S4: Data and privacy: change how long chats are kept; the delete row names Inhouse support as plain text', async ({ fx, page }) => {

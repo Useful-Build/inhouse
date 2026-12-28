@@ -1,4 +1,4 @@
-// Memory: routes 43 to 45, the Memory and Team memory pages.
+// Memory: routes 43 to 45, the Memory page (Plugins > Memory).
 // Who may call each is the matrix's; the rules on the fact (whose it is, its rev and status) are the store's, in its
 // statements. Route 43 reads through the one visibility rule the memory tools use.
 import { MemoryForgetInputSchema, MemoryIdSchema } from '../../shared/contract/memory.ts'

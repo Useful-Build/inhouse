@@ -209,7 +209,7 @@ Today: the first check starts by itself
             deployment's), so the routine tick looks every minute until the brand has had its first check, signing the
             store in with one small read, and every 5 minutes for a store connected later. Once per connection (its date
             in the hub), and never for a shop that had a good check. It doesn't start while the brand is paused, the check
-            is off, the store is paused in Tools or the month's budget is spent, and does within a minute of that ending.
+            is off, the store is paused in Connectors or the month's budget is spent, and does within a minute of that ending.
   Covered:  server/routines/first-check.test.ts (any order of connect, disconnect, pause, switch and pass; a crash at every
             call), src/state/today.test.ts and src/screens/today/scene-head.test.ts (the words), e2e/today-scenes.spec.ts,
             e2e/api/today.spec.ts (the real hub and store, needs containers)
@@ -307,7 +307,7 @@ Today: the morning summary in Slack (product)
             try ends, or a Run now gives a result first. If the second try never comes (the routine was edited or
             switched off, the brand was paused, its window passed) or its run is lost, the post says the store wasn't
             checked, from ten minutes after the try was due.
-            In a channel Inhouse works in (Tools > Slack), Inhouse posts it itself and each line whose card is on Today
+            In a channel Inhouse works in (Plugins > Connectors > Slack), Inhouse posts it itself and each line whose card is on Today
             has "Fix this". A press starts the fix as Today's button does, as the linked person who pressed, in a new
             thread of its own in the channel, where only whole-team tools are used. Anyone not linked, a guest or a
             person from another company gets the same private answer as for a message. A private line says so when
@@ -900,7 +900,7 @@ Today: a problem being fixed (product contract)
             can; the agent prepares it). Each kind's action and the ability it needs are fixed
             (`shared/contract/today-actions.ts`). A tool's change that is switched off is said as what it lets the agent do, then
             the switch by the title the tool's page shows ("Let your Inhouse agent write to customers in Gorgias (turn on
-            “Create ticket” in Tools).", `shared/turn-on-tool.ts`, the demo's too). It is worked out from stored facts (`server/today/can.ts`), never by
+            “Create ticket” in Connectors).", `shared/turn-on-tool.ts`, the demo's too). It is worked out from stored facts (`server/today/can.ts`), never by
             calling a tool or the store; for a change to the store it asks the hub which permissions the store gave (the
             hub asks Shopify again at most every 5 minutes while one is missing), so a missing one is named before anyone
             presses. After the brand connects another store, the last one's permissions are never used: they are unknown

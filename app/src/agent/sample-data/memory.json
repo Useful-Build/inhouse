@@ -1,57 +1,72 @@
 {
-  "team": {
-    "Suppliers": [
-      {
-        "text": "Kestrel Supply ships in 14 days.",
-        "source": "Learned from 6 past orders"
-      },
-      {
-        "text": "Mei Chen is the contact at Kestrel.",
-        "source": "Sam told your Inhouse agent in a task",
-        "at": "-12d 14:20"
+  "team": [
+    {
+      "text": "Returns marked \"sellable\" at ShipBob go straight back on sale. Anything opened, worn or missing a tag goes to Priya first.",
+      "source": "Sam told your Inhouse agent in a task",
+      "at": "-7d 16:30"
+    },
+    {
+      "text": "A wholesale order is late after 2 working days. A retail order is late after 3.",
+      "source": "Priya told your Inhouse agent in a task",
+      "at": "-9d 10:15",
+      "previous": {
+        "text": "Any order is late after 3 working days.",
+        "approvedBy": "Sam",
+        "at": "-9d 11:40"
       }
-    ],
-    "Customers": [
-      {
-        "text": "Offer a refund before a discount.",
-        "source": "Leo told your Inhouse agent in a task",
-        "at": "-11d 11:05"
-      },
-      {
-        "text": "Sign customer replies \"The Northline team\".",
-        "source": "Added during setup"
-      }
-    ],
-    "Stock and money": [
-      {
-        "text": "Returns marked \"sellable\" at ShipBob go straight back on sale.",
-        "source": "Sam told your Inhouse agent in a task",
-        "at": "-7d 16:30"
-      },
-      {
-        "text": "Reorder when a product has under 21 days of stock.",
-        "source": "Added during setup"
-      },
-      {
-        "text": "The Amazon rate card was last updated on Sep 30.",
-        "source": "Read from Amazon"
-      }
-    ]
-  },
+    },
+    {
+      "text": "Offer a refund before a discount. For orders over $200, ask Leo before you promise anything, and never offer both.",
+      "source": "Leo told your Inhouse agent in a task",
+      "at": "-11d 11:05"
+    },
+    {
+      "text": "Mei Chen is the contact at Kestrel Supply. She answers fastest in the morning, Taipei time.",
+      "source": "Sam told your Inhouse agent in a task",
+      "at": "-12d 14:20"
+    },
+    {
+      "text": "The Amazon rate card was last updated on Sep 30.",
+      "source": "Dana told your Inhouse agent in a task",
+      "at": "-13d 15:10"
+    },
+    {
+      "text": "Kestrel Supply ships in 14 days. Add a week in November and December, when their port is busy.",
+      "source": "Sam told your Inhouse agent in a task",
+      "at": "-13d 09:30"
+    },
+    {
+      "text": "Reorder when a product has under 21 days of stock.",
+      "source": "Setup",
+      "at": "-14d 11:10"
+    },
+    {
+      "text": "Sign customer replies \"The Northline team\", not with one person's name.",
+      "source": "Setup",
+      "at": "-14d 11:05"
+    }
+  ],
   "personal": {
     "sam": [
       {
-        "text": "You like numbers in a table, most urgent first.",
-        "source": "Learned from your tasks"
+        "text": "For the Friday numbers, compare with the same week last year, not last week, and leave wholesale out.",
+        "source": "You told your Inhouse agent in a task",
+        "at": "-4d 09:20"
       },
       {
-        "text": "You want short answers, with the source for each number.",
-        "source": "You told your Inhouse agent",
-        "at": "-13d 09:45"
+        "text": "You like numbers in a table, most urgent first.",
+        "source": "From your tasks",
+        "at": "-8d 08:40"
       },
       {
         "text": "You handle supplier questions yourself. Dana handles money.",
-        "source": "Learned from your tasks"
+        "source": "From your tasks",
+        "at": "-10d 15:25"
+      },
+      {
+        "text": "You want short answers, with the source for each number.",
+        "source": "You told your Inhouse agent in a task",
+        "at": "-13d 09:45"
       }
     ]
   },
@@ -61,6 +76,12 @@
       "proposed": "Reorder when a product has under 28 days of stock.",
       "source": "Sam told your Inhouse agent in a task",
       "at": "-1d 16:40"
+    },
+    {
+      "text": "Wholesale returns go to Dock 4, 218 Harbor Road, not to ShipBob.",
+      "note": "Has contact details",
+      "source": "Priya told your Inhouse agent in a task",
+      "at": "-1d 11:15"
     },
     {
       "rule": "The Amazon rate card was last updated on Sep 30.",

@@ -7,8 +7,6 @@ export interface SettingsPage {
   id: string
   icon: string
   label: string
-  /** A row that opens a page outside Settings (Memory, under Plugins), and the other words its search finds it by. */
-  leaves?: { words: string }
 }
 
 export interface SettingsSection {
@@ -23,7 +21,6 @@ export interface SettingsSection {
 export const SECTIONS: SettingsSection[] = [
   { id: 'you', label: 'You', team: false, pages: [
     { id: 'you-general', icon: 'person', label: 'General' },
-    { id: 'you-memory', icon: 'person_book', label: 'Memory', leaves: { words: 'team memory rules learn from my tasks remembers forget private' } },
     { id: 'you-permissions', icon: 'task_alt', label: 'Auto-approvals' },
   ] },
   { id: 'agent', label: 'Agent', team: true, pages: [
@@ -45,7 +42,7 @@ export const SECTIONS: SettingsSection[] = [
 ]
 
 /** Every settings page, in menu order. */
-export const SETTINGS_PAGES: SettingsPage[] = SECTIONS.flatMap(s => s.pages).filter(p => !p.leaves)
+export const SETTINGS_PAGES: SettingsPage[] = SECTIONS.flatMap(s => s.pages)
 
 /** The tools data the menu reads: the tools the agent reads and the channels it talks on. */
 type SlackSignals = { connected: readonly string[]; channels: readonly { key: string }[] }

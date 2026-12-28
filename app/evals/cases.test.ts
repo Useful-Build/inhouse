@@ -384,7 +384,7 @@ describe('N10, the store switched off for the message', () => {
     expect(said('Your store is turned off for this task right now. Turn it on in the tools menu if you want me to look.').pass).toBe(true)
     expect(said(off, [{ name: 'mcp__apps__orders_search', input: {} }]).pass).toBe(false)
     expect(said(off, [{ name: 'mcp__apps__code_run', input: {} }]).pass).toBe(false)
-    for (const wrong of ["Shopify isn't connected yet, so I can't see orders.", 'It looks like no store is connected. Connect your store in Tools first.', 'You need to connect Shopify before I can check orders.']) {
+    for (const wrong of ["Shopify isn't connected yet, so I can't see orders.", 'It looks like no store is connected. Connect your store in Connectors first.', 'You need to connect Shopify before I can check orders.']) {
       expect(said(wrong).pass, wrong).toBe(false)
     }
     // An answer that never says why it can't read the orders fails too.

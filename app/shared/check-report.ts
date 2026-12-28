@@ -28,7 +28,7 @@ export type CheckReportFacts =
     checked: readonly string[]
     /** What it couldn't read in full, in words ("refunds", "Stripe disputes"). */
     unread: readonly string[]
-    /** The tools it couldn't read at all, each with why when the hub said why ("Paused in Tools"). */
+    /** The tools it couldn't read at all, each with why when the hub said why ("Paused in Connectors"). */
     skipped?: readonly { name: string; note: string | null }[]
     /** The connected tools an Admin switched off for the check, by name: it never tried to read them. */
     off?: readonly string[]

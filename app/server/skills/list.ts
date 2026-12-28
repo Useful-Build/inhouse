@@ -32,8 +32,8 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   spreadsheet: { changedOn: '2026-12-24', sha256: 'f140838ec2a3db804c4d6685dbd09c1b760bdf8e2f56efcffb162d6cf55ea807' },
   slides: { changedOn: '2026-12-11', sha256: 'b6f601ce68666241d8a4786b6cfd1fda239d4666975ea17d53e74a0bf28202b4' },
   'skill-creator': { changedOn: '2026-12-24', sha256: '96fb7b0631c1668608986784b268f01fbc2b105aef5c940c642e3aa9d78b4605' },
-  'about-inhouse': { changedOn: '2026-12-23', sha256: 'faff636553e4e585fa2476c62621ef6fd8f3d0953509a17afcef06d60ed44a30' },
-  'skill-scanner': { changedOn: '2026-12-14', sha256: '1a634072372d2b2d15d33722b751ee72a7e70a326a27c92353437a38bd6d735b' },
+  'about-inhouse': { changedOn: '2026-12-28', sha256: '6ae732c106a0bbbe7b5ae4f0c392766aa272d0412b803ca33ee35e4559cf56dc' },
+  'skill-scanner': { changedOn: '2026-12-28', sha256: '5ae07c4559adfb03813c9eefbe56e0fe265196833eb9298c6b14a6748559ec8e' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */

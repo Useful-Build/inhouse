@@ -35,7 +35,7 @@ export function pageResources(tab: string): ResourceKey[] {
     case 'team-members': return ['members']
     case 'team-audit': return ['audit']
     case 'team-data': return ['members']
-    case 'team-agent': return ['memory', 'skills']
+    case 'team-agent': return ['skills']
     case 'team-modes': return ['models']
     case 'team-spend': return ['usage']
     case 'team-slack': return ['tools']

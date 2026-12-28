@@ -167,7 +167,7 @@ describe('a brand whose store is disconnected', () => {
     await deliver(s, result([]), at('2026-06-01T12:03:00Z'), hubWith([toolOf('stripe')]), listing([connection('klaviyo', 'paused'), connection('stripe')]))
     const row = (await slotRow(s.key))!
     expect(row).toMatchObject({ failure: 'incomplete', skipped_tools_json: JSON.stringify([{ tool: 'klaviyo', reason: 'paused' }]) })
-    expect(row.report_text).toContain('- Klaviyo: paused in Tools')
+    expect(row.report_text).toContain('- Klaviyo: paused in Connectors')
     expect(row.report_text).toContain('Stripe is switched off for this check.')
   })
 })

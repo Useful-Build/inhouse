@@ -55,7 +55,7 @@ it('only a changed rule shows its previous words, approver and date to an Admin'
   const line = (key: string, text: string): MemoryLine => ({ key, text, source: 'Priya told your Inhouse agent in a task', at, rev: 2, scope: 'brand' })
   const memory = { team: [{ group: 'Team', lines: [{ ...line('first', 'Monday'), previous: { text: 'Friday', approvedBy: 'Cy', at } }, line('second', 'Tuesday')] }], personal: [] }
   await page({ memory, waiting: list([]) })
-  expect(lines()[0].textContent).toMatch(/Before: Friday · Approved by Cy, .*20/)
+  expect(lines()[0].textContent).toMatch(/Before: Friday\. Approved by Cy, Nov 20/)
   expect(lines()[1].textContent).not.toMatch(/Before|Approved by/)
   act(() => root!.unmount()); host.remove(); vi.restoreAllMocks()
   await page({ memory, approve: false })
@@ -69,8 +69,8 @@ it('an approver sees "Pending approval" first, one row per fact with its text, w
   expect(headings()[0]).toContain('Waiting for you')
   expect(cards()[0].compareDocumentPosition(lines()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(cards().map(c => [...c.querySelectorAll('p')].map(p => p.textContent))).toEqual([
-    ['New', 'Kestrel wants PDFs', expect.stringMatching(/^Priya, in a task on .*20/)],
-    ['New', '**Ship** [heavy](https://example.test) orders by courier', expect.stringMatching(/^Priya, in a task on .*20/)],
+    ['New', 'Kestrel wants PDFs', 'Priya, in a task on Nov 20'],
+    ['New', '**Ship** [heavy](https://example.test) orders by courier', 'Priya, in a task on Nov 20'],
   ])
   expect(host.querySelector('a')).toBeNull()
   // Each button says which rule it acts on; Reject asks first.
@@ -119,7 +119,7 @@ it('a failed read says so, with Retry, in the section', async () => {
 })
 
 it('a waiting fact with a review note shows the note before the source', async () => {
-  const note = "Has contact details. Approve only if they are the business's own."
+  const note = 'Has contact details'
   await page({ waiting: list([{ ...fact('mem_contact', 'Support is help@brand.example'), note }]) })
   expect(cards()[0].textContent).toContain(note)
 })
@@ -163,20 +163,37 @@ it('a row whose words changed since the page opened says so first, and its butto
   expect(review.mock.calls).toEqual([['mem_change', 2, false]])
 })
 
+it('a change an admin approves here lights up once in the list; a retirement and a rejection light nothing', async () => {
+  const flashed = () => lines().filter(l => l.classList.contains('memory-flash')).map(l => l.querySelector('p')!.textContent)
+  await page()
+  await press('Forget it: The Amazon rate card was last updated on Sep 30.')
+  expect(flashed()).toEqual([])
+  await press('Approve: Change to: Reorder when a product has under 28 days of stock.')
+  expect(flashed()).toEqual(['Reorder when a product has under 28 days of stock.'])
+  // jsdom has no AnimationEvent, so React listens for the prefixed name.
+  await act(async () => { lines()[0].dispatchEvent(new Event('webkitAnimationEnd', { bubbles: true })) })
+  expect(flashed()).toEqual([])
+})
+
 it('the page says when a team rule counts, and has no switch for it', async () => {
   await page({ waiting: list([]) })
   expect(host.textContent).toContain("These apply to the whole team's tasks. A new one, or a change, counts once an admin approves it.")
   expect(host.querySelector('[role=switch]')).toBeNull()
 })
 
-it('the demo page is as before: no waiting section, and the sections are the team groups then how rules are saved', async () => {
+it('the demo page: no waiting section, then the memories as one list, who and when beside each, and how memory works', async () => {
   await page({ waiting: list([]) })
-  expect(headings()).toEqual([...agent.read().memory.team.map(g => g.group), 'Shared with everyone', 'How it works'])
+  expect(headings()).toEqual(['Shared with everyone', 'How it works'])
+  expect(lines().map(l => l.children[1].textContent)).toEqual(['Sam, Nov 9', 'Priya, Nov 7', 'Leo, Nov 5', 'Sam, Nov 4', 'Dana, Nov 3', 'Sam, Nov 3', 'Setup, Nov 2', 'Setup, Nov 2'])
+  expect(lines()[1].textContent).toContain('Before: Any order is late after 3 working days. Approved by Sam, Nov 7')
+  act(() => root!.unmount()); host.remove(); vi.restoreAllMocks()
+  await page({ of: 'you' })
+  expect(lines().map(l => l.children[1].textContent)).toEqual(['You, Nov 12', 'From your tasks, Nov 8', 'From your tasks, Nov 6', 'You, Nov 3'])
 })
 
-it('one group shows as one list without its heading, newest first', async () => {
+it('every group shows in one list without headings, newest first', async () => {
   const line = (key: string, ms?: number): MemoryLine => ({ key, text: key, source: 'Added during setup', rev: 1, ...(ms === undefined ? {} : { at: { iso: new Date(ms).toISOString(), ms } }) })
-  await page({ waiting: list([]), memory: { team: [{ group: 'Shared with the team', lines: [line('setup'), line('older', at.ms - 1000), line('newer', at.ms)] }], personal: [] } })
+  await page({ waiting: list([]), memory: { team: [{ group: 'Suppliers', lines: [line('setup'), line('older', at.ms - 1000)] }, { group: 'Customers', lines: [line('newer', at.ms)] }], personal: [] } })
   expect(headings()).toEqual(['Shared with everyone', 'How it works'])
   expect(lines().map(l => l.querySelector('p')!.textContent)).toEqual(['newer', 'older', 'setup'])
 })

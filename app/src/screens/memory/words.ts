@@ -1,16 +1,43 @@
 // What the Memory page says about a remembered line. Pure, so it is tested without a browser.
 import type { MemoryLine } from '../../agent/types'
-import { fmtNearDay, msOf } from '../../lib/format'
+import { fmtDay, fmtDayWord, msOf } from '../../lib/format'
+import { firstName } from '../../state/derive'
 import { display } from '../../state/display'
 
-/** What the server writes after the name of whoever said it. */
+/** What the server writes after the name of whoever said it, and in place of a name for a routine's own. */
 const TOLD = / told your Inhouse agent( in a (task|chat))?$/
-const withDay = (what: string, l: MemoryLine, now: number, join = ', ') => what + (l.at ? `${join}${fmtNearDay(l.at, now, display())}` : '')
+const ROUTINE = 'Your Inhouse agent saved this during a routine'
+const FORMER = 'A former member'
 
-/** Who proposed what waits, and when: "Sam, in a task on Nov 4". A source that names nobody stays whole. */
-export const proposedBy = (l: MemoryLine, now: number): string => (TOLD.test(l.source) ? withDay(l.source.replace(TOLD, ', in a task'), l, now, ' on ') : withDay(l.source, l, now))
-/** Who said a remembered line, and when: "Sam, Nov 4". A source that names nobody stays whole. */
-export const memoryBy = (l: MemoryLine, now: number): string => withDay(l.source.replace(TOLD, ''), l, now)
+/** "today", else the day with no weekday, "Nov 9": a memory is kept for months, so the date is what helps. */
+const dayOf = (at: NonNullable<MemoryLine['at']>, now: number): string => {
+  const near = fmtDayWord(at, now, display())
+  return near === 'today' ? near : fmtDay(at, display())
+}
+/** Who said it: a first name, or "You" for the person's own. A source that names nobody stays whole. */
+const saidBy = (source: string, own: boolean): string => {
+  if (source === ROUTINE) return 'From a routine'
+  if (!TOLD.test(source)) return source
+  if (own) return 'You'
+  const name = source.replace(TOLD, '')
+  return name === FORMER ? name : firstName(name)
+}
+
+/** Who proposed what waits, and when: "Sam, in a task on Nov 4". */
+export const proposedBy = (l: MemoryLine, now: number): string => {
+  const who = saidBy(l.source, false)
+  if (!TOLD.test(l.source)) return l.at ? `${who}, ${dayOf(l.at, now)}` : who
+  const day = l.at && dayOf(l.at, now)
+  return `${who}, in a task${day === undefined ? '' : day === 'today' ? ' today' : ` on ${day}`}`
+}
+/** Who said a remembered line, and when: "Sam, Nov 4". `own`: it's the reader's own memory. */
+export const memoryBy = (l: MemoryLine, now: number, own: boolean): string => saidBy(l.source, own) + (l.at ? `, ${dayOf(l.at, now)}` : '')
+
+/** The words an approved line had before, as a sentence of their own, and who approved the change. */
+export const previousWords = (p: NonNullable<MemoryLine['previous']>, now: number): { was: string; approved: string } => ({
+  was: `Before: ${p.text}${/[.!?…]["')]?$/.test(p.text) ? '' : '.'}`,
+  approved: `Approved by ${p.approvedBy === FORMER ? 'a former member' : firstName(p.approvedBy)}, ${dayOf(p.at, now)}`,
+})
 
 /** Newest first. A line with no time goes last, in the order it came. */
 export const newestFirst = (lines: MemoryLine[]): MemoryLine[] => {

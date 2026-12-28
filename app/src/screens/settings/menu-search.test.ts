@@ -56,12 +56,14 @@ test('Enter does nothing in an empty box, with no match or while composing', asy
   expect(document.activeElement).toBe(box())
 })
 
-test('Memory, which left Settings, is found by both its names there and opens its page', async () => {
-  for (const name of ['memory', 'team memory']) {
-    await search(name)
-    const row = [...host.querySelectorAll<HTMLElement>('[data-nav-row]')].find(r => r.textContent!.endsWith('Memory'))!
-    useUi.setState({ page: 'settings' })
-    await act(async () => row.click())
-    expect(useUi.getState()).toMatchObject({ page: 'memory', memoryOf: 'you', setTab: 'you-general' })
-  }
+test('Memory left Settings: no row, no page and no search there opens it', async () => {
+  const rows = () => [...host.querySelectorAll<HTMLElement>('[data-nav-row]')].map(r => r.textContent!)
+  expect(rows().join()).not.toMatch(/memory/i)
+  await search('team memory')
+  expect(rows()).toEqual([])
+  // Pages about the brand's data as a whole still say memory is part of it.
+  await search('memory')
+  expect(rows().every(r => /Data and privacy|Audit log/.test(r))).toBe(true)
+  await act(async () => useUi.setState({ setTab: 'team-agent' }))
+  expect(host.querySelector('main, div')!.textContent).not.toMatch(/memory/i)
 })

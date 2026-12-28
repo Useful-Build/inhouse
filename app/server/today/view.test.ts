@@ -553,7 +553,7 @@ describe('more tools than the store (failures 8 to 11)', () => {
     expect(skippedToolsOf([{ ...all, cause: 'failed' as const }])).toEqual([])
     // Another tool's gap: the status card names it in words and sends the admin to Tools, not to the store alone.
     const card = cardProblem({ ...base, cause: 'incomplete', areas: ['stripe:payouts'] }, 'p_x', 'USD')
-    expect(card).toMatchObject({ title: "The 6:00 AM check couldn't read everything: Stripe payouts", next: 'Ask an admin to check the connections in Tools' })
+    expect(card).toMatchObject({ title: "The 6:00 AM check couldn't read everything: Stripe payouts", next: 'Ask an admin to check the connectors in Plugins' })
     // Only a tool it read none of is reconnected; some areas of a tool, or the cap alone, have nothing to reconnect.
     expect(card).not.toHaveProperty('actionKind')
     expect(cardProblem({ ...base, cause: 'incomplete', areas: [], tooMany: true }, 'p_x', 'USD')).not.toHaveProperty('actionKind')
@@ -587,7 +587,7 @@ describe('more tools than the store (failures 8 to 11)', () => {
 describe("a run's stored account (failure 8)", () => {
   it('reads the skipped tools a run stored, leaving out a tool or reason a newer build wrote; NULL is none recorded', () => {
     const json = JSON.stringify([{ tool: 'stripe', reason: 'paused' }, { tool: 'amazon', reason: 'not_read' }, { tool: 'klaviyo', reason: 'rate_limited' }])
-    expect(storedSkippedTools(json, 0)).toEqual([{ tool: 'stripe', name: 'Stripe', reason: 'paused', areaNote: 'Paused in Tools', at: { iso: '1970-01-01T00:00:00.000Z', ms: 0 } }])
+    expect(storedSkippedTools(json, 0)).toEqual([{ tool: 'stripe', name: 'Stripe', reason: 'paused', areaNote: 'Paused in Connectors', at: { iso: '1970-01-01T00:00:00.000Z', ms: 0 } }])
     expect(storedSkippedTools(null, 0)).toBeNull()
     expect(() => storedSkippedTools('{"tool":"stripe"}', 0)).toThrow('not a list of entries')
   })

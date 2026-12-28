@@ -188,7 +188,7 @@ describe('"Always allow this tool"', () => {
     await settle('sent')
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
-    expect(alert()).toBe("close_ticket still needs approval: it couldn't be set to Always allow. Set it on the tool's page.")
+    expect(alert()).toBe("close_ticket still asks first: it couldn't be set to Always allow. Set it on the tool's page.")
     expect(fake.toasts.at(-1)).toBe('Approved. Once it has gone out, close_ticket is set to Always allow. Keep this page open until then.')
     // The waiting toast stays until dismissed, so a level that can't be set takes it away: the card says why.
     expect(fake.stack).toEqual([])

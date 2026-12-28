@@ -44,9 +44,9 @@ const DIDNT_RUN = "not_listed: this tool didn't run and nothing outside Inhouse 
 
 describe("a call the per-call check didn't find says why, in our words", () => {
   it.each([
-    ['sign_in_again', `${DIDNT_RUN} "notes" needs someone to sign in to it again. Don't retry: tell the person, so an Admin can sign in to "notes" again on the Tools page (or they can, if it's their own connection).`],
-    ['needs_key', `${DIDNT_RUN} "notes" needs its key given again. Don't retry: tell the person, so an Admin can give "notes" its key again on the Tools page (or they can, if it's their own connection).`],
-    ['paused', `${DIDNT_RUN} "notes" is paused. Don't retry: tell the person, so an Admin can resume "notes" on the Tools page (or they can, if it's their own connection).`],
+    ['sign_in_again', `${DIDNT_RUN} "notes" needs someone to sign in to it again. Don't retry: tell the person, so an Admin can sign in to "notes" again in Plugins > Connectors (or they can, if it's their own connection).`],
+    ['needs_key', `${DIDNT_RUN} "notes" needs its key given again. Don't retry: tell the person, so an Admin can give "notes" its key again in Plugins > Connectors (or they can, if it's their own connection).`],
+    ['paused', `${DIDNT_RUN} "notes" is paused. Don't retry: tell the person, so an Admin can resume "notes" in Plugins > Connectors (or they can, if it's their own connection).`],
     ['tool_gone', `${DIDNT_RUN} "notes" no longer offers this tool: its server dropped or renamed it. Don't retry it: look for another tool that does the job, or tell the person this tool is gone from "notes".`],
     ['write_now', `${DIDNT_RUN} Its permission on "notes" changed, so it runs as an action now: call mcp__actions__notes_notes_search with the same input. If you don't have that tool yet, tell the person its permission changed and that you can use it from their next message.`],
   ])('%s', async (why, text) => {

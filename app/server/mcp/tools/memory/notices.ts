@@ -12,7 +12,7 @@ import { safeError } from '../../../safe-error.ts'
 import { SOMETHING_WAITS } from './store.ts'
 import type { Fact } from './store.ts'
 
-/** Settings > Team memory, where what waits is decided and what counts is listed. */
+/** The team's memory (Plugins > Memory, which `team-memory` opens), where what waits is decided and what counts is listed. */
 const LINK: NoticeInput['link'] = { to: 'page', page: 'approvals', settings: 'team-memory' }
 const WAITING_ID = 'mw_'
 /** The first id past every waiting bell's (`` ` `` follows `_`), so they are read as one range of the primary key. */

@@ -42,22 +42,20 @@ test('Phone: General and Memory keep their controls, and a change survives a rel
   await expect(main(page).getByRole('combobox', { name: 'Language: English (UK)', exact: true })).toBeVisible()
   await noSidewaysScroll(page)
 
-  // Memory's row there opens its page under Plugins.
-  await page.evaluate(() => { location.hash = '#/settings' })
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Memory', exact: true }).click()
-  await expect(page).toHaveURL(/#\/memory\/you$/)
+  // Memory is under Plugins.
+  await page.evaluate(() => { location.hash = '#/memory/you' })
   const forgets = main(page).getByRole('button', { name: /^Forget: / })
-  await expect(forgets).toHaveCount(3)
+  await expect(forgets).toHaveCount(4)
   await forgets.first().click()
-  await expect(forgets).toHaveCount(2)
-  await expect(toast(page, "Forgotten. Your Inhouse agent won't use this any more.")).toBeVisible()
+  await expect(forgets).toHaveCount(3)
+  await expect(toast(page, "Forgotten. Inhouse won't use this any more.")).toBeVisible()
   const learn = main(page).getByRole('switch', { name: 'Learn from my tasks', exact: true })
   await learn.click()
   await expect(learn).not.toBeChecked()
   await noSidewaysScroll(page)
 
   await page.reload()
-  await expect(forgets).toHaveCount(2)
+  await expect(forgets).toHaveCount(3)
   await expect(learn).not.toBeChecked()
   await openFromMenu(page, 'General')
   await expect(main(page).getByRole('combobox', { name: 'Language: English (UK)', exact: true })).toBeVisible()
@@ -71,9 +69,6 @@ test('Phone: Inhouse agent, Data and privacy and Audit log read as text, and the
   // The only field is the websites list's Add (Wasim's pick 2B: an admin adds and removes websites on a phone too).
   await expect(main(page).getByRole('textbox')).toHaveCount(1)
   await expect(main(page).getByRole('textbox', { name: 'Add a website', exact: true })).toBeVisible()
-  await main(page).getByRole('button', { name: 'Open team memory', exact: true }).click()
-  await expect(main(page).getByRole('region', { name: 'Team memory' })).toBeVisible()
-  await openFromMenu(page, 'Inhouse agent')
   await main(page).getByRole('button', { name: 'Open skills', exact: true }).click()
   await expect(main(page).getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/skills$/)

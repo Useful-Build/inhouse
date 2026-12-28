@@ -87,7 +87,7 @@ const AMBER = '#b97a14'
 /** The status card's fixed texts (no model words). */
 function words(c: Card, admins: string[] | null, retryAt: string | null): { title: string; sub: string; next: string } {
   const checkNext = doOrAsk(admins, 'check the Shopify connection')
-  const checkToolsNext = doOrAsk(admins, 'check the connections in Tools')
+  const checkToolsNext = doOrAsk(admins, 'check the connectors in Plugins')
   const clock = c.clock ?? ''
   const again = retryAt === null ? '' : `It tries again by itself at ${clockWords(retryAt)}. `
   switch (c.cause) {

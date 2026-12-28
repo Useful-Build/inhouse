@@ -31,7 +31,7 @@ const NOT_FOUND = (id: string) => refusal('not_found', `No saved fact you can se
 const CONFLICT = refusal('conflict', 'That fact changed while you were working on it. Search for it again and retry with what it says now.')
 
 /** Where an admin approves what waits, newest first: the page the admins' bell opens, as a link the chat draws. It's the app's own page, no web address. */
-const TEAM_MEMORY = '[Settings > Team memory](#/settings/team-memory)'
+const TEAM_MEMORY = '[Plugins > Memory](#/memory)'
 const SOMEONE_ELSES = refusal('waiting_for_admin', `That fact waits for an admin's OK, so it can't be changed here. Don't save a second one: an admin can reject it in ${TEAM_MEMORY}.`)
 /** What to go by while a proposal waits. A routine has no person who told it anything. */
 const goBy = (scope: ToolScope) => (scope.memberId === SYSTEM_MEMBER_ID ? '' : ' In this task, go by what the person told you.')
@@ -53,8 +53,8 @@ function refused(r: WriteRefusal, saving = true): ToolResult {
     case 'hidden_character': return refusal('hidden_character', `Not ${saving ? 'saved' : 'changed'}: the text holds a character people can't see, or one that changes how the rest reads. Remove it and try again.`)
     case 'service_person_fact': return refusal('person_scope_in_routine', 'Not saved: a routine runs for nobody in particular, so it can\'t save a "person" fact. Save it with scope "brand" if the whole team should know it, or leave it.')
     case 'learning_off': return saving
-      ? refusal('learning_off', 'Not saved: this person turned off "Learn from my tasks" in Settings, so don\'t save their preferences. Don\'t save it for the team instead. If they want it saved, they can turn it back on.')
-      : refusal('learning_off', 'Not changed: this person turned off "Learn from my tasks" in Settings, so don\'t change their saved preferences. If they want that, they can turn it back on.')
+      ? refusal('learning_off', 'Not saved: this person turned off "Learn from my tasks" in Plugins > Memory, so don\'t save their preferences. Don\'t save it for the team instead. If they want it saved, they can turn it back on.')
+      : refusal('learning_off', 'Not changed: this person turned off "Learn from my tasks" in Plugins > Memory, so don\'t change their saved preferences. If they want that, they can turn it back on.')
     case 'no_member': return refusal('no_member', "Not saved: the person you're helping is no longer on the team.")
   }
 }

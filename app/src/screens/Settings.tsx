@@ -61,7 +61,7 @@ function PhotoControl({ personId, locked }: { personId: string; locked: boolean 
 }
 
 const RESOURCE_NAMES: Record<string, string> = {
-  members: 'the team', rules: 'the approval rules', audit: 'the audit log', memory: 'what your Inhouse agent remembers',
+  members: 'the team', rules: 'the approval rules', audit: 'the audit log',
   skills: 'your skills', models: 'your models', tools: 'your tools',
 }
 
@@ -213,9 +213,6 @@ export function Settings() {
   const [ask, setAsk] = useState<Ask | null>(null)
   // A "Saved" doesn't follow the person off the page, whether it waits for typing to stop or for the server.
   useEffect(() => dropSaved, [])
-  // A page that counts what's remembered reads memory again when it opens: what the agent saved since the app started isn't in the first read.
-  const readsMemory = pageResources(setTab).includes('memory')
-  useEffect(() => { if (readsMemory) agent.refreshMemory().catch(() => undefined) }, [readsMemory, setTab])
   // The audit log is read again when its page opens and, while it is open, whenever a change may have added a line. One
   // read at a time: a change that lands while a read is out reads once more after it (one write often sends two notices,
   // and the read on its way may have left before the second line was written).
@@ -248,7 +245,6 @@ export function Settings() {
     spent: usage.total,
     openSettings: ui.openSettings,
     goSkills: () => ui.go('skills'),
-    goMemory: () => ui.go('memory'),
     togglePause: ui.togglePause,
     theme, setTheme,
     toast: (text, opts) => ui.showToast(text, opts),
@@ -287,8 +283,7 @@ export function Settings() {
   const found = (() => {
     if (!needle) return null
     const hits = new Map<string, string[]>()
-    for (const { id: k, label, leaves } of menu.flatMap(sec => sec.pages)) {
-      if (leaves) { if (`${label} ${leaves.words}`.toLowerCase().includes(needle)) hits.set(k, []); continue }
+    for (const { id: k, label } of menu.flatMap(sec => sec.pages)) {
       const p = settingsPage(k, env)
       const rows = p.sections.flatMap(sec => sec.rows).filter(r => `${r.title} ${r.desc} ${r.keywords ?? ''}`.toLowerCase().includes(needle)).map(r => r.title)
       const pageHit = `${label} ${p.title} ${p.keywords ?? ''}`.toLowerCase().includes(needle)

@@ -100,7 +100,7 @@ describe('an address in an approved team fact', () => {
     const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_save', arguments: { scope: 'brand', text: 'We restock on Fridays' } } }) }),
       { memberId: ADMIN, chatId: 'c_alinks', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', personAsking: true }, { db, now: () => ++clock })
     const told = /Tell the person: "([^"]+)"/.exec(((await res.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text)![1]!
-    expect(told).toBe('You can approve it here: [Settings > Team memory](#/settings/team-memory).')
+    expect(told).toBe('You can approve it here: [Plugins > Memory](#/memory).')
     let checked = 0
     expect((await answered(told, { answerUrlLeaks: async () => (checked++, true) })).text).toBe(told)
     expect(checked).toBe(0)

@@ -12,7 +12,7 @@
 export type PersonalDataKind = 'email' | 'card' | 'phone' | 'address'
 
 /** Note shown on waiting brand facts that hold contact details (email, phone or street address). */
-export const CONTACT_DETAILS_NOTE = "Has contact details. Approve only if they are the business's own."
+export const CONTACT_DETAILS_NOTE = "Has contact details"
 
 const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[A-Za-z]{2,}/
 // A run of digits with only phone separators between them; common ISO and European/US dates (years 1900-2099, not

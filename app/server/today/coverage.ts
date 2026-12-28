@@ -125,7 +125,7 @@ export function shortListed(connections: readonly BrandConnection[], tools: read
 export interface SkippedTool { tool: CheckTool; reason: TodaySkippedTool['reason'] }
 /** Why the hub couldn't read a skipped tool, in fixed words; a tool the turn just never read has none. */
 export const SKIP_NOTES: Readonly<Record<SkippedTool['reason'], string | null>> = {
-  not_read: null, login_expired: 'Needs someone to sign in again', paused: 'Paused in Tools', unavailable: "Wasn't answering",
+  not_read: null, login_expired: 'Needs someone to sign in again', paused: 'Paused in Connectors', unavailable: "Wasn't answering",
 }
 
 /** Which reason a tool none of whose connections can be read takes, when its connections give more than one. */
