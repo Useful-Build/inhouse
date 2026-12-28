@@ -63,7 +63,7 @@ export function headline(r: ResultsAnswer, d: Display): string {
   if (notDone > 0) return `${n(notDone)} ${s(notDone, 'change')} didn't happen.`
   if (unclear > 0) return `${n(unclear)} ${s(unclear, 'change needs', 'changes need')} a check.`
   const over = settled(r).length
-  if (over > 0 && heldOf(r).length === over) return over === 1 ? 'The fix held.' : `All ${n(over)} fixes held.`
+  if (over > 0 && over === r.fixes.length && heldOf(r).length === over) return over === 1 ? 'The fix held.' : `All ${n(over)} fixes held.`
   if (approved > 0 && done === approved) return done === 1 ? 'The change went through.' : `All ${n(done)} changes went through.`
   if (open > 0) return `${n(open)} ${s(open, 'change is', 'changes are')} on the way.`
   if (r.found.length > 0) return `${n(r.found.length)} ${s(r.found.length, 'problem')} found.`
@@ -88,7 +88,8 @@ function heldFigure(r: ResultsAnswer, d: Display): Figure {
   const over = settled(r).length
   if (over === 0) {
     if (r.fixes.length === 0) return { ...base, figure: 'None', words: true, note: 'no fixes' }
-    if (r.fixes.some(f => f.state === 'soon')) return { ...base, figure: 'Too early', words: true, note: `${n(r.fixes.length)} not judged yet` }
+    const soon = r.fixes.filter(f => f.state === 'soon').length
+    if (soon > 0) return { ...base, figure: 'Too early', words: true, note: `${n(soon)} not judged yet` }
     return { ...base, figure: "Can't tell", words: true, note: `${n(r.fixes.length)} left out by your rule` }
   }
   const held = heldOf(r).length
@@ -112,7 +113,7 @@ export function figures(r: ResultsAnswer, me: string, d: Display): Figure[] {
   return [
     { key: 'found', label: 'Problems found', figure: n(r.found.length), note: stillThere > 0 ? `${n(stillThere)} still there` : `in ${n(r.checks)} ${s(r.checks, 'check')}`, ...opens(r.found.length, 'found') },
     { key: 'approved', label: 'Changes approved', figure: n(approved), note: approved === 0 ? 'none yet' : r.changes.rows.every(c => c.by === me) ? 'by you' : 'by your team', ...opens(approved, 'approved') },
-    { key: 'done', label: 'Went through', figure: n(done), note: rest.length > 0 ? rest.join(', ') : done === 0 ? 'none yet' : 'all of them', ...opens(done, 'done') },
+    { key: 'done', label: 'Went through', figure: n(done), note: rest.length > 0 ? rest.join(', ') : done === 0 ? 'none yet' : done === 1 ? 'the only one' : 'all of them', ...opens(done, 'done') },
     heldFigure(r, d),
   ]
 }
@@ -122,7 +123,7 @@ export const others = (r: ResultsAnswer): ResultsFix[] => {
   const order = { back: 0, unknown: 1, soon: 2, held: 3 }
   return r.fixes.filter(f => !isHeld(f)).sort((a, b) => order[a.state] - order[b.state])
 }
-/** A fix's state in a few words, for the list. The proof's rows say it in full. */
+/** A fix's state in a few words, for the list. */
 export function fixBadge(f: ResultsFix, d: Display): { text: string; warn: boolean } {
   if (f.state === 'back') return { text: 'Came back', warn: true }
   return { text: f.state === 'soon' ? `Check after ${fmtDay(f.dueAt, d)}` : "Can't tell", warn: false }

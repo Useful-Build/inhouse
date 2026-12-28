@@ -799,11 +799,11 @@ Today: last week's line on Mondays, and Results
             and how the fixes of the week before held ("Last week: 6 problems found, 8 changes made, 4 of 5
             earlier fixes held."); it takes no height, so the cards never move for it; nothing to say shows no line. Results shows a
             month (this one first) or a week (last week first) as one line, four figures and two lists. The line is the first of these
-            that's true: fixes came back, changes didn't happen, changes need a check, every fix held, every change went through,
+            that's true: fixes came back, changes didn't happen, changes need a check, every fix held (only once all are judged), every change went through,
             changes are on the way, problems found, no new problems. The figures are problems found, changes approved, went
             through, and of the fixes whose 7 days are over, how many held ("Too early" before any are). Each figure with records
             opens them; a zero is plain text. Under them, "Fixes to look at" lists the fixes that didn't hold with a badge ("Came
-            back", "Check after Nov 19" or "Can't tell"), and "Money on your records" lists each kind of money. A problem opens the
+            back", "Check after Nov 19" or "Can't tell", which keeps its reason in the row), and "Money on your records" lists each kind of money. A problem opens the
             check that found it, a change the asker's own task, a fix its starter's task or the check that settles it.
             "by you" only when every yes was this person's, else "by your team". The server counts it all from stored records, never an
             estimate: a problem is one kind from its first find until a check that read its area doesn't find it; a change

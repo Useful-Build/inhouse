@@ -36,7 +36,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByRole('heading', { name: 'Results', level: 1 })).toBeFocused()
     await expect(period(page)).toHaveText('Nov 9 to Nov 15')
     await expect(sentence(page)).toHaveText('All 8 changes went through.')
-    await expect(figure(page, 'found')).toContainText('6')
+    await expect(figure(page, 'found').getByText('6', { exact: true })).toBeVisible()
+    await expect(figure(page, 'approved').getByText('8', { exact: true })).toBeVisible()
     await expect(figure(page, 'approved')).toContainText('by your team')
     // Last week's fixes haven't had their 7 days.
     await expect(figure(page, 'held')).toContainText('Too early')
@@ -51,6 +52,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(period(page)).toHaveText('Oct 2026')
     await expect(page.getByRole('button', { name: 'Earlier month' })).toBeDisabled()
     await expect(sentence(page)).toHaveText('2 fixes came back.')
+    for (const [key, count] of [['found', '14'], ['approved', '33'], ['done', '32']] as const) await expect(figure(page, key).getByText(count, { exact: true })).toBeVisible()
     await expect(figure(page, 'done')).toContainText("1 didn't happen")
     await expect(figure(page, 'held')).toContainText('2 came back')
     const rest = page.getByRole('region', { name: 'Fixes to look at' })

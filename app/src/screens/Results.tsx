@@ -77,10 +77,10 @@ function fixRow(f: ResultsAnswer['fixes'][number], d: Display): Row {
   }
 }
 
-/** A fix in the page's list: its state as a badge. The reason stays in the row only when a rule left it out. */
+/** A fix in the page's list: its state as a badge. "Can't tell" keeps its reason, since the badge can't say it and no sheet lists the fix. */
 function listRow(f: ResultsAnswer['fixes'][number], d: Display): Row {
   const { lead: _lead, line, ...row } = fixRow(f, d)
-  return { ...row, badge: fixBadge(f, d), line: f.leftOut ? line : `Fixed ${fmtDay(f.closedAt, d)}` }
+  return { ...row, badge: fixBadge(f, d), line: f.state === 'unknown' ? line : `Fixed ${fmtDay(f.closedAt, d)}` }
 }
 
 /** `framed`: a row of a list in its own card, so its padding and hover fill reach the card's edges. */
@@ -93,7 +93,7 @@ function RecordRow({ row, framed }: { row: Row; framed?: boolean }) {
       </span>
     </span>
     {row.amount && <span className="flex-none text-base font-medium tabular-nums">{row.amount}</span>}
-    {row.badge && <Badge variant={row.badge.warn ? 'warning' : 'muted'} size="lg">{row.badge.text}</Badge>}
+    {row.badge && <Badge variant={row.badge.warn ? 'warning' : 'secondary'}>{row.badge.text}</Badge>}
   </>
   const look = cn('flex min-h-13 w-full items-center gap-3 py-2.5 text-left', framed && 'px-5 py-3')
   return (
@@ -130,7 +130,7 @@ function ProofSheet({ title, rows, onClose }: { title: string; rows: Row[]; onCl
 
 function ListCard({ title, count, className, children }: { title: string; count: string; className?: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className={cn('min-w-0 overflow-hidden rounded-2xl border border-border bg-card', className)}>
+    <section aria-label={title} className={cn('min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-card', className)}>
       <SectionHeader title={title} count={count} className="border-b border-divider px-5 py-3.5" />
       <ul className="m-0 list-none p-0">{children}</ul>
     </section>
@@ -139,14 +139,14 @@ function ListCard({ title, count, className, children }: { title: string; count:
 
 function FigureCell({ f, onProof }: { f: Figure; onProof: (p: Proof) => void }) {
   const body = <>
-    <span className="block text-sm text-muted-foreground">{f.label}</span>
-    <span className="mt-2 flex items-center gap-2">
-      <span className={cn('min-w-0 leading-title font-semibold tracking-stat tabular-nums', f.words ? 'text-xl' : 'text-3xl')}>{f.figure}</span>
-      {f.proof && <Icon name="chevron_right" size={16} className="flex-none text-muted-foreground transition-colors group-hover:text-foreground" />}
+    <span className="flex w-full items-center justify-between gap-2 text-sm text-muted-foreground">
+      {f.label}
+      {f.proof && <Icon name="chevron_right" size={16} className="flex-none transition-colors group-hover:text-foreground" />}
     </span>
-    <span className={cn('mt-1 block text-xs text-muted-foreground', f.warn && 'font-medium text-warning-text')}>{f.note}</span>
+    <span className={cn('mt-2 block font-medium tracking-stat whitespace-nowrap tabular-nums', f.words ? 'text-xl' : 'text-3xl')}>{f.figure}</span>
+    <span className={cn('mt-2 block text-xs text-muted-foreground', f.warn && 'font-medium text-warning-text')}>{f.note}</span>
   </>
-  const look = 'flex h-full w-full flex-col items-start p-5 text-left'
+  const look = 'flex h-full w-full flex-col items-start px-6 py-5 text-left'
   const { proof } = f
   return (
     <div data-results-figure={f.key} className="min-w-0 bg-card">
@@ -157,20 +157,21 @@ function FigureCell({ f, onProof }: { f: Figure; onProof: (p: Proof) => void }) 
   )
 }
 
-// The gap over the divider colour draws the hairlines, for four across and for two by two.
-const STRIP = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-divider md:grid-cols-4'
+// The gap over the divider colour draws the hairlines, for four across and for two by two. Four across waits for a window
+// wide enough that a two-digit "10 of 12" fits its cell beside the sidebar.
+const STRIP = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-divider shadow-card xl:grid-cols-4'
 
 function Body({ r, me, d, onProof }: { r: ResultsAnswer; me: string; d: Display; onProof: (p: Proof) => void }) {
   if (nothingRan(r)) return <div data-results-sentence className="mt-6"><EmptyState>{headline(r, d)}</EmptyState></div>
   const rest = others(r)
   const both = rest.length > 0 && r.money.length > 0
   return <>
-    <p data-results-sentence className="m-0 mt-3 text-xl font-medium text-balance">{headline(r, d)}</p>
-    <div data-results-figures className={cn('mt-5', STRIP)}>
+    <p data-results-sentence className="m-0 mt-2 text-xl font-medium text-balance">{headline(r, d)}</p>
+    <div data-results-figures className={cn('mt-6', STRIP)}>
       {figures(r, me, d).map(f => <FigureCell key={f.key} f={f} onProof={onProof} />)}
     </div>
     {(rest.length > 0 || r.money.length > 0) && (
-      <div className="mt-4 grid items-start gap-4 md:grid-cols-5">
+      <div className="mt-6 grid items-start gap-4 md:grid-cols-5">
         {rest.length > 0 && (
           <ListCard title="Fixes to look at" count={fmtCount(rest.length, d)} className={both ? 'md:col-span-3' : 'md:col-span-5'}>
             {rest.map(f => <RecordRow key={f.id} row={listRow(f, d)} framed />)}
@@ -205,8 +206,8 @@ function Body({ r, me, d, onProof }: { r: ResultsAnswer; me: string; d: Display;
 function Loading() {
   return (
     <div aria-busy="true" aria-label="Loading Results">
-      <Skeleton className="mt-3 h-7 w-64" />
-      <Skeleton className="mt-5 h-32 w-full rounded-2xl" />
+      <Skeleton className="mt-2 h-7 w-64" />
+      <Skeleton className="mt-6 h-32 w-full rounded-2xl" />
     </div>
   )
 }

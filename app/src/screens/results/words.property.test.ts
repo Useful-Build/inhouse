@@ -62,6 +62,8 @@ describe('the line', () => {
     expect(headline(calm, d)).toBe("2 changes didn't happen.")
     expect(headline({ ...calm, changes: changes({ approved: 7, done: 4, unclear: 1, open: 2 }) }, d)).toBe('1 change needs a check.')
     expect(headline({ ...calm, fixes: [fix('held'), fix('held')], changes: changes({ approved: 6, done: 4, open: 2 }) }, d)).toBe('All 2 fixes held.')
+    // One held with others not judged yet isn't "the fix held".
+    expect(headline({ ...calm, fixes: [fix('held'), fix('soon')], changes: changes({ approved: 2, done: 2 }) }, d)).toBe('All 2 changes went through.')
     expect(headline({ ...calm, fixes: [], changes: changes({ approved: 8, done: 8 }) }, d)).toBe('All 8 changes went through.')
     expect(headline({ ...calm, fixes: [], changes: changes({ approved: 3, open: 3 }) }, d)).toBe('3 changes are on the way.')
     expect(headline({ ...all, fixes: [], changes: none.changes }, d)).toBe('6 problems found.')
@@ -71,7 +73,8 @@ describe('the line', () => {
   it('says why a fix has no verdict yet, and opens nothing for it', () => {
     const held = (fixes: ResultsAnswer['fixes']) => figure({ ...none, checks: 1, fixes }, 'held')
     expect(held([])).toMatchObject({ figure: 'None' })
-    expect(held([fix('soon'), fix('soon')])).toEqual({ key: 'held', label: 'Fixes held', figure: 'Too early', words: true, note: '2 not judged yet' })
+    expect(held([fix('soon'), fix('soon'), { ...fix('unknown'), leftOut: true }])).toEqual({ key: 'held', label: 'Fixes held', figure: 'Too early', words: true, note: '2 not judged yet' })
+    expect(figure({ ...none, checks: 1, changes: changes({ approved: 1, done: 1 }) }, 'done').note).toBe('the only one')
     expect(held([{ ...fix('unknown'), leftOut: true }])).toMatchObject({ figure: "Can't tell", note: '1 left out by your rule' })
     expect(held([fix('back'), fix('back')])).toEqual({ key: 'held', label: 'Fixes held', figure: '0 of 2', note: '2 came back', warn: true })
     expect(fixBadge(fix('soon'), d)).toEqual({ text: 'Check after Dec 14', warn: false })
