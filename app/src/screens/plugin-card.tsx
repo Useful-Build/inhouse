@@ -60,7 +60,7 @@ export function PluginCard({ tile, name, tag, line, warn, end, onOpen, live = on
             : <span className={title}>{name}</span>}
           {tag}
         </span>
-        {line && <span id={id} className={cn('mt-0.5 text-sm text-pretty wrap-anywhere', warn ? 'text-warning-text' : 'text-muted-foreground')}>{line}</span>}
+        {line && <span id={id} className={cn('mt-0.5 block text-sm text-pretty wrap-anywhere', warn ? 'text-warning-text' : 'text-muted-foreground')}>{line}</span>}
       </span>
       {end}
     </div>
