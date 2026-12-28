@@ -7,7 +7,7 @@
 // remounts it or drops its focus. While it's open the middle makes room (it lifts and shrinks a little).
 //
 // The phone keeps its stacked layout (decision 0031, phone frozen): greeting, composer, then the findings as a list.
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { agent, demo, type Instant, type Problem } from '../agent'
 import { Composer } from '../components/Composer'
@@ -185,7 +185,11 @@ function DeskToday() {
   // The card whose back asks why it isn't a problem, in place of how it was found.
   const [why, setWhy] = useState<string | null>(null)
   // The composer is open: the middle makes room.
-  const [composing, setComposing] = useState(false)
+  const [composerOpen, setComposerOpen] = useState(false)
+  const composing = useHeldWhilePressed(composerOpen)
+  // The first view under the switch is in. A list or scene loads on demand, and a switch drawn ahead of it would jump.
+  const [drawn, setDrawn] = useState(false)
+  const onDrawn = useCallback(() => setDrawn(true), [])
   // The card attached to the composer by its Ask Inhouse lives beside Today's draft, so leaving Today, coming back or
   // reloading keeps its chip, question and facts.
   const about = useUi(s => s.todayAbout)
@@ -329,7 +333,7 @@ function DeskToday() {
       about: about?.title ?? null,
       quote: about?.quote ?? null,
       onClearAbout: leftComposer,
-      onOpen: setComposing,
+      onOpen: setComposerOpen,
     }} />
   )
 
@@ -389,6 +393,8 @@ function DeskToday() {
   const switchShown = shown !== 'scene' || (handled.length > 0 && sceneName !== 'error' && sceneName !== 'loading' && sceneName !== 'first')
   // Lists and scenes keep their readable size and scroll inside the panel below the switch; the ring fits by scale.
   const panelScrolls = shown === 'list' || shown === 'scene'
+  // A view with no switch (the loading scene) doesn't count: the switch still waits for the first view it labels.
+  if (!switchShown && drawn) setDrawn(false)
   const ruleSaved = undos[0] !== undefined && rules[undos[0].item.id] !== undefined
   const undoLine = undos[0] && <UndoLine last={undos[0]} count={undos.length} follows={ruleSaved ? nextCheckName(times.next, now, d) : null} onUndo={undo} />
   const frameRef = useTodayFit(shown, composing, kind === 'cards' && v.failing !== null)
@@ -401,26 +407,30 @@ function DeskToday() {
           {kind === 'cards' && v.failing && <div className={cn(COLUMN, 'mb-3')}><ListGate {...gateOf(ctx.data, v.failing)} what={LIST_WORDS[v.failing]} /></div>}
           {/* The switch labels the cards under it, so the lift moves switch and panel together and the gap between them never changes. */}
           <div data-today-lift className={cn('origin-top today-lift', panelScrolls && 'flex min-h-0 flex-col', composing && (panelScrolls ? 'today-lift-page' : 'today-lift-ring'))}>
-            {switchShown && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
+            {switchShown && drawn && <TodaySwitch view={view} todo={live.length} handled={handled.length} onView={show} />}
             <div ref={panel} tabIndex={-1} data-today-view={shown} className={cn('outline-none', panelScrolls && 'min-h-0 overflow-x-hidden overflow-y-auto')} {...(switchShown ? { id: VIEW_PANEL, role: 'tabpanel', 'aria-labelledby': tabId(view) } : {})}>
-              {shown === 'handled' ? (
-                <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
-                  dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
-                  hint={<><span className="flex-none">{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>{v.left}</>} />
-              ) : shown === 'todo' ? (
-                <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
-                  why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} rulesGone={rulesGone} onAnswer={a => act('dismissed', a)} holdAnswer={holdAnswer(front!.id)}
-                    onBack={() => { todoRing.flip(); panel.current?.querySelector<HTMLElement>('[role=toolbar] [aria-pressed]')?.focus() }} /></Suspense>}
-                  onHow={() => { setWhy(null); todoRing.flip() }}
-                  dock={front && <CardDock p={front} asked={about?.id === front.id} why={asking} onAct={act} onAsk={() => ask(front)} />}
-                  hint={<>{undoLine ?? <span className="flex-none">{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>}{v.left}</>} />
-              ) : (
-                <div className={cn('origin-top today-lift', composing && 'scale-96')}>
-                  {shown === 'list'
-                    ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
-                    : scene && <TodayScene {...scene} />}
-                </div>
-              )}
+              {/* Inside the panel, so the switch stays and the panel can take focus while a list's code is still loading. */}
+              <Suspense fallback={null}>
+                {shown === 'handled' ? (
+                  <TodayRing key="handled" ring={handledRing} cards={handled.map(h => h.item)} handled={handled} composing={composing} flash={null} traces={v.admin}
+                    dock={frontHandled && <HandledDock card={frontHandled} onBack={bringBack} />}
+                    hint={<><span className="flex-none">{`${handledRing.front + 1} of ${handled.length} handled.${frontHandled?.result ? '' : ' Bring any of them back to To do.'}`}</span>{v.left}</>} />
+                ) : shown === 'todo' ? (
+                  <TodayRing key="todo" ring={todoRing} cards={live} composing={composing} flash={flash} traces={v.admin}
+                    why={whyAbout && <Suspense fallback={null}><WhySide key={front!.id} about={whyAbout} open={asking} rulesGone={rulesGone} onAnswer={a => act('dismissed', a)} holdAnswer={holdAnswer(front!.id)}
+                      onBack={() => { todoRing.flip(); panel.current?.querySelector<HTMLElement>('[role=toolbar] [aria-pressed]')?.focus() }} /></Suspense>}
+                    onHow={() => { setWhy(null); todoRing.flip() }}
+                    dock={front && <CardDock p={front} asked={about?.id === front.id} why={asking} onAct={act} onAsk={() => ask(front)} />}
+                    hint={<>{undoLine ?? <span className="flex-none">{`${todoRing.front + 1} of ${live.length}. ${offers ? 'Nothing changes until you approve it.' : 'Drag to spin, or use the arrow keys.'}`}</span>}{v.left}</>} />
+                ) : (
+                  <div className={cn('origin-top today-lift', composing && 'scale-96')}>
+                    {shown === 'list'
+                      ? <TodayHandledList handled={handled} back={live.flatMap(p => back[p.id] ?? [])} next={times.next !== null && times.next.ms > now ? nextText(times.next, now, d) : null} d={d} onShow={() => { pressed.current = true; leaveList() }} />
+                      : scene && <TodayScene {...scene} />}
+                  </div>
+                )}
+                <Drawn on={switchShown ? onDrawn : null} />
+              </Suspense>
             </div>
             {/* The ring says it on its own line; a list or a scene has none. So the last card's saved rule is said here, also when a running check or a failed read takes the cards' place. */}
             {panelScrolls && ruleSaved
@@ -435,6 +445,42 @@ function DeskToday() {
       </div>
     </div>
   )
+}
+
+/**
+ * `open` as the page draws it: a close that comes with a pointer press (the field's blur) waits for the release and the
+ * click it makes, so what is being pressed doesn't move out from under the pointer.
+ */
+function useHeldWhilePressed(open: boolean): boolean {
+  const [held, setHeld] = useState(open)
+  const down = useRef(false)
+  const latest = useRef(open)
+  if (open && !held) setHeld(true)
+  useEffect(() => {
+    latest.current = open
+    if (!down.current) setHeld(open)
+  }, [open])
+  useEffect(() => {
+    let timer: number | undefined
+    const press = () => { down.current = true }
+    const release = () => { down.current = false; timer = window.setTimeout(() => setHeld(latest.current)) }
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+    }
+  }, [])
+  return open || held
+}
+
+/** Says its boundary's content is on the page. */
+function Drawn({ on }: { on: (() => void) | null }) {
+  useLayoutEffect(() => on?.(), [on])
+  return null
 }
 
 /**

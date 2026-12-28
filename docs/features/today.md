@@ -24,7 +24,7 @@ Today: the page frame and header (Today and New Task redesign)
             except beside a status card, where no time is named), or while a check runs (even a Run now outside a scheduled
             slot, with cards open too) "The <time> check started. Usually done in about 3 minutes." (hiding an earlier check's
             notice while it runs), or the amber line with its fix for a status card or a store that isn't
-            connected (no line when the store's login ran out: the banner above says it, with Reconnect); a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
+            connected (no line when the store's login ran out: the banner under it says it, with Reconnect); a partial read keeps the line with the areas it missed ("The 6:00 AM check couldn't read
             everything: refunds, returns."); and the Approvals chip ("{n} waiting for you · Open Approvals", hidden at 0,
             counting what the sidebar badge counts). A tool the check couldn't read at all (`skippedTools`) has its own
             row under the header, in the warning tint: for an admin "Klaviyo needs reconnecting, so email checks were
@@ -53,7 +53,12 @@ Today: the page frame and header (Today and New Task redesign)
             kept at its end while composing, so the front card's actions stay in view above the composer and nothing is
             cut under it; handled lists and scenes keep their
             readable text and scroll by design rather than shrinking, inside the panel below the switch so the switch stays
-            visible and the composer stays at the foot, their composer lift capped to the room above the switch. The composer is docked at the foot in every state (cards, scenes, loading,
+            visible and the composer stays at the foot, their composer lift capped to the room above the switch. Where the
+            open composer leaves the ring no room even at its floor, the greeting and the right side step aside, then the
+            header's notices if it still doesn't fit, so the switch stays in view (a draft over 3 lines keeps the header); all stay readable to a screen reader and
+            return once the composer closes (after the click that closed it, so that click lands). The app's banner
+            (a tool is disconnected, the spending limit reached) sits in the header under the status row, not above the
+            page, so it arrives with the tools read without pushing the greeting down. The composer is docked at the foot in every state (cards, scenes, loading,
             errors), the same element throughout, so its text and focus survive the lists loading. A list (findings,
             tools or routines) that failed shows its own error with Retry, never a quiet day or day one; a status card
             from the server ("The 6:00 AM check didn't finish") is the amber line with its fix ("Run the check again",
@@ -69,7 +74,7 @@ Today: the page frame and header (Today and New Task redesign)
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>" (Store disconnected says the login expired, as the banner does); Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
-            e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (short windows fit the ring
+            e2e/today-scenes.spec.ts (each scene's headline and status), e2e/today-fit.spec.ts (Ask Inhouse at 1100 x 700 keeps the switch in view with the composer's card attached, also with a tool disconnected, and one click works from the empty focused composer; short windows fit the ring
             and scroll below its floor, the open composer composes its lift with the fit scale and fits at 1280 x 720 with the
             switch visible, a 12-line pasted draft at 1440 x 900 and 1280 x 800 keeping the front card's actions in view
             above the grown composer, 1100 x 800, 1440 x 800 and 2560 x 1440 for the ring, handled list and a scene, the header's 44px

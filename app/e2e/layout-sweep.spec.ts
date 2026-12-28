@@ -14,8 +14,6 @@ const MOVES = 0.05
 // Pages that move more than that today, and the most each may: another jump on one of them goes over it. Take a state off
 // when its jump is fixed; the sweep can't ask for that, since which answer lands first decides how far a page moves.
 const MOVES_TODAY: { states: string[]; upTo: number; why: string }[] = [
-  { states: ['act-quiet-day', 'act-quiet-day-off', 'act-today-paused', 'act-today-checking'], upTo: 0.08, why: 'the notice over the page (a tool is disconnected) lands after Today and pushes it down' },
-  { states: ['act-today-handled'], upTo: 0.2, why: 'the same notice, with a longer page under it' },
   { states: ['act-chat-charts'], upTo: 0.13, why: 'the chat follows the answer it asked for up the page' },
 ]
 

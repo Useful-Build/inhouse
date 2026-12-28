@@ -10,7 +10,7 @@ import { PAGE_SLUG } from './shell/page-slug'
 import { reloadsForChunk, reloadsForVisit } from './shell/chunk-reload'
 import { setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
-import { PanelSlot } from './shell/panel-slot'
+import { BannerSlot, PanelSlot } from './shell/panel-slot'
 import { KEEP_AHEAD } from './state/history-keep'
 import { AppSplit } from './shell/split'
 import { usePanelFull } from './shell/panel-full'
@@ -548,6 +548,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const skyspaceOffset = phone ? 'none' : sideCollapsed ? 'rail' : 'full'
   return (
     <PanelSlot value={panelSlot}>
+    <BannerSlot value={<Banner />}>
     {/* `isolation` here (not on main) keeps the Skyspace layer (zIndex -1) above the page colour and behind the sidebar and cards, while modals inside main still stack above the Sidebar. */}
     {/* The frame is inert: nothing in it acts before the app knows who is signed in (a wrong hint ends on the signed-out screen). */}
     <div inert={frame || undefined} aria-busy={frame || undefined} className="relative isolate flex h-dvh overflow-hidden bg-background">
@@ -565,8 +566,8 @@ function Shell({ frame = false }: { frame?: boolean }) {
             draws it); only its buttons take the pointer. */}
         <div className={!phone && page === 'today' ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
-          {/* Under Today's floating top bar a banner starts below it, so its button never meets the bar's controls. */}
-          <div className={cn('flex-none', !phone && page === 'today' && 'not-empty:pt-14.5')}><Banner /></div>
+          {/* On a computer, Today shows the banner under its own header (TodayHeader). */}
+          {(phone || page !== 'today') && <div className="flex-none"><Banner /></div>}
           {/* Chats, and on desktop Settings, the Library, Approvals and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today' || page === 'approvals')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>
@@ -592,6 +593,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
       {demoOpen && <Suspense fallback={null}><DevSwitcher /></Suspense>}
       <GooDefs />
     </div>
+    </BannerSlot>
     </PanelSlot>
   )
 }
