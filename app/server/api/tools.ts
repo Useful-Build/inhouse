@@ -30,6 +30,7 @@ import type { Handler, HandlerContext } from '../routes.ts'
 import type { AccountSummary, ConnectGateway, ConnectionPath, ConnectionState, ConnectionView, HubError } from '../../hub/index/contract.ts'
 import { ConnectionIdSchema } from '../../shared/contract/connections.ts'
 import type { LogoKey } from '../../shared/known-logo.ts'
+import { catalogEntry } from '../../shared/catalog.ts'
 import type { ConnectorAccount } from '../db/connector-accounts.ts'
 import type { ToolConnectionStore, UnreadableConnection } from '../db/tool-connections.ts'
 import { safeError } from '../safe-error.ts'
@@ -250,7 +251,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
         readable += 1
       }
     } else if (!connecting) {
-      catalog.push({ k: e.key, name: e.name, desc: e.desc, need: e.need, accountId: e.accountId })
+      catalog.push({ k: e.key, name: e.name, desc: e.desc, category: e.category, need: e.need, accountId: e.accountId })
     }
     if (connecting) beingConnected.push(e.key)
 
@@ -258,7 +259,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     // (failed or refused first connect, disconnected, a failed revoke). A tool nobody has connected has none: it
     // is a catalog entry only, and the UI has no page for it.
     if (!isConnected && !connecting && s.state === 'empty' && row === undefined) continue
-    const d: ToolDetail = { accountId: e.accountId, name: e.name, desc: e.desc, ex: e.ex, read: e.read, draft: e.draft, run: e.run, conn: e.conn, site: e.site }
+    const d: ToolDetail = { accountId: e.accountId, name: e.name, desc: e.desc, category: e.category, ex: e.ex, read: e.read, draft: e.draft, run: e.run, conn: e.conn, site: e.site }
     if (isConnected) d.since = instant(sinceMs)
     else if (s.state === 'failed' && s.lastError) d.loginFailedAt = s.lastError.at
     if (connecting && row) d.liveBy = instant(row.lastStateAtMs + CONNECT_STATE_TTL_MS)
@@ -283,8 +284,10 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
   // `connected` (no connect date), `catalog` or `channels`.
   for (const c of input.connections ?? []) {
     const pause = c.paused ? input.pauses?.[c.id] : undefined
+    // The hub gives a logo to a known address only, by the catalog's key, so the logo says which entry this is.
+    const known = c.logo === undefined ? null : catalogEntry(c.logo)
     details[c.id] = {
-      accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
+      accountId: c.id, name: c.name, desc: c.about, ...(known === null ? {} : { category: known.category }), ex: known === null ? [] : [...known.questions], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
       ...(pause === undefined ? {} : { pausedBy: pause.by, pausedAt: instant(pause.atMs) }),
       connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }), ...(c.icon === undefined ? {} : { icon: c.icon }),
         ...(c.lastError === undefined ? {} : { lastError: c.lastError }), ...(c.stepUp ? { stepUp: true as const } : {}),

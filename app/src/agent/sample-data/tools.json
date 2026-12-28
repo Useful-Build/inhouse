@@ -47,28 +47,33 @@
     {
       "k": "zendesk",
       "name": "Zendesk",
-      "desc": "Customer service · tickets and help center"
+      "desc": "Tickets and help center",
+      "category": "customers"
     },
     {
       "k": "shipstation",
       "name": "ShipStation",
-      "desc": "Shipping · labels and shipments"
+      "desc": "Labels and shipments",
+      "category": "store"
     },
     {
       "k": "quickbooks",
       "name": "QuickBooks",
-      "desc": "Finance · accounting for US brands"
+      "desc": "Accounting for US brands",
+      "category": "money"
     },
     {
       "k": "google-analytics",
       "name": "Google Analytics",
-      "desc": "Marketing · traffic and conversions"
+      "desc": "Traffic and conversions",
+      "category": "marketing"
     }
   ],
   "details": {
     "shopify": {
       "name": "Shopify",
       "desc": "Orders, products, inventory and customers",
+      "category": "store",
       "ex": [
         "Which products will run out before Black Friday?",
         "Show me orders stuck over 3 days.",
@@ -85,6 +90,7 @@
     "amazon": {
       "name": "Amazon",
       "desc": "Orders, settlements and fees",
+      "category": "store",
       "ex": [
         "Why was this week's payout low?",
         "Which listings get the most returns?",
@@ -100,6 +106,7 @@
     "shipbob": {
       "name": "ShipBob",
       "desc": "Inventory, shipments and returns",
+      "category": "store",
       "ex": [
         "Which orders are stuck over 3 days?",
         "How many returns came back this week?",
@@ -115,6 +122,7 @@
     "xero": {
       "name": "Xero",
       "desc": "Invoices, payouts and accounts",
+      "category": "money",
       "ex": [
         "What's our cash position this week?",
         "Which invoices are overdue?",
@@ -130,6 +138,7 @@
     "gorgias": {
       "name": "Gorgias",
       "desc": "Tickets and customer replies",
+      "category": "customers",
       "ex": [
         "Why did refund requests jump?",
         "What are customers asking about most?",
@@ -145,6 +154,7 @@
     "meta-ads": {
       "name": "Meta Ads",
       "desc": "Campaigns, spend and results",
+      "category": "marketing",
       "ex": [
         "Which ads are spending on low-stock products?",
         "What was ROAS last week?",
@@ -160,6 +170,7 @@
     "klaviyo": {
       "name": "Klaviyo",
       "desc": "Email and SMS results",
+      "category": "marketing",
       "progress": true,
       "ex": [
         "How did Friday's email perform?",
@@ -177,7 +188,12 @@
       "accountId": "mcp:larkdesk",
       "name": "Larkdesk",
       "desc": "Helpdesk tickets and customers",
-      "ex": [],
+      "category": "customers",
+      "ex": [
+        "Which tickets have waited longest for a reply?",
+        "What are customers asking about most this week?",
+        "Close the tickets that were solved yesterday."
+      ],
       "read": "",
       "draft": "",
       "run": "",
@@ -198,6 +214,7 @@
       "accountId": "mcp:tidewell",
       "name": "Tidewell",
       "desc": "Support tickets, macros and help articles",
+      "category": "customers",
       "ex": [],
       "read": "",
       "draft": "",
@@ -218,7 +235,12 @@
       "accountId": "mcp:higgsfield",
       "name": "Higgsfield",
       "desc": "Product images and videos",
-      "ex": [],
+      "category": "marketing",
+      "ex": [
+        "Make a lifestyle photo of the Ridge 30L Pack on a trail.",
+        "Is the Summit Fleece video ready?",
+        "What would 10 product images cost?"
+      ],
       "read": "",
       "draft": "",
       "run": "",
@@ -238,6 +260,7 @@
       "accountId": "mcp:ledgerline",
       "name": "Ledgerline",
       "desc": "Invoices, payouts and refunds",
+      "category": "money",
       "ex": [],
       "read": "",
       "draft": "",

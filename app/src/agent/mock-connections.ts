@@ -143,11 +143,15 @@ export class MockConnections {
   private publish(m: Made): void {
     const { detail } = m
     this.made.set(detail.id, m)
-    const was = this.h.row(detail.id)?.connection
+    const row = this.h.row(detail.id)
+    const was = row?.connection
+    // As the product's server files one: by the catalog entry at its exact address. A sample one keeps what its row said.
+    const known = detail.destinations === null ? null : catalogEntryFor(detail.destinations.mcp)
+    const category = row?.category ?? known?.category
     const logo = detail.destinations === null ? null : knownLogoForEndpoint(detail.destinations.mcp)
     const lastRead = was?.lastRead ?? detail.list?.fetchedAt
     this.h.publish(detail.id, {
-      accountId: detail.id, name: detail.name, desc: detail.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: false,
+      accountId: detail.id, name: detail.name, desc: detail.about, ...(category !== undefined ? { category } : {}), ex: row !== undefined && row.ex.length > 0 ? row.ex : [...known?.questions ?? []], read: '', draft: '', run: '', conn: '', site: '', paused: false,
       connection: {
         id: detail.id, state: detail.state, path: detail.path, trusted: detail.trusted, changed: m.tools.filter(t => t.hidden === 'changed').length,
         ...(logo !== null ? { logo } : {}), ...(lastRead !== undefined ? { lastRead } : {}), ...(was?.stepUp === true && detail.state === STATE.live ? { stepUp: true as const } : {}), ...(was?.leftOut === true ? { leftOut: true as const } : {}),

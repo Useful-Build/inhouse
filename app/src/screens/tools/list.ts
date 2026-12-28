@@ -1,56 +1,61 @@
-// The Connectors list's sections, apart from React so a test can pin each rule: what is Connected (it has worked, and the
-// channel the team talks to the agent on), what is Not connected (a connect left unfinished, a first login that failed, and
-// the tools offered to connect), each row's one status and what an Admin can do about it, and what of both needs a person.
+// The Connectors list, apart from React so a test can pin each rule: what is connected (it has worked, and the channel the
+// team talks to the agent on), what isn't (a connect left unfinished, a first login that failed, the tools offered to
+// connect), what of both needs a person and what settles it, and which section each card is in.
 import type { CatalogEntry } from '../../../shared/catalog'
+import { OTHER_CATEGORY, TOOL_CATEGORIES, CATEGORY_TITLE } from '../../../shared/tool-category'
+import type { ToolCategory } from '../../../shared/tool-category'
 import type { SlackTeammate, ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
-import { STATE, lostOf } from './page/states'
-import type { State } from './page/states'
-import { LOGIN_BY_US } from '../../../shared/support-contact'
+import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons'
+import { isReview, lostOf } from './page/states'
 import { SLACK_NOT_SET_UP } from '../../../shared/contract/error-codes'
 import { SLACK_KEY } from '../../shell/tool-route'
-import { failedWhy, noticeOf } from './page/view'
+import { failedWhy, noticeOf, settingUp } from './page/view'
 import type { Who } from './page/view'
 import type { ToolConnectionDetail } from '../../../shared/contract/tools'
-import { askAdmins } from '../../lib/admins'
 
-/** What a Not connected row's button does: open the connect dialog at it, sign in at a built-in tool, or start a catalog entry. */
-export type Does = 'resume' | 'signin' | 'catalog'
+/**
+ * What a card's button does: open the connect dialog at it, open its Permissions, sign in at a built-in tool (for the first
+ * time, or again), or start a catalog entry.
+ */
+export type Does = 'resume' | 'permissions' | 'signin' | 'reconnect' | 'catalog'
+export interface CardAction { label: string; does: Does }
 
-export type ConnectedRow =
-  | { kind: 'tool'; key: string; name: string; working: boolean }
-  | { kind: 'mcp'; key: string; name: string; working: boolean }
-  | { kind: 'channel'; key: string; name: string; working: boolean }
-
-export interface NotConnectedRow {
-  kind: 'tool' | 'mcp' | 'catalog' | 'listed'
+interface Row {
   key: string
   name: string
-  /** What it's for. */
-  desc: string
-  /** The one status. Null on a tool only offered to connect. */
-  status: string | null
-  /** Why it didn't connect, in one plain line. Null when there's nothing to say. */
-  reason: string | null
-  /** The row's one button, or null (a Member's, or nothing to do from here). */
-  action: { label: string; does: Does } | null
-  /** An Admin can delete the unfinished entry (route 171). */
-  remove: boolean
-  /** Offered to connect, not started: listed after every unfinished entry. */
-  offered: boolean
+  category: ToolCategory
 }
 
-/** The words on a connection by address still being set up, by who is looking. Null once it has worked (it's Connected). */
-export function unfinishedOf(who: Who, state: State, lastError?: ToolConnectionDetail['lastError']): Pick<NotConnectedRow, 'status' | 'reason' | 'action' | 'remove'> | null {
-  const s = STATE[state]
-  if (s.worked) return null
-  // A try the hub recorded as failed says so, with its reason; a review that waits stays a review (its reason shows beside it).
-  const reason = failedWhy({ lastError })
-  const failed = reason !== null && !s.review
-  if (who === 'member') return { status: failed ? "Didn't connect" : 'Waiting on an admin', reason, action: null, remove: false }
-  return s.review
-    ? { status: 'Needs review', reason, action: { label: 'Review tools', does: 'resume' }, remove: true }
-    : { status: failed ? "Didn't connect" : 'Finish connecting', reason, action: { label: failed ? 'Try again' : 'Continue', does: 'resume' }, remove: true }
+export interface ConnectedRow extends Row {
+  kind: 'tool' | 'mcp' | 'channel'
+  working: boolean
+}
+
+/** What needs a person: one line on what happened and the button that settles it, as its page's notice has it in full. */
+export interface NeedsRow extends Row {
+  kind: 'tool' | 'mcp' | 'catalog'
+  line: string
+  /** Null for a Member, and for a sign-in only Inhouse support can fix. */
+  action: CardAction | null
+  /** It has worked, so it is one of the connected ones too. */
+  connected: boolean
+}
+
+/** One not connected, with nothing for anyone to finish: offered, or being set up by Inhouse support. */
+export interface OfferedRow extends Row {
+  kind: 'tool' | 'catalog' | 'listed'
+  /** What it's for. */
+  desc: string
+  /** An Admin connects it from here. */
+  action: CardAction | null
+  /** At the end of its card, when there's nothing to press: "On request" or "Live by Nov 20". */
+  note: string | null
+  /**
+   * Why there's nothing to press here: Inhouse support is setting it up (`live`), only they can (`us`), or an Admin does
+   * it (`admin`). Null when this person can connect it.
+   */
+  waits: 'live' | 'us' | 'admin' | null
 }
 
 export interface ListInput {
@@ -60,8 +65,10 @@ export interface ListInput {
   tools: Pick<ToolsData, 'connected' | 'beingConnected' | 'catalog' | 'channels' | 'details' | 'connectionsUnreadable'>
   /** Inhouse in Slack, once read: set up, Slack has its row whether or not a Slack connection exists. */
   slack: SlackTeammate | null
-  /** A built-in tool's state and its list line, as its page says them (`toolView`). */
-  view: (key: string) => { state: ToolState; listLine: string }
+  /** A built-in tool's state, as its page has it (`toolView`). */
+  stateOf: (key: string) => ToolState
+  /** When a tool being set up goes live, in words ("Live by Nov 20"). */
+  liveBy: (key: string) => string
   /** Whether a built-in tool can be signed in from here (the agent's `signsInBuiltIns`). */
   signsInBuiltIns: boolean
   /** When a built-in tool's first login failed, in words ("at 5:41 AM" today, else "on Nov 14"), or null. */
@@ -79,53 +86,87 @@ export interface ListInput {
 
 /** The channel row's own words: the same app as a tool (Slack workspace), used for something else. Still searched. */
 export const CHANNEL_LINE = 'Gets notices from your agent'
+const ON_REQUEST = 'On request'
+const BY_SUPPORT = 'Inhouse support can fix it.'
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+/** What needs a person, in a card's few words. */
+type Issue = Pick<NeedsRow, 'line' | 'action'>
+
+const act = (who: Who, label: string, does: Does): CardAction | null => who === 'admin' ? { label, does } : null
 
 /**
- * Every tool, channel and offer in exactly one section. Connected: what works now first, then what needs a look (paused,
- * a login or key lost), by name within each. Not connected: the unfinished entries by name, then what's offered, by name.
+ * What a connection by address asks of a person, or null when it asks nothing: it works, someone paused it, or it only
+ * isn't answering. Whether it asks, and what settles it, is the page's own rule (`noticeOf`, `settingUp`); only the words
+ * are a card's, so the two never disagree.
  */
-export function toolsList(input: ListInput): { connected: ConnectedRow[]; notConnected: NotConnectedRow[] } {
+export function issueOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'changed' | 'leftOut' | 'lastError'>, name: string, paused: boolean): (Issue & { rank: number }) | null {
+  // As an Admin's page has it: a Member's says the same and names who to ask.
+  const setup = settingUp('admin', c, name, false)
+  if (setup !== null) {
+    const why = failedWhy(c)
+    // Signed in: what's left is an Admin's look, whatever the last try ended on.
+    if (isReview(c.state)) return { rank: 1, line: ['Signed in, but not finished', why].filter(Boolean).join('. '), action: act(who, 'Finish', 'resume') }
+    if (why !== null) return { rank: 1, line: `Didn't connect. ${why === CONNECT_REASON_TEXT.signin_refused ? 'The sign-in was refused.' : why}`, action: act(who, setup.action!, 'resume') }
+    return { rank: 1, line: setup.ask === 'signin' ? "The sign-in isn't finished" : 'It waits for its API key', action: act(who, setup.action!, 'resume') }
+  }
+  const notice = noticeOf('admin', c, name, [], { paused })
+  if (paused || notice === null || notice.ask === 'none') return null
+  const lost = lostOf(c.state)
+  if (lost !== null) return { rank: 0, line: lost === 'login' ? 'Its sign-in ended' : 'Its saved key was refused', action: act(who, notice.action!, 'resume') }
+  return notice.ask === 'permissions'
+    ? { rank: 2, line: 'Not in use. Too many actions to check.', action: act(who, 'Choose', 'permissions') }
+    : { rank: 2, line: c.changed === 1 ? 'One action changed and needs a look' : `${c.changed} actions changed and need a look`, action: act(who, 'Review', 'resume') }
+}
+
+export interface ToolList { needs: NeedsRow[]; connected: ConnectedRow[]; offered: OfferedRow[] }
+
+/**
+ * Every tool, channel and offer, each once. What needs a person: what stopped working first, then a connect left
+ * unfinished, then a check or a choice. Connected and offered keep the order they come in, the offered ones by what can
+ * be done: being set up, one press away, then on request.
+ */
+export function toolsList(input: ListInput): ToolList {
   const { who, tools } = input
   const admin = who === 'admin'
+  const needs: { rank: number; row: NeedsRow }[] = []
   const connected: ConnectedRow[] = []
-  const notConnected: NotConnectedRow[] = []
+  const offered: OfferedRow[] = []
   const nameOf = (k: string) => tools.details[k]?.name ?? k
   const descOf = (k: string) => tools.details[k]?.desc ?? ''
+  const categoryOf = (k: string) => tools.details[k]?.category ?? OTHER_CATEGORY
   const seen = new Set<string>()
 
   // A built-in tool in `connected` stays there while a reconnect is in progress (it is in `beingConnected` too).
   for (const k of tools.connected) {
     seen.add(k)
-    if (input.hit(nameOf(k), descOf(k))) connected.push({ kind: 'tool', key: k, name: nameOf(k), working: input.view(k).state === 'connected' })
+    if (!input.hit(nameOf(k), descOf(k))) continue
+    const row = { key: k, name: nameOf(k), category: categoryOf(k) }
+    const state = input.stateOf(k)
+    if (state !== 'disconnected' || tools.details[k]?.paused === true) { connected.push({ kind: 'tool', ...row, working: state === 'connected' }); continue }
+    needs.push({ rank: 0, row: { kind: 'tool', ...row, line: input.signsInBuiltIns ? 'Its sign-in ended' : `Its sign-in ended. ${BY_SUPPORT}`, action: input.signsInBuiltIns ? act(who, 'Sign in again', 'reconnect') : null, connected: true } })
   }
   for (const k of tools.beingConnected) {
     if (seen.has(k)) continue
     seen.add(k)
-    if (input.hit(nameOf(k), descOf(k))) notConnected.push({ kind: 'tool', key: k, name: nameOf(k), desc: descOf(k), status: input.view(k).listLine, reason: null, action: null, remove: false, offered: false })
+    if (input.hit(nameOf(k), descOf(k))) offered.push({ kind: 'tool', key: k, name: nameOf(k), category: categoryOf(k), desc: descOf(k), action: null, note: input.liveBy(k), waits: 'live' })
   }
   for (const c of tools.catalog) {
     if (seen.has(c.k)) continue
     // Seen before the search, so a search can't swap in the listed entry by the same key (Connect by address) for it.
     seen.add(c.k)
     if (!input.hit(c.name, c.desc)) continue
+    const row = { kind: 'catalog' as const, key: c.k, name: c.name, category: c.category ?? OTHER_CATEGORY }
     const failed = input.failedAt(c.k)
-    const label = failed !== null ? 'Try again' : 'Connect'
-    notConnected.push({
-      kind: 'catalog', key: c.k, name: c.name, desc: c.desc,
-      status: failed !== null ? "Didn't connect" : null,
-      reason: failed !== null ? `Its login failed ${failed}.${input.signsInBuiltIns ? '' : ` ${LOGIN_BY_US}`}` : null,
-      action: admin && c.accountId !== undefined && input.signsInBuiltIns ? { label, does: 'signin' } : null,
-      remove: false, offered: failed === null,
-    })
+    const here = c.accountId !== undefined && input.signsInBuiltIns
+    if (failed !== null) needs.push({ rank: 1, row: { ...row, line: `Didn't connect. Its sign-in failed ${failed}.${input.signsInBuiltIns ? '' : ` ${BY_SUPPORT}`}`, action: here ? act(who, 'Try again', 'signin') : null, connected: false } })
+    else offered.push({ ...row, desc: c.desc, action: here ? act(who, 'Connect', 'signin') : null, note: here ? null : ON_REQUEST, waits: !here ? 'us' : admin ? null : 'admin' })
   }
   const teammate = input.slack !== null && input.slack.state !== SLACK_NOT_SET_UP ? input.slack : null
-  if (teammate !== null && input.hit('Slack', CHANNEL_LINE)) connected.push({ kind: 'channel', key: SLACK_KEY, name: 'Slack', working: teammate.state === 'on' && teammate.working })
+  if (teammate !== null && input.hit('Slack', CHANNEL_LINE)) connected.push({ kind: 'channel', key: SLACK_KEY, name: 'Slack', category: OTHER_CATEGORY, working: teammate.state === 'on' && teammate.working })
   for (const c of tools.channels) {
     // One Slack row: Inhouse in Slack is it when it's set up.
     if (teammate !== null && c.key === SLACK_KEY) continue
-    if (input.hit(c.name, CHANNEL_LINE)) connected.push({ kind: 'channel', key: c.key, name: c.name, working: !input.locked(c.need) })
+    if (input.hit(c.name, CHANNEL_LINE)) connected.push({ kind: 'channel', key: c.key, name: c.name, category: OTHER_CATEGORY, working: !input.locked(c.need) })
   }
   const logos = new Set<string>()
   for (const [k, d] of Object.entries(tools.details)) {
@@ -133,78 +174,71 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     if (conn === undefined) continue
     if (conn.logo !== undefined) logos.add(conn.logo)
     if (!input.hit(d.name, d.desc)) continue
-    const unfinished = unfinishedOf(who, conn.state, conn.lastError)
-    if (unfinished === null) connected.push({ kind: 'mcp', key: k, name: d.name, working: conn.state === 'live' && d.paused !== true })
-    else notConnected.push({ kind: 'mcp', key: k, name: d.name, desc: d.desc, offered: false, ...unfinished })
+    const row = { kind: 'mcp' as const, key: k, name: d.name, category: categoryOf(k) }
+    const issue = issueOf(who, conn, d.name, d.paused === true)
+    if (issue === null) connected.push({ ...row, working: conn.state === 'live' && d.paused !== true })
+    else needs.push({ rank: issue.rank, row: { ...row, line: issue.line, action: issue.action, connected: issue.rank !== 1 } })
   }
   // A catalog entry with a connection of its own (any state), or a built-in tool by the same key, is that row; the rest are offered.
   // Nor while the connections by address couldn't be read: the list then holds the built-in tools only.
   for (const e of input.read && tools.connectionsUnreadable !== true ? input.listed : []) {
     if (logos.has(e.key) || seen.has(e.key) || !input.hit(e.name, e.line)) continue
-    notConnected.push({ kind: 'listed', key: e.key, name: e.name, desc: e.line, status: null, reason: null, action: admin && input.byAddress ? { label: 'Connect', does: 'catalog' } : null, remove: false, offered: true })
+    offered.push({ kind: 'listed', key: e.key, name: e.name, category: e.category, desc: e.line, action: input.byAddress ? act(who, 'Connect', 'catalog') : null, note: null, waits: admin && input.byAddress ? null : 'admin' })
   }
 
-  connected.sort((a, b) => Number(b.working) - Number(a.working) || byName(a, b))
-  notConnected.sort((a, b) => Number(a.offered) - Number(b.offered) || byName(a, b))
-  return { connected, notConnected }
+  const turn = (r: OfferedRow) => r.waits === 'live' ? 0 : r.waits === 'us' ? 2 : 1
+  return {
+    needs: needs.sort((a, b) => a.rank - b.rank).map(n => n.row),
+    connected,
+    offered: offered.sort((a, b) => turn(a) - turn(b)),
+  }
 }
 
-/** What a card under Needs you asks: a Not connected row's own button, or, for one that worked, what its page asks. */
-export interface NeedsRow {
-  kind: 'tool' | 'mcp' | 'catalog'
-  key: string
-  name: string
-  /** What happened, in one line, and for a Member who to ask. */
-  line: string
-  action: { label: string; does: Does | 'permissions' | 'reconnect' } | null
-  remove: boolean
-  /** It has worked, so it is one of the connected ones too. */
-  connected: boolean
+export type View = 'all' | 'connected'
+export type CategoryPick = 'all' | ToolCategory
+export type Card = { at: 'needs'; row: NeedsRow } | { at: 'connected'; row: ConnectedRow } | { at: 'offered'; row: OfferedRow }
+
+const cardsIn = (list: ToolList, view: View): Card[] => {
+  const needs = list.needs.map((row): Card => ({ at: 'needs', row }))
+  const on = (c: Card) => c.at === 'needs' && c.row.connected
+  const connected = [...needs.filter(on), ...list.connected.map((row): Card => ({ at: 'connected', row }))]
+  // Connected ones first, wherever they end up.
+  return view === 'connected' ? connected : [...connected, ...needs.filter(c => !on(c)), ...list.offered.map((row): Card => ({ at: 'offered', row }))]
 }
 
-export interface NeedsInput {
-  who: Who
-  details: ToolsData['details']
-  /** The active Admins' first names, so a Member is told who to ask. */
-  admins: readonly string[]
-  view: ListInput['view']
-  signsInBuiltIns: boolean
+/** How many cards a view holds, in one category or in all. */
+export const countOf = (list: ToolList, view: View, category: CategoryPick): number =>
+  cardsIn(list, view).filter(c => category === 'all' || c.row.category === category).length
+
+/** A section this long shows its first few and a way to the rest. */
+const FOLD_OVER = 6
+const FOLD_TO = 4
+
+export interface Section {
+  title: string
+  /** How many it holds, folded ones included. */
+  count: number
+  cards: Card[]
+  /** Long enough to fold: whether it's open now. Null when it never folds. */
+  open: boolean | null
 }
 
 /**
- * The list with what waits for a person lifted out of its sections: what stopped working first, then a connect left
- * unfinished, then a check or a choice, by name within each. What it says and offers is the tool's own page's notice
- * (`noticeOf`), so the two never disagree. One that only isn't answering stays where it is, and so does a paused one,
- * whatever else is wrong with it: nobody has to do anything.
+ * The page's sections: with every category, what needs a person first, then one per category (one for what works, in the
+ * Connected view); with one category picked, only that. A search or a picked category never hides part of its answer.
  */
-export function needsYou({ connected, notConnected }: { connected: readonly ConnectedRow[]; notConnected: readonly NotConnectedRow[] }, input: NeedsInput): { needs: NeedsRow[]; connected: ConnectedRow[]; notConnected: NotConnectedRow[] } {
-  const { who } = input
-  const found: { rank: number; row: NeedsRow }[] = []
-  const working: ConnectedRow[] = []
-  for (const r of connected) {
-    if (input.details[r.key]?.paused === true) { working.push(r); continue }
-    if (r.kind === 'tool' && input.view(r.key).state === 'disconnected') {
-      const theirs = who === 'admin' ? (input.signsInBuiltIns ? null : LOGIN_BY_US) : askAdmins(input.admins)
-      found.push({ rank: 0, row: { kind: 'tool', key: r.key, name: r.name, line: [`${r.name}'s sign-in ended`, theirs].filter(x => x !== null).join('. '), action: who === 'admin' && input.signsInBuiltIns ? { label: 'Reconnect', does: 'reconnect' } : null, remove: false, connected: true } })
-      continue
-    }
-    const c = r.kind === 'mcp' ? input.details[r.key]?.connection : undefined
-    const notice = c === undefined ? null : noticeOf(who, c, r.name, input.admins)
-    if (c === undefined || notice === null || (notice.ask === 'none' && notice.who === null)) { working.push(r); continue }
-    found.push({
-      rank: lostOf(c.state) !== null ? 0 : 2,
-      row: {
-        kind: 'mcp', key: r.key, name: r.name, line: notice.who === null ? notice.title : `${notice.title}. ${notice.who}`,
-        action: notice.action === null ? null : { label: notice.action, does: notice.ask === 'permissions' ? 'permissions' : 'resume' }, remove: false, connected: true,
-      },
-    })
-  }
-  const offered: NotConnectedRow[] = []
-  for (const r of notConnected) {
-    // A built-in tool Inhouse is connecting waits for us, not for them.
-    if (r.offered || r.kind === 'tool' || r.kind === 'listed') { offered.push(r); continue }
-    found.push({ rank: 1, row: { kind: r.kind, key: r.key, name: r.name, line: r.reason === null ? r.status ?? '' : `${r.status}. ${r.reason}`, action: r.action, remove: r.remove, connected: false } })
-  }
-  found.sort((a, b) => a.rank - b.rank || byName(a.row, b.row))
-  return { needs: found.map(f => f.row), connected: working, notConnected: offered }
+export function sectionsOf(list: ToolList, now: { who: Who; view: View; category: CategoryPick; searching: boolean; opened: readonly string[] }): Section[] {
+  const cards = cardsIn(list, now.view)
+  const flat = now.category === 'all'
+  const groups: [string, Card[]][] = []
+  const rest = flat ? cards.filter(c => c.at !== 'needs') : cards
+  // In the order they're ranked, not connected ones first.
+  if (flat) groups.push([now.who === 'admin' ? 'Needs you' : 'Need an admin', list.needs.filter(r => now.view === 'all' || r.connected).map(row => ({ at: 'needs', row }))])
+  if (flat && now.view === 'connected') groups.push(['Working', rest])
+  else for (const c of TOOL_CATEGORIES) if (flat || c === now.category) groups.push([CATEGORY_TITLE[c], rest.filter(x => x.row.category === c)])
+  return groups.filter(([, cs]) => cs.length > 0).map(([title, cs]) => {
+    const folds = flat && !now.searching && cs.length > FOLD_OVER
+    const open = now.opened.includes(title)
+    return { title, count: cs.length, cards: folds && !open ? cs.slice(0, FOLD_TO) : cs, open: folds ? open : null }
+  })
 }

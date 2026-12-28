@@ -1,5 +1,6 @@
-// What a connector's page can do to it, whichever kind it is: pause and resume, and disconnect with its question. One at a
-// time: the button that was pressed says so, and none can be pressed again until the answer.
+// What can be done to a connector, whichever kind it is, on its page and from its card's menu: pause and resume, and
+// disconnect with its question. One at a time: the button that was pressed says so, and none can be pressed again until
+// the answer.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { agent } from '../../../agent'
@@ -59,5 +60,5 @@ export function useControls({ toolKey, name, paused, keeps = false }: { toolKey:
       Inhouse signs out of {name} and stops reading it. {keeps ? 'Its permissions are kept for when you connect it again.' : 'You can connect it again any time.'}
     </Confirm>
   )
-  return { working, setWorking, resume: flipPause, disconnectButton, pauseButton, confirm }
+  return { working, setWorking, resume: flipPause, disconnectButton, pauseButton, confirm, flipPause, askDisconnect: () => setConfirming(true) }
 }

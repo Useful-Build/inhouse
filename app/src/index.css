@@ -147,6 +147,8 @@
   --app-detail-rail: 256px;       /* the side rail of a skill's or connector's page */
   --app-radius-plugin-card: 18px;    /* a card on the Plugins pages, and a page's own 64px tile */
   --app-radius-plugin-control: 11px; /* their buttons, search and switch */
+  --app-radius-plugin-tile: 13px;    /* a card's 46px tile, and the menus opened over these pages */
+  --app-radius-plugin-small: 9px;    /* their 32px buttons */
   --app-reading-measure: 640px;   /* a document's paragraphs and lists on its own page (a skill's instructions) */
   --app-screen-below-topbar: calc(100vh - 58px);
   --app-screen-gutter: calc(100vw - 32px);    /* the widest a floating piece gets */
@@ -221,6 +223,7 @@
   --app-mark: #1f44a8;                                 /* the startup logo's tile and windows: the colors of public/mark.svg, the same in dark */
   --app-mark-house: #ffffff;                           /* the house and the light in its windows */
   --app-count: #dde5f7;                                /* the sidebar's waiting count: the agent's sapphire as a tint (8:1 under --brand-text) */
+  --app-plus: #dde5f7;                                 /* the "+" on a Plugins card */
   --app-side-ease: cubic-bezier(.2, .8, .2, 1);        /* the sidebar's width on a collapse */
   --app-popup-fill: var(--fill);                       /* soft fills inside a menu or pop-up (the same as on a card in light) */
   --app-popup-fill-hover: var(--fill-hover);
@@ -274,6 +277,7 @@
   --app-grid-cards-sm: repeat(auto-fill, minmax(min(240px, 100%), 1fr));   /* the Library's gallery: three tiles to a row beside the places at 1440 */
   --app-grid-cards: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   --app-grid-cards-lg: repeat(auto-fill, minmax(min(360px, 100%), 1fr));   /* Tools, Skills, Usage */
+  --app-grid-plugin-cards: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); /* Connectors and Skills: two to a row beside the sidebar */
   --app-grid-library-list: minmax(0, 2.6fr) 52px minmax(0, 1fr) 72px 136px;
   --app-grid-usage-totals: repeat(auto-fit, minmax(130px, 1fr));
   --app-grid-trace-stats: repeat(auto-fit, minmax(110px, 1fr));
@@ -296,6 +300,7 @@
   /* type: page and window heads, stats, prose */
   --app-text-hero: clamp(26px, 3.4vw, 34px);  /* Today's greeting */
   --app-text-window-title: 22px;               /* the review window's title */
+  --app-text-plugin-lead: 17px;                /* a Plugins list with nothing in it: what that means */
   --app-tracking-card: -0.01em;
   --app-tracking-section: -0.015em;
   --app-tracking-stat: -0.02em;
@@ -319,6 +324,7 @@
   --app-shadow-selected: 0 0 0 2px var(--foreground);
   --app-shadow-sheet: 0 1px 2px rgba(15, 15, 20, .05), 0 6px 18px -6px rgba(15, 15, 20, .10);       /* a gallery tile's sheet */
   --app-shadow-sheet-lift: 0 2px 4px rgba(15, 15, 20, .06), 0 14px 30px -10px rgba(15, 15, 20, .18); /* that sheet, lifted on hover */
+  --app-shadow-plugin-lift: 0 1px 2px rgba(20, 20, 26, .04), 0 12px 28px -12px rgba(20, 20, 26, .16); /* a Plugins card under the pointer */
   --app-topbar-fade: linear-gradient(var(--background) 60%, transparent);
   --app-hatch-wait: repeating-linear-gradient(135deg, var(--fill-strong) 0 2px, var(--card) 2px 5px);
   --app-hatch-approval: repeating-linear-gradient(135deg, var(--app-hatch-approval-stripe) 0 2px, transparent 2px 5px);
@@ -347,6 +353,7 @@
   --app-mark: #1f44a8;
   --app-mark-house: #ffffff;
   --app-count: #1f2a44;               /* 8:1 under the dark --brand-text */
+  --app-plus: #24304d;
   --app-popup-fill: #34343b;          /* a step off the lifted pop-up, and off its #2c2c31 hover row */
   --app-popup-fill-hover: #3f3f48;
   --app-popup-divider: #34343b;       /* shows on the #242429 menu */
@@ -366,6 +373,7 @@
   --app-paper-rule: #303037;
   --app-shadow-sheet: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 20px -8px rgba(0, 0, 0, .55);
   --app-shadow-sheet-lift: 0 2px 4px rgba(0, 0, 0, .45), 0 16px 32px -10px rgba(0, 0, 0, .65);
+  --app-shadow-plugin-lift: 0 0 0 1px rgba(255, 255, 255, .06), 0 14px 30px -12px rgba(0, 0, 0, .8);
   --app-draft-kind: #242834;
   --app-success: #55b886;
   --app-success-tint: #15281f;
@@ -592,6 +600,7 @@
   --shadow-selected: var(--app-shadow-selected);
   --shadow-sheet: var(--app-shadow-sheet);
   --shadow-sheet-lift: var(--app-shadow-sheet-lift);
+  --shadow-plugin-lift: var(--app-shadow-plugin-lift);
 
   /* app role tokens (the :root block above) */
   --container-sidebar: var(--app-sidebar);
@@ -607,6 +616,8 @@
   --container-detail-rail: var(--app-detail-rail);
   --radius-plugin-card: var(--app-radius-plugin-card);
   --radius-plugin-control: var(--app-radius-plugin-control);
+  --radius-plugin-tile: var(--app-radius-plugin-tile);
+  --radius-plugin-small: var(--app-radius-plugin-small);
   --container-reading-measure: var(--app-reading-measure);
   --container-screen-gutter: var(--app-screen-gutter);
   --container-screen-gutter-sm: var(--app-screen-gutter-sm);
@@ -664,6 +675,7 @@
   --color-window-surface: var(--app-window-surface);
   --color-side-hover: var(--app-side-hover);
   --color-count: var(--app-count);
+  --color-plus: var(--app-plus);
   --color-mark: var(--app-mark);
   --color-mark-house: var(--app-mark-house);
   --color-draft-sheet: var(--app-draft-sheet);
@@ -695,6 +707,7 @@
   --grid-template-columns-cards-sm: var(--app-grid-cards-sm);
   --grid-template-columns-cards: var(--app-grid-cards);
   --grid-template-columns-cards-lg: var(--app-grid-cards-lg);
+  --grid-template-columns-plugin-cards: var(--app-grid-plugin-cards);
   --grid-template-columns-library-list: var(--app-grid-library-list);
   --grid-template-columns-usage-totals: var(--app-grid-usage-totals);
   --grid-template-columns-trace-stats: var(--app-grid-trace-stats);
@@ -1163,6 +1176,7 @@
   --text-hero: var(--app-text-hero);
   --text-window-title: var(--app-text-window-title);
   --text-chip: var(--app-text-chip);
+  --text-plugin-lead: var(--app-text-plugin-lead);
   --text-stack-count: var(--app-text-stack-count);
   --text-parent: inherit;  /* a component's own text size gives way to its parent's */
 }
@@ -1246,7 +1260,6 @@
 /* A plugin's own page (a connector, Slack, a skill): the parts src/ui/detail.tsx and src/screens/tools/page/ draw. */
 :root {
   --app-plugin-ease: cubic-bezier(.2, 0, 0, 1);
-  --app-shadow-plugin-lift: 0 1px 2px rgba(20, 20, 26, .04), 0 12px 28px -12px rgba(20, 20, 26, .16); /* a card under the pointer */
   --app-shadow-plugin-thumb: 0 0 0 .5px var(--border), 0 1px 3px rgba(20, 20, 26, .1); /* the picked segment, sliding under its words */
   --app-level-allow: #1e6b45;            /* Always allow and Block, where they hold */
   --app-level-block: #a83a26;
@@ -1257,13 +1270,11 @@
   --app-tracking-doc-title: -0.026em;
 }
 .dark {
-  --app-shadow-plugin-lift: 0 0 0 1px rgba(255, 255, 255, .06), 0 14px 30px -12px rgba(0, 0, 0, .8);
   --app-level-allow: #6cc398;
   --app-level-block: #eeaaa0;
 }
 @theme inline {
   --ease-plugin: var(--app-plugin-ease);
-  --shadow-plugin-lift: var(--app-shadow-plugin-lift);
   --shadow-plugin-thumb: var(--app-shadow-plugin-thumb);
   --color-level-allow: var(--app-level-allow);
   --color-level-block: var(--app-level-block);

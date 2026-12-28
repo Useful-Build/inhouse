@@ -79,13 +79,13 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
         await expect(page.getByRole('switch')).toHaveCount(0)
       }
       await shot(page, `pages-polish-${size}-routines-${firstDay ? 'first-day' : 'loading'}`)
-      // Skills: no "Suggested" heading over nothing.
+      // Skills: no "Ideas" heading over nothing.
       await go(page, '#/skills')
       await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
-      if (firstDay) await expect(main).toContainText('Suggested for Shopify brands')
+      if (firstDay) await expect(main).toContainText('Ideas for Shopify brands')
       else {
         await expect(main.locator('[data-list-loading]')).toBeVisible()
-        await expect(page.getByRole('heading', { name: 'Suggested for Shopify brands' })).toHaveCount(0)
+        await expect(page.getByRole('heading', { name: 'Ideas for Shopify brands' })).toHaveCount(0)
       }
       await shot(page, `pages-polish-${size}-skills-${firstDay ? 'first-day' : 'loading'}`)
       // A suggestion's Create is the Skill Creator in a new chat, asked with the suggestion's own description.
@@ -97,7 +97,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       // Tools: the list opens with its headings, never an empty frame; while it's read, its skeleton (no Connect offered
       // before it's known which tools are connected).
       await go(page, '#/tools')
-      if (firstDay) await expect(page.getByRole('heading', { name: /^Not connected/ })).toBeVisible()
+      if (firstDay) await expect(page.getByRole('heading', { name: /^Store and shipping/ })).toBeVisible()
       else {
         await expect(main.locator('[data-list-loading]')).toBeVisible()
         await expect(main.getByRole('button', { name: /^Connect, / })).toHaveCount(0)

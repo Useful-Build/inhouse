@@ -45,7 +45,7 @@ export const AgentDataSchema = z.object({
   deletedRoutines: z.array(RoutineDefSchema).optional(),
   skills: z.array(SkillDefSchema),
   skillSuggestions: z.array(SkillSuggestionSchema),
-  /** The heading over `skillSuggestions` ("Suggested for Shopify brands"). Missing: "Suggested for you". */
+  /** The heading over `skillSuggestions` ("Ideas for Shopify brands"). Missing: "Ideas for you". */
   skillSuggestionsTitle: z.string().optional(),
   usage: UsageDataSchema,
   /** Usage by month for the month picker, newest first. The first one is `usage`. */

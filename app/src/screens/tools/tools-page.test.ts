@@ -6,6 +6,8 @@
 //  - Retry doesn't bring the list back;
 //  - a Retry over a list already drawn (the custom-tools line) flashes its rows to skeletons while it reads;
 //  - Check for updates leaves a checked tool under Needs you, loses the focus when its results close, or shows for a Member;
+//  - a card's menu offers what its page doesn't, or its action doesn't happen; a card with nothing to press says nothing;
+//  - a picked category hides its count or keeps the other sections, or a long section can't be opened;
 //  - a built-in tool's page offers a Reconnect that this client can only refuse, and doesn't say who fixes the login.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -52,12 +54,13 @@ test('a failed tools read says so with Retry, offers no Connect, and Retry bring
   await flush()
   expect(host.querySelector('[role=alert]')).toBeNull()
   expect(host.textContent).toContain('Connected')
+  expect(host.querySelector('[data-not-connected]')).not.toBeNull()
 
   act(() => mock.failRead('tools'))
   await flush()
   expect(host.querySelector('[role=alert]')?.textContent).toContain("Couldn't load your tools.")
   expect(buttons('Connect')).toEqual([])
-  expect(host.textContent).not.toContain('Not connected')
+  expect(host.querySelector('[data-not-connected]')).toBeNull()
 
   await act(async () => buttons('Retry')[0]!.click())
   await flush()
@@ -250,4 +253,91 @@ test('a Member reads what needs an admin, with nothing to check or press', async
   expect(host.textContent).toContain('Need an admin')
   expect(checkButton()).toBeNull()
   expect(host.querySelectorAll('[data-needs] button:not([data-row-main]), [data-not-connected] button:not([data-row-main])')).toHaveLength(0)
+})
+
+const press = (el: Element, key = 'Enter') => act(async () => { (el as HTMLElement).focus(); el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key })) })
+const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role=menuitem], [role=menuitemradio]')]
+const headings = () => [...host.querySelectorAll('section[aria-label] h2')].map(h => h.textContent)
+const more = (name: string) => host.querySelector<HTMLElement>(`[aria-label="More for ${name}"]`)
+
+test('a category shows only its own section, the menu says how many each holds, and All categories brings the rest back', async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  expect(headings()).toEqual(['Needs you 3', 'Store and shipping 5', 'Money 4', 'Customers 2', 'Marketing 7', 'Team and files 4'])
+  const menu = () => host.querySelector('[data-category-menu]')!
+  await press(menu())
+  expect(menuItems().map(i => [i.querySelector('span')!.textContent, i.lastElementChild!.textContent, i.getAttribute('aria-checked')])).toEqual([
+    ['All categories', '25', 'true'], ['Store and shipping', '5', 'false'], ['Money', '5', 'false'], ['Customers', '4', 'false'], ['Marketing', '7', 'false'], ['Team and files', '4', 'false'],
+  ])
+  await act(async () => menuItems()[2]!.click())
+  expect(headings()).toEqual(['Money 5'])
+  expect(menu().textContent).toContain('Money')
+  await showConnected()
+  expect(headings()).toEqual(['Money 1'])
+  await type('zendesk')
+  expect(host.textContent).toContain('Nothing connected in Money matches "zendesk"')
+  await act(async () => buttons('See all connectors')[0]!.click())
+  expect(headings()).toEqual(['Customers 1'])
+})
+
+test('a long section shows four and opens to the rest', async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  const cards = () => host.querySelectorAll('section[aria-label=Marketing] [data-tool-row]').length
+  const fold = () => host.querySelector<HTMLElement>('section[aria-label=Marketing] [aria-expanded]:not([aria-haspopup])')!
+  expect([cards(), fold().getAttribute('aria-expanded')]).toEqual([4, 'false'])
+  await act(async () => fold().click())
+  expect([cards(), fold().getAttribute('aria-expanded')]).toEqual([7, 'true'])
+  await act(async () => fold().click())
+  expect(cards()).toBe(4)
+})
+
+test('a card with nothing to press opens a few words on who connects it, and closes again', async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  const card = (k: string) => host.querySelector(`[data-not-connected="${k}"]`)!
+  const say = async (k: string) => {
+    await act(async () => card(k).querySelector<HTMLElement>('[data-card-open]')!.click())
+    const text = document.querySelector('[role=dialog]')!.textContent
+    await act(async () => document.querySelector<HTMLElement>('[role=dialog] [aria-label=Close]')!.click())
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+    return text
+  }
+  expect(card('klaviyo').textContent).toContain('Live by Nov 20')
+  expect(await say('klaviyo')).toContain('Inhouse support is setting this up. It goes live by Friday, November 20.')
+  expect(card('zendesk').textContent).toContain('On request')
+  expect(await say('zendesk')).toContain("Inhouse support sets this one up for you, so there's nothing to connect yourself.")
+  // A Member's card for a tool an Admin can connect names who to ask.
+  act(() => root!.unmount()); host.remove()
+  act(() => demo!.setDemo({ scenario: 'Normal', viewAs: 'member' }))
+  await openList()
+  expect(await say('stripe')).toMatch(/Only an admin can connect it\. Ask \S/)
+})
+
+test("a card's menu pauses and resumes in place, and removes a tool once asked; a Member's cards have none", async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  const labels = async (name: string) => { await press(more(name)!); return menuItems().map(i => i.querySelector('span')!.nextSibling!.textContent) }
+  // What its page offers: a built-in tool of the demo's has no Disconnect or Remove there.
+  expect(await labels('Xero')).toEqual(['Pause access'])
+  await act(async () => menuItems()[0]!.click()); await flush()
+  const xero = () => more('Xero')!.closest('[data-tool-row]')!
+  expect(xero().querySelector('[data-row-status]')?.textContent).toBe('Paused')
+  expect(agent.read().tools.details.xero!.paused).toBe(true)
+  expect(await labels('Xero')).toEqual(['Resume access'])
+  await act(async () => menuItems()[0]!.click()); await flush()
+  expect(xero().querySelector('[data-row-status]')).toBeNull()
+
+  expect(await labels('Higgsfield')).toEqual(['Pause access', 'Disconnect', 'Remove'])
+  await act(async () => menuItems()[2]!.click())
+  const ask = () => document.querySelector('[role=alertdialog], [role=dialog]')
+  expect(ask()?.textContent).toContain('Remove Higgsfield?')
+  await act(async () => [...ask()!.querySelectorAll('button')].find(b => b.textContent === 'Remove')!.click())
+  await vi.waitFor(async () => { await flush(); expect(more('Higgsfield')).toBeNull() })
+  expect(ask()).toBeNull()
+
+  act(() => root!.unmount()); host.remove()
+  act(() => demo!.setDemo({ scenario: 'Normal', viewAs: 'member' }))
+  await openList()
+  expect(host.querySelectorAll('[aria-label^="More for"]')).toHaveLength(0)
 })

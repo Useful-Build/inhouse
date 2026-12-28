@@ -30,8 +30,8 @@ export function CheckForUpdates({ run }: { run: UpdateRun | null }) {
   const busy = isChecking(run)
   // Never `disabled` while it runs: it would drop the focus of whoever pressed it. A second press does nothing.
   return (
-    <Button variant="ghost" size="lg" className="text-foreground" {...{ [CHECK_BUTTON]: true }} aria-disabled={busy || undefined} onClick={() => { void checkForUpdates() }}>
-      {busy ? <Spinner aria-hidden="true" /> : <Icon name="refresh" size={16} />}{busy ? 'Checking' : 'Check for updates'}
+    <Button variant="ghost" className="h-8.5 gap-1.75 text-base font-normal text-foreground hover:bg-fill" {...{ [CHECK_BUTTON]: true }} aria-disabled={busy || undefined} onClick={() => { void checkForUpdates() }}>
+      {busy ? <Spinner aria-hidden="true" className="size-4.5" /> : <Icon name="refresh" size={18} />}{busy ? 'Checking' : 'Check for updates'}
     </Button>
   )
 }
@@ -55,7 +55,8 @@ export function UpdatesPanel({ run, details }: { run: UpdateRun | null; details:
     if (o?.kind === 'checked' && lineOf(o) === null) showToast(o.changes === undefined ? `${name} answered.` : `${name} answered. No changes.`)
   }
   const done = run === null ? 0 : run.ids.filter(id => run.outcomes[id] !== undefined).length
-  const rows = run === null || run.finishedAt === null ? [] : run.ids.flatMap(id => {
+  // Each tool's line as it lands: the slowest never holds the others up.
+  const rows = run === null ? [] : run.ids.flatMap(id => {
     const line = run.outcomes[id] && lineOf(run.outcomes[id])
     const d = details[id]
     return line && d ? [{ id, line, d }] : []
@@ -66,27 +67,32 @@ export function UpdatesPanel({ run, details }: { run: UpdateRun | null; details:
       <p role="status" className="sr-only">{run === null || words === null ? '' : run.finishedAt === null ? 'Checking your connectors' : `${words.title}. ${words.text}`}</p>
       {run !== null && words !== null && (
         <section ref={panel} tabIndex={-1} aria-label="Check for updates" data-updates={run.finishedAt === null ? 'checking' : 'done'}
-          className="relative mt-3 overflow-hidden rounded-2xl border border-border bg-card shadow-card focus-visible:outline-none">
-          <div className="flex items-center gap-3 px-4.5 py-3.5">
+          className="mt-3.5 animate-in overflow-hidden rounded-3xl border border-border bg-card duration-240 fade-in-0 focus-visible:outline-none motion-reduce:animate-none">
+          <div className="flex items-center gap-3.5 py-3.5 pr-3 pl-5">
             <div className="min-w-0 flex-1">
-              <h2 className="text-base font-semibold">{words.title}</h2>
-              {words.text && <p className="mt-0.5 text-sm text-pretty text-muted-foreground">{words.text}</p>}
+              <h2 className="text-base font-medium">{words.title}</h2>
+              {words.text && <p className="text-sm text-pretty text-muted-foreground">{words.text}</p>}
             </div>
             {run.finishedAt !== null && (
-              <IconButton icon="close" label="Close results" tip={false} size={17} box="icon-sm" className={cn('flex-none', phone && TAP)}
+              <IconButton icon="close" label="Close results" tip={false} size={18} className={cn('flex-none rounded-plugin-small text-muted-foreground hover:bg-fill hover:text-foreground', phone && TAP)}
                 onClick={() => { closeUpdates(); document.querySelector<HTMLElement>(`[${CHECK_BUTTON}]`)?.focus({ preventScroll: true }) }} />
             )}
           </div>
+          {run.finishedAt === null && (
+            <div role="progressbar" aria-label="Connectors checked" aria-valuemin={0} aria-valuemax={run.ids.length} aria-valuenow={done} className="h-0.5 bg-fill">
+              <div className="h-full origin-left bg-brand transition-transform duration-400 motion-reduce:transition-none" style={{ transform: `scaleX(${done / run.ids.length || 0.02})` }} />
+            </div>
+          )}
           {rows.length > 0 && (
             <ul>
               {rows.map(({ id, line, d }) => {
                 const asking = run.busy.has(id)
                 return (
-                  <li key={id} data-update-row={id} className="flex items-center gap-3 border-t border-divider px-4.5 py-2.5">
-                    <ToolMark name={d.name} logo={d.connection?.logo} icon={iconOf(d.connection)} size="sm" />
-                    <p className="min-w-0 flex-1 text-sm text-pretty">
+                  <li key={id} data-update-row={id} className="flex animate-in items-center gap-3 border-t border-border py-2.5 pr-3.5 pl-5 duration-240 fade-in-0 motion-reduce:animate-none">
+                    <ToolMark name={d.name} logo={d.connection?.logo} icon={iconOf(d.connection)} size="sm" className="size-6.5 rounded-md" />
+                    <p className="min-w-0 flex-1 text-base text-pretty">
                       <span className="mr-2 font-strong wrap-anywhere">{d.name}</span>
-                      <span className={line.warn ? 'text-warning-text' : 'text-foreground-3'}>{line.text}</span>
+                      <span className={line.warn ? 'text-warning-text' : 'text-muted-foreground'}>{line.text}</span>
                     </p>
                     <Button variant="outline" aria-label={`${line.action}: ${d.name}`} aria-disabled={asking || undefined} className={cn('flex-none', phone && TAP)}
                       onClick={() => { if (line.action === 'Try again') void again(id, d.name); else go('app', { appKey: id, toolTab: 'permissions' }) }}>
@@ -96,11 +102,6 @@ export function UpdatesPanel({ run, details }: { run: UpdateRun | null; details:
                 )
               })}
             </ul>
-          )}
-          {run.finishedAt === null && (
-            <div role="progressbar" aria-label="Connectors checked" aria-valuemin={0} aria-valuemax={run.ids.length} aria-valuenow={done} className="absolute inset-x-0 bottom-0 h-0.5">
-              <div className="h-full bg-brand transition-all duration-300 motion-reduce:transition-none" style={{ width: `${Math.max(4, (done / run.ids.length) * 100)}%` }} />
-            </div>
           )}
         </section>
       )}

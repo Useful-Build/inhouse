@@ -279,10 +279,12 @@ test.describe('the Tools list', () => {
     await signedIn(page, context, 'admin', '#/tools')
     await expect(main(page).getByRole('heading', { name: /^Needs you/ })).toBeVisible()
     const row = page.locator(`[data-not-connected="${id}"]`)
-    await expect(row.locator('[data-row-status]')).toHaveText('Finish connecting')
+    await expect(row.locator('[data-row-status]')).toHaveText("The sign-in isn't finished")
     await expect(row.getByRole('button', { name: `Continue, ${name}` })).toBeVisible()
     await checkBothThemes(page, 'tools-list-not-connected-admin')
-    await row.getByRole('button', { name: `Remove, ${name}` }).click()
+    // Remove is on its page.
+    await row.locator('[data-row-main]').click()
+    await main(page).locator('[data-remove-tool]').click()
     const ask = page.getByRole('dialog')
     await expect(ask).toContainText(`Remove ${name}?`)
     await ask.getByRole('button', { name: 'Remove', exact: true }).click()
@@ -299,8 +301,8 @@ test.describe('who sees what', () => {
     page.on('request', r => { if (new URL(r.url()).pathname.includes('/api/tools/connections')) asked.push(r.url()) })
     await signedIn(page, context, 'dana', '#/tools')
     const row = page.locator(`[data-mcp-row="${id}"]`)
-    await expect(row).toContainText('Waiting on an admin')
-    await expect(row.getByRole('button', { name: /Remove|Continue|Review/ })).toHaveCount(0)
+    await expect(row).toContainText("The sign-in isn't finished")
+    await expect(row.getByRole('button', { name: /Remove|Continue|Review|More/ })).toHaveCount(0)
     await row.click()
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(status(page)).toHaveText('Being connected')
@@ -345,7 +347,7 @@ test.describe('who sees what', () => {
     await expect(main(page).getByRole('button', { name: 'Disconnect' })).toBeVisible()
     await checkBothThemes(page, 'tool-page-connected-admin')
 
-    // The list files it under Connected.
+    // The list shows it as connected.
     await main(page).getByRole('button', { name: 'Connectors', exact: true }).click()
     await expect(page.locator(`[data-mcp-row="${id}"]`).getByRole('img', { name: 'Connected' })).toBeVisible()
     await checkBothThemes(page, 'tools-list-connected-admin')
