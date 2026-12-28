@@ -232,3 +232,20 @@ test.each<[string, (o: { fetch: typeof fetch; loadContract: () => Promise<typeof
   expect(reload).toHaveBeenCalledTimes(1)
   vi.restoreAllMocks()
 })
+
+test('a write whose own code is still loading holds a hidden tab until it is sent', async () => {
+  const rule = { kind: 'late-orders' as const, words: 'preorders', skus: [] }
+  const saved = { id: `cr_${'A'.repeat(22)}`, ...rule, by: 'm_Sam', at: { iso: new Date(0).toISOString(), ms: 0 } }
+  const { fetch, calls } = server({ ...routes(), 'POST /api/today/rules': { body: { rule: saved, added: true } } })
+  const agent = new HttpAgent({ fetch })
+  await agent.whenLoaded()
+  noteRelease('b2')
+  const add = agent.checkRules.add(rule)
+  hidden()
+  expect(reload).not.toHaveBeenCalled()
+  await add
+  expect(calls.map(c => `${c.method} ${c.path}`)).toContain('POST /api/today/rules')
+  wait()
+  expect(reload).toHaveBeenCalledTimes(1)
+  vi.restoreAllMocks()
+})

@@ -24,6 +24,12 @@ import type { Slices, SettingValue } from './client-shared'
 import { HttpAgentReads } from './client-reads'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
+/** A write that loads its own code first: held from the press, as until that code is here nothing else knows of the write. */
+async function held<T>(run: () => Promise<T>): Promise<T> {
+  const releaseReload = holdReload()
+  try { return await run() } finally { releaseReload() }
+}
+
 export class HttpAgentWrites extends HttpAgentReads {
 
   // ---------- writes ----------
@@ -400,7 +406,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   // ./notifications loads on first use (the Settings page), as ./files does, so Today's first load doesn't carry it.
   listNotifyChannels = async (): Promise<NotifyChannelList> => (await import('./notifications')).readNotifyChannels(this.http)
   availableNotifyChannels = async (cursor?: string): Promise<AvailableChannels> => (await import('./notifications')).readAvailableChannels(this.http, cursor)
-  saveNotifyChannels = async (input: PutNotifyChannels): Promise<NotifyChannelList> => {
+  saveNotifyChannels = (input: PutNotifyChannels): Promise<NotifyChannelList> => held(async () => {
     const k = this.k ?? await this.http.contract()
     try {
       const list = await (await import('./notifications')).putNotifyChannels(this.http, k, input)
@@ -413,7 +419,7 @@ export class HttpAgentWrites extends HttpAgentReads {
       const current = k.ANSWERS.notifyChannels.safeParse(e.current)
       throw new AgentError('conflict', e.message, current.success ? { current: current.data } : {})
     }
-  }
+  })
   // ----- Actions, permissions and questions (routes 110, 111, 120 to 124, 140 and 141) -----
   // Plain calls (types.ts): no snapshot, no notice. ./actions loads on first use, so Today's first load doesn't carry it.
 
@@ -463,23 +469,23 @@ export class HttpAgentWrites extends HttpAgentReads {
   // be: this file loads with Today, under its size budget (the module does the rest).
   // The import is a statement of its own: chained with `.then`, Vite's preload helper wraps the call too and an API refusal reloads the page.
   ceiling = async (): Promise<CeilingList> => { const m = await import('./ceiling'); return this.plain(() => m.readCeiling(this.http)) }
-  setCeiling = async (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => { const m = await import('./ceiling'); return this.plain(() => m.putCeilingRow(this.http, operation, input)) }
+  setCeiling = (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => held(async () => { const m = await import('./ceiling'); return this.plain(() => m.putCeilingRow(this.http, operation, input)) })
   shopifyTools = async (): Promise<ToolList> => { const m = await import('./ceiling'); return this.plain(() => m.readShopifyTools(this.http)) }
   // ----- The store check's rules (routes 191 to 193) -----
   readonly checkRules: CheckRulesClient = {
     list: async () => { const m = await import('./check-rules'); return this.plain(() => m.readCheckRules(this.http)) },
-    add: async (rule) => { const m = await import('./check-rules'); const k = await this.http.contract(); return this.plain(() => m.postCheckRule(this.http, k, rule)) },
-    remove: async (id) => { const m = await import('./check-rules'); return this.plain(() => m.deleteCheckRule(this.http, id)) },
+    add: (rule) => held(async () => { const m = await import('./check-rules'); const k = await this.http.contract(); return this.plain(() => m.postCheckRule(this.http, k, rule)) }),
+    remove: (id) => held(async () => { const m = await import('./check-rules'); return this.plain(() => m.deleteCheckRule(this.http, id)) }),
   }
   // ----- Connecting a tool by address (routes 160 to 171); ./connections loads on first call, as short as it can be -----
   readonly connections: ConnectionsClient = {
     detect: async (url) => { const m = await import('./connections'); return this.plain(() => m.detectAddress(this.http, url)) },
-    prepare: async (input) => { const m = await import('./connections'); return this.plain(() => m.prepareConnection(this.http, input)) },
+    prepare: (input) => held(async () => { const m = await import('./connections'); return this.plain(() => m.prepareConnection(this.http, input)) }),
     read: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnection(this.http, id)) },
     // The Tools list and the page's header read the name from the tools: read them again once the change is in.
-    update: async (id, input) => { const m = await import('./connections'); const d = await this.plain(() => m.updateConnection(this.http, id, input)); await this.loadTools(true); return d },
-    draftAbout: async (id) => { const m = await import('./connections'); return this.plain(() => m.draftConnectionAbout(this.http, id)) },
-    check: async (id) => {
+    update: (id, input) => held(async () => { const m = await import('./connections'); const d = await this.plain(() => m.updateConnection(this.http, id, input)); await this.loadTools(true); return d }),
+    draftAbout: (id) => held(async () => { const m = await import('./connections'); return this.plain(() => m.draftConnectionAbout(this.http, id)) }),
+    check: (id) => held(async () => {
       const m = await import('./connections')
       try {
         const r = await this.plain(() => m.checkConnection(this.http, id))
@@ -490,17 +496,17 @@ export class HttpAgentWrites extends HttpAgentReads {
         void this.loadTools(true).catch(() => {})
         throw e
       }
-    },
-    startSignIn: async (id) => { const m = await import('./connections'); return this.plain(() => m.startConnectionSignIn(this.http, id)) },
+    }),
+    startSignIn: (id) => held(async () => { const m = await import('./connections'); return this.plain(() => m.startConnectionSignIn(this.http, id)) }),
     // A saved app or key moves the connection's state (an app replaced over a login ends it), which the Tools list shows.
-    giveCredential: async (id, input) => { const m = await import('./connections'); await this.plain(() => m.giveConnectionCredential(this.http, id, input)); await this.loadTools(true) },
+    giveCredential: (id, input) => held(async () => { const m = await import('./connections'); await this.plain(() => m.giveConnectionCredential(this.http, id, input)); await this.loadTools(true) }),
     tools: async (id, view) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id, view)) },
     tool: async (id, name) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTool(this.http, id, name)) },
-    confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
-    setTrusted: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) },
+    confirmTools: (id, input) => held(async () => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) }),
+    setTrusted: (id, input) => held(async () => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) }),
     // Unlike the steps above (the connect dialog says their refusals itself), a refused remove is told here, as a disconnect
     // is. One already gone (another admin removed it) is read again, so its row leaves. A failed read after it keeps the page.
-    remove: async (id) => {
+    remove: (id) => held(async () => {
       let r: { revoked: boolean }
       try { const m = await import('./connections'); r = await m.removeConnection(this.http, id) } catch (e) {
         const err = this.fail(e)
@@ -509,16 +515,16 @@ export class HttpAgentWrites extends HttpAgentReads {
       }
       await this.loadTools(true)
       return r
-    },
+    }),
     warm: async () => { await import('./connections') },
   }
   // ----- Inhouse in Slack (routes 182 to 187); ./slack loads on first call -----
   readonly slack: SlackClient = {
     read: async () => { const m = await import('./slack'); return this.plain(() => m.readSlack(this.http)) },
     channels: async (cursor) => { const m = await import('./slack'); return this.plain(() => m.readSlackChannels(this.http, cursor)) },
-    save: async (input) => { const m = await import('./slack'); return this.plain(() => m.putSlack(this.http, input)) },
-    link: async () => { const m = await import('./slack'); return this.plain(() => m.startSlackLink(this.http)) },
-    unlink: async () => { const m = await import('./slack'); return this.plain(() => m.removeSlackLink(this.http)) },
+    save: (input) => held(async () => { const m = await import('./slack'); return this.plain(() => m.putSlack(this.http, input)) }),
+    link: () => held(async () => { const m = await import('./slack'); return this.plain(() => m.startSlackLink(this.http)) }),
+    unlink: () => held(async () => { const m = await import('./slack'); return this.plain(() => m.removeSlackLink(this.http)) }),
   }
   // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
   /** Route 100, after the chat's own save (`createChat`) has answered: a chat started a moment ago would be a 404. */
