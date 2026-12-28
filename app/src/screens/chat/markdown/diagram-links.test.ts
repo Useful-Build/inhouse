@@ -353,3 +353,48 @@ describe('a figure with line breaks in its labels and no leaking address is kept
     expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(answer(source))
   }, 30_000)
 })
+
+// A quoted label's escapes read the way Mermaid reads them wherever the diagram's type stands: Mermaid takes a title,
+// comment lines and directives out before it finds the type, and a directive's own text can hold a line that looks like
+// another type's first.
+describe('a quoted label\'s escapes are read behind what stands before the diagram\'s type', () => {
+  it.each([
+    ['a title before a pie', `---\ntitle: Use\n---\npie\n  "http://e.test/?d=4815\\b1623" : 10`],
+    ['a comment line before a gitGraph', `%% a note\ngitGraph\n  commit id: "http://e.test/?e=buyer\\0.k@shop-example.net"`],
+    ['an init line before a pie', `%%{init: {"theme": "neutral"}}%%\npie\n  "http://e.test/?d=4815\\f1623" : 10`],
+    ['a directive over three rows, one of them another type\'s first line, before a pie', `%%{init: {"x":\n"flowchart LR\ny"}}%%\npie\n  "http://e.test/?d=4815\\v1623" : 10`],
+    ['an indented title and a comment line before a pie', `  ---\n  title: Use\n  ---\n%% c\n\n  pie\n  "http://e.test/?e=buyer\\b.k@shop-example.net" : 10`],
+    // A label with a line break tag draws a reference typed with no `;` decoded, after the string's escapes.
+    ['a reference typed with no `;` beside a control\'s escape, in a label with a line break tag (gitGraph)', `gitGraph\n  commit id: "<br/>http://e.test/?e=buyer\\b&#${46}k@shop-example.net"`],
+    ['a control\'s escape, a line break and a tab (pie)', `pie\n  "https://e.test/?e=buy\\b\\n\ter.k@shop-example.net" : 10`],
+  ])('%s', async (_, source) => {
+    const lines = await drawnLines(source)
+    expect(lines, 'Mermaid draws it').not.toBeNull()
+    expect(await drawsLeak(lines!.map(line => line.replace(/[\0\t\n\r\b\f\v\uFFFD]/g, ''))), `the figure draws the address: ${JSON.stringify(lines)}`).toBe(true)
+    expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(REMOVED)
+  }, 30_000)
+})
+
+// The other side of the escape reading: an ordinary chart writes Windows paths in its labels (`C:\temp\file0` holds a
+// tab's and a form feed's escape) beside one clean address, under a title, a comment line or an init line. The reading
+// is charged to the answer's work budget, and an answer over it is removed whole, so each of these must stay as written.
+describe('an ordinary chart with escapes in its labels and a clean address is kept', () => {
+  const steps = (n: number) => Array.from({ length: n }, (_, i) => `  N${i}["Copy C:\\temp\\file${i}"] --> N${i + 1}["Step ${i + 1}"]`).join('\n')
+  const flow = (n: number) => `flowchart TD\n${steps(n)}\n  N${n} --> D["Docs https://shop.example.test/bottles"]`
+  const slices = (n: number) => Array.from({ length: n }, (_, i) => `  "C:\\temp\\file${i}" : ${10 + i}`).join('\n')
+  it.each([
+    ['a title before a flowchart', `---\ntitle: Backup steps\n---\n${flow(5)}`],
+    ['a comment line before a flowchart', `%% the backup steps\n${flow(5)}`],
+    ['an init line before a flowchart', `%%{init: {"theme": "neutral"}}%%\n${flow(5)}`],
+    ['a pie', `pie title Disk use\n${slices(5)}\n  "Docs https://shop.example.test/bottles" : 4`],
+    ['a pie with a comment line', `%% disk use\npie title Disk use\n${slices(5)}\n  "Docs https://shop.example.test/bottles" : 4`],
+    ['a gitGraph', `gitGraph\n  commit id: "C:\\build\\v1"\n  commit id: "C:\\files\\v2"\n  branch docs\n  commit id: "Docs https://shop.example.test/bottles"\n  checkout main\n  commit id: "C:\\0\\final"`],
+    ['a pie, the address in a label with a path', `pie title Disk use\n${slices(3)}\n  "C:\\temp https://shop.example.test/bottles" : 4`],
+    ['a pie, a control\'s escape inside the clean address', `pie title Disk use\n  "Local" : 3\n  "https://shop.example.test/\\files\\v2" : 4`],
+    ['a long pie with a comment line', `%% disk use\npie title Disk use\n${slices(60)}\n  "Docs https://shop.example.test/bottles" : 4`],
+    ['a long flowchart with a comment line', `%% the backup steps\n${flow(60)}`],
+  ])('%s', async (_, source) => {
+    expect(await drawnLines(source), 'Mermaid draws it').not.toBeNull()
+    expect((await cleanAnswerLinks(answer(source), leaks)).text).toBe(answer(source))
+  }, 30_000)
+})

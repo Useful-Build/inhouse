@@ -1367,7 +1367,8 @@ Chat: answer actions
             title's scheme, on main too), with the `;` reading held to Mermaid's own patterns on generated lines and in
             linear time, seed 981733494 (a folded title with a dropped element, a marker and a loose reference removes
             the figure, not the answer), seed 1661390066 (a pie's or a gitGraph's quoted string, its
-            escapes read as Mermaid's parser reads them, control characters included), CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
+            escapes read as Mermaid's parser reads them, control characters included, behind a title, a comment line
+            or a directive too, and ordinary charts with Windows paths in their labels kept inside the budget), CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
             review of #982 (a `|` or a `>` in the host after a break, and five ordinary charts kept: a path-less link
             ending its row before the next message, a comment line (sequence and gantt), a start state or the next
             event), with Fable's review of #978 (a marker left open, an escape or an escaped marker in a title,
