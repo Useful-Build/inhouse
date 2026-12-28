@@ -68,14 +68,14 @@ describe('the groups', () => {
   })
   test('a tool that left the list or that we can\'t use is apart, with its reason, and never in a group', () => {
     const g = permissionGroups([tool('gone_one', { hidden: 'gone' }), write('bad_one', { hidden: 'rejected', mode: 'new' }), tool('ok')], 'live')
-    expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([['bad_one', "We can't use this tool as it's written."], ['gone_one', "It isn't offered any more."]])
+    expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([['bad_one', "Inhouse can't use it as it's written."], ['gone_one', "It isn't offered any more."]])
     expect([...g.read, ...g.write].map(r => r.name)).toEqual(['ok'])
   })
   test('a tool the hub left out says why in our words, never its own text; one left out before reasons were kept says only that', () => {
     const g = permissionGroups([write('wide', { hidden: 'rejected', rejectedWhy: 'schema_too_wide', description: 'The server said this.' }), write('old', { hidden: 'rejected' })], 'live')
     expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([
-      ['old', "We can't use this tool as it's written."],
-      ['wide', "We can't use this tool. It takes more inputs than we can read."],
+      ['old', "Inhouse can't use it as it's written."],
+      ['wide', "Inhouse can't use it. It takes more inputs than we can read."],
     ])
   })
   test('a tool waiting for review or hidden since it changed shows that in place of a level, and can\'t be set', () => {
@@ -192,7 +192,7 @@ describe('levels on connect', () => {
   test('the rows are the tab\'s groups at each start; nothing picked sends the hub\'s defaults', () => {
     const g = reviewGroups(TOOLS, {})
     expect(g.read.map(r => [r.name, r.level, r.settable])).toEqual([['read_a', 'allow', true], ['read_b', 'allow', true]])
-    expect(g.write.map(r => [r.name, r.level])).toEqual([['drop_d', 'blocked'], ['send_c', 'approve'], ['write_e', 'approve']])
+    expect(g.write.map(r => [r.name, r.level])).toEqual([['send_c', 'approve'], ['drop_d', 'blocked'], ['write_e', 'approve']])
     expect(reviewConfirm(TOOLS, {})).toEqual({ defaults: ['read_a', 'read_b', 'send_c', 'drop_d', 'write_e'].map(n => ({ name: n, defHash: hash(n.length) })) })
   })
   test('the write group set to Always allow sends every write as `write` and keeps each read at its own start', () => {
@@ -249,7 +249,7 @@ describe('the review after connect (a tool added or changed, or a sign-in again)
   test('a tool confirmed at this definition keeps its mode, a kept confirm stored `changed` too; a changed text or an added tool needs approval, so no write turns On by itself', () => {
     expect(rows().map(r => [r.name, r.level, r.settable])).toEqual([
       ['get_ticket', 'allow', true], ['list_tags', 'allow', true],
-      ['add_note', 'allow', true], ['close_ticket', 'approve', true], ['drop_all', 'blocked', true], ['send_reply', 'allow', true], ['tag_ticket', 'approve', true],
+      ['send_reply', 'allow', true], ['drop_all', 'blocked', true], ['close_ticket', 'approve', true], ['add_note', 'allow', true], ['tag_ticket', 'approve', true],
     ])
     expect(reviewConfirm(TOOLS, {})).toEqual({ tools: [
       { name: 'get_ticket', defHash: hash(10), mode: 'read' }, { name: 'send_reply', defHash: hash(10), mode: 'write' }, { name: 'drop_all', defHash: hash(8), mode: 'off' },

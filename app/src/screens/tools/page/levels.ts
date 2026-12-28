@@ -209,7 +209,7 @@ function noteOf(t: ConnectionTool): string | null {
   return null
 }
 
-/** The review's rows, in the Permissions tab's groups and order, each at its pick or where Confirm would leave it. Every one can be set. */
+/** The review's rows, in the Permissions tab's groups, each group in the server's own order, each at its pick or where Confirm would leave it. Every one can be set. */
 export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pick<Groups, 'read' | 'write'> {
   const fresh = firstConnect(tools)
   const out: Pick<Groups, 'read' | 'write'> = { read: [], write: [] }
@@ -219,8 +219,6 @@ export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pi
     const level = pickOf(t, picks) ?? levelOf(start)!
     out[kindOf(t)].push({ name: t.name, title: toolTitle(t), text: t.description.trim() !== '' ? t.description : '', kind: kindOf(t), level, settable: true, status: null, added: false, destructive: t.class === 'destructive', note: noteOf(t), tool: t })
   }
-  out.read.sort(byTitle)
-  out.write.sort(byTitle)
   return out
 }
 

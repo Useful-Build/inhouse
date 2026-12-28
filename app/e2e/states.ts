@@ -539,7 +539,8 @@ export const STATES: UiState[] = [
     act: async page => {
       await page.getByRole('button', { name: 'Add by address', exact: true }).click()
       await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`https://${host}/mcp`)
-      await page.getByRole('button', { name: 'Check the address', exact: true }).click()
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      if (step === 'open') await page.getByRole('button', { name: 'Connect Openmere', exact: true }).click()
       await expect(page.getByRole('dialog').locator(selector)).toBeVisible()
       await pointerAway(page)
     },

@@ -179,7 +179,7 @@ export interface UiState {
   connectKey: string
   /** A catalog entry (its key) whose Connect opened the connect dialog: the dialog takes it and clears it; '' for none. */
   connectEntry: string
-  /** The tab a tool page opens on next (the connect dialog's Review each tool opens Permissions); it takes it and clears it. */
+  /** The tab a tool page opens on next (Check for updates opens Permissions); it takes it and clears it. */
   toolTab: 'permissions' | null
   /** The tool whose own page is removing it: its leaving the list is this person's doing, not a link to a page that doesn't exist. */
   removingTool: string | null

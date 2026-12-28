@@ -1,8 +1,8 @@
-// The tool page's Review button in the demo: Larkdesk has a tool nobody has reviewed yet and one that changed, so an Admin's Permissions tab offers "Review" on both
-// and the button opens the connect dialog at that connection, on its review of the tools (the product's review on the real
-// Worker is e2e/real/tool-page-ui.spec.ts). The rules are src/screens/tools/page/levels.test.ts (`offersReview`). It would fail if:
-//  - the unreviewed tool's row had no Review button for an Admin, or a Member got one;
-//  - the button led anywhere but the connect dialog's review at that connection.
+// The connector page's Review button in the demo: Larkdesk has an action that changed, so an Admin's Permissions tab offers
+// "Review" on it, and the button opens that action's question (the product's on the real Worker is
+// e2e/real/tool-page-ui.spec.ts). The rules are src/screens/tools/page/levels.test.ts (`offersReview`). It would fail if:
+//  - the changed action's row had no Review button for an Admin, or a Member got one;
+//  - the button led anywhere but that action's question, or an answer there didn't settle it on the page.
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 
@@ -12,18 +12,21 @@ async function start(page: Page) {
 }
 const permissions = (page: Page) => page.getByRole('tab', { name: 'Permissions' })
 
-test('an Admin reviews a waiting tool from its page: Permissions, Review, the connect dialog at that connection', async ({ page }) => {
+test('an Admin reviews a changed action from its page: Permissions, Review, its question, and Use the new version settles it', async ({ page }) => {
   await start(page)
   await permissions(page).click()
-  // The new action, and the one that changed: nothing else.
-  await expect(page.locator('[data-review-tool]')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: 'Review Update a ticket', exact: true })).toBeVisible()
-  const review = page.getByRole('button', { name: 'Review List ticket tags', exact: true })
-  await review.click()
+  // The one that changed: nothing else.
+  await expect(page.locator('[data-review-tool]')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Review Update a ticket', exact: true }).click()
   await expect(page).toHaveURL(/#\/tools\/connect\/larkdesk$/)
-  const dialog = page.locator('[data-connect-dialog]')
-  await expect(dialog).toContainText('Review the 5 tools Larkdesk offers')
-  await expect(dialog).toContainText('List ticket tags')
+  const dialog = page.getByRole('dialog', { name: '"Update a ticket" changed', exact: true })
+  await expect(dialog.getByRole('button', { name: 'Block it', exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Use the new version', exact: true }).click()
+  await expect(page).toHaveURL(/#\/tools\/mcp:larkdesk$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await permissions(page).click()
+  await expect(page.locator('[data-permission]').first()).toBeVisible()
+  await expect(page.locator('[data-review-tool]')).toHaveCount(0)
 })
 
 test('a Member sees the waiting tool but gets no Review button', async ({ page }) => {
@@ -33,6 +36,6 @@ test('a Member sees the waiting tool but gets no Review button', async ({ page }
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await permissions(page).click()
-  await expect(page.getByText('List ticket tags')).toBeVisible()
+  await expect(page.locator('[data-permission="update_ticket"]')).toBeVisible()
   await expect(page.locator('[data-review-tool]')).toHaveCount(0)
 })

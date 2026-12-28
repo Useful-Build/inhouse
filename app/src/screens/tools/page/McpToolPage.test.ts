@@ -334,7 +334,7 @@ describe('the Permissions tab', () => {
     fake.tools.mockResolvedValue({ ...tools(), notStored: 47 })
     await show({ state: 'live' })
     await openTab('Permissions')
-    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
+    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more actions aren't shown. One connector holds up to 500 actions, fewer when their descriptions and inputs are long.")
   })
   test('groups the tools by class, each row with its level; the changed one says Changed and offers its review; a tool we can\'t use is apart and closed, with its reason', async () => {
     fake.tools.mockResolvedValue(tools())
@@ -358,7 +358,7 @@ describe('the Permissions tab', () => {
     expect(permRow('export_all')).toBeNull()
     expect(group('not-used')!.textContent).toContain('Left out 1')
     await act(async () => { group('not-used')!.querySelector('button')!.click() })
-    expect(permRow('export_all')!.textContent).toContain("We can't use this tool as it's written.")
+    expect(permRow('export_all')!.textContent).toContain("Inhouse can't use it as it's written.")
     expect(permRow('export_all')!.querySelector('[role="radiogroup"]')).toBeNull()
   })
 

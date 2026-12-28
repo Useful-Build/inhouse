@@ -178,7 +178,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await notice.getByRole('button', { name: 'Sign in again' }).click()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
     await expect(page.locator('[data-step="signin"] [data-signin-host]')).toContainText(`You sign in at ${loginHost}.`)
-    await page.locator('[data-step="signin"]').getByRole('button', { name: `Continue to ${name}` }).click()
+    await page.locator('[data-step="signin"]').getByRole('button', { name: `Sign in to ${name}`, exact: true }).click()
     await page.waitForURL(u => u.host === loginHost)
     // The callback's error return (the grant didn't match a pinned review): the id left for it is still in the session, and
     // the connect dialog says why on its sign-in view, where signing in again is one click.
@@ -187,7 +187,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     const signinStep = page.locator('[data-step="signin"]')
     await expect(signinStep).toContainText(`${name} didn't connect`)
     await expect(signinStep).toContainText(`${name} gave Inhouse different permissions than the ones it needs.`)
-    await expect(signinStep.getByRole('button', { name: `Continue to ${name}` })).toBeVisible()
+    await expect(signinStep.getByRole('button', { name: `Sign in to ${name}`, exact: true })).toBeVisible()
     await expect(page.locator('[data-toast]')).toHaveCount(0)
 
     await signedIn(page, context, 'dana', `#/tools/${id}`)
@@ -220,7 +220,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
     await checkBothThemes(page, 'tool-page-tools-changed-member')
 
-    // The button opens the connect dialog at the review, with the changed tool in it.
+    // The button opens the changed action's question.
     await signedIn(page, context, 'admin', `#/tools/${id}`)
     await expect(status(page)).toHaveText('Connected')
     await expect(notice.getByRole('button', { name: 'See what changed' })).toBeVisible()
@@ -234,10 +234,11 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(page.locator('[data-permission="send_reply"]').getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
     await checkBothThemes(page, 'tool-page-tools-changed-admin')
     await notice.getByRole('button', { name: 'See what changed' }).click()
-    await expect(page.getByRole('dialog', { name: `Review changes to ${name}` })).toBeVisible()
+    // The one action that changed is the whole question.
+    await expect(page.getByRole('dialog', { name: '"Close a ticket" changed' })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slugOf(name)}`)
     await expect(page.locator('[data-step="review"]')).toHaveAttribute('data-state', 'now')
-    await expect(page.locator('[data-step="review"]')).toContainText('close_ticket')
+    await expect(page.locator('[data-change="close_ticket"]').getByRole('button', { name: 'Use the new version', exact: true })).toBeVisible()
   })
 
   test('"Waiting for review": an Admin\'s Permissions row offers Review, which opens the connect dialog at the review with that tool in it', async ({ page, context, request }) => {
@@ -332,11 +333,11 @@ test.describe('who sees what', () => {
     // Finish connecting opens the dialog, which sets the defaults by itself: no review on a first connect.
     await page.getByRole('button', { name: 'Finish connecting' }).click()
     await expect(page.locator('[data-step="connected"]')).toHaveAttribute('data-state', 'now')
-    await page.getByRole('dialog').getByRole('button', { name: 'Review each tool' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: `Open ${name}`, exact: true }).click()
     expect(new URL(page.url()).hash).toBe(`#/tools/${id}`)
     await expect(page.locator('[data-tool-notice], [data-tool-setup]')).toHaveCount(0)
-    // Review each tool opens on Permissions, the tools at their levels; Overview has the connection, with Pause access and Disconnect.
-    await expect(main(page).getByRole('tab', { name: 'Permissions' })).toHaveAttribute('aria-selected', 'true')
+    // Its page: Permissions has the actions at their levels, Overview the connection, with Pause access and Disconnect.
+    await permissionsTab(page)
     await expect(page.locator('[data-permission]').first()).toBeVisible()
     await checkBothThemes(page, 'tool-page-connected-admin-permissions')
     await main(page).getByRole('tab', { name: 'Overview' }).click()

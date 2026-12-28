@@ -29,31 +29,31 @@ export function ReplaceApp({ name, signedIn, onCancel, onSave }: {
   const cancel = () => { if (!busy) onCancel() }
   useEscape(cancel)
   return (
-    <Window onClose={cancel} label={`Replace ${name}'s app`} size="sm" layer="confirm" initialFocus="#replace-client-id">
-      <form data-replace-app className="px-5.5 pt-5.5 pb-5" onSubmit={e => {
+    <Window onClose={cancel} label={`Replace ${name}'s app`} size="connect" layer="confirm" initialFocus="#replace-client-id">
+      <form data-replace-app className="min-h-0 overflow-y-auto p-6" onSubmit={e => {
         e.preventDefault()
         if (held) return
         const sent = secret
         setSecret(''); setBusy(true); setFailed(null)
         void onSave(id.trim(), sent === '' ? null : sent).then(why => { if (why !== null) { setBusy(false); setFailed(why) } })
       }}>
-        <h2 className="text-xl font-semibold tracking-stat">Replace {name}'s app?</h2>
-        <p className="mt-2 mb-0 text-base leading-prose text-pretty text-foreground-3">
+        <h2 className="text-pretty wrap-anywhere">Replace {name}'s app?</h2>
+        <p className="mt-1 text-base text-pretty text-muted-foreground">
           {signedIn
-            ? `${name} moves to Sign in again until someone signs in with the new app. Its actions and permissions stay as they are.`
+            ? `${name} stops until someone signs in with the new app. Its actions and permissions stay as they are.`
             : `The next sign-in to ${name} uses the new app.`}
         </p>
-        <div className="mt-4">
-          <Label htmlFor="replace-client-id" className="mb-1.5 block text-sm font-strong">Client ID</Label>
-          <Input id="replace-client-id" className="font-mono text-sm" autoComplete="off" autoCapitalize="none" spellCheck={false} data-write-only value={id}
+        <div className="mt-5">
+          <Label htmlFor="replace-client-id" className="mb-1.5 block text-sm">Client ID</Label>
+          <Input id="replace-client-id" className="font-mono" autoComplete="off" autoCapitalize="none" spellCheck={false} data-write-only value={id}
             aria-invalid={idBad ? true : undefined} aria-describedby={idBad ? 'replace-client-id-problem' : undefined} onChange={e => setId(e.target.value)} />
-          {idBad && <p id="replace-client-id-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{idBad}</p>}
+          {idBad && <p id="replace-client-id-problem" role="alert" className="mt-1.75 text-sm text-destructive-text">{idBad}</p>}
         </div>
         <SecretField id="replace-client-secret" label="Client secret" value={secret} onChange={setSecret} problem={secretBad} hint="Pasted once. No one can view it after that." />
         {failed !== null && <p role="alert" className="mt-3 text-sm text-pretty text-destructive-text">{failed}</p>}
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="outline" size="lg" disabled={busy} onClick={onCancel}>Cancel</Button>
-          <Button type="submit" variant="destructive" size="lg" disabled={held}><BusyLabel busy={busy} idle="Replace app" doing="Replacing" /></Button>
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" size="lg" className="text-foreground" disabled={busy} onClick={onCancel}>Cancel</Button>
+          <Button type="submit" size="lg" disabled={held}><BusyLabel busy={busy} idle="Replace app" doing="Replacing" /></Button>
         </div>
       </form>
     </Window>

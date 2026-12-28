@@ -28,7 +28,7 @@ export function aboutOnConnect(current: () => ConnectionDetail, reread: (c: Conn
         // If the read fails too, the sentence still stands and Done can be pressed again.
         const now = await agent.connections.read(c.id).catch(() => null)
         if (now !== null) reread(now)
-        return 'Someone changed this tool meanwhile. Check it and save again.'
+        return 'Someone changed this connector meanwhile. Check it and save again.'
       }
     },
   }

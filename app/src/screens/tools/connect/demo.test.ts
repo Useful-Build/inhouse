@@ -72,6 +72,12 @@ const connected = () => vi.waitFor(() => {
   if (!s) throw new Error('not connected yet')
   return s
 })
+/** How many of the connection's actions stand at each mode. */
+const modes = async (key: string) => {
+  const out: Record<string, number> = {}
+  for (const t of (await agent.connections.tools(key)).tools) out[t.mode] = (out[t.mode] ?? 0) + 1
+  return out
+}
 /** Nothing was asked of a server, and the browser never left. */
 const nothingLeft = () => { expect(asked).not.toHaveBeenCalled(); expect(leave).not.toHaveBeenCalled() }
 /** What must hold at the end of every walk: nothing was asked, nobody left, and the tool is live in the Tools list. */
@@ -85,24 +91,24 @@ describe('the demo walks the connect flow to Connected', () => {
     await show()
     expect(document.body.textContent).not.toContain("isn't part of this demo")
     await fill('connect-address', 'https://mcp.kestreldesk.com/mcp')
-    await press('Check the address')
-    expect((await shown('[data-demo-signin]')).textContent).toBe('This is a demo, so Continue skips the sign-in and connects sample data.')
-    await press('Continue to Kestreldesk')
+    await press('Continue')
+    expect((await shown('[data-demo-signin]')).textContent).toBe('This is a demo, so it skips the sign-in and connects sample data.')
+    await press('Sign in to Kestreldesk')
     const done = await connected()
     expect(done.querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
-    expect(done.textContent).toContain('Your Inhouse agent can use 6 Kestreldesk tools, for the whole team.')
-    expect(done.querySelector('[data-row="read"]')?.textContent).toContain('3 tools readAllowed')
-    expect(done.querySelector('[data-row="ask"]')?.textContent).toContain('3 tools ask firstAsk each time')
-    expect(done.querySelector('[data-row="write"]')).toBeNull()
+    expect(done.textContent).toContain('Inhouse can use it from your next task.')
+    // The safe defaults: its reads are allowed, every other action asks first.
+    expect(await modes('mcp:kestreldesk')).toEqual({ read: 3, ask: 3 })
     live('mcp:kestreldesk')
   })
 
   test('an open address connects with safe defaults without asking for a login', async () => {
     await show()
     await fill('connect-address', 'https://openmere.example/mcp')
-    await press('Check the address')
-    const done = await connected()
-    expect(done.querySelector('[data-row="read"]')?.textContent).toContain('3 tools readAllowed')
+    await press('Continue')
+    await press('Connect Openmere')
+    await connected()
+    expect((await modes('mcp:openmere')).read).toBe(3)
     expect(agent.read().tools.details['mcp:openmere']?.connection).toMatchObject({ state: 'live', path: 'none' })
     nothingLeft()
   })
@@ -110,7 +116,7 @@ describe('the demo walks the connect flow to Connected', () => {
   test('an address that needs a key opens the key form directly', async () => {
     await show()
     await fill('connect-address', 'https://keyhaven.example/mcp')
-    await press('Check the address')
+    await press('Continue')
     await shown('#connect-key')
     await fill('connect-key', 'demo-only')
     await press('Save key and connect')
@@ -125,12 +131,12 @@ describe('the demo walks the connect flow to Connected', () => {
     // A catalog row's Connect checks the tool's own address as it opens, so the dialog is at the sign-in's Continue.
     await shown('[data-demo-signin]')
     expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Mailchimp')
-    await press('Continue to Mailchimp')
+    await press('Sign in to Mailchimp')
     const done = await connected()
     expect(done.querySelector('h2')?.textContent).toBe('Mailchimp is connected')
     const offer = done.querySelector('[data-connect-trust]')!
     expect(offer.getAttribute('data-connect-trust')).toBe('on')
-    expect(offer.textContent).toContain("Trust Mailchimp with your other tools' data")
+    expect(offer.textContent).toContain("Share data from your other tools")
     expect(offer.querySelector('[role="checkbox"]')?.getAttribute('aria-checked')).toBe('true')
     // Ticked is an offer, never trust: nothing is saved until the Admin leaves by a button.
     live('mcp:mailchimp')
@@ -143,7 +149,7 @@ describe('the demo walks the connect flow to Connected', () => {
   test('unticked, Done leaves it untrusted; a catalog tool not made for store data, and a tool by address, offer no trust', async () => {
     useUi.setState({ connectKey: '', connectEntry: 'customerio' })
     await show()
-    await press('Continue to Customer.io')
+    await press('Sign in to Customer.io')
     const done = await connected()
     await act(async () => { done.querySelector<HTMLButtonElement>('[data-connect-trust] [role="checkbox"]')!.click() })
     expect(done.querySelector('[data-connect-trust]')?.getAttribute('data-connect-trust')).toBe('off')
@@ -155,8 +161,8 @@ describe('the demo walks the connect flow to Connected', () => {
       await act(async () => root.unmount()); root = createRoot(host)
       useUi.setState({ page: 'connect', connectKey: '', connectEntry: key })
       await show()
-      if (key === '') { await fill('connect-address', 'https://mcp.kestreldesk.com/mcp'); await press('Check the address') }
-      await press(key === '' ? 'Continue to Kestreldesk' : 'Continue to Notion')
+      if (key === '') { await fill('connect-address', 'https://mcp.kestreldesk.com/mcp'); await press('Continue') }
+      await press(key === '' ? 'Sign in to Kestreldesk' : 'Sign in to Notion')
       expect((await connected()).querySelector('[data-connect-trust]')).toBeNull()
     }
     expect(agent.read().tools.details['mcp:notion']?.connection).toMatchObject({ trusted: false })
@@ -165,8 +171,8 @@ describe('the demo walks the connect flow to Connected', () => {
   test('the sample\'s refused address: its sign-in comes back turned away, said beside the sign-in with what to do, and nothing connects', async () => {
     await show()
     await fill('connect-address', 'https://mcp.stillwater.example/mcp')
-    await press('Check the address')
-    await press('Continue to Stillwater')
+    await press('Continue')
+    await press('Sign in to Stillwater')
     const notice = await shown('[data-connect-notice]')
     expect(notice.textContent).toContain("Stillwater didn't connect")
     expect(notice.textContent).toContain("We couldn't reach Stillwater.")
@@ -179,7 +185,7 @@ describe('the demo walks the connect flow to Connected', () => {
   test("the sample's unfinished Ledgerline, opened from its row's Continue, finishes the same way", async () => {
     useUi.setState({ connectKey: 'ledgerline', connectEntry: '' })
     await show()
-    await press('Continue to Ledgerline')
+    await press('Sign in to Ledgerline')
     const done = await connected()
     expect(done.querySelector('h2')?.textContent).toBe('Ledgerline is connected')
     live('mcp:ledgerline')
@@ -188,8 +194,8 @@ describe('the demo walks the connect flow to Connected', () => {
   test('the new tool is in the Tools list until Reset demo, and a name the sample holds is told, not connected', async () => {
     await show()
     await fill('connect-address', 'https://mcp.kestreldesk.com/mcp')
-    await press('Check the address')
-    await press('Continue to Kestreldesk')
+    await press('Continue')
+    await press('Sign in to Kestreldesk')
     await connected()
     live('mcp:kestreldesk')
     demo!.reset()
@@ -199,8 +205,8 @@ describe('the demo walks the connect flow to Connected', () => {
     useUi.setState({ connectKey: '', connectEntry: '' })
     await show()
     await fill('connect-address', 'https://mcp.larkdesk.com/mcp')
-    await press('Check the address')
-    await press('Continue to Larkdesk')
+    await press('Continue')
+    await press('Sign in to Larkdesk')
     expect((await shown('[data-connect-notice]')).textContent).toContain("We couldn't set it up")
     expect(document.body.querySelector('[data-connected]')).toBeNull()
     nothingLeft()
@@ -211,7 +217,7 @@ describe("the demo's team's-own-app steps", () => {
   test("GitHub's address: the example return address and its permissions, a first app turned away, then pasted again and Connected", async () => {
     await show()
     await fill('connect-address', 'https://api.githubcopilot.com/mcp/')
-    await press('Check the address')
+    await press('Continue')
     expect((await shown('[data-redirect-address]')).textContent).toBe('https://brand.inhouse.example/api/connect/callback')
     expect(document.body.querySelector('[data-scopes]')?.textContent).toContain('Signing in lets Inhouse read and change your repositories, private ones too, and 9 more.')
     await press('Add ID and secret')
@@ -233,7 +239,7 @@ describe("the demo's team's-own-app steps", () => {
   test('a key in place of a sign-in: the key form, Save key and connect, then Connected on the key path', async () => {
     await show()
     await fill('connect-address', 'https://mcp.kestreldesk.com/mcp')
-    await press('Check the address')
+    await press('Continue')
     await press('Use an API key instead')
     await fill('connect-key', 'demo-key-one')
     await press('Save key and connect')

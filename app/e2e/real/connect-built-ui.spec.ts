@@ -40,7 +40,7 @@ test('from the pasted address to Connected: the connector detect named, its key,
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/tools/connect')
   await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`https://${HOSTS.rest}/api/v1`)
-  await page.getByRole('dialog').getByRole('button', { name: 'Check the address', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
 
   // The choice: detect named the connector, so it is offered. Name it before it is saved (each run its own slug).
   await expect(page.getByRole('button', { name: 'Start a built connector' })).toBeVisible()
@@ -83,11 +83,9 @@ test('from the pasted address to Connected: the connector detect named, its key,
   expect(await page.content()).not.toContain(REST_KEY)
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('test-only-rest-key')
 
-  // The defaults: the connector's two read-marked tools Always allowed, its write-marked tool Ask each time.
+  // The defaults: the connector's two read-marked tools Always allowed, its write-marked tool Ask first.
   await expect(stepOf(page, 'connected')).toContainText(`${name} is connected`)
-  await expect(stepOf(page, 'connected').locator('[data-row="read"]')).toContainText('2 tools read')
-  await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('1 tool asks first')
-  await expect(stepOf(page, 'connected').locator('[data-row="ask"]')).toContainText('Ask each time')
+  await expect(stepOf(page, 'connected')).toContainText('Inhouse can use it from your next task.')
   const modes = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
   expect(Object.fromEntries(modes.tools.map(t => [t.name, t.mode]))).toMatchObject({ orders_find: 'read', order_note_add: 'ask' })
   expect(await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`).then(r => r.json)).toMatchObject({ state: 'live', transport: 'connector', connector: CONNECTOR, name })

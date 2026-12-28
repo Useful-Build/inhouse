@@ -136,7 +136,7 @@ describe('a catalog card', () => {
     expect(fake.startSignIn).not.toHaveBeenCalled()
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.answerQuestion).toHaveBeenCalledWith(Q, 'Connect')
-    expect(host.querySelector('[data-connected]')?.textContent).toContain('Connected. 12 tools, 7 reads on.')
+    expect(host.querySelector('[data-connected]')?.textContent).toContain('Connected. 12 actions, 7 reads on.')
     expect(readChatConnect()).toBeNull()
     // Approvals then marks it settled: the connected line stands alone.
     await act(async () => root.render(createElement(QuestionCard, { question: card(), settled: true })))
@@ -314,7 +314,7 @@ describe('an address card', () => {
     rememberConnected({ questionId: Q, id: 'mcp:acmeops', name: 'Acme Ops', counts: { read: 8, write: 0, ask: 1, off: 3 } })
     await show({ ...addressCard(), state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) } as Question)
     expect(buttons()).toEqual(['Open Acme Ops'])
-    expect(host.querySelector('[data-connected]')?.textContent).toContain('Connected Acme Ops. 12 tools, 8 reads on.')
+    expect(host.querySelector('[data-connected]')?.textContent).toContain('Connected Acme Ops. 12 actions, 8 reads on.')
     await press('Open Acme Ops')
     expect(fake.openTool).toHaveBeenCalledWith('mcp:acmeops')
   })

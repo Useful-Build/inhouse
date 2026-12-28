@@ -16,7 +16,7 @@ export type Where = 'detect' | 'prepare' | 'signin' | 'credential' | 'confirm' |
 /** A refusal as the screen shows it: the title, one sentence, what to do, and the short reason name for the team (the fixed code only). */
 export interface Notice {
   title: string; text: string; advice: string | null; reason: ConnectReasonCode | null
-  /** Nothing went wrong (a tool Inhouse hasn't opened yet): told in the calm style, not as a failure. */
+  /** Nothing went wrong (a connector Inhouse hasn't opened yet): told in the calm style, not as a failure. */
   calm?: true
   /** The login server's own bounded error ("<name> said: <code> (<description>)"), for Copy details only, never on the page. */
   said?: string
@@ -44,7 +44,7 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
   credential_rejected: 'Check you copied all of it, then try again.',
   no_client: "Register an app on the tool's login server, then paste its ID and secret here.",
   client_not_accepted: "Ask the tool's team to allow Inhouse, or check its docs for another way to connect.",
-  not_approved: "It's on our list for later. You can connect any other tool now.",
+  not_approved: "It's on our list for later. You can add any other connector now.",
   signin_refused: 'Try signing in again.',
   signin_changed: 'Review the new sign-in details, then sign in again.',
   issuer_mismatch: 'Start again from the address.',
@@ -61,11 +61,11 @@ export const adviceOf = (reason: ConnectReasonCode, signedIn: boolean): string |
 
 const TITLE: Record<Where, string> = {
   detect: "We couldn't check that address", prepare: "We couldn't set it up", signin: "We couldn't start the sign-in", credential: "We couldn't save that",
-  confirm: "We couldn't confirm the tools", tools: "We couldn't read the tools", load: "We couldn't open this connection", connector: "We couldn't start the connector",
+  confirm: "We couldn't save its actions", tools: "We couldn't read its actions", load: "We couldn't open this connection", connector: "We couldn't start the connector",
 }
 
-/** The refusals that are no failure (the tool isn't open in Inhouse yet): their own heading, in the calm style, wherever they come. */
-const CALM_TITLE: Partial<Record<ConnectReasonCode, string>> = { not_approved: "This tool isn't available yet" }
+/** The refusals that are no failure (the connector isn't open in Inhouse yet): their own heading, in the calm style, wherever they come. */
+const CALM_TITLE: Partial<Record<ConnectReasonCode, string>> = { not_approved: "This connector isn't available yet" }
 const ofReason = (reason: ConnectReasonCode, at: Where): Notice => {
   const calm = CALM_TITLE[reason]
   return { title: calm ?? TITLE[at], text: connectReasonText(reason) ?? '', advice: adviceOf(reason, SIGNED_IN.has(at)), reason, ...(calm !== undefined ? { calm: true as const } : {}) }
@@ -78,26 +78,26 @@ const ASK_TEAM = "Ask the tool's team, or check its docs for another way to conn
  * own line shows.
  */
 const HUB_REASON: Partial<Record<ErrorReason, { text: string, advice: string }>> = {
-  paused: { text: 'This tool is paused.', advice: "Resume it on the tool's page, then try again." },
-  not_configured: { text: "This tool isn't fully set up in Inhouse yet.", advice: 'Ask the Inhouse team to finish setting it up.' },
-  definition_changed: { text: 'This tool changed while you were working on it.', advice: 'Read it again and try once more.' },
+  paused: { text: 'This connector is paused.', advice: 'Resume it on its page, then try again.' },
+  not_configured: { text: "This connector isn't fully set up in Inhouse yet.", advice: 'Ask the Inhouse team to finish setting it up.' },
+  definition_changed: { text: 'This connector changed while you were working on it.', advice: 'Read it again and try once more.' },
   scope_mismatch: { text: "The tool didn't give Inhouse all the permissions it needs.", advice: 'Sign in again and allow everything it asks for.' },
   key_unavailable: { text: "Inhouse couldn't open the tool's saved sign-in just now.", advice: LATER },
-  write_refused: { text: "Changes to this tool can't be made right now.", advice: LATER },
+  write_refused: { text: "Changes to this connector can't be made right now.", advice: LATER },
   state_invalid: { text: 'That sign-in expired before it finished.', advice: 'Sign in again.' },
-  workspace_mismatch: { text: "That's a different workspace from the one this tool is connected to.", advice: 'Sign in again with the right workspace.' },
-  needs_key: { text: 'The tool needs a new key.', advice: "Add a new key on the tool's page." },
+  workspace_mismatch: { text: "That's a different workspace from the one this connector is connected to.", advice: 'Sign in again with the right workspace.' },
+  needs_key: { text: 'The tool needs a new key.', advice: 'Add a new key on its page.' },
   needs_input: { text: "The tool asked for something Inhouse can't give it.", advice: ASK_TEAM },
-  leak: { text: "We stopped this so one tool's data wouldn't go to another.", advice: "Check the tool's address, or ask the Inhouse team." },
+  leak: { text: "We stopped this so one connector's data wouldn't go to another.", advice: "Check the tool's address, or ask the Inhouse team." },
   client_fault: { text: "The tool's login server turned Inhouse away.", advice: ASK_TEAM },
 }
 
 /** One fixed sentence for the codes that carry no reason. */
 function byCode(e: AgentError, at: Where): string {
   switch (e.code) {
-    case 'forbidden': return 'Only admins can connect tools.'
+    case 'forbidden': return 'Only admins can add connectors.'
     case NOT_FOUND: return "We can't find that connection. It may have been removed."
-    case 'conflict': return at === 'confirm' ? "The tool's list changed while you were reviewing it. It's been read again." : 'Someone changed this first. Read it again and try once more.'
+    case 'conflict': return at === 'confirm' ? "Its actions changed while you were reviewing them. They've been read again." : 'Someone changed this first. Read it again and try once more.'
     case 'invalid': return at === 'connector'
       ? "We couldn't set that up. Check the name, then try again."
       : at === 'prepare'
@@ -139,13 +139,13 @@ export function detailsText(n: Notice, host: string | null, when: string): strin
 
 /** The address no longer asks for a sign-in (or answers at another address): new details can't be confirmed in place. */
 export const NO_SIGNIN_NOW: Notice = {
-  title: "We couldn't start the sign-in", text: 'That address no longer asks for a sign-in the same way.', advice: 'Remove the tool, then connect it again from its address.', reason: null,
+  title: "We couldn't start the sign-in", text: 'That address no longer asks for a sign-in the same way.', advice: 'Remove the connector, then add it again from its address.', reason: null,
 }
 
 /** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */
 export const needsClient = (error: unknown): boolean => error instanceof AgentError && error.reason === REASON_NO_CLIENT
 
-const UNUSABLE = "We can't use this tool"
+const UNUSABLE = "Inhouse can't use it"
 const REFUSAL: Record<ToolRefusal, string> = {
   schema_too_large: `${UNUSABLE}. What it can be given is larger than we can read.`,
   schema_too_deep: `${UNUSABLE}. What it can be given is nested deeper than we can read.`,
@@ -154,15 +154,15 @@ const REFUSAL: Record<ToolRefusal, string> = {
   schema_shape: `${UNUSABLE}. What it can be given isn't written the way the standard asks.`,
   text_too_long: `${UNUSABLE}. Its title or description is too long.`,
   header_rule: `${UNUSABLE}. It asks to set a request header in a way we don't allow.`,
-  name: `${UNUSABLE}. Its name is too long or has characters a tool name can't have.`,
+  name: `${UNUSABLE}. Its name is too long or has characters an action's name can't have.`,
 }
 
-/** Why a tool its server offers is left out, in one line of ours. No reason: it was left out before reasons were kept. */
+/** Why an action its server offers is left out, in one line of ours. No reason: it was left out before reasons were kept. */
 export const refusalText = (why: ToolRefusal | null | undefined): string => (why ? REFUSAL[why] : `${UNUSABLE} as it's written.`)
 
 /**
- * The tools a server listed past what one connection holds (a count, or the room their descriptions take): they are in no
+ * The actions a server listed past what one connection holds (a count, or the room their descriptions take): they are in no
  * list and can't be turned on, so the page says how many.
  */
 export const notStoredText = (n: number): string =>
-  `${n === 1 ? "1 more tool isn't shown" : `${n} more tools aren't shown`}. One connection holds up to ${CONNECTION_TOOLS_MAX} tools, fewer when their descriptions and inputs are long.`
+  `${n === 1 ? "1 more action isn't shown" : `${n} more actions aren't shown`}. One connector holds up to ${CONNECTION_TOOLS_MAX} actions, fewer when their descriptions and inputs are long.`

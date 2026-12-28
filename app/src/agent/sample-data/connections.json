@@ -225,8 +225,9 @@
             "properties": {}
           },
           "defHash": "68c7ce2e01f9f61f831e7bcfb449ebdac396f4910c1518137554b9e044fdc1c2",
-          "mode": "new",
-          "confirmedHash": null,
+          "mode": "ask",
+          "confirmedHash": "68c7ce2e01f9f61f831e7bcfb449ebdac396f4910c1518137554b9e044fdc1c2",
+          "added": true,
           "hidden": null,
           "readOnlyHint": true,
           "class": "read",

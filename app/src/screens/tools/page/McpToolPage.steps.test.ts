@@ -124,7 +124,7 @@ describe('the app a sign-in uses, and when it signed in', () => {
     await press('Replace')
     const dialog = document.body.querySelector('[data-replace-app]')!
     expect(dialog.textContent).toContain("Replace Kestrel Desk's app?")
-    expect(dialog.textContent).toContain('Kestrel Desk moves to Sign in again until someone signs in with the new app. Its actions and permissions stay as they are.')
+    expect(dialog.textContent).toContain('Kestrel Desk stops until someone signs in with the new app. Its actions and permissions stay as they are.')
     const submit = () => [...dialog.querySelectorAll('button')].find(b => b.textContent === 'Replace app')!
     expect(submit().disabled).toBe(true)
     await typeInto(field('replace-client-id'), ' new-app ')
@@ -330,22 +330,24 @@ describe('Check now', () => {
 })
 
 describe('the name and what it\'s for', () => {
-  test('an Admin\'s pencil opens both in place of the title; Save changes sends them at the revision read', async () => {
+  const form = () => document.body.querySelector('[data-edit-details]')
+  const inForm = (name: string) => [...form()!.querySelectorAll('button')].find(b => b.textContent === name)!
+  const pressInForm = async (name: string) => { await act(async () => { inForm(name).click() }); await flush() }
+  test('an Admin\'s pencil opens both in a window; Save changes sends them at the revision read', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 7 }))
     fake.update.mockResolvedValue(detailOf({ state: 'live', name: 'Kestrel', about: 'Tickets' }))
     await show({ state: 'live' })
     await act(async () => { iconButton("Edit name and what it's for")!.click() })
     await flush()
-    const form = host.querySelector('[data-edit-details]')!
-    expect(host.querySelector('h1')).toBeNull()
+    expect(form()!.querySelector('h2')?.textContent).toBe('Edit Kestrel Desk')
     expect(document.activeElement).toBe(field('tool-name'))
-    expect(form.textContent).toContain('Your Inhouse agent reads this to pick the right tool.')
+    expect(form()!.textContent).toContain('Inhouse reads this to pick the right connector.')
     await typeInto(field('tool-name'), 'Kestrel ')
     await typeInto(field('tool-about'), 'Tickets')
-    await press('Save changes')
+    await pressInForm('Save changes')
     expect(fake.update).toHaveBeenCalledWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel', about: 'Tickets' })
     expect(fake.toast).toHaveBeenCalledWith('Changes saved.')
-    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(form()).toBeNull()
   })
   test('a name it can\'t hold holds the save and says why; Cancel keeps the old words', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live' }))
@@ -353,9 +355,9 @@ describe('the name and what it\'s for', () => {
     await act(async () => { iconButton("Edit name and what it's for")!.click() })
     await flush()
     await typeInto(field('tool-name'), 'Kestrel <Desk>')
-    expect(button('Save changes')!.disabled).toBe(true)
-    expect(host.querySelector('#tool-name-problem')?.textContent).toMatch(/^Start with a letter or number/)
-    await press('Cancel')
+    expect(inForm('Save changes').disabled).toBe(true)
+    expect(form()!.querySelector('#tool-name-problem')?.textContent).toMatch(/^Start with a letter or number/)
+    await pressInForm('Cancel')
     expect(fake.update).not.toHaveBeenCalled()
     expect(host.querySelector('h1')?.textContent).toBe('Kestrel Desk')
   })
@@ -377,8 +379,8 @@ describe('the name and what it\'s for', () => {
     expect(fake.update).not.toHaveBeenCalled()
     expect(field('tool-about').value).toBe(DRAFT)
     expect(document.activeElement).toBe(field('tool-about'))
-    expect(host.querySelector('#tool-about-hint')?.textContent).toBe("Drafted from Kestrel Desk's actions. Your Inhouse agent reads this to pick the right tool.")
-    await press('Save changes')
+    expect(form()!.querySelector('#tool-about-hint')?.textContent).toBe("Drafted from Kestrel Desk's actions. Inhouse reads this to pick the right connector.")
+    await pressInForm('Save changes')
     expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel Desk', about: DRAFT })
   })
   test('a draft that fails says so and opens nothing; Cancel on a draft saves nothing; a Member sees no Draft it', async () => {
@@ -387,9 +389,9 @@ describe('the name and what it\'s for', () => {
     await showUnsaid()
     await press('Draft it')
     expect(fake.toast).toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", { icon: 'info', tier: 'error' })
-    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(form()).toBeNull()
     await press('Draft it')
-    await press('Cancel')
+    await pressInForm('Cancel')
     expect(fake.update).not.toHaveBeenCalled()
     expect(button('Draft it')).toBeDefined()
     fake.me = { name: 'Max', can: MEMBER }
@@ -409,10 +411,10 @@ describe('the name and what it\'s for', () => {
     await act(async () => { iconButton("Edit name and what it's for")!.click() })
     await flush()
     expect(text()).not.toContain('Drafting')
-    await press('Cancel')
+    await pressInForm('Cancel')
     await act(async () => { first.resolve('Stale draft.') })
     await flush()
-    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(form()).toBeNull()
     expect(button('Draft it')!.disabled).toBe(false)
     // Typing their own words while drafting: the late draft leaves them be, and Save keeps them.
     const second = later()
@@ -425,8 +427,8 @@ describe('the name and what it\'s for', () => {
     await flush()
     expect(field('tool-about').value).toBe('Tickets')
     expect(document.activeElement).toBe(field('tool-name'))
-    expect(host.querySelector('#tool-about-hint')?.textContent).not.toContain('Drafted from')
-    await press('Save changes')
+    expect(form()!.querySelector('#tool-about-hint')?.textContent).not.toContain('Drafted from')
+    await pressInForm('Save changes')
     expect(fake.update).toHaveBeenCalledExactlyOnceWith('mcp:kestreldesk', { ifRev: 7, name: 'Kestrel Desk', about: 'Tickets' })
     // Left again while drafting: a late failure says nothing.
     const third = later()
@@ -434,11 +436,11 @@ describe('the name and what it\'s for', () => {
     await press('Draft it')
     await act(async () => { iconButton("Edit name and what it's for")!.click() })
     await flush()
-    await press('Cancel')
+    await pressInForm('Cancel')
     await act(async () => { third.reject(new AgentError('unavailable', 'No draft.')) })
     await flush()
     expect(fake.toast).not.toHaveBeenCalledWith("We couldn't draft it. Try again, or write it yourself.", expect.anything())
-    expect(host.querySelector('[data-edit-details]')).toBeNull()
+    expect(form()).toBeNull()
   })
   test('a stale revision says someone changed it, reads the connection again and keeps the form', async () => {
     fake.read.mockResolvedValue(detailOf({ state: 'live' }))
@@ -448,8 +450,8 @@ describe('the name and what it\'s for', () => {
     await flush()
     await typeInto(field('tool-name'), 'Kestrel')
     const reads = fake.read.mock.calls.length
-    await press('Save changes')
-    expect(host.querySelector('[data-edit-details] [role="alert"]')?.textContent).toBe('Someone changed this connector meanwhile. Check it and save again.')
+    await pressInForm('Save changes')
+    expect(form()!.querySelector('[role="alert"]')?.textContent).toBe('Someone changed this connector meanwhile. Check it and save again.')
     expect(fake.read.mock.calls.length).toBeGreaterThan(reads)
     expect(fake.toast).not.toHaveBeenCalled()
   })
