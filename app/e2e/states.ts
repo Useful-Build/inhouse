@@ -91,6 +91,7 @@ export const STATES: UiState[] = [
     act: async page => {
       await page.getByRole('button', { name: 'Check for updates', exact: true }).click()
       await expect(page.locator('[data-updates=done]')).toContainText('Checked 3 connectors just now')
+      await toTop(page)
       await pointerAway(page)
     },
   },
@@ -101,6 +102,7 @@ export const STATES: UiState[] = [
       await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
       // Six reads, and the first six of the twelve changes until Show all.
       await expect(page.locator('main [data-ability]')).toHaveCount(12)
+      await toTop(page)
       await pointerAway(page)
     },
   },
@@ -463,6 +465,7 @@ export const STATES: UiState[] = [
     act: async page => {
       await page.getByRole('main').getByRole('switch', { name: 'Share Return reason summary with the whole team' }).click()
       await expect(page.getByRole('dialog', { name: 'Share "Return reason summary" with the team?' })).toBeVisible()
+      await toTop(page)
     },
   },
   // A built-in skill's page while its instructions are being read (the Instructions card and side rail are already
@@ -525,6 +528,7 @@ export const STATES: UiState[] = [
       await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
       await expect(page.getByRole('button', { name: 'Show all 60', exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Show all 59', exact: true })).toBeVisible()
+      await toTop(page)
       await pointerAway(page)
     },
   },
