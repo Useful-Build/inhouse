@@ -1037,9 +1037,12 @@ Today: Not a problem, and the check's rules
             The window lists every open rule with who made it, when, and what it left out at the last check. Remove strikes it out and says which
             check stops using it; Undo puts it back. Members and Admins alike
             The demo: Normal's check left out 2 late orders by one of its three rules; its rules are in memory, and Reset demo
-            brings the first three back. Activity shows each rule added or removed.
-            The phone's More menu and the problem panel ask the same question. Undo from Activity or the toast,
-            and Bring back, also remove the rule made with that dismissal, after a reload and for a teammate too: the
+            brings the first three back. Activity shows each rule added or removed, and a Today dismissal or snooze names
+            the card's title ("Dana Kim dismissed "4 paid orders have not shipped after more than 3 days" on Today", or
+            "... an item on Today" once its card is gone); Activity's line has no Undo, so Handled today's Bring back is the
+            way back.
+            The phone's More menu and the problem panel ask the same question. The dock's Undo line on Today (a toast on a
+            phone), and Bring back, also remove the rule made with that dismissal, after a reload and for a teammate too: the
             server ties the rule to the dismissal it was saved with, and removes both in one write. From the problem panel's window, "Dismissed
             for today." or "Rule saved." (with Undo) shows once the server has taken the dismissal; a refused one shows
             only the refusal.

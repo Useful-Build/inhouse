@@ -1,7 +1,9 @@
 // Reading Activity (route 59): keyset pages newest first over `activity_lines`, with the names of the members the
-// lines name (only members who still have one: a pseudonymised member has none, so they render as a former member).
+// lines name (only members who still have one: a pseudonymised member has none, so they render as a former member), and
+// the titles of the Today cards the lines name by id (a card kept past retention renders as "an item").
 import { all, stmt } from '../db/sql.ts'
 import type { LineRow } from './render.ts'
+import { ACTIVITY_TEMPLATES, isActivityTemplate } from './templates.ts'
 import { CREATOR_PERSONAL } from '../routines/run-access.ts'
 
 /**
@@ -16,6 +18,8 @@ export interface ActivityPageResult {
   rows: ReadLine[]
   /** Current names by member id; a member without a name (pseudonymised) or without a row is absent. */
   names: Map<string, string>
+  /** Current titles by Today item id; an item whose row is gone is absent. */
+  items: Map<string, string>
   /** The page's last key when more lines follow, else null. */
   last: { atMs: number; n: number } | null
 }
@@ -46,8 +50,29 @@ export function activityReader({ db }: { db: D1Database }) {
         ))
         for (const m of got) names.set(m.id, m.name)
       }
+      const itemIds = new Set<string>()
+      for (const r of rows) {
+        if (!isActivityTemplate(r.template)) continue
+        const keys = Object.entries(ACTIVITY_TEMPLATES[r.template].fields).filter(([, type]) => type === 'item').map(([k]) => k)
+        if (keys.length === 0) continue
+        const fields = JSON.parse(r.fields_json) as Record<string, unknown>
+        for (const k of keys) {
+          const id = fields[k]
+          if (typeof id === 'string') itemIds.add(id)
+        }
+      }
+      const items = new Map<string, string>()
+      const itemList = [...itemIds]
+      for (let i = 0; i < itemList.length; i += 90) {
+        const chunk = itemList.slice(i, i + 90)
+        const got = await all<{ id: string; title: string | null }>(db, stmt(
+          `SELECT id, json_extract(item_json, '$.title') AS title FROM today_items WHERE id IN (${chunk.map(() => '?').join(',')})`,
+          ...chunk,
+        ))
+        for (const item of got) if (typeof item.title === 'string' && item.title !== '') items.set(item.id, item.title)
+      }
       const lastRow = rows[rows.length - 1]
-      return { rows, names, last: more && lastRow ? { atMs: lastRow.at_ms, n: lastRow.n } : null }
+      return { rows, names, items, last: more && lastRow ? { atMs: lastRow.at_ms, n: lastRow.n } : null }
     },
   }
 }

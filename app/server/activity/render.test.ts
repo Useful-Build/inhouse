@@ -25,7 +25,7 @@ const row = (o: Partial<LineRow> = {}): LineRow => ({
 const n = (o: Partial<NoticeRow> = {}): NoticeRow => ({
   id: 'n1', audience: 'team', template: 'morning_check_found', fields_json: '{"items":3}', body: null, icon: 'notifications', person_id: null, at_ms: 5, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1, ...o,
 })
-const sampleFields = (spec: FieldSpec) => Object.fromEntries(Object.entries(spec).map(([k, t]) => [k, t === 'number' ? 3 : t === 'routine' ? 'rt_a' : 'run_failed']))
+const sampleFields = (spec: FieldSpec) => Object.fromEntries(Object.entries(spec).map(([k, t]) => [k, t === 'number' ? 3 : t === 'routine' ? 'rt_a' : t === 'item' ? 'p_AbCdEf0123456789_-AB' : 'run_failed']))
 
 describe('names at read (failure 1)', () => {
   it('shows the current name, A former member without one, and keeps the id on the line', () => {
@@ -61,6 +61,14 @@ describe('slots (failures 2 and 3)', () => {
     }
     // A later check names only its new finds.
     expect(renderNotice(n({ template: 'check_found_later', fields_json: JSON.stringify({ items: 2 }) }), new Map()).text).toBe('A later check found 2 new')
+  })
+  it('a Today card field reads as its title in quotes, or "an item" once the card row is gone, with no braces', () => {
+    const fields = JSON.stringify({ item: 'p_AbCdEf0123456789_-AB' })
+    const render = (items: Map<string, string>) => renderLine(row({ template: 'today_dismissed', fields_json: fields }), new Map([['m_ada', 'Ada Example']]), items).text
+    expect(render(new Map([['p_AbCdEf0123456789_-AB', '4 paid orders have not shipped after more than 3 days']])))
+      .toBe('Ada Example dismissed "4 paid orders have not shipped after more than 3 days" on Today')
+    expect(render(new Map([['p_AbCdEf0123456789_-AB', 'Ship {actor} now']]))).toBe('Ada Example dismissed "Ship actor now" on Today')
+    expect(render(new Map())).toBe('Ada Example dismissed an item on Today')
   })
   it('a member named "{read} Kim" renders without the braces, so no text holds a demo placeholder', () => {
     const line = renderLine(row(), new Map([['m_ada', '{read} Kim']]))
