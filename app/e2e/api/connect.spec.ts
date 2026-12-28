@@ -266,7 +266,9 @@ function strictRow(row: unknown): string | null {
     const strictTool = (t: unknown) => (sameKeys(t, SUMMARY_TOOL_KEYS) || sameKeys(t, [...SUMMARY_TOOL_KEYS, 'added'])) && titleOf((t as { title: unknown }).title)
     return tools.every(strictTool) ? null : 'a connection summary tool with fields beyond the contract'
   }
-  return sameKeys(row, WRITE_TOOL_KEYS) ? null : 'a list row with fields beyond the contract'
+  // `reviewed` is there only on a tool a reviewed manifest names (Slack's), and then only as `true`.
+  const reviewed = sameKeys(row, [...WRITE_TOOL_KEYS, 'reviewed']) && (row as { reviewed: unknown }).reviewed === true
+  return reviewed || sameKeys(row, WRITE_TOOL_KEYS) ? null : 'a list row with fields beyond the contract'
 }
 
 /** Null when `body` is a HubResult with exactly the contract's fields; else what is wrong, with no value in it. */
