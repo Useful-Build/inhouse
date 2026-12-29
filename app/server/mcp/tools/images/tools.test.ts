@@ -114,8 +114,8 @@ describe('what the agent reads', () => {
     [{ refused: 'day_limit', left: 0 }, /200 pictures a day, and today's are used up\. More can be made after midnight, Berlin time/],
     [{ refused: 'day_limit', left: 1 }, /and 1 is left today, not 3/],
     [{ refused: 'spending_limit' }, /would pass the brand's monthly spending limit\. Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those\. An Admin can raise the limit in Settings\.$/],
-    [{ refused: 'answer_limit' }, /would pass the spending limit for one answer\. Fewer, smaller or cheaper/],
-    [{ refused: 'job_limit' }, /would pass this background job's spending limit\. Fewer, smaller or cheaper .*per-job limit/],
+    [{ refused: 'answer_limit' }, /would pass the spending limit for one answer\. Fewer, smaller or cheaper .*offer those\. Your next answer has a limit of its own\.$/],
+    [{ refused: 'job_limit' }, /would pass this background job's spending limit\. Fewer, smaller or cheaper .*This job's limit can't be raised: a new per-job limit in Settings counts for jobs started after it\.$/],
     [{ refused: 'money_held' }, /other work that's still running holds the rest of the spending limit\. Fewer, smaller or cheaper/],
     [{ refused: 'busy' }, /Try once more/],
     [{ refused: 'answer_full' }, /as many files as one answer can/],
@@ -156,5 +156,10 @@ describe('remove_background', () => {
     expect(await off.cut({ images: [REF] })).toMatchObject({ isError: true, structuredContent: { error: 'switched_off' } })
     expect(off.cuts).toEqual([])
     expect((await door({ refused: 'day_limit', left: 1 }).cut({ images: [REF, REF] })).content[0]!.text).toMatch(/1 is left today, not 2/)
+  })
+  it('a price that does not fit offers only fewer cut-outs, and nothing for a single one: they have one price', async () => {
+    const d = door({ refused: 'spending_limit' })
+    expect((await d.cut({ images: [REF, REF] })).content[0]!.text).toBe("No picture was made: it would pass the brand's monthly spending limit. Fewer may still fit: tell the person, and offer that. An Admin can raise the limit in Settings.")
+    expect((await d.cut({ images: [REF] })).content[0]!.text).toBe("No picture was made: it would pass the brand's monthly spending limit. Tell the person. An Admin can raise the limit in Settings.")
   })
 })

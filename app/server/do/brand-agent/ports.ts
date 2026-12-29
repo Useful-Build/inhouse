@@ -445,8 +445,11 @@ export interface BrandAgentRpc {
    */
   noteCountTokens(turnId: string): Promise<boolean>
   admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer>
-  /** The caller stopped waiting for its admission: the call leaves the queue, so the turn's later calls aren't held behind it. */
-  giveUpModelCall(turnId: string, callId: string): Promise<void>
+  /**
+   * The caller stopped waiting for its admission: the call leaves the queue, so the turn's later calls aren't held behind
+   * it. True when it was waiting for money, not for a slot or an answer.
+   */
+  giveUpModelCall(turnId: string, callId: string): Promise<boolean>
   /**
    * The most a lone call of the turn may hold now, asked before admission by a call whose worst case is
    * `worstMicro`: null when it fits as it is or isn't alone (it waits for its siblings at admission instead). The egress

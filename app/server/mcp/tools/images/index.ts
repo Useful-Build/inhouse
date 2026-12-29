@@ -38,11 +38,13 @@ export const RemoveBackgroundInputSchema = z.strictObject({
 export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Inhouse agent. Tell the person, and carry on without one.'
 const NOTHING = 'No picture was made'
 const LESS = 'Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those.'
+/** A cut-out has one price, whatever its size, so only the number can come down. */
+const lessCutOuts = (count: number) => (count === 1 ? 'Tell the person.' : 'Fewer may still fit: tell the person, and offer that.')
 const sizeWords = (s: PixelSize | null) => (s === null ? 'a size that can\'t be read' : `${s.width}x${s.height}`)
 const ids = (l: readonly string[]) => l.map(id => `"${id}"`).join(', ')
 
-/** Why nothing was tried, and what to do. */
-function refusedWords(r: ImagesRefused, count: number): ToolResult {
+/** Why nothing was tried, and what to do. `less`: what may still fit when the price didn't. */
+function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult {
   switch (r.refused) {
     case 'reference_not_found': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't a file" : "aren't files"} in the Library, attached to this chat or in outputs/. Find the picture with library_search and use the file_id it returns.`)
     case 'reference_type': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't" : "aren't"} PNG, JPEG or WebP. Convert it in outputs/ first, or use another picture.`)
@@ -52,10 +54,10 @@ function refusedWords(r: ImagesRefused, count: number): ToolResult {
     case 'mask_size': return refusal(r.refused, `${NOTHING}: the mask is ${sizeWords(r.mask)} and the first reference ${sizeWords(r.picture)}. Make the mask exactly the first reference's size.`)
     case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${IMAGES_PER_DAY} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
     case 'answer_full': return refusal(r.refused, `${NOTHING}: this answer already holds as many files as one answer can. Finish it, and make the rest in your next one.`)
-    case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's monthly spending limit. ${LESS} An Admin can raise the limit in Settings.`)
-    case 'answer_limit': return refusal(r.refused, `${NOTHING}: it would pass the spending limit for one answer. ${LESS} The rest can be made in your next answer.`)
-    case 'job_limit': return refusal(r.refused, `${NOTHING}: it would pass this background job's spending limit. ${LESS} An Admin can raise the per-job limit in Settings.`)
-    case 'money_held': return refusal(r.refused, `${NOTHING}: other work that's still running holds the rest of the spending limit. ${LESS} Some of it may be free again once that work ends.`)
+    case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's monthly spending limit. ${less} An Admin can raise the limit in Settings.`)
+    case 'answer_limit': return refusal(r.refused, `${NOTHING}: it would pass the spending limit for one answer. ${less} Your next answer has a limit of its own.`)
+    case 'job_limit': return refusal(r.refused, `${NOTHING}: it would pass this background job's spending limit. ${less} This job's limit can't be raised: a new per-job limit in Settings counts for jobs started after it.`)
+    case 'money_held': return refusal(r.refused, `${NOTHING}: other work that's still running holds the rest of the spending limit. ${less} Some of it may be free again once that work ends.`)
     case 'busy': return refusal(r.refused, `${NOTHING}: several calls of this answer are running. Try once more; if it fails again, tell the person.`)
     case 'stopped': return refusal(r.refused, `${NOTHING}: the task was stopped.`)
   }
@@ -119,7 +121,7 @@ export const makeImage: ToolHandler = tool({
     if (ask.mask !== undefined && ask.references.length === 0) return refusal('invalid_arguments', `${NOTHING}: a mask says what may change in a picture. Pass that picture as the first of the references.`)
     if (ask.mask !== undefined && ask.aspect !== undefined) return refusal('invalid_arguments', `${NOTHING}: an edit with a mask keeps the first reference's own shape. Leave aspect out.`)
     const r = await deps.images.make(scope, { ...ask, model })
-    return 'refused' in r ? refusedWords(r, args.count) : madeWords(r, model, 'Made')
+    return 'refused' in r ? refusedWords(r, args.count, LESS) : madeWords(r, model, 'Made')
   },
 })
 
@@ -129,6 +131,6 @@ export const removeBackground: ToolHandler = tool({
     if (deps.images === undefined) throw new Error('remove_background: no image models in the MCP deps')
     if (!(await deps.images.on())) return refusal('switched_off', OFF_TEXT)
     const r = await deps.images.cutOut(scope, args.images)
-    return 'refused' in r ? refusedWords(r, args.images.length) : madeWords(r, CUTOUT_MODEL, 'Cut out')
+    return 'refused' in r ? refusedWords(r, args.images.length, lessCutOuts(args.images.length)) : madeWords(r, CUTOUT_MODEL, 'Cut out')
   },
 })

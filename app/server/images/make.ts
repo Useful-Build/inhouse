@@ -324,8 +324,12 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
       aborted(AbortSignal.any([stop.signal, d.timeout(ADMIT_MS)])),
     ])
     // Left waiting for money, it would hold up every later call of the turn. A lost word is only logged: the gate's own bound ends it.
-    if (answer === null) await d.rpc.giveUpModelCall(turnId, callId).catch((e: unknown) => d.log({ event: 'image_give_up_failed', error: safeError(e) }))
+    const waitedForMoney = answer === null && await d.rpc.giveUpModelCall(turnId, callId).catch((e: unknown) => {
+      d.log({ event: 'image_give_up_failed', error: safeError(e) })
+      return false
+    })
     if (stop.signal.aborted) return { refused: 'stopped' }
+    if (waitedForMoney) return { refused: 'money_held' }
     if (answer === null || 'busy' in answer) return { refused: 'busy' }
     if ('refused' in answer) return { refused: MONEY_REFUSED[answer.refused] }
     if ('gone' in await d.rpc.renewModelCall(turnId, callId, usageOf(0))) return { refused: 'busy' }

@@ -812,7 +812,7 @@ describe("a tool's own paid call (pictures)", () => {
     const c2 = ask(h, t, 'c2', 40_000)
     await settle()
     expect([i1.v, c2.v]).toEqual([undefined, undefined])
-    h.core.giveUpModelCall(t, 'i1')
+    expect(h.core.giveUpModelCall(t, 'i1')).toBe(true)
     await settle()
     expect([i1.v, c2.v]).toEqual([BUSY, GRANTED])
     expect(rowOf(h, 'i1')).toEqual({ state: 'freed', micro: 0 })
@@ -826,7 +826,7 @@ describe("a tool's own paid call (pictures)", () => {
     h.usage.extend = async (...a) => { const r = await real(...a); await out.promise; return r }
     askTool(h, t, 'i1', 300_000)
     await settle()
-    h.core.giveUpModelCall(t, 'i1')
+    expect(h.core.giveUpModelCall(t, 'i1')).toBe(false)
     out.resolve()
     await settle()
     expect(ledger(h)).toEqual([['extend', 'i1', 50_000], ['close', 'i1', 0, 250_000]])

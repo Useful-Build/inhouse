@@ -89,7 +89,7 @@ it("a batch waiting for money behind a running step stops waiting at its own lim
   expect(next).toBeUndefined()
   expect(t.timers[0]!.ms).toBe(ADMIT_MS)
   t.timers[0]!.fire()
-  expect(await dear).toMatchObject({ isError: true, structuredContent: { error: 'busy' } })
+  expect(await dear).toMatchObject({ isError: true, structuredContent: { error: 'money_held' } })
   await settle()
   expect(next).toEqual({ granted: true })
   expect(h.turn(t.turnId)).toMatchObject({ state: 'live', fenced: 0 })

@@ -232,14 +232,18 @@ export class ModelGate {
     return answer
   }
 
-  /** The caller stopped waiting: its call is freed at 0, whether it still waits, is being decided or was just granted. */
-  giveUp(turnId: string, callId: string): void {
+  /**
+   * The caller stopped waiting: its call is freed at 0, whether it still waits, is being decided or was just granted.
+   * True when it waited for money: its price didn't fit beside a call still running.
+   */
+  giveUp(turnId: string, callId: string): boolean {
     const c = this.call(turnId, callId)
-    if (c?.state === 'granted') return this.close(c, 'freed', 0, null)
-    if (c?.state !== 'waiting' && c?.state !== 'deciding') return
+    if (c?.state === 'granted') this.close(c, 'freed', 0, null)
+    if (c?.state !== 'waiting' && c?.state !== 'deciding') return false
     this.reject(c)
     this.arm(turnId)
     void this.pump(turnId)
+    return c.money_wait === 1
   }
 
   /**
