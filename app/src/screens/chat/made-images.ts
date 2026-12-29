@@ -7,7 +7,7 @@ import type { TurnFile } from '../../../shared/contract/runs'
 export type Place = { key: string; width: number; height: number } & (
   | { state: 'waiting' }
   | { state: 'ready'; file: TurnFile & { image: NonNullable<TurnFile['image']> } }
-  | { state: 'failed'; why: Exclude<ImageNotMade, 'stopped'> }
+  | { state: 'failed'; name: string; why: Exclude<ImageNotMade, 'stopped'> }
 )
 
 /** A turn's image call; `live` while its turn runs, so a picture that isn't there yet is still waited for. */
@@ -26,7 +26,7 @@ export function placesOf(files: readonly TurnFile[], calls: readonly AnswerCall[
     const file = made.get(key)
     if (file !== undefined) { made.delete(key); return [{ ...ownShape(file, shape), state: 'ready', file }] }
     const miss = c.notMade.find(m => m.n === i + 1)
-    if (miss !== undefined) return miss.why === 'stopped' ? [] : [{ ...shape, state: 'failed', why: miss.why }]
+    if (miss !== undefined) return miss.why === 'stopped' ? [] : [{ ...shape, state: 'failed', name: miss.name, why: miss.why }]
     return c.live ? [{ ...shape, state: 'waiting' }] : []
   }).flat())
   return [...places, ...[...made].map(([key, file]): Place => ({ ...ownShape(file, { key, width: 1, height: 1 }), state: 'ready', file }))]

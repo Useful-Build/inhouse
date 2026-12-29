@@ -76,16 +76,24 @@ test('an answer opened later shows its pictures at once, with no silk', async ()
 })
 
 test('a tile that failed says why, and Retry asks for that one, only where the person can write', async () => {
-  const failed = call(3, { live: false, notMade: [{ n: 2, why: 'late' }] })
+  const failed = call(3, { live: false, notMade: [{ n: 2, name: 'riviera-prints-7c1e41-2', why: 'late' }] })
   await render([files[0]!, files[2]!], [failed])
   expect(states()).toEqual(['ready', 'failed', 'ready'])
   expect(tiles()[1]!.textContent).toContain('This one took too long')
   act(() => { button('Retry image 2')!.click() })
-  expect(retried).toEqual(['Try image 2 again.'])
+  expect(retried).toEqual(['Try the image "riviera-prints-7c1e41-2" again.'])
   await render([files[0]!, files[2]!], [failed], false)
   expect(button('Retry image 2')).toBeNull()
   expect(button('Edit image 1')).toBeNull()
   expect(button(`Download ${files[0]!.name}`)).not.toBeNull()
+})
+
+test('with two calls in one answer, Retry names the picture of the call it failed in, not its number in the grid', async () => {
+  retried.length = 0
+  const other = call(2, { call: 'demo_2', live: false, notMade: [{ n: 1, name: 'beach-9f02aa-1', why: 'late' }] })
+  await render(files.slice(0, 3), [call(3, { live: false }), other])
+  act(() => { button('Retry image 4')!.click() })
+  expect(retried).toEqual(['Try the image "beach-9f02aa-1" again.'])
 })
 
 test('each tile opens, edits and downloads its own picture, and the viewer says its shape and its model', async () => {

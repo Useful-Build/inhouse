@@ -21,6 +21,7 @@ export type ImageNotMade = (typeof IMAGE_NOT_MADE)[number]
 /** One call's pictures as they stand: how many it makes, their shape (a width and height to scale), and those that won't come. */
 export const CallImagesSchema = z.object({
   call: z.string().min(1).max(100), count: Place, width: Pixels, height: Pixels,
-  notMade: z.array(z.object({ n: Place, why: z.enum(IMAGE_NOT_MADE) })).max(CALL_IMAGES_MAX),
+  /** `name`: what the tool's answer calls it too, so a Retry that says it means this call's picture and no other's. */
+  notMade: z.array(z.object({ n: Place, name: z.string().min(1).max(100), why: z.enum(IMAGE_NOT_MADE) })).max(CALL_IMAGES_MAX),
 })
 export type CallImages = z.infer<typeof CallImagesSchema>

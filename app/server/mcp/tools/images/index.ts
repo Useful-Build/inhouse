@@ -3,7 +3,7 @@
 // result would be read back into every later step's prompt, and the agent can open the file it needs.
 import { z } from 'zod'
 import { FileIdSchema } from '../../../../shared/contract/chat-ids.ts'
-import { CALL_IMAGES_MAX } from '../../../../shared/contract/images.ts'
+import { CALL_IMAGES_MAX, type ImageNotMade } from '../../../../shared/contract/images.ts'
 import type { PixelSize } from '../../../images/size.ts'
 import { formatSize, kindOf } from '../../../files/kinds.ts'
 import { IMAGES_PER_DAY, REFERENCES_MAX_BYTES } from '../../../images/limits.ts'
@@ -57,29 +57,37 @@ function refusedWords(r: ImagesRefused, count: number): ToolResult {
   }
 }
 
-const FAILED: Record<ImageFailure, string> = {
+const FAILED: Record<ImageNotMade, string> = {
   policy: "the model's content policy refused it. Don't send it again or try to get round it: tell the person plainly, and offer something else",
   rejected: "the model couldn't take this request. Change the prompt, the shape or the references before you try again",
   late: 'the model took too long. You can try once more',
   service: "the model failed. You can try once more, or with another of the models",
   busy: 'the model has too many requests right now. Try another of the models',
-  setup: "image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that",
+  setup: "Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that",
   unsaved: "it was made but couldn't be saved. You can try once more",
   stopped: 'the task was stopped',
 }
 
+/** The pictures that failed, each by the name Retry gives, and why. An account that can't pay is one sentence for all. */
+function failedWords(failed: readonly ImageFailure[], asked: number): string {
+  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' ? `${FAILED.setup}.`
+    : `${failed.filter(f => f.why === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${FAILED[w]}.`))
+  const again = failed.every(f => f.why === 'setup' || f.why === 'stopped') ? []
+    : [`If the person asks for one again by its name, do only that one: the same call with ${failed[0]!.input === undefined ? '`count` 1' : 'only its picture'}.`]
+  return [...why, ...again].join(' ')
+}
+
 /** What came of a call: the files made, and plainly which of the pictures failed and why. `did`: what it does to a picture. */
 function madeWords(r: ImagesMade, model: { id: string; name: string }, did: string): ToolResult {
-  const asked = r.made.length + r.failed.length
-  const why = [...new Set(r.failed)].map(f => `${r.failed.filter(x => x === f).length} of ${asked}: ${FAILED[f]}.`).join(' ')
-  if (r.made.length === 0) return refusal(r.failed[0]!, asked === 1 ? `${NOTHING}: ${FAILED[r.failed[0]!]}.` : `${NOTHING}. ${why}`)
+  const why = failedWords(r.failed, r.made.length + r.failed.length)
+  if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
   const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))
   const one = images.length === 1
   return answer(
     `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
     + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).`
-    + `${why === '' ? '' : ` Not made: ${why} Say so.`}\n${images.map(i => `- ${i.path} (file_id: ${i.file_id}, ${i.type}, ${i.size})`).join('\n')}`,
-    { model: model.id, images, ...(r.failed.length > 0 ? { not_made: r.failed.length } : {}) },
+    + `${r.failed.length === 0 ? '' : ` Not made: ${why} Say which.`}\n${images.map(i => `- ${i.path} (file_id: ${i.file_id}, ${i.type}, ${i.size})`).join('\n')}`,
+    { model: model.id, images, ...(r.failed.length > 0 ? { not_made: r.failed } : {}) },
   )
 }
 

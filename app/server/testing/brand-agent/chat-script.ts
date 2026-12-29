@@ -256,7 +256,7 @@ export class Play {
             VALUES (?, ?, 'output', ?, ?, 'image/jpeg', 10, ?, ?, 'pending', ?, NULL, ?, 'meta/muse-image-2.0', ?, ?, 400, 500)`).bind(id, chat, `outputs/${id}.jpg`, `${id}.jpg`, sha, `chats/${id}`, t.turn_id, h.clock.now + ++this.files, call.call, n).run()
           h.core.emitTurnFile(t.turn_id, `outputs/${id}.jpg`, sha)
         }
-        if (m.missed) h.core.imagesNoted(t.turn_id, { ...call, notMade: [{ n: 1, why: 'late' }] })
+        if (m.missed) h.core.imagesNoted(t.turn_id, { ...call, notMade: [{ n: 1, name: `${call.call}-1`, why: 'late' }] })
         return this.said(m)
       }
       case 'file refused':

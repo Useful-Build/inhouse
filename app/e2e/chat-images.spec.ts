@@ -45,7 +45,7 @@ test('Images: silk covers each place until its picture comes, in any order; one 
   expect(saved.suggestedFilename()).toMatch(/^riviera-prints-[0-9a-f]+-2\.webp$/)
 
   await tiles(page).nth(2).getByRole('button', { name: 'Retry image 3' }).click()
-  await expect(log(page).getByText('Try image 3 again.')).toBeVisible()
+  await expect(log(page).getByText(/^Try the image "riviera-prints-[0-9a-f]+-3" again\.$/)).toBeVisible()
   await answered(page, "Here's that print again.")
   await expect(grid(page)).toHaveCount(2)
   await expect(tiles(page)).toHaveCount(1)

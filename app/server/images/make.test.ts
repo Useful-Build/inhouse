@@ -95,7 +95,7 @@ const booked = (w: World) => w.rpc.callsOf('releaseModelCall').map(c => (c.args[
 const hang = (signal: AbortSignal) => new Promise<Response>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)))
 const madeOf = (r: Awaited<ReturnType<typeof makeImages>>) => {
   if ('refused' in r) throw new Error(`refused: ${r.refused}`)
-  return r
+  return { made: r.made, failed: r.failed.map(f => f.why) }
 }
 
 describe('a call that works (failures 1 and 5)', () => {
@@ -239,8 +239,8 @@ describe('failures (failures 1 and 3)', () => {
     [402, 2021, 'Insufficient balance; add money to your gateway or use BYOK'],
     [403, 2049, 'Unified billing is not enabled for this gateway.'],
     [400, 2044, 'Customer-provided provider credentials are required for this request.'],
-    [429, 7003, 'You exceeded your current quota, please check your plan and billing details.'],
-  ])('an account that can\'t pay (%i, code %i) reads as not set up: free, no place in the day, and the rest isn\'t sent', async (status, code, message) => {
+    [429, 'insufficient_quota', 'You exceeded your current quota, please check your plan and billing details.'],
+  ])('an account that can\'t pay (%i, code %s) reads as not set up: free, no place in the day, and the rest isn\'t sent', async (status, code, message) => {
     const w = world(async () => Response.json({ success: false, errors: [{ code, message }] }, { status }))
     const count = 10
     const r = madeOf(await makeImages(run(), ask({ model: IMAGE_MODELS['black-forest-labs/flux-3.1-image'], count }), w.d))
@@ -250,10 +250,21 @@ describe('failures (failures 1 and 3)', () => {
     expect(await rows()).toEqual([])
     expect(await w.d.files.imagesMadeSince(0)).toBe(0)
   })
-  it.each([[429, 2018, 'Unified billing rate limit exceeded for this gateway.', 'busy'], [503, 7005, 'Unified billing is temporarily unavailable for this provider; retry.', 'service']])('a gateway that is only full or down for a moment (%i, code %i) can be tried again', async (status, code, message, why) => {
+  it.each([
+    [429, 2018, 'Unified billing rate limit exceeded for this gateway.', 'busy'],
+    [429, 7003, 'You exceeded your current quota, please check your plan and billing details.', 'busy'],
+    [429, 7003, 'Quota exceeded for quota metric: requests per minute', 'busy'],
+    [503, 7005, 'Unified billing is temporarily unavailable for this provider; retry.', 'service'],
+  ])('a gateway that is only full or down for a moment (%i, code %i) can be tried again', async (status, code, message, why) => {
     const w = world(async () => Response.json({ success: false, errors: [{ code, message }] }, { status }))
     expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual([why])
     expect(booked(w)).toEqual([[0, false]])
+  })
+  it.each([[408, 7003, 'late'], [504, 7005, 'late'], [400, 2005, 'service']])('a request the provider never answered (%i, code %i) is counted whole, as one that timed out here is', async (status, code, why) => {
+    const w = world(async () => Response.json({ errors: [{ code, message: 'Failed to get response from provider.' }] }, { status }))
+    expect(madeOf(await makeImages(run(), ask({ count: 2 }), w.d)).failed).toEqual([why, why])
+    expect(booked(w)).toEqual([[20_000, false]])
+    expect(await rows()).toEqual([])
   })
   it('a request over its 60 seconds is closed and counted whole: it may have been billed', async () => {
     const w = world((_b, signal) => hang(signal))
@@ -493,8 +504,22 @@ describe('what the chat is told', () => {
     const order = w.rpc.calls.map(c => c.method)
     expect(order.indexOf('imagesNoted')).toBeLessThan(order.indexOf('emitTurnFile'))
     expect(w.rpc.callsOf('imagesNoted').map(c => c.args[1])).toEqual([
-      { call: 'i_1', count: 3, width: 4, height: 5, notMade: [] }, { call: 'i_1', count: 3, width: 4, height: 5, notMade: [{ n: 2, why: 'service' }] },
+      { call: 'i_1', count: 3, width: 4, height: 5, notMade: [] }, { call: 'i_1', count: 3, width: 4, height: 5, notMade: [{ n: 2, name: expect.stringMatching(/-[0-9a-f]{6}-2$/) as string, why: 'service' }] },
     ])
+  })
+  it('two calls of one answer: a failure has its place in its own call, the input it was of, and one name for the agent and the chat', async () => {
+    for (const x of ['a', 'b', 'c']) await lent(`outputs/${x}.png`, await picture())
+    const first = world(async (_b, _s, i) => (i === 0 ? refusedPrompt() : flux()))
+    const second = world(async (_b, _s, i) => (i === 0 ? refusedPrompt() : flux()))
+    const one = await makeImages(run(), ask({ model: FLUX, count: 3 }), first.d)
+    const two = await removeBackgrounds(run(), ['outputs/b.png', 'outputs/c.png'], second.d)
+    if ('refused' in one || 'refused' in two) throw new Error('refused')
+    expect(one.failed[0]).toEqual({ n: 1, name: expect.stringMatching(/^a-steel-bottle-on-wet-[0-9a-f]{6}-1$/) as string, why: 'policy' })
+    expect(two.failed).toEqual([{ n: 1, name: expect.stringMatching(/^cut-out-[0-9a-f]{6}-1$/) as string, why: 'policy', input: 'outputs/b.png' }])
+    for (const [w, r] of [[first, one], [second, two]] as const) {
+      const told = w.rpc.callsOf('imagesNoted').at(-1)!.args[1] as { notMade: { n: number; name: string }[] }
+      expect(told.notMade.map(m => [m.n, m.name])).toEqual(r.failed.map(f => [f.n, f.name]))
+    }
   })
   it('a refused call tells nothing, and a word that fails is only logged', async () => {
     const no = world(muse)

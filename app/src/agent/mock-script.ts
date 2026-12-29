@@ -359,7 +359,7 @@ const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes fr
  */
 // Built-in image making: four prints, one of which doesn't come, or ten; and the one the person asks for again.
 const IMAGES_ASK = /\briviera prints?\b/i
-const IMAGE_AGAIN_ASK = /^Try image \d+ again/
+const IMAGE_AGAIN_ASK = /^Try the image "[^"]+" again/
 export const IMAGES_STEPS: readonly string[] = ['Skill', 'mcp__inhouse__make_image']
 export const IMAGES_ANSWER = { some: 'Here are three of the four Riviera prints. The third took too long, so you can ask for it again.', all: 'Here are ten Riviera prints, all bold cut paper with no text.', again: "Here's that print again." } as const
 const MEDIA_ASK = /\bproduct shots?\b/i

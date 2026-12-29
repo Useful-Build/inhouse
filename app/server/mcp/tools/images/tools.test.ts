@@ -5,6 +5,7 @@
 //  - a refusal reads as a picture made, or leaves the agent with nothing to tell the person;
 //  - a refused prompt is offered as one to try again.
 import { describe, expect, it } from 'vitest'
+import type { ImageNotMade } from '../../../../shared/contract/images.ts'
 import type { ImagesAsk, ImagesMade, ImagesRefused } from '../../../images/make.ts'
 import { dataOf } from '../../server/test-support.ts'
 import type { ToolDeps, ToolScope } from '../../server/tool.ts'
@@ -13,6 +14,7 @@ import { makeImage, MakeImageInputSchema, removeBackground, RemoveBackgroundInpu
 const SCOPE: ToolScope = { memberId: 'm_sam', chatId: 'c_1', runId: 'r_1', turnId: 't_1', nowMs: 1, requestId: 'req-1' }
 const REF = `f_${'A'.repeat(22)}`
 const FLUX = 'black-forest-labs/flux-3.1-image'
+const failed = (n: number, why: ImageNotMade, input?: string) => ({ n, name: `mug-abc123-${n}`, why, ...(input === undefined ? {} : { input }) })
 const made = (n: number) => ({ fileId: `f_${n}`, name: `mug-abc123-${n}.jpg`, bytes: 204_800, contentType: 'image/jpeg' })
 
 function door(result: ImagesMade | ImagesRefused = { made: [made(1)], failed: [] }, on = true) {
@@ -93,20 +95,20 @@ describe('what the agent reads', () => {
     expect(JSON.stringify(r)).not.toMatch(/base64|https:/)
   })
   it('the ones that came and, by reason, the ones that did not', async () => {
-    const r = await door({ made: [made(1)], failed: ['late', 'service', 'late'] }).call({ prompt: 'p', count: 4 })
+    const r = await door({ made: [made(3)], failed: [failed(1, 'late'), failed(2, 'service'), failed(4, 'late')] }).call({ prompt: 'p', count: 4 })
     expect(r.isError).toBeUndefined()
-    expect(dataOf(r)).toMatchObject({ not_made: 3 })
-    expect(r.content[0]!.text).toMatch(/Not made: 2 of 4: the model took too long\..* 1 of 4: the model failed\..*Say so\./)
+    expect(dataOf(r)).toMatchObject({ not_made: [{ n: 1, name: 'mug-abc123-1', why: 'late' }, { n: 2, why: 'service' }, { n: 4, why: 'late' }] })
+    expect(r.content[0]!.text).toMatch(/Not made: "mug-abc123-1" \(1 of 4\), "mug-abc123-4" \(4 of 4\): the model took too long\..* "mug-abc123-2" \(2 of 4\): the model failed\..*asks for one again by its name, do only that one: the same call with `count` 1\. Say which\./)
   })
   it('a refused prompt is a plain refusal, not to be sent again', async () => {
-    const r = await door({ made: [], failed: ['policy'] }).call({ prompt: 'p' })
+    const r = await door({ made: [], failed: [failed(1, 'policy')] }).call({ prompt: 'p' })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'policy' } })
-    expect(r.content[0]!.text).toBe("No picture was made: the model's content policy refused it. Don't send it again or try to get round it: tell the person plainly, and offer something else.")
+    expect(r.content[0]!.text).toBe("No picture was made. \"mug-abc123-1\" (1 of 1): the model's content policy refused it. Don't send it again or try to get round it: tell the person plainly, and offer something else. If the person asks for one again by its name, do only that one: the same call with `count` 1.")
   })
   it("a workspace whose account can't pay for images gets one plain sentence, not to be tried again", async () => {
-    const r = await door({ made: [], failed: ['setup', 'setup'] }).call({ prompt: 'p', count: 2 })
+    const r = await door({ made: [], failed: [failed(1, 'setup'), failed(2, 'setup')] }).call({ prompt: 'p', count: 2 })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'setup' } })
-    expect(r.content[0]!.text).toBe("No picture was made. 2 of 2: image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that.")
+    expect(r.content[0]!.text).toBe("No picture was made. Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that.")
   })
   it.each([
     [{ refused: 'day_limit', left: 0 }, /200 pictures a day, and today's are used up\. More can be made after midnight, Berlin time/],
@@ -139,6 +141,12 @@ describe('remove_background', () => {
     expect(dataOf(r)).toMatchObject({ model: 'bria/rmbg-3.0', images: [{ path: 'inputs/mug-abc123-1.jpg' }, {}] })
     expect(r.content[0]!.text).toContain('Cut out 2 pictures with RMBG 3.0.')
     for (const bad of [{ images: [] }, { images: Array(11).fill(REF) }, { images: [REF], prompt: 'p' }, {}]) expect(RemoveBackgroundInputSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+  })
+  it('a cut-out that failed says which picture it was of', async () => {
+    const r = await door({ made: [made(1)], failed: [failed(2, 'late', REF)] }).cut({ images: ['outputs/shot.jpg', REF] })
+    expect(dataOf(r)).toMatchObject({ not_made: [{ n: 2, input: REF }] })
+    expect(r.content[0]!.text).toContain(`"mug-abc123-2" (2 of 2, from "${REF}"): the model took too long.`)
+    expect(r.content[0]!.text).toContain('the same call with only its picture.')
   })
   it("answers to the same switch and says a refusal the same way", async () => {
     const off = door(undefined, false)

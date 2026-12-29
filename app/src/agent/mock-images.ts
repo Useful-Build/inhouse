@@ -18,7 +18,7 @@ export async function playImages(turnId: string, images: DemoImages | undefined,
   for (const n of images.order) {
     await h.pause(IMAGE_MS)
     if (h.over()) return
-    if (images.missed?.n === n) { h.emit({ ...shown, notMade: [images.missed] }); continue }
+    if (images.missed?.n === n) { h.emit({ ...shown, notMade: [{ ...images.missed, name: files[n - 1]!.name.replace(/\.\w+$/, '') }] }); continue }
     const { fileId, name, bytes, contentType, image } = files[n - 1]!
     const saved: TurnFile = { turnId, fileId, name, bytes, contentType, image }
     h.save(saved)

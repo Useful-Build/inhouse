@@ -12,10 +12,10 @@ export const NOT_MADE_TEXT: Readonly<Record<Exclude<ImageNotMade, 'stopped'>, st
   unsaved: "This one couldn't be saved",
 }
 
-/** What Retry sends as the person's message; null when asking again can't help. */
-export function retryWords(n: number, why: Exclude<ImageNotMade, 'stopped'>): string | null {
+/** What Retry sends as the person's message, by the picture's own name; null when asking again can't help. */
+export function retryWords(name: string, why: Exclude<ImageNotMade, 'stopped'>): string | null {
   if (why === 'setup') return null
-  return why === 'policy' || why === 'rejected' ? `Try image ${n} again with a different description.` : `Try image ${n} again.`
+  return why === 'policy' || why === 'rejected' ? `Try the image "${name}" again with a different description.` : `Try the image "${name}" again.`
 }
 
 const SHAPES = [[1, 1], [4, 5], [5, 4], [3, 4], [4, 3], [2, 3], [3, 2], [9, 16], [16, 9], [21, 9], [9, 21]] as const

@@ -613,8 +613,9 @@ Chat: pictures the agent makes
             the set ("2 of 3"), the shape and the model that made it ("4:5 · Muse Image 2.0") and "Use as reference";
             that and Edit attach the picture to the person's next message and put the caret in the box. A picture that
             doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
-            busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try image 3 again."
-            as the person's message (with "a different description" for one the model refused); no Retry where image
+            busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try the image
+            "riviera-prints-7c1e40-3" again." as the person's message: the picture's own name, which the agent was given
+            too, so it's the right one among several calls (with "a different description" for one the model refused); no Retry where image
             making isn't set up, nor Edit or Retry in a task from Slack. A Stop leaves only the pictures that came. A
             reload shows the same places, pictures and reasons
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the

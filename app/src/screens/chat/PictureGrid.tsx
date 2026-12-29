@@ -97,7 +97,7 @@ function MadeTile({ n, place, src, on }: { n: number; place: Place; src?: string
   }, [silk])
   const shape = { aspectRatio: `${place.width} / ${place.height}` }
   if (place.state === 'failed') {
-    const words = retryWords(n, place.why)
+    const words = retryWords(place.name, place.why)
     return (
       <li className="picture-tile" style={shape} data-picture="failed">
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-fill p-1.5 text-center text-sm font-medium text-foreground-2">

@@ -63,7 +63,8 @@ export interface ImageRun { chatId: string; turnId: string; requestId?: string; 
 export interface ImagesAsk extends ImageAsk { model: ImageModel; count: number }
 
 export interface MadeImage { fileId: string; name: string; bytes: number; contentType: string }
-export type ImageFailure = ImageNotMade
+/** One that isn't there: its place among the call's, the name the chat's Retry asks for it by, and for a cut-out the picture it was of. */
+export interface ImageFailure { n: number; name: string; why: ImageNotMade; input?: string }
 export type ImagesRefused =
   /** `reference_turned`: its pixels lie on their side or upside down, with a note to turn them (`isTurned`). */
   | { refused: 'reference_not_found' | 'reference_type' | 'reference_turned'; fileIds: string[] }
@@ -139,16 +140,24 @@ const dataAddress = (f: Found, bytes: Uint8Array) => `data:${f.type};base64,${ba
  * so the status isn't enough. Its rate limit (2018) and a short outage (7005) aren't here: those pass by themselves.
  */
 const CANT_PAY_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2009|2021|2036|2042|2044|2049|2052)\b/
-const CANT_PAY_WORDS = /insufficient[\w ]{0,40}(?:balance|credit|funds)|quota/i
+/** "Quota" alone isn't one of these: Google's limit per minute says it too, down to "check your plan and billing details". */
+const CANT_PAY_WORDS = /insufficient[\w ]{0,40}(?:balance|credit|funds)|insufficient_quota/i
+/** The gateway's "Failed to get response from provider", a plain 400. */
+const NO_ANSWER_CODE = /"(?:code|internalCode)"\s*:\s*"?2005\b/
 
 /** What an error answer means. The body is only searched for a refusal by policy or for payment, never logged or passed on. */
-function failureOf(status: number, body: string): ImageFailure {
+function failureOf(status: number, body: string): ImageNotMade {
   if (CANT_PAY_CODE.test(body) || CANT_PAY_WORDS.test(body)) return 'setup'
   if (/content_policy_violation|moderat/i.test(body)) return 'policy'
   if (status === 401 || status === 402 || status === 403) return 'setup'
   if (status === 429) return 'busy'
-  return status >= 400 && status < 500 && status !== 408 ? 'rejected' : 'service'
+  if (status === 408 || status === 504) return 'late'
+  if (NO_ANSWER_CODE.test(body)) return 'service'
+  return status >= 400 && status < 500 ? 'rejected' : 'service'
 }
+
+/** Whether the request reached the provider and only its answer is missing. */
+const wentUnanswered = (status: number, body: string): boolean => status === 408 || status === 504 || NO_ANSWER_CODE.test(body)
 
 const usageOf = (micro: number): ModelCallUsage => ({ inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 
@@ -168,6 +177,8 @@ interface Work {
   shape: PixelSize
   /** Each picture's file name. */
   names: readonly string[]
+  /** For a cut-out, what each is of, as the agent named it. */
+  inputs?: readonly string[]
   /** The files can be many times a usual picture's size. */
   large: boolean
   /** Requests out at once. */
@@ -236,7 +247,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   const mark = newMark()
   return produce(run, {
     shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, rates: null, price: CUTOUT_MODEL.micro,
-    names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')),
+    names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')), inputs: refs,
     large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, several: false, onePrompt: false,
     body: async ([i]) => {
       const f = found[i!]!
@@ -265,7 +276,7 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   }
 
   const made = new Map<Place, MadeImage>()
-  const failed = new Map<Place, ImageFailure>()
+  const failed = new Map<Place, ImageNotMade>()
   /** The places whose bytes reached R2: one that isn't kept has them deleted. */
   const written = new Set<Place>()
   try {
@@ -274,8 +285,12 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   } finally {
     for (const p of places) if (!made.has(p)) await drop(p, written.has(p), d)
   }
-  return { made: places.flatMap(p => made.get(p) ?? []), failed: places.flatMap(p => failed.get(p) ?? []) }
+  return { made: places.flatMap(p => made.get(p) ?? []), failed: notMadeOf(places, failed).map(f => ({ ...f, ...(work.inputs === undefined ? {} : { input: work.inputs[f.n - 1]! }) })) }
 }
+
+/** The places that stay empty. The name is the file's it would have been, less its ending: no other call's picture has it. */
+const notMadeOf = (places: readonly Place[], failed: ReadonlyMap<Place, ImageNotMade>) =>
+  places.flatMap((p, i) => (failed.has(p) ? [{ n: i + 1, name: p.name.replace(/\.\w+$/, ''), why: failed.get(p)! }] : []))
 
 /** Frees a place with no picture kept in it. The object goes only once its row has: a row the turn's own confirm saved keeps it. */
 async function drop(p: Place, written: boolean, d: ImageDeps): Promise<void> {
@@ -287,7 +302,7 @@ async function drop(p: Place, written: boolean, d: ImageDeps): Promise<void> {
   }
 }
 
-type Outcome = { made: Map<Place, MadeImage>; failed: Map<Place, ImageFailure>; written: Set<Place> }
+type Outcome = { made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; written: Set<Place> }
 
 /** The admitted part: from the gate's word to its close. Null once the pictures were tried. */
 async function spend(run: ImageRun, work: Work, callId: string, places: Place[], out: Outcome, d: ImageDeps): Promise<ImagesRefused | null> {
@@ -319,7 +334,7 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
     const meta: CallMeta = { turnId, ...(run.requestId !== undefined ? { requestId: run.requestId } : {}) }
     /** Tells the chat how the call's pictures stand, one word after another. The pictures don't depend on it. */
     const note = () => {
-      const notMade = places.flatMap((p, i) => (out.failed.has(p) ? [{ n: i + 1, why: out.failed.get(p)! }] : []))
+      const notMade = notMadeOf(places, out.failed)
       noted = noted.then(() => d.rpc.imagesNoted(turnId, { call: callId, count: places.length, ...work.shape, notMade }))
         .catch((e: unknown) => d.log({ event: 'image_note_failed', error: safeError(e) }))
       return noted
@@ -327,12 +342,12 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
     let noted: Promise<void> = Promise.resolve()
     // Before any picture, so each has a place to come to.
     await note()
-    const fail = (these: readonly Place[], why: ImageFailure) => {
+    const fail = (these: readonly Place[], why: ImageNotMade) => {
       these.forEach(p => out.failed.set(p, why))
       void note()
     }
     /** Why the call's other requests aren't sent: they'd be answered the same. */
-    let halt: ImageFailure | null = null
+    let halt: ImageNotMade | null = null
 
     const request = async (these: Place[]) => {
       if (halt !== null) return fail(these, halt)
@@ -350,7 +365,8 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
         const body = res.body === null ? new Uint8Array() : await readCapped(new Response(endsWith(signal, res.body)) as unknown as Request, ANSWER_MAX_BYTES)
         const text = body === null ? '' : new TextDecoder().decode(body)
         if (!res.ok) {
-          spent -= cost
+          // One that went out and got no answer may have been billed: it stays counted whole, as one that timed out here is.
+          if (!wentUnanswered(res.status, text)) spent -= cost
           const why = failureOf(res.status, text)
           if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
           d.log({ event: 'image_call_refused', model, status: res.status, why, ms: d.now() - since })
