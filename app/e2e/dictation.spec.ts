@@ -263,6 +263,8 @@ test('A first press still loading does not turn the microphone on in the next ta
   const tasks = page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-open]')
   await tasks.nth(0).click()
   await expect(mic(page)).toBeVisible()
+  await holdMicrophone(page)
+  await allowMicrophone(page)
   // Dictation's own code, held back until they've moved on.
   let release = () => {}
   const moved = new Promise<void>(done => { release = done })
@@ -273,11 +275,17 @@ test('A first press still loading does not turn the microphone on in the next ta
   const before = page.url()
   await tasks.nth(1).click()
   await expect(page).not.toHaveURL(before)
+  // The engine comes last, with or without a press to serve. Once it has run and the page has drawn, a press that had
+  // followed them here would have asked for the microphone.
+  const engine = page.waitForResponse(/\/assets\/scripted-engine/)
   release()
-  await expect(composer(page).locator('.dictation-foot')).toBeAttached()
-  // Pressed there, it records, and that's the only time the microphone opened.
+  await page.evaluate(async url => {
+    await import(url)
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+  }, (await engine).url())
+  expect(await timesAsked(page)).toBe(0)
+  await expect(composer(page)).not.toHaveAttribute('data-dictation')
   await dictate(page)
-  expect(await page.evaluate(() => (window as unknown as { micStreams: MediaStream[] }).micStreams.length)).toBe(1)
 })
 
 test('It works in a started task, and with reduced motion', async ({ page }) => {
