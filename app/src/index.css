@@ -565,6 +565,7 @@
   --yarl__color_button_disabled: var(--faint);
   --yarl__button_filter: none;
   --yarl__button_padding: 0;
+  --yarl__navigation_button_padding: 0;
   --yarl__toolbar_padding: 12px;
   --yarl__slide_icon_error_color: var(--destructive);
 }
