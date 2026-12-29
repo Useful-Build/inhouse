@@ -2051,7 +2051,7 @@ Skills: list
             with no paid eval yet), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
             shows up with no code change), each with a title and one plain line written for people (`WORDS` in
             `server/skills/list.ts`, sent as `title` and `line`; the file's name stays the id in links, Use and the runner, and
-            its `description` is the agent's; search finds a skill by its title, id or line) and three short example requests
+            its `description` is the agent's; search finds a skill by its title, id, line or that description, so "docx" works) and three short example requests
             for its page (`EXAMPLES` in `server/skills/list.ts`; the demo's sample skills carry three too), while
             the engine's bundled `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the
             answer's Mermaid block, so it is neither listed nor allowed; then the brand's own from `GET /api/skills` (read again each time the

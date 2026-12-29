@@ -105,8 +105,9 @@ export function Skills() {
   const slugs = skillSlugs(data, st)
   const every = st.skillsExtra.concat(data.skills)
   const of: Record<SkillTab, SkillDef[]> = { all: every, mine: every.filter(s => s.mine), team: every.filter(s => !s.mine) }
+  // The description the agent reads counts too: it names the file types (docx, xlsx) the plain line leaves out.
   const sections = (['mine', 'team'] as const).filter(k => tab === 'all' || tab === k)
-    .map(k => ({ title: SHOW[k], skills: of[k].filter(s => hit(`${skillTitle(s)} ${s.n}`, skillLine(s))) })).filter(g => g.skills.length > 0)
+    .map(k => ({ title: SHOW[k], skills: of[k].filter(s => hit(`${skillTitle(s)} ${s.n}`, `${skillLine(s)} ${s.d}`)) })).filter(g => g.skills.length > 0)
   const suggestions = tab === 'all' ? data.skillSuggestions.filter(s => hit(s.n, s.d)) : []
   const toolName = (k: string) => data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k
   // The agent's Skill Creator makes it with the person in a new task, and saves it for them.

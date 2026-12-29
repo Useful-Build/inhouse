@@ -87,15 +87,15 @@ const search = (words: string) => act(async () => {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 })
 
-test("a skill with a title shows it and its line, is found by either name, and Use still names its id", async () => {
+test("a skill with a title shows it and its line, is found by either name or the agent's own description, and Use still names its id", async () => {
   const data = agent.read()
-  const pdf = { n: 'pdf', d: 'Written for the agent with the skill_save tool.', title: 'PDF reports', line: 'Makes PDF reports.', icon: 'info', need: 0 as const, by: 'Inhouse', used: '' }
+  const pdf = { n: 'pdf', d: 'Written for the agent: fills a workbook with the skill_save tool.', title: 'PDF reports', line: 'Makes PDF reports.', icon: 'info', need: 0 as const, by: 'Inhouse', used: '' }
   const read = vi.spyOn(agent, 'read').mockReturnValue({ ...data, skills: [...data.skills, pdf] })
   try {
     await act(async () => root.unmount())
     root = createRoot(host)
     await act(async () => root.render(createElement(TooltipProvider, null, createElement(Skills))))
-    for (const words of ['pdf rep', 'PDF']) {
+    for (const words of ['pdf rep', 'PDF', 'workbook']) {
       await search(words)
       expect([...host.querySelectorAll('[data-skill-open]')].map(b => b.textContent), words).toEqual(['PDF reports'])
     }
