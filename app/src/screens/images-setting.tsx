@@ -1,14 +1,25 @@
-// The way to the Make images switch from where image making comes up: an Admin gets the link, a Member reads who can do it.
+// What to do about image making where it comes up. An Admin gets the link to its switch; a Member reads who can turn it on
+// while it's off. Not set up is nobody's switch to flip, so both read who to write to.
 import { useSyncExternalStore } from 'react'
 import { agent } from '../agent'
 import { useUi } from '../state/store'
+import type { ImageMaking } from '../state/image-making'
+import { SUPPORT_LINE } from '../../shared/support-contact'
 import { Button } from '../ui'
 
-export function ImagesSetting() {
-  const me = useSyncExternalStore(agent.subscribe, agent.me)
-  if (me === null) return null
-  if (!me.can.editBrandSettings) return <span data-images-setting className="text-sm text-muted-foreground">An Admin can turn this on</span>
+const openImages = () => {
+  const { openSettings, patch } = useUi.getState()
+  openSettings('team-agent')
+  patch({ setGroup: 'Images' })
+}
+
+export function ImagesSetting({ making }: { making: ImageMaking }) {
+  const admin = useSyncExternalStore(agent.subscribe, agent.me)?.can.editBrandSettings
   return (
-    <Button data-images-setting variant="link" size="sm" className="h-auto px-0 text-brand-text" onClick={() => useUi.getState().openSettings('team-agent')}>Open image settings</Button>
+    <>
+      {making === 'no-provider' && <span className="text-sm font-normal text-muted-foreground">{SUPPORT_LINE}</span>}
+      {admin === false && making === 'off' && <span className="text-sm text-muted-foreground">An Admin can turn this on</span>}
+      {admin && <Button variant="link" size="sm" className="h-auto px-0 text-brand-text" onClick={openImages}>Open image settings</Button>}
+    </>
   )
 }

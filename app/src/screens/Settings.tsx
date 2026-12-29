@@ -233,6 +233,19 @@ export function Settings() {
     contentRef.current.scrollTop = positions.current.get(setTab) ?? 0
   }, [setTab, phone])
 
+  // A link to one group lands on it: its title takes focus, so the page's own title doesn't. After the two above, which start a page at its top.
+  const setGroup = useUi(s => s.setGroup)
+  useLayoutEffect(() => {
+    if (setGroup === null) return
+    ui.patch({ setGroup: null })
+    const title = contentRef.current?.querySelector<HTMLElement>(`[data-settings-group="${setGroup}"] h2`)
+    if (!title) return
+    title.tabIndex = -1
+    title.classList.add('outline-none')
+    title.focus({ preventScroll: true })
+    title.scrollIntoView({ block: 'start' })
+  }, [setGroup, ui])
+
   // The Slack notices page reads its channels while it's open; an Admin also reads the picker.
   const notify = useNotifyChannels(setTab === 'team-slack' && hasSlack(data.tools), mayEditNotify(me?.can))
   const pick = (k: string) => ui.openSettings(k)
@@ -376,7 +389,7 @@ export function Settings() {
           {page.sections.filter(sec => sec === onItsWay || ((sec.rows.length > 0 || sec.empty || sec.websites || sec.spend) && !sec.needs?.some(k => listState(data, k) !== 'ready'))).map((sec, si) => sec === onItsWay ? <ListLoading key="loading" rows={sec.rows.length || (sec.spend ? 1 : 3)} /> : sec.spend ? <SpendBar key={`${si}|${sec.label}`} info={sec.spend} /> : sec.websites ? (
             <WebsiteList key={`${si}|${sec.label}`} saved={sec.websites.saved} open={sec.websites.open} editable={mayEditWebsites(me?.can, demo === null)} />
           ) : (
-            <section key={`${si}|${sec.label}`} className={sec.label ? undefined : 'mt-4.5'}>
+            <section key={`${si}|${sec.label}`} data-settings-group={sec.label} className={sec.label ? undefined : 'mt-4.5'}>
               {sec.label && <SectionHeader title={sec.label} className={cn('mb-2.5', si === 0 ? 'mt-5' : 'mt-8')} />}
               {sec.empty && <EmptyState>{sec.empty}</EmptyState>}
               {sec.rows.length > 0 && (

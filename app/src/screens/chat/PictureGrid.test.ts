@@ -5,7 +5,7 @@
 //  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
 //  - a control has no name of its own; Edit or Download acts on another picture;
 //  - one that can't be made holds a tall empty tile, or the others lose their numbers when it leaves the grid;
-//  - where image making isn't set up, an Admin has no way to the setting, or a Member is offered one;
+//  - where image making isn't set up nobody reads who can fix it, a Member is told an Admin can turn it on (it is on), or is offered the Admin's link;
 //  - ten pictures don't fold, or a folded one can't be reached;
 //  - with less motion asked for, a picture waits for a lift that never runs.
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -13,6 +13,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { TurnFile } from '../../../shared/contract/runs'
+import { SUPPORT_LINE } from '../../../shared/support-contact'
 import type { LargeMedia } from './ImageWindow'
 import { placesOf, type AnswerCall } from './made-images'
 
@@ -101,23 +102,23 @@ test("pictures that can't be made are one short line with no shape or Retry, not
   expect(states()).toEqual(['waiting silk', 'waiting silk'])
   await render([], [call(2, { notMade: [miss(1, 'setup'), miss(2, 'setup')] })])
   expect(host.querySelector('ol')).toBeNull()
-  expect(lines().map(l => l.textContent)).toEqual(["!Image making isn't set up yetOpen image settings"])
+  expect(lines().map(l => l.textContent)).toEqual([`!Image making isn't set up yet${SUPPORT_LINE}Open image settings`])
   expect(lines()[0]!.style.aspectRatio).toBe('')
   expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Open image settings'])
 })
 
-test("where image making isn't set up, an Admin's line opens the setting and a Member's says who can", async () => {
+test("where image making isn't set up, the line says who to write to, and only an Admin's opens the setting", async () => {
   const unset = [call(1, { notMade: [miss(1, 'setup')] })]
   await render([], unset)
   await act(async () => { lines()[0]!.querySelector('button')!.click() })
-  expect([useUi.getState().page, useUi.getState().setTab]).toEqual(['settings', 'team-agent'])
+  expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-agent', setGroup: 'Images' })
   const me = agent.me()!
   const member = { ...me, role: 'member' as const, can: { ...me.can, editBrandSettings: false } }
   vi.spyOn(agent, 'me').mockImplementation(() => member)
   act(() => root.unmount())
   root = createRoot(host)
   await render([], unset)
-  expect(lines()[0]!.textContent).toBe("!Image making isn't set up yetAn Admin can turn this on")
+  expect(lines()[0]!.textContent).toBe(`!Image making isn't set up yet${SUPPORT_LINE}`)
   expect(host.querySelector('button')).toBeNull()
 })
 
@@ -128,7 +129,8 @@ test('beside other pictures each one that can\'t be made is its own line; a retr
   expect(tiles()[1]!.style.aspectRatio).toBe('1 / 1')
   act(() => { button('Retry image 3')!.click() })
   expect(retried).toEqual(['Try the image "riviera-prints-7c1e41-3" again.'])
-  expect(lines()).toHaveLength(2)
+  // What to do about it is said once.
+  expect(lines().map(l => l.textContent!.includes(SUPPORT_LINE))).toEqual([true, false])
 })
 
 test('with two calls in one answer, Retry names the picture of the call it failed in, not its number in the grid', async () => {

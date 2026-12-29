@@ -6,6 +6,7 @@
 //  - the Images skill hides whether images can be made, or offers a Member an Admin's link;
 //  - references show while the instructions are still loading, so a click on one races the text above it.
 import { act, createElement } from 'react'
+import { SUPPORT_LINE } from '../../shared/support-contact'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
@@ -115,19 +116,26 @@ const asMember = () => {
 
 test("the Images skill says whether images can be made, and its link opens the setting for an Admin", async () => {
   await openOurs('images', {}, false)
-  expect(making()!.textContent).toBe('Not set up yetOpen image settings')
+  expect(making()!.textContent).toBe(`On, but not set up for this workspace yet${SUPPORT_LINE}Open image settings`)
   await act(async () => { making()!.querySelector('button')!.click() })
-  expect([useUi.getState().page, useUi.getState().setTab]).toEqual(['settings', 'team-agent'])
+  expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-agent', setGroup: 'Images' })
 })
 
-test('a Member reads who can turn image making on, with no link, and nothing more while it is on', async () => {
+test('a Member reads that an Admin can turn it on only while it is off, who to write to when it is on but not set up, and never a link', async () => {
   asMember()
   await openOurs('images', {}, false)
-  expect(making()!.textContent).toBe('Not set up yetAn Admin can turn this on')
+  expect(making()!.textContent).toBe(`On, but not set up for this workspace yet${SUPPORT_LINE}`)
   expect(making()!.querySelector('button')).toBeNull()
   act(() => root!.unmount()); host.remove()
   await openOurs('images', {}, true)
   expect(making()!.textContent).toBe('On')
+  act(() => root!.unmount()); host.remove()
+  const state = agent.getSnapshot()
+  const off = { ...state, toggles: { ...state.toggles, 't:images': false } }
+  vi.spyOn(agent, 'getSnapshot').mockImplementation(() => off)
+  await openOurs('images', {}, true)
+  expect(making()!.textContent).toBe('OffAn Admin can turn this on')
+  expect(making()!.querySelector('button')).toBeNull()
 })
 
 test('no other skill, a team-made "images" included, says anything about image making', async () => {

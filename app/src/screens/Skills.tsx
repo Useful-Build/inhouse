@@ -163,7 +163,7 @@ const changedDay = (at: NonNullable<SkillDef['updatedAt']>): string => {
   return fmtDayWord(at, nowOf(), d) === 'today' ? 'Today' : fmtDay(at, d)
 }
 
-const IMAGE_MAKING_LABEL: Record<ImageMaking, string> = { on: 'On', off: 'Off', 'no-provider': 'Not set up yet' }
+const IMAGE_MAKING_LABEL: Record<ImageMaking, string> = { on: 'On', off: 'Off', 'no-provider': 'On, but not set up for this workspace yet' }
 
 /** The "About" rows of a skill's page. */
 export function skillFacts(s: SkillDef): [string, string][] {
@@ -300,8 +300,7 @@ export function SkillPage() {
     <DetailSection title="About" gap="facts">
       <DetailFacts facts={[
         ...skillFacts(s).map(([label, value]) => ({ label, value })),
-        // An Admin always gets the way to the switch; a Member only when there is something to turn on.
-        ...(making === null ? [] : [{ label: 'Make images', value: IMAGE_MAKING_LABEL[making], action: making !== 'on' || agent.me()?.can.editBrandSettings ? <ImagesSetting /> : undefined }]),
+        ...(making === null ? [] : [{ label: 'Make images', value: IMAGE_MAKING_LABEL[making], action: <ImagesSetting making={making} /> }]),
       ]} />
     </DetailSection>
     {toolsOf.length > 0 && (

@@ -117,7 +117,7 @@ const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 const IMAGE_MAKING: Record<ImageMaking, string> = {
   on: 'Allow your Inhouse agent to make and edit images. Each one counts toward your monthly spending limit.',
   off: "Switched off. Your Inhouse agent can't make or edit images until an Admin turns this on.",
-  'no-provider': `Switched on, but it can't run yet: no image provider is set up. ${SUPPORT_LINE}`,
+  'no-provider': `Switched on, but image making isn't set up for this workspace yet. ${SUPPORT_LINE}`,
 }
 const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted']
 

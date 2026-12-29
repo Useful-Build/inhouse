@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The Settings search from the keyboard. Ways it could break: Down doesn't reach the first match, Enter opens nothing or
 // the wrong page, Enter in an empty box leaves the page, or either key acts while an input method is composing.
+// And the link to one group of a page: it opens at the page's top, or takes the person there again on their next visit.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -48,6 +49,19 @@ test('image, images and picture each find the Make images switch', async () => {
     const row = [...host.querySelectorAll('[data-nav-row]')].find(r => r.textContent!.includes('Inhouse agent'))
     expect(row?.textContent, word).toContain('Make images')
   }
+})
+
+test('a link to the Images group scrolls to it and focuses its title, once', async () => {
+  const seen: Element[] = []
+  Element.prototype.scrollIntoView = function () { seen.push(this) }
+  await act(async () => { useUi.getState().openSettings('team-agent'); useUi.getState().patch({ setGroup: 'Images' }) })
+  const title = host.querySelector('[data-settings-group="Images"] h2')!
+  expect(title.textContent).toBe('Images')
+  expect(seen).toEqual([title])
+  expect(document.activeElement).toBe(title)
+  await act(async () => useUi.getState().openSettings('you-general'))
+  await act(async () => useUi.getState().openSettings('team-agent'))
+  expect(seen).toHaveLength(1)
 })
 
 test('Enter does nothing in an empty box, with no match or while composing', async () => {

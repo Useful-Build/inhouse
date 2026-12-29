@@ -72,7 +72,7 @@ export default function PictureGrid({ places, saved, ...on }: PictureGridProps) 
             <li key={l.key} data-picture="failed" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-fill px-3 py-2 text-sm font-medium text-foreground-2">
               <FailedMark />
               <span>{l.text}</span>
-              {l.setup && <ImagesSetting />}
+              {l === lines.find(x => x.setup) && <ImagesSetting making="no-provider" />}
             </li>
           ))}
         </ul>

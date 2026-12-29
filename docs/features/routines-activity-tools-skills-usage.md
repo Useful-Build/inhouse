@@ -2135,8 +2135,8 @@ Skills: a skill's page
             get); Use starts a new task holding `Use the "<name>" skill: `; a "Try asking" card shows its question alone and
             asks `Use the "<name>" skill: <question>`, except one about a file the person has to attach (route 79's
             `needsFile`), which puts those words in a new task with focus on Attach and sends nothing; the Images skill's
-            "About" has a "Make images" row: On, Off or Not set up yet, with "Open image settings" for an Admin and, unless
-            it's on, "An Admin can turn this on" for a Member; every built-in has three examples (route 79 sends `examples`, and
+            "About" has a "Make images" row: On, Off ("An Admin can turn this on" for a Member) or "On, but not set up for
+            this workspace yet" with who to write to, and "Open image settings" for an Admin; every built-in has three examples (route 79 sends `examples`, and
             still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in
             or brand, shows its instructions open under "Instructions"; the Pages rows wait until the instructions are
             read or have failed to load; the product reads the instructions from
