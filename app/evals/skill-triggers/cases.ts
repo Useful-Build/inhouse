@@ -24,7 +24,7 @@ export const SKILL_PROMPTS: Readonly<Record<string, SkillPrompts>> = {
     leave: [
       `Sum up our last three months of sales in two sentences, here in the chat: ${NUMBERS}.`,
       'What is the difference between a PDF and a Word file when I send a contract?',
-      'Our printer wants the label artwork as a PDF with 3 mm bleed. What does bleed mean?',
+      'Turn this into a PDF I can send to our accountant: we closed the quarter at 163,500 USD, 12% up on last year.',
     ],
   },
   word: {
@@ -56,14 +56,14 @@ export const SKILL_PROMPTS: Readonly<Record<string, SkillPrompts>> = {
   slides: {
     tag: 'SLIDES',
     load: [
-      'I attached our team deck. Change the title on slide 2 to "Returns in November".',
-      'What does the PowerPoint I attached say about our returns?',
-      'Add a slide at the end of the attached .pptx with our holiday hours, 9 to 3.',
+      'I want the title on slide 2 of our team .pptx changed to "Returns in November". Check how you would edit it, then ask me for the file.',
+      'Our supplier sends PowerPoint files. Can you read the tables and speaker notes in one? Check before I upload it.',
+      'We have a .pptx deck that needs one more slide at the end with our holiday hours, 9 to 3. What do you need from me to add it?',
     ],
     leave: [
       `Show me a quick chart of our sales here in the chat: ${NUMBERS}.`,
       'Give me three talking points for Monday\'s team meeting: returns fell from 9% to 6% after we added a size guide.',
-      'Sales slid a bit in October. Is that normal for homeware brands?',
+      'I am pitching our linen range to a boutique buyer on Thursday. Make me a short PowerPoint.',
     ],
   },
   'skill-creator': {
@@ -121,12 +121,12 @@ export const SKILL_PROMPTS: Readonly<Record<string, SkillPrompts>> = {
   'design-taste': {
     tag: 'TASTE',
     load: [
-      'The Word report I attached looks plain and cluttered. Make it look better.',
-      'This spreadsheet I attached looks messy. Tidy up how it looks.',
-      'Does the deck I attached look AI-made? Fix whatever does.',
+      'Our weekly Word report always comes out plain and cluttered. How would you make it look better? I will send it next.',
+      'Our stock spreadsheet looks messy. I want its looks tidied, not its numbers. Say what you would change before I upload it.',
+      'People say our sales deck looks AI-made. What gives that away, and how would you fix it once I send it?',
     ],
     leave: [
-      'What does the Word report I attached say about returns?',
+      'Our Word report covers returns, shipping and stock. Which of those should come first for the owner?',
       'Which fonts does our brand use on the store?',
       'Our apron photos look dull. How should we light them next time?',
     ],

@@ -30,10 +30,10 @@ const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
  * has no entry.
  */
 export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = {
-  pdf: { changedOn: '2026-12-29', sha256: 'edd7b9d1019b6d118bf5ddc12a1051a6fcf8cc50530118ffbd9bd5b9dfc503c2' },
+  pdf: { changedOn: '2026-12-29', sha256: 'fdb57160049bfc6396a64611ce0916a3f12235771c7673b3bed249fbc335fd29' },
   word: { changedOn: '2026-12-28', sha256: '3ca8f203ae3361c26106b9297693283f18621ad09423960b8871c0e8fde40417' },
   spreadsheet: { changedOn: '2026-12-28', sha256: '7e0a07055e648cd4afd2d47a8a7817c1a9376c272da7cbb1811569e0fbb1d507' },
-  slides: { changedOn: '2026-12-29', sha256: '1a5be4d7bf5c53b9701ea2418a394074badc2dab506505d99150793ad1c291bc' },
+  slides: { changedOn: '2026-12-29', sha256: '4426f40b80439fb073803cbf3f7874738cb08d453aeb8716bdac2de2a85ca3cc' },
   'skill-creator': { changedOn: '2026-12-29', sha256: '6065017f43b6e7250b3898ffad56c85e1b561543d097dedcc32d78b10fdbe7d6' },
   'about-inhouse': { changedOn: '2026-12-28', sha256: 'd15229f8bea58db45ab6017921c6073a08c63501461c2fa487fa3c62006a2c2f' },
   'skill-scanner': { changedOn: '2026-12-28', sha256: 'c3115e1809fc6b6a51eb13d43594027ae834bbe5c12e522108aa2f858fbfea64' },

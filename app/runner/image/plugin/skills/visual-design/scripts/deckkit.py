@@ -470,7 +470,8 @@ class Deck:
         self._limit("verdict", "proof", proof)
         s = self._new("verdict", notes=notes)
         top = 0.7 if figures else 1.3
-        self._head(self.text(s, M, top, balanced_width(claim, 46, span(11), self.display), 2.6, claim, size=46, bold=True, font=self.display, anchor="b", spacing=1.0))
+        head = self._head(self.text(s, M, top, balanced_width(claim, 46, span(11), self.display), 2.6, claim, size=46, bold=True, font=self.display, anchor="b", spacing=1.0))
+        head.name = "Claim"  # set bigger and lower than a page title on purpose, so check_deck leaves it out of drift
         self.text(s, M, top + 2.85, span(9), 1.1, proof, size=24 * self.k, color=self.c("muted"), spacing=1.2)
         for i, (v, lab) in enumerate(list(figures)[:3]):
             x, w = col(i * 4), span(4) - 0.2

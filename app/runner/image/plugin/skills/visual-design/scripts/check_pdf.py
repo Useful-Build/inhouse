@@ -136,12 +136,20 @@ def image_boxes(page, reader):
 
 def text_runs(page):
     """(x, y, x_end, size, font base name, text) for every text run on the page."""
-    runs = []
+    runs, start = [], []
+
+    # pypdf 3.4 hands a run to the visitor only once the cursor has moved on, with the new position, so keep the
+    # position each run was first drawn at
+    def before(op, operands, cm, tm):
+        if op in (b"Tj", b"TJ") and not start:
+            start.append(mul([float(v) for v in tm], [float(v) for v in cm]))
 
     def visit(text, cm, tm, font, size):
-        if not text or not text.strip() or font is None:
+        if not text:
             return
-        m = mul([float(v) for v in tm], [float(v) for v in cm])
+        m = start.pop() if start else mul([float(v) for v in tm], [float(v) for v in cm])
+        if not text.strip() or font is None:
+            return
         scale = (m[0] ** 2 + m[1] ** 2) ** 0.5
         eff = float(size or 0) * scale
         base = base_name(font)
@@ -159,7 +167,7 @@ def text_runs(page):
             width = max(stringWidth(ln.strip(), face, eff) if face else 0.5 * eff * len(ln) for ln in text.split("\n"))
         runs.append((m[4], m[5], m[4] + width, eff, base, text.rstrip("\n")))
 
-    page.extract_text(visitor_text=visit)
+    page.extract_text(visitor_text=visit, visitor_operand_before=before)
     return runs
 
 

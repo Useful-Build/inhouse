@@ -5,7 +5,7 @@ description: Read or edit a PowerPoint (.pptx) deck someone attached. A new deck
 
 # Slide decks
 
-Use this skill when the person asks for a slide deck, presentation, pitch, or `.pptx` file, or asks you to read a `.pptx` file from `inputs/`.
+Read or edit a PowerPoint (.pptx) deck someone attached. A new deck uses visual-design.
 
 ## Environment and tools
 

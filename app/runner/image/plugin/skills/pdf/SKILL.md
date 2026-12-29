@@ -7,7 +7,7 @@ description: Make a plain PDF such as a letter, form, invoice or price list, or 
 
 # PDF files
 
-Use this skill when the person asks for a PDF report, summary, invoice, brief, or one-pager, or asks you to read a PDF from `inputs/`.
+Make a plain PDF such as a letter, form, invoice or price list, or read a PDF you attach. A report, summary or one-pager with numbers uses visual-design.
 
 ## Environment and tools
 

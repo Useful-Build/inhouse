@@ -367,7 +367,8 @@ def check(path):
         plain = 1 < n < count and not field
         if head and plain:
             size, t = head
-            titles.append((n, round(t.left * ctx.scale), round(t.top * ctx.scale), size))
+            if t.name != "Claim":  # the kit's verdict layout places its claim apart from the page titles
+                titles.append((n, round(t.left * ctx.scale), round(t.top * ctx.scale), size))
             *_, text_lines = measure(t.text_frame, t.width * ctx.scale * 0.97, ctx, inherited(t, prs))  # LibreOffice wraps about 3% early
             if len(text_lines) > 1 and len(text_lines[-1].split()) == 1:
                 warns.append(f'slide {n}: WARN lone word: the title ends on "{text_lines[-1]}" alone: narrow its box or cut a word')
