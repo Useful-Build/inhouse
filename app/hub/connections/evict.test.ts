@@ -91,14 +91,15 @@ describe('at the cap, connects nobody can finish make room', () => {
   })
 })
 
-describe('one that connected is never taken', () => {
-  const ONCE: [string, ConnectionBindingInput, Partial<ConnectionRecord>][] = [
+describe('one that connected, or waits for nothing, is never taken', () => {
+  const KEPT: [string, ConnectionBindingInput, Partial<ConnectionRecord>][] = [
     ['signed in once, disconnected since', signinAt(XERO), { signedInAtMs: 1 }],
     ['read once', signinAt(XERO), { lastReadAtMs: 1 }],
     ['held a key once: its tools are still there', keyAt(INTERCOM_SSE), { tools: [tool] }],
+    ['not waiting for a sign-in or key, so listed', binding(XERO), {}],
     ['live', signinAt(XERO), { state: 'live', signedInAtMs: 1, token: envelope }],
   ]
-  it.each(ONCE)('%s', async (_name, b, fields) => {
+  it.each(KEPT)('%s', async (_name, b, fields) => {
     const w = world()
     expect((await prep(w, 'gone', b)).ok).toBe(true)
     change(w, 'gone', fields)
@@ -141,13 +142,13 @@ describe('a change between the read and the removal', () => {
   })
 })
 
-it('one whose object can\'t be read keeps its slot, and the others still make room', async () => {
+it.each(['connectionSummary', 'connectionOp'])('one whose object throws on %s keeps its slot, and the others still make room', async failing => {
   const w = world()
   await prep(w, 'broken', signinAt(XERO))
   await prep(w, 'gone', signinAt(XERO))
   await fill(w)
   w.around = async (accountId, method, call) => {
-    if (accountId === 'mcp:broken' && method === 'connectionSummary') throw new Error('object unreachable')
+    if (accountId === 'mcp:broken' && method === failing) throw new Error('object unreachable')
     return call()
   }
   expect((await prep(w, 'onemore')).ok).toBe(true)
@@ -156,4 +157,23 @@ it('one whose object can\'t be read keeps its slot, and the others still make ro
   expect(ids).not.toContain('mcp:gone')
   const listed = await listConnections(w.deps(), server, { only: 'mcp:gone' })
   expect(listed).toEqual({ ok: true, value: [] })
+})
+
+it('a connect that read a full index before another one made the room goes through too', async () => {
+  const w = world()
+  await prep(w, 'gone1', signinAt(XERO))
+  await prep(w, 'gone2', signinAt(XERO))
+  await fill(w)
+  let overlapped = false
+  w.around = async (_accountId, method, call) => {
+    const answer = await call()
+    if (method === 'indexList' && !overlapped) {
+      overlapped = true
+      expect((await prep(w, 'first')).ok).toBe(true)
+    }
+    return answer
+  }
+  expect((await prep(w, 'second')).ok).toBe(true)
+  expect(await listedIds(w)).toEqual(expect.arrayContaining(['mcp:first', 'mcp:second']))
+  expect(await listedIds(w)).toHaveLength(CONNECTION_CAPS.perBrand)
 })
