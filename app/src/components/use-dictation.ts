@@ -36,6 +36,7 @@ export function useDictation(host: DictationHost) {
   }, [])
   const press = async () => {
     if (loading.current) return
+    const pressedIn = latest.current.scope()
     if (!made.current) {
       loading.current = true
       try {
@@ -49,7 +50,8 @@ export function useDictation(host: DictationHost) {
       }
       if (here.current && !made.current) make.current()
     }
-    await made.current?.press()
+    // They may have opened another conversation while the parts loaded: the press was for the last one.
+    if (latest.current.scope() === pressedIn) await made.current?.press()
   }
   // A chat's composer stays on the page from one task to the next.
   const scope = host.scope()

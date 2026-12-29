@@ -258,6 +258,28 @@ test('A second press or leaving while the browser asks leaves no microphone on',
   expect(await timesAsked(page)).toBe(1)
 })
 
+test('A first press still loading does not turn the microphone on in the next task', async ({ page }) => {
+  await openToday(page)
+  const tasks = page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-open]')
+  await tasks.nth(0).click()
+  await expect(mic(page)).toBeVisible()
+  // Dictation's own code, held back until they've moved on.
+  let release = () => {}
+  const moved = new Promise<void>(done => { release = done })
+  let held = 0
+  await page.route('**/assets/*.js', async route => { held++; await moved; await route.continue() })
+  await mic(page).click()
+  await expect.poll(() => held).toBeGreaterThan(0)
+  const before = page.url()
+  await tasks.nth(1).click()
+  await expect(page).not.toHaveURL(before)
+  release()
+  await expect(composer(page).locator('.dictation-foot')).toBeAttached()
+  // Pressed there, it records, and that's the only time the microphone opened.
+  await dictate(page)
+  expect(await page.evaluate(() => (window as unknown as { micStreams: MediaStream[] }).micStreams.length)).toBe(1)
+})
+
 test('It works in a started task, and with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openToday(page, { finishMs: 50 })
