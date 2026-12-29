@@ -150,6 +150,7 @@ export const ICON_NAMES = [
   'upload_file',
   'view_list',
   'view_quilt',
+  'viewer_minus',
   'visibility',
   'volume_up',
   'wb_twilight',

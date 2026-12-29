@@ -38,6 +38,8 @@ export const DRAWN_ICONS: Record<string, ReactNode> = {
   // The composer's + and Dictate, beside its solid Send: Material's `add` and `mic` read faint and spindly there at
   // their small sizes. An even cross, and a capsule in its cradle on a short stem, centred on the grid.
   composer_plus: <path d="M12 5.5v13M5.5 12h13" />,
+  // The media viewer's Zoom out: that cross without its upright, so the two read as a pair (the font subset has no remove).
+  viewer_minus: <path d="M5.5 12h13" />,
   composer_mic: <><rect x="9" y="3.25" width="6" height="11" rx="3" /><path d="M5.75 11.25a6.25 6.25 0 0 0 12.5 0" /><path d="M12 17.5v3.25" /></>,
   // New Task's card fan, from its approved board: the label row's sparkle and Shuffle, a card's grip and its arrow (up
   // fills the composer, right opens Tools), the routine's clock, and each topic card's tile. Stroked line drawings,

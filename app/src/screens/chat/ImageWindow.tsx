@@ -13,7 +13,7 @@ import Zoom from 'yet-another-react-lightbox/plugins/zoom'
 import 'yet-another-react-lightbox/styles.css'
 import { svgSize } from '@/lib/svg-size'
 import { useOwnEscape } from '@/lib/use-own-escape'
-import { Button, IconButton, Window } from '../../ui'
+import { Button, Icon, IconButton, Window } from '../../ui'
 
 /** One picture or video the viewer shows. `src` is a same-origin address; `download` saves the file (or says why not). */
 export type LargeMedia = {
@@ -27,6 +27,14 @@ export type LargeMedia = {
   /** A video's type for the player, its own size in pixels once known, and the second to open at. */
   | { kind: 'video'; contentType: string; width?: number; height?: number; at?: number }
 )
+
+/** The app's own glyphs in the lightbox's buttons. */
+const ICONS = {
+  iconZoomIn: () => <Icon name="composer_plus" />, iconZoomOut: () => <Icon name="viewer_minus" />, iconClose: () => <Icon name="close_x" />,
+  iconPrev: () => <Icon name="chevron_left" />, iconNext: () => <Icon name="chevron_right" />,
+}
+/** One item has nothing to page to. */
+const ICONS_ALONE = { ...ICONS, buttonPrev: () => null, buttonNext: () => null }
 
 /** The foot's height (h-16), which the picture's room ends above. */
 const FOOT_HEIGHT = 64
@@ -68,7 +76,7 @@ function Download({ item }: { item: LargeMedia }) {
     setBusy(true)
     try { await item.download() } finally { setBusy(false) }
   }
-  return <IconButton icon="download" label={`Download ${item.name}`} tip="Download" size={22} disabled={busy} aria-busy={busy || undefined} onClick={() => { void run() }} />
+  return <IconButton icon="download_tray" label={`Download ${item.name}`} tip="Download" box="icon-lg" disabled={busy} aria-busy={busy || undefined} onClick={() => { void run() }} />
 }
 
 /** Under a picture the agent made: its name, its shape and the model that made it, and the way to change it. */
@@ -131,8 +139,8 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
             carousel={{ finite: true, preload: 1 }} zoom={{ maxZoomPixelRatio: 2 }} video={{ preload: 'metadata' }}
             on={{ view: ({ index: i }) => setAt(i) }}
             styles={foot ? { container: { bottom: FOOT_HEIGHT } } : {}}
-            toolbar={{ buttons: [items.length > 1 ? <span key="at" className="mr-1 text-sm text-foreground-3 tabular-nums">{at + 1} of {items.length}</span> : null, 'zoom', <Download key="download" item={current} />, 'close'] }}
-            render={items.length > 1 ? undefined : { buttonPrev: () => null, buttonNext: () => null }} />
+            toolbar={{ buttons: [items.length > 1 ? <span key="at" className="px-3 text-sm tabular-nums">{at + 1} of {items.length}</span> : null, 'zoom', <Download key="download" item={current} />, 'close'] }}
+            render={items.length > 1 ? ICONS : ICONS_ALONE} />
         )}
       </div>
       {/* Beside the lightbox's box, never in it: it makes everything else in there inert. */}

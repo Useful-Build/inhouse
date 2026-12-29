@@ -560,11 +560,10 @@ Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table
   Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]`, the window "Image: <name>" or
             "Video: <name>" holding `[data-media-viewer]`, `[data-md-table] td[data-cell]`
-  Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer; one alone at the column's full width, in a
-            framed card like a diagram's (a 16:9 box from the first paint, the picture fitted inside, its name and its
-            Download under it), several in the grid of the entry below, each whole in a square tile; from the
+  Expected: a PNG, JPEG, WEBP or GIF the agent or a connected tool saved shows under its answer in the grid of the entry
+            below, whole in a square tile with its Download on it; one alone is the same card, at most 380 px wide; from the
             Library's signed-in file route (same origin, no CSP change), and an SVG it saved shows the same way from its
-            preview route (route 172, rebuilt script-free at save); an MP4 or WebM video shows in the same card as a
+            preview route (route 172, rebuilt script-free at save); an MP4 or WebM video shows in a framed card as a
             player with the browser's own controls (`playsInline`, `preload="metadata"`, opened on its first frame),
             loaded only once the card is near the screen, from the file's download route, which answers byte ranges
             (206 with `Content-Range`, 416 past the end, `Accept-Ranges`, an `ETag` from the stored hash, `If-Range`), so
@@ -574,14 +573,15 @@ Chat: what the agent made (S-50, S-51)
             allows (an SVG at the shape its own tag gives, its viewBox when it has no width and height), Zoom in and
             Zoom out (also + and -, a wheel or a pinch; a picture up to twice its own pixels), a video with the
             browser's controls from the second its card had reached (the card stops), Previous and Next (or the arrow
-            keys, or a swipe) through the answer's other pictures and videos, Download and Close; Escape, Close, a click
+            keys, or a swipe) through the answer's other pictures and videos, Download and Close, each button and the "1 of 3" counter on a
+            pill of its own so it reads on any picture (a disabled one lies flat and faint); Escape, Close, a click
             outside the picture or a pull down closes it alone (a sheet, panel or file window under it stays) and focus
             goes back to what opened it; a video keeps its file card below, a picture has none (its Download is on it)
             unless it can't be read, when its card offers it instead; a video the browser can't play is left out; the
             pictures show again after a reload (the history names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
             stays on one line
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
-            e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
+            e2e/file-download.spec.ts (the demo's saved SVG as one card with one Download; the viewer: its shape, Zoom in and
             out, Download, Escape, a click outside, Close, focus back; the demo's product shots, a connected tool's
             picture and clip with the project's tool link: the WebM clip plays in place, Enlarge stops the card and asks for the clip from its second, paging, the file cards),
             e2e/routine-run-files.spec.ts (the viewer above the routine sheet, Escape, Close and a scrim click each
@@ -592,7 +592,8 @@ Chat: what the agent made (S-50, S-51)
             server/api/attachments.test.ts and server/api/library.test.ts (206, 416 and the access checks on both
             routes), shared/files/sniff.test.ts (MP4 and WebM told from their bytes),
             src/screens/chat/OutputMedia.test.ts (a video loads only near the screen, one that can't play is left out,
-            what Enlarge hands the viewer), src/screens/chat/markdown/table-cells.test.ts
+            what Enlarge hands the viewer), src/screens/chat/ImageWindow.test.ts (the viewer's own icons, Zoom out disabled),
+            src/screens/chat/PictureGrid.test.ts (a tool's one picture), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
             agent can't save one itself (MP4 and WebM are not on that list); the demo's Worker
             answers byte ranges for its MP4 samples only, so its WebM sample is a static asset that answers a range with
