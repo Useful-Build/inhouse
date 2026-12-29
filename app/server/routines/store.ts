@@ -198,12 +198,16 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   return { ok: written(res, 'updateRoutine'), grantsEnded: revokeAt < 0 ? 0 : results[revokeAt]!.meta.changes }
 }
 
-/** A soft delete by the creator or an Admin, against `ifRev` (Undo is route 56's restore). */
+/**
+ * A soft delete by the creator or an Admin, against `ifRev` (Undo is route 56's restore). It clears `purged_at_ms`: a
+ * release from before the column restores a removed routine with the mark still on, which would keep this delete off the
+ * deleted list.
+ */
 export async function deleteRoutine(db: D1Database, id: string, ifRev: number, at: At): Promise<WriteOutcome> {
   const stamp = writeStamp(at.requestId)
   const [res] = await db.batch([
     db.prepare(
-      `UPDATE routines SET deleted_at_ms = ?, updated_at_ms = ?, rev = rev + 1, req_id = ?
+      `UPDATE routines SET deleted_at_ms = ?, purged_at_ms = NULL, updated_at_ms = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND deleted_at_ms IS NULL AND ${MAY_MANAGE} RETURNING *`,
     ).bind(at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
     routineAudit(db, at, { action: 'routine.deleted', routineId: id }, id, stamped(id, stamp)),

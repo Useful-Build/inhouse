@@ -255,6 +255,15 @@ describe('a deleted routine removed for good (route 194)', () => {
     expect(page).toMatchObject({ deleted: [], purged: [] })
   })
 
+  it('restored by a release from before the column, then deleted again, is listed as deleted and can be restored', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: null, purged_at_ms: NOW - MIN }))
+    expect(await deleteRoutine(db, r.id, 1, by(ALEX))).toMatchObject({ ok: { rev: 2, deleted_at_ms: NOW, purged_at_ms: null } })
+    const page = await allRoutines(db, NOW)
+    expect(page.deleted.map(x => x.id)).toEqual([r.id])
+    expect(page.purged).toEqual([])
+    expect(await restoreRoutine(db, r.id, 2, by(ALEX))).toMatchObject({ ok: { rev: 3, deleted_at_ms: null } })
+  })
+
   it('refuses someone who may not manage it, and a built-in check even for an Admin, writing nothing', async () => {
     const admin = await addPerson('m_w2_store_admin', 'admin')
     const team = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW }))
