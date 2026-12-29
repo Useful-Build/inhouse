@@ -158,6 +158,16 @@ test('Silence says so, first beside the trace and then in the pill, which never 
   await expectQuietRest(page)
 })
 
+test('A second Enter after silence does not turn the microphone back on', async ({ page }) => {
+  await openToday(page, { silent: true, finishMs: 0 })
+  await dictate(page)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(composer(page)).not.toHaveAttribute('data-dictation')
+  await expect(slot(page)).toContainText("Didn't hear anything")
+  expect(await microphoneOn(page)).toBe(false)
+})
+
 test('A minute is the most: the last 10 seconds count down, and it finishes by itself', async ({ page }) => {
   await page.clock.install()
   await openToday(page)
@@ -340,6 +350,18 @@ test('Opening another task while it downloads leaves the panel and the microphon
   await start(page)
   await tasks.nth(1).click()
   await expect(panel(page)).toHaveCount(0)
+  await expect(mic(page)).toHaveAttribute('data-armed')
+  await expect(timer(page)).toBeHidden()
+  expect(await microphoneOn(page)).toBe(false)
+})
+
+test('Sending a draft while it downloads stops it from starting by itself', async ({ page }) => {
+  await openToday(page, { model: 'none' })
+  await page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-open]').first().click()
+  await field(page).fill('Refund order 10442')
+  await start(page)
+  await page.keyboard.press('Enter')
+  await expect(field(page)).toHaveValue('')
   await expect(mic(page)).toHaveAttribute('data-armed')
   await expect(timer(page)).toBeHidden()
   expect(await microphoneOn(page)).toBe(false)

@@ -7097,7 +7097,7 @@ desktop|new-task-fan.spec.ts|a card fills the composer, never sends › a Connec
 desktop|new-task-fan.spec.ts|Reduced motion: no deal, lift or drag tilt -- retitled "Reduced motion: no deal or lift": the drag tilt went with the drag, the deal and lift checks are unchanged
 server|server/api/dictation.test.ts -- the route that sent recordings to Whisper is gone: dictation runs in the browser. Its cleaned digits are held by shared/dictation/clean.test.ts, the new engine by src/dictation/device-engine.test.ts
 node|src/agent/mock.dictation.test.ts -- the demo no longer takes a clip: its engine is scripted (src/dictation/scripted-engine.ts), and e2e/dictation.spec.ts drives it
-node|src/lib/dictation-recorder.test.ts -- the MediaRecorder it tested is gone; e2e/dictation.spec.ts checks the microphone is off after Finish, Cancel, a page change and during the download; src/dictation/microphone.test.ts holds the words for a blocked, a missing and a busy one
+node|src/lib/dictation-recorder.test.ts -- the MediaRecorder it tested is gone; e2e/dictation.spec.ts checks the microphone is off after Finish, Cancel, a page change and during the download; src/dictation/capture.test.ts holds that it closes when the recorder can't start, and src/dictation/microphone.test.ts the words for a blocked, a missing and a busy one
 node|shared/dictation/wav.test.ts -- no WAV clip is written or read any more: the sound stays in memory as samples
 node|evals/dictation/ab.test.ts -- the product-name prompt was a Whisper option; the new model takes no prompt
 node|src/lib/dictation.test.ts|clock > reads m:ss -- timerFor replaces it: src/dictation/rules.test.ts, "counts up, then down for the last 10 seconds"

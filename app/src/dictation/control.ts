@@ -250,8 +250,7 @@ export class DictationControl {
     field?.focus({ preventScroll: true })
     field?.setSelectionRange(fitted.caret, fitted.caret)
     this.set({ held: false })
-    window.addEventListener('keydown', this.holdEnter, true)
-    this.later('enter', NO_SEND_MS, () => window.removeEventListener('keydown', this.holdEnter, true))
+    this.holdEnterAWhile()
     if (this.capped) this.later('foot', CAPPED_NOTE_MS, () => this.set({ foot: null }))
     if (!this.layer) { this.unlayer(); return }
     const ms = this.layer.write(fitted.text)
@@ -294,6 +293,8 @@ export class DictationControl {
     this.stopRunning()
     flushSync(() => this.set({ phase: 'idle', held: false, slot: null, foot: null, lastTen: null, micLabel: this.idleLabel() }))
     this.unlayer()
+    // Focus is still on the mic, which a second Enter would press.
+    this.holdEnterAWhile()
   }
   private stopRunning(): void {
     this.turn++
@@ -305,8 +306,16 @@ export class DictationControl {
     this.release = null
   }
 
+  /** A quick second Enter, or one still held, does nothing. */
+  private holdEnterAWhile(): void {
+    window.addEventListener('keydown', this.holdEnter, true)
+    this.later('enter', NO_SEND_MS, () => window.removeEventListener('keydown', this.holdEnter, true))
+  }
   private readonly holdEnter = (e: KeyboardEvent): void => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation() }
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.repeat) this.holdEnterAWhile()
   }
   /** Ahead of the field, wherever focus is, so Enter can't send. */
   private listenForKeys(on: boolean): void { window[on ? 'addEventListener' : 'removeEventListener']('keydown', this.key as EventListener, true) }
@@ -328,8 +337,8 @@ export class DictationControl {
   }
   dismiss(): void { this.clearProblem() }
 
-  /** They typed: whatever the bar was saying has been read, and dictation no longer starts by itself. */
-  typed(): void {
+  /** They typed or sent something: whatever the bar was saying has been read, and dictation no longer starts by itself. */
+  movedOn(): void {
     this.clearProblem()
     if (this.now.foot !== null && !this.busy) this.set({ foot: null })
     if (!this.now.waiting) return

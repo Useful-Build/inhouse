@@ -4,7 +4,7 @@ import { finishTimeout, fitText, hintFor, startsByItself, timeLeft, timerFor, wa
 
 describe('fitText', () => {
   const none = new Set<string>()
-  const fit = (draft: string, said: string, at = draft.indexOf('|'), names: ReadonlySet<string> = none) => fitText(draft.replace('|', ''), said, at, at, names)
+  const fit = (draft: string, said: string, at = draft.indexOf('|'), names: ReadonlySet<string> = none) => fitText(draft.replaceAll('|', ''), said, at, at, names)
 
   it('puts a whole sentence in an empty draft as it was said', () => {
     expect(fit('|', 'Refund order 10442.')).toEqual({ value: 'Refund order 10442.', caret: 19, text: 'Refund order 10442.' })
