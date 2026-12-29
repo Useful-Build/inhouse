@@ -9,13 +9,15 @@
 // awaited here before this returns, and a failure it ends with fails this test.
 import { fc } from '@fast-check/vitest'
 
-export interface TimeBox {
+export interface TimeBox<Ts = unknown> {
   /** The runs asked for, as `numRuns` before. */
   numRuns: number
   /** The fewest runs that count as a pass when the box runs out. */
   floor: number
   /** fast-check's time limit for the whole run, well inside the test timeout. */
   budgetMs: number
+  /** Cases run first, before any drawn one, and counted among the runs. */
+  examples?: Ts[]
   /** A seed to replay (fast-check prints it with a counterexample, and this logs it with the runs done). */
   seed?: number
   /** Called once the box has ended, before the case still running is awaited (time-boxed.test.ts watches it). */
@@ -25,7 +27,7 @@ export interface TimeBox {
 type RunResult = Awaited<ReturnType<fc.IAsyncPropertyWithHooks<unknown>['run']>>
 
 /** Runs `property` up to `box.numRuns` times inside `box.budgetMs`; fails on a counterexample or under `box.floor` runs. */
-export async function checkTimeBoxed<Ts>(name: string, property: fc.IAsyncPropertyWithHooks<Ts>, box: TimeBox): Promise<number> {
+export async function checkTimeBoxed<Ts>(name: string, property: fc.IAsyncPropertyWithHooks<Ts>, box: TimeBox<Ts>): Promise<number> {
   let running: Promise<RunResult> | null = null
   const tracked = new Proxy(property, {
     get(target, key) {
@@ -34,7 +36,7 @@ export async function checkTimeBoxed<Ts>(name: string, property: fc.IAsyncProper
       return typeof value === 'function' ? value.bind(target) : value
     },
   })
-  const details = await fc.check(tracked, { numRuns: box.numRuns, interruptAfterTimeLimit: box.budgetMs, markInterruptAsFailure: false, ...(box.seed === undefined ? {} : { seed: box.seed }) })
+  const details = await fc.check(tracked, { numRuns: box.numRuns, interruptAfterTimeLimit: box.budgetMs, markInterruptAsFailure: false, ...(box.examples === undefined ? {} : { examples: box.examples }), ...(box.seed === undefined ? {} : { seed: box.seed }) })
   box.onBoxEnd?.()
   // Every finished case has settled already; only the one the box cut short can still be running.
   const last = await (running as Promise<RunResult> | null)

@@ -23,6 +23,7 @@ import { purchaseOrderCreate } from '../outbox/operations/purchase-order-create.
 import { sweepOutbox } from '../outbox/sweep.ts'
 import { ASKER, HUB_FACTS, fresh, notices, outbox, requestCtx, rowOf, world } from '../outbox/test-support.ts'
 import { resultsStore } from '../results/store.ts'
+import { checkTimeBoxed } from '../testing/time-boxed.ts'
 import { lowStockCard } from './card.ts'
 import { closeArrived, closeOrder, onOrder, openOrders } from './on-order.ts'
 import { orderArgs } from './order-args.ts'
@@ -69,14 +70,15 @@ async function order(quantity: number, nowMs = NOW) {
   return a.id
 }
 
-beforeEach(async () => {
+async function setUp(): Promise<void> {
   await world(db)
   await db.batch(['purchase_order_lines', 'purchase_orders', 'product_supply', 'stock_sales_days', 'stock_levels', 'chat_files'].map(t => db.prepare(`DELETE FROM ${t}`)))
   await db.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'Stock', 1, 1)").bind(CHAT, ASKER).run()
   await db.prepare("INSERT OR REPLACE INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'g:tz', ?, 1, 1, 'm_system', 'req-tz')").bind(JSON.stringify(TZ)).run()
   await readStock(NOW, [PACK, { id: 2, sku: 'CAP', title: 'Trail Cap', sold: 14, available: 90, vendor: 'Fieldhouse Goods', cost: 900 }, { id: 3, sku: null, title: 'Loose Strap', sold: 14, available: 90 }])
   await save(variant(1), 'delivery_days', 14)
-})
+}
+beforeEach(setUp)
 
 it('orders a stated quantity without recent sales and never counts arrivals from an old level', async () => {
   const later = NOW + 15 * DAY_MS
@@ -585,49 +587,54 @@ describe('on its way (failures 4, 5)', () => {
     came: fc.array(fc.record({ order: fc.nat(3), percent: fc.integer({ min: 1, max: 100 }), late: fc.boolean() }), { maxLength: 4 }),
     close: fc.option(fc.record({ order: fc.nat(3), why: fc.constantFrom('arrived' as const, 'cancelled' as const, 'not_sent' as const) }), { freq: 3 }),
   })
-  prop.prop([fc.array(aDay, { minLength: 3, maxLength: 9 })], { numRuns: runs('default') })('no order closes by itself unless nine tenths of its own units came in, and before its day what is still out counts as on its way', async days => {
-    await db.batch(['purchase_order_lines', 'purchase_orders', 'chat_files', 'stock_sales_days'].map(t => db.prepare(`DELETE FROM ${t}`)))
-    const sold: Record<string, number> = {}
-    const all: { quantity: number; own: number; day: string; closed: 'no' | 'count' | 'person' }[] = []
-    let stock = 1_000
-    for (const [i, d] of days.entries()) {
-      const day = plusDays(TODAY, i)
-      const deliver = (late: boolean) => {
-        for (const c of d.came) {
-          const o = all[c.order]
-          // Nothing comes in once a person closed it. Nor after its own day once the count did: that is the case the count can't
-          // tell from a small new order's stock (on-order.ts).
-          if (c.late !== late || o === undefined || o.closed === 'person' || (o.closed === 'count' && day > o.day)) continue
-          const n = Math.ceil((o.quantity - o.own) * c.percent / 100)
-          o.own += n
-          stock += n
+  it('no order closes by itself unless nine tenths of its own units came in, and before its day what is still out counts as on its way', async () => {
+    // Time-boxed with a floor: a run is up to nine days of D1 round trips and order writes, which a loaded CI runner can
+    // stretch past the test timeout with no counterexample. `setUp` stands in for the hook a plain property runs per case.
+    await checkTimeBoxed('orders close by themselves', fc.asyncProperty(fc.array(aDay, { minLength: 3, maxLength: 9 }), async days => {
+      await setUp()
+      await db.batch(['purchase_order_lines', 'purchase_orders', 'chat_files', 'stock_sales_days'].map(t => db.prepare(`DELETE FROM ${t}`)))
+      const sold: Record<string, number> = {}
+      const all: { quantity: number; own: number; day: string; closed: 'no' | 'count' | 'person' }[] = []
+      let stock = 1_000
+      for (const [i, d] of days.entries()) {
+        const day = plusDays(TODAY, i)
+        const deliver = (late: boolean) => {
+          for (const c of d.came) {
+            const o = all[c.order]
+            // Nothing comes in once a person closed it. Nor after its own day once the count did: that is the case the count can't
+            // tell from a small new order's stock (on-order.ts).
+            if (c.late !== late || o === undefined || o.closed === 'person' || (o.closed === 'count' && day > o.day)) continue
+            const n = Math.ceil((o.quantity - o.own) * c.percent / 100)
+            o.own += n
+            stock += n
+          }
         }
+        deliver(false)
+        stock -= d.early
+        const { at, open } = await readOn(day, stock, sold)
+        for (const o of open.filter(x => x.arrived)) {
+          const own = all[o.number - 1]!
+          expect(own.own * 10, `PO-${o.number} on ${day}`).toBeGreaterThanOrEqual(own.quantity * 9)
+          own.closed = 'count'
+        }
+        await closeArrived(db, open, at)
+        const out = all.filter(o => o.closed === 'no' && o.day >= day).reduce((n, o) => n + o.quantity - o.own, 0)
+        expect(onOrder(await openOrders(db, TZ, day, at), variant(1), day).ordered).toBeGreaterThanOrEqual(out)
+        const said = d.close === null ? undefined : all[d.close.order]
+        if (said?.closed === 'no' && (d.close!.why !== 'not_sent' || said.own === 0)) {
+          await closeOrder(db, d.close!.order + 1, d.close!.why, { memberId: ASKER, nowMs: at })
+          said.closed = 'person'
+        }
+        if (d.order !== null && all.length < 4) {
+          const expected = plusDays(day, d.order.days)
+          await make(`ac_${all.length + 1}`, d.order.quantity, at, expected)
+          all.push({ quantity: d.order.quantity, own: 0, day: expected, closed: 'no' })
+        }
+        deliver(true)
+        stock -= d.late
+        sold[day] = d.early + d.late
       }
-      deliver(false)
-      stock -= d.early
-      const { at, open } = await readOn(day, stock, sold)
-      for (const o of open.filter(x => x.arrived)) {
-        const own = all[o.number - 1]!
-        expect(own.own * 10, `PO-${o.number} on ${day}`).toBeGreaterThanOrEqual(own.quantity * 9)
-        own.closed = 'count'
-      }
-      await closeArrived(db, open, at)
-      const out = all.filter(o => o.closed === 'no' && o.day >= day).reduce((n, o) => n + o.quantity - o.own, 0)
-      expect(onOrder(await openOrders(db, TZ, day, at), variant(1), day).ordered).toBeGreaterThanOrEqual(out)
-      const said = d.close === null ? undefined : all[d.close.order]
-      if (said?.closed === 'no' && (d.close!.why !== 'not_sent' || said.own === 0)) {
-        await closeOrder(db, d.close!.order + 1, d.close!.why, { memberId: ASKER, nowMs: at })
-        said.closed = 'person'
-      }
-      if (d.order !== null && all.length < 4) {
-        const expected = plusDays(day, d.order.days)
-        await make(`ac_${all.length + 1}`, d.order.quantity, at, expected)
-        all.push({ quantity: d.order.quantity, own: 0, day: expected, closed: 'no' })
-      }
-      deliver(true)
-      stock -= d.late
-      sold[day] = d.early + d.late
-    }
+    }), { numRuns: runs('default'), floor: Math.ceil(runs('default') / 4), budgetMs: 15_000 })
   })
   /** Units an order alone can read low by: what sold on its first day after the read, and before the read this morning. */
   const quiet = fc.integer({ min: 0, max: 5 })

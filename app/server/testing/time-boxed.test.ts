@@ -51,4 +51,10 @@ describe('checkTimeBoxed when the box ends mid-case', () => {
     expect(runs).toBe(7)
     expect(finished).toBe(7)
   })
+
+  it('runs the examples first, inside the count', async () => {
+    const seen: number[] = []
+    await checkTimeBoxed('examples', fc.asyncProperty(fc.constant(0), async n => { seen.push(n); return true }), { numRuns: 4, floor: 4, budgetMs: 60_000, examples: [[11], [12]] })
+    expect(seen).toEqual([11, 12, 0, 0])
+  })
 })
