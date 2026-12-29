@@ -1,0 +1,66 @@
+2026-12-29T21:50:46.884Z whisperian, WASM 4 threads
+(node:67863) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-29T21:51:34.397Z ryusei, WASM 4 threads
+2026-12-29T21:52:24.065Z whisperian, WebGPU encoder
+2026-12-29T21:54:36.710Z ryusei, WebGPU encoder
+2026-12-29T21:56:13.122Z whisperian, WASM 1 thread
+2026-12-29T21:56:46.473Z ryusei, WASM 1 thread
+
+## whisperian, WASM 4 threads
+load 1622 ms, isolated true, gpu null, CSP blocks []
+speed-5s: 480 ms for 5 s (10.4x real time)
+speed-10s: 858 ms for 10 s (11.7x real time)
+speed-20s: 1660 ms for 20 s (12.0x real time)
+speed-30s: 2353 ms for 30 s (12.7x real time)
+speed-60s: 4448 ms for 60 s (13.5x real time)
+luna: 50 of 55 entities exact, WER 4.6%, starts with a capital 50/50, p50 329 ms, p95 448 ms
+orion: 50 of 55 entities exact, WER 6.6%, starts with a capital 50/50, p50 336 ms, p95 436 ms
+
+## ryusei, WASM 4 threads
+load 1353 ms, isolated true, gpu null, CSP blocks []
+speed-5s: 510 ms for 5 s (9.8x real time)
+speed-10s: 851 ms for 10 s (11.8x real time)
+speed-20s: 1529 ms for 20 s (13.1x real time)
+speed-30s: 2265 ms for 30 s (13.2x real time)
+speed-60s: 4482 ms for 60 s (13.4x real time)
+luna: 49 of 55 entities exact, WER 4.9%, starts with a capital 50/50, p50 366 ms, p95 477 ms
+orion: 50 of 55 entities exact, WER 6.6%, starts with a capital 50/50, p50 367 ms, p95 481 ms
+
+## whisperian, WebGPU encoder
+load 2215 ms, isolated true, gpu apple metal-3, CSP blocks []
+speed-5s: 538 ms for 5 s (9.3x real time)
+speed-10s: 966 ms for 10 s (10.4x real time)
+speed-20s: 1585 ms for 20 s (12.6x real time)
+speed-30s: 2378 ms for 30 s (12.6x real time)
+speed-60s: 4730 ms for 60 s (12.7x real time)
+luna: 50 of 55 entities exact, WER 4.6%, starts with a capital 50/50, p50 330 ms, p95 435 ms
+orion: 50 of 55 entities exact, WER 6.6%, starts with a capital 50/50, p50 330 ms, p95 418 ms
+real speech: 120 clips, rough WER 11.5% (repo scorer, not comparable to 8.2%; the normalised figure is scored later)
+
+## ryusei, WebGPU encoder
+load 3362 ms, isolated true, gpu apple metal-3, CSP blocks []
+speed-5s: 430 ms for 5 s (11.6x real time)
+speed-10s: 707 ms for 10 s (14.1x real time)
+speed-20s: 1066 ms for 20 s (18.8x real time)
+speed-30s: 1629 ms for 30 s (18.4x real time)
+speed-60s: 3192 ms for 60 s (18.8x real time)
+luna: 49 of 55 entities exact, WER 4.9%, starts with a capital 50/50, p50 267 ms, p95 301 ms
+orion: 50 of 55 entities exact, WER 6.6%, starts with a capital 50/50, p50 265 ms, p95 299 ms
+real speech: 120 clips, rough WER 11.5% (repo scorer, not comparable to 8.2%; the normalised figure is scored later)
+
+## whisperian, WASM 1 thread
+load 1553 ms, isolated true, gpu null, CSP blocks []
+speed-5s: 1446 ms for 5 s (3.5x real time)
+speed-10s: 2570 ms for 10 s (3.9x real time)
+speed-20s: 4605 ms for 20 s (4.3x real time)
+speed-30s: 6839 ms for 30 s (4.4x real time)
+speed-60s: 13684 ms for 60 s (4.4x real time)
+
+## ryusei, WASM 1 thread
+load 1331 ms, isolated true, gpu null, CSP blocks []
+speed-5s: 1534 ms for 5 s (3.3x real time)
+speed-10s: 2672 ms for 10 s (3.7x real time)
+speed-20s: 4739 ms for 20 s (4.2x real time)
+speed-30s: 7054 ms for 30 s (4.3x real time)
+speed-60s: 13995 ms for 60 s (4.3x real time)
