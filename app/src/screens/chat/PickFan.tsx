@@ -1,9 +1,8 @@
 // New Task's ideas on a computer: the label row (what the set is, Shuffle), five cards fanned out under the composer and
-// the hint line. A card puts its question in the composer (a click, Enter or Space, or a drag up onto the box); it never
+// the hint line. A card puts its question in the composer (a click, Enter or Space); it never
 // sends by itself. Connect and Fix cards open Tools instead. Every size, offset and timing is the approved board's
 // (NewTaskFinal): 202 x 232 cards 206px apart, each `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import type { PickCard, PickIcon } from '../../../shared/contract/picks'
 import { TOOL_NAMES, type StarterTool } from '../../../shared/picks'
 import { cn } from '@/lib/utils'
@@ -15,15 +14,10 @@ import { useCtx, useUi } from '../../state/store'
 import type { Ideas } from '../../state/new-task-ideas'
 import { setsOf } from '../../state/new-task-sets'
 import { prefersReducedMotion } from './reveal'
-import { CARD_W, FAN_BOX, FAN_FLOOR, FAN_HINT, FAN_PLACE, FanSlots, GAP, dragAt, restAt } from './fan-slots'
+import { CARD_W, FAN_BOX, FAN_FLOOR, FAN_HINT, FAN_PLACE, FanSlots, GAP, restAt } from './fan-slots'
 
-/** A card dragged this far up sits over the composer: it lights up, and a drop there fills it. */
-const ARM_Y = -110
 /** Shuffle deals the next set one card after another, this many ms apart. */
 const DEAL_STAGGER = 60
-/** A press that moves less than this is a click, not a drag. */
-const DRAG_START = 6
-
 // The board's own line drawings, drawn by the Icon (DRAWN_ICONS): a topic card's tile by its topic, the routine's clock.
 const TILE: Readonly<Record<PickIcon | 'repeat', string>> = {
   list: 'pick_list', user: 'pick_user', spark: 'pick_sparkle', pen: 'pick_pen', trend: 'pick_trend', box: 'pick_box',
@@ -43,13 +37,10 @@ export function timeOf(c: PickCard, name: (tool: string) => string, paused: (too
 }
 
 type Phase = 'rest' | 'gather' | 'in' | 'deal'
-type Drag = { i: number; dx: number; dy: number }
 
-export function PickFan({ ideas, held, onGlow, onTools }: {
+export function PickFan({ ideas, held, onTools }: {
   ideas: Ideas
   held: FanHeld
-  /** A card is dragged over the composer (or no longer is): the box lights up to take it. */
-  onGlow: (on: boolean) => void
   /** A Connect or Fix card: open Tools (at the tool's page for a fix). */
   onTools: (card: PickCard) => void
 }) {
@@ -58,16 +49,11 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
   const [deal, setDeal] = useState(0)
   const [phase, setPhase] = useState<Phase>('rest')
   const [hot, setHot] = useState(-1)
-  const [dragging, setDrag] = useState<Drag | null>(null)
   const [focused, setFocused] = useState(-1)
-  const [absorb, setAbsorb] = useState(-1)
-  const [back, setBack] = useState(-1)
   const [kept, setFilled] = useState<Filled>(null)
   const [reduce] = useState(prefersReducedMotion)
   const [gap, setGap] = useState(GAP)
   const timers = useRef<number[]>([])
-  const press = useRef<{ x: number; y: number; i: number; moved: boolean; dy: number } | null>(null)
-  const dropped = useRef(false)
   const box = useRef<HTMLDivElement>(null)
   const ids = useId()
 
@@ -89,12 +75,6 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
   }, [])
 
   const loading = ideas.kind === 'loading'
-  // Held back or gone to loading mid-drag, the card goes home: no release will come to end it.
-  const drag = held === null && !loading ? dragging : null
-  const armed = drag !== null && drag.dy < ARM_Y
-  // Leaving (the fan unmounts, or the drag ends any way at all) never leaves the composer lit.
-  useEffect(() => { onGlow(armed); return () => onGlow(false) }, [armed, onGlow])
-
   const sets = setsOf(ideas.deal)
   const set = sets.length > 0 ? sets[deal % sets.length]! : []
   // Clearing the composer takes the card out of it, so the hint goes back to its first words.
@@ -122,42 +102,6 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
     later(300, () => setPhase('deal'))
     later(1100, () => setPhase('rest'))
   }
-
-  const down = (i: number) => (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-    press.current = { x: e.clientX, y: e.clientY, i, moved: false, dy: 0 }
-    dropped.current = false
-  }
-  const move = (i: number, c: PickCard) => (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const p = press.current
-    if (navigates(c) || !p || p.i !== i) return
-    // A press whose release never came here (capture lost, the fan held back meanwhile) is over.
-    if ((e.buttons & 1) === 0) { press.current = null; return }
-    const dx = e.clientX - p.x
-    const dy = e.clientY - p.y
-    if (!p.moved && Math.hypot(dx, dy) < DRAG_START) return
-    p.moved = true
-    p.dy = dy
-    setHot(-1)
-    setDrag({ i, dx, dy })
-  }
-  const up = (i: number, c: PickCard) => () => {
-    const p = press.current
-    if (!p || p.i !== i) return
-    press.current = null
-    if (!p.moved) return
-    // The click that follows this release is the drag's end, not a click on the card.
-    dropped.current = true
-    const over = p.dy < ARM_Y
-    setDrag(null)
-    if (!over) return
-    if (reduce) { fill(c); return }
-    setAbsorb(i)
-    later(420, () => { setAbsorb(-1); setBack(i); fill(c) })
-    later(470, () => setBack(-1))
-  }
-  const cancel = () => { press.current = null; setDrag(null) }
 
   // A tool to connect may not be in the agent's list yet: the shared table names the ones a card can offer.
   const name = (tool: string) => {
@@ -194,27 +138,20 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
         {set.map((c, i) => {
           const d = i - (set.length - 1) / 2
           const nav = navigates(c)
-          const isHot = hot === i && drag === null
-          const dragged = drag?.i === i
+          const isHot = hot === i
           const start = `translateX(${d * 40}px) translateY(-200px) scale(.55)`
           let transform = restAt(d, gap)
           let op = 1
           let transition = reduce ? 'none' : 'transform .6s cubic-bezier(.2,.8,.2,1), opacity .4s'
           let z = 10 - Math.abs(Math.round(d))
           if (phase === 'gather') { transform = start; op = 0; transition = 'transform .26s ease-in, opacity .2s' }
-          else if (phase === 'in' || back === i) { transform = start; op = 0; transition = 'none' }
-          else if (absorb === i) { transform = `translateX(${d * 60}px) translateY(-230px) scale(.3)`; op = 0; transition = 'transform .42s cubic-bezier(.5,0,.75,0), opacity .42s'; z = 40 }
-          else if (dragged) {
-            transform = dragAt(d, gap, drag.dx, drag.dy, reduce)
-            transition = 'none'
-            z = 40
-          } else if (isHot) {
+          else if (phase === 'in') { transform = start; op = 0; transition = 'none' }
+          else if (isHot) {
             if (!reduce) transform = `translateX(${d * gap}px) translateY(-14px) rotate(0deg) scale(1.03)`
             z = 30
           }
           // A card reached by the keyboard sits over its neighbours, so its words and focus ring show whole.
           if (focused === i && z < 30) z = 30
-          const lit = (dragged && armed) || isHot
           const routine = c.kind === 'routine'
           const brand = routine || c.kind === 'connect'
           const logo = (c.kind === 'lead' || nav) && c.tool !== null
@@ -222,20 +159,13 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
           return (
             <div key={i} data-pick-slot className={FAN_PLACE}
               style={{ transform, opacity: op, zIndex: z, transition, transitionDelay: `${phase === 'deal' ? i * DEAL_STAGGER : 0}ms` }}>
-              <CardFace asChild lifted={dragged || isHot}>
+              <CardFace asChild lifted={isHot}>
                 <button type="button" data-pick-card={c.kind} aria-describedby={`${ids}-${i}`}
-                  onClick={(e: ReactMouseEvent) => {
-                    // A drag's release clicks too; a keyboard press (detail 0) is always a press.
-                    const fromDrop = dropped.current && e.detail !== 0
-                    dropped.current = false
-                    if (!fromDrop) act(c)
-                  }}
+                  onClick={() => act(c)}
                   onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setFocused(i) }}
                   onBlur={() => setFocused(f => (f === i ? -1 : f))}
-                  onPointerDown={down(i)} onPointerMove={move(i, c)} onPointerUp={up(i, c)} onPointerCancel={cancel}
-                  onPointerEnter={() => { if (drag === null) setHot(i) }} onPointerLeave={() => { if (drag === null) setHot(h => (h === i ? -1 : h)) }}
-                  className={cn('absolute inset-0 flex touch-none flex-col overflow-hidden rounded-pick border-0 px-4 pt-4 pb-3.5 text-left transition-shadow duration-350 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-brand',
-                    nav ? 'cursor-pointer' : dragged ? 'cursor-grabbing' : 'cursor-grab')}>
+                  onPointerEnter={() => setHot(i)} onPointerLeave={() => setHot(h => (h === i ? -1 : h))}
+                  className="absolute inset-0 flex cursor-pointer flex-col overflow-hidden rounded-pick border-0 px-4 pt-4 pb-3.5 text-left transition-shadow duration-350 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-brand">
                   {(brand || c.kind === 'fix') && <span aria-hidden="true" className={cn('pointer-events-none absolute inset-0', brand ? 'bg-pick-brand' : 'bg-pick-warning')} />}
                   {/* The card's name is its own words, "<tag>: <question>" (axe's label-in-name); the fact describes it, the rest is drawing.
                       The colon is inline and clear: a hidden one taken out of the flow would put a space before it in the name. */}
@@ -248,14 +178,13 @@ export function PickFan({ ideas, held, onGlow, onTools }: {
                         </span>
                       )}
                     <span data-pick-tag className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="opacity-0 select-none">:</span></span>
-                    {!nav && <Icon name="pick_grip" size={14} className="text-faint" />}
                   </span>
                   <span data-pick-question className="relative mt-3 text-lg leading-pick font-semibold tracking-pick text-foreground">{c.question}</span>
                   <span aria-hidden="true" className="flex-1" />
                   <span id={`${ids}-${i}`} aria-hidden="true" className="relative text-chip leading-menu text-foreground-3">{c.fact}</span>
                   <span aria-hidden="true" className="relative mt-2.5 flex items-center border-t border-border pt-2.5 text-xs text-muted-foreground">
                     <span className={cn('flex-1', nav ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{timeOf(c, name, isPaused)}</span>
-                    <span className={cn('grid size-7 place-items-center rounded-full transition-colors duration-250', lit || nav ? 'bg-primary text-primary-foreground' : 'bg-fill text-foreground-3')}>
+                    <span className={cn('grid size-7 place-items-center rounded-full transition-colors duration-250', isHot || nav ? 'bg-primary text-primary-foreground' : 'bg-fill text-foreground-3')}>
                       <Icon name={nav ? 'pick_right' : 'pick_up'} size={14} weight={MARK_WEIGHT} />
                     </span>
                   </span>
