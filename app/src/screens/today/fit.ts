@@ -189,7 +189,8 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
         else el.style.removeProperty('--today-fit-room')
       }
       // A long draft can grow the composer past what even the floor needs: keep the front card's actions in view above
-      // it. Only a resize runs this, so a scroll back up while composing stays until the next line grows the box.
+      // it. Only a resize or the end of the fit's own motion runs this, so a scroll back up while composing stays until
+      // the next line grows the box.
       if (pin) {
         pinned.current = true
         middle.scrollTop = middle.scrollHeight - middle.clientHeight
@@ -198,7 +199,16 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(middle)
-    return () => observer.disconnect()
+    // The lift's translate and the ring's margin can still be moving the content's end after the box's last resize,
+    // and neither resizes the box, so a pin taken mid-way would stop short of the end.
+    const settledMotion = (e: Event) => {
+      if (e.target instanceof Element && e.target.matches('[data-today-lift], [data-today-ring]')) measure()
+    }
+    middle.addEventListener('transitionend', settledMotion)
+    return () => {
+      observer.disconnect()
+      middle.removeEventListener('transitionend', settledMotion)
+    }
   }, [shown, composing, gate])
   return frame
 }
