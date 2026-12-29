@@ -6,7 +6,7 @@
 // or that it's loading or couldn't load; when they fail it says so, and its Retry brings the whole page back. What it leaves
 // out while it waits isn't judged: a grey row has no words.
 import { act } from 'react'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 import type { Answer } from './agent/http/transport'
 import { setsOf } from './state/new-task-sets'
 import { plainly } from './testing/app-sweep/answers'
@@ -69,6 +69,8 @@ const START: Answer[] = ['me', 'settings']
 const used = new Set<Fine>()
 
 stubBrowser()
+// This file's own imports start the demo's background load: done with before the first page resets the modules under it.
+beforeAll(() => vi.dynamicImportSettled())
 
 /** The words of a page with everything in. */
 async function wholeOf(page: string) {

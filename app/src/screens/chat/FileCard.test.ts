@@ -10,6 +10,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 const fake = vi.hoisted(() => ({ start: vi.fn() }))
 vi.mock('./panel/early-read', () => ({ startPanel: fake.start }))
 const { FileCard } = await import('./FileChip')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await vi.importActual('./panel/early-read')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 

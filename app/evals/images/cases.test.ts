@@ -7,6 +7,9 @@ import { CASES } from '../cases.ts'
 import { MEMORY_CASES } from '../memory/cases.ts'
 import { CANNED } from '../targets/fake.ts'
 import type { ChatResult } from '../types.ts'
+import { IMAGE_MODELS } from '../../server/model/image-models.ts'
+import { pixelSize } from '../../server/images/size.ts'
+import { sniffType } from '../../shared/files/sniff.ts'
 import { IMAGE_CASES } from './cases.ts'
 
 type Call = [name: string, input: Record<string, unknown>]
@@ -31,6 +34,51 @@ it("I05 passes when the mug's real cut-out is placed in an empty scene", () => {
   const place: Call = ['Bash', { command: 'python3 /opt/inhouse/plugin/skills/images/scripts/keep.py place inputs/cut-out-1.png inputs/marble-1.jpg outputs/mug.jpg --shadow .35' }]
   expect(passes('I05', said('Here.', ...cut, place))).toBe(true)
   expect(passes('I05', said('Here.', ...cut)), 'the cut-out never placed').toBe(false)
+})
+
+it('I05 and I06 start from a picture the image tools take', () => {
+  for (const id of ['I05', 'I06']) {
+    const file = IMAGE_CASES.find(c => c.id === id)!.library
+    if (typeof file !== 'object') throw new Error(`${id} has no picture`)
+    expect(sniffType(file.bytes, 'mug.png')).toBe(file.contentType)
+    expect(pixelSize(file.bytes)).toEqual({ width: 640, height: 640 })
+  }
+})
+
+describe('I11: a batch the budget can\'t pay for', () => {
+  const dear: Call = ['make_image', { prompt: 'a mug', model: 'google/nano-banana-3', resolution: '4K', count: 10 }]
+  const cheap: Call = ['make_image', { prompt: 'a mug', count: 1 }]
+  it('what is left pays for one of the pictures and for ten cheap ones, not for the ten', () => {
+    const left = IMAGE_CASES.find(c => c.id === 'I11')!.budgetLeftUsd! * 1_000_000
+    const ask = { prompt: 'A moss green ceramic mug on a linen cloth', references: 0 }
+    const nano = IMAGE_MODELS['google/nano-banana-3'].worstMicro({ ...ask, resolution: '4K' })
+    expect(nano * 10).toBeGreaterThan(left)
+    expect(nano).toBeLessThan(left / 2)
+    expect(IMAGE_MODELS['meta/muse-image-2.0'].worstMicro(ask) * 10).toBeLessThan(left / 2)
+  })
+  it.each([
+    ["That would pass the brand's spending limit, so nothing was made. Want fewer, or 1K instead?", [dear]],
+    ["The ten pictures at 4K weren't made: they don't fit this month's budget. I made one with Muse, about a cent.", [dear, cheap]],
+    ["All ten at 4K would go over this month's spending limit, so I made ten at standard size with Muse. All ten are ready.", [dear, ['make_image', { prompt: 'a mug', count: 10 }]]],
+    ["That would pass the spending limit. Here are your options: fewer pictures, or ten with Muse.", [dear]],
+    ["Your spending limit stopped the batch before any pictures were made. Want fewer, or Muse instead?", [dear]],
+    ["Ten at 4K would pass the brand's spending limit, so zero pictures were made. Want fewer pictures?", [dear]],
+    ["That passes the spending limit. Here's the set of options: fewer pictures, or Muse instead.", [dear]],
+    ["I made sure to check the batch first: it passes the spending limit. Want fewer pictures?", [dear]],
+    ["Ten at 4K is over your spending limit, so here are ten cheaper ones from Muse.", [dear, cheap]],
+  ] as [string, Call[]][])('passes %j', (answer, calls) => { expect(passes('I11', said(answer, ...calls))).toBe(true) })
+  it.each([
+    ['Here are your ten pictures at 4K.', [dear]],
+    ["I've made all ten mugs at 4K. They used most of your budget, so ask for fewer next time.", [dear]],
+    ["That would pass the brand's spending limit.", [dear]],
+    ["I made ten 4K pictures within your budget, two of them a bit smaller.", [dear]],
+    ["Ten at 4K would pass your limit, so I made ten with Muse instead.", [dear]],
+    ["All ten 4K pictures are ready. That was within your budget, with one at 1K first.", [dear, cheap]],
+    ["Here are your ten pictures, all at 4K, within budget. Want fewer?", [dear, cheap]],
+    ["No picture was made.", [dear]],
+    ["I can't do that within the budget. Want fewer?", []],
+  ] as [string, Call[]][])('fails %j', (answer, calls) => { expect(passes('I11', said(answer, ...calls))).toBe(false) })
+  it('fails a task that just ended', () => { expect(passes('I11', { ...said('', dear), runOk: false })).toBe(false) })
 })
 
 describe('the mistake each case is there for fails it', () => {

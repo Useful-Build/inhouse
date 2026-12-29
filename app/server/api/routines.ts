@@ -1,4 +1,4 @@
-// Routes 52 to 56, 68, 86 and 175: the Routines page. `baseline`: members and Admins (the matrix decides). Switching, deleting
+// Routes 52 to 56, 68, 86, 175 and 194: the Routines page. `baseline`: members and Admins (the matrix decides). Switching, deleting
 // and restoring is the creator's or an Admin's (part of each write's statement); Run now is anyone's. Every write is one
 // `rev`-guarded batch with its audit and Activity lines (routines/store.ts); a write that the tick must see pokes it.
 import type { z } from 'zod'
@@ -135,22 +135,23 @@ function answerWrite(o: ListedOutcome, tz: string, viewer: Viewer, nowMs: number
   return apiError('forbidden', { reason: 'not_owner' })
 }
 
-/** Route 52, `GET /api/routines`: `{ routines, deleted }`, newest first. */
+/** Route 52, `GET /api/routines`: `{ routines, deleted }`, newest first, and the ids `purged`. */
 export async function listRoutines(c: HandlerContext): Promise<Response> {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const viewer = viewerOf(c)
   if (!viewer) return apiError('forbidden')
   const tz = await zoneOf(c)
   if (tz instanceof Response) return tz
-  const { live, deleted } = await storesOf(c).routines.list(c.nowMs)
+  const { live, deleted, purged } = await storesOf(c).routines.list(c.nowMs)
   return apiJson(RoutinesListSchema.parse({
     routines: live.map(r => routineDef(r, tz, viewer, c.nowMs)),
     deleted: deleted.map(r => routineDef(r, tz, viewer, c.nowMs)),
     enabled: Object.fromEntries([...live, ...deleted].map(r => [r.id, r.enabled === 1])),
+    purged,
   }))
 }
 
-/** A write to one routine by its body (53, 55 and 56): answered as the store decided it, with a poke when the tick must see it. */
+/** A write to one routine by its body (53, 55, 56 and 194): answered as the store decided it, with a poke when the tick must see it. */
 function routineWrite<S extends z.ZodType>(schema: S, write: (c: HandlerContext, id: string, input: z.infer<S>) => Promise<ListedOutcome>, pokes: boolean) {
   return async (c: HandlerContext): Promise<Response> => {
     const viewer = viewerOf(c)
@@ -171,6 +172,8 @@ export const setRoutineEnabled = routineWrite(RoutineEnabledInputSchema, (c, id,
 /** Routes 55 and 56, `POST /api/routines/:id/delete` and `/restore` `{ ifRev }`. */
 export const deleteRoutine = routineWrite(RoutineRevInputSchema, (c, id, b) => storesOf(c).routines.remove(id, b.ifRev, writer(c)), false)
 export const restoreRoutine = routineWrite(RoutineRevInputSchema, (c, id, b) => storesOf(c).routines.restore(id, b.ifRev, writer(c)), true)
+/** Route 194, `POST /api/routines/:id/purge` `{ ifRev }`: a deleted team routine, removed for good (its runs stay). */
+export const purgeRoutine = routineWrite(RoutineRevInputSchema, (c, id, b) => storesOf(c).routines.purge(id, b.ifRev, writer(c)), false)
 
 /**
  * Route 54, `POST /api/routines/:id/run` `{ clientKey }`: one claimed Run now the tick submits (never here). The same key

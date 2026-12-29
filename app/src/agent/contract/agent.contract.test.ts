@@ -1451,6 +1451,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       { label: 'runRoutine', method: 'runRoutine', run: c => c.runRoutine(firstRoutine()) },
       { label: 'deleteRoutine', method: 'deleteRoutine', run: c => c.deleteRoutine(firstRoutine()) },
       { label: 'restoreRoutine', method: 'restoreRoutine', prepare: c => c.deleteRoutine(firstRoutine()), run: c => c.restoreRoutine(firstRoutine()) },
+      { label: 'purgeRoutine', method: 'purgeRoutine', prepare: c => c.deleteRoutine(c.read().routines.find(r => !r.builtIn)!.id), run: c => c.purgeRoutine(c.read().routines.find(r => !r.builtIn)!.id) },
       { label: 'renameChat', method: 'renameChat', run: c => c.renameChat(chatId(), 'Renamed') },
       { label: 'pinChat', method: 'pinChat', run: c => c.pinChat(chatId(), true) },
       { label: 'deleteChats', method: 'deleteChats', run: c => c.deleteChats([chatId()]) },
@@ -2116,7 +2117,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     ]
     test('a write that fails to save rejects with an AgentError, tells the person, and never changes the snapshot', async ({ signal }) => {
       let rejected = 0
-      await fc.assert(fc.asyncProperty(fc.array(op, { maxLength: 10 }), writeOp, async (before, failing) => {
+      // Time-boxed like the property above, for the same reason: on a real target each run is up to 11 writes over HTTP.
+      await checkTimeBoxed('writes that fail to save', fc.asyncProperty(fc.array(op, { maxLength: 10 }), writeOp, async (before, failing) => {
         signal.throwIfAborted()
         await fresh()
         for (const s of before) { signal.throwIfAborted(); await errorOf(s.run(t.client, ids())) }
@@ -2143,7 +2145,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect(notices.some(n => n.type === t.failedSaveNotice && (!t.failedSaveCode || (n.type === 'error' && n.code === t.failedSaveCode))), `${failing.name} sends the failed-save notice`).toBe(true)
         expect(t.client.getSnapshot(), `after ${failing.name} failed to save`).toBe(snap)
         rejected++
-      }), { ...runParams, examples: demoted })
+      }), { numRuns: runParams.numRuns!, floor: Math.ceil(runParams.numRuns! * 0.25), budgetMs: 15_000, seed: runParams.seed, examples: demoted })
       expect(rejected, 'the property reached failing writes').toBeGreaterThan(0)
     })
   })

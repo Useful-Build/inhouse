@@ -646,7 +646,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   private routineRev(k: Contract, id: string, what: 'delete' | 'restore'): Promise<void> {
     const found = this.routineOf(id)
     const shownDeleted = this.s.state.routinesDeleted[id] === true
-    if (!found || shownDeleted !== (what === 'restore')) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+    if (!found || this.s.state.routinesPurged[id] || shownDeleted !== (what === 'restore')) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
     const mark = (s: Slices, deleted: boolean): Slices => {
       const routinesDeleted = { ...s.state.routinesDeleted }
       if (deleted) routinesDeleted[id] = true; else delete routinesDeleted[id]
@@ -690,5 +690,37 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   }
   deleteRoutine = this.needs((k, id: string) => this.routineRev(k, id, 'delete'))
   restoreRoutine = this.needs((k, id: string) => this.routineRev(k, id, 'restore'))
+
+  /**
+   * Route 194: a deleted routine removed for good, optimistic (`routinesPurged`), against its rev. In the routine's lane, so
+   * one pressed while the delete is still on its way sends the rev the delete's answer left.
+   */
+  purgeRoutine = this.needs((k, id: string): Promise<void> => {
+    const found = this.routineOf(id)
+    if (!found || !this.s.state.routinesDeleted[id] || this.s.state.routinesPurged[id]) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
+    /** Not removed after all: listed as deleted again, if the server still has it so (the delete ahead of this may have failed). */
+    const back = (s: Slices): Slices => {
+      const routinesPurged = { ...s.state.routinesPurged }
+      const routinesDeleted = { ...s.state.routinesDeleted }
+      delete routinesPurged[id]
+      if (!s.routinesGone.some(x => x.id === id)) delete routinesDeleted[id]
+      return { ...s, state: { ...s.state, routinesPurged, routinesDeleted } }
+    }
+    return this.write({
+      lane: `routine:${id}`,
+      apply: s => ({ ...s, state: { ...s.state, routinesPurged: { ...s.state.routinesPurged, [id]: true as const } } }),
+      send: () => postRoutineRev(this.http, k, id, 'purge', this.routineOf(id)?.r.rev ?? found.r.rev).catch((e: unknown) => {
+        // Someone restored or removed it first: the list says which.
+        if (e instanceof AgentError && e.code === NOT_FOUND) this.listWrites.routines.dirty = true
+        throw e
+      }),
+      done: s => ({ ...s, routinesGone: s.routinesGone.filter(x => x.id !== id) }),
+      undo: back,
+      onConflict: (s, current) => {
+        const st = k.ANSWERS.routineState.safeParse(current)
+        return st.success ? this.withRoutine(s, st.data.routine, true) : s
+      },
+    })
+  })
 }
 

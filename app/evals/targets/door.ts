@@ -236,7 +236,7 @@ export function createDoor(run: RunSql, nowSql: () => string = () => D1_NOW_MS):
     },
     async setSpendingCap(cap) {
       // The product's own rule for the field (settings-table.ts capOk): whole dollars or cents, above $0, at most $100,000.
-      if (!/^\$\d{1,6}$/.test(cap) || !capOk(cap)) throw new DoorRefusal('not a Spending cap in whole dollars the product reads')
+      if (!capOk(cap)) throw new DoorRefusal('not a Spending cap the product reads')
       await run(`INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 's:cap', ${sqlString(JSON.stringify(cap))}, 1, ${Date.now()}, 'eval', 'eval') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = settings.rev + 1, updated_at_ms = excluded.updated_at_ms, updated_by = 'eval', req_id = 'eval'`)
     },
     async setJobCap(cap) {

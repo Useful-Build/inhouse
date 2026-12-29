@@ -220,7 +220,10 @@ describe('chart routes and sharing words (S-08)', () => {
   it('the spreadsheet skill charts with openpyxl.chart, the pdf skill with reportlab.graphics.charts, both point a quick look to the chat', () => {
     expect(text('spreadsheet')).toContain('`openpyxl.chart`')
     expect(text('pdf')).toContain('`reportlab.graphics.charts`')
-    for (const name of ['spreadsheet', 'pdf']) expect(text(name), name).toContain('draw a Mermaid chart in your answer instead of making a file')
+    for (const name of ['spreadsheet', 'pdf']) expect(text(name), name).toContain('put a ```chart block in your answer instead of making a file')
+  })
+  it("Visual design's launch page and email row takes pictures from make_image first, a drawing only without it", () => {
+    expect(text('visual-design')).toContain("pictures: `make_image` first, a `material.py` drawing if image making isn't there")
   })
   it('Skill Creator says a new skill starts "Only you" and is shared as "Whole team", never "Just me"', () => {
     const t = text('skill-creator')

@@ -381,8 +381,9 @@ for (const theme of ['light', 'dark'] as const) {
   test(`Chart in chat (${theme}): the bar and line chart and the pie take the brand's chart colours`, async ({ page }) => {
     await ask(page, 'Show me a chart of revenue by channel in Mermaid', theme)
     const cards = log(page).locator('[data-md-diagram]')
-    await expect(cards).toHaveCount(2)
+    // Readiness first: the log isn't busy yet right after Enter, so the second chart can still be on its way.
     for (const i of [0, 1]) await expect(cards.nth(i)).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+    await expect(cards).toHaveCount(2)
     const chart = await Promise.all(['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5'].map(n => token(page, n)))
 
     // The bars are the first series (--chart-1); the line the second (--chart-2).

@@ -18,6 +18,8 @@ vi.mock('../../state/derive', async orig => ({ ...await orig<object>(), readingT
 const { StatusLine } = await import('./LiveSteps')
 const { ViewChat, forgetViews } = await import('../../ui/agent/view-memory')
 const { frames: clock } = await import('../../state/frame-clock')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await import('./HelpersLine')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

@@ -31,15 +31,18 @@ RUN pip install --no-deps --require-hashes --only-binary=:all: --no-cache-dir --
 # LibreOffice for deck previews (src/files/convert.ts): The Document Foundation's own build, not Debian's (bookworm's
 # 7.4.7 was still open to CVE-2026-63271 on Debian's tracker, read 2026-12-08). The tarball is pinned by its sha256 (ADD
 # fails the build on any other bytes); it's TDF's 26.8.3 release, whose signature checked out against TDF's code signing
-# key (C283 9ECA D940 8FBE 9531 C3E9 F434 A1EF AFEE AEA3) on 2026-12-08, from the permanent archive URL. Only the debs a
+# key (C283 9ECA D940 8FBE 9531 C3E9 F434 A1EF AFEE AEA3) on 2026-12-08, from TDF's permanent archive. The build reads
+# the same file from this repo's release assets: TDF's archive serves it slowly enough that the merge queue's image build
+# passed its time limit, and the sha256 below still refuses any other bytes. Only the debs a
 # headless Impress to PDF conversion needs are kept: no Writer, no Calc, no Base, no Java bridge. This stage's files never
 # reach the image: the install below reads them through a bind mount.
 # To bump: take the new release's x86-64 deb tarball from downloadarchive.documentfoundation.org/libreoffice/old/, check
-# its .asc with `gpg --verify` against the key above, put its sha256 and URL here, the folder name in convert.ts
-# (SOFFICE) and below, and let CI's runner job build and run the deck-preview probe.
+# its .asc with `gpg --verify` against the key above, upload it unchanged as the asset of a release tagged
+# runner-libreoffice-<version> (not marked latest), put its sha256 and that asset's URL here, the folder name in
+# convert.ts (SOFFICE) and below, and let CI's runner job build and run the deck-preview probe.
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS libreoffice
 ADD --checksum=sha256:e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf \
-    https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/deb/x86_64/LibreOffice_26.8.3.1_Linux_x86-64_deb.tar.gz /tmp/lo.tgz
+    https://github.com/Useful-Build/inhouse/releases/download/runner-libreoffice-26.8.3.1/LibreOffice_26.8.3.1_Linux_x86-64_deb.tar.gz /tmp/lo.tgz
 RUN set -eu; mkdir /tmp/lo /debs; tar -xzf /tmp/lo.tgz -C /tmp/lo; \
     for d in /tmp/lo/*/DEBS/*.deb; do \
       case "$(basename "$d")" in \

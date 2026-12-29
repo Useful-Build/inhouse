@@ -21,6 +21,13 @@ const { useUi } = await import('../state/store')
 const { ProblemPanel } = await import('./ProblemPanel')
 const { nowOf, setNow } = await import('../state/display')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await Promise.all([
+  import('../agent/mock-actions'),
+  import('../agent/mock-jobs'),
+  import('../report-send'),
+  import('../screens/today/NotAProblem'),
+])
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

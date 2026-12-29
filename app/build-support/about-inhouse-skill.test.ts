@@ -15,6 +15,8 @@ import { INHOUSE_TOOLS } from '../server/mcp/registry.ts'
 import { SETTINGS_PAGES } from '../src/screens/settings/menu.ts'
 import { TOOL_CATALOG } from '../server/api/tools-catalog.ts'
 import { ECOMMERCE_SHOPIFY } from '../shared/packs/ecommerce-shopify/pack.ts'
+import { settingLabel } from '../shared/contract/settings.ts'
+import { IMAGES_PER_DAY } from '../server/images/limits.ts'
 
 const text = readFileSync(new URL('../runner/image/plugin/skills/about-inhouse/SKILL.md', import.meta.url), 'utf8')
 const section = (heading: string): string => {
@@ -130,6 +132,27 @@ describe('about-inhouse: what it can change', () => {
     const changes = section('Shopify').split('\n').find(l => l.startsWith('- **Changes, each with an OK:**'))!
     for (const phrase of new Set(Object.values(PHRASE))) expect(changes, phrase).toContain(phrase)
     expect(changes).toContain('off until an Admin switches it on')
+  })
+})
+
+describe('about-inhouse: images and what always asks', () => {
+  it('names the switch for image making, where it is, that it is on by default and the daily limit', () => {
+    const images = section('Where things are')
+    expect(images).toContain(`Settings > Inhouse agent > ${settingLabel('t:images')}`)
+    expect(images).toContain('on by default; Admins can turn it off')
+    expect(images).toContain(`${IMAGES_PER_DAY} pictures a day`)
+  })
+  it('says pictures need no OK but count toward the spending limit', () => {
+    expect(section('Where things are')).toContain('No OK needed; they count toward spending limits.')
+  })
+  it('gives what always asks as the exception to Always allow, after it', () => {
+    const approvals = section('Approvals')
+    const exception = approvals.indexOf('But refunds')
+    expect(exception).toBeGreaterThan(approvals.indexOf('can choose Always allow'))
+    expect(approvals.slice(exception)).toMatch(/store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK\./)
+  })
+  it('limits the rule for connected tools to the reviewed ones', () => {
+    expect(section('Other tools')).toContain('Reviewed spending or bulk actions still ask; an unreviewed tool on Always allow can charge unasked.')
   })
 })
 

@@ -203,6 +203,18 @@ describe('routes 53, 55 and 56: switch, delete and restore', () => {
     expect(pokes).toBe(0)
   })
 
+  it('Remove now: another member gets 403; the creator\'s takes it off the list for good, and a restore is then 404', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW - 1000 }))
+    const before = await lastLineId(db)
+    expect(await send(person(SAM), 'POST', `/api/routines/${r.id}/purge`, { ifRev: 1 })).toEqual({ status: 403, body: { error: { code: 'forbidden', reason: 'not_owner' } } })
+    expect(await actions(before)).toEqual([])
+    expect(await send(person(ALEX), 'POST', `/api/routines/${r.id}/purge`, { ifRev: 1 })).toMatchObject({ status: 200, body: { routine: { id: r.id, rev: 2 } } })
+    expect((await send(person(ALEX), 'GET', '/api/routines')).body).toMatchObject({ deleted: [], purged: [r.id] })
+    expect((await send(person(ADMIN, 'admin'), 'POST', `/api/routines/${r.id}/restore`, { ifRev: 2 })).status).toBe(404)
+    expect(await actions(before)).toEqual([['routine.purged', ALEX]])
+    expect(await routineLines(r.id)).toEqual([{ template: 'routine_purged', actor_id: ALEX, fields_json: '{}' }])
+  })
+
   it('a restore at the cap of 50 live team routines is 403 routine_limit, the row unchanged (#312 review)', async () => {
     for (let i = 0; i < 50; i++) await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW - 1000 }))

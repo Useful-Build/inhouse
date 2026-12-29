@@ -1,6 +1,7 @@
 // LibreOffice for deck previews (src/files/convert.ts), checked from the repo; the container probe (deck-preview) runs it.
 // Ways it could fail, written first:
-//  1. the tarball isn't pinned by its hash, or comes from a URL that goes away when TDF ships the next release;
+//  1. the tarball isn't pinned by its hash, or comes from a URL that goes away when TDF ships the next release (or one
+//     so slow the merge queue's image build runs out of time);
 //  2. the folder the image installs isn't the one the runner starts soffice from (every deck would get no preview);
 //  3. Writer, Calc, Base or the Java bridge come along, or a JRE does;
 //  4. macros or Java can be turned back on by a profile: the image's own settings aren't locked (`finalized`).
@@ -18,7 +19,7 @@ describe('LibreOffice in the runner image', () => {
   it("is TDF's tarball pinned by sha256, from the permanent archive (failure 1)", () => {
     const add = /^ADD --checksum=sha256:([0-9a-f]{64})\s+(\S+)\s+\/tmp\/lo\.tgz$/m.exec(JOINED)
     expect(add?.[1]).toBe('e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf')
-    expect(add?.[2]).toMatch(/^https:\/\/downloadarchive\.documentfoundation\.org\/libreoffice\/old\/26\.8\.3\.1\/deb\/x86_64\/LibreOffice_26\.8\.3\.1_Linux_x86-64_deb\.tar\.gz$/)
+    expect(add?.[2]).toBe('https://github.com/Useful-Build/inhouse/releases/download/runner-libreoffice-26.8.3.1/LibreOffice_26.8.3.1_Linux_x86-64_deb.tar.gz')
   })
 
   it('installs into the folder the runner starts soffice from, and checks it there (failure 2)', () => {

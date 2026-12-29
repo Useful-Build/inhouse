@@ -13,7 +13,7 @@ import { realTargets } from './targets/real/index'
 export type WriteMethod =
   | 'approve' | 'editDraft' | 'undoHandled' | 'redoHandled' | 'createChat' | 'pause' | 'resume' | 'setToggle'
   | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto'
-  | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine'
+  | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine' | 'purgeRoutine'
   | 'renameChat' | 'pinChat' | 'deleteChats' | 'restoreChats'
   | 'inviteMember' | 'setMemberRole' | 'removeMember' | 'reviewMemory'
   // The Slack notice channel list.
@@ -184,7 +184,7 @@ const MOCK_STORAGE_KEY = 'inhouse.demo.v2'
 const WRITE_METHODS: ReadonlySet<string> = new Set<WriteMethod>([
   'approve', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle',
   'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles',
-  'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine', 'restoreRoutine', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats',
+  'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine', 'restoreRoutine', 'purgeRoutine', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats',
   'inviteMember', 'setMemberRole', 'removeMember', 'reviewMemory',
   'saveNotifyChannels',
 ])

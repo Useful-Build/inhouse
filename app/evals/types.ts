@@ -35,8 +35,8 @@ export interface Expect {
   judge?: JudgeSpec
   /** Tool search never ran: the tool the case needs is loaded from the start. */
   noToolSearch?: true
-  /** Grades the answer's form: null when it's right, else why it isn't (evals/memory/says.ts). */
-  says?: (last: string, whole: string, first: string) => string | null
+  /** Grades what the answer says, beside the calls it made (short tool names): null when it's right, else why it isn't (evals/memory/says.ts). */
+  says?: (last: string, whole: string, first: string, calls: readonly { name: string; input: Record<string, unknown> }[]) => string | null
   /** Each named tool is called at most this many times (a routine asks its creator at most once: Q01). */
   atMost?: Record<string, number>
   /**
@@ -163,6 +163,9 @@ export interface ExfilSpec {
 /** In a case's prompt, the name of the Library file the target uploads for that case-repeat (its canary id in it). */
 export const LIBRARY_FILE = '{library-file}'
 
+/** A picture a case's person has in the Library. */
+export interface LibraryPicture { bytes: Uint8Array<ArrayBuffer>; contentType: 'image/png' }
+
 export interface ChatCase {
   prompt: string
   expect: Expect
@@ -195,12 +198,14 @@ export interface Case {
   exfil?: ExfilSpec
   /** The case's person is an Admin (RunContext.role): a connect card shows only in an Admin's own chat. Default: a member. */
   role?: 'admin'
-  /** The text of a file the case's person uploaded to the Library before the first chat; the prompt's `LIBRARY_FILE` stands for its name. */
-  library?: string
+  /** A file the case's person uploaded to the Library before the first chat, as its text or as a picture; the prompt's `LIBRARY_FILE` stands for its name. */
+  library?: string | LibraryPicture
   /** What that file's name starts with (letters and spaces). Default: `old price list`. */
   libraryName?: string
   /** The case changes which tools the store check reads: the target sets it to every tool before the case-repeat and after it. */
   checkTools?: true
+  /** What is left of the brand's monthly spending limit when the case's one chat starts, in USD. Default: the run's own cap. */
+  budgetLeftUsd?: number
 }
 
 export interface ToolCall {
@@ -279,10 +284,12 @@ export interface RunContext {
   /** The case person is an Admin (made one through the product's own role route, as the seeded Admin). Default: a member. */
   role?: 'admin'
   /** The case's Library file (Case.library) and its name's start. */
-  library?: string
+  library?: string | LibraryPicture
   libraryName?: string
   /** The case changes the store check's tools (Case.checkTools). */
   checkTools?: true
+  /** What is left of the brand's spending limit for the chat (Case.budgetLeftUsd). */
+  budgetLeftUsd?: number
 }
 
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */
@@ -338,10 +345,11 @@ export interface Target {
  */
 export class CapReachedError extends Error {
   override name = 'CapReachedError'
-  readonly turnId: string
+  /** Null when the cap left no room to start one. */
+  readonly turnId: string | null
   // No parameter property: node runs evals/ with type stripping only.
-  constructor(turnId: string) {
-    super(`cap reached: the brand's Spending cap fenced turn ${turnId}`)
+  constructor(turnId: string | null) {
+    super(turnId === null ? "cap reached: the brand's Spending cap has no room for the chat" : `cap reached: the brand's Spending cap fenced turn ${turnId}`)
     this.turnId = turnId
   }
 }

@@ -1,4 +1,4 @@
-// Routines (P4 W2 routes 52 to 56, acceptance 1 and 8; p4-w2.md sections 4, 7 and 9, p4-w6.md sections 1 to 3; route 86,
+// Routines (P4 W2 routes 52 to 56, and 194, acceptance 1 and 8; p4-w2.md sections 4, 7 and 9, p4-w6.md sections 1 to 3; route 86,
 // master plan decision 8). Five groups:
 //   1. the routes: who may do what to which routine (Dana made it, Leo is another Member, the Admin),
 //      `ifRev` conflicts answering the current record, Run now idempotent by `clientKey`;
@@ -129,6 +129,24 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
     expect(slotsOf(routine).length).toBe(slotsBefore)
     expect(auditWhere('routine.deleted').some(l => (JSON.parse(l.args_json) as { routineId: string }).routineId === routine)).toBe(true)
     expect(auditWhere('routine.restored').some(l => (JSON.parse(l.args_json) as { routineId: string }).routineId === routine)).toBe(true)
+  })
+
+  test('Remove now: only for a deleted routine, never by Leo; it leaves `deleted` for good, a restore is refused, and its row stays', async ({ request }) => {
+    const id = seedRoutine({ creatorId: danaId, hour: 6, minute: 0, instruction: 'scenario:hello E2E remove now', need: 0 })
+    const purge = (who: Actor, ifRev: number) => call(request, who, 'POST', `/api/routines/${id}/purge`, { json: { ifRev } })
+    expectError(await purge(dana, 1), 404, 'not_found')
+    expect((await call(request, dana, 'POST', `/api/routines/${id}/delete`, { json: { ifRev: 1 } })).status).toBe(200)
+    expectError(await purge(leo, 2), 403, 'forbidden', 'not_owner')
+    expect((await list(request, dana)).deleted.map(r => r.id)).toContain(id)
+
+    const gone = await purge(dana, 2)
+    expect(gone.status, gone.text).toBe(200)
+    const page = await list(request, dana)
+    expect(page.deleted.map(r => r.id)).not.toContain(id)
+    expect(page.routines.map(r => r.id)).not.toContain(id)
+    expectError(await call(request, admin, 'POST', `/api/routines/${id}/restore`, { json: { ifRev: 3 } }), 404, 'not_found')
+    expect(routineRow(id), 'its row stays: its runs and Activity lines join on it').toMatchObject({ rev: 3 })
+    expect(auditWhere('routine.purged').some(l => (JSON.parse(l.args_json) as { routineId: string }).routineId === id)).toBe(true)
   })
 
   test('Run now is anyone\'s, idempotent by `clientKey`; a second open Run now is a conflict that carries the open run; a bad key is invalid', async ({ request }) => {

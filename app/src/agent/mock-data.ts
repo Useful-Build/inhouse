@@ -113,7 +113,7 @@ export const initialState = (): AgentState => ({
   routinesExtra: [], skillsExtra: [], toolPaused: {},
   forgot: {}, settings: { ...DEMO_SETTINGS }, readNotices: {}, libraryDeleted: {},
   setAside: {},
-  routinesDeleted: {}, routineRuns: [],
+  routinesDeleted: {}, routinesPurged: {}, routineRuns: [],
   // managing chats
   chatTitles: {}, chatPinned: {}, chatDeleted: {},
 })

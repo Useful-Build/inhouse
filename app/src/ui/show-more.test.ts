@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A long list's first page. Ways it can fail, written first: the button words lie about what a press does; focus stays on a
 // button that has gone instead of the first new item; a new search keeps the longer length; a server page is read while
-// held items are still hidden, or its new items never get the focus.
+// held items are still hidden, or its new items never get the focus; a read that brought nothing, or a search changed while
+// one was out, leaves a focus target that later pulls focus out of the search box.
 import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -33,7 +34,8 @@ const draw = async (total: number, server?: boolean) => {
 }
 const items = () => host!.querySelectorAll('[data-item]').length
 const button = () => host!.querySelector<HTMLButtonElement>('[data-show-more]')
-const press = () => act(async () => button()!.click())
+// As in a browser: the press leaves focus on the button.
+const press = () => act(async () => { button()!.click() })
 const focused = () => (document.activeElement as HTMLElement).dataset.item
 
 test('the words say what a press does', () => {
@@ -41,6 +43,8 @@ test('the words say what a press does', () => {
   expect(nextReveal(10, 34)).toEqual({ to: 20, label: 'Show 10 more' })
   expect(nextReveal(10, 30)).toEqual({ to: 20, label: 'Show 10 more' })
   expect(nextReveal(20, 34)).toEqual({ to: 34, label: 'Show all 34' })
+  // With more on the server, what's held isn't all there is.
+  expect(nextReveal(20, 34, true)).toEqual({ to: 34, label: 'Show 14 more' })
 })
 
 test('ten at first, ten more on a press, then all, focus on the first new one each time', async () => {
@@ -69,13 +73,73 @@ test('a new search starts from the first page', async () => {
 })
 
 test('the server is read only once everything held shows, and its new items take the focus', async () => {
+  load.mockClear()
   load.mockImplementation(async () => { grow(25) })
   await draw(15, true)
-  expect(button()!.textContent).toBe('Show all 15')
+  expect(button()!.textContent).toBe('Show 5 more')
   await press()
   expect(load).not.toHaveBeenCalled()
   expect(button()!.textContent).toBe('Load more')
   await press()
   expect(load).toHaveBeenCalledTimes(1)
   expect([items(), focused()]).toEqual([25, '15'])
+})
+
+const note = () => host!.querySelector('[role=status]')?.textContent || undefined
+
+test('a read that adds nothing says so, and rows that arrive later leave focus where it is', async () => {
+  load.mockImplementation(async () => {})
+  await draw(5, true)
+  await press()
+  expect(note()).toBe('No more matches in these lines')
+  const box = document.body.appendChild(document.createElement('input'))
+  box.focus()
+  await act(async () => grow(9))
+  expect(document.activeElement).toBe(box)
+  expect(note()).toBeUndefined()
+  box.remove()
+})
+
+test('a search changed while a read is out drops its focus target', async () => {
+  let done!: () => void
+  load.mockImplementation(() => new Promise<void>(r => { done = r }))
+  await draw(5, true)
+  await press()
+  const box = document.body.appendChild(document.createElement('input'))
+  box.focus()
+  await act(async () => filter('x'))
+  await act(async () => { grow(9); done() })
+  expect(document.activeElement).toBe(box)
+  expect(note()).toBeUndefined()
+  box.remove()
+})
+
+test('someone who moved to another box while a read was out keeps their place', async () => {
+  let done!: () => void
+  load.mockImplementation(() => new Promise<void>(r => { done = r }))
+  await draw(5, true)
+  await press()
+  const box = document.body.appendChild(document.createElement('input'))
+  box.focus()
+  await act(async () => { grow(9); done() })
+  expect(items()).toBe(9)
+  expect(document.activeElement).toBe(box)
+  box.remove()
+})
+
+test('the button stays focusable while it reads, and the note has its status element from the start', async () => {
+  load.mockClear()
+  let done!: () => void
+  load.mockImplementation(() => new Promise<void>(r => { done = r }))
+  await draw(5, true)
+  const status = host!.querySelector('[role=status]')
+  expect(status?.textContent).toBe('')
+  await press()
+  expect([button()!.disabled, button()!.getAttribute('aria-disabled')]).toEqual([false, 'true'])
+  await press()
+  expect(load).toHaveBeenCalledTimes(1)
+  await act(async () => done())
+  expect(document.activeElement).toBe(button())
+  expect(host!.querySelector('[role=status]')).toBe(status)
+  expect(status!.textContent).toBe('No more matches in these lines')
 })

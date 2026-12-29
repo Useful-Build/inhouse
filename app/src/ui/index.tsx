@@ -20,7 +20,7 @@ import { ICON_NAMES, type IconName } from './icon-manifest'
 import { logoSrc } from '../../shared/logo-keys'
 import { NO_MOTION } from './motion'
 import { TAP, TAP_Y } from './fields'
-import { claimTrigger, keepForToast, restoreFocus } from './dialogs'
+import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from './dialogs'
 
 export type { IconName }
 
@@ -451,7 +451,8 @@ export function Window({ onClose, label, size, layer, className, children, initi
   initialFocus?: string
   /** On close, focus this instead of what opened the window (return null to use the opener). */
   closeFocus?: () => HTMLElement | null
-  /** A placeholder frame (Suspense fallback) leaves the saved opener for the real window that replaces it. */
+  /** A placeholder frame (Suspense fallback): it hands the opener on to the real window that replaces it, and gives focus
+   *  back itself only when it was closed before that window came. */
   keepTrigger?: boolean
 } & VariantProps<typeof windowVariants>) {
   const content = useRef<HTMLDivElement | null>(null)
@@ -468,12 +469,15 @@ export function Window({ onClose, label, size, layer, className, children, initi
         // dialog has its own.
         overlayProps={{ className: cn(plugin ? 'plugin-scrim' : NO_MOTION, SCRIM_LAYER[layer ?? 'window']) }}
         onOpenAutoFocus={e => {
-          if (!keepTrigger) before.current = claimTrigger()
+          before.current = claimTrigger()
+          if (keepTrigger) rememberTrigger(before.current)
           e.preventDefault()
           const first = initialFocus ? content.current?.querySelector<HTMLElement>(initialFocus) : null
           ;(first ?? content.current)?.focus()
         }}
-        onCloseAutoFocus={e => { e.preventDefault(); if (!keepTrigger) restoreFocus(closeFocus?.() ?? before.current) }}
+        // A placeholder's opener is still there to claim unless the real window took it; then that window holds focus, and
+        // giving it back to what has it changes nothing.
+        onCloseAutoFocus={e => { e.preventDefault(); restoreFocus(keepTrigger ? claimTrigger() : closeFocus?.() ?? before.current) }}
         // Escape stays with the screens (App closes overlays, the Library steps back one layer at a time), as before Radix.
         // Closing here too would close two layers on one press.
         onEscapeKeyDown={e => e.preventDefault()}

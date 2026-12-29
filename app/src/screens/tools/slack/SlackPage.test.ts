@@ -22,6 +22,8 @@ const { agent, demo } = await import('../../../agent')
 const { useUi } = await import('../../../state/store')
 const { SlackPage } = await import('./SlackPage')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await import('../../../agent/mock-slack')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

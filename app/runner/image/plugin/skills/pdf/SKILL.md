@@ -132,7 +132,7 @@ doc.build(story, onFirstPage=footer, onLaterPages=footer)
 
 ## Charts in a PDF
 
-For a quick look in the chat, draw a Mermaid chart in your answer instead of making a file. In a PDF, draw the chart with `matplotlib` in the document's style and add it at the full text width:
+For a quick look in the chat, put a ```chart block in your answer instead of making a file. In a PDF, draw the chart with `matplotlib` in the document's style and add it at the full text width:
 
 ```python
 import os

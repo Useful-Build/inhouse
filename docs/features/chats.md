@@ -619,8 +619,10 @@ Chat: pictures the agent makes
             doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
             busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try the image
             "riviera-prints-7c1e40-3" again." as the person's message: the picture's own name, which the agent was given
-            too, so it's the right one among several calls (with "a different description" for one the model refused); no Retry where image
-            making isn't set up, nor Edit or Retry in a task from Slack. A Stop leaves only the pictures that came. A
+            too, so it's the right one among several calls (with "a different description" for one the model refused). Where image
+            making isn't set up there's no Retry and no tile: a short line in the list "Images not made" says so, one for
+            each such picture, or just one when none of the answer's pictures could be made. No Edit or Retry in a task
+            from Slack. A Stop leaves only the pictures that came. A
             reload shows the same places, pictures and reasons
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,

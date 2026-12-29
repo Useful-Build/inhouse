@@ -288,6 +288,7 @@ export const sanitize = (raw: unknown): Loaded => {
       return stamp && loggedAt ? { reason: x.reason as SetAsideReason, asked: x.asked, ...stamp, loggedAt } : null
     }, k => drop(`setAside.${k}`)),
     routinesDeleted: Object.fromEntries(Object.keys(flagsOf(raw.routinesDeleted)).filter(known).map(id => [id, true as const])),
+    routinesPurged: Object.fromEntries(Object.keys(flagsOf(raw.routinesPurged)).filter(known).map(id => [id, true as const])),
     // In the order `runRoutine` writes a run, so a state saved now loads as it was saved.
     routineRuns: listConv('routineRuns', (isArr(raw.routineRuns) ? raw.routineRuns : []).filter(r => !isRec(r) || !str(r.routine) || known(r.routine)), (r): RoutineRun | null => {
       if (!hasStrs(r, ['routine']) || !(r.trace === undefined || str(r.trace)) || !(r.result === undefined || str(r.result))) return null
