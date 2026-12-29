@@ -15,6 +15,8 @@ const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; inde
 // The viewer is the lightbox library in its own chunk: here it is what it was handed.
 vi.mock('./ImageWindow', () => ({ default: (p: { items: readonly unknown[]; index: number; onClose: () => void }) => { fake.viewer.push(p); return createElement('div', { 'data-viewer': '' }) } }))
 const { OutputMedia } = await import('./OutputMedia')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await vi.importActual('./ImageWindow')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 

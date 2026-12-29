@@ -29,6 +29,8 @@ const { useUi } = await import('../state/store')
 const { stepLater } = await import('../screens/chat/step-data')
 const { TraceWindow } = await import('./TraceWindow')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await vi.importActual('../../shared/step-later')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
