@@ -8,8 +8,9 @@ import type { At } from '../db/members.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { runBatch } from '../db/sql.ts'
 import type { Stores } from '../db/stores.ts'
+import { intlZone } from '../routines/slots.ts'
 import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
-import { SEED_CHECK_SLOT, SEED_INVITE, SEED_PEOPLE, SEED_SETTINGS } from './brand.ts'
+import { SEED_CHECK_SLOT, SEED_INVITE, SEED_PEOPLE, SEED_SETTINGS, SEED_TZ } from './brand.ts'
 
 export interface Seeded {
   members: Record<keyof typeof SEED_PEOPLE | 'invite' | 'smoke', string>
@@ -56,7 +57,13 @@ export async function seedBrand(db: D1Database, stores: Stores, nowMs: number): 
   await db.prepare(
     `INSERT INTO routine_slots (slot_key, routine_id, kind, local_date, local_time, tz, due_at_ms, deadline_ms, state, chat_id, client_key,
        prompt_text, submit_json, routine_rev, creator_id, claimed_at_ms, started_at_ms, ended_at_ms, outcome, result_text)
-     VALUES (?, ?, 'manual', ?, NULL, 'America/New_York', ?, ?, 'ended', 'rc_seed', 'rs_seed', 'x', '{}', 1, ?, ?, ?, ?, 'done', 'found nothing')`,
-  ).bind(SEED_CHECK_SLOT, MORNING_CHECK_ROUTINE, new Date(checkedAt).toISOString().slice(0, 10), checkedAt, checkedAt, SYSTEM_MEMBER_ID, checkedAt, checkedAt, checkedAt + 60_000).run()
+     VALUES (?, ?, 'manual', ?, NULL, ?, ?, ?, 'ended', 'rc_seed', 'rs_seed', 'x', '{}', 1, ?, ?, ?, ?, 'done', 'found nothing')`,
+  ).bind(SEED_CHECK_SLOT, MORNING_CHECK_ROUTINE, new Date(checkedAt).toISOString().slice(0, 10), SEED_TZ, checkedAt, checkedAt, SYSTEM_MEMBER_ID, checkedAt, checkedAt, checkedAt + 60_000).run()
+  // Nor does a scheduled check start under them: its one time a day is half a day from the seeding, whatever the clock
+  // says. Held here and not in a spec's setup, because a check takes minutes: one that started before a spec could still
+  // end inside it, putting Today in its Checking scene or posting its failure to the fake Slack.
+  const [hour, minute] = intlZone(SEED_TZ)(nowMs + 12 * 3_600_000).time.split(':').map(Number)
+  const moved = await db.prepare('UPDATE routines SET hour = ?, minute = ?, more_times = NULL, more_days_mask = NULL WHERE id = ?').bind(hour, minute, MORNING_CHECK_ROUTINE).run()
+  if (moved.meta.changes !== 1) throw new Error('seed: the store check\'s schedule was not moved')
   return { members: { admin, dana, leo, invite: invited, smoke: await stores.members.serviceMember('smoke') } }
 }
