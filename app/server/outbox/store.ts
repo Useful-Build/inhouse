@@ -412,7 +412,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const always = entry.always?.(r.args, rf)
       const spend = await spendOfCall(r, rf, ctx.invocation?.turnId, nowMs, facts.takeQuote)
       // Asked only because the tool is on Needs approval (a spend asks whatever its level): the one card "Always allow this tool" is true on.
-      const askMode = r.toolMode === 'ask' && decideMode === 'tool' && !script && spend === null
+      const askMode = r.toolMode === 'ask' && decideMode === 'tool' && !script && spend === null && r.toolBulk !== true
       const card = (nudge: boolean, words = entry.card(r.args, rf)): StoredCard => ({ title: storedTitle(spend, account.label, words.title), lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}), ...(r.toolReads === true ? { reads: true } : {}), ...(r.toolReviewed === true ? { reviewed: true } : {}), ...(spend ? { spend } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).

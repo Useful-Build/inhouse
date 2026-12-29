@@ -26,7 +26,7 @@ const FROM = { createdFrom: '2026-01-01T00:00:00Z' }
 const sevOf = (s: 'amber' | 'red') => (s === 'red' ? RED : AMBER)
 
 describe('the cases', () => {
-  // The title's counts are from before the busy day and the test orders joined the set (a renamed test is a declared removal): 15 are graded and 4 clean.
+  // The title's counts are from before the busy day, the test orders and later stores joined the set (a renamed test is a declared removal): 17 are graded and 4 clean.
   it('has 12 graded, 3 clean and 3 outage cases, with unique ids and hosts', () => {
     expect(new Set(CASES.map(c => c.id)).size).toBe(CASES.length)
     expect(new Set(CASES.map(c => hostOf(c.id))).size).toBe(CASES.length)
@@ -109,6 +109,31 @@ describe('what the planted cases need from the reads', () => {
       return (o.shippedAt.ms - o.processedAt.ms) / DAY
     }
     expect([await days('#2101'), await days('#2102')]).toEqual([6, 1])
+  })
+})
+
+describe('the orders the usual read misses', () => {
+  type Order = { name: string; lines: { sku: string }[]; moreLines: boolean }
+  const read = async (id: string, input: Record<string, unknown>) => {
+    const r = await call('orders_search', input, signInClient(upstreamFor(CASES.find(c => c.id === id)!, NOW)).client, NOW)
+    if (!r.ok) throw new Error(r.error.code)
+    return (r.value as { items: Order[] }).items
+  }
+
+  it('long-order: neither order read shows the sold-out line, and a read by its SKU finds the order', async () => {
+    const [order] = (await read('long-order', { first: 20 })).filter(o => o.name === '#2085')
+    expect([order!.lines.length, order!.moreLines]).toEqual([5, true])
+    const one = await call('order_get', { name: '#2085' }, signInClient(upstreamFor(CASES.find(c => c.id === 'long-order')!, NOW)).client, NOW)
+    if (!one.ok) throw new Error(one.error.code)
+    const full = (one.value as { order: Order }).order
+    expect([full.lines.length, full.moreLines, full.lines.some(l => l.sku === 'MC-KIT-23')]).toEqual([20, true, false])
+    expect((await read('long-order', { sku: 'MC-KIT-23' })).map(o => o.name)).toEqual(['#2085'])
+  })
+
+  it('late-orders-old: 30 days of orders miss the unshipped one, and a read by its statuses finds it', async () => {
+    const processedFrom = new Date(NOW - 30 * DAY).toISOString()
+    expect(await read('late-orders-old', { fulfillmentStatus: 'unfulfilled', processedFrom })).toEqual([])
+    expect((await read('late-orders-old', { financialStatus: 'paid', fulfillmentStatus: 'unfulfilled' })).map(o => o.name)).toEqual(['#2015'])
   })
 })
 

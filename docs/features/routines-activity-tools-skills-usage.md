@@ -599,16 +599,17 @@ Tools: what Shopify's reads tell the agent
             `productId` it gives that product's variants 50 at a time. `inventory_levels_get` gives stock by location
             with the product, variant, inventory item and location ids a change needs, the product's status and
             `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
-            failed (null when nothing has shipped). Every read of orders, refunds and returns, and `code_run`, says that
+            failed (null when nothing has shipped), and `owed`, what is still unpaid of the order's `total` (below 0
+            when the store owes the customer). Every read of orders, refunds and returns, and `code_run`, says that
             only the last 60 days of orders can be read (the access has no `read_all_orders`): an older period is unread,
             not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units)
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
-            `late-deliveries`)
-  Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet, nor tell it to leave out
-            test orders; the recorded fixture
+            `late-deliveries`, `long-order`, `late-orders-old`)
+  Gaps:     what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
+            order's total; the recorded fixture
             predates the new fields, so its orders show no shipment
 
 Tools: Shopify's page lists each tool (route 152)
@@ -1407,13 +1408,15 @@ only)
             and a tool an Admin marked as only reading counts as Always allow; Ask first is `ask`; Block is `off`. A
             tool our reviewed manifest says spends money or the connection's credits (`spends`: Higgsfield's generate,
             edit,
-            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency and general write;
+            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency, analytics and general write;
             PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create
             order) can't be Always allow: its row says "Spends money or credits"
             (`[data-spends]`, to a Member too), its switch holds Always allow back and says why in its tooltip, a
             group's Always
             allow sets the others and says so (held back when every tool in it spends), the
-            hub refuses the level, and one set earlier reads and works as Ask first. The group is the tool's class (a
+            hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
+            records in one call (`bulk`: Klaviyo's `bulk_*` changes, its list membership and its tag tools) is held the same way: "Changes many items at once"
+            (`[data-bulk]`). The group is the tool's class (a
             reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read
             confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read
@@ -1529,8 +1532,8 @@ withdrawn in both views, its bell waiting notices follow, and its "members can u
             and an Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a
             quiet
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
-            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends: its line, its switch, a group's
-            Always allow),
+            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends, and one that
+            changes many items at once: its line, its switch, a group's Always allow),
             hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its switch and Mixed over

@@ -7,11 +7,12 @@ import { HTTPS_ADDRESS } from '../../../index/schemas'
 import { KIND_ACTIONS } from '../../../../shared/contract/today-actions'
 import { resourceCovers } from '../../../connections/destinations'
 import { FIXTURE_MANIFESTS } from './fixtures'
-import { loadManifests, manifestFor, MANIFESTS, requiresSignIn, toolLinksOf, spendOf } from './index'
+import { alwaysAsks, isBulk, loadManifests, manifestFor, MANIFESTS, requiresSignIn, toolLinksOf, spendOf } from './index'
 import { isLinkHost, isLinkHostEntry, TOOL_LINK_HOSTS_MAX, TOOL_LINKS_MAX } from '../../../../shared/protocol/tool-links'
 import { classes, type McpManifest } from './types'
 import { GORGIAS_MANIFEST } from './gorgias'
 import { KLAVIYO_MANIFEST } from './klaviyo'
+import { PAYPAL_MANIFEST } from './paypal'
 import { SHIPBOB_MANIFEST } from './shipbob'
 
 describe('manifestFor', () => {
@@ -114,7 +115,7 @@ describe('where a server\'s pictures and videos are', () => {
     const moves = Object.fromEntries(MANIFESTS.map(m => [m.endpoint, Object.entries(m.spends ?? {}).filter(([, s]) => s.money).map(([name]) => name)] as const).filter(([, names]) => names.length > 0))
     expect(moves).toEqual({
       'https://mcp.higgsfield.ai/mcp': ['confirm_billing_purchase', 'renew_trial_auto_renewal', 'meta_ads_write'],
-      'https://mcp.stripe.com/': ['send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'],
+      'https://mcp.stripe.com/': ['send_money', 'transfer_money', 'convert_currency', 'stripe_api_write', 'stripe_analytics'],
       'https://mcp.paypal.com/mcp': ['pay_order', 'checkout_cart', 'create_refund', 'accept_dispute_claim'],
       'https://api.loopreturns.com/mcp': ['process-return-tool'],
       'https://api.shipbob.com/developer-api/mcp': ['orders-create-order'],
@@ -122,7 +123,7 @@ describe('where a server\'s pictures and videos are', () => {
     for (const m of MANIFESTS) {
       for (const [name, s] of Object.entries(m.spends ?? {})) {
         // Real money has no quote to price it.
-        if (s.money) expect(s, name).toEqual({ makes: 'other', money: true })
+        if (s.money) expect(s, name).toEqual({ makes: 'other', money: true, ...(name === 'stripe_analytics' ? { billed: true } : {}) })
         if (Object.keys(m.tools).length > 0) expect(['write', 'send', 'destructive'], `${m.endpoint} ${name}`).toContain(m.tools[name])
       }
     }
@@ -248,5 +249,28 @@ describe('the catalog\'s manifests', () => {
       const m = manifestFor(endpointOf.get(need.tool) ?? '', MANIFESTS)
       for (const name of need.names) expect(['write', 'send', 'destructive'], `${need.tool} ${name}`).toContain(m?.tools[name])
     }
+  })
+})
+
+// Ways it could go wrong, written first: the server renames a read and it asks as an unreviewed tool; a change slips in
+// among the reads; a tool that changes many records at once can be let run unasked, or a read is held as one.
+describe('reads and bulk changes a review names', () => {
+  it("PayPal's lists are reads by the name its server gives them and the one its docs page still has; its changes never are", () => {
+    for (const name of ['list_transactions', 'list_transaction', 'list_products', 'list_product', 'search_invoicing', 'get_recurring_series']) expect(PAYPAL_MANIFEST.tools[name], name).toBe('read')
+    for (const [name, cls] of Object.entries(PAYPAL_MANIFEST.tools)) if (cls === 'read') expect(name).toMatch(/^(?:list|get|show|search)_/)
+    for (const name of ['generate_invoice_number', 'record_payment_for_invoice', 'create_recurring_series', 'update_plan']) expect(PAYPAL_MANIFEST.tools[name], name).toBeUndefined()
+  })
+
+  it("every Klaviyo tool that creates, changes or deletes in bulk always asks, and nothing else is held as one", () => {
+    const MANY = /^(?:bulk_|(?:add|remove)_profiles_(?:to|from)_list$|tag_|remove_tag_from_)/
+    const changes = Object.entries(KLAVIYO_MANIFEST.tools).filter(([name, cls]) => MANY.test(name) && cls !== 'read').map(([name]) => name)
+    expect(changes).toHaveLength(23)
+    expect([...KLAVIYO_MANIFEST.bulk!].sort()).toEqual(changes.sort())
+    for (const name of changes) expect(alwaysAsks(KLAVIYO_MANIFEST, name), name).toBe(true)
+    for (const name of ['get_bulk_create_variants_jobs', 'create_catalog_item', 'constructor']) expect(isBulk(KLAVIYO_MANIFEST, name), name).toBe(false)
+  })
+
+  it('a bulk tool is one its review classed, never as a read', () => {
+    for (const m of MANIFESTS) for (const name of m.bulk ?? []) expect(['write', 'send', 'destructive'], name).toContain(m.tools[name])
   })
 })

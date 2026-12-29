@@ -17,7 +17,7 @@ import { rejectedTools, startTally } from './flow'
 import { notStoredText, refusalText } from './words'
 import { readableText, toolTitle } from '../../../../shared/tool-text'
 import { PermissionGroup, WritesConfirm } from '../page/Permissions'
-import { SPENDS, reviewGroups, reviewStart, turnsOnWrites } from '../page/levels'
+import { BULK, SPENDS, reviewGroups, reviewStart, turnsOnWrites } from '../page/levels'
 import type { Change, Level, Picks } from '../page/levels'
 
 /** The footer: the tally, when the list was taken, and Confirm. */
@@ -142,6 +142,7 @@ export function ChangeReview({ tool, heading, busy, notice, onUse, onBlock }: {
         </div>
         {tool.class === 'destructive' && <p data-destructive className="text-sm text-destructive-text">Can delete things</p>}
         {tool.spends === true && <p data-spends className="text-sm text-warning-text">{SPENDS}</p>}
+        {tool.bulk === true && <p data-bulk className="text-sm text-warning-text">{BULK}</p>}
         <div>
           <Button variant="link" className="text-brand hover:text-brand-text" aria-expanded={whole} onClick={() => setWhole(w => !w)}>{whole ? 'Hide the full text' : 'See the full text'}</Button>
           {whole && (

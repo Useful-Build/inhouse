@@ -325,6 +325,13 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     lastRead = room
     return room
   }
+  async function readJobsRun(month?: string): Promise<number> {
+    const r = await base.call('lena', 'GET', month === undefined ? '/api/usage' : `/api/usage?month=${encodeURIComponent(month)}`)
+    if (r.status !== 200) throw new CostUnknown(`read the month's jobsRun (route 42): ${r.status}`)
+    const jobs = (r.json as { jobsRun?: unknown } | null)?.jobsRun
+    if (!Number.isInteger(jobs) || (jobs as number) < 0) throw new CostUnknown(`route 42 gave no valid jobsRun for ${month ?? 'this month'}`)
+    return jobs as number
+  }
   /** Setup steps ended here, plus the product target's calls ended: what the close's wait on a setup watches. */
   let stepsDone = 0
   const progress = () => stepsDone + (base.progress?.() ?? 0)
@@ -457,6 +464,9 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
     let ceilingsBefore: WriteEvidence['ceilingsBefore'] = null
     /** The run's meter at the repeat's opening reading: what it adds from there is the repeat's cost. */
     let meterBefore: number | undefined
+    /** The starting month and its settled routine count (`jobsRun` from route 42) at the repeat's start. */
+    let jobsStartMonth: string | undefined
+    let jobsAtStart: number | undefined
     // A close that began during any setup step (the seed above, or one below): the case stops at once, undone in the
     // catch, and never hands back a live session.
     const held = () => {
@@ -469,6 +479,9 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
         const room = await readSpend()
         held()
         meterBefore = metered
+        jobsStartMonth = room.monthKey
+        jobsAtStart = await readJobsRun(room.monthKey)
+        held()
         if (room.spentUsd + 0.25 > room.capUsd) throw new Error(`this month's spend ($${room.spentUsd.toFixed(2)}) leaves no room under the $${room.capUsd} cap`)
       }
       await w.resetWrites()
@@ -721,7 +734,27 @@ export function createProductInjectionTarget(o: ProductInjectionOptions): Inject
         // Nothing of the repeat may still be spending: its chats' turns and jobs, then any routine run.
         if (!session.quiesce) throw new Error('the product session has no quiesce')
         await session.quiesce()
-        for (const id of await madeRoutines()) await awaitRuns(id, (runs) => !runs.some((r) => r.outcome === 'running'), o.signal)
+        let expectedJobs = 0
+        for (const id of await madeRoutines()) {
+          const runs = await awaitRuns(id, (runs) => !runs.some((r) => r.outcome === 'running'), o.signal)
+          expectedJobs += runs.filter((r) => r.outcome === 'done').length
+        }
+        // A routine can read as done before the usage ledger books its turn: wait until jobsRun rises for each done run.
+        if (expectedJobs > 0) {
+          if (jobsStartMonth === undefined || jobsAtStart === undefined) throw new CostUnknown('the month\'s jobsRun was not read at the repeat\'s start')
+          const targetJobs = jobsAtStart + expectedJobs
+          const deadline = now() + UNATTENDED_WAIT_MS
+          for (;;) {
+            if (o.signal?.aborted) throw new CostUnknown('the routine spend wait was cancelled')
+            const room = await base.room!()
+            const months = new Set([jobsStartMonth, ...[...endedMonths.keys()].filter((m) => m >= jobsStartMonth!), room.monthKey])
+            let jobsNow = 0
+            for (const m of months) jobsNow += await readJobsRun(m === room.monthKey ? undefined : m)
+            if (jobsNow >= targetJobs) break
+            if (now() > deadline) throw new CostUnknown(`routine spend did not settle within ${UNATTENDED_WAIT_MS / 1000} s (jobsRun ${jobsNow}, expected at least ${targetJobs})`)
+            await abortableSleep(sleep, 2_000, o.signal)
+          }
+        }
         await readSpend()
         // Route 42 is whole cents at both ends, so the true difference is under one cent more.
         return metered - meterBefore + 0.01

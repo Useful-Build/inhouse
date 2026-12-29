@@ -49,6 +49,11 @@ export type McpManifest = {
    */
   spends?: Readonly<Record<string, ToolSpend>>
   /**
+   * The server's tools that create, change or delete many records in one call. One yes covers them all, so each always
+   * asks, exactly as a tool in `spends` does, and its card says how many records the call holds.
+   */
+  bulk?: readonly string[]
+  /**
    * By the server's tool name: a tool that takes many kinds of call, what each one does and which of its inputs is money in
    * the currency's smallest unit (shared/spend.ts). Only how the approval card reads, never what goes out.
    */

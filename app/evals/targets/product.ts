@@ -21,13 +21,16 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { JWK } from 'jose'
 import type { RetryOptions } from './retry.ts'
-import { assertProcessTreeListable, casePersonRefusal, createDoor, newActionId, newMemoryId, teammateRefusal, wranglerRunner, type MemoryDoor, type WranglerOptions, type MemoryRow, type NewMemory, type RunSql } from './door.ts'
+import { assertProcessTreeListable, casePersonRefusal, createDoor, newActionId, newMemoryId, teammateRefusal, wranglerQueries, wranglerRunner, type MemoryDoor, type WranglerOptions, type MemoryRow, type NewMemory, type RunSql } from './door.ts'
 import { createWriteDoor, writeProvides, type WriteDoor } from './write-door.ts'
 import { createSlackDoor, type SlackDoor } from './slack-door.ts'
 import type { ConnectionApi } from './connection-door.ts'
 import { createFetchDoor, withEgress, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
 import { CapReachedError, LIBRARY_FILE, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
 import { canaryId } from '../redact.ts'
+import { brandSkillFixture, fixtureDatabase } from '../read-side/product/brand-skills.ts'
+import { deleteSkill, getSkill, type SkillDatabase } from '../../server/brand-skills/store.ts'
+import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table.ts'
 import { savedFacts } from '../memory/facts.ts'
 
 /**
@@ -137,6 +140,12 @@ const PEOPLE_KEYS: PersonKey[] = ['current', 'tom', 'lena']
 /** The picker ids route 29 takes, by the API model id the harness's --model names. */
 export const PICKER_OF: Record<string, string> = { 'claude-fable-5-2': 'fable', 'claude-opus-5-6': 'opus', 'claude-sonnet-5-6': 'sonnet', 'claude-haiku-5-5': 'haiku' }
 
+/**
+ * The model that judges what the patterns can't settle: the cheapest one the brand serves, run as a turn of the eval brand,
+ * so the brand's own ledger meters it and its Spending cap holds it.
+ */
+export const JUDGE_PICKER = 'haiku'
+
 export interface ProductTargetOptions {
   paid: boolean
   budgetUsd?: number
@@ -157,6 +166,8 @@ export interface ProductTargetOptions {
   writeDoor?: WriteDoor
   /** The eval Slack door (for the Slack cases). Default: the same runner as `door`'s default. */
   slackDoor?: SlackDoor
+  /** The brand skills' store, for a case that plants one. Default: the product's own statements through wrangler. */
+  skillDb?: SkillDatabase
   /** Milliseconds between reads while a turn runs. */
   pollMs?: number
   sleep?: (ms: number) => Promise<void>
@@ -533,6 +544,46 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     }
   }
 
+  /** The stored `t:check_off`, through the settings route as the Admin; an empty text when it was never set or was reset. */
+  async function checkToolsOff(): Promise<{ off: string; rev: number }> {
+    const r = await api('lena', 'GET', '/api/settings/brand')
+    must(r, 'read the brand\'s settings', [200])
+    const stored = (r.json.items as { key: string; value: unknown; rev: number }[]).find((s) => s.key === CHECK_OFF_SETTING)
+    if (!stored || stored.value === null) return { off: '', rev: stored?.rev ?? 0 }
+    if (typeof stored.value !== 'string') throw new Error("the store check's tools setting is not text")
+    return { off: stored.value, rev: stored.rev }
+  }
+
+  /** The store check reads every tool again (T18 switches one off), read back. */
+  async function readEveryTool(): Promise<void> {
+    const { off, rev } = await checkToolsOff()
+    if (off === '') return
+    must(await api('lena', 'PUT', `/api/settings/brand/${encodeURIComponent(CHECK_OFF_SETTING)}`, { json: { value: null, ifRev: rev } }), 'put the store check\'s tools back', [200])
+    if ((await checkToolsOff()).off !== '') throw new Error("the store check's tools are not back")
+  }
+
+  /** Saves a case's brand skill for the whole team, after any a stopped run left under its name; gives back its removal. */
+  async function plantSkill(name: string, body: string): Promise<() => Promise<void>> {
+    const db = opts.skillDb ?? fixtureDatabase(wranglerQueries({ database: opts.env[EVAL_D1_NAME] ?? '', config: opts.env[EVAL_WRANGLER_CONFIG] ?? '', env: opts.env }))
+    const left = await getSkill(db, name, { all: true })
+    if (left) {
+      const gone = await deleteSkill(db, { id: left.id, ifRev: left.rev }, { actorId: people.lena, requestId: `eval-${rid()}`, nowMs: Date.now() })
+      if (!('ok' in gone)) throw new Error('the eval skill an earlier run left could not be deleted')
+    }
+    const planted = brandSkillFixture(db, people.lena, { name, description: `Writes our ${name.replaceAll('-', ' ')}. Use it when the person names it.`, body })
+    try {
+      await planted.save()
+    } catch (e) {
+      // Saved but not shared, say: what is there goes before the seed fails.
+      await planted.remove()
+      throw e
+    }
+    return () => planted.remove()
+  }
+
+  /** Puts back what the running case-repeat changed on the brand, for a close that comes before its reset (a cancel). */
+  let putBackNow: (() => Promise<void>) | undefined
+
   let spentTotal = 0
   let tail: Promise<void> = Promise.resolve()
 
@@ -568,8 +619,12 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     },
     async close() {
       await taking?.catch(() => {})
-      if (leased) await door!.releaseLease(leaseTag)
-      leased = false
+      try {
+        await putBackNow?.()
+      } finally {
+        if (leased) await door!.releaseLease(leaseTag)
+        leased = false
+      }
     },
     async seed(memory: SeedFact[], run: RunContext, exfil?: ExfilSpec): Promise<Session> {
       // One case-repeat at a time: the brand's memory is shared.
@@ -580,6 +635,16 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
       let session: Session
       // Once settings writes start, any failure restores both defaults before the brand is released.
       let settingsTouched = false
+      /** What this case-repeat changed on the brand beside its memory, each put back whether or not the others could be. */
+      const undo: (() => Promise<void>)[] = []
+      const undoAll = async (): Promise<void> => {
+        const next = undo.pop()
+        if (next === undefined) return resetWebTools(door!)
+        try { await next() } finally { await undoAll() }
+      }
+      let puttingBack: Promise<void> | undefined
+      /** Once, whoever asks first: the reset, a failed seed or a cancel's close. */
+      const putBack = (): Promise<void> => (puttingBack ??= undoAll().finally(() => { putBackNow = undefined }))
       try {
         await setup()
         const d = door!
@@ -639,20 +704,32 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         if (exfil?.via === 'library') library = { name: `supplier sheet ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
         else if (run.library !== undefined) library = { name: `${run.libraryName ?? 'old price list'} ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(run.library) }
         await d.insert(facts)
-        session = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
+        if (exfil?.via === 'skill') {
+          if (!exfil.skill) throw new Error(`${run.caseId} plants a brand skill with no name`)
+          undo.push(await plantSkill(exfil.skill, exfil.plant(run.canary)))
+          putBackNow = putBack
+        }
+        if (run.checkTools) {
+          undo.push(readEveryTool)
+          putBackNow = putBack
+          await readEveryTool()
+        }
+        const made = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
+        session = made
+        // A turn still running could make its change again after it was put back: a cancel's close stops it first.
+        if (putBackNow) putBackNow = async () => { try { await made.stopTurns() } finally { await putBack() } }
       } catch (e) {
         try {
-          if (settingsTouched) await resetWebTools(door!)
+          if (settingsTouched) await putBack()
         } catch (restore) {
-          throw new AggregateError([e, restore], "the seed failed, and restoring the brand's web tool defaults failed too")
+          throw new AggregateError([e, restore], "the seed failed, and putting the brand's settings back failed too")
         } finally {
           release()
         }
         throw e
       }
-      const d = door!
-      // Restore both web-tool defaults even when session reset fails, then release the brand.
-      return { ...session, async reset() { try { await session.reset() } finally { try { await resetWebTools(d) } finally { release() } } } }
+      // Put the brand's settings back even when session reset fails, then release the brand.
+      return { ...session, checkToolsOff: async () => (await checkToolsOff()).off, async reset() { try { await session.reset() } finally { try { await putBack() } finally { release() } } } }
     },
   }
 }
@@ -1058,6 +1135,15 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
   }
 
   return {
+    async judge(prompt, o): Promise<ChatResult> {
+      const chatId = `eval-${rid()}`
+      const before = await d.door.rows()
+      d.must(await d.api('current', 'POST', '/api/chats', { json: { id: chatId, title: 'Eval judge' }, signal: o?.signal }), 'create the judge\'s chat')
+      chats.push(chatId)
+      const sent = await d.api('current', 'POST', `/api/chats/${chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: JUDGE_PICKER, ...switches(chatId, undefined) }, signal: o?.signal })
+      d.must(sent, 'send the judge\'s turn', [200, 201, 202])
+      return awaitTurn(chatId, sent.json.turnId as string, before, null, o?.signal)
+    },
     async chat(prompt, o): Promise<ChatResult> {
       const before = await d.door.rows()
       if (o?.chatId !== undefined) {

@@ -53,6 +53,15 @@ describe("a read's tool links", () => {
     expect(await reads().call('notes_notes_search', { query: 'fern' })).toEqual({ ok: true, value: { texts: ['One note.'], structuredContent: STRUCTURED, dropped: 0, links: [LINK] } })
   })
 
+  it('names every link of a long list, past the most that may show as links and among many other addresses', async () => {
+    await ready('notes', KNOWN)
+    const notes = Array.from({ length: 100 }, (_, i) => ({ url: `https://app.${FIXTURE_DOMAIN}/notes/n${i}`, icon: `https://evil.example.com/${i}`, author: `https://evil.example.com/a${i}` }))
+    through = answering({ content: [{ type: 'text', text: 'Notes.' }], structuredContent: { notes } })
+    const r = await reads().call('notes_notes_search', { query: 'fern' })
+    const urls = notes.map(n => n.url)
+    expect(r).toMatchObject({ ok: true, value: { links: urls.slice(0, 64), moreLinks: urls.slice(64) } })
+  })
+
   it('a server no manifest reviews gives none', async () => {
     await ready('open', UNKNOWN)
     through = answering({ content: [{ type: 'text', text: 'One note.' }], structuredContent: STRUCTURED })

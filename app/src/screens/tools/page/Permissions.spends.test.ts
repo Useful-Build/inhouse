@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
-import { bulkChanges, permissionGroups, SPENDS_GROUP_NOTE, SPENDS, SPENDS_NOTE } from './levels'
+import { ALWAYS_ASK_GROUP_NOTE, BULK, BULK_NOTE, bulkChanges, permissionGroups, SPENDS_GROUP_NOTE, SPENDS, SPENDS_NOTE } from './levels'
 import type { Change } from './levels'
 import { PermissionGroup } from './Permissions'
 
@@ -60,4 +60,17 @@ test('a whole group\'s Always allow sets the others, and says the ones that spen
 test('a group of nothing but tools that spend offers no Always allow', async () => {
   await show([PAID])
   expect((await allowIn('Permission for all changes')).getAttribute('aria-disabled')).toBe('true')
+})
+
+test('a tool that changes many records at once says so, holds Always allow back, and keeps asking when its group is allowed', async () => {
+  const MANY = tool('Bulk create events', { bulk: true })
+  const onPick = vi.fn<(c: Change[]) => void>()
+  await show([MANY, FREE], onPick)
+  expect([...host.querySelectorAll('[data-bulk]')].map(e => e.textContent)).toEqual([BULK])
+  const one = await allowIn('Permission for Bulk create events')
+  expect([one.getAttribute('aria-disabled'), tip()]).toEqual(['true', BULK_NOTE])
+  const all = await allowIn('Permission for all changes')
+  expect(tip()).toBe(ALWAYS_ASK_GROUP_NOTE)
+  await act(async () => { all.click() })
+  expect(onPick.mock.calls.map(([c]) => c.map(x => x.row.name))).toEqual([['Rename folder']])
 })
