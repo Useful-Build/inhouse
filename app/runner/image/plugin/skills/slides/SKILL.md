@@ -1,11 +1,11 @@
 ---
 name: slides
-description: Create and read PowerPoint (.pptx) slide decks for the team using Python, python-pptx, and matplotlib for charts.
+description: Read or edit a PowerPoint (.pptx) deck someone attached. A new deck uses visual-design.
 ---
 
 # Slide decks
 
-Use this skill when the person asks for a slide deck, presentation, pitch, or `.pptx` file, or asks you to read a `.pptx` file from `inputs/`.
+Read or edit a PowerPoint (.pptx) deck someone attached. A new deck uses visual-design.
 
 ## Environment and tools
 

@@ -288,12 +288,18 @@ const stateOf = (pid: number): string | null => {
  * PID 1 never reaps (GitHub's job containers run `tail -f /dev/null`), a killed orphan stays a zombie for good, and
  * kill(pid, 0) still answers for it. Anything else (running, sleeping, stopped) is still there.
  */
-const gone = async (pid: number) => {
-  const isGone = () => !alive(pid) || stateOf(pid) === 'Z'
+const gone = async (pid: number, look = { alive, stateOf }) => {
+  // The zombie state is read first: a zombie reaped between the two looks would otherwise answer alive with no state.
+  // The first "gone" is kept, since a dead process does not come back.
+  const isGone = () => look.stateOf(pid) === 'Z' || !look.alive(pid)
   const deadline = Date.now() + 5_000
-  while (!isGone() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20))
-  if (!isGone()) console.error(`pid ${pid} is still there, state ${stateOf(pid)}`)
-  return isGone()
+  let is = isGone()
+  while (!is && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 20))
+    is = isGone()
+  }
+  if (!is) console.error(`pid ${pid} is still there, state ${look.stateOf(pid)}`)
+  return is
 }
 const childOf = (pidFile: string) => {
   const text = readFileSync(pidFile, 'utf8').trim()
@@ -309,6 +315,15 @@ const holder = (bin: string, pidFile: string, mode: 'wait' | 'exit' | 'shield') 
   const exited = new Promise<void>((resolve) => p.on('exit', () => resolve()))
   return { p, ready, sigint, exited }
 }
+
+describe('the wait for a killed process', () => {
+  it('a zombie reaped between the two looks is still gone', async () => {
+    // Alive at the first look, reaped before the second: no state left to read, and the first answer must be kept.
+    let reaped = false
+    const look = { alive: () => { const was = !reaped; reaped = true; return was }, stateOf: () => (reaped ? null : 'Z') }
+    expect(await gone(1, look)).toBe(true)
+  })
+})
 
 describe('#690 and #711: the deadline kills npx and everything under it; nothing outlives the run', () => {
   it('a call past its deadline: npx and the child under it are both killed, and its status is null', async () => {

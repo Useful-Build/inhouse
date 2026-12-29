@@ -6,12 +6,13 @@
 //  4. the store check's times drift from the schedule the skill states;
 //  5. it names a tool or helpdesk, 3PL, email or ads product that isn't built, or a tool the agent doesn't have;
 //  6. it uses an em dash, or grows past what a skill file should hold;
-//  7. a page joins the app, or a server joins the one-click catalog, and the skill never names it (the agent then says
+//  7. a page joins the app or its Settings, or a server joins the one-click catalog, and the skill never names it (the agent then says
 //     Inhouse has no such page or tool), or the skill offers a catalog server that is closed to Inhouse.
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CATALOG } from '../shared/catalog.ts'
 import { INHOUSE_TOOLS } from '../server/mcp/registry.ts'
+import { SETTINGS_PAGES } from '../src/screens/settings/menu.ts'
 import { TOOL_CATALOG } from '../server/api/tools-catalog.ts'
 import { ECOMMERCE_SHOPIFY } from '../shared/packs/ecommerce-shopify/pack.ts'
 
@@ -174,6 +175,10 @@ describe('about-inhouse: every page and catalog server, named', () => {
       expect(where, `src/screens/${s}.tsx: say what it holds in about-inhouse's "Where things are", or add it to NOT_A_PAGE with why`).toContain(`**${CALLED[s] ?? s}`)
     }
     for (const s of [...Object.keys(NOT_A_PAGE), ...Object.keys(CALLED)]) expect(screens, s).toContain(s)
+  })
+  it('names every Settings page on its Settings line', () => {
+    const line = section('Where things are').split('\n').find(l => l.startsWith('- **Settings:**'))
+    for (const p of SETTINGS_PAGES) expect(line, `settings page ${p.id}: name ${p.label} on about-inhouse's Settings line`).toContain(p.label)
   })
   it('names every catalog server, and says exactly the closed ones are not available yet', () => {
     const other = section('Other tools')

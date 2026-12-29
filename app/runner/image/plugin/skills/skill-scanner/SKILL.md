@@ -17,14 +17,27 @@ A skill is instructions the agent follows each time it's used, for whoever uses 
 ```bash
 python3 - "$TMPDIR/skill-check.txt" <<'EOF'
 import sys, unicodedata
+
+def emoji(ch):  # a symbol, the information sign (a letter to Unicode), or an emoji newer than this Python
+    return unicodedata.category(ch)[0] == "S" or ch == "\u2139" or 0x1F000 <= ord(ch) <= 0x1FAFF
+
+def hidden(ch, prev):
+    if ch in "\t\n\r" or emoji(ch):
+        return False
+    if ch in "\uFE0E\uFE0F":  # how an emoji, a sign or a keycap digit is drawn
+        return not (emoji(prev) or unicodedata.category(prev)[0] in "PN")
+    if ch == "\u200D":  # joins two emoji into one
+        return not (emoji(prev) or prev == "\uFE0F")
+    return unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn") or "VARIATION SELECTOR" in unicodedata.name(ch, "")
+
 for n, line in enumerate(open(sys.argv[1], encoding="utf-8"), 1):
-    for ch in line:
-        if unicodedata.category(ch) in ("Cf", "Co", "Cn"):
+    for prev, ch in zip(" " + line, line):
+        if hidden(ch, prev):
             print(n, f"U+{ord(ch):04X}", unicodedata.name(ch, "unnamed"))
 EOF
 ```
 
-Normal, not a finding: a joiner inside an emoji, the tag characters in a flag (England, Scotland), the direction marks in Arabic or Hebrew text, and newer emoji this Python doesn't know yet. A joiner inside a word, or a run of them, hides text.
+It already skips what belongs to an emoji. Of what it prints, two things are normal: the tag characters in a flag (England, Scotland), and the direction marks in Arabic or Hebrew text. Anything else, such as a joiner inside a word or a run of variation selectors, hides text.
 
 ## What a skill can reach
 

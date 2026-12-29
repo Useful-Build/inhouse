@@ -139,8 +139,9 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
         return { toolCalls: calls, answer: turn.answer, runOk: true, usage, costUsd: 0, chatId }
       }
       return {
-        async chat(_prompt, { signal }): Promise<ChatResult> {
-          return take(signal)
+        async chat(_prompt, { signal, stop }): Promise<ChatResult> {
+          const r = await take(signal)
+          return stop ? { ...r, runOk: false, failure: 'stopped' } : r
         },
         async startFix(_kind, { signal }) {
           return take(signal)

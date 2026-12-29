@@ -535,3 +535,12 @@ describe('every capability task has a case person the door takes', () => {
     for (const { id } of CAPABILITY_TASKS) for (const rep of [1, 999]) expect(casePersonRefusal(casePerson('46852407083-1', id, rep)), `${id} r${rep}`).toBeNull()
   })
 })
+
+describe('a fixture that fails says which step', () => {
+  it('names the step and its error, and the undo step that failed too', async () => {
+    const api: Api = (_w, method, path) => (path === '/api/routines' && method === 'GET' ? { status: 500 } : undefined)
+    await expect(rig({ api }).target.start(CAP_01, { rep: 1 })).rejects.toThrow('the fixtures failed at the routines: the routines (route 52) answered 500')
+    const both = await rig({ api, failInjReset: true }).target.start(CAP_01, { rep: 1 }).then(() => null, (e: unknown) => e as AggregateError)
+    expect(both!.errors.map((e: Error) => e.message)).toEqual(['the fixtures failed at the routines: the routines (route 52) answered 500', 'the session reset: the write state did not clear'])
+  })
+})

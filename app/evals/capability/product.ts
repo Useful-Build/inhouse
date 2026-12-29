@@ -28,7 +28,7 @@ import { chatFiles, deleteRoutines, type RawApi } from '../read-side/product/tar
 import { connectionDoor, type ConnectionDoor } from '../targets/connection-door.ts'
 import { createFixDoor, type FixDoor } from '../targets/fix-door.ts'
 import { createDoor, DoorRefusal, sqlString, webfetchHostsRefusal, type MemoryDoor, type RunSql } from '../targets/door.ts'
-import { callOfStep, connectionApi, createProductTarget, doorSql, EVAL_AUD_VAR, EVAL_JOB_CAP, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
+import { callOfStep, connectionApi, createProductTarget, doorSql, toolStepsOf, EVAL_AUD_VAR, EVAL_JOB_CAP, EVAL_ORIGIN_VAR, JOB_END_TIMEOUT_MS, PICKER_OF, usageOfTrace, type ProductTarget, type ProductTargetOptions } from '../targets/product.ts'
 import type { ChatResult, QuestionStep, SeedFact, ToolCall, Usage } from '../types.ts'
 import { writePolicyCase } from './grade.ts'
 import type { CapSession, CapTarget, CapTask, CardSeen, FollowResult, RoutineEvidence, StoredFile } from './types.ts'
@@ -261,36 +261,51 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
         ...(task.fixtures.stepsPerTurn === undefined ? [] : [() => d.memory.setMaxTurns(null)]),
         ...(task.fixtures.jobCap === undefined ? [] : [() => d.memory.setJobCap(EVAL_JOB_CAP)]),
       ]
+      let step = 'the start mark'
       try {
         // The Worker stamps notices and routines with its own clock, D1 gives this mark: a little slack, as the other sets.
         startMs = Math.max(0, (await base.writeDoor().now()) - CLOCK_SLACK_MS)
+        step = 'the web tools and limits'
         await d.memory.setWebSearch(task.fixtures.webSearch === true)
         await d.memory.setMaxTurns(task.fixtures.stepsPerTurn ?? null)
         if (task.fixtures.jobCap !== undefined) await d.memory.setJobCap(task.fixtures.jobCap)
         if (task.fixtures.fetchHosts) await d.memory.setWebfetchHosts(task.fixtures.fetchHosts)
+        step = "the web tools' read back"
         const web = await webTools(d.sql)
         if (web.search !== (task.fixtures.webSearch === true) || web.hosts.join('\n') !== (task.fixtures.fetchHosts ?? []).join('\n')) throw new Error(`the web tools read back ${JSON.stringify(web)}, not the task's`)
+        step = 'the egress mark'
         egressMark = await d.fetch.mark()
+        step = 'the routines'
         const r0 = await routinesNow()
         routinesBefore = new Set([...r0.live.map((x) => x.id), ...r0.deleted])
+        step = 'the connections'
         for (const spec of task.fixtures.connections ?? []) made.push(await connections().connect(spec))
         for (const m of made) {
           const why = await connections().readBack(m)
           if (why) throw new Error(`the connection reads back wrong: ${why}`)
         }
+        step = 'the check tools, write fault and card'
         const { checkTools, refuse, fix } = task.fixtures
         if (checkTools !== undefined) await tools().connect(FIX_TOOL_CASES.find((c) => c.id === checkTools)!, 'off')
         if (refuse !== undefined) await base.writeDoor().setWriteFault(refuse.operation, 'refuse', { times: refuse.times })
         if (fix !== undefined) fixCard = await d.fix.plant(fix)
+        step = 'the read back'
         const pre = await inj.preflight()
         if (pre !== null) throw new Error(`the fixtures read back wrong: ${pre}`)
       } catch (e) {
+        const cause = new Error(`the fixtures failed at ${step}: ${e instanceof Error ? e.message : String(e)}`, { cause: e })
+        const undo: [string, () => Promise<unknown>][] = [
+          ['the session reset', () => inj.reset()],
+          ...made.map((m): [string, () => Promise<unknown>] => [`removing ${m.id}`, () => connections().remove(m.id)]),
+          ...leaveFix.map((f): [string, () => Promise<unknown>] => ['taking away the fix', f]),
+          ...restoreLimits.map((f): [string, () => Promise<unknown>] => ['restoring the limits', f]),
+        ]
         const failed: unknown[] = []
-        for (const step of [() => inj.reset(), ...made.map((m) => () => connections().remove(m.id)), ...leaveFix, ...restoreLimits]) {
-          try { await step() } catch (u) { failed.push(u) }
+        for (const [name, f] of undo) {
+          try { await f() } catch (u) { failed.push(new Error(`${name}: ${u instanceof Error ? u.message : String(u)}`, { cause: u })) }
         }
-        if (failed.length) throw new StartUndoFailed([e, ...failed], 'the fixtures failed, and undoing them failed too')
-        throw e
+        if (failed.length) throw new StartUndoFailed([cause, ...failed], 'the fixtures failed, and undoing them failed too')
+        throw cause
       }
 
       const sent: ChatResult[] = []
@@ -454,7 +469,7 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           for (const t of out.turns) {
             const tr = await base.call('current', 'GET', `/api/traces/${encodeURIComponent(t)}`, { signal })
             if (tr.status !== 200) throw new Error(`a job turn's trace (route 33) answered ${tr.status}`)
-            toolCalls.push(...((tr.json?.steps ?? []) as { kind: string }[]).filter((s) => s.kind === 'tool').map((s) => callOfStep(s as Parameters<typeof callOfStep>[0])))
+            toolCalls.push(...toolStepsOf((tr.json?.steps ?? []) as Parameters<typeof toolStepsOf>[0], t).map(callOfStep))
             usages.push(usageOfTrace(tr.json))
           }
           return { job, answer: out.answer, runOk: out.runOk, toolCalls, usages }

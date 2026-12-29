@@ -1,0 +1,12 @@
+Inhouse spreadsheet skill
+
+Parts of this skill are adapted from Anthropic's xlsx skill:
+  https://github.com/anthropics/skills/tree/719bc4d770751e89b8937629f83a2f87bcdef070/skills/xlsx
+Copyright Anthropic, PBC. Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+
+Changes made by Inhouse (2026-12-28):
+- SKILL.md is Inhouse's own file, written for this product: its tools, its safety rules, its folders and its code
+  samples. Only some of its guidance is adapted, rewritten in our words.
+- Adapted: text colours that tell inputs, formulas and links to another sheet apart, a fill on the cells to complete with
+  a line that explains it, assumptions in their own labelled cells, and keeping a given workbook's conventions.
+- Not copied: the upstream scripts, the LibreOffice recalculation, the finance number formats and links to other files.

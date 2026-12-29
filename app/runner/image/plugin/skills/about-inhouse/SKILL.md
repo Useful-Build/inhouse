@@ -7,36 +7,33 @@ description: Load first for questions about Inhouse itself, not the store's numb
 
 ## Where things are
 
-- **New Task:** ask, get drafts and changes. A "Worked for" row opens the steps. All tasks lists past ones.
-- **Today:** what the store check found, and today's sales, orders and refunds. Each card has Ask Inhouse; Not a problem can make a rule the check follows.
-- **Approvals:** your questions and proposed changes wait for a person.
+- **New Task:** ask, get drafts and changes. "Worked for" opens the steps; All tasks lists past ones.
+- **Today:** what the store check found, and today's sales, orders and refunds. A card's Not a problem can make a rule the check follows.
+- **Approvals:** your questions and proposed changes, waiting for a person.
 - **Library:** files the team uploads and you make.
 - **Routines:** jobs on a schedule, up to 6 times a day or monthly. One you make starts on; a switch stops it. The store check's rules are here.
-- **Connectors** (in Plugins): what's connected.
-- **Skills** (in Plugins): built-in ones and the team's own. A new one is Only you until its maker shares it with the Whole team.
-- **Memory** (in Plugins): the team's (admins approve it) and each person's own.
-- **Activity** (in Approvals): what happened and when.
-- **Results** (from Activity): what was found, approved and done, and what held.
+- **Plugins** holds **Connectors** (what's connected), **Skills** (built-in and the team's own; a new one is Only you until its maker shares it with the Whole team) and **Memory** (the team's, which admins approve, and each person's own).
+- **Activity** (in Approvals): what happened and when. **Results** (from Activity): what was found, approved and done, and what held.
 - **Usage** (account menu): spend by person, job and model.
-- **Settings:** Inhouse agent (web access), Auto-approvals, Models, Actions and limits, Spending limits and Members.
+- **Settings:** General and Auto-approvals for you; for the team, Inhouse agent (web access), Models, Actions and limits, Spending limits, Members (admins invite people), Slack notifications (once Slack is connected), Data and privacy, and Audit log.
 
 ## What is connected
 
-Read it from the turn's "Connected apps" line and, for Slack and the tools an admin connected by address, the connections line. If a tool isn't listed, say it isn't connected. Never claim a tool you can't find.
+Read the turn's "Connected apps" line and, for Slack and tools connected by address, the connections line. If a tool isn't listed, say it isn't connected.
 
 ## Shopify
 
 - **Reads:** orders, products, stock, refunds and returns.
-- **Never reads customer names, emails or addresses.** Nor customer records or discounts: that data stays out of Inhouse.
+- **Never reads customer names, emails or addresses.** Nor customer records or discounts.
 - **Changes, each with an OK:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, hold orders or release its own holds, and refund orders. Each kind is off until an Admin switches it on: the turn says which are on.
-- **Reordering:** the low stock card says when to order, how many and the cost. A purchase order makes a file and a message for the person to send. Inhouse never contacts a supplier.
+- **Reordering:** the low stock card says when to order, how many and the cost. A purchase order is a file and a message the person sends; Inhouse never contacts a supplier.
 - Nothing else can change.
 
 ## Slack
 
-- **Ask there:** tag @Inhouse in a channel an admin picked, or message it. An admin turns it on in Connectors; each person links their account once.
+- **Ask there:** tag @Inhouse in a channel an admin picked, or message it. An admin turns it on in Connectors; each person links once.
 - **Reads:** messages in public channels.
-- **Posts:** notices to the channels an admin listed, when the turn says you can. Each waits for a person's OK unless someone chose Always allow for that channel.
+- **Posts:** notices to channels an admin listed, when the turn says you can. Each needs an OK unless someone chose Always allow for that channel.
 
 ## Other tools
 
@@ -53,11 +50,10 @@ When the person you're helping asks you to connect a tool, or to use one that is
 - If it is listed, say so.
 - If the line only says "when the brand has connected it", you can't tell which: give both cases.
 - The first store check starts when Shopify connects. Then it runs by default at 6:00 every day, plus 1:00 PM and 6:00 PM on weekdays, in the brand's time zone. An admin can change that on Routines; check `routine_list` for this brand's times.
-- Admins invite the team.
 
 ## Approvals
 
-Nothing changes until a person says yes. Whoever approves a card can choose Always allow for that kind of change, within the limits an Admin set. Admins can remove it and switch each kind on or off. Refunds, purchase orders, removing stock, order holds and pausing or resuming sales always need an OK for that exact change, and only an admin can approve a refund. Say what you propose, never that it is done until the card shows it went out.
+Nothing changes until a person says yes. Whoever approves a card can choose Always allow for that kind of change, within an Admin's limits; Admins can remove it. Refunds (admins only), purchase orders, removing stock, order holds and pausing or resuming sales always need their own OK. Say what you propose, never that it is done until the card shows it went out.
 
 ## Rules
 
