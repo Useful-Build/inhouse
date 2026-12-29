@@ -93,6 +93,15 @@ test('Images: the viewer steps through them by the arrow keys, zooms, says the m
   await expect(viewer).toHaveAttribute('aria-label', /-4\.webp$/)
   await expect(viewer.getByRole('button', { name: 'Next' })).toBeDisabled()
   await expect(viewer.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
+  // The counter and every button have an opaque ground of their own, 36px tall, so they read on any picture under them.
+  for (const part of [viewer.getByText('3 of 3', { exact: true }), ...['Zoom in', 'Zoom out', /^Download /, 'Close', 'Previous', 'Next'].map(name => viewer.getByRole('button', { name }))]) {
+    await expect.poll(async () => (await part.boundingBox())!.height).toBe(36)
+    expect(await part.evaluate(el => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/)
+  }
+  // A disabled button lies flat; an enabled one is lifted.
+  const shadow = (name: string) => viewer.getByRole('button', { name }).evaluate(el => getComputedStyle(el).boxShadow)
+  expect(await shadow('Zoom out')).toBe('none')
+  expect(await shadow('Zoom in')).not.toBe('none')
   await viewer.getByRole('button', { name: 'Zoom in' }).click()
   await expect(viewer.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
   const { violations } = await new AxeBuilder({ page }).include('[data-media-viewer]').include('[data-viewer-foot]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()

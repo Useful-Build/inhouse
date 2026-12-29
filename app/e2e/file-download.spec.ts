@@ -75,12 +75,16 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   await expect(sheet.locator('iframe')).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('side-panel-sheet.png') })
 
-  // A picture shows under the answer at the column's full width, in a framed card, never in the panel.
+  // The one picture is a card under the answer, square and at most 380px wide, with its Download on it, never in the panel.
   await expect(log.getByRole('button', { name: 'Open refunds-by-product.svg' })).toHaveCount(0)
-  const figure = log.locator('[data-output-figure]')
-  const figureBox = (await figure.boundingBox())!
-  const rowBox = (await figure.locator('..').boundingBox())!
-  expect(Math.abs(figureBox.width - rowBox.width)).toBeLessThanOrEqual(1)
+  await expect(log.locator('[data-output-figure]')).toHaveCount(0)
+  const tile = log.locator('[data-picture="ready"]')
+  await expect(tile.getByRole('button', { name: 'Download refunds-by-product.svg' })).toBeVisible()
+  await expect(log.getByRole('button', { name: 'Download refunds-by-product.svg' })).toHaveCount(1)
+  const tileBox = (await tile.boundingBox())!
+  const gridBox = (await log.locator('.pictures').boundingBox())!
+  expect(Math.abs(tileBox.width - Math.min(380, gridBox.width))).toBeLessThanOrEqual(1)
+  expect(Math.abs(tileBox.width - tileBox.height)).toBeLessThanOrEqual(1)
   // It opens large in the viewer: the whole picture, as large as the window allows.
   const enlarge = log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' })
   await enlarge.click()
@@ -161,13 +165,13 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2)
   expect(await clip.evaluate((v: HTMLVideoElement) => v.error?.message ?? null)).toBeNull()
 
-  // The MP4 has a card of its own where this browser plays H.264; in a build without it the card is left out, and its
-  // file card above stays.
+  // The picture is a card of the grid; each video has a framed card. The MP4 has one where this browser plays H.264; in a
+  // build without it the card is left out, and its file card above stays.
   const h264 = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.4d401f"') !== '')
   const mp4 = log.locator('[data-output-figure]').filter({ has: page.locator('[aria-label="brightframe-455835fc45.mp4"]') })
   await log.locator('[data-output-image]').scrollIntoViewIfNeeded()
   await expect(mp4).toHaveCount(h264 ? 1 : 0)
-  await expect(log.locator('[data-output-figure]')).toHaveCount(h264 ? 3 : 2)
+  await expect(log.locator('[data-output-figure]')).toHaveCount(h264 ? 2 : 1)
   // Where it has a card, the browser has read the clip's size and length and found nothing wrong with it.
   if (h264) await expect.poll(() => mp4.locator('video').evaluate((v: HTMLVideoElement) => v.error === null && v.readyState >= 1)).toBe(true)
 

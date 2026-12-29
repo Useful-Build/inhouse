@@ -556,8 +556,10 @@ describe('the audit lines (failure 8)', () => {
     const lines = await parsedSince(mark)
     expect(lines.map(l => l.action)).toEqual(['action.requested', 'action.answered', 'action.sent'])
     for (const l of lines) expect(l.target).toEqual(['action', a.id])
-    expect(JSON.stringify(lines)).not.toContain('vip')
-    expect(JSON.stringify(lines)).not.toContain('Order/1')
+    // The action id is random text that can spell the tag by chance, so it comes out before the search.
+    const rest = JSON.stringify(lines).replaceAll(a.id, '')
+    expect(rest).not.toContain('vip')
+    expect(rest).not.toContain('Order/1')
   })
 })
 

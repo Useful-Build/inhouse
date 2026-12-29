@@ -5,8 +5,7 @@
 //    or hovering it didn't lift it 14px and straighten it;
 //  - a click, Enter or Space didn't put its question in the composer, focused with the caret at the end, or a card sent
 //    by itself; the routine didn't say it opens as a draft;
-//  - dragging a card above the composer didn't light the box, or dropping it there didn't fill it and deal the card back;
-//    a drop anywhere else filled it; a Connect or Fix card dragged at all;
+//  - a press and drag moved a card or lit the composer, or a press that ended on its card wasn't a click;
 //  - typing your own words didn't fade the ideas to 38%, or clearing them didn't bring them back;
 //  - Shuffle didn't deal the next set, its quiet "1 of 3" didn't follow it back to 1, or a paused agent's cards could
 //    still be used;
@@ -23,7 +22,7 @@ const THEMES = ['dark'] as const
 type Theme = (typeof THEMES)[number]
 
 const HINT = {
-  idle: 'Click a card to put it in the box, or drag it up.',
+  idle: 'Click a card to put it in the box.',
   filled: 'In the composer. Edit it, then send.',
   routine: 'In the composer. Send it and we set up the routine together.',
   paused: 'The ideas come back when an Admin resumes the agent.',
@@ -92,7 +91,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 }
 
-/** Drags a card by `dy` px (up is negative) in steps, as a hand would, and returns before the release when `hold`. */
+/** Presses a card and moves by `dy` px (up is negative) in steps, as a hand would, and returns before the release when `hold`. */
 async function dragBy(page: Page, card: Locator, dy: number, hold = false) {
   const b = (await card.boundingBox())!
   const x = b.x + b.width / 2, y = b.y + b.height / 2
@@ -239,42 +238,19 @@ test.describe('a card fills the composer, never sends', () => {
     await expect(arrow).toHaveClass(/\bbg-fill\b/)
   })
 
-  test('drag up onto the composer: the box lights up, the drop fills it and the card deals back', async ({ fx, page }) => {
-    await open(page, fx, 'Normal')
-    await picksIn(page)
-    const c = cards(page).nth(1)
-    const { question } = await wordsOf(c)
-    await dragBy(page, c, -170, true)
-    await expect(box(page)).toHaveClass(/shadow-composer-glow/)
-    await page.mouse.up()
-    await expect(field(page)).toHaveValue(question)
-    await expect(field(page)).toBeFocused()
-    await expect(box(page)).not.toHaveClass(/shadow-composer-glow/)
-    await expect.poll(() => placeOf(c)).toEqual({ x: -206, y: 12, deg: -1.8, scale: 1 })
-    await expect.poll(() => opacity(slot(c))).toBe(1)
-    await expect(page).toHaveURL(/#\/chats\/new$/)
-  })
-
-  test('a drop short of the composer springs back and fills nothing', async ({ fx, page }) => {
+  test('a press and drag neither moves the card nor touches the composer; ending on the card is a click', async ({ fx, page }) => {
     await open(page, fx, 'Normal')
     await picksIn(page)
     const c = cards(page).nth(2)
-    await dragBy(page, c, -60, true)
-    await expect(box(page)).not.toHaveClass(/shadow-composer-glow/)
-    await page.mouse.up()
-    await pointerAway(page)
+    const { question } = await wordsOf(c)
+    await dragBy(page, c, -170, true)
+    // Held far above the fan, over the composer: the card stays in its place and the box isn't lit.
     await expect.poll(() => placeOf(c)).toEqual({ x: 0, y: 0, deg: 0, scale: 1 })
-    await expect(field(page)).toHaveValue('')
-  })
-
-  test('a Connect card never drags: it stays in its place, the box stays dark, and the release is a click', async ({ fx, page }) => {
-    await open(page, fx, 'First day')
-    const connect = cards(page).nth(2)
-    await dragBy(page, connect, -170, true)
-    await expect(box(page)).not.toHaveClass(/shadow-composer-glow/)
-    expect((await placeOf(connect)).x).toBe(0)
+    await expect(box(page)).not.toHaveClass(/\bborder-brand\b/)
     await page.mouse.up()
-    await expect(page).toHaveURL(/#\/tools$/)
+    await expect(field(page)).toHaveValue('')
+    await dragBy(page, c, -40)
+    await expect(field(page)).toHaveValue(question)
   })
 
   test('Connect opens Tools', async ({ fx, page }) => {
@@ -383,7 +359,7 @@ test('the tools menu lists a tool that needs attention: an Admin reconnects it, 
   await shot(page, 'new-task-tools-attention-member')
 })
 
-test('Reduced motion: no deal, lift or drag tilt', async ({ fx, page }) => {
+test('Reduced motion: no deal or lift', async ({ fx, page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await open(page, fx, 'Normal')
   await picksIn(page)
@@ -391,9 +367,6 @@ test('Reduced motion: no deal, lift or drag tilt', async ({ fx, page }) => {
   expect(await slot(c).evaluate(el => getComputedStyle(el).transitionProperty)).toBe('none')
   await c.hover()
   expect(await placeOf(c)).toEqual({ x: 206, y: 12, deg: 1.8, scale: 1 })
-  await dragBy(page, c, -40, true)
-  expect(await placeOf(c)).toEqual({ x: 216, y: -28, deg: 1.8, scale: 1 })
-  await page.mouse.up()
   const before = await questions(page)
   await label(page).getByRole('button', { name: 'Shuffle, show other ideas' }).click()
   // The next set is there at once, in its place.

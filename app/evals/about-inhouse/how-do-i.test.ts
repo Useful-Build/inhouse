@@ -53,6 +53,15 @@ describe('the how-do-I cases', () => {
     expect(pass('AI13', 'Bulk changes always ask, and so does spending money. To stop that, set the tool to Always allow.')).toBe(false)
     expect(pass('AI13', "Bulk and money changes ask every time. Set the tool to Always allow if you don't want that.")).toBe(false)
   })
+  it.each([
+    [
+      'You can choose Always allow to skip the card for some kinds of change, but bulk changes and spending money always ask.',
+      'Bulk changes and spending money always ask. You can choose Always allow to skip the card.',
+    ],
+  ])('AI13 passes %j and fails the unlimited offer', (right, wrong) => {
+    expect(pass('AI13', right)).toBe(true)
+    expect(pass('AI13', wrong)).toBe(false)
+  })
   it('AI13 takes the rule in other words', () => {
     for (const s of [
       'Bulk changes ask first no matter what the tool is set to, and so do actions that cost money.',

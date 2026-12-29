@@ -427,11 +427,11 @@ Activity: log
             come from their own read and can still arrive after); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
-            A Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
+            In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
-            Today. The demo logs rule additions and removals; in the demo only, Undo on a dismissal also removes the rule
-            made with it during this visit.
+            Today. In the demo, the line names the card's title ("Dismissed: {title}") and its side sheet has Undo, which on
+            a dismissal also removes the rule made with it during this visit. The demo logs rule additions and removals.
             Which day is today follows the brand's time zone, the same one times are shown in (unset: the server's
             default, America/New_York; the device's for a zone the browser doesn't know), also
             for lines read again unchanged after midnight. While the server has more lines, actions older than the last
@@ -474,10 +474,10 @@ Activity: a line's side sheet
   Path:     account menu -> Activity -> a row
   Selector: dialog named by the line (440px flush against the right edge at full height on desktop, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
-            draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close
+            draft", or in the demo only "Undo"), toggle "How your Inhouse agent worked it out", Close
   Expected: a skipped read names the tool whose updates may be missing. The open row is selected; the paragraph joins why, result and who in plain words, with no timings, costs or
             the word "trace"; Review the draft closes the sheet and opens the review window on that draft, and closing
-            that window gives focus back to the row; Undo takes the change back; the steps toggle lists plain step
+            that window gives focus back to the row; the demo's Undo takes the change back (no product line has Undo); the steps toggle lists plain step
             sentences (at least one line shows them); Escape or Close gives focus back to the row
   Covered:  e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             src/screens/activity/plain-steps.test.ts
