@@ -22,6 +22,14 @@ export const escapeClosesMenuOnly = (e: KeyboardEvent) => {
 export const triggerTogglesMenu = (trigger: string) => (e: Event) => {
   if (e.target instanceof Element && e.target.closest(trigger)) e.preventDefault()
 }
+/**
+ * A menu's `onCloseAutoFocus`, for a menu beside a field: Radix gives focus back to the menu's button a moment after the
+ * menu is gone. Someone already in the field by then keeps it: their next keys, Enter included, would go to the button
+ * and the message would never be sent.
+ */
+export const keepFocusIn = (field: { readonly current: HTMLElement | null }) => (e: Event) => {
+  if (field.current !== null && document.activeElement === field.current) e.preventDefault()
+}
 export const keepForToast = (e: Event) => { if (e.target instanceof Element && e.target.closest('[data-toast]')) e.preventDefault() }
 
 /** What had focus when the person clicked to open a dialog. Taken by the next dialog that opens. */
