@@ -246,6 +246,8 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await expect(page.getByRole('dialog', { name: 'Delete routine' })).toContainText('You can restore it from this page at any time.')
   await page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Cancel' }).click()
+  // That menu fades out: the next row's is the only one once it has gone.
+  await expect(page.getByRole('menu')).toHaveCount(0)
 
   // Delete another one for good, then reload: the pause, the run and the delete were all saved.
   await page.getByRole('button', { name: 'Actions for Weekly numbers report' }).click()
