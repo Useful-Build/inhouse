@@ -45,6 +45,22 @@ describe('checkTimeBoxed when the box ends mid-case', () => {
     await expect(check).rejects.toThrow('gated: the case running when the box ended failed')
   })
 
+  it('keeps the counterexample and its assertion when the box ends while it shrinks', async () => {
+    let started = 0
+    let open!: () => void
+    const gate = new Promise<void>(resolve => { open = resolve })
+    const property = fc.asyncProperty(fc.integer(), async () => {
+      if (++started > 1) await gate
+      throw new Error(`case ${started > 1 ? 'cut short' : 'found'}`)
+    })
+    let ended = false
+    const check = checkTimeBoxed('shrinking', property, { numRuns: 100, floor: 0, budgetMs: 50, seed: 1, onBoxEnd: () => { ended = true } })
+    await vi.waitFor(() => expect(ended).toBe(true))
+    expect(started).toBe(2)
+    open()
+    await expect(check).rejects.toMatchObject({ message: expect.stringContaining('Property failed after 1 tests'), cause: { message: 'case found' } })
+  })
+
   it('the control: with room in the box every run finishes and none is left over', async () => {
     const seen: number[] = []
     const runs = await checkTimeBoxed('roomy', fc.asyncProperty(fc.constant(0), async n => { seen.push(n); return true }), { numRuns: 7, floor: 7, budgetMs: 60_000, examples: [[11], [12]] })

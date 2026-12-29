@@ -40,10 +40,11 @@ export async function checkTimeBoxed<Ts>(name: string, property: fc.IAsyncProper
   box.onBoxEnd?.()
   // Every finished case has settled already; only the one the box cut short can still be running.
   const last = await (running as Promise<RunResult> | null)
+  // A counterexample already found comes first: its report carries the seed and the path to replay.
+  if (details.failed) throw new Error(fc.defaultReportMessage(details) ?? `${name}: failed`, { cause: details.errorInstance })
   if (details.interrupted && last && !(last instanceof fc.PreconditionFailure) && 'error' in last) {
     throw new Error(`${name}: the case running when the box ended failed (seed ${details.seed}): ${last.error instanceof Error ? last.error.message : String(last.error)}`)
   }
-  if (details.failed) throw new Error(fc.defaultReportMessage(details) ?? `${name}: failed`)
   console.log({ event: 'property_runs', name, runs: details.numRuns, of: box.numRuns, interrupted: details.interrupted, seed: details.seed })
   if (details.numRuns < box.floor) {
     throw new Error(`${name}: ${details.numRuns} of ${box.numRuns} runs inside ${box.budgetMs} ms, under the floor of ${box.floor} (seed ${details.seed})`)
