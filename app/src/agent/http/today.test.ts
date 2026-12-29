@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'vitest'
 import type { AddCheckRule } from '../../../shared/contract/check-rules'
 import { SEVERITIES } from '../../../shared/contract/today-kinds'
+import { reloadHeld } from '../../release'
 import { HttpAgent } from './client'
 import { TodayAnswerReadSchema } from './schemas'
 import { iso, reads, refusal, server } from './testing/fake-server'
@@ -353,6 +354,14 @@ describe('a fix from Today', () => {
     expect(await agent.startFix(ID('a'), 'sonnet')).toEqual({ taskId: TASK })
     expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/fix')).map(c => JSON.parse(c.body ?? '{}'))).toEqual([{ model: 'sonnet' }])
     expect(fixes(agent).open[ID('a')]).toMatchObject({ state: 'working', by: agent.me()!.memberId, taskId: TASK })
+  })
+  test('a start before the schemas are here holds the tab from reloading', async () => {
+    const s = server({ ...once(today()), [`POST /api/today/${ID('a')}/fix`]: { body: { taskId: TASK } } })
+    const agent = new HttpAgent({ fetch: s.fetch })
+    const started = agent.startFix(ID('a'), 'sonnet')
+    expect(reloadHeld()).toBe(true)
+    await started
+    expect(reloadHeld()).toBe(false)
   })
   test("a teammate who was first: it rejects, and their fix is on the card with no task to open", async () => {
     const { agent } = await loaded({ ...once(today()), [`POST /api/today/${ID('a')}/fix`]: refusal(409, 'conflict', { current: theirs }) })

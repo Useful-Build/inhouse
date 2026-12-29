@@ -106,7 +106,7 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     Promise.all([agent.getChat(chatId, cursor), loadChat(), preloadMarkdown()]).then(([page, code]) => {
       // And the action card's code for a page that asks for one, so the card draws in its first frame, never its loading look.
       const needs = [
-        !code.cardReady() && page.messages.some(m => m.role === 'agent' && m.part.type === 'ask') ? code.preloadCard() : undefined,
+        !code.cardReady() && page.messages.some(m => m.role === 'agent' && (m.part.type === 'ask' || m.part.type === 'question')) ? code.preloadCard() : undefined,
         // A turn with helpers draws its crew in its steps row's first frame, which needs the helpers' code in.
         !code.helpersReady() && page.messages.some(m => m.role === 'agent' && m.steps?.helpers !== undefined) ? code.preloadHelpers() : undefined,
       ].filter(p => p !== undefined)

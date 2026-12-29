@@ -25,7 +25,7 @@ import { HttpAgentReads } from './client-reads'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
 /** A write that loads its own code first: held from the press, as until that code is here nothing else knows of the write. */
-async function held<T>(run: () => Promise<T>): Promise<T> {
+export async function held<T>(run: () => Promise<T>): Promise<T> {
   const releaseReload = holdReload()
   try { return await run() } finally { releaseReload() }
 }

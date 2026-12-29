@@ -21,7 +21,7 @@ import { stepLater, stepWords, toolOfCall, workSteps } from './step-data'
 import { useChanges } from './WorkDots'
 
 /** A helper's character: picked by the tool its first step called, posed by how it's going. */
-export function crewFace(data: AgentData, h: HelperInfo): { kind: CrewKind; state: FaceState } {
+export function crewFace(data: AgentData, h: HelperInfo): { kind: CrewKind | undefined; state: FaceState } {
   return { kind: crewOf(data, firstTool(h.steps.map(s => s.tool))), state: isWorking(h) ? (h.steps.length === 0 ? 'thinking' : 'working') : h.state === 'done' ? 'done' : 'stopped' }
 }
 

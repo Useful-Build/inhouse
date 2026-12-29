@@ -7,7 +7,7 @@ import { apiPeerAllowed, readPeerUid } from './proxy/proc-net.ts'
 import { createRoot } from './server/app.ts'
 import type { PushFetch } from './server/pusher.ts'
 import { readMemory } from './server/memory.ts'
-import { productionSessionUsers } from './server/production.ts'
+import { productionDiskLow, productionSessionUsers } from './server/production.ts'
 import { spawnSessionProcess } from './server/session-host.ts'
 import { logCrashes } from './server/crash-log.ts'
 import { bootMarks } from './server/boot-marks.ts'
@@ -46,6 +46,7 @@ const root = createRoot({
   auditBackground: runnerSwitch(process.env, 'AUDIT_BACKGROUND'),
   runTimeoutMs: 30 * 60_000,
   memory: readMemory,
+  diskLow: productionDiskLow,
   apiPeerAllowed,
   boot: () => bootMarks(process.env, codeRanAt, listenedAt),
   streamLive: runnerSwitch(process.env, 'STREAM_LIVE'),

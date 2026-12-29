@@ -66,6 +66,15 @@ describe('a card for several orders', () => {
   })
 })
 
+describe('a draft order’s card lines', () => {
+  test('drop the variant ids once the store’s rows name them, and keep the note and any line it did not name', () => {
+    const lines = ['2 × variant 7001', '1 × variant 7003', 'Note: gift']
+    const detail = { rows: [{ ref: 'Variant 7001', product: 'Linen shirt, M', quantity: 2 }] }
+    expect(plainLines({ lines, detail })).toEqual(['1 × variant 7003', 'Note: gift'])
+    expect(plainLines({ lines, detail: { rows: [], note: 'Product names couldn’t be read.' } })).toEqual(lines)
+  })
+})
+
 describe('cardTitle', () => {
   // A real store's order: Shopify's id is a long number, its name the short one the shop and its people use.
   const real = (o: Record<string, unknown> = {}) => ({ rows: [{ ref: 'Order 7366245810432', order: name(1311), customer: 'Alex Moore', ...o }] })
