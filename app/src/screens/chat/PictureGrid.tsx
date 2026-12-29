@@ -68,7 +68,7 @@ export default function PictureGrid({ places, saved, ...on }: PictureGridProps) 
       {lines.length > 0 && (
         <ul aria-label="Images not made" className={cn('flex flex-col items-start gap-2', cells.length > 0 && 'mt-2')}>
           {lines.map(l => (
-            <li key={l.key} data-picture="failed" className="flex items-center gap-2 rounded-lg border bg-fill px-3 py-2 text-sm font-medium text-foreground-2">
+            <li key={l.key} data-picture="failed" className="flex items-center gap-2 rounded-lg border border-border bg-fill px-3 py-2 text-sm font-medium text-foreground-2">
               <FailedMark />
               <span>{l.text}</span>
             </li>
