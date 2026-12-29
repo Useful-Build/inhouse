@@ -13,6 +13,7 @@ import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSche
 import type { SkillReference } from '../../shared/contract/skill.ts'
 import type { SkillDef } from '../../shared/contract/skill.ts'
 import { REASON } from '../../shared/contract/error-codes.ts'
+import { builtInCategory } from '../../shared/skill-category.ts'
 import { brandSkillNameProblem } from '../../shared/protocol/brand-skills.ts'
 import { z } from 'zod'
 import { instantOf } from '../activity/render.ts'
@@ -55,7 +56,7 @@ export const listSkills: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
   const may = changerOf(c)
   const brand = await storesOf(c).brandSkills.list(readerOf(c))
-  const ours = await Promise.all(SKILLS.map(async s => ({ ...s, version: await ourSkillVersion(s.n) })))
+  const ours = await Promise.all(SKILLS.map(async s => ({ ...s, category: builtInCategory(s.n), version: await ourSkillVersion(s.n) })))
   return apiJson(SkillsAnswerSchema.parse([...ours, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
 }
 

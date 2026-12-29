@@ -90,8 +90,8 @@ export function Tools() {
   const [query, setQuery] = useState('')
   const [view, setView] = useState<View>('all')
   const [category, setCategory] = useState<CategoryPick>('all')
-  /** The long sections someone opened, by title. */
-  const [opened, setOpened] = useState<readonly string[]>([])
+  /** The long sections someone folded, by title. */
+  const [folded, setFolded] = useState<readonly string[]>([])
   /** The offered tool whose "who connects it" is open. */
   const [asking, setAsking] = useState<OfferedRow | null>(null)
   const needle = query.trim().toLowerCase()
@@ -113,7 +113,7 @@ export function Tools() {
   // The switch and the menu count the whole list, whatever the search holds.
   const whole = listOf(() => true)
   const found = needle ? listOf((name, desc) => `${name} ${desc}`.toLowerCase().includes(needle)) : whole
-  const sections = sectionsOf(found, { who, view, category, searching: needle !== '', opened })
+  const sections = sectionsOf(found, { who, view, category, searching: needle !== '', folded })
   // The connections by address couldn't be read, so nothing may be counted or called missing: the load error speaks for them.
   const unreadable = tools.connectionsUnreadable === true
   const counted = gate.state === 'ready' && !unreadable
@@ -148,7 +148,7 @@ export function Tools() {
     const detail = detailOf(row.key)
     const open = () => openTool(row.key)
     const shared = { onOpen: detail && open, busy: connecting !== null, mine: connecting === row.key, tap }
-    if (at === 'needs') return <NeedsCard key={row.key} row={row} detail={detail} {...shared} onAction={() => act(row)} checking={shownRun?.busy.has(row.key) === true} />
+    if (at === 'needs') return <NeedsCard key={row.key} row={row} detail={detail} who={who} {...shared} onAction={() => act(row)} checking={shownRun?.busy.has(row.key) === true} />
     // One being set up has details but nothing on its page yet that its few words don't say.
     if (at === 'offered') return <OfferedCard key={row.key} row={row} {...shared} onOpen={row.waits === 'live' ? undefined : shared.onOpen} onAsk={() => { rememberTrigger(); setAsking(row) }} onAction={() => act(row)} />
     if (row.kind === 'channel') return <ChannelRow key={row.key} name={row.name} slack={row.key === SLACK_KEY ? slack : null} onOpen={open} />
@@ -198,7 +198,7 @@ export function Tools() {
               </NothingHere>)}
           {sections.map(({ title, count: n, cards, open }) => (
             <PluginSection key={title} title={title} count={unreadable ? undefined : n}
-              fold={open === null ? undefined : { open, toggle: () => setOpened(o => open ? o.filter(t => t !== title) : [...o, title]) }}>
+              fold={open === null ? undefined : { open, toggle: () => setFolded(f => open ? [...f, title] : f.filter(t => t !== title)) }}>
               {cards.map(cardOf)}
             </PluginSection>
           ))}

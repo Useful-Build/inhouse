@@ -473,10 +473,10 @@ Tools: list and pages
             only, the demo's too) beside the title; the switch "Show connectors" (All N, Connected N); "Check for updates"
             (its own entry below); the menu "All categories" (`[data-category-menu]`, `menuitemradio`, each with its count);
             sections, each a region with an h2 "<title> N" and cards in two columns (`[data-tool-row]`): "Needs you" ("Need an
-            admin" for a Member), then "Store and shipping", "Money", "Customers", "Marketing" and "Team and files"; "Show all,
-            <title>" and "Show less, <title>" on a long one. A card that needs someone is `[data-needs=<key>]` with its line
+            admin" for a Member), then "Store and shipping", "Money", "Customers", "Marketing" and "Team and files"; "Show less,
+            <title>" and "Show all, <title>" on a long one. A card that needs someone is `[data-needs=<key>]` with its line
             `[data-row-status]` and an Admin's one button, "<what>, <name>" by accessible name (an unfinished one is also
-            `[data-not-connected=<key>]`). A connected card's menu is "More for <name>". A tool offered
+            `[data-not-connected=<key>]`). A connected card's menu, and an Admin's on an unfinished one, is "More for <name>". A tool offered
             (`[data-not-connected=<key>]`) ends in "+", "Connect, <name>", or in "On request" or when it goes live. Slack's
             card is `[data-channel-row]`
   Expected: a card shows the logo, the name and one line on what the tool is for, cut with an ellipsis and with no full stop;
@@ -488,7 +488,8 @@ Tools: list and pages
             the check: Pause or Resume access, Disconnect and Remove, each only where the tool's own page offers it
             (`src/screens/tools/use-card-menu.tsx`, the page's own `useControls`), with the page's words, toasts and questions.
             Slack's card has no menu: its controls are on its page. No card has Remove outside that menu; an unfinished
-            connect is removed on its page.
+            connect by address has the menu always in view beside its button, with Remove alone (and on its page), and one under
+            Needs you that has worked is removed on its page.
             Needs you comes first and holds what waits for a person: what stopped working (a lost sign-in or key, a
             built-in tool's ended login), then a connect left unfinished, then a check or a choice
             (`src/screens/tools/list.ts`). Whether a card is there, and what its button does, is its page's own rule
@@ -496,9 +497,12 @@ Tools: list and pages
             button. Every other card is in its category's section, connected ones first, then what an Admin connects from here,
             then what Inhouse support sets up. The category comes from the catalog (`category` in `shared/catalog.ts` and
             `server/api/tools-catalog.ts`, sent by route C); a tool with none, a custom address among them, is under Team and
-            files, as Slack is. A section of more than six shows four until it's opened. A picked category shows its section
+            files, as Slack is. Every section starts open; one of more than six has Show less, which folds it to four. A picked category shows its section
             alone, what needs a person in it included, and never folds; nor does a search. The Connected view keeps only what
-            has worked, Needs you among it and the rest under "Working". The switch and the menu count the whole list, a
+            has worked, Needs you among it (not there with nothing in it), in the same category sections. A connect left unfinished at a server the
+            catalog has closed (Xero, Canva, Intercom, Square) isn't sent by route C (`closedUnfinished`), so it's in no
+            section and no count; one that has ever connected stays listed, and an Admin's remove by id (route 171) still
+            clears an unlisted one. The switch and the menu count the whole list, a
             search doesn't change them. While the custom tools couldn't be read no count is shown,
             and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). Each stored state
             is in exactly one place: a connection by address waiting for its sign-in says "The sign-in isn't finished", one
@@ -549,7 +553,7 @@ Tools: list and pages
   Covered:  e2e/tools-list.spec.ts (the sections, their order and counts, folding, the Connected view, a category, a card's menu, the words on who connects a tool; descriptions match the search),
             src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
-            an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, a long section, a card's menu; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
+            an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, the Connected view's categories, a long section, a card's menu, Remove on an unfinished card; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
             e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
@@ -1075,7 +1079,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
             or at the vendor's other address for the same server (`alsoAt`: Intercom's EU and SSE ones) is refused at the
             Address step before any request (`not_approved`: "This connector isn't available in Inhouse yet." with "It's on
-            our list for later. You can connect any other tool now.") and at a sign-in's start for a connection prepared
+            our list for later. You can connect any other tool now.") and at a sign-in's start or a first key for a connection prepared
             before. A list that fails once signed in (`list_unreadable`, `server_refused`, `version_unsupported`) says
             what to try there, never to check the address. A 2025 server that refuses the 2026-07-28 probe with
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
@@ -2022,18 +2026,20 @@ Plugins: Memory
 
 Skills: list
   Path:     Plugins -> Skills (`#/skills`)
-  Selector: the switch "Show skills" (All N, By your team N, Built in N), "Search skills", "Create in a task", cards in two
-            columns under "By your team N" and "Built in N" (the name `[data-skill-open]` opens the skill), a private skill's
-            tag (`data-sharing-tag`), "Use <name>" and "More for <name>" (Edit in a task, Delete skill) on a card, the ideas'
+  Selector: "Search skills", "Create in a task", cards in two columns under "Made by your team N", "Documents and files N",
+            "Writing and design N", "Store and data N" and "Inhouse N" (the name `[data-skill-open]` opens the skill), a built-in
+            skill's "Built in" (`data-built-in`), a private skill's tag (`data-sharing-tag`), "Use <name>" and "More for <name>" (Edit in a task, Delete skill) on a card, the ideas'
             "+" ("Create, <name>") under the title the brand's data gives them ("Ideas for Shopify brands", else "Ideas for you")
-  Expected: a private brand skill says who uses it beside its name: "Only you" on
+  Expected: the team's own skills come first, then the built-in ones by what they're for: route 79 sends each one's `category`
+            from `shared/skill-category.ts` (a new built-in fails a test until it's filed there). A section with nothing in it
+            isn't there. A private brand skill says who uses it beside its name: "Only you" on
             your own, "Only <first name>" on another person's (an admin sees those; a member never sees
-            another person's private skill), never "Just me"; one the whole team uses, and Inhouse's built-in ones, say nothing.
+            another person's private skill), never "Just me"; one the whole team uses says nothing, and Inhouse's say "Built in".
             A skill whose data names tools shows their logos (the demo's; the product's list names none). Under the pointer,
             with focus inside or on a touch screen, a card shows what its page offers this person: Use (not on another
             person's private skill), Edit in a task (your own, not shared) and Delete skill, which asks first. A search with
             no match offers Create in a task with the words searched for. Search filters the
-            cards, ideas too; the switch's counts stay the whole list's. Create in a task opens a new task holding `Create a skill that ` (the
+            cards, ideas too, and each section counts what it found. Create in a task opens a new task holding `Create a skill that ` (the
             agent's Skill Creator makes it with the person and saves it with `skill_save`, private to them until they
             share it); who made a skill is on its page ("Made by <name>", or "a former member" once the maker's personal
             data is deleted); a suggestion's "+" (shown to anyone who can chat) opens a new chat holding
@@ -2056,8 +2062,9 @@ Skills: list
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts (First day: an idea's Create opens the chat with the
             create-skill ask), e2e/sample-data.spec.ts, e2e/ui-round-3.spec.ts, e2e/api/skills.spec.ts,
             e2e/api/brand-skills.spec.ts, src/agent/http/skills.test.ts, e2e/ship/memory-skills.spec.ts (S6, S7, S9,
-            S10), src/screens/skill-sharing.test.ts, src/screens/skills-list.test.ts (what a card offers, Delete), e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
+            S10), src/screens/skill-sharing.test.ts, src/screens/skills-list.test.ts (what a card offers, Delete, the sections), server/api/skills.test.ts (each built-in's category), e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
             server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts
+  Gaps:     a team's skill can't be filed under a category: saving one drops its frontmatter, and nothing else keeps one
 
 Skills: a skill's page
   Path:     Plugins -> Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep

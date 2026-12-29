@@ -19,7 +19,7 @@ export function PluginSection({ title, count, fold, children }: {
   title: string
   /** Absent: how many isn't known. */
   count: number | undefined
-  /** A long group shows its first few: whether it's open, and what its button does. */
+  /** A long group folds to its first few: whether it's open, and what its button does. */
   fold?: { open: boolean; toggle: () => void } | undefined
   children: ReactNode
 }) {

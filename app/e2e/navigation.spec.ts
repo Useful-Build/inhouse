@@ -382,11 +382,11 @@ test('Plugins switches between Tools and Skills, each at its address with the ke
   await expect.poll(() => hash(page)).toBe('#/tools')
   await expect(view(/^Connectors$/)).toBeFocused()
 
-  // Skills' own filter is a switch over its list.
+  // Skills has no second switch: its list is grouped by what each skill is for.
   await page.keyboard.press('ArrowRight')
   await expect(view(/^Skills$/)).toBeFocused()
-  await main.getByRole('radio', { name: /^Built in/ }).click()
-  await expect(main.getByRole('heading', { level: 2 })).toHaveText([/^Built in/])
+  await expect(main.getByRole('radio')).toHaveCount(3)
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText([/^Made by your team/, /^Store and data/, /^Inhouse/, /^Ideas for/])
 
   // Approvals is one page; Activity opens from the account menu, at its own address.
   await row(/^Approvals/).click()
