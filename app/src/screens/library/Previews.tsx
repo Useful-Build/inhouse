@@ -242,7 +242,7 @@ export function MarkdownFace({ text }: { text: string }) {
   )
 }
 
-/** A table's first rows: the header on a soft row, numbers lined up on the right. Only the columns whose headers fit whole. */
+/** A table's first rows: the header on a soft row, numbers lined up on the right. Only the columns whose headers and numbers fit whole. */
 export function TableFace({ head, rows, pill }: { head: string[]; rows: string[][]; pill?: string }) {
   const widths = useMemo(() => columnWidths(head, rows), [head, rows])
   const shown = head.slice(0, widths.length)

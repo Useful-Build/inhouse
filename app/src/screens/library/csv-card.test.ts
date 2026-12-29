@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A CSV card's columns. Ways it can fail: a header is cut while a column that doesn't fit is still drawn; the widths don't
+// A CSV card's columns. Ways it can fail: a header or a number is cut while a column that doesn't fit is still drawn; the widths don't
 // fill the sheet; the sizes the widths are worked out from aren't the ones the table is drawn at; or a file with one very
 // long header shows a single column, or none.
 import { fc, test as prop } from '@fast-check/vitest'
@@ -13,7 +13,7 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 /** Header widths in ems, read from the app's Geist file at weight 600. */
-const MEASURED: Record<string, number> = { date: 2.22, day: 1.77, orders: 3.19, sales_total: 5.47, cancelled: 4.74, quantity: 4.09, SKU: 2.04, Order: 2.79, summary: 4.49 }
+const MEASURED: Record<string, number> = { date: 2.22, day: 1.77, orders: 3.19, sales_total: 5.47, cancelled: 4.74, '$18,420': 3.89, quantity: 4.09, SKU: 2.04, Order: 2.79, summary: 4.49 }
 const fits = (header: string, width: number) => 2 * TABLE_PAD + TABLE_TEXT * MEASURED[header]! <= width
 
 function drawn(text: string) {
@@ -37,6 +37,12 @@ test('every header a card shows fits whole, and a column with no room is left ou
   expect(d.table).toContain(`${TABLE_TEXT}cqw`)
   expect(d.th).toContain(`${TABLE_PAD}cqw`)
   expect(drawn('SKU,quantity,Order,summary\nA1,2,3,ok\n').heads).toEqual(['SKU', 'quantity', 'Order', 'summary'])
+})
+
+test('a number is never cut: its column takes the room it needs, before words and later columns', () => {
+  const d = drawn('Settlement,Paid,Expected,Gap\nOct 30 to Nov 12,"$18,420","$19,660","-$1,240"\n')
+  expect(d.heads).toEqual(['Settlement', 'Paid', 'Expected'])
+  expect(fits('$18,420', d.widths[1]!)).toBe(true)
 })
 
 prop.prop([fc.array(fc.string({ maxLength: 60 }), { minLength: 1, maxLength: 6 }), fc.array(fc.array(fc.string({ maxLength: 60 }), { maxLength: 6 }), { maxLength: 4 })])(

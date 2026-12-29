@@ -31,7 +31,7 @@ Library: gallery cards
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
             "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
             written), CSV a table (header and first rows, columns sized to their
-            headers and only as many as fit with them whole) with
+            headers and numbers and only as many as fit with those whole) with
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, (in the product the list comes without the files' text:

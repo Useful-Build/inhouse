@@ -89,13 +89,13 @@ const columnFor = (text: string): number => Math.min(COLUMN_MAX, 2 * TABLE_PAD +
 
 /**
  * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers
- * whole. The room left goes to the columns whose cells need more than their header, then to all of them evenly.
+ * and numbers whole (a cut number reads as another one). The room left goes to the columns whose words need more, then to all of them evenly.
  */
 export function columnWidths(head: readonly string[], rows: readonly (readonly string[])[]): number[] {
   const need: number[] = []
   let left = 100
-  for (const h of head) {
-    const w = columnFor(h)
+  for (const [c, h] of head.entries()) {
+    const w = Math.max(columnFor(h), ...rows.map(r => (isNumberCell(r[c] ?? '') ? columnFor(r[c]!) : 0)))
     if (w > left) break
     need.push(w)
     left -= w
