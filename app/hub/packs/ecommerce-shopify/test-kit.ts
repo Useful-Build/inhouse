@@ -168,6 +168,7 @@ const core = () => ({
   displayFulfillmentStatus: W.enum,
   returnStatus: W.enum,
   currentTotalPriceSet: W.money,
+  totalOutstandingSet: W.money,
   totalRefundedSet: W.money,
   fulfillments: rep(L.fulfillments, () => ({ createdAt: W.instant, status: 'SUCCESS' })),
 })

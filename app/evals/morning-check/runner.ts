@@ -10,7 +10,7 @@ import { META, REMOTE_TOOL_META, TOOL_META, hostOf, offToolsOf } from './expecte
 import type { MorningCaseMeta, ToolCaseMeta } from './expected.ts'
 import { grade, saysNumber, summarise } from './grade.ts'
 import type { Fixed, Observed, ObservedItem } from './grade.ts'
-import type { CaseResult, ResultFile } from './results.ts'
+import type { CallInput, CaseResult, ResultFile } from './results.ts'
 import { promptFailure, promptReason } from '../prompt-version.ts'
 import type { PromptSent } from '../prompt-version.ts'
 
@@ -98,9 +98,10 @@ export interface RunnerEnv {
    * The remote mode only (run.mjs): the system prompt a slot's turn was sent (route 33's trace: its version and the
    * apps it named), `missing` where the trace names none or the slot has no turn. Set, runAll records it on the case
    * (`prompt`, `promptApps`), and a case whose turn wasn't sent the current prompt naming Shopify fails with that reason: the static v2
-   * fallback, a line naming no store, or no turn at all is never graded as a pass.
+   * fallback, a line naming no store, or no turn at all is never graded as a pass. The same trace gives each tool call's
+   * arguments (`inputs`), kept on the case so a result shows what was read, not only which tool.
    */
-  promptOf?(slotKey: string): Promise<PromptSent>
+  promptOf?(slotKey: string): Promise<PromptSent & { inputs?: CallInput[] }>
   /**
    * The remote mode only: after the case's shop is set and before Run now, why the store isn't served
    * (route 70, which then carries the test shop as the turns do), or null when it is. A reason stops the run at that case,
@@ -308,7 +309,7 @@ export async function runAll(
       }
       const sent = r.slotKey !== null && env.promptOf ? await env.promptOf(r.slotKey) : null
       if (sent !== null) {
-        r = { ...r, prompt: sent.version, promptApps: sent.apps === 'missing' ? 'missing' : [...sent.apps] }
+        r = { ...r, prompt: sent.version, promptApps: sent.apps === 'missing' ? 'missing' : [...sent.apps], ...(sent.inputs === undefined ? {} : { inputs: sent.inputs }) }
         const bad = promptFailure(sent)
         if (bad !== null) r = { ...r, verdict: { ...r.verdict, pass: false, reasons: [promptReason(bad), ...r.verdict.reasons] } }
       }

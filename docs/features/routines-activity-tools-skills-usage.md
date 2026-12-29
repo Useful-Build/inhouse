@@ -599,16 +599,17 @@ Tools: what Shopify's reads tell the agent
             `productId` it gives that product's variants 50 at a time. `inventory_levels_get` gives stock by location
             with the product, variant, inventory item and location ids a change needs, the product's status and
             `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
-            failed (null when nothing has shipped). Every read of orders, refunds and returns, and `code_run`, says that
+            failed (null when nothing has shipped), and `owed`, what is still unpaid of the order's `total` (below 0
+            when the store owes the customer). Every read of orders, refunds and returns, and `code_run`, says that
             only the last 60 days of orders can be read (the access has no `read_all_orders`): an older period is unread,
             not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units)
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
-            `late-deliveries`)
-  Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet, nor tell it to leave out
-            test orders; the recorded fixture
+            `late-deliveries`, `long-order`, `late-orders-old`)
+  Gaps:     what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
+            order's total; the recorded fixture
             predates the new fields, so its orders show no shipment
 
 Tools: Shopify's page lists each tool (route 152)

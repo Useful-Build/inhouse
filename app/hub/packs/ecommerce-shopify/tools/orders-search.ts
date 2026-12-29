@@ -54,6 +54,7 @@ export const orderCore = {
   displayFulfillmentStatus: z.string(),
   returnStatus: z.string(),
   currentTotalPriceSet: zMoneyBag,
+  totalOutstandingSet: zMoneyBag,
   totalRefundedSet: zMoneyBag,
   fulfillments: zFulfillments,
 }
@@ -86,6 +87,8 @@ export function mapOrderCore(o: OrderCore, cut: Cut) {
     returnStatus: enumValue(o.returnStatus),
     shippedAt: shippedAt(within(o.fulfillments, LIMITS.fulfillments)),
     total: money(o.currentTotalPriceSet.shopMoney.amount, o.currentTotalPriceSet.shopMoney.currencyCode),
+    // Shopify: positive when the customer still owes, negative when the store owes the customer (Order, Admin API 2026-10).
+    owed: money(o.totalOutstandingSet.shopMoney.amount, o.totalOutstandingSet.shopMoney.currencyCode),
     refunded: money(o.totalRefundedSet.shopMoney.amount, o.totalRefundedSet.shopMoney.currencyCode),
   }
 }
@@ -141,7 +144,7 @@ export const ordersSearch: ToolDef<Input> = {
     '(ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders ' +
     `(1 to ${L.maxFirst}, default ${L.defaultFirst}) and nextCursor; pass it as \`after\` with the same filters for the next page. A page can ` +
     'hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: ' +
-    'id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, test (true: a test order, not a real sale, so leave it out of totals), statuses, current total and refunded amount in minor units, item ' +
+    'id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, test (true: a test order, not a real sale, so leave it out of totals), statuses, in minor units the current total, owed (still unpaid of that total; below 0 the store owes the customer) and refunded, item ' +
     `count and up to ${L.lines} lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, ` +
     'emails, phones and addresses are never available.',
   mode: 'read',

@@ -179,6 +179,7 @@ describe('orders_search returns exactly the asked window', () => {
       displayFulfillmentStatus: 'FULFILLED',
       returnStatus: 'NO_RETURN',
       currentTotalPriceSet: usd('1.00'),
+      totalOutstandingSet: usd('0.00'),
       totalRefundedSet: usd('0.00'),
       currentSubtotalLineItemsQuantity: 0,
       fulfillments: [],

@@ -5,6 +5,9 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Observed, Summary, Verdict } from './grade.ts'
 
+/** One tool call of a case's turn: the tool and its arguments as JSON text, `cut` when the build kept only their start. */
+export interface CallInput { tool: string; input: string; cut?: true }
+
 export interface CaseResult {
   id: string
   group: 'graded' | 'clean' | 'outage'
@@ -20,6 +23,8 @@ export interface CaseResult {
   prompt?: number | 'missing'
   /** The apps that prompt named as connected, or `missing`. */
   promptApps?: string[] | 'missing'
+  /** Remote mode: each call's arguments in order (route 33's trace, eval build only), the final result's own call left out. The stores are invented. */
+  inputs?: CallInput[]
   /** Set when the case was refused before its Run now because the store wasn't served: never kept in a file. */
   storeRefused?: string
   /** A timed-out case only: whether its manual slot reached a terminal state before the next case (false: the next Run now meets `run_open`). */
