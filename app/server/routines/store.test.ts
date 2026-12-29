@@ -213,6 +213,16 @@ describe('the deleted routines a person can restore', () => {
     expect(ids).toEqual([today, recent])
     expect(await readRoutine(db, old)).not.toBeNull()
   })
+
+  it('always lists a deleted built-in routine, ahead of the cap', async () => {
+    const gone = (days: number, over: { origin?: 'system'; prompt_ref?: string } = {}) =>
+      insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW - days * DAY, ...over }))
+    const check = await gone(31, { origin: 'system', prompt_ref: 'morning-check' })
+    for (let i = 0; i < 50; i++) await gone(1)
+    const listed = (await allRoutines(db, NOW)).deleted
+    expect(listed).toHaveLength(50)
+    expect(listed[0]!.id).toBe(check.id)
+  })
 })
 
 // Route 86's read. Ways it can fail, written down first: another routine's slots get in; the

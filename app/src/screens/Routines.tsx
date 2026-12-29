@@ -26,6 +26,9 @@ import { doesWord, lastOf, listWords, manages, onlyMakerLine, personalNote, rowO
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const DELETED_SHOWN = 5
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
+/** A built-in check stays restorable; a team routine is listed for 30 days. */
+const restoreWords = (gone: readonly RoutineDef[]) => !gone.some(r => r.builtIn) ? 'Deleted routines can be restored for 30 days.'
+  : gone.every(r => r.builtIn) ? 'Built-in checks can be restored at any time.' : 'Deleted routines can be restored for 30 days, built-in checks at any time.'
 
 export function Routines() {
   const ctx = useCtx()
@@ -141,13 +144,13 @@ export function Routines() {
             ))}
           </ul>
           <ShowMore of={goneList} />
-          <p className="mx-1.5 mt-2 text-sm text-muted-foreground">Deleted routines can be restored for 30 days.</p>
+          <p className="mx-1.5 mt-2 text-sm text-muted-foreground">{restoreWords(gone)}</p>
         </section>
       )}
       {open && <RoutineSheet item={open} chatId={route?.chatId ?? null} phone={phone} paused={paused} actions={actions} />}
       {deleting && (
         <Confirm label="Delete routine" title={`Delete ${deleting.r.name}?`} action="Delete" onCancel={() => setDeleting(null)} onConfirm={confirmDelete}>
-          It stops running for everyone on the team. You can restore it from this page for 30 days.
+          It stops running for everyone on the team. You can restore it from this page{deleting.r.builtIn ? ' at any time' : ' for 30 days'}.
         </Confirm>
       )}
     </Page>

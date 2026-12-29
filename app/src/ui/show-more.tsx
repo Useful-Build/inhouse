@@ -17,6 +17,9 @@ export function nextReveal(count: number, total: number): { to: number; label: s
     : { to: count + REVEAL_PAGE, label: `Show ${REVEAL_PAGE} more` }
 }
 
+/** "Select all" picks the whole list, so it says how many when some of them aren't showing. */
+export const selectAllWords = (total: number, shown: number) => total > shown ? `Select all ${fmtCount(total, display())}` : 'Select all'
+
 export interface Reveal<T, E extends HTMLElement> {
   shown: readonly T[]
   /** On the element that holds the items. */

@@ -82,3 +82,11 @@ test('the five latest deleted routines show, and the rest come on Show all, focu
   expect(document.activeElement).toBe(host.querySelector('[data-deleted-routine="rt_5"]'))
   expect(host.textContent).toContain('Deleted routines can be restored for 30 days.')
 })
+
+test('a built-in check says it stays restorable, in the delete confirm and under the list', async () => {
+  const r = agent.read().routines.find(x => x.builtIn)!
+  await open()
+  await act(async () => { await agent.deleteRoutine(r.id) })
+  expect(host.textContent).toContain('Built-in checks can be restored at any time.')
+  expect(host.textContent).not.toContain('30 days')
+})

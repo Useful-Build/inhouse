@@ -241,6 +241,12 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await toast(page, `Deleted ${name}`).getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
 
+  // A built-in check can always come back, and its confirm says so.
+  await page.getByRole('button', { name: 'Actions for Morning check' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(page.getByRole('dialog', { name: 'Delete routine' })).toContainText('You can restore it from this page at any time.')
+  await page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Cancel' }).click()
+
   // Delete another one for good, then reload: the pause, the run and the delete were all saved.
   await page.getByRole('button', { name: 'Actions for Weekly numbers report' }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()

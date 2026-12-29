@@ -54,6 +54,8 @@ const deletedFiles = (n: number): LibraryFile[] => {
 const button = (name: RegExp | string) => [...document.querySelectorAll('button')].find(b => (typeof name === 'string' ? b.textContent === name : name.test(b.getAttribute('aria-label') ?? b.textContent ?? '')))
 const inBar = (name: string) => [...(bar()?.querySelectorAll('button') ?? [])].find(b => b.textContent?.endsWith(name)) as HTMLButtonElement | undefined
 const bar = () => document.querySelector('[role="toolbar"]')
+// Its words carry the count when rows are hidden.
+const selectAll = () => [...(bar()?.querySelectorAll('button') ?? [])].find(b => /Select all( \d+)?$/.test(b.textContent ?? ''))
 const click = (el: Element | undefined) => { if (!el) throw new Error('no such button'); return act(async () => { (el as HTMLElement).click() }) }
 /** Mounts the Library over `n` deleted files, in the Recently deleted place with Select on. */
 async function inDeleted(n: number) {
@@ -64,10 +66,16 @@ async function inDeleted(n: number) {
 }
 
 describe('Select in Recently deleted', () => {
+  test('Select all says the count only when some files are not showing', async () => {
+    await inDeleted(12)
+    expect(inBar('Select all 12')).toBeDefined()
+    await click(button(/^Show all 12$/))
+    expect(inBar('Select all')).toBeDefined()
+  })
   test('100 files picked can be restored in one request', async () => {
     const restore = vi.spyOn(agent, 'restoreFiles').mockResolvedValue()
     await inDeleted(100)
-    await click(inBar('Select all'))
+    await click(selectAll())
     expect(bar()?.textContent).toContain('100 selected')
     expect(bar()?.textContent).not.toContain('at most')
     expect(inBar('Restore')!.disabled).toBe(false)
@@ -78,7 +86,7 @@ describe('Select in Recently deleted', () => {
   test('101 files picked say the limit and can\'t be restored until one is let go', async () => {
     const restore = vi.spyOn(agent, 'restoreFiles').mockResolvedValue()
     await inDeleted(101)
-    await click(inBar('Select all'))
+    await click(selectAll())
     expect(bar()?.textContent).toContain('101 selected, 100 at most')
     expect(inBar('Restore')!.disabled).toBe(true)
     await click(inBar('Restore'))
@@ -95,7 +103,7 @@ describe('Select in Recently deleted', () => {
     const restore = vi.spyOn(agent, 'restoreFiles').mockRejectedValueOnce(new Error('refused')).mockResolvedValue()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     await inDeleted(3)
-    await click(inBar('Select all'))
+    await click(selectAll())
     await click(inBar('Restore'))
     expect(bar()?.textContent).toContain('3 selected')
     await click(inBar('Restore'))
@@ -104,7 +112,7 @@ describe('Select in Recently deleted', () => {
   })
   test('the bar offers Restore only: no Download, no Delete', async () => {
     await inDeleted(2)
-    await click(inBar('Select all'))
+    await click(selectAll())
     expect(inBar('Restore')).toBeDefined()
     expect(inBar('Download')).toBeUndefined()
     expect(inBar('Delete')).toBeUndefined()
@@ -133,7 +141,7 @@ describe('Select in a place of live files', () => {
     vi.spyOn(agent, 'listFiles').mockReturnValue(live)
     await mount()
     await click(button('Select'))
-    await click(inBar('Select all'))
+    await click(selectAll())
     expect(bar()?.textContent).toContain('101 selected, 100 at most')
     expect(inBar('Delete')!.disabled).toBe(true)
   })

@@ -15,7 +15,7 @@ import { Button, CardGrid, EmptyState, Icon, IconButton, MenuItem, NavItem, Page
 import { Confirm, SearchBox, TAP, TAP_ROW } from '../ui/fields'
 import { Select } from '../ui/select-field'
 import { ListGate } from '../ui/list-state'
-import { ShowMore, useReveal } from '../ui/show-more'
+import { selectAllWords, ShowMore, useReveal } from '../ui/show-more'
 import { gateOf } from './list-gate'
 import { listState } from '../state/derive'
 import { SmallPicture, TypeBadge } from './library/Previews'
@@ -375,7 +375,7 @@ export function Library() {
 
       {selecting && (
         <SelectionBar label="Selected files" status={pickStatus(pickedIds.length)} over={filesArea}>
-          {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(shown.map(f => [f.id, true as const])))}>Select all</Button>}
+          {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(shown.map(f => [f.id, true as const])))}>{selectAllWords(shown.length, paged.shown.length)}</Button>}
           {inDeleted ? (
             mayChange && <Button variant="inverse" disabled={!pickedIds.length || overBatch} onClick={() => { void restore(pickedIds).then(ok => { if (ok) endSelect() }) }} className={cn(phone && TAP_ROW)}><Icon name="undo" size={17} />Restore</Button>
           ) : <>

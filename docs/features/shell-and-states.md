@@ -794,7 +794,7 @@ Long lists: a first page, then more
   Expected: a list shows its first 10 (Deleted routines: 5); "Show 10 more" adds ten, "Show all N" the rest once fewer
             than 20 are hidden, and no button with nothing hidden; focus moves to the first newly shown item; a new
             search, filter, tab, place, sort or month starts again from the first page. All tasks and Library still
-            search, count and Select all over the whole list. Activity reads the server's next 100 lines on "Load more"
+            search, count and Select all over the whole list, the button naming the count ("Select all 36") when some rows are hidden. Activity reads the server's next 100 lines on "Load more"
             once everything read is shown; a refresh keeps the pages already read.
   Covered:  src/ui/show-more.test.ts, src/screens/Routines.test.ts (Deleted), src/agent/http/client.test.ts (Activity's
             next page), src/screens/chat/ChatList.paging.test.ts (Select all past the first page), e2e/long-lists.spec.ts

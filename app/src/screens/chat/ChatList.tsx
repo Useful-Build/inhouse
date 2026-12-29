@@ -9,7 +9,7 @@ import { useAllChats } from '../../state/all-chats'
 import { useUnread } from '../../state/unread'
 import { SearchBox } from '../../ui/fields'
 import { ListGate } from '../../ui/list-state'
-import { ShowMore, useReveal } from '../../ui/show-more'
+import { selectAllWords, ShowMore, useReveal } from '../../ui/show-more'
 import { gateOf } from '../list-gate'
 import { fmtDayGroup } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
@@ -141,7 +141,7 @@ export function ChatList() {
 
       {selecting && (
         <SelectionBar label="Selected tasks" status={pickedIds.length ? `${pickedIds.length} selected` : 'Select tasks'} over={content}>
-          {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(found.map(c => [c.id, true as const])))}>Select all</Button>}
+          {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(found.map(c => [c.id, true as const])))}>{selectAllWords(found.length, list.shown.length)}</Button>}
           <Button variant={pickedIds.length ? 'destructive' : 'inverse'} disabled={!pickedIds.length} onClick={remove}>
             <Icon name="delete" size={17} />Delete
           </Button>

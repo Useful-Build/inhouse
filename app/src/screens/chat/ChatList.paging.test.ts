@@ -132,7 +132,8 @@ test('Select all over more tasks than one delete takes deletes every one, and Un
   // The 51st waits behind Show more; every one is still read, and Select all takes it.
   await vi.waitFor(async () => { await act(async () => undefined); expect(a.agent.read().chat.chats).toHaveLength(51) })
   await press('Select')
-  await press('Select all')
+  // Ten rows show, so the button says how many it really picks.
+  await press('Select all 51')
   await press('Delete')
   await vi.waitFor(() => expect(sent.delete!.flat()).toHaveLength(51))
   expect(Math.max(...sent.delete!.map(ids => ids.length))).toBe(50)

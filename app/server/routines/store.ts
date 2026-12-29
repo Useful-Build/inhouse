@@ -436,12 +436,15 @@ export async function listRoutines(db: D1Database, after: { ms: number; id: stri
 /** How long a deleted routine is listed for Restore. Its row stays after that: its runs, traces and Activity lines join on it. */
 export const DELETED_LISTED_MS = 30 * 24 * 60 * 60_000
 
-/** Route 52's read: every routine, newest first; the deleted ones (to restore) are the last 30 days', 50 at most. */
+/**
+ * Route 52's read: every routine, newest first. The deleted ones (to restore) are Inhouse's own, however long ago (nothing
+ * else can bring one back), then the team's of the last 30 days; 50 at most.
+ */
 export async function allRoutines(db: D1Database, nowMs: number): Promise<{ live: ListedRoutine[]; deleted: ListedRoutine[] }> {
   const select = `SELECT r.*, ${LAST_COLUMNS}, ${EXTRA_COLUMNS} FROM routines r LEFT JOIN routine_slots s ON s.slot_key = r.last_slot_key`
   const [live, deleted] = await db.batch<ListedRoutine>([
     db.prepare(`${select} WHERE r.deleted_at_ms IS NULL ORDER BY r.created_at_ms DESC, r.id DESC`),
-    db.prepare(`${select} WHERE r.deleted_at_ms > ? ORDER BY r.deleted_at_ms DESC, r.id DESC LIMIT 50`).bind(nowMs - DELETED_LISTED_MS),
+    db.prepare(`${select} WHERE r.deleted_at_ms IS NOT NULL AND (r.origin = 'system' OR r.deleted_at_ms > ?) ORDER BY r.origin = 'system' DESC, r.deleted_at_ms DESC, r.id DESC LIMIT 50`).bind(nowMs - DELETED_LISTED_MS),
   ])
   return { live: live.results, deleted: deleted.results }
 }
