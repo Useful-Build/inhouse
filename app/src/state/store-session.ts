@@ -12,7 +12,7 @@ import { LOCAL, demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
 import { forgetChatSnapshot } from './chat-snapshot'
 import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
-import { CREW_KEY, dropOtherCrew } from '../screens/chat/crew-key'
+import { CREW_KEY } from '../screens/chat/crew-key'
 import { forgetUnread } from './unread'
 
 // ---------- memory ----------
@@ -273,7 +273,8 @@ export function claimSession(member: string): boolean {
     if (memberOf(stored) !== member) localStorage.removeItem(SESSION_KEY)
     base = NOTHING
   }
-  dropOtherCrew(member)
+  // Another member's kept helper colours go: a sign-out in another tab can't reach this tab's storage.
+  if (!sessionStorage.getItem(CREW_KEY)?.includes(`"${member}"`)) sessionStorage.removeItem(CREW_KEY)
   owner = member
   return other
 }
