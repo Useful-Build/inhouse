@@ -428,6 +428,8 @@ export interface AgentClient {
   deleteRoutine(id: string): Promise<void>
   /** Undo a routine delete. */
   restoreRoutine(id: string): Promise<void>
+  /** Removes a deleted routine for good: it can't be restored, and its past runs stay. Rejects (not found) for one that isn't deleted, and for a built-in check (forbidden). */
+  purgeRoutine(id: string): Promise<void>
   // ---------- managing chats ----------
   // Chats are keyed by id: the agent's chats in `AgentData.chat.chats` and chats a person started. The UI's chat list
   // applies `AgentState.chatTitles`, hides `chatDeleted` and lists `chatPinned` first.

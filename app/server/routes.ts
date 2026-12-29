@@ -27,7 +27,7 @@ import { approveBrandMemory, listWaitingMemory, readProposal } from './api/memor
 import { drainState, startDrain, undrain } from './ops/drain.ts'
 // P4 W2 (p4-w2.md section 9): the Routines page's routes.
 import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from './api/skills.ts'
-import { deleteRoutine, listRoutineRuns, listRoutines, readRoutineRunChat, restoreRoutine, runRoutineNow, setRoutineEnabled } from './api/routines.ts'
+import { deleteRoutine, listRoutineRuns, listRoutines, purgeRoutine, readRoutineRunChat, restoreRoutine, runRoutineNow, setRoutineEnabled } from './api/routines.ts'
 import { alarmNow } from './ops/alarm-now.ts'
 import { testFakes } from './ops/fakes-hook.ts'
 import { warmup } from './ops/warmup.ts'
@@ -246,6 +246,8 @@ export const routes: readonly Route[] = [
   /* 54 */ { method: 'POST', pattern: '/api/routines/:id/run', handler: runRoutineNow, changes: ['routines'] },
   /* 55 */ { method: 'POST', pattern: '/api/routines/:id/delete', handler: deleteRoutine, changes: ['routines'] },
   /* 56 */ { method: 'POST', pattern: '/api/routines/:id/restore', handler: restoreRoutine, changes: ['routines'] },
+  // "Remove now": a deleted routine leaves the deleted list for good.
+  /* 194 */ { method: 'POST', pattern: '/api/routines/:id/purge', handler: purgeRoutine, changes: ['routines'] },
   // P5 W1 (p5-w1.md section 9): the sign-in's return. P5's rows start at 68; 68, the static Slack account's connect start,
   // is gone since open-tools T3b (a connection's sign-in starts at 165).
   // The one read that writes: the return connects the account, so its redirect tells the open Tools pages.

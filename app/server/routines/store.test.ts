@@ -4,7 +4,7 @@
 // change behind; an error answered for a write that committed (a read after the commit).
 import fc from 'fast-check'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { allRoutines, createRoutine, deleteRoutine, readRoutine, restoreRoutine, resultWords, routineRuns, runNow, runOutcome, updateRoutine } from './store.ts'
+import { allRoutines, createRoutine, deleteRoutine, purgeRoutine, readRoutine, restoreRoutine, resultWords, routineRuns, runNow, runOutcome, updateRoutine } from './store.ts'
 import type { SlotState } from './rows.ts'
 import { MIN, addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setZone } from './test-kit.ts'
 import { MAX_TEAM_ROUTINES, ROUTINE_RUN_OUTCOMES } from '../../shared/contract/keys.ts'
@@ -222,6 +222,60 @@ describe('the deleted routines a person can restore', () => {
     const listed = (await allRoutines(db, NOW)).deleted
     expect(listed).toHaveLength(50)
     expect(listed[0]!.id).toBe(check.id)
+  })
+})
+
+// "Remove now" on a deleted routine. Ways it can fail: it stays listed or can be restored; a live routine or a built-in
+// check is removed; its rows go with it; a refused one leaves an audit or Activity line.
+describe('a deleted routine removed for good (route 194)', () => {
+  it('leaves the deleted list for good, with its row, run and Activity lines kept', async () => {
+    const made = await createRoutine(db, NEW, by(ALEX), null)
+    if (!('ok' in made)) throw new Error('not made')
+    const id = made.ok.id
+    const slot = await insertSlot({ routine_id: id, local_date: '2026-05-31', claimed_at_ms: NOW - MIN })
+    expect(await purgeRoutine(db, id, 1, by(ALEX))).toEqual({ refused: 'not_found' })
+    expect(await deleteRoutine(db, id, 1, by(ALEX))).toMatchObject({ ok: { rev: 2 } })
+    expect((await allRoutines(db, NOW)).deleted.map(r => r.id)).toEqual([id])
+
+    expect(await purgeRoutine(db, id, 1, by(ALEX))).toMatchObject({ conflict: { rev: 2 } })
+    expect(await purgeRoutine(db, id, 2, by(ALEX))).toMatchObject({ ok: { rev: 3, purged_at_ms: NOW } })
+    expect(await allRoutines(db, NOW)).toEqual({ live: [], deleted: [], purged: [id] })
+    expect(await restoreRoutine(db, id, 3, by(ALEX))).toEqual({ refused: 'not_found' })
+    expect(await purgeRoutine(db, id, 3, by(ALEX))).toEqual({ refused: 'not_found' })
+
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM routine_slots WHERE slot_key = ?').bind(slot.slot_key).first('n')).toBe(1)
+    expect((await lines(id)).map(l => l.template)).toEqual(['routine_made', 'routine_deleted', 'routine_purged'])
+    expect(await audits(id)).toEqual(['routine.created', 'routine.deleted', 'routine.purged'])
+  })
+
+  it('is live again, never named as removed, once a release from before the column has restored it', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: null, purged_at_ms: NOW - MIN }))
+    const page = await allRoutines(db, NOW)
+    expect(page.live.map(x => x.id)).toEqual([r.id])
+    expect(page).toMatchObject({ deleted: [], purged: [] })
+  })
+
+  it('restored by a release from before the column, then deleted again, is listed as deleted and can be restored', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: null, purged_at_ms: NOW - MIN }))
+    expect(await deleteRoutine(db, r.id, 1, by(ALEX))).toMatchObject({ ok: { rev: 2, deleted_at_ms: NOW, purged_at_ms: null } })
+    const page = await allRoutines(db, NOW)
+    expect(page.deleted.map(x => x.id)).toEqual([r.id])
+    expect(page.purged).toEqual([])
+    expect(await restoreRoutine(db, r.id, 2, by(ALEX))).toMatchObject({ ok: { rev: 3, deleted_at_ms: null } })
+  })
+
+  it('refuses someone who may not manage it, and a built-in check even for an Admin, writing nothing', async () => {
+    const admin = await addPerson('m_w2_store_admin', 'admin')
+    const team = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW }))
+    const check = await insertRoutine(routine({ origin: 'system', kind: 'morning_check', prompt_ref: 'morning-check', need: 0, creator_id: 'm_system', checked_until_ms: NOW, deleted_at_ms: NOW }))
+    expect(await purgeRoutine(db, team.id, 1, by(SAM))).toEqual({ refused: 'not_allowed' })
+    expect(await purgeRoutine(db, check.id, 1, by(admin))).toEqual({ refused: 'not_allowed' })
+    for (const r of [team, check]) {
+      expect(await readRoutine(db, r.id)).toMatchObject({ rev: 1, purged_at_ms: null })
+      expect(await audits(r.id)).toEqual([])
+      expect(await lines(r.id)).toEqual([])
+    }
+    expect(await purgeRoutine(db, team.id, 1, by(admin))).toMatchObject({ ok: { rev: 2 } })
   })
 })
 

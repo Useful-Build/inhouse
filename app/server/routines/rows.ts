@@ -31,6 +31,8 @@ export interface RoutineRow {
   need: number
   enabled: number
   deleted_at_ms: number | null
+  /** When a person removed the deleted routine for good (0962); null: not removed. */
+  purged_at_ms: number | null
   creator_id: string
   /** Who last wrote the instruction (0904). Null only for a row written before it and not filled. */
   instruction_by: string | null

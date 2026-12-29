@@ -200,12 +200,13 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'POST /api/dictation': ['obj', 'obj', 'no', 'no', 'no'],
   // Row 174: a saved deck's PDF preview, as its download.
   'GET /api/files/:fileId/preview': ['ok', 'ok', 'no', 'no', 'no'],
-  // Rows 52 to 56: every person's.
+  // Rows 52 to 56, and 194: every person's.
   'GET /api/routines': ['ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/routines/:id/enabled': ['ok', 'ok', 'no', 'no', 'no'],
   'POST /api/routines/:id/run': ['ok', 'ok', 'no', 'no', 'no'],
   'POST /api/routines/:id/delete': ['ok', 'ok', 'no', 'no', 'no'],
   'POST /api/routines/:id/restore': ['ok', 'ok', 'no', 'no', 'no'],
+  'POST /api/routines/:id/purge': ['ok', 'ok', 'no', 'no', 'no'],
   // Routes 68 and 69: an Admin; a Member is refused even a GET.
   'GET /api/connect/callback': ['no', 'ok', 'no', 'no', 'no'],
   // Routes 70 to 72: everyone reads the Tools page; an Admin pauses, resumes and disconnects.

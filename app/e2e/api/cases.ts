@@ -152,12 +152,13 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/library/restore': { design: d('baseline', PEOPLE), path: '/api/library/restore', json: {}, passes: 400 },
   // Row 172: an HTML or SVG file's preview; an id nobody has: 404.
   'GET /api/library/:id/preview': { design: d('baseline', PEOPLE), path: `/api/library/f_${'0'.repeat(22)}/preview`, passes: 404 },
-  // Rows 52 to 56 (P4 W2): the Routines page. The list reads (200); a write names a routine nobody has (404, nothing written).
+  // Rows 52 to 56 (P4 W2), and 194: the Routines page. The list reads (200); a write names a routine nobody has (404, nothing written).
   'GET /api/routines': { design: d('baseline', PEOPLE), path: '/api/routines', passes: 200 },
   'PUT /api/routines/:id/enabled': { design: d('baseline', PEOPLE), path: `/api/routines/${NO_ROUTINE}/enabled`, json: { on: false, ifRev: 1 }, passes: 404 },
   'POST /api/routines/:id/run': { design: d('baseline', PEOPLE), path: `/api/routines/${NO_ROUTINE}/run`, json: { clientKey: 'e2e-run-key-1' }, passes: 404 },
   'POST /api/routines/:id/delete': { design: d('baseline', PEOPLE), path: `/api/routines/${NO_ROUTINE}/delete`, json: { ifRev: 1 }, passes: 404 },
   'POST /api/routines/:id/restore': { design: d('baseline', PEOPLE), path: `/api/routines/${NO_ROUTINE}/restore`, json: { ifRev: 1 }, passes: 404 },
+  'POST /api/routines/:id/purge': { design: d('baseline', PEOPLE), path: `/api/routines/${NO_ROUTINE}/purge`, json: { ifRev: 1 }, passes: 404 },
   // P5 W1, routes 68 and 69. The start names an account no connector has, so the hub answers unknown_tool (404) and
   // nothing is written; the callback with no code or state redirects to /tools?connect_error=state_invalid (303) and
   // writes nothing (connect.test.ts proves both).

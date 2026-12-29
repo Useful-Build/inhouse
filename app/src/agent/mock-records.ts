@@ -630,8 +630,17 @@ export class MockAgentRecords extends MockAgentCore {
   restoreRoutine(id: string) {
     const stale = this.staleAmong('routine', [id])
     if (stale) return stale
+    if (this.state.routinesPurged[id]) return this.rejected(NOT_FOUND, "This routine isn't here any more.", true)
     const routinesDeleted = { ...this.state.routinesDeleted }
     delete routinesDeleted[id]
     return this.writeRecs([[`routine:${id}`, 1]], this.routineNext([id], { routinesDeleted }))
+  }
+  /** As route 194: a deleted routine only, never a built-in check. */
+  purgeRoutine(id: string) {
+    const stale = this.staleAmong('routine', [id])
+    if (stale) return stale
+    if (!this.state.routinesDeleted[id] || this.state.routinesPurged[id]) return this.rejected(NOT_FOUND, "This routine isn't here any more.", true)
+    if (DATA.routines.some(r => r.id === id && r.builtIn)) return this.rejected('forbidden', "A built-in check can't be removed for good.", true)
+    return this.writeRecs([[`routine:${id}`, 1]], this.routineNext([id], { routinesPurged: { ...this.state.routinesPurged, [id]: true } }))
   }
 }

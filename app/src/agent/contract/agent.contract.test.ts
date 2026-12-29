@@ -1451,6 +1451,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       { label: 'runRoutine', method: 'runRoutine', run: c => c.runRoutine(firstRoutine()) },
       { label: 'deleteRoutine', method: 'deleteRoutine', run: c => c.deleteRoutine(firstRoutine()) },
       { label: 'restoreRoutine', method: 'restoreRoutine', prepare: c => c.deleteRoutine(firstRoutine()), run: c => c.restoreRoutine(firstRoutine()) },
+      { label: 'purgeRoutine', method: 'purgeRoutine', prepare: c => c.deleteRoutine(c.read().routines.find(r => !r.builtIn)!.id), run: c => c.purgeRoutine(c.read().routines.find(r => !r.builtIn)!.id) },
       { label: 'renameChat', method: 'renameChat', run: c => c.renameChat(chatId(), 'Renamed') },
       { label: 'pinChat', method: 'pinChat', run: c => c.pinChat(chatId(), true) },
       { label: 'deleteChats', method: 'deleteChats', run: c => c.deleteChats([chatId()]) },
