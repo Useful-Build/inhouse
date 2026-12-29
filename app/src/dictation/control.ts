@@ -113,6 +113,7 @@ export class DictationControl {
     if (this.busy) return
     this.clearProblem()
     const turn = ++this.turn
+    const scope = this.host.scope()
     try {
       this.engine = await theEngine()
       if (this.engine.canRun()) await this.engine.ready()
@@ -121,7 +122,8 @@ export class DictationControl {
       if (turn === this.turn) this.problem({ text: COULD_NOT_START, plain: false })
       return
     }
-    if (turn !== this.turn) return
+    // The first check for the model takes a moment, and they may be in another conversation by now.
+    if (turn !== this.turn || this.host.scope() !== scope) return
     if (!this.engine.canRun()) { this.problem({ text: CANNOT_RUN, plain: false }); return }
     const { state } = this.engine.status()
     if (state === 'ready') { await this.record(false); return }
