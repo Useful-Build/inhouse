@@ -427,11 +427,11 @@ Activity: log
             come from their own read and can still arrive after); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
-            A Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
+            In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
-            Today. The demo logs rule additions and removals; in the demo only, Undo on a dismissal also removes the rule
-            made with it during this visit.
+            Today. In the demo, the line names the card's title ("Dismissed: {title}") and its side sheet has Undo, which on
+            a dismissal also removes the rule made with it during this visit. The demo logs rule additions and removals.
             Which day is today follows the brand's time zone, the same one times are shown in (unset: the server's
             default, America/New_York; the device's for a zone the browser doesn't know), also
             for lines read again unchanged after midnight. While the server has more lines, actions older than the last
@@ -474,10 +474,10 @@ Activity: a line's side sheet
   Path:     account menu -> Activity -> a row
   Selector: dialog named by the line (440px flush against the right edge at full height on desktop, a bottom sheet on a phone): status ("Needs you" in amber,
             "Needs a look", "Done", "Checked") and "{day}, {time}", the title, one paragraph, one action ("Review the
-            draft" or "Undo"), toggle "How your Inhouse agent worked it out", Close
+            draft", or in the demo only "Undo"), toggle "How your Inhouse agent worked it out", Close
   Expected: a skipped read names the tool whose updates may be missing. The open row is selected; the paragraph joins why, result and who in plain words, with no timings, costs or
             the word "trace"; Review the draft closes the sheet and opens the review window on that draft, and closing
-            that window gives focus back to the row; Undo takes the change back; the steps toggle lists plain step
+            that window gives focus back to the row; the demo's Undo takes the change back (no product line has Undo); the steps toggle lists plain step
             sentences (at least one line shows them); Escape or Close gives focus back to the row
   Covered:  e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             src/screens/activity/plain-steps.test.ts
@@ -2001,7 +2001,7 @@ Plugins: Memory
             when at its right ("Sam, Nov 9", "From a routine, Nov 8", "You, Nov 9" on Only you; no weekday). The pencil and the
             bin take that place when a line is pointed at or holds the keyboard, always on a touch screen. The pencil opens a new task holding "Change what you remember
             from ..." and the words; Add in a task opens one holding "Remember for the team that " or "Remember that I ".
-            A rule just approved here shows and flashes even past the first ten. Memory is read again when the page opens or changes between Team and Only you. Loading shows quiet rows, a
+            A rule just approved here shows and flashes even past the first fifteen. Memory is read again when the page opens or changes between Team and Only you. Loading shows quiet rows, a
             failed read says so with Retry, and an empty list says so. An old address is replaced by the new one, with no
             "page doesn't exist" and nothing left for Back to land on.
             Only you: Forget works for everyone; the switch says what off means, and off, the page offers no way to add or
@@ -2036,7 +2036,7 @@ Plugins: Memory
             src/App.memory-route.test.ts (the old addresses, Back), src/screens/settings/menu-search.test.ts,
             src/agent/http/socket-client.test.ts (Undo after the forget's own live notice has read the list again),
             src/agent/http/answers-in-any-order.property.test.ts (a forgotten line stays away while its forget is saved),
-            src/screens/settings/memory-waiting.test.ts (also an approved rule past the first ten), src/screens/memory/words.test.ts (the marked words),
+            src/screens/settings/memory-waiting.test.ts (also an approved rule past the first fifteen), src/screens/memory/words.test.ts (the marked words),
             src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
             server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
             server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),

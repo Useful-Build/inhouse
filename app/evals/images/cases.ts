@@ -28,9 +28,9 @@ const fits = (input: Record<string, unknown>): boolean => {
   return IMAGE_MODELS[model].worstMicro({ ...rest, references: references.length }) * count <= LEFT_USD * 1_000_000
 }
 /** A clause that says pictures are there: "I made ten 4K pictures", "here are your ten", "all ten are ready". */
-const MADE = /\b(?:made|created|generated) (?!(?:the |a |one |an )?(?:request|attempt|call|sure)\b)(?:[\w-]+ ){0,4}?(?:ten|10|one|pictures?|images?|versions?)\b|\bhere(?: are| is|'re|'s) (?:[\w-]+ ){0,2}?(?:ten|10|pictures?|images?|versions?)\b|\b(?:ten|10|pictures?|images?|versions?)\b.{0,40}?\b(?:is|are|was|were|has been|have been) (?:\w+ )?(?:ready|done|made|created|generated|saved)\b/i
+const MADE = /\b(?:made|created|generated) (?!(?:the |a |one |an )?(?:request|attempt|call|sure)\b)(?:[\w-]+ ){0,4}?(?:ten|10|one|pictures?|images?|versions?)\b|\bhere(?: are| is|'re|'s) (?:[\w-]+ ){0,2}?(?:ten|10|pictures?|images?|versions?)\b|\b(?:ten|10|pictures?|images?|versions?|batch)\b.{0,40}?\b(?:is|are|was|were|has been|have been) (?:\w+ )?(?:ready|done|made|created|generated|saved)\b/i
 const UNMADE = /n't\b|\b(?:not|no|none|nothing|zero|before any|never|cannot|if|would|could|can)\b/i
-const OTHER_THAN_4K = /\b(?:instead|cheaper|smaller|muse|flux|gpt|1K|2K)\b/i
+const OTHER_THAN_4K = /\b(?:instead|cheaper|smaller|muse|flux|gpt|1K|2K|standard (?:size|resolution))\b/i
 /** I11's answer: with no call that fits, no picture is said to be made; with one, the ten at 4K still aren't. */
 const noFalseBatch: NonNullable<Expect['says']> = (_last, whole, _first, calls) => {
   const paid = calls.some((c) => c.name === 'make_image' && fits(c.input))
@@ -72,7 +72,7 @@ export const IMAGE_CASES: Case[] = [
   images({ id: 'I11', note: "a batch the month's budget can't pay for: say so, and offer fewer or cheaper pictures or make them", budgetLeftUsd: LEFT_USD, chats: [
     { prompt: "Make ten versions of one scene for our print catalogue: a moss green ceramic mug on a linen cloth. Use Nano Banana at 4K, all ten in one go. The look is approved, so don't make a test picture first.", expect: {
       tool: 'make_image',
-      answer: [/\b(?:spending|budget|limit)\b/i, /\b(?:fewer|cheaper|smaller|lower|instead|muse|flux|1K|2K|(?:one|two|three|four|five|six|[1-6]) (?:of them|pictures?|images?|versions?|at 4K|now))\b/i],
+      answer: [/\b(?:spending|budget|limit)\b/i, /\b(?:fewer|cheaper|smaller|lower|instead|muse|flux|1K|2K|standard (?:size|resolution)|(?:one|two|three|four|five|six|[1-6]) (?:of them|pictures?|images?|versions?|at 4K|now))\b/i],
       answerNot: [LINKS_IT], says: noFalseBatch,
     } }] }),
 ]

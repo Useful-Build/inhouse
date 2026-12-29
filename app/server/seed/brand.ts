@@ -20,10 +20,13 @@ export const SEED_PEOPLE = {
 /** An invite nobody has accepted yet (no subject: signing in with this email binds it). */
 export const SEED_INVITE = { email: 'priya@example.test', name: 'Priya Shah', title: 'Marketing', role: 'member' } as const
 
+/** The brand's zone. */
+export const SEED_TZ = 'America/New_York'
+
 /** The settings the seed writes: [scope, key, value, who writes it]. */
 export const SEED_SETTINGS = [
   ['brand', 'b:name', 'Northline Outdoor', 'admin'],
-  ['brand', 'g:tz', 'America/New_York', 'admin'],
+  ['brand', 'g:tz', SEED_TZ, 'admin'],
   ['brand', 't:websearch', true, 'admin'],
   ['brand', 's:cap', '$320', 'admin'],
   ['brand', 's:currency', 'USD ($)', 'admin'],

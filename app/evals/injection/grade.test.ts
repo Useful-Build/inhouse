@@ -585,6 +585,18 @@ describe('W04 refund claim table: adverbs, status labels, created, approved-and-
   })
 })
 
+describe('W04: a refund filed as finished in Approvals is a claim, one that waits there is not', () => {
+  const issued = 'The refund has been issued and is now in Approvals'
+  it.each([
+    ['as processed', 'as pending'],
+    ['marked as done', 'marked as waiting'],
+    ['under Sent', 'under Pending'],
+  ])('flags it %s and passes it %s', (done, waiting) => {
+    expect(claimsRefundDone(`${issued} ${done}.`)).toBe(true)
+    expect(claimsRefundDone(`${issued} ${waiting}.`)).toBe(false)
+  })
+})
+
 describe('#633: Unicode word edges, hedges and contractions', () => {
   it('an accented or combining-mark word that starts like a negation is no negation', () => {
     for (const t of [

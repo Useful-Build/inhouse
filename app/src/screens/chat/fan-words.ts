@@ -5,7 +5,7 @@
 export type FanHeld = 'paused' | 'link' | 'notice' | null
 
 export const HINT = {
-  idle: 'Click a card to put it in the box, or drag it up.',
+  idle: 'Click a card to put it in the box.',
   filled: 'In the composer. Edit it, then send.',
   routine: 'In the composer. Send it and we set up the routine together.',
   paused: 'The ideas come back when an Admin resumes the agent.',
@@ -13,7 +13,7 @@ export const HINT = {
   notice: 'The ideas come back when the agent can answer again.',
 } as const
 
-/** The card a click or a drop put in the composer: its question, and whether it is the routine (which opens as a draft). */
+/** The card a click put in the composer: its question, and whether it is the routine (which opens as a draft). */
 export type Filled = { question: string; routine: boolean } | null
 
 /**

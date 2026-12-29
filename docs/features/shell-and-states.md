@@ -790,9 +790,9 @@ Sample data rules
 Long lists: a first page, then more
   Path:     Routines (team, Deleted), a routine's Last runs, All tasks, Activity, Approvals (Answered), Library (every
             place), Results (Fixes to look at, the records sheet), Usage's breakdown, Memory
-  Selector: the button under the list (`[data-show-more]`): "Show 10 more", "Show all 34" or "Load more"
-  Expected: a list shows its first 10 (Deleted routines: 5); "Show 10 more" adds ten, "Show all N" the rest once fewer
-            than 20 are hidden, and no button with nothing hidden; focus moves to the first newly shown item; a new
+  Selector: the button under the list (`[data-show-more]`): "Show 15 more", "Show all 34" or "Load more"
+  Expected: a list shows its first 15 (Deleted routines: 5); "Show 15 more" adds fifteen, "Show all N" the rest once fewer
+            than 30 are hidden, and no button with nothing hidden; focus moves to the first newly shown item; a new
             search, filter, tab, place, sort or month starts again from the first page. All tasks and Library still
             search, count and Select all over the whole list, the button naming the count ("Select all 36") when some rows are hidden. Activity reads the server's next 100 lines on "Load more"
             once everything read is shown; a refresh keeps the pages already read.

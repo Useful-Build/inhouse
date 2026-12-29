@@ -39,22 +39,23 @@ const press = () => act(async () => { button()!.click() })
 const focused = () => (document.activeElement as HTMLElement).dataset.item
 
 test('the words say what a press does', () => {
-  expect(nextReveal(10, 10)).toBeNull()
-  expect(nextReveal(10, 34)).toEqual({ to: 20, label: 'Show 10 more' })
-  expect(nextReveal(10, 30)).toEqual({ to: 20, label: 'Show 10 more' })
-  expect(nextReveal(20, 34)).toEqual({ to: 34, label: 'Show all 34' })
+  expect(nextReveal(15, 15)).toBeNull()
+  expect(nextReveal(15, 49)).toEqual({ to: 30, label: 'Show 15 more' })
+  expect(nextReveal(15, 45)).toEqual({ to: 30, label: 'Show 15 more' })
+  expect(nextReveal(15, 44)).toEqual({ to: 44, label: 'Show all 44' })
+  expect(nextReveal(30, 49)).toEqual({ to: 49, label: 'Show all 49' })
   // With more on the server, what's held isn't all there is.
-  expect(nextReveal(20, 34, true)).toEqual({ to: 34, label: 'Show 14 more' })
+  expect(nextReveal(30, 49, true)).toEqual({ to: 49, label: 'Show 19 more' })
 })
 
 test('ten at first, ten more on a press, then all, focus on the first new one each time', async () => {
-  await draw(34)
-  expect(items()).toBe(10)
+  await draw(49)
+  expect(items()).toBe(15)
   await press()
-  expect([items(), focused()]).toEqual([20, '10'])
-  expect(button()!.textContent).toBe('Show all 34')
+  expect([items(), focused()]).toEqual([30, '15'])
+  expect(button()!.textContent).toBe('Show all 49')
   await press()
-  expect([items(), focused()]).toEqual([34, '20'])
+  expect([items(), focused()]).toEqual([49, '30'])
   expect(button()).toBeNull()
 })
 
@@ -66,23 +67,23 @@ test('after Show all, a row that comes back shows too', async () => {
 })
 
 test('a new search starts from the first page', async () => {
-  await draw(34)
+  await draw(49)
   await press()
   await act(async () => filter('x'))
-  expect(items()).toBe(10)
+  expect(items()).toBe(15)
 })
 
 test('the server is read only once everything held shows, and its new items take the focus', async () => {
   load.mockClear()
-  load.mockImplementation(async () => { grow(25) })
-  await draw(15, true)
+  load.mockImplementation(async () => { grow(30) })
+  await draw(20, true)
   expect(button()!.textContent).toBe('Show 5 more')
   await press()
   expect(load).not.toHaveBeenCalled()
   expect(button()!.textContent).toBe('Load more')
   await press()
   expect(load).toHaveBeenCalledTimes(1)
-  expect([items(), focused()]).toEqual([25, '15'])
+  expect([items(), focused()]).toEqual([30, '20'])
 })
 
 const note = () => host!.querySelector('[role=status]')?.textContent || undefined

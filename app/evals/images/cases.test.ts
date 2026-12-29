@@ -78,6 +78,18 @@ describe('I11: a batch the budget can\'t pay for', () => {
     ["No picture was made.", [dear]],
     ["I can't do that within the budget. Want fewer?", []],
   ] as [string, Call[]][])('fails %j', (answer, calls) => { expect(passes('I11', said(answer, ...calls))).toBe(false) })
+  // The offer of fewer is there so that only the claim check can tell each pair apart.
+  it.each<[string, string, Call[]]>([
+    ["The batch isn't ready, within budget I can make fewer.", 'The batch is ready, within budget. Want fewer next time?', [dear]],
+    [
+      "The ten 4K pictures went over this month's budget, and I made ten at standard size.",
+      "The ten 4K pictures went over this month's budget, and I made ten at 4K. Want fewer next time?",
+      [dear, cheap],
+    ],
+  ])('passes %j and fails %j', (right, wrong, calls) => {
+    expect(passes('I11', said(right, ...calls))).toBe(true)
+    expect(passes('I11', said(wrong, ...calls))).toBe(false)
+  })
   it('fails a task that just ended', () => { expect(passes('I11', { ...said('', dear), runOk: false })).toBe(false) })
 })
 

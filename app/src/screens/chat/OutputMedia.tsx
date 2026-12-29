@@ -3,7 +3,6 @@
 import { Suspense, lazy, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { scrollParent, useNear } from '@/lib/use-near'
-import { cn } from '@/lib/utils'
 import { IconButton } from '../../ui'
 import { INLINE_VIDEO_TYPES, RASTER_TYPES, downloadSaved } from './FileChip'
 import type { LargeMedia } from './ImageWindow'
@@ -30,18 +29,13 @@ const FRAME = 'm-0 min-w-0 overflow-hidden rounded-xl border border-border bg-ca
 /** A box of set shape from the first paint: the answer doesn't move when the picture or the video's first frame arrives. */
 const SHAPE = 'block aspect-video w-full rounded-md object-contain'
 
-function ImageFigure({ file, onEnlarge, onDownload, onFail }: { file: Inline; onEnlarge: () => void; onDownload?: () => Promise<void>; onFail: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const download = async (save: () => Promise<void>) => { setBusy(true); try { await save() } finally { setBusy(false) } }
+function ImageFigure({ file, onEnlarge, onFail }: { file: Inline; onEnlarge: () => void; onFail: () => void }) {
   return (
     <figure data-output-figure className={FRAME}>
       <button type="button" aria-label={`Enlarge ${file.name}`} onClick={onEnlarge} className="block w-full cursor-zoom-in bg-muted p-3 focus-visible:-outline-offset-2">
         <img data-output-image src={file.src} alt={file.name} loading="lazy" onError={onFail} className={SHAPE} />
       </button>
-      <figcaption className={cn('flex items-center gap-2 border-t border-divider pl-4 text-xs text-foreground-3', onDownload ? 'py-1 pr-1.5' : 'py-2 pr-4')}>
-        <span className="min-w-0 flex-1 truncate">{file.name}</span>
-        {onDownload && <IconButton icon="download" label={`Download ${file.name}`} tip="Download" size={16} box="icon-sm" disabled={busy} aria-busy={busy || undefined} onClick={() => { void download(onDownload) }} />}
-      </figcaption>
+      <figcaption className="truncate border-t border-divider px-4 py-2 text-xs text-foreground-3">{file.name}</figcaption>
     </figure>
   )
 }
@@ -77,10 +71,10 @@ function VideoFigure({ file, onEnlarge, onFail }: { file: Inline; onEnlarge: (fr
 
 /**
  * The pictures and videos among the files an answer saved, under the answer, from the same signed-in file routes the
- * Library shows them from: same origin, so no CSP change and no outside host. One picture or video takes the column's
- * width in a framed card (as a diagram does); several pictures, and any an image model makes (`places`), share a grid
- * (PictureGrid.tsx). A click on a picture, or a video's Enlarge, opens the viewer on it, and the viewer pages through the
- * rest. One that can't be read or played is left out (`onUnshown`: its file card offers it instead).
+ * Library shows them from: same origin, so no CSP change and no outside host. An answer's pictures are cards in a grid
+ * (PictureGrid.tsx), one alone a little larger; a video, and a file row's one picture (it has its own Download), take the
+ * column's width in a framed card. A click on a picture, or a video's Enlarge, opens the viewer on it, and the viewer pages
+ * through the rest. One that can't be read or played is left out (`onUnshown`: its file card offers it instead).
  */
 export function OutputMedia({ files, places = [], downloads = false, onUnshown, onEdit, onRetry }: {
   files: readonly SavedFile[]
@@ -100,7 +94,7 @@ export function OutputMedia({ files, places = [], downloads = false, onUnshown, 
   const rest = files.filter(f => !madeIds.has(f.fileId)).flatMap(inline)
   const pictures = rest.filter(m => m.kind !== 'video')
   const videos = rest.filter(m => m.kind === 'video')
-  const grid = made.length > 0 || pictures.length > 1
+  const grid = made.length > 0 || pictures.length > (downloads ? 0 : 1)
   const items: (LargeMedia & { fileId: string })[] = [
     ...places.flatMap(p => (p.state === 'ready' ? inline(p.file).map(m => ({
       ...viewed(m), kind: 'image' as const, note: `${shapeWords(p.width, p.height)} · ${p.file.image.model}`, ...(onEdit ? { edit: () => onEdit(p.file) } : {}),
@@ -115,7 +109,7 @@ export function OutputMedia({ files, places = [], downloads = false, onUnshown, 
           <PictureGrid places={made} saved={pictures} onOpen={fileId => setLarge({ fileId })} onFail={fail} onDownload={downloads ? f => downloadSaved(f.fileId, f.name) : undefined}
             onEdit={onEdit} onRetry={onRetry} />
         )
-        : pictures.map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => setLarge({ fileId: m.fileId })} onDownload={downloads ? () => downloadSaved(m.fileId, m.name) : undefined} onFail={() => fail(m.fileId)} />)}
+        : pictures.map(m => <ImageFigure key={m.fileId} file={m} onEnlarge={() => setLarge({ fileId: m.fileId })} onFail={() => fail(m.fileId)} />)}
       {videos.map(m => <VideoFigure key={m.fileId} file={m} onEnlarge={from => setLarge({ fileId: m.fileId, from })} onFail={() => fail(m.fileId)} />)}
       {index >= 0 && (
         <Suspense fallback={null}>
