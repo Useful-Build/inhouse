@@ -43,6 +43,8 @@ import { useChatIsBlank } from './screens/chat/open-messages'
 import { listsChunk } from './screens/chat/lists-chunk'
 import { fanChunk, setsChunk } from './screens/chat/fan-chunk'
 import { mediaChunk } from './screens/chat/media-chunk'
+import { madeCode } from './screens/chat/card-code'
+import { menuPanels } from './overlays/menu-panels'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 import { FramePage, PageFallback } from './shell/frame-page'
@@ -103,6 +105,8 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   fanChunk.load, setsChunk.load,
   // The pictures and videos under an answer (screens/chat/OutputMedia.tsx), so an opened task draws them with its words.
   mediaChunk.load,
+  // What the bell and the account row open to, and the cards an answer carries, so neither waits for its code.
+  menuPanels.load, madeCode.load,
 ]
 const libraryChunk = chunk(() => import('./screens/Library'))
 const resultsChunk = chunk(() => import('./screens/Results'))

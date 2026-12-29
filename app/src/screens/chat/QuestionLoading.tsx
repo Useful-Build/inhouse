@@ -2,7 +2,7 @@
 // and a new question never flashes it. `now`: at once, after the person asked for the read (Try again).
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { CONFIRMATION_SHEET } from '../../ui/agent'
+import { CONFIRMATION_SHEET } from '../../ui/agent/confirmation-sheet'
 
 /** How long a question may take before the page says it is loading. */
 export const SLOW_MS = 1000

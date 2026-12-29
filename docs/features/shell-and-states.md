@@ -556,7 +556,7 @@ Notifications
               as read
             The demo does the same: each question asked in a chat brings its own notice, and the sample's question and
             card notices follow their own question or card (`action` and `question` in `sample-data/notifications.json`)
-  Covered:  src/overlays/Menus.test.ts (a notice's own words), e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
+  Covered:  src/overlays/Menus.test.ts (a notice's own words; the bell and the account menu opened before their panel has loaded, and one that fails to load), e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
             e2e/bell-follows-answers.spec.ts (a question asked and answered in a chat; a card resolved in its chat and
             one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
             server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and

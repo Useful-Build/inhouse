@@ -4,6 +4,9 @@
 //  - the agent's words pass as Inhouse's own (no headline or attribution beside them), or markup in them is drawn;
 //  - a long message is cut with no way to read the rest;
 //  - opening a message with nowhere of its own to go leaves for Today; one with a link doesn't follow it.
+// And the panels' own code, which loads outside Today's first load:
+//  - a first click before it is in opens nothing, or needs a second click;
+//  - a load that fails leaves the bell saying it is open with nothing there, and never tries again.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -13,7 +16,8 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 
 const { agent } = await import('../agent')
 const { useUi } = await import('../state/store')
-const { Notifications } = await import('./Menus')
+const { AccountMenu, Notifications } = await import('./Menus')
+const { menuPanels } = await import('./menu-panels')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -29,6 +33,7 @@ let read: ReturnType<typeof vi.spyOn>
 const go = vi.fn()
 const realGo = useUi.getState().go
 const open = async (item: NotificationItem) => {
+  await menuPanels.load()
   const items = [item]
   vi.spyOn(agent, 'listNotifications').mockImplementation(() => items)
   useUi.setState({ pop: 'notif', go })
@@ -91,5 +96,50 @@ describe("a notice's own words in the bell", () => {
     expect(body()).toBeNull()
     await act(async () => button(/Message from/)!.click())
     expect(go).toHaveBeenCalledWith('today')
+  })
+})
+
+describe("the panels' code", () => {
+  /** The code not loaded yet: `load` answers when the test says. */
+  const notLoaded = () => {
+    const real = menuPanels.get()!
+    let answer!: { ok: () => void; fail: () => void }
+    vi.spyOn(menuPanels, 'get').mockReturnValue(undefined)
+    const load = vi.spyOn(menuPanels, 'load').mockImplementation(() => new Promise((ok, fail) => { answer = { ok: () => ok(real), fail: () => fail(new Error('gone')) } }))
+    return { load, answer: () => answer }
+  }
+  const show = async (menu: typeof Notifications | typeof AccountMenu) => {
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    await act(async () => root!.render(createElement(menu, null, createElement('button', { type: 'button' }, 'Open'))))
+  }
+  beforeEach(async () => { await menuPanels.load() })
+
+  test.each([['notif', Notifications, 'Notifications'], ['me', AccountMenu, 'Your settings']] as const)('%s: nothing loads until it opens, and one open is enough when the code comes later', async (pop, menu, words) => {
+    const code = notLoaded()
+    await show(menu)
+    expect(code.load).not.toHaveBeenCalled()
+    await act(async () => useUi.setState({ pop }))
+    expect(document.body.textContent).not.toContain(words)
+    await act(async () => code.answer().ok())
+    expect(document.body.textContent).toContain(words)
+  })
+
+  test('one already in shows in the same render as the open', async () => {
+    await show(AccountMenu)
+    act(() => useUi.setState({ pop: 'me' }))
+    expect(document.body.textContent).toContain('Your settings')
+  })
+
+  test('a load that fails closes the menu and says so, and the next open tries again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const code = notLoaded()
+    await show(Notifications)
+    await act(async () => useUi.setState({ pop: 'notif' }))
+    await act(async () => code.answer().fail())
+    expect(useUi.getState().pop).toBeNull()
+    expect(useUi.getState().toasts.at(-1)?.text).toBe("Couldn't open notifications. Reload and try again.")
+    await act(async () => useUi.setState({ pop: 'notif' }))
+    await act(async () => code.answer().ok())
+    expect(document.body.textContent).toContain('Notifications')
   })
 })

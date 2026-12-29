@@ -1,10 +1,10 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Avatar, Button, CountBadge, Icon, IconButton, InhouseMark, NavItem } from '../ui'
 import { keepForToast } from '../ui/dialogs'
-import { AccountMenu, Notifications, useNotices } from '../overlays/Menus'
+import { AccountMenu, Notifications } from '../overlays/Menus'
 import { useAsksCount, useWaiting, useWaitingChats } from './asks-count'
 import { useUnread } from '../state/unread'
 import { agent, demo } from '../agent'
@@ -24,7 +24,7 @@ const OPEN_ROW = 'data-[state=open]:bg-side-hover data-[state=open]:text-foregro
 function Bell({ rail, className }: { rail?: boolean; className?: string }) {
   const pop = useUi(s => s.pop)
   const phone = useUi(s => s.phone)
-  const unread = useNotices().filter(n => n.unread).length
+  const unread = useSyncExternalStore(agent.subscribe, agent.listNotifications).filter(n => n.unread).length
   return (
     <div className={cn('relative flex-none', className)}>
       <Notifications side={rail ? 'right' : 'bottom'}>

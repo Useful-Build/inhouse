@@ -30,7 +30,8 @@ import type { FanHeld } from './chat/fan-words'
 import { fanChunk } from './chat/fan-chunk'
 import { FanSlots } from './chat/fan-slots'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { AgentPart, ApprovalCard } from './chat/Parts'
+import { AgentPart } from './chat/Parts'
+import { MadeCardPart } from './chat/made-part'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus, stepLater } from './chat/step-data'
 import { answerText, askedAgain, isRule, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
@@ -692,7 +693,7 @@ function Thread() {
                         : (
                           <div key={partKey(x.key)} data-part-id={x.key} className={cn('box-border flex max-w-full min-w-0 flex-col self-start', BARE.has(m.part.type) && px, space(i))}>
                             {[m.part.type === 'approval'
-                              ? <ApprovalCard key={m.id} problemId={m.part.problemId} />
+                              ? <MadeCardPart key={m.id} part={m.part} />
                               : <AgentPart key={m.id} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
                             {/* The card's sources slot: a table that opens the card keeps its element. */}
                             {null}
