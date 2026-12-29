@@ -3,14 +3,18 @@
 //     pending invite, settings, the smoke row), or writes a row of a kind no one signs in as;
 //  2. the seed runs twice over one database;
 //  3. the first-admin SQL breaks on a value with quotes or other characters, or stores it altered;
-//  4. it runs a value the schema refuses, or invites twice when run twice.
+//  4. it runs a value the schema refuses, or invites twice when run twice;
+//  5. the store check falls due by itself while the specs run on the seeded brand.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { resolveTurnSettings } from '../api/runs.ts'
 import { openStores } from '../db/stores.ts'
 import { linesSince, reset } from '../db/test-support.ts'
-import { SEED_INVITE, SEED_PEOPLE } from './brand.ts'
+import { slotsDue } from '../routines/slots.ts'
+import type { Schedule } from '../routines/slots.ts'
+import { MORNING_CHECK_ROUTINE } from '../today/ids.ts'
+import { SEED_INVITE, SEED_PEOPLE, SEED_TZ } from './brand.ts'
 import { firstAdminSql } from './first-admin.ts'
 import { seedBrand } from './seed.ts'
 
@@ -42,6 +46,14 @@ describe('the seed (failures 1, 2)', () => {
     await stores.settings.write({ owner: 'brand', scope: 'brand', key: 't:websearch', value: false, ifRev: 1 }, { actorId: seeded.members.admin, requestId: 'req-ws-off', nowMs: 1_800_000_999_000 })
     expect(await resolveTurnSettings(stores.settings, 'sonnet')).toMatchObject({ webSearch: false })
     await expect(seedBrand(db, stores, 1_800_000_000_000)).rejects.toThrow(/already has people/)
+  })
+
+  it('the store check is still on, and never due within ten hours of the seeding (failure 5)', async () => {
+    const check = (await db.prepare('SELECT * FROM routines WHERE id = ?').bind(MORNING_CHECK_ROUTINE).first<Schedule & { id: string; enabled: number }>())!
+    expect(check.enabled).toBe(1)
+    // The first test's seeding: 3:00 AM in the brand's zone, with the migrations' 7:30 AM check ahead of it.
+    const due = (hours: number) => slotsDue(check, SEED_TZ, 1_800_000_000_000, 1_800_000_000_000 + hours * 3_600_000).length
+    expect([due(10), due(24)]).toEqual([0, 1])
   })
 
   it('an existing brand with no t:websearch row keeps web search off', async () => {
