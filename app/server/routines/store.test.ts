@@ -248,6 +248,13 @@ describe('a deleted routine removed for good (route 194)', () => {
     expect(await audits(id)).toEqual(['routine.created', 'routine.deleted', 'routine.purged'])
   })
 
+  it('is live again, never named as removed, once a release from before the column has restored it', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: null, purged_at_ms: NOW - MIN }))
+    const page = await allRoutines(db, NOW)
+    expect(page.live.map(x => x.id)).toEqual([r.id])
+    expect(page).toMatchObject({ deleted: [], purged: [] })
+  })
+
   it('refuses someone who may not manage it, and a built-in check even for an Admin, writing nothing', async () => {
     const admin = await addPerson('m_w2_store_admin', 'admin')
     const team = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW }))

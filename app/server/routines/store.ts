@@ -468,7 +468,8 @@ export async function allRoutines(db: D1Database, nowMs: number): Promise<{ live
   const [live, deleted, purged] = await db.batch<ListedRoutine>([
     db.prepare(`${select} WHERE r.deleted_at_ms IS NULL ORDER BY r.created_at_ms DESC, r.id DESC`),
     db.prepare(`${select} WHERE r.deleted_at_ms IS NOT NULL AND r.purged_at_ms IS NULL AND (r.origin = 'system' OR r.deleted_at_ms > ?) ORDER BY r.origin = 'system' DESC, r.deleted_at_ms DESC, r.id DESC LIMIT 50`).bind(nowMs - DELETED_LISTED_MS),
-    db.prepare('SELECT id FROM routines WHERE purged_at_ms IS NOT NULL'),
+    // Still deleted: a release from before the column restores one without clearing it, and that routine runs.
+    db.prepare('SELECT id FROM routines WHERE deleted_at_ms IS NOT NULL AND purged_at_ms IS NOT NULL'),
   ])
   return { live: live.results, deleted: deleted.results, purged: purged.results.map(r => r.id) }
 }
