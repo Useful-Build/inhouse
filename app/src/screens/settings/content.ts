@@ -6,8 +6,10 @@ import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
 import { EFFORTS, defaultModeId, listState, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
 import type { ToastTier } from '../../state/store'
-import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
+import { SUPPORT_EMAIL, SUPPORT_LINE, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
+import { imageMaking } from '../../state/image-making'
+import type { ImageMaking } from '../../state/image-making'
 import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
@@ -111,6 +113,12 @@ const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', 
 const themeFromLabel = (label: string) => (Object.keys(THEME_LABELS) as Theme[]).find(t => THEME_LABELS[t] === label) ?? 'system'
 /** A role as the page names it (Member or Admin). */
 const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
+/** The Make images row's words: a switch that's on but can't do anything says so. */
+const IMAGE_MAKING: Record<ImageMaking, string> = {
+  on: 'Allow your Inhouse agent to make and edit images. Each one counts toward your monthly spending limit.',
+  off: "Switched off. Your Inhouse agent can't make or edit images until an Admin turns this on.",
+  'no-provider': `Switched on, but image making isn't set up for this workspace yet. ${SUPPORT_LINE}`,
+}
 const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted']
 
 export { SECTIONS, SETTINGS_PAGES, hasSlack, menuFor } from './menu'
@@ -401,7 +409,7 @@ export function settingsPage(tab: string, env: Env): Page {
       // The list of websites has its own list with Add and Remove (WebsiteList.tsx).
       { label: 'Allowed websites', rows: [], websites: { saved: saved['t:webfetch'] ?? '', open: reach === 'open' } },
       { label: 'Images', rows: [
-        { ...R('Make images', 'Allow your Inhouse agent to make and edit images. Each one counts toward your monthly spending limit.', 'toggle', '', 0, 't:images', true), keywords: 'pictures photos generate' },
+        { ...R('Make images', IMAGE_MAKING[imageMaking(env)], 'toggle', '', 0, 't:images', true), keywords: 'pictures photos generate' },
       ] },
       { label: 'Skills', needs: ['skills'], rows: [R('Skills', `Saved workflows your Inhouse agent knows how to run. ${skills.length} available.`, 'button', 'Open skills', 0, undefined, undefined, env.goSkills)] },
     ] },

@@ -41,6 +41,16 @@ describe('the web switches (failures 1 and 2)', () => {
       }
     })
   }
+  it('the Make images row says when it is switched off, and when it is on but nothing is set up to make them', () => {
+    const e = env(true)
+    const desc = (on: boolean | undefined, imagesReady: boolean | undefined) => settingsPage('team-agent', {
+      ...e, agent: { ...e.agent, toggles: on === undefined ? {} : { 't:images': on } }, data: { ...e.data, imagesReady },
+    }).sections.flatMap(s => s.rows).find(r => r.key === 't:images')!.desc
+    // Not known (an older server) is never told as a fault.
+    for (const ready of [true, undefined]) for (const on of [true, undefined]) expect(desc(on, ready)).toMatch(/^Allow your Inhouse agent to make and edit images\./)
+    for (const on of [true, undefined]) expect(desc(on, false)).toMatch(/^Switched on, but image making isn't set up for this workspace yet\. Write to Inhouse support/)
+    for (const ready of [true, false, undefined]) expect(desc(false, ready)).toMatch(/^Switched off\./)
+  })
   it('an Admin flips both and edits the website list, a Member none', () => {
     const r = rows('team-agent', true)
     const control = (title: string, can: Can) => allowance(r.find(x => x.title === title)!, can, true)

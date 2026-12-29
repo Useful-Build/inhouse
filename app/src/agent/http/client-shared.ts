@@ -166,7 +166,7 @@ export function mergeChat(list: ChatSummary[], confirmed: Map<string, unknown>, 
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 export const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 /** A read of the settings, as the state holds them, and what the server said of each one no change is out for (`said`, by its `confirmed` key). */
-export interface SettingsRead { settings: Record<string, string>; toggles: Record<string, boolean>; revs: Record<string, number>; said: Map<string, SettingValue> }
+export interface SettingsRead { settings: Record<string, string>; toggles: Record<string, boolean>; revs: Record<string, number>; said: Map<string, SettingValue>; imagesReady?: boolean }
 /** What came with a page of chats: `gone` for the first page (what the server had confirmed when the read began, and whether the page is the whole list), and `pinned`. */
 export interface ChatPageParts { gone?: { before: Map<string, unknown>; complete: boolean }; pinned?: ChatSummary[] }
 /**
@@ -257,6 +257,8 @@ export interface Slices {
   asideStash: Record<string, { problem: Problem; index: number }>
   /** The record revision last read for each setting key (a key never set is absent: rev 0). */
   revs: Record<string, number>
+  /** Route 9's `imagesReady`; missing until read, or from an older server. */
+  imagesReady?: boolean
   state: AgentState
   res: Record<ResourceKey, ResourceStatus>
 }

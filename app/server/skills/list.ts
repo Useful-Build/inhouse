@@ -20,7 +20,7 @@ const WORDS: Readonly<Record<string, { title: string; line: string }>> = {
   pdf: { title: 'PDF reports', line: 'Makes letters, forms, invoices and price lists. Reads attached PDFs.' },
   word: { title: 'Word documents', line: 'Writes and edits Word documents, and reads the ones you attach.' },
   spreadsheet: { title: 'Spreadsheets', line: 'Makes Excel and CSV files, and reads the ones you attach.' },
-  slides: { title: 'Slide decks', line: 'Reads and edits the decks you attach. Visual design makes new ones.' },
+  slides: { title: 'Slide decks', line: 'Reads and edits decks. Visual design makes new ones.' },
   'skill-creator': { title: 'Skill creator', line: 'Turns a job you do often into a skill, or improves one you made.' },
   'about-inhouse': { title: 'About Inhouse', line: 'Answers questions about what Inhouse can do and how to set it up.' },
   'skill-scanner': { title: 'Skill scanner', line: 'Checks a skill for anything unsafe before you save or share it.' },
@@ -30,19 +30,23 @@ const WORDS: Readonly<Record<string, { title: string; line: string }>> = {
   images: { title: 'Images', line: 'Makes and edits images for your products and posts.' },
 }
 
+/** An example request. `file`: its words are about a file the person has to attach, so its card waits for one instead of sending. */
+type Example = string | { file: string }
+const askOf = (e: Example): string => (typeof e === 'string' ? e : e.file)
+
 /** Three short example requests for each of our skills, the "Try asking" cards on its page. A skill folder added without them still lists; a test fails until they're added here. */
-const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
+const EXAMPLES: Readonly<Record<string, readonly [Example, Example, Example]>> = {
   pdf: ['Make a printable price list of our products as a PDF.', 'Make a PDF invoice for a wholesale order.', 'Write a letter to a supplier as a PDF.'],
   word: ['Write a one-page returns policy as a Word document.', 'Draft a letter asking a supplier for a new delivery date.', 'Draft a wholesale welcome letter as a Word document.'],
   spreadsheet: ["Put last month's orders in a spreadsheet and total them by product.", 'List products with under two weeks of stock in a spreadsheet.', "Export this week's unshipped orders as a CSV file."],
-  slides: ['Sum up the deck I attach in five bullet points.', 'Fix the typos in the deck I attach.', "Add a slide with this month's sales to the deck I attach."],
+  slides: [{ file: 'Sum up the deck I attach in five bullet points.' }, { file: 'Fix the typos in the deck I attach.' }, { file: "Add a slide with this month's sales to the deck I attach." }],
   'skill-creator': ["Create a skill that sums up each week's wholesale orders.", 'Create a skill that finds orders not shipped after 3 days.', 'Turn how we answer return requests into a skill.'],
   'about-inhouse': ['How do I connect a helpdesk to Inhouse?', 'What can you change without asking me first?', 'How often do you check the store?'],
   'skill-scanner': ["What can a skill do once it's shared with the team?", 'What makes a skill unsafe to use?', 'What do you check before a skill is shared with the team?'],
   'brand-writing': ['Write a product description for our best seller.', 'Draft an email to announce our winter sale.', 'Draft a reply to a customer whose parcel is late.'],
-  'design-taste': ['Make this Word report look better.', 'This spreadsheet looks cluttered. Tidy it up.', 'Does this deck look generic? Fix what does.'],
-  'visual-design': ["Make a dashboard of last month's sales by channel.", 'Build a pitch deck for our new linen range.', 'Turn this stock file into a designed PDF report.'],
-  images: ['Make a lifestyle photo of our best seller on a kitchen table.', 'Put this product on a plain white background.', 'Make three square images for our spring sale post.'],
+  'design-taste': [{ file: 'Make this Word report look better.' }, { file: 'This spreadsheet looks cluttered. Tidy it up.' }, { file: 'Does this deck look generic? Fix what does.' }],
+  'visual-design': ["Make a dashboard of last month's sales by channel.", 'Build a pitch deck for our new linen range.', { file: 'Turn this stock file into a designed PDF report.' }],
+  images: ['Make a lifestyle photo of our best seller on a kitchen table.', { file: 'Put this product on a plain white background.' }, 'Make three square images for our spring sale post.'],
 }
 
 /**
@@ -73,9 +77,11 @@ export function changedAtMs(name: string, changes: Readonly<Record<string, { cha
 /** One of our skills in the page's list shape, from what its file says. */
 export const skillDefOf = (s: { name: string; description: string }, changes?: Readonly<Record<string, { changedOn: string }>>): SkillDef => {
   const ms = changedAtMs(s.name, changes)
+  const examples = Object.hasOwn(EXAMPLES, s.name) ? EXAMPLES[s.name]! : []
+  const needsFile = examples.filter(e => typeof e !== 'string').map(askOf)
   return {
     n: s.name, d: s.description, ...(Object.hasOwn(WORDS, s.name) ? WORDS[s.name] : {}), icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '',
-    ...(Object.hasOwn(EXAMPLES, s.name) ? { example: EXAMPLES[s.name]![0], examples: [...EXAMPLES[s.name]!] } : {}),
+    ...(examples.length > 0 ? { example: askOf(examples[0]!), examples: examples.map(askOf) } : {}), ...(needsFile.length > 0 ? { needsFile } : {}),
     updatedAt: { iso: new Date(ms).toISOString(), ms },
   }
 }

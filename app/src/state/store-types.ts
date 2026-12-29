@@ -187,6 +187,8 @@ export interface UiState {
   /** The routine whose panel Routines opens when it next shows (a chat's routine card's Open); it takes it and clears it. */
   routineOpen: string | null
   setTab: string
+  /** The group (its title) the Settings page opens on, in place of its top. The page clears it once there. */
+  setGroup: string | null
   memoryOf: MemoryOf
   /** The review window. */
   openId: string | null
@@ -411,6 +413,8 @@ export interface UiState {
   drafts: Record<string, ComposerDraft>
   /** Bumped to ask the open composer to take focus (setComposerText with focus). */
   composerFocus: number
+  /** The chat's composer that opens next focuses Attach, not its field: the words put in it need a file. It clears this. */
+  attachFirst: boolean
   /** Bumped to ask the chat's composer to open its model menu. */
   modelMenuAsk: number
 }

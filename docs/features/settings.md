@@ -41,10 +41,13 @@ Settings: Inhouse agent, making images
   Expected: a brand setting (`t:images`), on unless an Admin turns it off; a Member reads it as text and the server refuses
             their write (403). Off, `make_image` and `remove_background` refuse from the next call and say an Admin
             turned it off. A brand makes at most 200 pictures a day (Berlin time), cut-outs included, and each one counts
-            toward the monthly spending limit
+            toward the monthly spending limit. Searching Settings for "image", "images" or "picture" finds
+            it. The row's line says when it's switched off, and when it's on but not set up for this workspace
+            (route 9's `imagesReady`), with who to write to. "Open image settings" elsewhere lands on this group's title
   Covered:  e2e/chat-images.spec.ts, e2e/api/make-image.spec.ts, server/mcp/tools/images/tools.test.ts,
-            server/images/make.test.ts (the day's limit), src/screens/settings/web-and-spend.test.ts
-  Gaps:     none known
+            server/images/make.test.ts (the day's limit), src/screens/settings/web-and-spend.test.ts (the row's words),
+            src/screens/settings/menu-search.test.ts (search, the link's landing), server/api/settings.test.ts (`imagesReady`)
+  Gaps:     a provider that refuses (no credits, no login) still reads as set up here: only a real call can tell
 
 Settings: Inhouse agent web tools
   Path:     Settings -> Inhouse agent

@@ -155,7 +155,7 @@ export class HttpAgentReads extends HttpAgentBase {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.split === split && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'activityNext', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.split === split && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'activityNext', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'imagesReady', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build(now)
     this.dataCache.set(this.s, { data, split })
     this.lastBuilt = { s: this.s, data, split }
@@ -180,7 +180,7 @@ export class HttpAgentReads extends HttpAgentBase {
       todayScene: this.s.todayScene, todayCheck: this.s.todayCheck, todayFixes: this.s.todayFixes,
       activity: splitActivity(this.s.activity, now, this.brandDay(this.s.state.settings['g:tz'], now).zone),
       ...(this.s.usage ? { usage: this.s.usage, usageMonths: this.s.usageMonths } : {}),
-      models: this.s.modelList,
+      models: this.s.modelList, imagesReady: this.s.imagesReady,
       tools: this.s.tools ?? EMPTY_DATA.tools,
       defaultModel: this.s.served?.default ?? '',
       chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt, turns: [] })),  },
@@ -278,7 +278,7 @@ export class HttpAgentReads extends HttpAgentBase {
     this.takeMe(meRead.value)
     if (listsRead.status === 'rejected') throw listsRead.reason
     const lists = listsRead.value
-    const read: SettingsRead = { settings: {}, toggles: {}, revs: {}, said: new Map() }
+    const read: SettingsRead = { settings: {}, toggles: {}, revs: {}, said: new Map(), imagesReady: lists[scopes.indexOf('brand')]!.imagesReady }
     const { settings, toggles, revs, said } = read
     const held = this.s.state
     for (const { items } of lists) for (const r of items) {
@@ -296,10 +296,10 @@ export class HttpAgentReads extends HttpAgentBase {
     return read
   }
   /** Takes a settings read: what to show, and what a refused change goes back to. A routine's switch (`r:<id>`) comes from route 52, not the settings, and stays as it is now. */
-  private takeSettings({ settings, toggles, revs, said }: SettingsRead): Pick<Slices, 'revs' | 'state'> {
+  private takeSettings({ settings, toggles, revs, said, imagesReady }: SettingsRead): Pick<Slices, 'revs' | 'state' | 'imagesReady'> {
     said.forEach((value, key) => this.confirmed.set(key, value))
     const routines = Object.entries(this.s.state.toggles).filter(([key]) => key.startsWith('r:'))
-    return { revs, state: { ...this.s.state, settings, toggles: { ...toggles, ...Object.fromEntries(routines) } } }
+    return { revs, imagesReady, state: { ...this.s.state, settings, toggles: { ...toggles, ...Object.fromEntries(routines) } } }
   }
   /** `meta` again (a live notice, a catch-up): who is signed in, the settings and the pause. A failure leaves what is shown. */
   private async refreshMeta() {

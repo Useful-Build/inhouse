@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton } from '../../ui'
 import type { Place } from './made-images'
 import { NOT_MADE_TEXT, retryWords } from './made-words'
+import { ImagesSetting } from '../images-setting'
 import './picture-grid.css'
 
 /** A saved picture that no image model made (a chart, a tool's photo). */
@@ -41,9 +42,9 @@ export default function PictureGrid({ places, saved, ...on }: PictureGridProps) 
   const asked: Cell[] = [...places.map(p => ({ key: p.place.key, ...p })), ...saved.map(s => ({ key: s.fileId, saved: s }))]
   // `n` is the picture's place among all that were asked for, so taking a line out renumbers nothing.
   const cells: (Cell & { n: number })[] = []
-  const lost: { key: string; text: string }[] = []
+  const lost: { key: string; text: string; setup: boolean }[] = []
   asked.forEach((c, i) => {
-    if ('place' in c && c.place.state === 'failed' && retryWords(c.place.name, c.place.why) === null) lost.push({ key: c.key, text: NOT_MADE_TEXT[c.place.why] })
+    if ('place' in c && c.place.state === 'failed' && retryWords(c.place.name, c.place.why) === null) lost.push({ key: c.key, text: NOT_MADE_TEXT[c.place.why], setup: c.place.why === 'setup' })
     else cells.push({ ...c, n: i + 1 })
   })
   // With nothing else to show and one reason for all, saying it once is enough.
@@ -68,9 +69,10 @@ export default function PictureGrid({ places, saved, ...on }: PictureGridProps) 
       {lines.length > 0 && (
         <ul aria-label="Images not made" className={cn('flex flex-col items-start gap-2', cells.length > 0 && 'mt-2')}>
           {lines.map(l => (
-            <li key={l.key} data-picture="failed" className="flex items-center gap-2 rounded-lg border border-border bg-fill px-3 py-2 text-sm font-medium text-foreground-2">
+            <li key={l.key} data-picture="failed" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-fill px-3 py-2 text-sm font-medium text-foreground-2">
               <FailedMark />
               <span>{l.text}</span>
+              {l === lines.find(x => x.setup) && <ImagesSetting making="no-provider" />}
             </li>
           ))}
         </ul>

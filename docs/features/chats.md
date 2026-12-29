@@ -622,7 +622,8 @@ Chat: pictures the agent makes
             "riviera-prints-7c1e40-3" again." as the person's message: the picture's own name, which the agent was given
             too, so it's the right one among several calls (with "a different description" for one the model refused). Where image
             making isn't set up there's no Retry and no tile: a short line in the list "Images not made" says so, one for
-            each such picture, or just one when none of the answer's pictures could be made. No Edit or Retry in a task
+            each such picture, or just one when none of the answer's pictures could be made. The first such line
+            says to write to Inhouse support, and an Admin's also links to the switch in Settings ("Open image settings"). No Edit or Retry in a task
             from Slack. A Stop leaves only the pictures that came. A
             reload shows the same places, pictures and reasons. Pictures whose price doesn't fit what's left of a spending
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told

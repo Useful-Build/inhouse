@@ -9,7 +9,7 @@ import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useRef,
 import type { ChangeEvent, ClipboardEvent, DragEvent, MouseEvent, ReactElement } from 'react'
 import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
-import { focusAtEnd } from '../lib/focus-field'
+import { focusAtEnd, focusAttach } from '../lib/focus-field'
 import { MAX_FILES, dropFile, keepFile } from '../state/pending-files'
 import { activeMode, chatTools, emptyToolsNote, modelsReady, thinkingModes, toolDetail } from '../state/derive'
 import { adminNames } from '../lib/admins'
@@ -281,7 +281,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
     focusAtEnd(inputRef.current)
   }, [about])
   /** A button that goes as it's pressed (a file's remove, Dismiss) hands focus on: open, to the field; at rest, Attach. */
-  const keepFocus = () => flexOn && (open ? inputRef.current : groupRef.current?.querySelector<HTMLElement>('button[aria-label^="Attach"]'))?.focus()
+  const keepFocus = () => flexOn && (open ? inputRef.current?.focus() : focusAttach(groupRef.current))
   /** A click on the box's own ground (not a button or the field) puts the caret in the field, as the field's padding would. */
   const focusFromBox = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target as Element
@@ -328,9 +328,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
 
   // A chat that opens takes focus, on desktop only: on a phone it would pop the keyboard on every navigation.
   useEffect(() => {
-    const el = inputRef.current
-    if (variant === 'chat' && el && !window.matchMedia(PHONE_QUERY).matches) focusAtEnd(el, { preventScroll: true })
-  }, [variant, chatKey])
+    if (variant === 'chat' && useUi.getState().attachFirst) { patch({ attachFirst: false }); focusAttach(groupRef.current) }
+    else if (variant === 'chat' && inputRef.current && !window.matchMedia(PHONE_QUERY).matches) focusAtEnd(inputRef.current, { preventScroll: true })
+  }, [variant, chatKey, patch])
 
   // setComposerText({ focus: true }): focus the field with the caret after the text. Only a request made while this
   // composer is mounted counts: a count left from another page doesn't replay on mount (a store reset to 0 isn't one).

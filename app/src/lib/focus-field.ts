@@ -6,3 +6,6 @@ export function focusAtEnd(el: Pick<HTMLTextAreaElement, 'focus' | 'value' | 'se
   el.focus(options)
   el.setSelectionRange(el.value.length, el.value.length)
 }
+
+/** Focuses the Attach button of a composer's box. */
+export const focusAttach = (box: HTMLElement | null): void => box?.querySelector<HTMLElement>('button[aria-label^="Attach"]')?.focus()

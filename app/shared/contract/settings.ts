@@ -102,4 +102,11 @@ export const SettingWriteInputSchema = z.object({ value: z.unknown(), ifRev: z.n
   .refine(v => v.value !== undefined, { path: ['value'], message: 'Required (null resets)' })
 
 /** `GET /api/settings/<scope>`: every key of the scope that has a value or a history. A key not listed was never set (rev 0). */
-export const SettingsListSchema = z.object({ items: z.array(SettingRecordSchema) })
+export const SettingsListSchema = z.object({
+  items: z.array(SettingRecordSchema),
+  /**
+   * The brand's list only: whether an image provider is set up, so images can be made while `t:images` is on. It says nothing of
+   * the provider's credits, which only a real call can tell. Missing from the other scopes and from an older server.
+   */
+  imagesReady: z.boolean().optional(),
+})

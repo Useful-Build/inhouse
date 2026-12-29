@@ -93,13 +93,13 @@ export const hideIds = (h: Record<string, true>, ids: string[]) => ({ ...h, ...O
 export const unhideIds = (h: Record<string, true>, ids: string[]) => { const n = { ...h }; ids.forEach(k => { delete n[k] }); return n }
 
 export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'animateMark' | 'viewAs' | 'palette' | 'sideCollapsed'> => ({
-  demoOpen: false, page: 'today', appKey: 'shopify', connectKey: '', connectEntry: '', toolTab: null, skillKey: '', routineOpen: null, setTab: 'you-general', memoryOf: 'team', openId: null, queue: [], pop: null,
+  demoOpen: false, page: 'today', appKey: 'shopify', connectKey: '', connectEntry: '', toolTab: null, skillKey: '', routineOpen: null, setTab: 'you-general', setGroup: null, memoryOf: 'team', openId: null, queue: [], pop: null,
   traceId: null, toasts: [], phone: false, sideOpen: false,
   editing: null, todayDraft: '', todayAbout: null, chatDraft: '', atts: [], draftLostFiles: false, modelSel: null, toolOff: {},
   chatId: null, chatList: false, fresh: false, extras: [], hidden: {}, stash: {}, started: [], replyTo: null,
   runs: {}, views: {}, history: {}, queued: {}, editMsg: null, libraryView: 'gallery',
   actFilter: 'all', usageTab: 'person', usageMonth: 0, resultsPeriod: null,
-  drafts: {}, composerFocus: 0, modelMenuAsk: 0, removingTool: null,
+  drafts: {}, composerFocus: 0, attachFirst: false, modelMenuAsk: 0, removingTool: null,
   feedback: {}, questionSteps: {},
   setMenu: false,
   sidePanel: closedPanel(), panelFull: false,
