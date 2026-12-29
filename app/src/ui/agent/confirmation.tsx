@@ -6,9 +6,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { Icon } from '../index'
-
-/** The sheet itself: a brand-tint card, its own after the answer's. */
-export const CONFIRMATION_SHEET = 'box-border max-w-full self-start rounded-3xl border-0 bg-draft-sheet px-5 py-4'
+import { CONFIRMATION_SHEET } from './confirmation-sheet'
 
 type ConfirmationProps = Omit<ComponentProps<typeof Item>, 'title'> & {
   icon: string

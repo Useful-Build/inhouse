@@ -15,7 +15,7 @@ import type { PickCard } from '../../shared/contract/picks'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { lazyRoute, useChunk } from '@/lib/lazy-route'
-import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
+import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useAgentData, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
@@ -30,7 +30,8 @@ import type { FanHeld } from './chat/fan-words'
 import { fanChunk } from './chat/fan-chunk'
 import { FanSlots } from './chat/fan-slots'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { AgentPart, ApprovalCard } from './chat/Parts'
+import { AgentPart } from './chat/Parts'
+import { MadeCardPart, useSampleWaits } from './chat/made-part'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus, stepLater } from './chat/step-data'
 import { answerText, askedAgain, isRule, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
@@ -84,7 +85,11 @@ export function Chats() {
   // for it (a portal keeps it in this tree), so the split runs the window's full height; the thread here narrows with it.
   const panel = useUi(shownPanel)
   const slot = useContext(PanelSlot)
+  const data = useAgentData()
+  const openId = useUi(s => openChatKey(s, data))
+  const waits = useSampleWaits(data.chat.chats.find(c => c.id === openId)?.turns)
   if (chatList) return <Suspense fallback={<FramePage page="chats" chatList fresh={false} />}><ChatList /></Suspense>
+  if (waits) return <FramePage page="chats" chatList={false} fresh={false} />
   return (
     <div className="flex min-h-0 flex-1">
       <Thread />
@@ -690,7 +695,7 @@ function Thread() {
                         : (
                           <div key={partKey(x.key)} data-part-id={x.key} className={cn('box-border flex max-w-full min-w-0 flex-col self-start', BARE.has(m.part.type) && px, space(i))}>
                             {[m.part.type === 'approval'
-                              ? <ApprovalCard key={m.id} problemId={m.part.problemId} />
+                              ? <MadeCardPart key={m.id} part={m.part} />
                               : <AgentPart key={m.id} id={m.id} chat={openId ?? undefined} part={m.part} trace={m.trace} animate={seenNow.ids.has(m.trace)} streaming={streaming} onBusy={onBusy} />]}
                             {/* The card's sources slot: a table that opens the card keeps its element. */}
                             {null}

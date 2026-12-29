@@ -49,7 +49,7 @@ describe("what stays out of Today's first load", () => {
   const { files, packages } = entryGraph()
 
   it('walks the real entry (the shell, Today, Chats, the steps line, and the base components through their double-quoted imports)', () => {
-    for (const f of ['src/App.tsx', 'src/screens/Today.tsx', 'src/screens/Chats.tsx', 'src/ui/agent/trace.tsx', 'src/shell/shortcuts.ts', 'src/components/ui/separator.tsx']) expect(files).toContain(f)
+    for (const f of ['src/App.tsx', 'src/screens/Today.tsx', 'src/screens/Chats.tsx', 'src/ui/agent/trace.tsx', 'src/shell/shortcuts.ts', 'src/components/ui/toggle.tsx']) expect(files).toContain(f)
     expect([...packages]).toContain('radix-ui')
   })
 
@@ -107,5 +107,14 @@ describe("what stays out of Today's first load", () => {
     for (const f of ['HelpersLine.tsx', 'HelperRows.tsx', 'HelperFace.tsx', 'helpers.ts', 'crew.ts', 'past-words.ts']) expect(files).not.toContain(`src/screens/chat/${f}`)
     // And the idle prefetch loads it, so a first open never waits (App.tsx).
     expect(readFileSync(join(APP, 'src/App.tsx'), 'utf8')).toMatch(/^\s*listsChunk\.load,$/m)
+  })
+
+  it('what the bell and the account row open to, the phone drawer, and the cards an answer carries, load on demand: only their loaders are in the entry', () => {
+    for (const f of ['src/overlays/Menus.tsx', 'src/overlays/menu-panels.ts', 'src/screens/chat/made-part.tsx', 'src/screens/chat/card-code.ts']) expect(files).toContain(f)
+    for (const f of ['src/overlays/MenuPanels.tsx', 'src/ui/sheet.tsx', 'src/components/ui/sheet.tsx', 'src/screens/chat/MadeCards.tsx', 'src/screens/chat/RoutinePart.tsx', 'src/ui/agent/confirmation.tsx', 'src/components/ui/item.tsx']) expect(files).not.toContain(f)
+    // The cards' code is in the idle prefetch. The menus' is asked for as the app starts, so a click right away, or offline, finds it.
+    const app = readFileSync(join(APP, 'src/App.tsx'), 'utf8')
+    expect(/const PREFETCH\b[^\n]*\n([\s\S]*?)\n\]/.exec(app)?.[1]).toContain('madeCode.load')
+    expect(app).toMatch(/^menuPanels\.load\(\)/m)
   })
 })
