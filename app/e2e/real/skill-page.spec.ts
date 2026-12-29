@@ -8,6 +8,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
+import { settleAnimations } from '../support/settle-animations.js'
 
 /** The line written for people (WORDS in server/skills/list.ts). */
 const PDF_LINE = 'Makes PDF reports and one-pagers, and reads the PDFs you attach.'
@@ -61,6 +62,7 @@ test("Opening a skill: the instructions appear once and stay, the page reads rou
   await open(page, 'admin', '#/skills')
   const row = page.getByRole('main').getByRole('button', { name: 'PDF reports', exact: true })
   await expect(row).toBeVisible()
+  await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath('skills-built-in.png') })
   const listReadsBefore = reads.list
   await page.evaluate(() => (window as unknown as { skillWatch: Watched }).skillWatch.reset())
@@ -96,6 +98,7 @@ test("A skill's page says only the skill's own words and the page's fixed labels
   await open(page, 'admin', '#/skills/pdf')
   await expect(page.locator(ARTICLE)).toContainText('reportlab')
   await expect(page.getByRole('button', { name: EXAMPLES[0] })).toBeVisible()
+  await settleAnimations(page)
   await page.screenshot({ path: test.info().outputPath('skill-page-built-in.png') })
   const words = await ownWords(page)
   const allowed: (string | RegExp)[] = [
