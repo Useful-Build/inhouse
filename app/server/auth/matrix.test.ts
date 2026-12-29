@@ -198,6 +198,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'GET /api/library/:id/preview': ['ok', 'ok', 'no', 'no', 'no'],
   // Row 173: dictation, a person's own use: the owner check, people only.
   'POST /api/dictation': ['obj', 'obj', 'no', 'no', 'no'],
+  // Row 195: dictation's speech model, people only.
+  'GET /api/dictation/model/:file': ['ok', 'ok', 'no', 'no', 'no'],
   // Row 174: a saved deck's PDF preview, as its download.
   'GET /api/files/:fileId/preview': ['ok', 'ok', 'no', 'no', 'no'],
   // Rows 52 to 56, and 194: every person's.

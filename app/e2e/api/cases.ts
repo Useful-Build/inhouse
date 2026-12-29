@@ -76,6 +76,7 @@ export const CASES: Record<string, RouteCase> = {
   'PUT /api/photo': { design: d('personal', PEOPLE), path: '/api/photo', bytes: { content: Buffer.from('not an image'), contentType: 'image/png' }, passes: 400 },
   'DELETE /api/photo': { design: d('personal', PEOPLE), path: '/api/photo', passes: 200 },
   'POST /api/dictation': { design: d('personal', PEOPLE), path: '/api/dictation', bytes: { content: Buffer.from('not a wav'), contentType: 'audio/wav' }, passes: 400 },
+  'GET /api/dictation/model/:file': { design: d('baseline', PEOPLE), path: '/api/dictation/model/nobody.bin', passes: 404 },
   'GET /api/members/:id/photo': { design: d('baseline', PEOPLE), path: `/api/members/${NO_MEMBER}/photo`, passes: 404 },
   'GET /api/audit': { design: d('baseline', PEOPLE), path: '/api/audit', passes: 200 },
   'GET /api/audit/export.csv': { design: d('baseline', PEOPLE), path: '/api/audit/export.csv', passes: 200 },

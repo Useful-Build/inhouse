@@ -3,5 +3,7 @@
 import type { TableEntry } from './types.ts'
 
 export const dictationTables: readonly TableEntry[] = [
+  // The speech model browsers download (server/dictation/model.ts): an app file, the same for every brand, with nothing of anyone's.
+  { kind: 'r2', name: 'dictation-model/', retention: 'config', personKeys: [], export: false },
   { kind: 'd1', name: 'dictation_uses', retention: 'retention_period', personKeys: ['member_id'], export: false },
 ]

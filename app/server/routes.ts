@@ -21,6 +21,7 @@ import { getPause, pauseAgent, resumeAgent } from './api/pause.ts'
 import { listModels } from './api/models.ts'
 import { getFile, getFilePreview, listChatFiles, uploadAttachment } from './api/attachments.ts'
 import { transcribeDictation } from './api/dictation.ts'
+import { getDictationModelFile } from './api/dictation-model.ts'
 import { getUsage } from './usage/api.ts'
 import { forgetBrandMemory, forgetPersonalMemory, listMemory } from './api/memory.ts'
 import { approveBrandMemory, listWaitingMemory, readProposal } from './api/memory-approvals.ts'
@@ -239,6 +240,8 @@ export const routes: readonly Route[] = [
   /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', handler: previewLibraryFile },
   // Dictation: a clip of the member's voice to text.
   /* 173 */ { method: 'POST', pattern: '/api/dictation', handler: transcribeDictation, changes: [] },
+  // The speech model dictation runs in the browser, one file at a time.
+  /* 195 */ { method: 'GET', pattern: '/api/dictation/model/:file', handler: getDictationModelFile },
   /* 174 */ { method: 'GET', pattern: '/api/files/:fileId/preview', handler: getFilePreview },
   // P4 W2 (p4-w2.md section 9): the Routines page.
   /* 52 */ { method: 'GET', pattern: '/api/routines', handler: listRoutines },

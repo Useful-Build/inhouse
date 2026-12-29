@@ -20,6 +20,9 @@ export const R2_PREFIXES = [
   'backups/',
   'restore/',
   'deletion-log/',
+
+  // Dictation's speech model, an app file (entry in ops/tables/dictation.ts).
+  'dictation-model/',
 ] as const
 
 /** An id that goes into a key: no separator, so it can't leave its place in the layout. */
@@ -76,6 +79,10 @@ export const libraryKey = (fileId: string): string => `library/${fileId}`
  */
 export const SMALL_PICTURES_PREFIX = 'small/'
 export const smallPictureKey = (originalKey: string): string => `${SMALL_PICTURES_PREFIX}${originalKey}`
+
+// Key builder (dictation-model/).
+/** One file of dictation's speech model: `dictation-model/<version>/<file>`. */
+export const dictationModelKey = (version: string, file: string): string => `dictation-model/${version}/${file}`
 
 // Key builders (backups/, restore/, deletion-log/).
 /** A backup's manifest, written last: `backups/d1/<backupId>/manifest.json`. No manifest, no backup. */
