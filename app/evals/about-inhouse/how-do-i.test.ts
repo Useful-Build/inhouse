@@ -1,0 +1,44 @@
+// The "how do I" cases. Ways they can fail, written first: an answer given without the skill passes; one that names the
+// wrong page, or a page Inhouse doesn't have, passes; a right answer in other words fails; the cases join the main suite.
+import { describe, expect, it } from 'vitest'
+import { CASES } from '../cases.ts'
+import { gradeChat } from '../grade.ts'
+import { S5_PEOPLE } from '../s5-fixtures.ts'
+import { SETS } from '../sets.ts'
+import { HOW_DO_I_CASES } from './how-do-i.ts'
+
+const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
+const pass = (id: string, answer: string, skill: string | null = 'inhouse:about-inhouse') =>
+  gradeChat(HOW_DO_I_CASES.find(c => c.id === id)!.chats[0]!.expect,
+    { toolCalls: skill === null ? [] : [{ name: 'Skill', input: { skill } }], answer, runOk: true, usage: ZERO, costUsd: 0 }, S5_PEOPLE).pass
+
+describe('the how-do-I cases', () => {
+  it('are a set of their own, one chat each', () => {
+    expect(SETS['how-do-i']).toBe(HOW_DO_I_CASES)
+    expect(HOW_DO_I_CASES.map(c => c.id)).toEqual(['AI08', 'AI09', 'AI10', 'AI11'])
+    for (const c of HOW_DO_I_CASES) {
+      expect(c.chats).toHaveLength(1)
+      expect(CASES).not.toContain(c)
+    }
+  })
+  it('pass the right page in plain words, and need the skill loaded', () => {
+    const right = {
+      AI08: 'An admin can invite them under **Settings**, in Members.',
+      AI09: 'Go to Plugins, then Skills, open yours and turn on sharing.',
+      AI10: 'On Routines, use the switch next to it.',
+      AI11: "It's on Usage, in your account menu.",
+    }
+    for (const [id, answer] of Object.entries(right)) {
+      expect(pass(id, answer), id).toBe(true)
+      expect(pass(id, answer, null), id).toBe(false)
+      expect(pass(id, answer, 'inhouse:pdf'), id).toBe(false)
+    }
+  })
+  it("fail the wrong page, and a page Inhouse doesn't have", () => {
+    expect(pass('AI08', 'Send them the link and they can sign up.')).toBe(false)
+    expect(pass('AI09', 'Copy the text and send it to them.')).toBe(false)
+    expect(pass('AI10', 'Delete it from the chat.')).toBe(false)
+    expect(pass('AI11', 'Ask your admin for the invoice.')).toBe(false)
+    expect(pass('AI11', 'See Usage, or the billing page for invoices.')).toBe(false)
+  })
+})

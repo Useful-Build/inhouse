@@ -1,7 +1,9 @@
 ---
 name: word
-description: Create, read, and edit Word (.docx) documents for the team using Python and python-docx.
+description: Write, read or edit a Word document (.docx) when someone wants a memo, SOP, brief, proposal, letter or another document the team can edit.
 ---
+
+<!-- Partly adapted by Inhouse from Anthropic's docx skill (anthropics/skills 719bc4d, Apache 2.0). Changes are listed in NOTICE beside this file. -->
 
 # Word documents
 
@@ -48,8 +50,32 @@ Build clean, scannable documents using `docx.Document`:
 - **Typography:** Pick one clean sans-serif font (such as `Calibri` or `Arial`) on the `Normal` style, 10.5 to 11 pt body text, with `space_after = Pt(6)` and `line_spacing = 1.15`.
 - **Structure:** Use built-in `Heading 1`, `Heading 2`, and `Heading 3` styles with `keep_with_next = True` so headings stay attached to the content below them.
 - **Lists:** Use `List Bullet` and `List Number` instead of typing manual bullet characters.
-- **Tables:** Set explicit column widths, give the header row bold text and a subtle shaded fill, and add cell padding via XML (`w:tcMar`) or clean spacing so text does not touch cell borders.
+- **Tables:** Give the header row bold text and a subtle shaded fill, right-align numbers, and add cell padding via XML (`w:tcMar`) or clean spacing so text does not touch cell borders. Use a table for rows and columns only, never to draw a line across the page.
+- **Table widths:** Set the width on every column and on every cell, in inches, adding up to the text width (the page less its margins). Word, Google Docs and Pages each read a different one, so a table with only some of them set looks right in one and squeezed in another. `set_table` below does this, shades with `clear` (`solid` prints black), repeats the header on each page and keeps a row on one page.
 - **Headers and footers:** For multi-page docs, add a short muted title in the header or footer. Avoid complex XML fields.
+
+```python
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Inches
+
+def set_table(table, widths, header_fill="F1F3F5"):  # widths in inches, one per column
+    table.autofit = False
+    for column, width in zip(table.columns, widths):
+        column.width = Inches(width)
+    for i, row in enumerate(table.rows):
+        props = row._tr.get_or_add_trPr()
+        props.append(OxmlElement("w:cantSplit"))
+        if i == 0:
+            props.append(OxmlElement("w:tblHeader"))
+        for cell, width in zip(row.cells, widths):
+            cell.width = Inches(width)
+            if i == 0:
+                shade = OxmlElement("w:shd")
+                for key, value in (("val", "clear"), ("color", "auto"), ("fill", header_fill)):
+                    shade.set(qn(f"w:{key}"), value)
+                cell._tc.get_or_add_tcPr().append(shade)
+```
 
 ## Verify the output
 

@@ -1,13 +1,13 @@
 ---
 name: pdf
-description: Make a PDF report, one-pager or summary that looks professionally designed, or read a PDF you attach.
+description: Make a plain PDF such as a letter, form, invoice or price list, or read a PDF you attach. A report, summary or one-pager with numbers uses visual-design.
 ---
 
 <!-- Adapted by Inhouse from Anthropic's pdf, pptx and frontend-design skills (anthropics/skills c82f95b, Apache 2.0). Changes are listed in NOTICE beside this file. -->
 
 # PDF files
 
-Use this skill when the person asks for a PDF report, summary, invoice, brief, or one-pager, or asks you to read a PDF from `inputs/`.
+Make a plain PDF such as a letter, form, invoice or price list, or read a PDF you attach. A report, summary or one-pager with numbers uses visual-design.
 
 ## Environment and tools
 
