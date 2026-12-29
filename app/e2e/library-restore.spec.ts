@@ -1,12 +1,14 @@
 // Library: the "Recently deleted" place lists deleted files, last deleted first, with Restore on each and together; a deleted
 // file can't be opened, and a restored one is back in its own place. Demo build: the sample files are deleted from the page.
 import { expect, fxFor, test } from './support/fx.js'
+import { showAll } from './support/show-all.js'
 import type { Page } from '@playwright/test'
 
 async function start(page: Page) {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
   await page.goto('/?demo#/library')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await showAll(page, cards(page))
 }
 
 const places = (page: Page) => page.getByRole('navigation', { name: 'Library places' })
@@ -30,6 +32,7 @@ test('Deleted files are in Recently deleted, can\'t be opened, and Restore bring
   await deleteFiles(page, FILES)
   // A reload drops the delete toast: Restore must not depend on it.
   await page.reload()
+  await showAll(page, cards(page))
   await expect(cards(page).filter({ hasText: FILES[0]! })).toHaveCount(0)
 
   await place(page, 'Recently deleted').click()
@@ -51,6 +54,7 @@ test('Deleted files are in Recently deleted, can\'t be opened, and Restore bring
   await expect(place(page, 'Recently deleted')).toHaveText(/Recently deleted\s*1$/)
 
   await place(page, 'All files').click()
+  await showAll(page, cards(page))
   await expect(card(page, FILES[0]!)).toHaveCount(1)
   await expect(card(page, FILES[1]!)).toHaveCount(0)
 })
@@ -75,6 +79,7 @@ test('Select in Recently deleted offers Restore for several files together, and 
   await expect(page.getByText('Nothing deleted')).toBeVisible()
 
   await place(page, 'All files').click()
+  await showAll(page, cards(page))
   for (const n of FILES) await expect(card(page, n)).toHaveCount(1)
 })
 
