@@ -7,7 +7,8 @@
 //  6. a failed audit line leaves the setting changed;
 //  7. an approver that isn't a person, or a model or job id nobody knows, is written;
 //  8. a demotion or removal that commits after the route let an Admin through still lets their brand or
-//     technical write land.
+//     technical write land;
+//  9. the brand's list says images can be made when the image maker would refuse before sending, or the other way round.
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -17,7 +18,9 @@ import { objectGate } from '../auth/index.ts'
 import type { AccessRow } from '../auth/matrix.ts'
 import type { SettingScope } from '../../shared/contract/settings.ts'
 import { redact } from '../db/audit.ts'
+import type { ApiCtx } from '../db/handler-kit.ts'
 import { openStores } from '../db/stores.ts'
+import { imageUpstream, PreSendError } from '../egress/gateway.ts'
 import type { Stores } from '../db/stores.ts'
 import { brokenAudit, ctx, lastLineId, linesSince, person, personPrincipal, reset, snapshot } from '../db/test-support.ts'
 import { getBrandSettings, getPersonalSettings, getTechnicalSettings, putBrandSetting, putPersonalSetting, putTechnicalSetting } from './settings.ts'
@@ -26,7 +29,7 @@ const db = env.DB
 const stores = openStores(env)
 const HASH_KEY = (env as unknown as { AUDIT_HASH_KEY: string }).AUDIT_HASH_KEY
 const PUT = { personal: putPersonalSetting, brand: putBrandSetting, technical: putTechnicalSetting }
-const GET = { personal: getPersonalSettings, brand: getBrandSettings, technical: getTechnicalSettings }
+const GET = { personal: getPersonalSettings, brand: (c: ApiCtx) => getBrandSettings({ ...c, env: {} }), technical: getTechnicalSettings }
 
 let u = 0
 const uniq = () => `${++u}-${Math.random().toString(36).slice(2, 7)}`
@@ -341,5 +344,20 @@ describe('reads', () => {
     const tech = await json(GET.technical(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/technical' }).c))
     expect((brand.body.items as { key: string }[]).map(i => i.key)).toEqual(['g:tz'])
     expect((tech.body.items as { key: string }[]).map(i => i.key)).toEqual(['stage'])
+  })
+  it('the brand list says whether images can be made, as the image maker itself finds, without calling a model (failure 9)', async () => {
+    let runs = 0
+    const AI = { run: async () => { runs++; return new Response('{}') } }
+    for (const [bindings, ready] of [[{}, false], [{ AI }, false], [{ AI_GATEWAY_ID: 'gw' }, false], [{ AI, AI_GATEWAY_ID: '' }, false], [{ AI, AI_GATEWAY_ID: 'gw' }, true]] as const) {
+      const { c } = ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/brand' })
+      runs = 0
+      const read = await json(getBrandSettings({ ...c, env: bindings as unknown as Parameters<typeof getBrandSettings>[0]['env'] }))
+      expect(read.body.imagesReady, JSON.stringify(bindings)).toBe(ready)
+      expect(runs).toBe(0)
+      const made = imageUpstream(bindings)('m', {}, { signal: new AbortController().signal, meta: { turnId: 't_1' } })
+      if (ready) await expect(made).resolves.toBeInstanceOf(Response)
+      else await expect(made).rejects.toBeInstanceOf(PreSendError)
+    }
+    expect((await json(GET.technical(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/technical' }).c))).body).not.toHaveProperty('imagesReady')
   })
 })

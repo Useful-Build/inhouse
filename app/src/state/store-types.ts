@@ -411,6 +411,8 @@ export interface UiState {
   drafts: Record<string, ComposerDraft>
   /** Bumped to ask the open composer to take focus (setComposerText with focus). */
   composerFocus: number
+  /** The chat's composer that opens next focuses Attach, not its field: the words put in it need a file. It clears this. */
+  attachFirst: boolean
   /** Bumped to ask the chat's composer to open its model menu. */
   modelMenuAsk: number
 }

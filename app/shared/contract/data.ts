@@ -56,6 +56,8 @@ export const AgentDataSchema = z.object({
   auditLog: z.array(AuditLineSchema),
   /** The fixed lines of Activity. Today's approvals and handled jobs come from state. */
   activity: z.object({ today: z.array(ActivityLineSchema), earlier: z.array(ActivityLineSchema) }),
+  /** Whether an image provider is set up (route 9's `imagesReady`). Missing: not known (not read yet, an older server, the demo), so nothing says it can't run. */
+  imagesReady: z.boolean().optional(),
   models: z.array(ModelModeSchema),
   defaultModel: z.string(),
   chat: ChatDataSchema,

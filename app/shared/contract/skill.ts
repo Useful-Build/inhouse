@@ -44,6 +44,8 @@ export const SkillDefSchema = z.object({
   example: z.string().optional(),
   /** Asks that use it, for the page's "Try asking" cards. */
   examples: z.array(z.string()).optional(),
+  /** The ones among `examples` about a file the person has to attach: their cards fill the ask box and wait for it. */
+  needsFile: z.array(z.string()).optional(),
   /** The routines that use it, by routine id. */
   routines: z.array(z.string()).optional(),
   /** Its saved versions, newest first. */

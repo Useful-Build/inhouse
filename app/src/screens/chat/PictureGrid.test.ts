@@ -5,6 +5,7 @@
 //  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
 //  - a control has no name of its own; Edit or Download acts on another picture;
 //  - one that can't be made holds a tall empty tile, or the others lose their numbers when it leaves the grid;
+//  - where image making isn't set up, an Admin has no way to the setting, or a Member is offered one;
 //  - ten pictures don't fold, or a folded one can't be reached;
 //  - with less motion asked for, a picture waits for a lift that never runs.
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -15,10 +16,13 @@ import type { TurnFile } from '../../../shared/contract/runs'
 import type { LargeMedia } from './ImageWindow'
 import { placesOf, type AnswerCall } from './made-images'
 
+vi.hoisted(() => { window.matchMedia = (() => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia })
 const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; index: number }[] }))
 vi.mock('./ImageWindow', () => ({ default: (p: { items: readonly unknown[]; index: number }) => { fake.viewer.push(p); return null } }))
 const { OutputMedia } = await import('./OutputMedia')
 const { rivieraFiles } = await import('../../agent/demo-files')
+const { agent } = await import('../../agent')
+const { useUi } = await import('../../state/store')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -36,7 +40,7 @@ beforeEach(() => {
   HTMLImageElement.prototype.decode = () => new Promise(r => { decoded.push(r) })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 const edited: string[] = [], retried: string[] = []
 const render = async (shown: TurnFile[], calls: AnswerCall[], canWrite = true) => {
@@ -97,8 +101,23 @@ test("pictures that can't be made are one short line with no shape or Retry, not
   expect(states()).toEqual(['waiting silk', 'waiting silk'])
   await render([], [call(2, { notMade: [miss(1, 'setup'), miss(2, 'setup')] })])
   expect(host.querySelector('ol')).toBeNull()
-  expect(lines().map(l => l.textContent)).toEqual(["!Image making isn't set up yet"])
+  expect(lines().map(l => l.textContent)).toEqual(["!Image making isn't set up yetOpen image settings"])
   expect(lines()[0]!.style.aspectRatio).toBe('')
+  expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Open image settings'])
+})
+
+test("where image making isn't set up, an Admin's line opens the setting and a Member's says who can", async () => {
+  const unset = [call(1, { notMade: [miss(1, 'setup')] })]
+  await render([], unset)
+  await act(async () => { lines()[0]!.querySelector('button')!.click() })
+  expect([useUi.getState().page, useUi.getState().setTab]).toEqual(['settings', 'team-agent'])
+  const me = agent.me()!
+  const member = { ...me, role: 'member' as const, can: { ...me.can, editBrandSettings: false } }
+  vi.spyOn(agent, 'me').mockImplementation(() => member)
+  act(() => root.unmount())
+  root = createRoot(host)
+  await render([], unset)
+  expect(lines()[0]!.textContent).toBe("!Image making isn't set up yetAn Admin can turn this on")
   expect(host.querySelector('button')).toBeNull()
 })
 

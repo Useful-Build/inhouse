@@ -5,6 +5,8 @@ import { firstName, listNames, stageLocked } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
+import { imageMaking } from '../state/image-making'
+import type { ImageMaking } from '../state/image-making'
 import type { BrandSkillVisibility, SkillDef } from '../agent'
 import { LOGO_KEYS } from '../../shared/logo-keys'
 import { SKILL_CATEGORIES, SKILL_CATEGORY_TITLE } from '../../shared/skill-category'
@@ -15,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { Button, Icon, IconTile, LogoTile, PluginPage, PageHeader, Switch } from '../ui'
 import { AddButton, CardMenu, NothingHere, OnlyTag, PluginCard, PluginSection, SEARCH } from './plugin-card'
 import type { CardAction } from './plugin-card'
+import { ImagesSetting } from './images-setting'
 import { useSkillDelete } from './skill-delete'
 import { underTitle } from './skill-doc'
 import { skillLine, skillTitle } from './skill-words'
@@ -160,6 +163,8 @@ const changedDay = (at: NonNullable<SkillDef['updatedAt']>): string => {
   return fmtDayWord(at, nowOf(), d) === 'today' ? 'Today' : fmtDay(at, d)
 }
 
+const IMAGE_MAKING_LABEL: Record<ImageMaking, string> = { on: 'On', off: 'Off', 'no-provider': 'Not set up yet' }
+
 /** The "About" rows of a skill's page. */
 export function skillFacts(s: SkillDef): [string, string][] {
   const maker = s.by.replace(/, in a task$/, '')
@@ -184,6 +189,7 @@ export function SkillPage() {
   const newChat = useUi(s => s.newChat)
   const ask = useUi(s => s.ask)
   const showToast = useUi(s => s.showToast)
+  const patch = useUi(s => s.patch)
   const phone = useUi(s => s.phone)
   const s = skillBySlug(data, st, key)
   const deletion = useSkillDelete(s?.n ?? '', { shared: s !== undefined && sharingOf(s) === 'team', onDeleted: () => go('skills') })
@@ -207,6 +213,14 @@ export function SkillPage() {
   const questions = locked || !usable ? [] : s.examples ?? (s.example ? [s.example] : [])
   const toolsOf = (s.tools ?? []).map(k => ({ k, name: data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k }))
   const usedBy = (s.routines ?? []).flatMap(id => data.routines.filter(r => r.id === id && !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))))
+  const askExample = (q: string) => {
+    const words = `Use the "${s.n}" skill: ${q}`
+    if (!s.needsFile?.includes(q)) { void ask(words); return }
+    // Sent now it would go without the file it's about: the words wait in a new task, with focus on Attach.
+    newChat(words)
+    patch({ attachFirst: true })
+  }
+  const making = !s.mine && s.n === 'images' ? imageMaking(ctx) : null
   const references = s.references ?? []
   // The pages wait for the instructions: a page opened while they load would leave nobody to say how that ended.
   const settled = s.body !== undefined || failed !== null
@@ -284,7 +298,11 @@ export function SkillPage() {
     {pages}
     {!phone && sharingSection}
     <DetailSection title="About" gap="facts">
-      <DetailFacts facts={skillFacts(s).map(([label, value]) => ({ label, value }))} />
+      <DetailFacts facts={[
+        ...skillFacts(s).map(([label, value]) => ({ label, value })),
+        // An Admin always gets the way to the switch; a Member only when there is something to turn on.
+        ...(making === null ? [] : [{ label: 'Make images', value: IMAGE_MAKING_LABEL[making], action: making !== 'on' || agent.me()?.can.editBrandSettings ? <ImagesSetting /> : undefined }]),
+      ]} />
     </DetailSection>
     {toolsOf.length > 0 && (
       <DetailSection title="Connectors it uses" gap="rows">
@@ -341,7 +359,7 @@ export function SkillPage() {
       <DetailColumns className="mt-7.5 animate-plugin-rise" rail={rail} railLabel="About this skill">
         {/* On a phone, sharing comes first: it says whose tasks these instructions reach before the long read. */}
         {phone && sharingSection}
-        <TryAsking questions={questions} onAsk={q => { void ask(`Use the "${s.n}" skill: ${q}`) }} />
+        <TryAsking questions={questions} onAsk={askExample} />
         <div className={cn(PANEL, 'px-5 pt-7.5 pb-9.5 sm:px-9')}>
           <div key={reference?.path ?? 'instructions'} className={picked === null ? undefined : 'animate-plugin-fade'}>
             <h2 id="skill-instructions" className="mb-5.5 text-window-title leading-7 font-medium tracking-doc-title wrap-anywhere">{reference?.title ?? 'Instructions'}</h2>

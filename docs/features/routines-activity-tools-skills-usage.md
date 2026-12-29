@@ -2133,7 +2133,10 @@ Skills: a skill's page
             a phone "Share with the team" sits above the questions and instructions; a private skill's Delete says only its maker's chats stop
             using it; every one of the 12 sample skills has a full body (When to use, Inputs, Steps, Safety, What you
             get); Use starts a new task holding `Use the "<name>" skill: `; a "Try asking" card shows its question alone and
-            asks `Use the "<name>" skill: <question>`; every built-in has three examples (route 79 sends `examples`, and
+            asks `Use the "<name>" skill: <question>`, except one about a file the person has to attach (route 79's
+            `needsFile`), which puts those words in a new task with focus on Attach and sends nothing; the Images skill's
+            "About" has a "Make images" row: On, Off or Not set up yet, with "Open image settings" for an Admin and, unless
+            it's on, "An Admin can turn this on" for a Member; every built-in has three examples (route 79 sends `examples`, and
             still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in
             or brand, shows its instructions open under "Instructions"; the Pages rows wait until the instructions are
             read or have failed to load; the product reads the instructions from

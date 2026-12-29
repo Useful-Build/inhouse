@@ -8,6 +8,8 @@ import { apiError, apiJson } from '../http.ts'
 import { unknownIdIn } from '../db/catalog.ts'
 import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
+import { usesScriptedModel } from '../egress/index.ts'
+import type { HandlerEnv } from '../routes.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { isSupportedTimeZone } from '../usage/month.ts'
 import { z } from 'zod'
@@ -20,7 +22,7 @@ const NoQuery = z.object({}).strict()
 /** The owner a scope's rows are kept under: the caller (personal) or the brand. */
 const ownerFor = (c: ApiCtx, scope: SettingScope) => (scope === 'personal' ? writer(c).actorId : BRAND_OWNER)
 
-function getSettings(scope: SettingScope) {
+function getSettings(scope: Exclude<SettingScope, 'brand'>) {
   return async (c: ApiCtx): Promise<Response> => {
     const query = readQuery(c.request, NoQuery)
     if ('error' in query) return query.error
@@ -70,8 +72,17 @@ function putSetting(scope: SettingScope) {
 export const getPersonalSettings = getSettings('personal')
 /** Route 8, `PUT /api/settings/personal/:key` `{ value, ifRev }`. */
 export const putPersonalSetting = putSetting('personal')
-/** Route 9, `GET /api/settings/brand`. */
-export const getBrandSettings = getSettings('brand')
+
+type ImageEnv = Partial<Pick<HandlerEnv, 'AI' | 'AI_GATEWAY_ID'>> & { INHOUSE_TEST_BUILD?: string }
+/** Whether an image model can be called: what `imageUpstream` (egress/gateway.ts) needs before it sends, or the test build's scripted one. */
+const imagesReady = (env: ImageEnv): boolean => usesScriptedModel(env) || (!!env.AI && !!env.AI_GATEWAY_ID)
+
+/** Route 9, `GET /api/settings/brand`: the brand's settings, and whether images can be made (`imagesReady`). */
+export async function getBrandSettings(c: ApiCtx & { env: ImageEnv }): Promise<Response> {
+  const query = readQuery(c.request, NoQuery)
+  if ('error' in query) return query.error
+  return apiJson({ items: await storesOf(c).settings.list(BRAND_OWNER, 'brand'), imagesReady: imagesReady(c.env) })
+}
 /** Route 10, `PUT /api/settings/brand/:key` `{ value, ifRev }`. */
 export const putBrandSetting = putSetting('brand')
 /** Route 11, `GET /api/settings/technical`. */

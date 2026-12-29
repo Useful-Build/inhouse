@@ -99,7 +99,7 @@ export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'a
   chatId: null, chatList: false, fresh: false, extras: [], hidden: {}, stash: {}, started: [], replyTo: null,
   runs: {}, views: {}, history: {}, queued: {}, editMsg: null, libraryView: 'gallery',
   actFilter: 'all', usageTab: 'person', usageMonth: 0, resultsPeriod: null,
-  drafts: {}, composerFocus: 0, modelMenuAsk: 0, removingTool: null,
+  drafts: {}, composerFocus: 0, attachFirst: false, modelMenuAsk: 0, removingTool: null,
   feedback: {}, questionSteps: {},
   setMenu: false,
   sidePanel: closedPanel(), panelFull: false,

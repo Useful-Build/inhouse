@@ -42,6 +42,14 @@ test('Enter opens the first match', async () => {
   expect(useUi.getState().setTab).toBe('team-data')
 })
 
+test('image, images and picture each find the Make images switch', async () => {
+  for (const word of ['image', 'images', 'picture']) {
+    await search(word)
+    const row = [...host.querySelectorAll('[data-nav-row]')].find(r => r.textContent!.includes('Inhouse agent'))
+    expect(row?.textContent, word).toContain('Make images')
+  }
+})
+
 test('Enter does nothing in an empty box, with no match or while composing', async () => {
   useUi.setState({ setTab: 'team-audit' })
   await press('Enter')

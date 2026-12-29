@@ -46,8 +46,13 @@ describe('the PDF and Slide decks cards, now new decks and number reports go to 
     for (const ask of asks('pdf')) expect(ask).not.toMatch(/sales|report|one-pager|one-page|best-selling/i)
   })
   it('Slide decks only asks about a deck that is attached', () => {
-    expect(card('slides').line).toBe('Reads and edits the decks you attach. Visual design makes new ones.')
+    expect(card('slides').line).toBe('Reads and edits decks. Visual design makes new ones.')
     for (const ask of asks('slides')) expect(ask).toContain('deck I attach')
+  })
+  it('says which example requests need a file, so their cards wait for one', () => {
+    expect(card('slides').needsFile).toEqual(asks('slides'))
+    // Words about a file the person has at hand, in any skill: "the deck I attach", "this product", "this Word report".
+    for (const s of SKILLS) expect(s.needsFile ?? [], s.n).toEqual(s.examples!.filter(e => /\bI attach\b|\bthis (?:\w+ )?(?:report|spreadsheet|deck|file|product)\b/i.test(e)))
   })
 })
 

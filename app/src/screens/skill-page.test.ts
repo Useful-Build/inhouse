@@ -2,6 +2,8 @@
 // A skill's page over the app's real store and the demo's real agent. Ways it could mislead:
 //  - a built-in's or a brand skill's instructions are missing or folded away;
 //  - a built-in's examples aren't one-tap requests, or ask the wrong one, or an older server's single example is lost;
+//  - a request about a file is sent with none, or its composer opens with focus on the words instead of Attach;
+//  - the Images skill hides whether images can be made, or offers a Member an Admin's link;
 //  - references show while the instructions are still loading, so a click on one races the text above it.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -19,6 +21,7 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 const { agent, demo, AgentError } = await import('../agent')
 const { useUi } = await import('../state/store')
 const { SkillPage } = await import('./Skills')
+const { Composer } = await import('../components/Composer')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -68,6 +71,71 @@ test('a built-in page offers its example request as a one-tap try strip', async 
   } finally {
     useUi.setState({ ask: previous })
   }
+})
+
+/** One of ours as the product's server lists it, in place of a sample skill. */
+async function openOurs(n: string, over: Record<string, unknown>, imagesReady?: boolean) {
+  const base = agent.read()
+  const data = { ...base, imagesReady, skills: base.skills.map(s => (s.n === 'Reorder check' ? { ...s, n, body: 'Body.', ...over } : s)) }
+  vi.spyOn(agent, 'read').mockImplementation(() => data)
+  await open(n)
+}
+
+test('a card about a file fills a new task and focuses Attach, and sends nothing; the card beside it still sends', async () => {
+  const asked = vi.fn(async () => {})
+  const previous = useUi.getState().ask
+  useUi.setState({ ask: asked, chatDraft: '', attachFirst: false })
+  try {
+    await openOurs('slides', { examples: ['Sum up the deck I attach.', 'What can you do with decks?'], needsFile: ['Sum up the deck I attach.'] })
+    const cards = [...host.querySelectorAll<HTMLButtonElement>('[data-try-asking]')]
+    await act(async () => { cards[1]!.click() })
+    expect(asked.mock.calls).toEqual([['Use the "slides" skill: What can you do with decks?']])
+    await act(async () => { cards[0]!.click() })
+    expect(asked).toHaveBeenCalledTimes(1)
+    expect(useUi.getState()).toMatchObject({ page: 'chats', fresh: true, chatDraft: 'Use the "slides" skill: Sum up the deck I attach.' })
+    const chat = async () => { await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Composer, { variant: 'chat', showToolsLabel: true, flex: { open: true } })))) }
+    await chat()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Attach')
+    expect(host.querySelector('textarea')!.value).toBe('Use the "slides" skill: Sum up the deck I attach.')
+    // Only that once: the next task opened has the caret in its field.
+    act(() => root!.unmount()); root = createRoot(host)
+    await chat()
+    expect(document.activeElement).toBe(host.querySelector('textarea'))
+  } finally {
+    useUi.setState({ ask: previous })
+  }
+})
+
+const making = () => host.querySelector<HTMLElement>('[data-fact="Make images"] dd')
+const asMember = () => {
+  const me = agent.me()!
+  const member = { ...me, role: 'member' as const, can: { ...me.can, editBrandSettings: false } }
+  vi.spyOn(agent, 'me').mockImplementation(() => member)
+}
+
+test("the Images skill says whether images can be made, and its link opens the setting for an Admin", async () => {
+  await openOurs('images', {}, false)
+  expect(making()!.textContent).toBe('Not set up yetOpen image settings')
+  await act(async () => { making()!.querySelector('button')!.click() })
+  expect([useUi.getState().page, useUi.getState().setTab]).toEqual(['settings', 'team-agent'])
+})
+
+test('a Member reads who can turn image making on, with no link, and nothing more while it is on', async () => {
+  asMember()
+  await openOurs('images', {}, false)
+  expect(making()!.textContent).toBe('Not set up yetAn Admin can turn this on')
+  expect(making()!.querySelector('button')).toBeNull()
+  act(() => root!.unmount()); host.remove()
+  await openOurs('images', {}, true)
+  expect(making()!.textContent).toBe('On')
+})
+
+test('no other skill, a team-made "images" included, says anything about image making', async () => {
+  await openOurs('slides', {})
+  expect(making()).toBeNull()
+  act(() => root!.unmount()); host.remove()
+  await openOurs('images', { mine: true })
+  expect(making()).toBeNull()
 })
 
 test('a skill from a server with one example and no list shows that one', async () => {
