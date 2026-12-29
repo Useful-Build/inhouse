@@ -222,7 +222,7 @@ describe('levels on connect', () => {
   test('a pick back to its start counts as no pick, and one made on another definition counts for nothing', () => {
     const row = reviewGroups(TOOLS, {}).write.find(r => r.name === 'send_c')!
     expect(reviewConfirm(TOOLS, withPicks(withPicks({}, [{ row, level: 'blocked' }]), [{ row, level: 'approve' }]))).toHaveProperty('defaults')
-    const stale: Picks = { send_c: { defHash: hash(99), level: 'allow' } }
+    const stale: Picks = { send_c: { defHash: hash(99), level: 'allow', mode: 'write' } }
     expect(reviewGroups(TOOLS, stale).write.find(r => r.name === 'send_c')!.level).toBe('approve')
     expect(reviewConfirm(TOOLS, stale)).toHaveProperty('defaults')
   })

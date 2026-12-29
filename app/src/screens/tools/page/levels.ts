@@ -173,7 +173,8 @@ export function shownRows<R extends Noted>(rows: readonly R[], all: boolean): re
  * (`reviewStart`), and a pick made on another definition counts for nothing.
  */
 type Mode4 = 'read' | 'write' | 'ask' | 'off'
-type Picked = { defHash: string; level: Level; mode?: Mode4 }
+/** `mode`: what the pick meant when it was made, so a later list never turns a read's yes into a write's. */
+type Picked = { defHash: string; level: Level; mode: Mode4 }
 export type Picks = Readonly<Record<string, Picked>>
 
 /**
@@ -193,14 +194,14 @@ export function reviewStart(t: ConnectionTool, fresh: boolean): Mode4 | null {
 
 const pickOf = (t: ConnectionTool, picks: Picks): Picked | null => {
   const p = picks[t.name]
-  // A read picked on the server's mark goes with the mark, which the hash doesn't hold: the hub would refuse the whole list.
-  return p !== undefined && p.defHash === t.defHash && !(p.mode === 'read' && t.readOnlyHint !== true) ? p : null
+  // A read's pick goes once nothing says the tool is one, which the hash doesn't hold: nobody was asked about a write.
+  return p !== undefined && p.defHash === t.defHash && !(p.mode === 'read' && t.class !== 'read' && t.readOnlyHint !== true) ? p : null
 }
 
 /** The picks after a change (one row or a group's switch). */
 export function withPicks(picks: Picks, changes: readonly Change[]): Picks {
   const next = { ...picks }
-  for (const c of changes) next[c.row.name] = { defHash: c.row.tool.defHash, level: c.level, ...(c.mode !== undefined ? { mode: c.mode } : {}) }
+  for (const c of changes) next[c.row.name] = { defHash: c.row.tool.defHash, level: c.level, mode: modeOf(c) }
   return next
 }
 
@@ -227,14 +228,14 @@ export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pi
 /**
  * What Confirm sends: exactly the level each row shows. On connect with nothing moved from its start, the hub's own
  * defaults, as before. Else every listed tool once, at its hash: one nobody moved keeps `reviewStart`'s mode exactly,
- * a moved one takes its pick's own mode (`newReads`), else the mode for its level (Always allow on a write is `write`; the hub still holds it to its class,
+ * a moved one takes the mode it was picked with (Always allow on a write is `write`; the hub still holds it to its class,
  * the Members mark and the volume cap).
  */
 export function reviewConfirm(tools: readonly ConnectionTool[], picks: Picks):
   { defaults: { name: string; defHash: string }[] } | { tools: { name: string; defHash: string; mode: Mode4 }[] } {
   const fresh = firstConnect(tools)
   const listed = tools.flatMap(t => { const start = reviewStart(t, fresh); return start === null ? [] : [{ t, start }] })
-  const moved = ({ t, start }: { t: ConnectionTool; start: Mode4 }): Mode4 | null => { const p = pickOf(t, picks); return p !== null && p.level !== levelOf(start) ? p.mode ?? modeFor(t, p.level) : null }
+  const moved = ({ t, start }: { t: ConnectionTool; start: Mode4 }): Mode4 | null => { const p = pickOf(t, picks); return p !== null && p.level !== levelOf(start) ? p.mode : null }
   if (fresh && !listed.some(x => moved(x) !== null)) return { defaults: defaultTools(tools) }
   return { tools: listed.map(x => ({ name: x.t.name, defHash: x.t.defHash, mode: moved(x) ?? x.start })) }
 }

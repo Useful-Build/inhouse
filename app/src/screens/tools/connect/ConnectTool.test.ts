@@ -1358,20 +1358,24 @@ describe('a connection that is already there', () => {
   test('a mark that turns while the review is open: the refusal reads the actions again, that one goes back to asking, and the next Confirm saves', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     const late = (name: string, readOnlyHint: boolean) => tool(name, { readOnlyHint, class: 'write', mode: 'ask', added: true, confirmedHash: hash(name.length), defHash: hash(name.length) })
-    fake.tools.mockResolvedValueOnce(snapshot([late('list_issues', true), late('get_issue', true)]))
+    // One there since the connect, at Ask first: allowed on its own row, which asks nothing for a read.
+    const own = (readOnlyHint: boolean) => tool('get_team', { readOnlyHint, mode: 'ask', confirmedHash: hash(8), defHash: hash(8) })
+    fake.tools.mockResolvedValueOnce(snapshot([late('list_issues', true), late('get_issue', true), own(true)]))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     await press('Allow the 2 that only read')
     const yes = [...page().querySelectorAll<HTMLButtonElement>('[role="dialog"][aria-label="Always allow 2 actions that only read?"] button')].find(b => label(b) === 'Always allow')!
     await act(async () => { yes.click() })
-    // The same definition, so the same hash: only its mark turned.
-    fake.tools.mockResolvedValue(snapshot([late('list_issues', true), late('get_issue', false)]))
+    await pickLevel('Permission for Get team', 'Always allow')
+    expect(page().querySelector('[data-permission="get_team"]')!.getAttribute('data-level')).toBe('allow')
+    // The same definitions, so the same hashes: only their marks turned.
+    fake.tools.mockResolvedValue(snapshot([late('list_issues', true), late('get_issue', false), own(false)]))
     fake.confirmTools.mockRejectedValueOnce(new AgentError('invalid', 'x')).mockResolvedValue({ rev: 4 })
     await press('Confirm and connect')
     expect(notice()?.textContent).toContain("One of its actions can't be set that way now.")
-    expect([...page().querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['list_issues', 'allow'], ['get_issue', 'approve']])
+    expect([...page().querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['list_issues', 'allow'], ['get_issue', 'approve'], ['get_team', 'approve']])
     await press('Confirm and connect')
-    expect(fake.confirmTools.mock.calls.at(-1)![1].tools.map((t: { name: string; mode: string }) => [t.name, t.mode])).toEqual([['list_issues', 'read'], ['get_issue', 'ask']])
+    expect(fake.confirmTools.mock.calls.at(-1)![1].tools.map((t: { name: string; mode: string }) => [t.name, t.mode])).toEqual([['list_issues', 'read'], ['get_issue', 'ask'], ['get_team', 'ask']])
   })
   test('a changed tool that sorts past the fifth row still shows above Show all, first in its group, with its note', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
