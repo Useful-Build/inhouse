@@ -4,7 +4,8 @@
 //  - the bell's read state lost on a reload, or kept on screen after the server refused it, or a refusal putting back a
 //    notice a later read made unread again;
 //  - a page that repeats or drops a line when the next is read with its cursor.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
+import * as format from '../../lib/format'
 import { HttpAgent } from './client'
 import { splitActivity, readActivityPage } from './activity'
 import { Transport } from './transport'
@@ -69,6 +70,16 @@ describe('the client: Activity', () => {
     expect(agent.read().activity.today.map(l => l.text)).toEqual(['new day'])
     expect(agent.read().activity.earlier.map(l => l.text)).toEqual(['old day'])
     expect(agent.read().resources.activity).toEqual({ status: 'ready' })
+  })
+  test('with no brand zone set, a viewer ahead of the default splits by the zone times are shown in', async () => {
+    vi.spyOn(format, 'deviceTimeZone').mockReturnValue('Europe/Berlin')
+    // Dec 29 06:45 in Berlin; the line is Dec 28 18:01 in New York, which in Berlin is already Dec 29.
+    const s = server(reads({ activity: [line(Date.UTC(2026, 11, 28, 23, 1), 'last evening')] }))
+    const agent = new HttpAgent({ fetch: s.fetch, now: () => Date.UTC(2026, 11, 29, 5, 45) })
+    await agent.whenLoaded()
+    expect(agent.read().activity.today).toEqual([])
+    expect(agent.read().activity.earlier.map(l => l.text)).toEqual(['last evening'])
+    vi.restoreAllMocks()
   })
   test('a 403 on the activity list is nothing to show', async () => {
     const refused = await loaded({ ...reads(), 'GET /api/activity?limit=100': refusal(403, 'forbidden') })
