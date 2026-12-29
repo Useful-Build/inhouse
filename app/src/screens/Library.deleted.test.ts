@@ -67,9 +67,9 @@ async function inDeleted(n: number) {
 
 describe('Select in Recently deleted', () => {
   test('Select all says the count only when some files are not showing', async () => {
-    await inDeleted(12)
-    expect(inBar('Select all 12')).toBeDefined()
-    await click(button(/^Show all 12$/))
+    await inDeleted(20)
+    expect(inBar('Select all 20')).toBeDefined()
+    await click(button(/^Show all 20$/))
     expect(inBar('Select all')).toBeDefined()
   })
   test('100 files picked can be restored in one request', async () => {
