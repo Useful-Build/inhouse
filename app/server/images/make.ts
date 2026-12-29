@@ -13,7 +13,7 @@
 // its turn is over is deleted.
 import type { ImageAsk, ImageModel, TokenRates } from '../model/image-models.ts'
 import { CUTOUT_MODEL, endingOf, picturesOf, usageMicro } from '../model/image-models.ts'
-import type { ModelCallUsage } from '../do/brand-agent/ports.ts'
+import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
 import { IMAGE_CALL_MS, PreSendError, type CallMeta, type ImageUpstream } from '../egress/gateway.ts'
 import { endsWith, fetchChecked, PICTURE_TYPES, type MediaDeps } from '../egress/media.ts'
@@ -74,13 +74,15 @@ export type ImagesRefused =
   /** The mask isn't the size of the first reference; null for a size that can't be read. */
   | { refused: 'mask_size'; mask: PixelSize | null; picture: PixelSize | null }
   | { refused: 'day_limit'; left: number }
-  | { refused: 'answer_full' | 'spending_limit' | 'busy' | 'stopped' }
+  | { refused: 'answer_full' | MoneyRefusal | 'busy' | 'stopped' }
+/** Which limit the call's price would pass: the brand's month, one answer's, the background job's, or what other running work leaves of them. */
+type MoneyRefusal = 'spending_limit' | 'answer_limit' | 'job_limit' | 'money_held'
 export type ImagesMade = { made: MadeImage[]; failed: ImageFailure[] }
 
 export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'record' | 'timeout' | 'newFileId' | 'now' | 'log'> {
   files: Pick<FileStore, 'inputsOf' | 'turnFileAt' | 'readBytes' | 'reserveImages' | 'imagesMadeSince' | 'putBytes' | 'completeOutput' | 'confirm' | 'dropOutput' | 'outputState' | 'deleteBytes'>
   library: Pick<LibraryStore, 'live' | 'readObject'>
-  rpc: Pick<EgressRpc, 'admitModelCall' | 'renewModelCall' | 'releaseModelCall' | 'emitTurnFile' | 'imagesNoted'>
+  rpc: Pick<EgressRpc, 'admitModelCall' | 'giveUpModelCall' | 'renewModelCall' | 'releaseModelCall' | 'emitTurnFile' | 'imagesNoted'>
   upstream: ImageUpstream
   newCallId(): string
   setInterval(fn: () => void, ms: number): ReturnType<typeof setInterval>
@@ -302,6 +304,10 @@ async function drop(p: Place, written: boolean, d: ImageDeps): Promise<void> {
   }
 }
 
+const MONEY_REFUSED: Record<Extract<AdmitAnswer, { refused: string }>['refused'], MoneyRefusal> = {
+  cap_reached: 'spending_limit', turn_budget: 'answer_limit', job_budget: 'job_limit', budget_busy: 'money_held',
+}
+
 type Outcome = { made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; written: Set<Place> }
 
 /** The admitted part: from the gate's word to its close. Null once the pictures were tried. */
@@ -313,14 +319,19 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
   if (run.signal?.aborted) gone()
   run.signal?.addEventListener('abort', gone, { once: true })
   try {
-    // A grant that comes after this stopped waiting is never confirmed, and the gate frees it by itself.
     const answer = await Promise.race([
-      d.rpc.admitModelCall(turnId, callId, { model, inputTokens: 0, maxTokens: 0, modifiers: {}, micro: price * places.length }),
+      d.rpc.admitModelCall(turnId, callId, { model, inputTokens: 0, maxTokens: 0, modifiers: {}, micro: price * places.length, tool: true }),
       aborted(AbortSignal.any([stop.signal, d.timeout(ADMIT_MS)])),
     ])
+    // Left waiting for money, it would hold up every later call of the turn. A lost word is only logged: the gate's own bound ends it.
+    const waitedForMoney = answer === null && await d.rpc.giveUpModelCall(turnId, callId).catch((e: unknown) => {
+      d.log({ event: 'image_give_up_failed', error: safeError(e) })
+      return false
+    })
     if (stop.signal.aborted) return { refused: 'stopped' }
+    if (waitedForMoney) return { refused: 'money_held' }
     if (answer === null || 'busy' in answer) return { refused: 'busy' }
-    if ('refused' in answer) return { refused: answer.refused === 'budget_busy' ? 'busy' : 'spending_limit' }
+    if ('refused' in answer) return { refused: MONEY_REFUSED[answer.refused] }
     if ('gone' in await d.rpc.renewModelCall(turnId, callId, usageOf(0))) return { refused: 'busy' }
 
     /** What the call has cost so far, each request counted whole from the moment it goes out. */

@@ -576,6 +576,8 @@ describe('a reset and an older table (failure 7)', () => {
     expect(h.sql.exec<{ loose: number }>("SELECT loose FROM model_calls WHERE call_id = 'c1'").one().loose).toBe(0)
     // The ride column the same way: NULL, a call held before it was granted.
     expect(h.sql.exec<{ ride: string | null }>("SELECT ride FROM model_calls WHERE call_id = 'c1'").one().ride).toBeNull()
+    // And the tool column: 0, a model call.
+    expect(h.sql.exec<{ tool: number }>("SELECT tool FROM model_calls WHERE call_id = 'c1'").one().tool).toBe(0)
   }))
 })
 

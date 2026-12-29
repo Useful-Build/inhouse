@@ -12,7 +12,9 @@
 //     is given up; a reset loses the queue;
 //  5. a wait has no bound, or the bound fences the turn; a refusal fences the turn while a sibling still runs;
 //  6. a waiter survives a fence, `ending`, an interrupt or a stop;
-//  7. the sweep's reader counts a waiting call, misses an open one, or prices a cut call other than by 8.3.
+//  7. a tool's own call (pictures) that doesn't fit ends the turn, or one whose caller left keeps later calls waiting, its
+//     slot taken or the money its extend added held;
+//  8. the sweep's reader counts a waiting call, misses an open one, or prices a cut call other than by 8.3.
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
@@ -736,6 +738,111 @@ describe('refusals and waiters at the turn\'s end (8.2)', () => {
     expect(await h.core.admitModelCall('t_AAAAAAAAAAAAAAAAAAAAAA', 'c1', W(1))).toEqual(BUSY)
     expect(await h.core.renewModelCall('t_AAAAAAAAAAAAAAAAAAAAAA', 'c1', U(1))).toEqual({ gone: true })
     expect(await h.core.releaseModelCall('t_AAAAAAAAAAAAAAAAAAAAAA', 'c1', { usage: U(1), cut: false })).toEqual({ gone: true })
+  }))
+})
+
+describe("a tool's own paid call (pictures)", () => {
+  const askTool = (h: Harness, turnId: string, callId: string, worst: number): Asked => {
+    const r: Asked = {}
+    void h.core.admitModelCall(turnId, callId, { ...W(worst), model: 'google/nano-banana-3', tool: true }).then(v => { r.v = v })
+    return r
+  }
+  const rowOf = (h: Harness, callId: string) => ({ ...h.sql.exec<{ state: string; micro: number | null }>('SELECT state, micro FROM model_calls WHERE call_id = ?', callId).one() })
+
+  for (const [refusal, answer] of [['cap_reached', 'cap_reached'], ['turn_budget', 'turn_budget'], ['held', 'budget_busy']] as const) {
+    it(`refused ${refusal} with nothing in flight: the tool hears it, and the turn goes on to its next call`, () => inAgent(async h => {
+      const t = (await liveTurn(h)).turnId
+      h.usage.extendRefusal = refusal
+      const i1 = askTool(h, t, 'i1', 1_200_000)
+      const c2 = ask(h, t, 'c2', 200_000)
+      await settle()
+      expect(i1.v).toEqual({ refused: answer })
+      expect(rowOf(h, 'i1')).toEqual({ state: 'freed', micro: 0 })
+      // c2 is inside the start hold: nothing of i1 is left holding money.
+      expect(c2.v).toEqual(GRANTED)
+      expect(ledger(h)).toEqual([['extend', 'i1', 950_000]])
+      expect(h.turn(t)).toMatchObject({ state: 'live', fenced: 0, failure: null })
+    }))
+  }
+
+  it('waits behind a running call as a model call does, then is refused alone', () => inAgent(async h => {
+    const t = (await liveTurn(h)).turnId
+    ask(h, t, 'c1', 200_000)
+    await settle()
+    await h.core.renewModelCall(t, 'c1', U(0))
+    h.usage.extendRefusal = 'cap_reached'
+    const i1 = askTool(h, t, 'i1', 1_200_000)
+    await settle()
+    expect(i1.v).toBeUndefined()
+    await h.core.releaseModelCall(t, 'c1', { usage: U(50_000), cut: false })
+    await settle()
+    expect(i1.v).toEqual({ refused: 'cap_reached' })
+    expect(h.turn(t)).toMatchObject({ state: 'live', fenced: 0 })
+  }))
+
+  for (const [who, tool] of [['a tool call is still refused alone', true], ['a model call still ends the turn', false]] as const) {
+    it(`a reset while it is being decided: ${who}`, () => inAgent(async h => {
+      const t = (await liveTurn(h)).turnId
+      h.usage.extendRefusal = 'cap_reached'
+      const never = deferred()
+      const real = h.usage.extend.bind(h.usage)
+      h.usage.extend = async (...a) => { const r = await real(...a); await never.promise; return r }
+      void (tool ? askTool : ask)(h, t, 'i1', 1_200_000)
+      await settle()
+      expect(rowOf(h, 'i1').state).toBe('deciding')
+      h.usage.extend = real
+      const h2 = h.restart()
+      await h2.tick(0)
+      expect(rowOf(h2, 'i1')).toEqual({ state: 'freed', micro: 0 })
+      expect(h2.turn(t)).toMatchObject(tool ? { state: 'live', fenced: 0 } : { fenced: 1, failure: 'cap_reached' })
+      const c2 = ask(h2, t, 'c2', 100_000)
+      await settle()
+      expect(c2.v).toEqual(tool ? GRANTED : BUSY)
+    }))
+  }
+
+  it('given up on while it waits for money: the later call behind it goes ahead', () => inAgent(async h => {
+    const t = (await liveTurn(h)).turnId
+    ask(h, t, 'c1', 200_000)
+    await settle()
+    await h.core.renewModelCall(t, 'c1', U(0))
+    h.usage.extendRefusal = 'held'
+    const i1 = askTool(h, t, 'i1', 1_200_000)
+    await settle()
+    const c2 = ask(h, t, 'c2', 40_000)
+    await settle()
+    expect([i1.v, c2.v]).toEqual([undefined, undefined])
+    expect(h.core.giveUpModelCall(t, 'i1')).toBe(true)
+    await settle()
+    expect([i1.v, c2.v]).toEqual([BUSY, GRANTED])
+    expect(rowOf(h, 'i1')).toEqual({ state: 'freed', micro: 0 })
+    expect(h.turn(t)).toMatchObject({ state: 'live', fenced: 0 })
+  }))
+
+  it('given up on while its extend is out, or once granted: what it held goes back, and a running call is left alone', () => inAgent(async h => {
+    const t = (await liveTurn(h)).turnId
+    const out = deferred()
+    const real = h.usage.extend.bind(h.usage)
+    h.usage.extend = async (...a) => { const r = await real(...a); await out.promise; return r }
+    askTool(h, t, 'i1', 300_000)
+    await settle()
+    expect(h.core.giveUpModelCall(t, 'i1')).toBe(false)
+    out.resolve()
+    await settle()
+    expect(ledger(h)).toEqual([['extend', 'i1', 50_000], ['close', 'i1', 0, 250_000]])
+    expect(h.usage.holds.get(t)).toBe(250_000)
+    const i2 = askTool(h, t, 'i2', 300_000)
+    await settle()
+    expect(i2.v).toEqual(GRANTED)
+    h.core.giveUpModelCall(t, 'i2')
+    await settle()
+    expect(rowOf(h, 'i2')).toEqual({ state: 'freed', micro: 0 })
+    expect(h.usage.holds.get(t)).toBe(250_000)
+    ask(h, t, 'c1', 100_000)
+    await settle()
+    await h.core.renewModelCall(t, 'c1', U(0))
+    h.core.giveUpModelCall(t, 'c1')
+    expect(rowOf(h, 'c1').state).toBe('inflight')
   }))
 })
 

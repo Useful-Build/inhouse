@@ -109,7 +109,7 @@ describe('a call that works (failures 1 and 5)', () => {
     const r = madeOf(await makeImages(run(), ask({ count: 3 }), w.d))
     expect(r.failed).toEqual([])
     expect(w.sent.map(s => [s.model, s.body.n, s.meta])).toEqual([['meta/muse-image-2.0', 3, { turnId: TURN, requestId: 'req-1' }]])
-    expect(w.rpc.callsOf('admitModelCall').map(c => c.args)).toEqual([[TURN, 'i_1', { model: 'meta/muse-image-2.0', inputTokens: 0, maxTokens: 0, modifiers: {}, micro: 30_000 }]])
+    expect(w.rpc.callsOf('admitModelCall').map(c => c.args)).toEqual([[TURN, 'i_1', { model: 'meta/muse-image-2.0', inputTokens: 0, maxTokens: 0, modifiers: {}, micro: 30_000, tool: true }]])
     expect(booked(w)).toEqual([[30_000, false]])
     // Of the money's, the gate's calls only, in order.
     expect(w.rpc.calls.map(c => c.method)).toEqual(['admitModelCall', 'renewModelCall', 'imagesNoted', 'emitTurnFile', 'emitTurnFile', 'emitTurnFile', 'releaseModelCall'])
@@ -185,7 +185,7 @@ describe('a call that works (failures 1 and 5)', () => {
 
 describe('the gate says no (failure 1)', () => {
   it.each([
-    [{ refused: 'cap_reached' }, 'spending_limit'], [{ refused: 'turn_budget' }, 'spending_limit'], [{ refused: 'budget_busy' }, 'busy'], [{ busy: true }, 'busy'],
+    [{ refused: 'cap_reached' }, 'spending_limit'], [{ refused: 'turn_budget' }, 'answer_limit'], [{ refused: 'job_budget' }, 'job_limit'], [{ refused: 'budget_busy' }, 'money_held'], [{ busy: true }, 'busy'],
   ] as [AdmitAnswer, string][])('%j: nothing is asked of the model, and no place is kept', async (answer, refused) => {
     const w = world(muse)
     w.rpc.admitAnswer = answer
@@ -202,6 +202,8 @@ describe('the gate says no (failure 1)', () => {
     expect(never.timers[0]!.ms).toBe(20_000)
     never.timers[0]!.fire()
     expect(await p).toEqual({ refused: 'busy' })
+    // The gate is told, so the call isn't left at the head of the turn's queue.
+    expect(never.rpc.callsOf('giveUpModelCall').map(c => c.args)).toEqual([[TURN, 'i_1']])
     const gone = world(muse)
     gone.rpc.renewAnswer = { gone: true }
     expect(await makeImages(run(), ask(), gone.d)).toEqual({ refused: 'busy' })

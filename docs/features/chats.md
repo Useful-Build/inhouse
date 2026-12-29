@@ -621,12 +621,15 @@ Chat: pictures the agent makes
             making isn't set up there's no Retry and no tile: a short line in the list "Images not made" says so, one for
             each such picture, or just one when none of the answer's pictures could be made. No Edit or Retry in a task
             from Slack. A Stop leaves only the pictures that came. A
-            reload shows the same places, pictures and reasons
+            reload shows the same places, pictures and reasons. Pictures whose price doesn't fit what's left of a spending
+            limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
+            which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
             src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            the bytes kept as they came), server/model/image-models.test.ts (prices and request shapes)
+            the bytes kept as they came), server/model/image-models.test.ts (prices and request shapes),
+            server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
   Gaps:     no test asks a live model for a picture (it costs money)
 
 Chat: a saved file's card
