@@ -580,9 +580,14 @@ export class MockAgentRecords extends MockAgentCore {
     return sampleResults(period, isNoData(this.demo.scenario))
   }
   async routineRunHistory(id: string): Promise<RoutineRunHistory> {
+    if (this.state.routinesDeleted[id]) return this.rejected(NOT_FOUND, "This routine isn't here any more.", false)
+    return this.keptRuns(id)
+  }
+  /** A routine's runs, a deleted one's too: they stay, as the server keeps them. */
+  private async keptRuns(id: string): Promise<RoutineRunHistory> {
     if (id === MORNING_CHECK) await scenesReady
     const r = dataFor(this.demo.scenario).routines.find(x => x.id === id) ?? this.state.routinesExtra.find(x => x.id === id)
-    if (!r || this.state.routinesDeleted[id]) return this.rejected(NOT_FOUND, "This routine isn't here any more.", false)
+    if (!r) return this.rejected(NOT_FOUND, "This routine isn't here any more.", false)
     const now = this.state.routineRuns.filter(x => x.routine === id).map((x): RoutineHistoryRun => ({
       at: x.at, outcome: 'done', result: x.result ?? 'It finished', manual: true, ...(x.trace ? { trace: x.trace } : {}),
     }))
@@ -597,10 +602,10 @@ export class MockAgentRecords extends MockAgentCore {
   /**
    * Route 175's answer from the sample data: the report the run wrote as its chat's one message (a morning check's in the
    * product's own fixed words, run-report.ts), the files it saved and the approvals it asked for as they stand now. Only
-   * a run route 86 lists.
+   * a run route 86 lists, or listed before its routine was deleted.
    */
   async routineRunChat(id: string, chatId: string): Promise<RoutineRunChat> {
-    const run = (await this.routineRunHistory(id)).runs.find(x => x.chatId === chatId)
+    const run = (await this.keptRuns(id)).runs.find(x => x.chatId === chatId)
     const scene = id === MORNING_CHECK ? checkRunsOf(this.demo.scenario) : undefined
     const report = !run ? undefined : scene ? scene.find(c => c.run.chatId === chatId)?.report : (await loadRunReports())[chatId]
     if (!run || report === undefined) return this.rejected(NOT_FOUND, "This run isn't here any more.", false)
@@ -609,9 +614,11 @@ export class MockAgentRecords extends MockAgentCore {
     const { runReportText } = await import('./run-report')
     // The newest check's report leaves out the tools switched off for the check, as Today's receipt does at once (the
     // demo has no next run to wait for); an older run's stays as it ran.
-    const newest = id === MORNING_CHECK && (await this.routineRunHistory(id)).runs.find(x => x.chatId !== undefined)?.chatId === chatId
+    const newest = id === MORNING_CHECK && (await this.keptRuns(id)).runs.find(x => x.chatId !== undefined)?.chatId === chatId
     const off = newest ? checkToolsOff(this.state.settings[CHECK_OFF_SETTING]).filter(t => connectedVendors(dataFor(this.demo.scenario).tools).includes(t)) : []
+    const gone = this.state.routinesDeleted[id] ? DATA.routines.find(r => r.id === id) ?? this.state.routinesExtra.find(r => r.id === id) : undefined
     return {
+      ...(gone ? { deletedRoutine: { name: gone.name } } : {}),
       messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: runReportText(`the run "${chatId}"`, report, problemOf, off) }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
       files: (report.files ?? []).map(fileId => {
         const f = demoFile(fileId)

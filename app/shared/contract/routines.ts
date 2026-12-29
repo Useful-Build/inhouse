@@ -106,5 +106,7 @@ export const RoutineRunChatSchema = z.strictObject({
    * sends it; absent reads as none, so a tab reading a server from before it (a rollback) still opens the run.
    */
   approvals: z.array(ActionCardSchema).optional(),
+  /** The run's routine, only once it's deleted: its name, since the routines list may not hold it any more. */
+  deletedRoutine: z.strictObject({ name: z.string() }).optional(),
 })
 export type RoutineRunChat = z.infer<typeof RoutineRunChatSchema>

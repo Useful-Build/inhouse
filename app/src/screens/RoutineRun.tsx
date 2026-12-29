@@ -5,6 +5,8 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { agent } from '../agent'
+import { AgentError } from '../agent/types'
+import { NOT_FOUND } from '../../shared/contract/error-codes'
 import type { ActionCard, StoredMessage } from '../agent/types'
 import type { TurnFile } from '../../shared/contract/runs'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -28,15 +30,15 @@ import { reportParts, reportQuote, withNewestPage } from './routine-run'
 import { runChips, runMeta } from './routine-lines'
 import type { RunRow } from './routine-lines'
 
-interface Page { messages: StoredMessage[]; next: string | null; files: TurnFile[]; approvals: ActionCard[] }
+interface Page { messages: StoredMessage[]; next: string | null; files: TurnFile[]; approvals: ActionCard[]; deletedRoutine?: { name: string } }
 
 /**
  * The run's chat, newest page first and older pages on "Show earlier": undefined while the first page is read,
  * 'failed' when it couldn't be. Read again on Try again (`attempt`). A change on Approvals or Routines reads the first page
  * again, so a drafted approval's status stays live and a run that just ended shows its report; the older pages read so
- * far stay.
+ * far stay. `onMissing` (a stable function) hears of a run that isn't there to read, or isn't this person's.
  */
-function useRunChat(routineId: string, chatId: string, attempt: number) {
+function useRunChat(routineId: string, chatId: string, attempt: number, onMissing?: (chatId: string) => void) {
   const [got, setGot] = useState<{ key: string; page: Page | 'failed' }>()
   const [older, setOlder] = useState<'loading' | 'failed' | null>(null)
   const changed = useChanged(['approvals', 'routines'])
@@ -44,18 +46,20 @@ function useRunChat(routineId: string, chatId: string, attempt: number) {
   useEffect(() => {
     let live = true
     agent.routineRunChat(routineId, chatId).then(p => {
-      if (live) setGot({ key, page: { messages: p.messages, next: p.nextCursor, files: p.files, approvals: p.approvals ?? [] } })
+      if (live) setGot({ key, page: { messages: p.messages, next: p.nextCursor, files: p.files, approvals: p.approvals ?? [], deletedRoutine: p.deletedRoutine } })
     }, (e: unknown) => {
       console.warn('Inhouse: could not read the run.', e)
-      if (live) setGot({ key, page: 'failed' })
+      if (!live) return
+      setGot({ key, page: 'failed' })
+      if (e instanceof AgentError && e.code === NOT_FOUND) onMissing?.(chatId)
     })
     return () => { live = false }
-  }, [routineId, chatId, key])
+  }, [routineId, chatId, key, onMissing])
   useEffect(() => {
     if (changed === 0) return
     let live = true
     agent.routineRunChat(routineId, chatId).then(p => {
-      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, ...withNewestPage(g.page, { messages: p.messages, next: p.nextCursor }, chatId), files: p.files, approvals: p.approvals ?? [] } } : g))
+      if (live) setGot(g => (g?.key === key && g.page !== 'failed' ? { key, page: { ...g.page, ...withNewestPage(g.page, { messages: p.messages, next: p.nextCursor }, chatId), files: p.files, approvals: p.approvals ?? [], deletedRoutine: p.deletedRoutine } } : g))
     }, (e: unknown) => console.warn('Inhouse: could not read the run again.', e))
     return () => { live = false }
   }, [changed, routineId, chatId, key])
@@ -161,17 +165,21 @@ export function RunFilePreview({ file, onClose }: { file: TurnFile; onClose: () 
   )
 }
 
-export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPreview, onBack, onAsk, onSteps, heading }: {
-  routineId: string; name: string; chatId: string
+export function RoutineRun({ routineId, name: listed, chatId, line, tap, preview, onPreview, onBack, onAsk, onSteps, onMissing, heading }: {
+  routineId: string; chatId: string
+  /** The routine's name; undefined for one the list doesn't hold (deleted), whose name comes with the run. */
+  name?: string
   /** The run's line in Last runs; undefined while they load, or for a run older than they list. */
   line?: RunRow; tap?: string
   /** The file the preview column shows, and the call that opens (or, given null, closes) it; none on a phone. */
   preview?: TurnFile | null; onPreview?: (file: TurnFile | null) => void
-  onBack: () => void; onAsk: (quote: string) => void; onSteps?: () => void
+  onBack: () => void; onAsk: (quote: string) => void; onSteps?: () => void; onMissing?: (chatId: string) => void
   heading: RefObject<HTMLHeadingElement | null>
 }) {
   const [attempt, setAttempt] = useState(0)
-  const { page, older, more } = useRunChat(routineId, chatId, attempt)
+  const { page, older, more } = useRunChat(routineId, chatId, attempt, onMissing)
+  const deleted = page && page !== 'failed' ? page.deletedRoutine : undefined
+  const name = listed ?? deleted?.name ?? 'Routine run'
   const parts = page && page !== 'failed' ? reportParts(page.messages) : []
   const quote = reportQuote(parts)
   const files = page && page !== 'failed' ? page.files : []
@@ -189,9 +197,10 @@ export function RoutineRun({ routineId, name, chatId, line, tap, preview, onPrev
   return (
     <>
       <Button variant="ghost" size="sm" onClick={onBack} className={cn('-ml-2.5 gap-1 px-2.5 text-muted-foreground', tap)}>
-        <Icon name="arrow_back" size={16} />{name}
+        <Icon name="arrow_back" size={16} />{listed ?? 'Routines'}
       </Button>
       <SheetTitle ref={heading} tabIndex={-1} className="mt-2 text-2xl leading-heading font-semibold tracking-heading outline-none">{name}</SheetTitle>
+      {deleted && <p data-run-deleted className="mt-1.5 text-base text-foreground-3">This routine was deleted. Its past runs are kept.</p>}
       {line && <p data-run-meta className="mt-1.5 text-base text-foreground-3 tabular-nums">{runMeta(line)}</p>}
       {chips.length > 0 && (
         <div data-run-chips className="mt-3 flex flex-wrap gap-1.5">

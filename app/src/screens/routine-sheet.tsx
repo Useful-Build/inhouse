@@ -2,6 +2,7 @@
 // last runs (quiet ones folded, private ones locked, a question named by who it waits on), and a run's report in its
 // place (#/routines/<id>/runs/<chatId>). A file the report saved opens a preview column beside it, the sheet widening.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { agent } from '../agent'
 import { traceOf, useTraces } from './chat/traces'
 import type { RoutineDef } from '../agent'
@@ -82,37 +83,32 @@ const iconOf = (l: RunRow): [string, string] =>
 const lineOf = (rows: readonly RunRow[], chatId: string): RunRow | undefined =>
   rows.flatMap(r => [r, ...(r.folded ?? [])]).find(r => r.chatId === chatId)
 
-export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: Item; chatId: string | null; phone: boolean; paused: boolean; actions: Actions }) {
-  useTraces()
-  const ctx = useCtx()
-  const { openTrace, newChat, patch } = useUi.getState()
-  const { r, locked, on } = item
-  const [attempt, setAttempt] = useState(0)
-  const [quietOpen, setQuietOpen] = useState<string | null>(null)
-  // The file the run's preview column shows (desktop only): its run's, so it closes when another run or the routine shows.
-  const [previewed, setPreviewed] = useState<{ chatId: string; file: TurnFile } | null>(null)
-  const preview = previewed !== null && previewed.chatId === chatId ? previewed.file : null
-  const setPreview = (file: TurnFile | null) => setPreviewed(file === null || chatId === null ? null : { chatId, file })
-  const history = useRunHistory(r.id, ctx.agent.routineRuns.filter(x => x.routine === r.id).length, attempt, ctx.S)
-  const rows = Array.isArray(history) ? runRows(history, nowOf()) : null
-  const runsList = useReveal<RunRow, HTMLDivElement>(rows ?? [], { resetKey: r.id })
-  const how = howOf(r, ctx.S, locked)
-  const me = userName(ctx)
-  const personal = personalSheetLine(r, me)
-  // Closing gives focus back to the routine's row (or to what opened it, from elsewhere).
-  const before = useRef<HTMLElement | null>(null)
-  // Focus moves to the heading as the sheet opens, and as it moves between the routine and a run.
+/** Focus moves to the sheet's heading as it opens, and as it moves between the routine and a run. */
+function useSheetHeading(chatId: string | null) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [chatId])
-  const next = locked ? `Starts in ${STAGE_TAGS[r.need]}` : paused ? 'Paused with your Inhouse agent' : on ? fmtNextRun(r.next, display()) : "Off. It won't run until you turn it on."
-  const stepsOf = (l: { trace?: string }) => (l.trace && traceOf(l.trace) ? l.trace : undefined)
-  // The steps window opens once the sheet has closed, so the address's move doesn't close it again.
-  const steps = (trace: string) => closeRoutine(() => openTrace(trace))
-  // The person's own new chat, with the report as its quote: the run's chat stays the team's and read-only. Back
-  // returns here.
-  const ask = (quote: string) => { newChat(); patch({ replyTo: quote }) }
-  const run = chatId === null ? null : { chatId, line: rows ? lineOf(rows, chatId) : undefined }
-  const runSteps = run?.line && stepsOf(run.line)
+  return heading
+}
+
+/** The file the run's preview column shows (desktop only): its run's, so it closes when another run or the routine shows. */
+function useRunPreview(chatId: string | null): [TurnFile | null, (file: TurnFile | null) => void] {
+  const [previewed, setPreviewed] = useState<{ chatId: string; file: TurnFile } | null>(null)
+  return [
+    previewed !== null && previewed.chatId === chatId ? previewed.file : null,
+    file => setPreviewed(file === null || chatId === null ? null : { chatId, file }),
+  ]
+}
+
+/** The person's own new chat, with the report as its quote: the run's chat stays the team's and read-only. Back returns here. */
+const askAbout = (quote: string) => { const { newChat, patch } = useUi.getState(); newChat(); patch({ replyTo: quote }) }
+
+/** The sheet itself: its header with `menu` and Close, the body, and a previewed file's column beside them. */
+function RoutinePanel({ routineId, phone, preview, onClosePreview, heading, menu, children }: {
+  routineId: string; phone: boolean; preview: TurnFile | null; onClosePreview: () => void
+  heading: RefObject<HTMLHeadingElement | null>; menu?: ReactNode; children: ReactNode
+}) {
+  // Closing gives focus back to the routine's row (or to what opened it, from elsewhere).
+  const before = useRef<HTMLElement | null>(null)
   const wide = !phone && preview !== null
   return (
     <Sheet open onOpenChange={o => { if (!o) closeRoutine() }}>
@@ -121,120 +117,162 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
         overlayProps={{ className: NO_MOTION }}
         onOpenAutoFocus={e => { before.current = claimTrigger(); e.preventDefault(); heading.current?.focus() }}
         // Unless something the sheet opened (the steps window) has taken focus already.
-        onCloseAutoFocus={e => { e.preventDefault(); if (document.activeElement === document.body) restoreFocus(rowOf(r.id) ?? before.current) }}
+        onCloseAutoFocus={e => { e.preventDefault(); if (document.activeElement === document.body) restoreFocus(rowOf(routineId) ?? before.current) }}
         data-surface="window" data-wide={wide || undefined}
         className={cn('flex-row gap-0 overflow-hidden bg-window-surface', NO_MOTION,
           phone ? 'inset-2.5 h-auto w-auto rounded-2xl border shadow-menu' : 'transition-all duration-350 ease-out motion-reduce:transition-none',
           !phone && (wide ? 'w-run-panel-wide' : 'w-problem-panel'))}>
-        {wide && <RunFilePreview file={preview} onClose={() => setPreview(null)} />}
+        {wide && <RunFilePreview file={preview} onClose={onClosePreview} />}
         <div className={cn('flex min-h-0 flex-col', wide ? 'w-problem-panel flex-none' : 'min-w-0 flex-1')}>
           <div className="flex items-center gap-2 pt-3.5 pr-3.5 pl-6 text-xs text-muted-foreground">
             <Icon name="event_repeat" size={16} />Routine
             <div className="flex-1" />
-            {!locked && (
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <IconButton icon="more_horiz" label={`More for ${r.name}`} tip={false} className={cn(phone && TAP)} />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" collisionPadding={16} aria-label="More routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
-                  <MenuItem variant="destructive" disabled={!manages(item)} onSelect={() => actions.remove(item)}>
-                    <Icon name="delete" size={18} />Delete
-                  </MenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+            {menu}
             <IconButton icon="close" label="Close" tip={false} onClick={() => closeRoutine()} className={cn(phone && TAP)} />
           </div>
           <div className="min-h-0 flex-1 overflow-auto px-6 pt-3 pb-6">
-            {run ? (
-              <RoutineRun routineId={r.id} name={r.name} chatId={run.chatId} line={run.line} tap={phone ? TAP : undefined} heading={heading}
-                preview={phone ? undefined : preview} onPreview={phone ? undefined : setPreview}
-                onBack={() => backToRoutine(r.id)} onAsk={ask} onSteps={runSteps ? () => steps(runSteps) : undefined} />
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <SheetTitle ref={heading} tabIndex={-1} className="text-2xl leading-heading font-semibold tracking-heading outline-none">{r.name}</SheetTitle>
-                  {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
-                  {locked && <StageTag tag={STAGE_TAGS[r.need]} />}
-                </div>
-                <p className="mt-1.5 text-base leading-note text-pretty text-foreground-3">{r.what}</p>
-
-                <div className="mt-5.5 rounded-2xl border border-border bg-card px-5 py-4.5">
-                  <div className="flex items-center gap-3.5">
-                    <div className="min-w-0 flex-1">
-                      <div className={cn('text-lg font-semibold tracking-card', locked && 'text-foreground-3')}>{scheduleChip(r)}</div>
-                      <div className="mt-1 text-sm text-muted-foreground">{next}</div>
-                    </div>
-                    {/* The same switch as the routine's row (the `r:<id>` toggle), never moved by the agent's pause; the server says who may switch it (`canManage`). */}
-                    {!locked && <Switch on={item.on} label={`${r.name} on or off`} onChange={manages(item) ? () => actions.pause(item) : undefined} />}
-                  </div>
-                  {!locked && !manages(item) && <p data-only-maker className="mt-2 text-sm text-muted-foreground">{onlyMakerLine(r.by)}</p>}
-                  {(how || personal) && (
-                    <div className="mt-3.5 flex flex-col gap-2.25 border-t border-divider pt-3.5 text-sm text-foreground-3">
-                      {how && <div className="flex items-center gap-2.25"><Icon name={how[0]} size={16} weight={400} className="flex-none text-brand" />{how[1]}</div>}
-                      {personal && <div data-personal className="flex items-start gap-2.25"><Icon name="person" size={16} weight={400} className="mt-0.5 flex-none" />{personal}</div>}
-                    </div>
-                  )}
-                </div>
-
-                {!locked && (
-                  <div className="mt-3.5 flex flex-wrap gap-2">
-                    <Button size="lg" disabled={paused} onClick={() => actions.run(item)}><Icon name="play_arrow" size={18} />Run now</Button>
-                    <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a task</Button>
-                  </div>
-                )}
-
-                {r.builtIn && !locked && <CheckReads r={r} />}
-                {r.id === MORNING_CHECK && !locked && (
-                  <button type="button" data-check-rules aria-haspopup="dialog" onClick={() => useUi.getState().openPop('rules')} className="group flex min-h-11 w-full items-center gap-3 rounded-lg text-left">
-                    <span className="flex-none text-sm font-semibold">Rules</span>
-                    <span className="min-w-0 flex-1 text-right text-sm text-muted-foreground">What your team told it to leave out</span>
-                    <Icon name="chevron_right" size={18} className="flex-none text-muted-foreground transition-colors group-hover:text-foreground" />
-                  </button>
-                )}
-
-                <div className="mt-7.5 mb-1 flex items-baseline gap-3">
-                  <h3 className="flex-1 text-sm font-semibold">Last runs</h3>
-                  {r.personal && r.personal.by !== me && <span className="text-sm text-muted-foreground">Private to {personLabel(r.personal.by)}</span>}
-                </div>
-                {history === 'failed' ? (
-                  <div role="status" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-foreground-3">
-                    {"Couldn't load the last runs."}
-                    <Button variant="ghost" size="sm" onClick={() => setAttempt(n => n + 1)}>Try again</Button>
-                  </div>
-                ) : rows === null ? (
-                  // A small skeleton while the last runs are read, so "Made by" below doesn't move when they land.
-                  <div role="status" data-runs-loading className="mt-2 flex flex-col gap-2">
-                    <span className="sr-only">Loading the last runs</span>
-                    <Skeleton aria-hidden="true" className="h-3.5 w-3/5 animate-none rounded-sm" />
-                    <Skeleton aria-hidden="true" className="h-3.5 w-2/5 animate-none rounded-sm" />
-                  </div>
-                ) : rows.length === 0 ? <p className="mt-2 text-sm text-foreground-3">Not run yet.</p> : (
-                  <div ref={runsList.box}>
-                  <ul aria-label="Last runs" className="m-0 list-none p-0">
-                    {runsList.shown.map((l, i) => (
-                      <RunLine key={l.key} l={l} first={i === 0} name={r.name} open={quietOpen === l.key} trace={stepsOf(l)}
-                        onOpen={l.chatId ? () => openRun(r.id, l.chatId!) : undefined}
-                        onToggle={l.folded ? () => setQuietOpen(o => (o === l.key ? null : l.key)) : undefined}
-                        onSteps={steps} />
-                    ))}
-                  </ul>
-                  <ShowMore of={runsList} />
-                  </div>
-                )}
-
-                {r.by && (
-                  <>
-                    <h3 className="mt-7 mb-1.5 text-sm font-semibold">Made by</h3>
-                    <p className="text-base text-foreground-2">{r.by === me ? 'You' : r.by}</p>
-                  </>
-                )}
-              </>
-            )}
+            {children}
           </div>
         </div>
       </SheetContent>
     </Sheet>
+  )
+}
+
+/** A past run of a deleted routine: its report alone, since there's no routine left to go back to. */
+export function DeletedRunSheet({ routineId, chatId, phone, onMissing }: { routineId: string; chatId: string; phone: boolean; onMissing: (chatId: string) => void }) {
+  const [preview, setPreview] = useRunPreview(chatId)
+  const heading = useSheetHeading(chatId)
+  return (
+    <RoutinePanel routineId={routineId} phone={phone} preview={preview} onClosePreview={() => setPreview(null)} heading={heading}>
+      <RoutineRun routineId={routineId} chatId={chatId} tap={phone ? TAP : undefined} heading={heading}
+        preview={phone ? undefined : preview} onPreview={phone ? undefined : setPreview}
+        onBack={() => closeRoutine()} onAsk={askAbout} onMissing={onMissing} />
+    </RoutinePanel>
+  )
+}
+
+export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: Item; chatId: string | null; phone: boolean; paused: boolean; actions: Actions }) {
+  useTraces()
+  const ctx = useCtx()
+  const { openTrace } = useUi.getState()
+  const { r, locked, on } = item
+  const [attempt, setAttempt] = useState(0)
+  const [quietOpen, setQuietOpen] = useState<string | null>(null)
+  const [preview, setPreview] = useRunPreview(chatId)
+  const history = useRunHistory(r.id, ctx.agent.routineRuns.filter(x => x.routine === r.id).length, attempt, ctx.S)
+  const rows = Array.isArray(history) ? runRows(history, nowOf()) : null
+  const runsList = useReveal<RunRow, HTMLDivElement>(rows ?? [], { resetKey: r.id })
+  const how = howOf(r, ctx.S, locked)
+  const me = userName(ctx)
+  const personal = personalSheetLine(r, me)
+  const heading = useSheetHeading(chatId)
+  const next = locked ? `Starts in ${STAGE_TAGS[r.need]}` : paused ? 'Paused with your Inhouse agent' : on ? fmtNextRun(r.next, display()) : "Off. It won't run until you turn it on."
+  const stepsOf = (l: { trace?: string }) => (l.trace && traceOf(l.trace) ? l.trace : undefined)
+  // The steps window opens once the sheet has closed, so the address's move doesn't close it again.
+  const steps = (trace: string) => closeRoutine(() => openTrace(trace))
+  const run = chatId === null ? null : { chatId, line: rows ? lineOf(rows, chatId) : undefined }
+  const runSteps = run?.line && stepsOf(run.line)
+  return (
+    <RoutinePanel routineId={r.id} phone={phone} preview={preview} onClosePreview={() => setPreview(null)} heading={heading}
+      menu={!locked && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <IconButton icon="more_horiz" label={`More for ${r.name}`} tip={false} className={cn(phone && TAP)} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" collisionPadding={16} aria-label="More routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
+            <MenuItem variant="destructive" disabled={!manages(item)} onSelect={() => actions.remove(item)}>
+              <Icon name="delete" size={18} />Delete
+            </MenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}>
+      {run ? (
+        <RoutineRun routineId={r.id} name={r.name} chatId={run.chatId} line={run.line} tap={phone ? TAP : undefined} heading={heading}
+          preview={phone ? undefined : preview} onPreview={phone ? undefined : setPreview}
+          onBack={() => backToRoutine(r.id)} onAsk={askAbout} onSteps={runSteps ? () => steps(runSteps) : undefined} />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <SheetTitle ref={heading} tabIndex={-1} className="text-2xl leading-heading font-semibold tracking-heading outline-none">{r.name}</SheetTitle>
+            {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
+            {locked && <StageTag tag={STAGE_TAGS[r.need]} />}
+          </div>
+          <p className="mt-1.5 text-base leading-note text-pretty text-foreground-3">{r.what}</p>
+
+          <div className="mt-5.5 rounded-2xl border border-border bg-card px-5 py-4.5">
+            <div className="flex items-center gap-3.5">
+              <div className="min-w-0 flex-1">
+                <div className={cn('text-lg font-semibold tracking-card', locked && 'text-foreground-3')}>{scheduleChip(r)}</div>
+                <div className="mt-1 text-sm text-muted-foreground">{next}</div>
+              </div>
+              {/* The same switch as the routine's row (the `r:<id>` toggle), never moved by the agent's pause; the server says who may switch it (`canManage`). */}
+              {!locked && <Switch on={item.on} label={`${r.name} on or off`} onChange={manages(item) ? () => actions.pause(item) : undefined} />}
+            </div>
+            {!locked && !manages(item) && <p data-only-maker className="mt-2 text-sm text-muted-foreground">{onlyMakerLine(r.by)}</p>}
+            {(how || personal) && (
+              <div className="mt-3.5 flex flex-col gap-2.25 border-t border-divider pt-3.5 text-sm text-foreground-3">
+                {how && <div className="flex items-center gap-2.25"><Icon name={how[0]} size={16} weight={400} className="flex-none text-brand" />{how[1]}</div>}
+                {personal && <div data-personal className="flex items-start gap-2.25"><Icon name="person" size={16} weight={400} className="mt-0.5 flex-none" />{personal}</div>}
+              </div>
+            )}
+          </div>
+
+          {!locked && (
+            <div className="mt-3.5 flex flex-wrap gap-2">
+              <Button size="lg" disabled={paused} onClick={() => actions.run(item)}><Icon name="play_arrow" size={18} />Run now</Button>
+              <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a task</Button>
+            </div>
+          )}
+
+          {r.builtIn && !locked && <CheckReads r={r} />}
+          {r.id === MORNING_CHECK && !locked && (
+            <button type="button" data-check-rules aria-haspopup="dialog" onClick={() => useUi.getState().openPop('rules')} className="group flex min-h-11 w-full items-center gap-3 rounded-lg text-left">
+              <span className="flex-none text-sm font-semibold">Rules</span>
+              <span className="min-w-0 flex-1 text-right text-sm text-muted-foreground">What your team told it to leave out</span>
+              <Icon name="chevron_right" size={18} className="flex-none text-muted-foreground transition-colors group-hover:text-foreground" />
+            </button>
+          )}
+
+          <div className="mt-7.5 mb-1 flex items-baseline gap-3">
+            <h3 className="flex-1 text-sm font-semibold">Last runs</h3>
+            {r.personal && r.personal.by !== me && <span className="text-sm text-muted-foreground">Private to {personLabel(r.personal.by)}</span>}
+          </div>
+          {history === 'failed' ? (
+            <div role="status" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-foreground-3">
+              {"Couldn't load the last runs."}
+              <Button variant="ghost" size="sm" onClick={() => setAttempt(n => n + 1)}>Try again</Button>
+            </div>
+          ) : rows === null ? (
+            // A small skeleton while the last runs are read, so "Made by" below doesn't move when they land.
+            <div role="status" data-runs-loading className="mt-2 flex flex-col gap-2">
+              <span className="sr-only">Loading the last runs</span>
+              <Skeleton aria-hidden="true" className="h-3.5 w-3/5 animate-none rounded-sm" />
+              <Skeleton aria-hidden="true" className="h-3.5 w-2/5 animate-none rounded-sm" />
+            </div>
+          ) : rows.length === 0 ? <p className="mt-2 text-sm text-foreground-3">Not run yet.</p> : (
+            <div ref={runsList.box}>
+            <ul aria-label="Last runs" className="m-0 list-none p-0">
+              {runsList.shown.map((l, i) => (
+                <RunLine key={l.key} l={l} first={i === 0} name={r.name} open={quietOpen === l.key} trace={stepsOf(l)}
+                  onOpen={l.chatId ? () => openRun(r.id, l.chatId!) : undefined}
+                  onToggle={l.folded ? () => setQuietOpen(o => (o === l.key ? null : l.key)) : undefined}
+                  onSteps={steps} />
+              ))}
+            </ul>
+            <ShowMore of={runsList} />
+            </div>
+          )}
+
+          {r.by && (
+            <>
+              <h3 className="mt-7 mb-1.5 text-sm font-semibold">Made by</h3>
+              <p className="text-base text-foreground-2">{r.by === me ? 'You' : r.by}</p>
+            </>
+          )}
+        </>
+      )}
+    </RoutinePanel>
   )
 }
 

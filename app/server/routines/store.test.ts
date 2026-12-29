@@ -255,6 +255,12 @@ describe('a deleted routine removed for good (route 194)', () => {
     expect(page).toMatchObject({ deleted: [], purged: [] })
   })
 
+  it('restored by a release from before the column, answers a stale or foreign write as any live routine does', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: null, purged_at_ms: NOW - MIN, rev: 3 }))
+    expect(await updateRoutine(db, r.id, 2, { enabled: false }, by(ALEX))).toMatchObject({ conflict: { rev: 3 } })
+    expect(await updateRoutine(db, r.id, 3, { enabled: false }, by(SAM))).toEqual({ refused: 'not_allowed' })
+  })
+
   it('restored by a release from before the column, then deleted again, is listed as deleted and can be restored', async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: null, purged_at_ms: NOW - MIN }))
     expect(await deleteRoutine(db, r.id, 1, by(ALEX))).toMatchObject({ ok: { rev: 2, deleted_at_ms: NOW, purged_at_ms: null } })

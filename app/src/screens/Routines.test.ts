@@ -3,7 +3,8 @@
 //  - a routine deleted in a task, or whose Undo has gone, is nowhere on the page, so nothing can bring it back;
 //  - Restore brings back another one, or leaves it listed as deleted;
 //  - someone who may not restore it gets a button the server refuses, and isn't told who can;
-//  - the real client's deleted routines, which it keeps apart from the live ones, aren't listed, or one shows twice.
+//  - the real client's deleted routines, which it keeps apart from the live ones, aren't listed, or one shows twice;
+//  - Activity's "Open run report" on a deleted routine's run finds nothing, or a link to no run at all opens an empty sheet.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -20,6 +21,7 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 const { agent, demo } = await import('../agent')
 const { useUi } = await import('../state/store')
 const { Routines } = await import('./Routines')
+const { goRoutine } = await import('./routine-route')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -27,7 +29,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 let root: ReturnType<typeof createRoot> | null = null
 let host: HTMLDivElement
-beforeEach(() => { store.clear(); demo!.reset(); useUi.setState({ page: 'routines', phone: false }) })
+beforeEach(() => { store.clear(); history.replaceState(null, '', '#/routines'); demo!.reset(); useUi.setState({ page: 'routines', phone: false }) })
 afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); vi.restoreAllMocks() })
 const open = async () => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
@@ -134,4 +136,37 @@ test('a deleted built-in check, or one this person may not manage, has no Remove
   expect(deleted().sort()).toEqual([check.id, 'rt_a'].sort())
   expect(await menuOf(check.name)).toBeNull()
   expect(await menuOf('Payouts')).toBeNull()
+})
+
+const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')
+const said = () => useUi.getState().toasts.map(t => t.text)
+
+test("a deleted routine's run opens its report with a line saying so, in Deleted and once removed for good", async () => {
+  const r = agent.read().routines.find(x => x.name === 'Amazon payout check')!
+  const chatId = (await agent.routineRunHistory(r.id)).runs[0]!.chatId!
+  await agent.deleteRoutine(r.id)
+  await open()
+  for (const purge of [false, true]) {
+    if (purge) await act(async () => { await agent.purgeRoutine(r.id) })
+    await act(async () => { goRoutine(r.id, chatId) })
+    await vi.waitFor(async () => { await act(async () => {}); expect(sheet()?.querySelector('[data-run-report]')).toBeTruthy() })
+    expect(sheet()!.querySelector('h2')!.textContent).toBe(r.name)
+    expect(sheet()!.textContent).toContain('This routine was deleted. Its past runs are kept.')
+    // Nothing here acts on a routine that's gone.
+    expect(sheet()!.querySelector(`button[aria-label="More for ${r.name}"]`)).toBeNull()
+    expect(said()).not.toContain("That routine isn't here any more.")
+    act(() => { history.replaceState(null, '', '#/routines'); window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    expect(sheet()).toBeNull()
+  }
+})
+
+test("a link to a routine or a run that isn't there lands on the list and says so", async () => {
+  await open()
+  for (const chatId of [null, 'rc_nope']) {
+    useUi.setState({ toasts: [] })
+    await act(async () => { goRoutine('rt_nope', chatId) })
+    await vi.waitFor(async () => { await act(async () => {}); expect(said()).toEqual(["That routine isn't here any more."]) })
+    expect(sheet()).toBeNull()
+    expect(location.hash).toBe('#/routines')
+  }
 })

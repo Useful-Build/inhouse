@@ -72,7 +72,7 @@ export function auditReader({ db }: { db: D1Database }) {
         const found = await all<{ id: string; name: string | null }>(db, stmt(`SELECT id, name FROM members WHERE id IN (${chunk.map(() => '?').join(', ')})`, ...chunk))
         for (const m of found) names[m.id] = m.name ?? FORMER_MEMBER
       }
-      // The routines the lines name, by their current name (a routine since purged has none, and its line says so).
+      // The routines the lines name, by their current name (one whose row is gone has none, and its line says so).
       const routineIds = [...new Set(lines.flatMap(l => ('routineId' in l.args && typeof l.args.routineId === 'string' ? [l.args.routineId] : [])))]
       const routines: Record<string, string> = {}
       for (let i = 0; i < routineIds.length; i += 90) {

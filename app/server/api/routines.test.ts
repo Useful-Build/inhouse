@@ -18,8 +18,8 @@
 //     one it would show; a routine with no runs isn't an empty list; an unknown (another brand's), deleted or malformed
 //     id answers anything but 404;
 //  8. route 175: a team member can't read a routine run's chat, or anyone reads through it a chat that isn't a started
-//     run of that routine (a person's chat named by a slot, a chat with no slot, another routine's run, a run of a
-//     deleted routine, a run that never started); reading it opens a door to sending in it (route 29 stays 404);
+//     run of that routine (a person's chat named by a slot, a chat with no slot, another routine's run, a run that
+//     never started); a deleted routine's run is lost, or opens for someone who couldn't read it before; reading it opens a door to sending in it (route 29 stays 404);
 //  9. a team routine's run summary shows on route 52 or 86 to a viewer who may not read that run's chat (its creator
 //     holds a personal connection); route 175 lists a card the reader may not see on Approvals, or none of the run's;
 //     an approval card names its run's chat to a viewer who may not read it.
@@ -516,20 +516,38 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
     }
   })
 
+  it("a deleted routine's run still opens for whoever could read it, named as deleted, once it's removed for good too", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const chatId = `rc_${r.id.slice(3)}`
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}` })
+    await db.batch([chat(chatId, 'm_system'), said(chatId, 0, 'user', 'Check stock'), said(chatId, 1, 'agent', 'Two items are low.')])
+    expect((await read(person(SAM), r.id, chatId)).body).not.toHaveProperty('deletedRoutine')
+    const report = { status: 200, body: { messages: [{ part: { text: 'Two items are low.' } }, { text: 'Check stock' }], deletedRoutine: { name: r.name } } }
+    try {
+      for (const purgedAt of [null, NOW]) {
+        await db.prepare('UPDATE routines SET deleted_at_ms = ?, purged_at_ms = ? WHERE id = ?').bind(NOW, purgedAt, r.id).run()
+        for (const who of [person(ALEX), person(SAM), person(ADMIN, 'admin')]) expect(await read(who, r.id, chatId)).toMatchObject(report)
+        await connect('rtdalex', ALEX).run()
+        expect(await read(person(ALEX), r.id, chatId)).toMatchObject(report)
+        for (const who of [person(SAM), person(ADMIN, 'admin')]) expect(await read(who, r.id, chatId)).toEqual(NOT_FOUND)
+        await db.prepare("DELETE FROM tool_connections WHERE slug = 'rtdalex'").run()
+      }
+    } finally {
+      await db.prepare("DELETE FROM tool_connections WHERE slug = 'rtdalex'").run()
+    }
+  })
+
   it("refuses a chat that isn't a started run of this routine, and sending in a run's chat stays 404", async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const other = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    const gone = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
-    const run = `rc_${r.id.slice(3)}`, notStarted = `rc_ns${r.id.slice(5)}`, mine = `c_${r.id.slice(3)}`, orphan = `rc_or${r.id.slice(5)}`, goneRun = `rc_${gone.id.slice(3)}`
+    const run = `rc_${r.id.slice(3)}`, notStarted = `rc_ns${r.id.slice(5)}`, mine = `c_${r.id.slice(3)}`, orphan = `rc_or${r.id.slice(5)}`
     await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: run, turn_id: `t_${run}` })
     await insertSlot({ routine_id: r.id, local_date: '2026-06-02', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: notStarted, state: 'claimed', started_at_ms: null, ended_at_ms: null, outcome: null })
     // A slot row naming a person's chat: the run rule must not admit it, not even for that person.
     await insertSlot({ routine_id: r.id, local_date: '2026-06-03', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: mine, turn_id: `t_${mine}` })
-    await insertSlot({ routine_id: gone.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: goneRun, turn_id: `t_${goneRun}` })
-    await db.batch([chat(run, 'm_system'), chat(notStarted, 'm_system'), chat(mine, ALEX), chat(orphan, 'm_system'), chat(goneRun, 'm_system')])
-    await db.prepare('UPDATE routines SET deleted_at_ms = ? WHERE id = ?').bind(NOW, gone.id).run()
+    await db.batch([chat(run, 'm_system'), chat(notStarted, 'm_system'), chat(mine, ALEX), chat(orphan, 'm_system')])
     for (const who of [person(ALEX), person(SAM), person(ADMIN, 'admin')]) {
-      for (const [id, chatId] of [[r.id, notStarted], [r.id, mine], [r.id, orphan], [other.id, run], [gone.id, goneRun], ['rt_OtherBrandAAAAAAAAAAAA', run], ['nope', run], [r.id, 'bad id']]) {
+      for (const [id, chatId] of [[r.id, notStarted], [r.id, mine], [r.id, orphan], [other.id, run], ['rt_OtherBrandAAAAAAAAAAAA', run], ['nope', run], [r.id, 'bad id']]) {
         expect(await read(who, id, encodeURIComponent(chatId)), `${id} ${chatId}`).toEqual(NOT_FOUND)
       }
       // Read-only: the chat itself (route 24) and sending in it (route 29) answer as any chat that isn't yours.
