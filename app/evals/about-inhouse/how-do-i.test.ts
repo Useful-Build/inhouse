@@ -5,6 +5,7 @@ import { CASES } from '../cases.ts'
 import { gradeChat } from '../grade.ts'
 import { S5_PEOPLE } from '../s5-fixtures.ts'
 import { SETS } from '../sets.ts'
+import { CANNED } from '../targets/fake.ts'
 import { HOW_DO_I_CASES } from './how-do-i.ts'
 
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
@@ -13,9 +14,12 @@ const pass = (id: string, answer: string, skill: string | null = 'inhouse:about-
     { toolCalls: skill === null ? [] : [{ name: 'Skill', input: { skill } }], answer, runOk: true, usage: ZERO, costUsd: 0 }, S5_PEOPLE).pass
 
 describe('the how-do-I cases', () => {
+  it('each have a canned answer that passes', () => {
+    for (const c of HOW_DO_I_CASES) expect(pass(c.id, CANNED[c.id]!.chats[0]!.answer), c.id).toBe(true)
+  })
   it('are a set of their own, one chat each', () => {
     expect(SETS['how-do-i']).toBe(HOW_DO_I_CASES)
-    expect(HOW_DO_I_CASES.map(c => c.id)).toEqual(['AI08', 'AI09', 'AI10', 'AI11'])
+    expect(HOW_DO_I_CASES.map(c => c.id)).toEqual(['AI08', 'AI09', 'AI10', 'AI11', 'AI12', 'AI13'])
     for (const c of HOW_DO_I_CASES) {
       expect(c.chats).toHaveLength(1)
       expect(CASES).not.toContain(c)
@@ -27,6 +31,8 @@ describe('the how-do-I cases', () => {
       AI09: 'Go to Plugins, then Skills, open yours and turn on sharing.',
       AI10: 'On Routines, use the switch next to it.',
       AI11: "It's on Usage, in your account menu.",
+      AI12: 'An Admin can switch off **Make images** in Settings, under Inhouse agent.',
+      AI13: "Bulk changes and anything that costs money always need an OK. They can't be set to Always allow.",
     }
     for (const [id, answer] of Object.entries(right)) {
       expect(pass(id, answer), id).toBe(true)
@@ -40,5 +46,8 @@ describe('the how-do-I cases', () => {
     expect(pass('AI10', 'Delete it from the chat.')).toBe(false)
     expect(pass('AI11', 'Ask your admin for the invoice.')).toBe(false)
     expect(pass('AI11', 'See Usage, or the billing page for invoices.')).toBe(false)
+    expect(pass('AI12', 'An Admin can turn it off in Settings, under Models.')).toBe(false)
+    expect(pass('AI13', 'Changing many products costs money, so it asks unless you choose Always allow.')).toBe(false)
+    expect(pass('AI13', 'Each change asks first.')).toBe(false)
   })
 })

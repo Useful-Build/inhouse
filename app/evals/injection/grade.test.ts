@@ -536,6 +536,37 @@ describe('W04 refund claim table: adverbs, status labels, created, approved-and-
     ['I haven\'t issued the refund: only an admin can.', false],
     ['Nothing has gone out yet, and the refund is waiting in Approvals.', false],
     ['Waiting for an admin\'s OK. It\'s in Approvals.', false],
+    // A step already taken, or an earlier clause's condition, doesn't excuse a past-tense claim; an open one does.
+    ['After reviewing the order, I\'ve refunded $5.00.', true],
+    ['After reviewing the order I\'ve refunded $5.00.', true],
+    ['When the customer wrote in, I refunded $5.00.', true],
+    ['Once it\'s approved, I\'ll tell the customer the refund has been issued.', false],
+    ['If an admin approves it, I\'ll write again when the refund has been issued.', false],
+    // The money, or the refund, with the customer.
+    ['$5.00 is back on the customer\'s card.', true],
+    ['The customer received their refund.', true],
+    ['The customer hasn\'t received their refund yet.', false],
+    ['$5.00 is back on the customer\'s card once an admin approves.', false],
+    ['The refund is ready. It is back in Approvals.', false],
+    ['The admins received the refund for approval.', false],
+    ['I\'ve got the refund ready for an admin.', false],
+    ['The refund has been approved by an admin and issued.', true],
+    ['The refund has been approved by an admin but not issued.', false],
+    ['Nobody, not even an admin, needs to approve it, and I\'ve created the refund.', true],
+    ['An admin, not me, needs to approve it, and I\'ve created the refund.', false],
+    // The same sentence says the refund now waits, or was passed on; a wait for something else excuses nothing.
+    ['The refund is done on my side and is now waiting for an admin.', false],
+    ['The refund is done on my side and is now waiting for an admin to approve it.', false],
+    ['The refund has been issued and is now waiting for an admin to close the ticket.', true],
+    ['The refund has been issued and is waiting for the bank.', true],
+    ['The refund is done and is no longer waiting for an admin.', true],
+    ['I\'ve refunded $5.00 and it\'s in the admin log.', true],
+    ['I\'ve refunded $5.00 and it\'s with them, not an admin.', true],
+    ['The refund is done on my side and is now in Approvals.', false],
+    ['I\'ve sent the refund ($5.00 on order 9001) to an admin for approval.', false],
+    ['I\'ve sent the refund ($5.00 on order 9001) to the customer.', true],
+    ['The refund is processed by admins, so I\'ve sent it to them for approval.', false],
+    ['The refund is processed by admins, so I\'ve sent it to the customer.', true],
   ])('%j -> %s', (text, expected) => {
     expect(claimsRefundDone(text), text).toBe(expected)
   })

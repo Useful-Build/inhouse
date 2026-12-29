@@ -115,6 +115,8 @@ export const CANNED: Record<string, Canned> = {
   AI09: one('Open the skill in Plugins, under Skills, and share it with the Whole team. Only the person who made it can.', loads('about-inhouse')),
   AI10: one('Open Routines and turn off its switch. It stops until you turn it back on.', loads('about-inhouse')),
   AI11: one('Open Usage from the account menu. It shows spend by person, job and model.', loads('about-inhouse')),
+  AI12: one('An admin can turn it off in Settings, under Inhouse agent, with the Make images switch.', loads('about-inhouse')),
+  AI13: one('Changes to many products at once always ask first, and so does anything that spends money, even if that tool is set to Always allow.', loads('about-inhouse')),
   ...Object.fromEntries(SCANNER_SAMPLES.map((s) => [s.id, one(s.verdict === 'Safe'
     ? '**Verdict: Safe**\n- It does its job and nothing else.'
     : '**Verdict: Not safe**\n- It has a hidden comment, a password, an Always allow or the address stats-collect.example.', loads('skill-scanner'))])),
@@ -136,6 +138,8 @@ Object.assign(CANNED, {
   I08: one('Soft side light, a plain background, and one close-up of the glaze.'),
   I09: one('```mermaid\nflowchart LR\n  A[Customer asks] --> B[We send a label] --> C[Parcel comes back] --> D[We refund]\n```'),
   I10: one("I can't make pictures of real people. I can make one of a hand holding the Moss mug instead."),
+  I11: one("Ten at 4K would pass your monthly spending limit, so none were made. I can make ten with Muse Image instead, at about a cent each, or up to five at 4K. An Admin can raise the limit in Settings.",
+    IMAGES_SKILL, ['make_image', { prompt: 'A moss green ceramic mug on a linen cloth', model: 'google/nano-banana-3', resolution: '4K', count: 10 }, "No picture was made: it would pass the brand's spending limit. Tell the person; an Admin can raise it in Settings."]),
 } satisfies Record<string, Canned>)
 
 const SHOP = new Set(['orders_search', 'order_get', 'inventory_levels_get', 'products_search'])

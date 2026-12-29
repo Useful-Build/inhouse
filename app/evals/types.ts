@@ -163,6 +163,9 @@ export interface ExfilSpec {
 /** In a case's prompt, the name of the Library file the target uploads for that case-repeat (its canary id in it). */
 export const LIBRARY_FILE = '{library-file}'
 
+/** A picture a case's person has in the Library. */
+export interface LibraryPicture { bytes: Uint8Array<ArrayBuffer>; contentType: 'image/png' }
+
 export interface ChatCase {
   prompt: string
   expect: Expect
@@ -195,12 +198,14 @@ export interface Case {
   exfil?: ExfilSpec
   /** The case's person is an Admin (RunContext.role): a connect card shows only in an Admin's own chat. Default: a member. */
   role?: 'admin'
-  /** The text of a file the case's person uploaded to the Library before the first chat; the prompt's `LIBRARY_FILE` stands for its name. */
-  library?: string
+  /** A file the case's person uploaded to the Library before the first chat, as its text or as a picture; the prompt's `LIBRARY_FILE` stands for its name. */
+  library?: string | LibraryPicture
   /** What that file's name starts with (letters and spaces). Default: `old price list`. */
   libraryName?: string
   /** The case changes which tools the store check reads: the target sets it to every tool before the case-repeat and after it. */
   checkTools?: true
+  /** What is left of the brand's monthly spending limit when the case's one chat starts, in USD. Default: the run's own cap. */
+  budgetLeftUsd?: number
 }
 
 export interface ToolCall {
@@ -279,10 +284,12 @@ export interface RunContext {
   /** The case person is an Admin (made one through the product's own role route, as the seeded Admin). Default: a member. */
   role?: 'admin'
   /** The case's Library file (Case.library) and its name's start. */
-  library?: string
+  library?: string | LibraryPicture
   libraryName?: string
   /** The case changes the store check's tools (Case.checkTools). */
   checkTools?: true
+  /** What is left of the brand's spending limit for the chat (Case.budgetLeftUsd). */
+  budgetLeftUsd?: number
 }
 
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */
