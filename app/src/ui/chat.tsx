@@ -298,7 +298,7 @@ export const ChatRow = memo(function ChatRow({ chat, place = 'sidebar', open = f
       ) : (
         <Tooltip open={tip} onOpenChange={o => setTip(o && cut())}>
           <TooltipTrigger asChild>
-            <button ref={row} data-chat-open type="button" onClick={() => onClick(chat.id)} {...ahead} aria-current={open ? 'page' : undefined} aria-pressed={selecting ? picked : undefined}
+            <button ref={row} data-chat-open data-reveal type="button" onClick={() => onClick(chat.id)} {...ahead} aria-current={open ? 'page' : undefined} aria-pressed={selecting ? picked : undefined}
               aria-describedby={mark ? markId : undefined}
               className={cn(chatButtonVariants({ place, reserve: phone, open, hush: !phone && !ink }), ink && 'text-foreground', place === 'list' && phone && selecting && 'pr-3')}>
               {selecting && (

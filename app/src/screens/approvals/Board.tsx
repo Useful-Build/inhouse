@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Button, Icon, PageHeader } from '../../ui'
 import { TAP } from '../../ui/fields'
 import { LoadError } from '../../ui/retry'
+import { ShowMore, useReveal } from '../../ui/show-more'
 import { AskCard } from '../chat/AskCard'
 import { groupSaid, nextUp, rowsOf, saidOf, SECTIONS, versionOf } from './rows'
 import type { DraftRow, Row } from './rows'
@@ -152,6 +153,7 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
   const nothing = !loading && asks.state !== 'error' && drafts.note === undefined && rows.length === 0
   // The newest answer is already on the line under the title.
   const history = said.filter(s => s !== last && (s.kind !== 'draft' || !ids.includes(s.id)))
+  const answeredList = useReveal<Said, HTMLElement>(history)
   return (
     <div ref={board} data-approvals className={cn('flex min-w-0 flex-col', !phone && 'min-h-0 flex-1')}>
       <div className={cn(COLUMN, 'flex-none pt-6')}>
@@ -197,15 +199,16 @@ export function Board({ asks, drafts = NO_DRAFTS, reading = false }: {
               <Button variant="outline" size="lg" className={cn('mt-5', phone && TAP)} onClick={() => go('today')}>Back to Today</Button>
             </div>
             {history.length > 0 && (
-              <section aria-labelledby={`${id}-said`} className="mt-9 w-full max-w-150">
+              <section ref={answeredList.box} aria-labelledby={`${id}-said`} className="mt-9 w-full max-w-150">
                 <h2 id={`${id}-said`} className="m-0 pb-1.5 text-sm font-medium text-muted-foreground">Answered</h2>
                 <ul className="m-0 list-none p-0">
-                  {history.map((s, i) => (
-                    <li key={i} className="flex items-start gap-2.5 py-1.5 text-sm leading-body text-muted-foreground">
+                  {answeredList.shown.map((s, i) => (
+                    <li key={i} data-reveal tabIndex={-1} className="flex items-start gap-2.5 py-1.5 text-sm leading-body text-muted-foreground">
                       <Icon name="check" size={16} className="mt-0.25 flex-none" /><span className="min-w-0 flex-1 wrap-anywhere">{wordsOf(s)}</span>
                     </li>
                   ))}
                 </ul>
+                <ShowMore of={answeredList} />
               </section>
             )}
           </div>

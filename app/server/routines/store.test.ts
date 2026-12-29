@@ -195,12 +195,23 @@ describe('the routines list (route 52)', () => {
     } as unknown as D1Database
     await work(slot.chat_id!, 1)
     await work('c_store_other', 1)
-    const before = await allRoutines(counted)
+    const before = await allRoutines(counted, NOW)
     const small = read
     await work('c_store_many', 500)
-    expect(await allRoutines(counted)).toEqual(before)
+    expect(await allRoutines(counted, NOW)).toEqual(before)
     expect(before.live).toMatchObject([{ id: r.id, last_tools_json: '["mcp__apps__shopify_orders_search"]', drafted: 1 }])
     expect(read).toBe(small)
+  })
+})
+
+describe('the deleted routines a person can restore', () => {
+  const DAY = 24 * 60 * MIN
+  it('lists those deleted in the last 30 days, newest first, and keeps the older rows', async () => {
+    const at = async (days: number) => (await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW - days * DAY }))).id
+    const [old, edge, recent, today] = [await at(31), await at(30), await at(29), await at(0)]
+    const ids = (await allRoutines(db, NOW)).deleted.map(r => r.id).filter(id => [old, edge, recent, today].includes(id))
+    expect(ids).toEqual([today, recent])
+    expect(await readRoutine(db, old)).not.toBeNull()
   })
 })
 

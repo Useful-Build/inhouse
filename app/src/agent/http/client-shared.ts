@@ -96,7 +96,7 @@ export const EMPTY_DATA: AgentData = {
   defaultModel: '',
   chat: { chats: [] },
   library: { places: [] },
-  more: { audit: false, members: false, chats: false },
+  more: { audit: false, members: false, chats: false, activity: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>,
   help: [],
 }
@@ -230,6 +230,7 @@ export interface Slices {
   pause: PauseState
   /** Route 59, the first page: Activity's lines, newest first (split into today and earlier when `read()` builds the data). */
   activity: ActivityLine[]
+  activityNext: string | null
   /** Route 60: the bell's notifications, newest first. Replaced, never changed in place, so `listNotifications()` is stable between changes. */
   notifications: AgentNotification[]
   /** Route 62: the Library's live files, newest first. Replaced, never changed in place, so `listFiles()` is stable between changes. */

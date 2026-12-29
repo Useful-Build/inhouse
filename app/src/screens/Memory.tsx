@@ -11,6 +11,7 @@ import type { MemoryOf } from '../state/store'
 import { Button, CardGrid, Icon, IconButton, PluginPage, Segmented, Switch } from '../ui'
 import { Confirm } from '../ui/fields'
 import { ListGate } from '../ui/list-state'
+import { ShowMore, useReveal } from '../ui/show-more'
 import { LoadError } from '../ui/retry'
 import { gateOf } from './list-gate'
 import { memoryBy, newestFirst, previousWords, proposedBy, waitingWords, wordDiff } from './memory/words'
@@ -43,7 +44,7 @@ function Line({ l, own, mayChange, mayForget, approves, fresh, seen }: { l: Memo
   // A list longer than the window: the words an admin just approved come into view.
   useEffect(() => { if (fresh) row.current?.scrollIntoView?.({ block: 'nearest' }) }, [fresh])
   return (
-    <li ref={row} data-memory-line onAnimationEnd={e => { if (fresh && e.target === e.currentTarget) seen() }} className={cn('group/line relative -mx-3 flex scroll-my-10 items-baseline gap-x-4.5 gap-y-1 rounded-plugin-control px-3 py-2.25 transition-colors hover:bg-tile has-focus-visible:bg-tile dark:hover:bg-fill dark:has-focus-visible:bg-fill max-sm:flex-wrap', fresh && 'memory-flash')}>
+    <li ref={row} data-memory-line data-reveal tabIndex={-1} onAnimationEnd={e => { if (fresh && e.target === e.currentTarget) seen() }} className={cn('group/line relative -mx-3 flex scroll-my-10 items-baseline gap-x-4.5 gap-y-1 rounded-plugin-control px-3 py-2.25 transition-colors hover:bg-tile has-focus-visible:bg-tile dark:hover:bg-fill dark:has-focus-visible:bg-fill max-sm:flex-wrap', fresh && 'memory-flash')}>
       <div className="min-w-0 flex-1 text-md leading-normal text-pretty wrap-anywhere max-sm:basis-full">
         <p className="m-0">{l.text}</p>
         {previous && <p className={cn(META, 'mt-0.5')}>{previous.was} <span className="whitespace-nowrap">{previous.approved}</span></p>}
@@ -164,6 +165,7 @@ export function Memory() {
   const teams = kept(data.memory.team.flatMap(g => g.lines))
   const own = kept(data.memory.personal)
   const lines = team ? teams : own
+  const paged = useReveal(lines, { resetKey: of })
   const segment = (icon: string, label: string, n: number): ReactNode => (
     <span className="inline-flex items-center gap-1.5"><Icon name={icon} size={16} />{label}{gate.state === 'ready' && <span className="font-normal text-muted-foreground tabular-nums">{n}</span>}</span>
   )
@@ -182,13 +184,14 @@ export function Memory() {
         <div className="mt-7 flex flex-wrap items-start gap-7">
           <section aria-label={team ? 'Team memory' : 'Your memory'} className="min-w-0 grow-999 basis-130">
             <ListGate {...gate} what="what your Inhouse agent remembers">
-              <div className={cn(PANEL, 'px-7.5 pt-4 pb-4.5 max-sm:px-5')}>
+              <div ref={paged.box} className={cn(PANEL, 'px-7.5 pt-4 pb-4.5 max-sm:px-5')}>
                 {lines.length === 0 && <p role="status" className="m-0 py-10 text-center text-base text-pretty text-muted-foreground">{team ? 'Nothing saved yet. Tell Inhouse something in a task.' : learns ? 'Nothing saved yet. Tell Inhouse something in a task, or let it learn as you work.' : 'Nothing saved yet.'}</p>}
                 {lines.length > 0 && (
                   <ul className="m-0 list-none p-0">
-                    {lines.map(l => <Line key={l.key} l={l} own={!team} mayChange={saves} mayForget={!team || approves} approves={approves} fresh={fresh === l.key} seen={() => setFresh(null)} />)}
+                    {paged.shown.map(l => <Line key={l.key} l={l} own={!team} mayChange={saves} mayForget={!team || approves} approves={approves} fresh={fresh === l.key} seen={() => setFresh(null)} />)}
                   </ul>
                 )}
+                <ShowMore of={paged} />
               </div>
             </ListGate>
           </section>

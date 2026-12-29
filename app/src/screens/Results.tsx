@@ -22,6 +22,7 @@ import { NO_MOTION } from '../ui/motion'
 import { LoadError } from '../ui/retry'
 import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
 import { goRoutine } from './routine-route'
+import { ShowMore, useReveal } from '../ui/show-more'
 import { MONEY_WORDS, changeLine, figures, fixBadge, fixLine, foundLine, hasStep, headline, heldOf, moneyKey, monthOf, nothingRan, others, periodLabel, stepPeriod, weekOf } from './results/words'
 import type { Figure, Proof } from './results/words'
 
@@ -97,9 +98,9 @@ function RecordRow({ row, framed }: { row: Row; framed?: boolean }) {
   </>
   const look = cn('flex min-h-13 w-full items-center gap-3 py-2.5 text-left', framed && 'px-5 py-3')
   return (
-    <li data-results-row className="border-b border-divider last:border-b-0">
+    <li data-results-row data-reveal={row.open ? undefined : true} tabIndex={row.open ? undefined : -1} className="border-b border-divider last:border-b-0">
       {row.open
-        ? <button type="button" onClick={row.open} className={cn(look, 'group', framed ? FRAMED_HOVER : 'rounded-md')}>{body}<Icon name="chevron_right" size={17} className="flex-none text-muted-foreground transition-colors group-hover:text-foreground" /></button>
+        ? <button type="button" data-reveal onClick={row.open} className={cn(look, 'group', framed ? FRAMED_HOVER : 'rounded-md')}>{body}<Icon name="chevron_right" size={17} className="flex-none text-muted-foreground transition-colors group-hover:text-foreground" /></button>
         : <div className={look}>{body}</div>}
     </li>
   )
@@ -110,6 +111,7 @@ function ProofSheet({ title, rows, onClose }: { title: string; rows: Row[]; onCl
   const phone = useUi(s => s.phone)
   const before = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const paged = useReveal<Row, HTMLDivElement>(rows)
   return (
     <Sheet open onOpenChange={o => { if (!o) onClose() }}>
       <SheetContent ref={panel} side={phone ? 'bottom' : 'right'} showCloseButton={false} aria-describedby={undefined}
@@ -122,7 +124,10 @@ function ProofSheet({ title, rows, onClose }: { title: string; rows: Row[]; onCl
           <SheetTitle className="min-w-0 flex-1 text-xl font-semibold tracking-card">{title}</SheetTitle>
           <IconButton icon="close" label="Close" tip={false} onClick={onClose} className={phone ? TAP : undefined} />
         </div>
-        <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto px-6 pb-5">{rows.map(r => <RecordRow key={r.key} row={r} />)}</ul>
+        <div ref={paged.box} className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">
+          <ul className="m-0 list-none p-0">{paged.shown.map(r => <RecordRow key={r.key} row={r} />)}</ul>
+          <ShowMore of={paged} />
+        </div>
       </SheetContent>
     </Sheet>
   )
@@ -162,8 +167,9 @@ function FigureCell({ f, onProof }: { f: Figure; onProof: (p: Proof) => void }) 
 const STRIP = 'grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-divider shadow-card xl:grid-cols-4'
 
 function Body({ r, me, d, onProof }: { r: ResultsAnswer; me: string; d: Display; onProof: (p: Proof) => void }) {
-  if (nothingRan(r)) return <div data-results-sentence className="mt-6"><EmptyState>{headline(r, d)}</EmptyState></div>
   const rest = others(r)
+  const fixes = useReveal<ResultsAnswer['fixes'][number], HTMLDivElement>(rest)
+  if (nothingRan(r)) return <div data-results-sentence className="mt-6"><EmptyState>{headline(r, d)}</EmptyState></div>
   const both = rest.length > 0 && r.money.length > 0
   return <>
     <p data-results-sentence className="m-0 mt-2 text-xl font-medium text-balance">{headline(r, d)}</p>
@@ -173,9 +179,12 @@ function Body({ r, me, d, onProof }: { r: ResultsAnswer; me: string; d: Display;
     {(rest.length > 0 || r.money.length > 0) && (
       <div className="mt-6 grid items-start gap-4 md:grid-cols-5">
         {rest.length > 0 && (
-          <ListCard title="Fixes to look at" count={fmtCount(rest.length, d)} className={both ? 'md:col-span-3' : 'md:col-span-5'}>
-            {rest.map(f => <RecordRow key={f.id} row={listRow(f, d)} framed />)}
-          </ListCard>
+          <div ref={fixes.box} className={cn('min-w-0', both ? 'md:col-span-3' : 'md:col-span-5')}>
+            <ListCard title="Fixes to look at" count={fmtCount(rest.length, d)}>
+              {fixes.shown.map(f => <RecordRow key={f.id} row={listRow(f, d)} framed />)}
+            </ListCard>
+            <ShowMore of={fixes} />
+          </div>
         )}
         {r.money.length > 0 && (
           <ListCard title="Money on your records" count={fmtCount(r.money.length, d)} className={both ? 'md:col-span-2' : 'md:col-span-5'}>

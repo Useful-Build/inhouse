@@ -15,6 +15,7 @@ import { Button, CardGrid, EmptyState, Icon, IconButton, MenuItem, NavItem, Page
 import { Confirm, SearchBox, TAP, TAP_ROW } from '../ui/fields'
 import { Select } from '../ui/select-field'
 import { ListGate } from '../ui/list-state'
+import { ShowMore, useReveal } from '../ui/show-more'
 import { gateOf } from './list-gate'
 import { listState } from '../state/derive'
 import { SmallPicture, TypeBadge } from './library/Previews'
@@ -95,6 +96,7 @@ export function Library() {
   }, [deletedFiles, q])
   const matching = useMemo(() => (inDeleted ? searchedDeleted : searched.filter(f => place === 'all' || f.place === place)), [inDeleted, searchedDeleted, searched, place])
   const shown = useMemo(() => matching.filter(f => tab === 'all' || f.kind === tab).sort((a, b) => SORT_BY[sort](a, b, inDeleted)), [matching, tab, sort, inDeleted])
+  const paged = useReveal(shown, { resetKey: `${place}|${tab}|${sort}|${q}` })
   const count = (k: Tab) => (k === 'all' ? matching.length : matching.filter(f => f.kind === k).length)
   const placeOf = (id: string): LibraryPlace => {
     const p = places.find(x => x.id === id)
@@ -350,7 +352,7 @@ export function Library() {
             </EmptyState>
             {(q.trim() || tab !== 'all') && <Button variant="outline" className={cn(phone && TAP_ROW)} onClick={() => { search(''); pickTab('all') }}>Clear</Button>}
           </div>
-        ) : shownView === 'list' ? (
+        ) : (<div ref={paged.box}>{shownView === 'list' ? (
           <div ref={list} tabIndex={-1} role="list" aria-label="Files" className="@container mt-4 rounded-2xl border border-border bg-card px-2 py-1">
             {/* The columns need room: in a narrow list (the container, not the window) each row is a name over its details. */}
             <div className="hidden items-center gap-1 border-b border-divider @2xl:flex">
@@ -360,14 +362,14 @@ export function Library() {
               {/* Room for each row's menu button (or Restore). */}
               <span aria-hidden="true" className={inDeleted ? cn('h-8 flex-none', RESTORE_W) : 'size-8 flex-none'} />
             </div>
-            {shown.map(f => <Row key={f.id} file={f} phone={phone} selecting={selecting} gone={inDeleted} on={!!picked[f.id]} onClick={onClickOf(f)} menu={menuFor(f)} />)}
+            {paged.shown.map(f => <Row key={f.id} file={f} phone={phone} selecting={selecting} gone={inDeleted} on={!!picked[f.id]} onClick={onClickOf(f)} menu={menuFor(f)} />)}
           </div>
         ) : (
           // Room around each tile for the Select and focus rings it draws outside itself.
           <CardGrid ref={list} tabIndex={-1} role="list" aria-label="Files" size="sm" className={cn('mt-4 p-1', GALLERY_GAPS)}>
-            {shown.map(f => <GalleryCard key={f.id} file={f} selecting={selecting} gone={inDeleted} on={!!picked[f.id]} onClick={onClickOf(f)} menu={menuFor(f)} />)}
+            {paged.shown.map(f => <GalleryCard key={f.id} file={f} selecting={selecting} gone={inDeleted} on={!!picked[f.id]} onClick={onClickOf(f)} menu={menuFor(f)} />)}
           </CardGrid>
-        )}
+        )}<ShowMore of={paged} /></div>)}
         </div>
       </section>
 
@@ -417,7 +419,7 @@ function Row({ file: f, phone, selecting, gone, on, onClick, menu }: { file: Lib
   return (
     <div role="listitem" className={`group flex items-center gap-1 rounded-lg transition ${on ? 'bg-fill' : 'hover:bg-accent'}`}>
     {/* The list is a container: from 42rem wide the row is columns, below it a name over its details. */}
-    <Body data-file data-file-id={f.id} {...(onClick ? { type: 'button' as const, onClick, 'aria-pressed': selecting ? on : undefined } : {})}
+    <Body data-file data-file-id={f.id} data-reveal tabIndex={onClick ? undefined : -1} {...(onClick ? { type: 'button' as const, onClick, 'aria-pressed': selecting ? on : undefined } : {})}
       className={`box-border flex min-h-13.5 min-w-0 flex-1 items-center gap-3.5 rounded-lg px-3 py-2 text-left text-sm @2xl:grid ${LIST_COLS_AT}`}>
       <span className="flex min-w-0 flex-1 items-center gap-3">
         {selecting && <span aria-hidden="true" className={`box-border flex size-5 flex-none items-center justify-center rounded-full text-primary-foreground ${on ? 'bg-primary' : 'border-hairline border-border-strong bg-card'}`}>{on && <Icon name="check" size={14} weight={500} />}</span>}
