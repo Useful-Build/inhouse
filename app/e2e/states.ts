@@ -343,6 +343,9 @@ export const STATES: UiState[] = [
       await row.getByRole('button', { name: /^Actions for / }).click()
       await page.getByRole('menuitem', { name: 'Delete' }).click()
       await page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Delete', exact: true }).click()
+      // The toast sits over the menu: close it first.
+      await page.locator('[data-toast]').getByRole('button', { name: 'Dismiss' }).click()
+      await expect(page.locator('[data-toast]')).toHaveCount(0)
       const gone = main.locator('[data-deleted-routine]').filter({ hasText: name })
       await gone.scrollIntoViewIfNeeded()
       await gone.getByRole('button', { name: `Actions for ${name}` }).click()
