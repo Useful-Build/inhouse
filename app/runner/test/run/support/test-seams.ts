@@ -83,6 +83,10 @@ export function cleanup(users: { dirs: Map<string, string> }) {
 
 export const testQueryGuards: QueryGuards = { kind: 'test', apply: (options) => options }
 
+// Without it each fixture process compiles the session's sources again, about half its start: a case that starts several
+// then runs out of its time on a loaded machine.
+const COMPILE_CACHE = fileURLToPath(new URL('../../../node_modules/.cache/session-compile-cache', import.meta.url))
+
 /**
  * Spawns a fixture session script with the production spawn (its own process group, the channel on its stdio, the same Node flags).
  * The uids the test seam hands out aren't real users, so it runs as you. `onSpawn` sees each child.
@@ -90,7 +94,7 @@ export const testQueryGuards: QueryGuards = { kind: 'test', apply: (options) => 
 export function spawnFixture(script: string, opts: { onSpawn?: (child: ChildProcess) => void } = {}): SpawnSession {
   const spawn = spawnSessionProcess(fileURLToPath(new URL(`../fixtures/${script}`, import.meta.url)))
   return (user, env) => {
-    const child = spawn({ ...user, uid: process.getuid!(), gid: process.getgid!() }, env)
+    const child = spawn({ ...user, uid: process.getuid!(), gid: process.getgid!() }, { ...env, NODE_COMPILE_CACHE: COMPILE_CACHE })
     opts.onSpawn?.(child)
     return child
   }

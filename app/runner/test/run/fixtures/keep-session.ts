@@ -13,7 +13,7 @@
 //               interrupted turn
 //   ""          a deferred call's resume: no message comes in (the SDK runs the call from the transcript); one turn
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { register } from 'node:module'
+import { flushCompileCache, register } from 'node:module'
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { QueryFn } from '../../../src/session/core.ts'
 import type { QueryGuards, RunContext } from '../../../src/session/seam.ts'
@@ -24,6 +24,9 @@ register(`data:text/javascript,${encodeURIComponent('let zod; export function in
 const { openRootChannel } = await import('../../../src/session/channel.ts')
 const { runSession } = await import('../../../src/session/core.ts')
 const { PROXY_URL, fakeEgress } = await import('../support/fake-egress.ts')
+
+// Written now: the root ends a session by killing its group, and a killed process writes no cache.
+flushCompileCache()
 
 const COST_PER_TURN = 0.1
 /** How long the session's hook waits for the root's ack (`refused`). */
