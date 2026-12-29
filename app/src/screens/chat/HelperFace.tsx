@@ -27,15 +27,15 @@ const Eye = ({ dx }: { dx: number }) => (
  * `size`: its width in px. A change of state eases into the new pose; done and stopped play once and hold, and one already
  * ended when it was drawn (a list opened later, a turn from history) only holds. `still`: never moves (the steps row).
  */
-export function HelperFace({ kind, state, size, still = false }: { kind: CrewKind; state: FaceState; size: number; still?: boolean }) {
+export function HelperFace({ kind, state, size, still = false }: { kind: CrewKind | undefined; state: FaceState; size: number; still?: boolean }) {
   const moved = useChanges(state).n > 0
   const held = still || (!moved && (state === 'done' || state === 'stopped'))
   return (
-    <svg viewBox="62 -96 900 900" width={size} height={size} aria-hidden="true" data-face={kind} data-state={state} data-moved={moved || undefined} data-still={held || undefined}
+    <svg viewBox="62 -96 900 900" width={size} height={size} aria-hidden="true" data-face={kind ?? 'waiting'} data-state={state} data-moved={moved || undefined} data-still={held || undefined}
       className="helper-face flex-none">
       <ellipse className="hf-shadow" cx="512" cy="790" rx="250" ry="22" fill="var(--app-crew-shadow)" />
       <g className="hf-body">
-        <circle cx="512" cy="420" r="352" fill={`var(--app-crew-${kind})`} stroke="var(--app-crew-edge)" strokeWidth="8" />
+        <circle cx="512" cy="420" r="352" fill={kind === undefined ? 'var(--muted)' : `var(--app-crew-${kind})`} stroke="var(--app-crew-edge)" strokeWidth="8" />
         <path d={GLASSES} fill="var(--app-crew-ink)" fillRule="evenodd" />
         <g className="hf-smile">
           <path d="M436 596Q512 626 588 596C586 646 552 672 512 672C472 672 438 646 436 596Z" fill="var(--app-crew-ink)" stroke="var(--app-crew-ink)" strokeWidth="22" strokeLinejoin="round" />

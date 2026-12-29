@@ -6,6 +6,7 @@
 //  - route 86's answer taken in without its schema (an outcome off the list gets through, or a key this build doesn't
 //    know, such as a run id, reaches the page instead of being dropped).
 import { describe, expect, test } from 'vitest'
+import { reloadHeld } from '../../release'
 import { HttpAgent } from './client'
 import { reads, record, refusal, server } from './testing/fake-server'
 import type { Req, Routes } from './testing/fake-server'
@@ -122,6 +123,14 @@ describe('the client: routines', () => {
     await expect(agent.restoreRoutine('rt_gone')).rejects.toMatchObject({ code: 'forbidden', reason: 'routine_limit', message: 'This brand already has 50 routines. Delete one to restore this.' })
     expect(heard).toEqual([{ type: 'error', code: 'forbidden', text: 'This brand already has 50 routines. Delete one to restore this.' }])
     expect(agent.getSnapshot().routinesDeleted.rt_gone).toBe(true)
+  })
+
+  test('Run now holds the tab from reloading from the press, before the schemas answer', async () => {
+    const { agent } = await loaded({ ...reads({ routines: LIST }), 'POST /api/routines/rt_a/run': { body: { routine: 'rt_a', at: at(NOW) } } })
+    const run = agent.runRoutine('rt_a')
+    expect(reloadHeld()).toBe(true)
+    await run
+    expect(reloadHeld()).toBe(false)
   })
 
   test('Run now sends a key the route takes, and the run heads routineRuns; run_open is refused in the page\'s words (L1), and a stage refusal no server sends any more is told as any refusal is', async () => {

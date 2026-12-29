@@ -11,12 +11,13 @@ import type { Tool } from '@modelcontextprotocol/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
+import { KLAVIYO_MANIFEST } from '../connectors/mcp/manifests/klaviyo'
 import { PAYPAL_MANIFEST } from '../connectors/mcp/manifests/paypal'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import { STRIPE_MANIFEST } from '../connectors/mcp/manifests/stripe'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { WriteToolInfoSchema } from '../index/schemas'
-import { classOf, spendsAsk } from './defaults'
+import { classOf, alwaysAsk } from './defaults'
 import * as G from './gateway'
 import { objectOps } from './hooks'
 import { connectionReads, QUOTE_NEEDS_OK } from './read'
@@ -74,7 +75,7 @@ describe('its level', () => {
   it('one set to Always allow before the review named it asks again, and the list names what it makes and what prices it', async () => {
     const r = await stored()
     const before = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: t.name === 'price_image' ? 'read' as const : 'write' as const, confirmedHash: t.defHash, hidden: null })) }
-    const now = spendsAsk(before, m)
+    const now = alwaysAsk(before, m)
     expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual({ make_image: 'ask', price_image: 'read', note: 'write' })
     const hubName = (name: string) => r.tools.find(t => t.name === name)!.hubName
     expect(writeToolsOf(now, m).map(t => [t.name, t.mode, t.spends])).toEqual([['make_image', 'ask', { makes: 'image', quotedBy: hubName('price_image') }], ['note', 'write', undefined]])
@@ -102,10 +103,25 @@ describe('its level', () => {
     const list = await readList({ tools: [tool('send_money', true), tool('setup_recipient', false)], excluded: [], ttlMs: 60_000, era: 'modern' })
     const r = withList(fresh(), list, { era: 'modern', ttlMs: 60_000 }, 1_800_000_000_000, STRIPE_MANIFEST)
     const before = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'write' as const, confirmedHash: t.defHash, hidden: null })) }
-    expect(writeToolsOf(spendsAsk(before, STRIPE_MANIFEST), STRIPE_MANIFEST).map(t => [t.name, t.mode, t.spends])).toEqual([['send_money', 'ask', { makes: 'other', money: true }], ['setup_recipient', 'write', undefined]])
+    expect(writeToolsOf(alwaysAsk(before, STRIPE_MANIFEST), STRIPE_MANIFEST).map(t => [t.name, t.mode, t.spends])).toEqual([['send_money', 'ask', { makes: 'other', money: true }], ['setup_recipient', 'write', undefined]])
     const pick = (mode: 'read' | 'write' | 'ask' | 'off') => confirmed(before, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'send_money', defHash: before.tools.find(t => t.name === 'send_money')!.defHash, mode }] }, STRIPE_MANIFEST)
     for (const mode of ['read', 'write'] as const) expect(pick(mode), mode).toMatchObject({ ok: false, code: 'invalid_args' })
     for (const mode of ['ask', 'off'] as const) expect(pick(mode).ok, mode).toBe(true)
+  })
+
+  it('Klaviyo\'s bulk changes, set to Always allow earlier, ask again and say they are bulk; no level but asking or Blocked can be set', async () => {
+    const list = await readList({ tools: [tool('bulk_create_events', false), tool('bulk_delete_catalog_items', true), tool('create_event', false)], excluded: [], ttlMs: 60_000, era: 'modern' })
+    const r = withList(fresh(), list, { era: 'modern', ttlMs: 60_000 }, 1_800_000_000_000, KLAVIYO_MANIFEST)
+    const before = { ...r, state: 'live' as const, tools: r.tools.map(t => ({ ...t, mode: 'write' as const, confirmedHash: t.defHash, hidden: null })) }
+    const now = alwaysAsk(before, KLAVIYO_MANIFEST)
+    expect(writeToolsOf(now, KLAVIYO_MANIFEST).map(t => [t.name, t.mode, t.bulk])).toEqual([['bulk_create_events', 'ask', true], ['bulk_delete_catalog_items', 'ask', true], ['create_event', 'write', undefined]])
+    for (const t of writeToolsOf(now, KLAVIYO_MANIFEST)) expect(WriteToolInfoSchema.safeParse(t).success, t.name).toBe(true)
+    expect(toolsOf(now, KLAVIYO_MANIFEST).tools.map(t => t.bulk)).toEqual([true, true, undefined])
+    for (const name of ['bulk_create_events', 'bulk_delete_catalog_items']) {
+      const pick = (mode: 'read' | 'write' | 'ask' | 'off') => confirmed(before, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: before.tools.find(t => t.name === name)!.defHash, mode }] }, KLAVIYO_MANIFEST)
+      for (const mode of ['read', 'write'] as const) expect(pick(mode), mode).toEqual({ ok: false, code: 'invalid_args', detail: 'bulk' })
+      for (const mode of ['ask', 'off'] as const) expect(pick(mode).ok, mode).toBe(true)
+    }
   })
 
   it('the list says which tools the review names, and what each kind of Stripe\'s general write does', async () => {
@@ -173,6 +189,14 @@ describe('its send', () => {
     expect(calls(), 'nothing more left').toBe(1)
     expect(await send('approval')).toMatchObject({ ok: true })
     expect(calls()).toBe(2)
+  })
+
+  it('on a tool the review names as a bulk change: refused on the switch, sent on a person\'s approval', async () => {
+    review.on = [{ endpoint: OPEN, settings: {}, tools: {}, bulk: ['notes_write'] } satisfies McpManifest]
+    expect(await send('switch')).toMatchObject({ ok: false, sent: 'no' })
+    expect(calls()).toBe(0)
+    expect(await send('approval')).toMatchObject({ ok: true })
+    expect(calls()).toBe(1)
   })
 
   it('on a tool stored as a read: sent on a person\'s approval once the review names it, refused on the switch, and no longer read', async () => {

@@ -188,6 +188,7 @@ describe('order words never carry Shopify\'s internal numbers', () => {
 
   it('a sent ref names each order as the shop does', () => {
     expect(sentText(JSON.stringify({ ref: 'order 9001: vip' }), names)).toBe('Sent. order #1311: vip')
+    expect(sentText(JSON.stringify({ ref: '#ops-alerts (1712000000.000100)' }))).toBe('Sent. #ops-alerts')
     expect(sentText(JSON.stringify({ ref: 'orders 9001, 9002: removed vip' }), names)).toBe('Sent. orders #1311, #1312: removed vip')
     expect(sentText(JSON.stringify({ ref: 'refund 77 on order 9002: 10.00 USD' }), names)).toBe('Sent. refund on order #1312: 10.00 USD')
     // A tag that reads as an order is the change, not an order to name.

@@ -17,6 +17,7 @@ import type { ChatPageCards } from '../../../shared/contract/chats'
 import type { StoredMessage } from '../../agent/types'
 import { NEEDS_CHECK, partOnly } from '../../../shared/contract/action-states'
 import { useUi } from '../../state/store'
+import { keepQuestion, lastQuestion } from './kept-cards'
 import type { CardWait } from './status'
 
 /** A settled card, as the steps row tells it. */
@@ -275,7 +276,7 @@ export function noteShownAction(card: ActionCard): void {
 
 /**
  * The cards a chat's page carried (route 24 `cards`), read with it: known before the thread draws the page, so each card
- * shows in its first frame, folded or open. A question the page asks that `cards` holds no settled read of is open. A
+ * shows in its first frame, folded or open. A question the page asks that `cards` holds no settled read of is open (drawn whole when `cards` carries it). A
  * page from a server before `cards` (none) leaves each card to read itself. `leftAt`: when the page's read left (epoch
  * ms). Its cards are as they were then: current for `FRESH_MS` from then (a change made while it was out may not have
  * been heard: this module may not have been listening yet), and never over a question settled here since.
@@ -301,6 +302,9 @@ export function seedCards(messages: readonly StoredMessage[], cards: ChatPageCar
     reads.set(key, ++n)
     fresh.set(key, leftAt)
     set(key, q ? questionKnown(q) : { at: 'open' })
+    // The open card draws from this until its own read lands, its answers waiting until then; never over a later read.
+    const open = cards.openQuestions?.find(x => keyOf('q', x.id) === key)
+    if (open && lastQuestion(open.id) === undefined) keepQuestion(open.id, open)
   }
 }
 

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { FILE_REFUSAL } from '../../shared/contract/error-codes.ts'
 import { SEND_PROMPT_MAX_CHARS } from '../../shared/contract/runs.ts'
 import { PROMPT_MAX_CHARS } from '../../shared/protocol/index.ts'
-import { NOT_SAVED_NAMED, notSavedLine, restartLine, shownName, slackLine, timeLine, TURN_CONTEXT_MAX_CHARS, turnContext, utcTimeLine } from './turn-context.ts'
+import { NOT_SAVED_NAMED, notSavedLine, restartLine, shownName, slackLine, STOPPED_BESIDE_LINE, timeLine, TURN_CONTEXT_MAX_CHARS, turnContext, utcTimeLine } from './turn-context.ts'
 
 // Thursday 2026-12-03 23:30 in New York is already Friday 04:30 in UTC.
 const LATE_THURSDAY_NY = Date.UTC(2026, 11, 4, 4, 30)
@@ -110,6 +110,7 @@ describe("the turn's lines together", () => {
       slackLine('channel'),
       restartLine(`c_${'x'.repeat(62)}`, false),
       notSavedLine(Array.from({ length: 20 }, () => ({ name: 'x'.repeat(1024), reason: FILE_REFUSAL.tooLarge }))),
+      STOPPED_BESIDE_LINE,
     ])
     expect(longest.length).toBeLessThan(TURN_CONTEXT_MAX_CHARS)
   })

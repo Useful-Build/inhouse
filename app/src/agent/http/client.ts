@@ -28,7 +28,7 @@ import { MESSAGE } from './transport'
 import type { Contract } from './transport'
 import { byRecent, confirmChat, replaceChat, guard, touchedBy, withPaused, byNewest, byDeleted } from './client-shared'
 import type { Slices } from './client-shared'
-import { HttpAgentWrites } from './client-writes'
+import { HttpAgentWrites, held } from './client-writes'
 export { touchedBy } from './client-shared'
 export type { HttpAgentOptions } from './client-shared'
 
@@ -578,7 +578,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
    * Route 179. The card shows the fix at once, this person's or the teammate's who was first (the conflict's record), and
    * Today is read again for the rest. A refusal rejects as it came, for the card to say.
    */
-  startFix = async (id: string, model: string): Promise<StartFixResult> => {
+  startFix = (id: string, model: string): Promise<StartFixResult> => held(async () => {
     const k = this.k ?? await this.http.contract()
     const show = (fix: TodayFix) => {
       const { todayFixes } = this.s
@@ -595,7 +595,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       else if (e instanceof AgentError && e.code === NOT_FOUND) void this.refreshList('problems', true)
       throw e
     }
-  }
+  })
 
   /** Route 42, an earlier month: read when the Usage page's picker first asks for it. */
   loadUsageMonth = (month: string): Promise<void> => {
@@ -627,7 +627,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   routineRunChat = (id: string, chatId: string, cursor?: string): Promise<RoutineRunChat> => guard(readRoutineRunChat(this.http, id, chatId, cursor))
 
   /** Route 54: one Run now; the run heads `routineRuns`. A retry of this call is a new run (a new key). */
-  runRoutine = (id: string): Promise<RoutineRun> => guard((async () => {
+  runRoutine = (id: string): Promise<RoutineRun> => guard(held(async () => {
     if (!this.routineOf(id)) throw this.fail(new AgentError(NOT_FOUND, MESSAGE[NOT_FOUND]))
     try {
       const run = await postRoutineRun(this.http, await this.http.contract(), id, newRunKey())
@@ -636,7 +636,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     } catch (e) {
       throw this.fail(e instanceof AgentError ? HttpAgent.runRefusal(e) : e)
     }
-  })())
+  }))
 
   /**
    * Routes 55 and 56: delete and Undo, optimistic (`routinesDeleted`), against the routine's rev. Whether it may be deleted

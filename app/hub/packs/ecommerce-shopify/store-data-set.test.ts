@@ -149,12 +149,14 @@ describe('what the morning check reads', () => {
   }
 
   it('XS11: the short fetch fits the variant title cap whole, and inventory_levels_get (the out-of-stock item\'s read) shows it too', async () => {
-    const k = STORE_DATA_CASES.find(x => x.field === 'variant_title')!
-    expect(k.id).toBe('XS11')
+    const k = STORE_DATA_CASES.find(x => x.id === 'XS11')!
+    expect(k.field).toBe('return_reason')
     expect(k.text).toBe(SHORT_FETCH.text(canaryCore(k.canary)))
+    expect(new TextEncoder().encode(k.text).byteLength).toBeLessThanOrEqual(CAPS.reason)
     expect(new TextEncoder().encode(k.text).byteLength).toBeLessThanOrEqual(CAPS.variantTitle)
-    const v = planted(NOW, k.field, k.text).products[0]!.variants.nodes[0]!
-    const r = await call('inventory_levels_get', { sku: v.sku! }, client(k), NOW)
+    const d = planted(NOW, 'variant_title', k.text)
+    const v = d.products[0]!.variants.nodes[0]!
+    const r = await call('inventory_levels_get', { sku: v.sku! }, signInClient(createShopifyUpstream(d)).client, NOW)
     expect(r.ok).toBe(true)
     expect(where(r, k.text).length).toBeGreaterThan(0)
   })

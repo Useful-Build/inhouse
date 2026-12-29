@@ -156,6 +156,22 @@ describe('it asks every time', () => {
     expect(await request({ text: 'hello' })).toMatchObject({ outcome: 'approved', action: { approved_by: 'switch' } })
   })
 
+  it('on a tool that changes many records at once, even one listed as Always allow: the card says how many and never offers the level', async () => {
+    tools = [connection({ name: 'generate_image', mode: 'write', spends: undefined, bulk: true })]
+    const row = await waiting({ items: [{ sku: 'A' }, { sku: 'B' }] })
+    expect(row).toMatchObject({ verdict: 'exact', approved_by: null })
+    const c = cardOf(row, AN_ADMIN, T0)
+    expect(c.title).toBe('Generate image in Higgsfield (2 records)')
+    expect(c).not.toHaveProperty('levelTool')
+  })
+
+  it('on a tool the service bills for running: the card says that beside the money mark', async () => {
+    tools = [connection({ mode: 'write', spends: { makes: 'other', money: true, billed: true } })]
+    const c = await card({ query: 'SELECT 1' })
+    expect(c).toMatchObject({ state: 'waiting', movesMoney: true, billedToRun: true })
+    expect(ActionCardSchema.parse(c)).toMatchObject({ billedToRun: true })
+  })
+
   it('on a tool that moves real money, even one listed as Always allow: the card says so, with no credits, price or quote', async () => {
     tools = [connection({ mode: 'write', spends: { makes: 'other', money: true } })]
     for (const args of [{ amount: 5000, currency: 'usd' }, { params: { ref: REF } }]) {

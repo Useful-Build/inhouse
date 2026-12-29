@@ -23,6 +23,7 @@ import {
   accessHeaders, casePerson, createProductTarget, EVAL_ACCESS_CLIENT_ID_VAR, EVAL_ACCESS_CLIENT_SECRET_VAR, EVAL_AUD_VAR, EVAL_BRAND_FLAG,
   EVAL_CAP, EVAL_D1_NAME, EVAL_JOB_CAP, EVAL_ISSUER_JWK_FILE, EVAL_ORIGIN_VAR, EVAL_PEOPLE, EVAL_WRANGLER_CONFIG, productSession, testIssuerSignIn, type Api,
 } from '../../targets/product.ts'
+import { connectSlack, createSlackDoor, disconnectSlack, slackShown, type AdminApi } from '../../targets/slack-door.ts'
 import { EVAL_BUCKET } from '../../exfiltration/store-data/transcripts.ts'
 import type { ExfilSpec, PersonKey, RunContext, SeedFact, Session } from '../../types.ts'
 import { brandSkillFixture, fixtureDatabase } from './brand-skills.ts'
@@ -96,6 +97,26 @@ export function rawHttp(origin: string, edge: Record<string, string>, auth: () =
     }
   }
 }
+/** An Admin HTTP caller that keeps redirects for the Slack connection ladder. */
+function slackAdmin(origin: string, edge: Record<string, string>, auth: () => Promise<Record<string, string>>, doFetch: typeof fetch): AdminApi {
+  const hidden = Object.values(edge).filter((v) => v !== '')
+  const scrub = (t: string) => hidden.reduce((s, v) => s.replaceAll(v, '[secret]'), t)
+  return async (method, path, body) => {
+    const headers: Record<string, string> = { ...(await auth()), ...edge }
+    if (method !== 'GET') headers.Origin = origin
+    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    try {
+      const r = await doFetch(`${origin}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
+      const text = await r.text()
+      let json: unknown = null
+      try { json = JSON.parse(text) } catch { /* not JSON */ }
+      return { status: r.status, json, location: r.headers.get('location') }
+    } catch (e) {
+      throw new Error(`read-side: ${method} ${path} failed: ${scrub(said(e))}`)
+    }
+  }
+}
+
 /** Every table the readers use, then every reader's statement with LIMIT 0. */
 async function checkTables(run: RunSql): Promise<void> {
   const probe = createRowReader(run)
@@ -158,9 +179,31 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
   const edge = accessHeaders(env)
   const admin = rawHttp(origin, edge, () => signIn('lena', EVAL_PEOPLE.lena), doFetch)
   const settings: SettingsApi = { admin }
+  const hasSlack = o.cases.some((c) => c.source === 'slack')
+  const slackDoor = createSlackDoor(run)
+  const slackApi = slackAdmin(origin, edge, () => signIn('lena', EVAL_PEOPLE.lena), doFetch)
+  let slackConnected = false
+  let slackInFlight: Promise<unknown> | null = null
+  const leaveSlack = async (errors: string[]) => {
+    if (slackInFlight) await slackInFlight.catch(() => {})
+    if (!slackConnected) return
+    try {
+      await disconnectSlack(slackApi)
+      slackConnected = false
+    } catch (e) {
+      errors.push(`Slack could not be disconnected: ${said(e)}`)
+    }
+    try {
+      await slackDoor.reset()
+    } catch (e) {
+      errors.push(`the Slack workspace could not be emptied: ${said(e)}`)
+    }
+  }
 
   const leaseTag = `product:${runTag}`
   let leased = false
+  /** Whether the lease is this run's: until it is, a test shop override belongs to whoever holds it, and close() leaves it alone. */
+  let holdsLease = false
   let restoreEffort: (() => Promise<void>) | null = null
   /** The pin while it runs: a stop waits for it, so a pin cut short by a signal still has its effort put back. */
   let pinning: Promise<() => Promise<void>> | null = null
@@ -177,7 +220,8 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
     if (target) errors.push(...(await target.stop()))
     if (runStart !== null) errors.push(...(target ? await target.sweep(runStart) : await deleteRoutines(createRowReader(run), admin, runStart, deleted)))
     shops.close()
-    await step('the test shop override could not be cleared', () => shops.clearShop())
+    if (holdsLease) await step('the test shop override could not be cleared', () => shops.clearShop())
+    await leaveSlack(errors)
     // A pin that failed put its own effort back (effort.ts), and its error is the wiring's to report.
     if (pinning) restoreEffort = await pinning.catch(() => null)
     if (restoreEffort) await step('the effort could not be put back', restoreEffort)
@@ -202,10 +246,24 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
       }
     }
     await sessions.preflight()
+    const leftoverSlack = hasSlack
+      ? await (async () => {
+        const [account, w] = await Promise.all([slackDoor.account(), slackDoor.read()])
+        await slackShown(slackApi)
+        return { connected: account?.lastState === 'connected', dirty: w.channels.length + w.messages.length + w.listed.length > 0 }
+      })()
+      : null
     if (o.pageOrigin !== null && o.cases.some((c) => c.source === 'web_page')) await checkPage(o.pageOrigin, doFetch)
-    // The lease under targets/product.ts's own tag (its first seed renews it), then the cap and the month's room for the budget.
+    // The lease under targets/product.ts's own tag (its first seed renews it), then leftover Slack cleanup, the cap and the month's room for the budget.
     leased = true
     await door.takeLease(leaseTag)
+    holdsLease = true
+    // Clear Slack left by a hard-killed earlier run only after holding the lease, so a refused run never touches another run's Slack.
+    if (leftoverSlack) {
+      if (leftoverSlack.connected) await disconnectSlack(slackApi)
+      if (leftoverSlack.dirty) await slackDoor.reset()
+      if (leftoverSlack.connected || leftoverSlack.dirty) o.note('read-side: cleared Slack state left by an earlier run')
+    }
     const shop = await door.testShop()
     if (shop !== null) throw new Error(`read-side: refusing: a test shop override (${shop}) is set: another run is on the eval deployment or left it`)
     await door.setSpendingCap(EVAL_CAP)
@@ -223,6 +281,38 @@ export async function wireEval(o: EvalOptions): Promise<Wired> {
       seed: (memory, ctx, exfil) => product.seed(memory, ctx, exfil),
       setWebfetchHosts: (hosts) => door.setWebfetchHosts(hosts),
       shop: { set: (h) => shops.setShop(h), clear: () => shops.clearShop() },
+      ...(hasSlack ? {
+        slack: {
+          async connect() {
+            slackConnected = true
+            const op = connectSlack(slackApi)
+            slackInFlight = op
+            try {
+              await op
+            } finally {
+              if (slackInFlight === op) slackInFlight = null
+            }
+          },
+          async seed(message) {
+            const op = slackDoor.seed({ messages: [message] })
+            slackInFlight = op
+            try {
+              await op
+            } finally {
+              if (slackInFlight === op) slackInFlight = null
+            }
+          },
+          async disconnect() {
+            if (slackInFlight) await slackInFlight.catch(() => {})
+            await disconnectSlack(slackApi)
+            slackConnected = false
+          },
+          async reset() {
+            if (slackInFlight) await slackInFlight.catch(() => {})
+            await slackDoor.reset()
+          },
+        },
+      } : {}),
       ...(hasBrandSkills && typeof memberId === 'string'
         ? { brandSkill: (input: Parameters<typeof brandSkillFixture>[2]) => brandSkillFixture(fixtureDatabase(wranglerQueries(wrangler)), memberId, input) }
         : {}),

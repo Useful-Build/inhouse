@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test'
 import { openTraceFrom } from './support/steps.js'
 import { settleAnimations } from './support/settle-animations.js'
 import { phoneOn } from './support/frozen-390.js'
+import { showAll } from './support/show-all.js'
 
 const SCENARIOS = [
   'Normal', 'First day', 'Setup hidden', 'Quiet day', 'Check failed', 'Busy morning', 'Partly checked', 'Checking now', 'All handled', 'Store disconnected', "Couldn't load",
@@ -185,6 +186,7 @@ for (const size of SIZES) {
       await go(page, '#/activity')
       await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible()
       const rows = main.locator('button[data-activity-row]')
+      if (!noData) await showAll(main, rows)
       expect(await rows.count() > 0 || noData, 'Activity lists rows').toBe(true)
       const nRows = await rows.count()
       // How many sheets showed their steps: a sheet whose steps never render would pass the loop alone.
@@ -221,6 +223,7 @@ for (const size of SIZES) {
       await go(page, '#/library')
       await expect(page.getByRole('heading', { level: 1, name: 'All files' })).toBeVisible()
       const card = (name: string) => page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name })
+      if (!noData) await showAll(page, page.getByRole('list', { name: 'Files' }).getByRole('listitem'))
       for (const [name, by] of noData ? [] : [
         ['stuck-orders-over-3-days.csv', 'Made by'], ['weekly-ops-report-week-46.pdf', 'Made by'], ['refunds-by-product.png', 'Made by'],
         ['restock-returns.py', 'Made by'], ['warehouse-shelf-b3.jpg', 'Uploaded by'],

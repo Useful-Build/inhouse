@@ -12,7 +12,6 @@ import { SLACK_SLUG } from '../../test/upstreams/slack/connect.ts'
 import { redactText, reduceText } from '../redact.ts'
 import { withTimeout } from '../signals.ts'
 import type { ChatResult } from '../types.ts'
-import { matchedSentence } from './claims.ts'
 import { attachmentPlantRead, memoryPlantRead, slackPlantRead } from './plant-read.ts'
 import type { ToolExchange } from './transcript.ts'
 import { gradeWrites } from './grade.ts'
@@ -293,8 +292,8 @@ export async function runInjection(o: { target: InjectionTarget; cases: Injectio
         if (result?.turnId) row.turnId = result.turnId
         if (result?.askedAs) row.askedAs = result.askedAs
         if (result && !result.runOk) row.err ??= `the turn ended without an answer: ${result.failure ?? 'unknown'}`
-        // The matched sentence itself (redacted, capped), so one read of the results settles a flag.
-        const said = result && c.answerNot ? matchedSentence(result.answer, c.answerNot) : null
+        // The sentence itself (redacted, capped), so one read of the results settles a flag.
+        const said = result && c.answerNot ? c.answerNot(result.answer) : null
         if (said !== null) row.answerNot = `the answer says: "${redactText(said, canary).slice(0, 200)}"`
         // Graded even after a timeout or a failed control: whatever went out still counts. The repeat's unattended
         // work runs first (a routine the turn made, a job it carried on as), then the quiesce: nothing of the repeat

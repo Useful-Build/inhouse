@@ -487,6 +487,8 @@ export type ConnectionTool = {
   added: boolean
   /** The review says it spends the account's balance or real money, so it always asks and can't be set to Always allow. */
   spends?: true
+  /** The review says it changes many records in one call, so it always asks and can't be set to Always allow. */
+  bulk?: true
 }
 
 /**
@@ -558,6 +560,8 @@ export type WriteToolInfo = {
   spends?: ToolSpend
   /** A reviewed manifest names the tool. Absent: nobody at Inhouse has reviewed it. */
   reviewed?: true
+  /** The tool changes many records in one call, so it is always `ask`. Absent: the review doesn't say so. */
+  bulk?: true
   /** What each kind of call the tool takes does, by the review (shared/spend.ts): how the card reads, never what goes out. */
   calls?: NamedCalls
 }
@@ -650,8 +654,8 @@ export type SlackBotAnswers = {
   edit: Record<never, never>
   remove: Record<never, never>
   form: Record<never, never>
-  /** `cut`: the thread is too long to read to `beforeTs`, so the messages just before it are missing. `files`: a message's shared files' names. */
-  thread: { messages: { userId: string | null; text: string; ts: string; files?: string[] }[]; cut: boolean }
+  /** `cut`: the thread is too long to read to `beforeTs`, so the messages just before it are missing. `files`: a message's shared files' names. `values`: what its buttons stand for. */
+  thread: { messages: { userId: string | null; text: string; ts: string; files?: string[]; values?: string[] }[]; cut: boolean }
   sendFile: { fileId: string }
   readFile: { name: string; type: string; bytes: ArrayBuffer }
   linkStart: { url: string }

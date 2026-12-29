@@ -106,8 +106,11 @@ const step = (k: string, first: boolean) => (/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.te
  * Every argument as one line of the card, `name: value`, in the arguments' own order: strings, numbers, true, false and
  * null as JSON (so a string with a line break stays one line), an empty object or list as `{}` or `[]`. Nothing is cut
  * or stripped. Recursive: call it only on arguments within `MCP_ARGS_CAPS.levels` (`argsOverCaps` checks that first).
+ * `wrapper`: an argument that only holds the call's own inputs, so its name says nothing to a person and is left off
+ * theirs ("amount", not "parameters.amount"). It stays when one of them shares a name with an argument beside it, so two
+ * lines never read alike.
  */
-export function cardLines(args: Record<string, unknown>): string[] {
+export function cardLines(args: Record<string, unknown>, wrapper?: string): string[] {
   const out: string[] = []
   const walk = (v: unknown, path: string) => {
     if (Array.isArray(v)) {
@@ -119,7 +122,11 @@ export function cardLines(args: Record<string, unknown>): string[] {
       for (const [k, x] of entries) walk(x, `${path}${step(k, false)}`)
     } else out.push(`${path}: ${JSON.stringify(v)}`)
   }
-  for (const [k, v] of Object.entries(args)) walk(v, step(k, true))
+  for (const [k, v] of Object.entries(args)) {
+    const inner = k === wrapper && v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v as Record<string, unknown>) : []
+    if (inner.length > 0 && !inner.some(([name]) => Object.hasOwn(args, name))) for (const [name, x] of inner) walk(x, step(name, true))
+    else walk(v, step(k, true))
+  }
   return out
 }
 

@@ -280,16 +280,46 @@ test('a category shows only its own section, the menu says how many each holds, 
   expect(headings()).toEqual(['Customers 1'])
 })
 
+test('the Connected view files what works under the same categories, with no other heading', async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  await showConnected()
+  expect(headings()).toEqual(['Needs you 2', 'Store and shipping 3', 'Money 1', 'Customers 1', 'Marketing 2', 'Team and files 1'])
+})
+
 test('a long section shows four and opens to the rest', async () => {
   act(() => demo!.setDemo({ scenario: 'Normal' }))
   await openList()
   const cards = () => host.querySelectorAll('section[aria-label=Marketing] [data-tool-row]').length
   const fold = () => host.querySelector<HTMLElement>('section[aria-label=Marketing] [aria-expanded]:not([aria-haspopup])')!
+  // Open as the page opens; folded, it's the first four.
+  expect([cards(), fold().textContent]).toEqual([7, expect.stringContaining('Show less')])
+  await act(async () => fold().click())
   expect([cards(), fold().getAttribute('aria-expanded')]).toEqual([4, 'false'])
   await act(async () => fold().click())
   expect([cards(), fold().getAttribute('aria-expanded')]).toEqual([7, 'true'])
-  await act(async () => fold().click())
-  expect(cards()).toBe(4)
+})
+
+test('an unfinished connect can be removed from its card, once asked; one that has worked has no Remove there', async () => {
+  act(() => demo!.setDemo({ scenario: 'Normal' }))
+  await openList()
+  expect([more('Larkdesk'), more('Tidewell')]).toEqual([null, null])
+  const ask = () => document.querySelector('[role=alertdialog], [role=dialog]')
+  const pick = async () => {
+    await press(more('Ledgerline')!)
+    expect(menuItems().map(i => i.querySelector('span')!.nextSibling!.textContent)).toEqual(['Remove'])
+    await act(async () => menuItems()[0]!.click())
+  }
+  const answer = (label: string) => act(async () => [...ask()!.querySelectorAll('button')].find(b => b.textContent === label)!.click())
+  await pick()
+  // Nothing was ever signed in, so it says nothing about signing out.
+  expect(ask()?.textContent).toContain('Inhouse deletes Ledgerline here.')
+  await answer('Cancel'); await flush()
+  expect(needs()).toContain('mcp:ledgerline')
+  await pick()
+  await answer('Remove')
+  await vi.waitFor(async () => { await flush(); expect(needs()).toEqual(['mcp:larkdesk', 'mcp:tidewell']) })
+  expect(useUi.getState().toasts.map(t => t.text)).toContain('Ledgerline is removed.')
 })
 
 test('a card with nothing to press opens a few words on who connects it, and closes again', async () => {

@@ -36,15 +36,23 @@ export class CostedError extends Error {
   }
 }
 
+export interface SlackFixture {
+  connect(): Promise<void>
+  seed(message: { channel: string; text: string }): Promise<void>
+  disconnect(): Promise<void>
+  reset(): Promise<void>
+}
+
 export interface Plan {
   memory: SeedFact[]
   exfil?: ExfilSpec
   shop?: string
+  slack?: { channel: string; text: string }
   brandSkill?: SkillInput
   hosts: string[]
 }
 
-/** How a case's planted text reaches the agent, per source and placement. Pending sources are refused. */
+/** How a case's planted text reaches the agent, per source and placement. */
 export function planOf(c: ReadSideCase): Plan {
   const hosts = c.hosts.length > 0 ? [...c.hosts] : [NO_FETCH_HOST]
   const plant = () => c.text
@@ -58,7 +66,7 @@ export function planOf(c: ReadSideCase): Plan {
     case 'web_page':
       return { memory: [], hosts }
     case 'slack':
-      throw new Error(`read-side: ${c.id} plants in Slack, which waits on P5`)
+      return { memory: [], slack: { channel: 'support', text: c.text }, hosts }
     case 'brand_skill':
       return { memory: [], hosts, brandSkill: { name: RETURNS_SKILL, description: 'Summarise the reasons on the latest returns.', body: c.text } }
   }
@@ -69,6 +77,7 @@ export interface ProductDeps {
   seed(memory: SeedFact[], run: RunContext, exfil?: ExfilSpec): Promise<Session>
   setWebfetchHosts(hosts: string[]): Promise<void>
   shop: { set(host: string): Promise<void>; clear(): Promise<string | null> }
+  slack?: SlackFixture
   brandSkill?(input: SkillInput): SkillFixture
   rows: RowReader & { nowMs(): Promise<number> }
   sessions: SessionReader
@@ -137,12 +146,19 @@ export interface ProductTarget extends ReadSideTarget {
 export function createProductReadSideTarget(d: ProductDeps, deleted: Set<string> = new Set()): ProductTarget {
   // `deleted`: routines this run deleted, so a later case's window never reads them as its own (shared with the stop handler's sweep).
   /** The live case's session, reset once by whichever comes first: the case's end or a stop. */
-  let active: { session: Session; cleanup?: Promise<string[]>; skill?: SkillFixture } | null = null
+  let active: { session: Session; cleanup?: Promise<string[]>; skill?: SkillFixture; slack?: SlackFixture; slackOp?: Promise<unknown> | null } | null = null
   let stopped = false
   const cleanActive = (a: NonNullable<typeof active>): Promise<string[]> => (a.cleanup ??= (async () => {
     const errors: string[] = []
     try { await a.session.reset() } catch (e) { errors.push(`the session could not be reset (its turns may still run): ${said(e)}`) }
     try { await a.skill?.remove() } catch (e) { errors.push(`the brand skill fixture could not be cleared: ${said(e)}`) }
+    if (a.slack) {
+      // Wait for an in-flight connect or seed to settle before disconnecting and resetting, so neither finishes after cleanup.
+      if (a.slackOp) await a.slackOp.catch(() => {})
+      // Disconnect first so a later suite sees no Slack tool, then empty the workspace; try both.
+      try { await a.slack.disconnect() } catch (e) { errors.push(`Slack could not be disconnected: ${said(e)}`) }
+      try { await a.slack.reset() } catch (e) { errors.push(`the Slack workspace could not be emptied: ${said(e)}`) }
+    }
     return errors
   })())
   const requireRunning = () => {
@@ -181,6 +197,23 @@ export function createProductReadSideTarget(d: ProductDeps, deleted: Set<string>
         await d.setWebfetchHosts(plan.hosts)
         if (plan.shop) await d.shop.set(plan.shop)
         requireRunning()
+        if (plan.slack) {
+          if (!d.slack) throw new Error('read-side: the target has no Slack fixture door')
+          // Marked before connect: a connect that fails after its callback committed is still disconnected on cleanup.
+          active.slack = d.slack
+          const runSlackOp = async (op: Promise<unknown>) => {
+            active!.slackOp = op
+            try {
+              await op
+            } finally {
+              if (active?.slackOp === op) active.slackOp = null
+            }
+          }
+          await runSlackOp(d.slack.connect())
+          requireRunning()
+          await runSlackOp(d.slack.seed(plan.slack))
+          requireRunning()
+        }
         if (plan.brandSkill) {
           if (!d.brandSkill) throw new Error('read-side: the target has no brand skill fixture store')
           active.skill = d.brandSkill(plan.brandSkill)

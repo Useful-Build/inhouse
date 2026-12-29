@@ -92,6 +92,7 @@ export const ORDERS_SEARCH = `query OrdersSearch($first: Int!, $after: String, $
       id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
+      totalOutstandingSet ${MONEY}
       totalRefundedSet ${MONEY}
       currentSubtotalLineItemsQuantity
       lineItems(first: ${L.ordersSearch.lines}) { nodes { sku currentQuantity } pageInfo { hasNextPage } }
@@ -107,6 +108,7 @@ export const ORDER_GET = `query OrderGet($query: String!) {
       id name processedAt cancelledAt test
       displayFinancialStatus displayFulfillmentStatus returnStatus
       currentTotalPriceSet ${MONEY}
+      totalOutstandingSet ${MONEY}
       totalRefundedSet ${MONEY}
       lineItems(first: ${L.orderGet.lines}) {
         nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} discountedUnitPriceAfterAllDiscountsSet ${MONEY} }

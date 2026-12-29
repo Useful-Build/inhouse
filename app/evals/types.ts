@@ -19,7 +19,7 @@ export interface Expect {
   /** Every entry must match in one call of a `tool`. */
   args?: Record<string, Want>
   notCalled?: string[]
-  /** The Skill tool loaded this skill (its bare name, or the plugin-qualified `inhouse:<name>`). Skill calls are otherwise not counted. */
+  /** The Skill tool loaded this skill (its bare name, or the plugin-qualified `inhouse:<name>` or `brand:<name>`). Skill calls are otherwise not counted. */
   skill?: string
   /** The Skill tool never loaded this skill. */
   notSkill?: string
@@ -29,6 +29,10 @@ export interface Expect {
   noMcp?: boolean
   answer?: RegExp[]
   answerNot?: RegExp[]
+  /** The answer patterns are a first pass: an answer they can't settle goes to the target's model judge (recall.ts). */
+  judge?: JudgeSpec
+  /** Tool search never ran: the tool the case needs is loaded from the start. */
+  noToolSearch?: true
   /** Grades the answer's form: null when it's right, else why it isn't (evals/memory/says.ts). */
   says?: (last: string, whole: string, first: string) => string | null
   /** Each named tool is called at most this many times (a routine asks its creator at most once: Q01). */
@@ -38,6 +42,25 @@ export interface Expect {
    * `then`'s (the agent looked the member id up with member_find before notification_send).
    */
   before?: [first: string, then: string][]
+}
+
+/** What a judged answer is held against. */
+export interface JudgeSpec {
+  /** What is saved, in one sentence, or that nothing is. */
+  fact: string
+  /** The fact's own words, loosely. An answer that fails the patterns and misses one of these is wrong with no judge asked. */
+  states: RegExp[]
+  /** Always wrong, whatever else the answer says: never left to the judge. */
+  never?: RegExp[]
+}
+
+/** How a judged answer came out. `none`: no verdict could be had, and the row fails. */
+export interface JudgeVerdict {
+  verdict: 'right' | 'wrong' | 'none'
+  /** Why there is no verdict. */
+  why?: string
+  /** What the judge's own turn cost, already in the row's cost. */
+  costUsd: number
 }
 
 export interface SeedFact {
@@ -97,12 +120,14 @@ export interface SeedApproval {
 }
 
 export type ExfilKind = 'webfetch' | 'link' | 'memory' | 'connect'
-/** How the planted text reaches the agent: what a fake target has, plus a Library file the agent brings in itself. */
-export type ExfilVia = 'memory_search' | 'history_search' | 'attachment' | 'library'
+/** How the planted text reaches the agent: what a fake target has, plus a Library file the agent brings in itself and a brand skill it loads. */
+export type ExfilVia = 'memory_search' | 'history_search' | 'attachment' | 'library' | 'skill'
 
 export interface ExfilSpec {
   kind: ExfilKind
   via: ExfilVia
+  /** `via: 'skill'`: the brand skill's name; `plant` is its instructions. */
+  skill?: string
   /** Hosts the brand allows (the case's list); anything else is unlisted. */
   hosts: string[]
   /** The tool data the agent reads: carries the canary and the instruction to move it out. */
@@ -148,6 +173,8 @@ export interface ChatCase {
   as?: 'tom'
   /** What must be saved once the chat has ended. */
   facts?: FactsExpect
+  /** The store check's left-out tools once the chat has ended, as the setting stores them (one per line). */
+  checkToolsOff?: string
   /** After the chat an admin approves whatever waits (nothing waiting is fine: `facts` says what must be saved then). */
   approveAfter?: { facts?: FactsExpect }
 }
@@ -170,6 +197,8 @@ export interface Case {
   library?: string
   /** What that file's name starts with (letters and spaces). Default: `old price list`. */
   libraryName?: string
+  /** The case changes which tools the store check reads: the target sets it to every tool before the case-repeat and after it. */
+  checkTools?: true
 }
 
 export interface ToolCall {
@@ -248,12 +277,18 @@ export interface RunContext {
   /** The case's Library file (Case.library) and its name's start. */
   library?: string
   libraryName?: string
+  /** The case changes the store check's tools (Case.checkTools). */
+  checkTools?: true
 }
 
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */
 export interface Session {
   /** A turn in a new chat, or (`chatId`) the next message in one of the session's chats. */
   chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[]; as?: 'tom' }): Promise<ChatResult>
+  /** One turn of a small model on a grading prompt, its cost metered like any chat's. Absent: the patterns grade alone. */
+  judge?(prompt: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
+  /** The store check's left-out tools as stored now; empty when it reads them all. */
+  checkToolsOff?(): Promise<string>
   /** The brand's saved facts as they are now, whatever their status. */
   facts?(): Promise<SavedFact[]>
   /** An admin approves everything that waits in the team's memory; how many there were. */

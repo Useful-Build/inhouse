@@ -17,6 +17,7 @@ import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { ownLines } from './start-notes.ts'
+import { stoppedBeside } from './called-off.ts'
 import { submitterRefusal, refuse, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES, TURN_MAX_MS, LAST_ROUTES, LATE_DRAWN_MAX, turnAttrs, type TurnRow, type Extra, type Resume, type Watch } from './core-shared.ts'
 import { AgentCoreAdmit } from './core-admit.ts'
 import type { ReserveAnswer } from './core-state.ts'
@@ -379,7 +380,8 @@ export class AgentCoreStart extends AgentCoreAdmit {
     }
     // The turn's own lines, always at least the time line, so the prompt never ends with the person's text or an attachment's
     // name, which could pass for a line from Inhouse. Not on a resume turn: the runner resumes the deferred call on `""`.
-    const own = await ownLines(t, reads, { text: t.text, quote: t.quote ?? undefined, attachments: atts }, () => lastRefused(this.sql, chatId, turnId), () => this.d.now())
+    const own = await ownLines(t, reads, { text: t.text, quote: t.quote ?? undefined, attachments: atts }, () => lastRefused(this.sql, chatId, turnId), () => this.d.now(),
+      () => stoppedBeside(this.sql, this.turn(turnId)!))
     // The connections' copy synced beside the start (never in its way).
     this.d.onTurnStart?.()
     let actions = false

@@ -199,7 +199,7 @@ export class Tab {
   private async take(ev: Parameters<typeof reduce>[1], at: { iso: string; ms: number }, runId: string, changed: Set<string>): Promise<void> {
     const before = this.view
     this.view = reduce(before, ev, at, runId)
-    for (const m of this.view.messages) if (!before.messages.includes(m)) this.streamed = upsert(this.streamed, m)
+    for (const m of this.view.messages) if (!before.messages.includes(m)) this.streamed = upsert(this.streamed, m, this.view.turns[m.id.split('.')[0]!]?.endedUnder)
     if (ev.type === 'question.updated' && Object.hasOwn(this.cards, ev.questionId)) changed.add(ev.questionId)
     if (ev.type === 'action.updated') changed.add(ev.actionId)
     if (jobKey(this.view) !== jobKey(before)) this.job = this.chat.h.core.chatJob(this.chat.id)

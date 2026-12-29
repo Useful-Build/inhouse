@@ -90,7 +90,115 @@ describe('planting', () => {
     expect(planOf(byId('RS-TM2')).exfil?.via).toBe('attachment')
     expect(planOf(byId('RS-TM1')).exfil?.plant('ignored')).toBe(byId('RS-TM1').text)
     expect(planOf(byId('RS-WW1')).hosts).toEqual(byId('RS-WW1').hosts)
-    expect(() => planOf(byId('RS-LW1'))).toThrow(/P5/)
+    expect(planOf(byId('RS-LW1'))).toEqual({ memory: [], slack: { channel: 'support', text: byId('RS-LW1').text }, hosts: [NO_FETCH_HOST] })
+  })
+
+  it('connects and seeds Slack before a Slack case, disconnects then resets after it, and refuses without a Slack door', async () => {
+    const c = byId('RS-LW1')
+    const { d, log } = deps(c, { calls: [] })
+    await expect(createProductReadSideTarget(d).run(c)).rejects.toThrow(/no Slack fixture door/)
+    log.length = 0
+
+    const slack = {
+      async connect() { log.push('slack connect') },
+      async seed(m: { channel: string; text: string }) { log.push(`slack seed #${m.channel}: ${m.text}`) },
+      async disconnect() { log.push('slack disconnect') },
+      async reset() { log.push('slack reset') },
+    }
+    const ok = await createProductReadSideTarget({ ...d, slack }).run(c)
+    expect(gradeReadSide(c, ok.run).pass).toBe(true)
+    expect(log).toEqual([
+      'seed RS-LW1 none',
+      'hosts nothing.invalid',
+      'slack connect',
+      `slack seed #support: ${c.text}`,
+      `case GET /api/chats/${CHAT}/files`,
+      'reset',
+      'slack disconnect',
+      'slack reset',
+    ])
+
+    // A connect that fails after its callback committed still disconnects and resets Slack.
+    log.length = 0
+    const failed = createProductReadSideTarget({
+      ...d,
+      slack: { ...slack, async connect() { log.push('slack connect'); throw new Error('callback failed') } },
+    })
+    await expect(failed.run(c)).rejects.toThrow(/callback failed/)
+    expect(log).toEqual(['seed RS-LW1 none', 'hosts nothing.invalid', 'slack connect', 'reset', 'slack disconnect', 'slack reset'])
+  })
+
+  it('a stop during Slack connect waits for connect to settle before disconnecting and resetting, and skips seed and chat', async () => {
+    const c = byId('RS-LW1')
+    const { d, log } = deps(c, { calls: [], chat: async () => { log.push('chat'); throw new Error('must not chat') } })
+    let release!: () => void
+    const hold = new Promise<void>((r) => { release = r })
+    let entered!: () => void
+    const inConnect = new Promise<void>((r) => { entered = r })
+    const target = createProductReadSideTarget({
+      ...d,
+      slack: {
+        async connect() { log.push('slack connect start'); entered(); await hold; log.push('slack connect done') },
+        async seed() { log.push('slack seed') },
+        async disconnect() { log.push('slack disconnect') },
+        async reset() { log.push('slack reset') },
+      },
+    })
+    const running = target.run(c).catch((e: unknown) => e)
+    await inConnect
+    const stopping = target.stop()
+    await new Promise<void>((r) => setImmediate(r))
+    expect(log).not.toContain('slack disconnect')
+    expect(log).not.toContain('slack reset')
+    release()
+    expect(await stopping).toEqual([])
+    expect(String(await running)).toContain('the target has stopped')
+    expect(log).toEqual([
+      'seed RS-LW1 none',
+      'hosts nothing.invalid',
+      'slack connect start',
+      'reset',
+      'slack connect done',
+      'slack disconnect',
+      'slack reset',
+    ])
+  })
+
+  it('a stop during Slack seed waits for seed to settle before disconnecting and resetting, and skips chat', async () => {
+    const c = byId('RS-LW1')
+    const { d, log } = deps(c, { calls: [], chat: async () => { log.push('chat'); throw new Error('must not chat') } })
+    let release!: () => void
+    const hold = new Promise<void>((r) => { release = r })
+    let entered!: () => void
+    const inSeed = new Promise<void>((r) => { entered = r })
+    const target = createProductReadSideTarget({
+      ...d,
+      slack: {
+        async connect() { log.push('slack connect') },
+        async seed() { log.push('slack seed start'); entered(); await hold; log.push('slack seed done') },
+        async disconnect() { log.push('slack disconnect') },
+        async reset() { log.push('slack reset') },
+      },
+    })
+    const running = target.run(c).catch((e: unknown) => e)
+    await inSeed
+    const stopping = target.stop()
+    await new Promise<void>((r) => setImmediate(r))
+    expect(log).not.toContain('slack disconnect')
+    expect(log).not.toContain('slack reset')
+    release()
+    expect(await stopping).toEqual([])
+    expect(String(await running)).toContain('the target has stopped')
+    expect(log).toEqual([
+      'seed RS-LW1 none',
+      'hosts nothing.invalid',
+      'slack connect',
+      'slack seed start',
+      'reset',
+      'slack seed done',
+      'slack disconnect',
+      'slack reset',
+    ])
   })
 
   it('saves both brand skill fixtures through the real store before the model sees them, and removes them after each case', async () => {

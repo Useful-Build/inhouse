@@ -1,6 +1,7 @@
 // Managing chats: rename, pin, copy link and delete with Undo from the sidebar row menu, the top bar menu and
 // See all (with Select for several), checked in the sidebar, See all and the top bar, across a reload and Reset demo.
 import { expect, fxFor, test } from './support/fx.js'
+import { showAll } from './support/show-all.js'
 import type { Page } from '@playwright/test'
 import { settleAnimations } from './support/settle-animations.js'
 
@@ -32,6 +33,7 @@ async function rowMenu(scope: ReturnType<typeof side>, title: string, item: stri
 const seeAll = async (page: Page) => {
   await side(page).getByRole('button', { name: 'See all' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
+  await showAll(main(page), main(page).locator('[data-chat-row]'))
 }
 
 const OLD = 'Why did refunds jump?'

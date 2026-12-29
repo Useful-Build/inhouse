@@ -136,6 +136,16 @@ export async function openQuestions(store: QuestionStore, agent: QuestionAgent, 
 }
 
 /**
+ * A chat page's question still open and asked of this viewer, so its card draws in the page's first frame. Its wait isn't
+ * checked here: the card's own read does that before its answers can be pressed.
+ */
+export async function openPageQuestion(store: QuestionStore, viewer: QuestionViewer, id: string): Promise<QuestionRow | null> {
+  const row = await store.get(id)
+  if (row === null || row.state !== 'open' || !askedOfViewer(row, viewer)) return null
+  return (await store.chatGone(row.chat_id)) ? null : row
+}
+
+/**
  * One question asked of this viewer once it is no longer open (answered, expired or withdrawn), so the card a chat keeps
  * says how it ended after a reload: who answered and with what. Null for one that is open (the list reads those, with
  * their waits checked), asked of someone else, unknown, or in a chat in the trash.

@@ -1,5 +1,5 @@
-// What a connected card offers under the pointer: Pause or Resume access, Disconnect and Remove, each only where its own
-// page offers it, done and said the same way. A Member's card has none.
+// What a card's menu offers: Pause or Resume access, Disconnect and Remove on a connected one, Remove alone on a connect left
+// unfinished, each only where its own page offers it, done and said the same way. A Member's card has none.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { agent } from '../../agent'

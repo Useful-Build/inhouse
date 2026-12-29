@@ -35,7 +35,8 @@ Chat: ask a question
             meanwhile is no Stop: the agent takes the answer in first, then reads it. A Delete chosen on a card deletes
             nothing once its task is stopped or cancelled after that choice; one chosen after an earlier Stop goes ahead. A
             card another message still waits on, not stopped, still gets its result, and an answer asked for in that result's
-            turn stands. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
+            turn stands. That follow-up finishes its own task only: its start tells the agent that something else in the chat
+            was stopped, also when the Stop came while the follow-up waited. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
             written in Slack counts from when it was written) begins work of its own: what it asks for is followed up, and a
             second Stop on what was left of the old task leaves it, and any long job it became, alone; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
@@ -362,7 +363,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             The character (`HelperFace.tsx`) is one round head in eight colours (`--app-crew-*`), picked from the tool its
             first step called (`crewOf` in `crew.ts`, finding a tool aside): Shopify store; Stripe money; Klaviyo,
             Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks
-            reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. It thinks
+            reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. A connected
+            tool's helper has no colour (grey) until the tools are read, after a reload. It thinks
             before its first step, then works; done and stopped play once when they happen in view, then hold, and only
             hold when drawn later. No logo, ring or glow. Motion is CSS only; with reduced motion each state keeps its
             still pose and nothing rolls or fades up.
@@ -438,8 +440,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
             draft under it); a card's state is the server's (the chat's page carries the cards it asks for, route 24
-            `cards`: each action card the person may see and each question once settled, so a cold open or a reload
-            draws each card or its fold in the chat's first frame, the action card's code loaded before such a page
+            `cards`: each action card the person may see and each question asked of them, settled or still open, so a cold open or a reload
+            draws each card or its fold in the chat's first frame, the action and question cards' code loaded before such a page
             shows; else its own read by id; then what its card reads), so a reload shows the same thread, and a card
             not read yet is left out of an ended turn until it is known (never shown and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
@@ -473,7 +475,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
             with the approval denied elsewhere: a press before the read again sends nothing, then it shows denied),
             e2e/card-revisit.spec.ts (every frame of a return to order-tags, and of a reload on it: its waiting
-            approval there, no loading line),
+            approval there, no loading line for it or the question),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
             hold: each leaves live; answered with the keyboard, the ring on the card's title in both themes, and the card there until Tab; a question answered from the composer never shows in the thread; the row holds each,
@@ -1054,7 +1056,7 @@ Chat: a task in Slack (product; the demo shows one)
   Expected: "Working on it." appears in the thread at once and goes when the answer is there. The answer comes as text,
             tables and charts, up to 10 saved files of 25 MB each as files in the thread, and a link to the task. Only
             the turn's last words are the answer, as in the app: what it wrote on the way stays in Inhouse, but a chart it
-            drew there still comes. A chart has its subtitle and source under it (a pie its measure and unit too); one of
+            drew there still comes. A title longer than 30 characters is cut on the chart and said whole under it. A chart has its subtitle and source under it (a pie its measure and unit too); one of
             more than 20 points comes as a table of 20 rows, the latest ones when they're days or months, and says how
             many are left in Inhouse. A link to one of the app's own pages opens it in Inhouse. Each
             thread is one task, owned by whoever started it, who follows up there without a tag; someone else who tags
@@ -1232,6 +1234,14 @@ Chat: answer actions
             (a Markdown link keeps its label: "more details [link removed]"); a link the person typed in this chat is
             kept exactly, and so is an address that is, whole and exactly as spelled, in a team fact that counts now
             with the words an admin pressed Approve on (not in words only proposed);
+            an address the agent read inside a record in this chat (an app's record, a customer's message, a Slack thread's
+            earlier messages, an attached or Library text file, a past chat) becomes "[link removed]" too, though it carries no
+            id: each is stored for the chat as a keyed digest when the agent reads it, for 7 days, and the same page in
+            another spelling (`www.`, a last `/`, a fragment, the query left off) is the same address. It stays when the
+            person typed it, a connected tool gave it as a link of its own on a host its manifest lists (`linkHosts`), an
+            admin approved it in a team fact, a team skill writes it, or its exact site is on the brand's web list; a file
+            the agent made itself (`outputs/`) adds none, as it cites the pages the agent found
+            (server/egress/record-links.ts);
             the text is also read as the chat draws it, one node after another, so an address that runs
             from one node into the next (a link's label, a code span, an image's text or a blocked link's shown address,
             then the text right after it: `[https://host/?d=](x)` and an email) is checked whole and its first part
@@ -1335,7 +1345,8 @@ Chat: answer actions
             and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
             shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an
             unlisted result's address as text, and the search-only answer's sources), server/egress/approved-links.test.ts
-            (an approved fact's address), server/egress/answer-links.test.ts
+            (an approved fact's address), server/egress/record-links.test.ts and shared/taint/addresses.test.ts (an address
+            out of a record removed, and every source that keeps one; a failed store or check), server/egress/answer-links.test.ts
             and server/egress/answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
             taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
             encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored
@@ -1506,9 +1517,11 @@ Chat: answer actions
             to it, so many references to one long definition (about 100 to a 300-character address) are past the scan budget and
             the answer is removed; more than 64 back-to-back links to different addresses, or 127 to one, lose the links
             past the cap on checks; 17 to 27 bare addresses joined with no space were checked one by one before (28 or
-            more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.` and
-            a token-free address copied from a record aren't caught by the answer check (the prompt forbids the last; a
-            token-free one shows as text unless its host is listed); the demo has no "[link removed]" turn (phase 9);
+            more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.`
+            isn't caught by the answer check, in the answer or in the record it came from, nor is a link inside an attached
+            PDF, Word or spreadsheet file (only text-like files and images are read), nor is a record's address the
+            agent changed (a query added, another path) or read over 7 days ago; a page web search found that a record in
+            the same chat also names is removed, as the check can't tell which one the agent took it from; the demo has no "[link removed]" turn (phase 9);
             the answer check reads a token only as far as the leak check's tokenizer does (a token encoded three or more
             times, or glued to letters, passes there as it does for a fetch); an answer that holds an address and is
             past the parse budget is removed whole (scanned once when nothing is removed: about 80,000 characters of
@@ -1807,13 +1820,13 @@ Chat: your message
             One approved, going out or gone keeps its course, a later question's card stays, and so does every card when the
             send is refused. Once the cards are taken back the question is in the chat: a pause that lands at that moment
             cancels it there as it does a waiting message, and a release only makes it wait. Undo brings the old answer back
-            with its card reading "Withdrawn": it isn't asked again. Retry on a stopped answer leaves its cards on the
+            with its card reading "Withdrawn": it isn't asked again. The next answer's start tells the agent, once, which card was taken back. Retry on a stopped answer leaves its cards on the
             screen, and waiting
   Covered:  e2e/conversation.spec.ts, e2e/conversation-polish.spec.ts, server/do/brand-agent/replaced-turn.test.ts (which
             cards go and which stay, a list answered in part, a refused send, a pause or a release while they're taken back, a
-            send again under its key), src/state/chat-run.test.ts (the turn sent, after
+            send again under its key, what the agent is told of it), src/state/chat-run.test.ts (the turn sent, after
             a reload too; the demo's edited question and its Undo)
-  Gaps:     the agent isn't told a card was withdrawn this way unless its turn had been stopped; a card a stopped turn
+  Gaps:     a card a stopped turn
             was still making as the edited question went in (up to about 5 s) can land after it and wait
 
 Chat: time markers
@@ -1921,7 +1934,7 @@ Chat: See all and management
   Expected: search filters by title over every task: the page reads the tasks past the first 50 when it opens, shows a quiet
             row under the list while it does, and "Couldn't load your older tasks." with Retry when a page fails, so "No
             tasks match" is only said once every task is read; rename, pin, copy link, delete with Undo, bulk delete
-            (Select all takes every task, however many); demo open-chat bar offers
+            (Select all takes every task, however many, and reads "Select all 200" while some aren't showing); demo open-chat bar offers
             Export (hidden in product); a reload keeps changes until Reset demo. "Task pinned", "Task unpinned" and
             "Deleted N tasks" show once the server has taken the change: a refused one shows only the refusal, and N (with
             its Undo) counts only what was deleted
@@ -2013,7 +2026,7 @@ Chat: a proposed team rule
             src/screens/chat/bubbles.test.ts (the card under the answer, live and ended),
             server/api/memory-approvals.test.ts (how a proposal stands, and who is given the words),
             server/mcp/tools/memory/tools.test.ts and server/do/brand-agent/proposed-rule.test.ts (the card a tool call
-            sends), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts,
+            sends, and an admin pointed at the card, or at Plugins > Memory in Slack), src/agent/mock.memory-approval.test.ts (the demo), src/agent/http/client.test.ts,
             e2e/motion/switch.spec.ts (the demo task opens without a row moving)
   Gaps:     no product browser spec (it needs a container turn that proposes a rule); proposals made before the card
             existed show none; how a settled one ended is read from `audit_log`, which has no index on `target_id`, so
@@ -2348,7 +2361,8 @@ Chat: a follow-up reuses the chat's session process
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. Once its
             process has ended, a chat's work folder stays only while its runner's disk has 2 GB free: under that, a start
             first deletes such folders, longest ended first (never one of a running or waiting process), and is refused,
-            so it goes to another runner, if the disk is still low. The chat's files come back at its next turn. At most
+            so it goes to another runner, if the disk is still low. A start on a kept or prestarted
+            process on such a disk ends it and takes a new user, so the same applies. The chat's files come back at its next turn. At most
             16 per container (docs/runbook-backend.md says whose goes first, and when memory is short); 20 turns or 30 minutes per process (a waiting one ends at its
             30 minutes; one with 5 or less left at an answer's end still takes a message already waiting, and while sessions
             may be started ahead the ask after the answer replaces it, so the next one is up before the next message). Off (the Worker's switch, read on
@@ -2362,7 +2376,7 @@ Chat: a follow-up reuses the chat's session process
             during the read, the shared temp wipe per kept turn, none for a turn that won't be kept, and one that fails), runner/test/guards/host.test.ts and
             runner/test/guards/users.test.ts (that wipe: shared places only, the live session's own user only),
             runner/test/guards/host.test.ts and runner/test/run/root.test.ts (a low disk: which folders go and which
-            never do, and the refused start),
+            never do, and the refused start), runner/test/run/keep.test.ts (a kept process on a low disk),
             runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, a short list read
             once and its missing tools kept, the session's check against it), server/egress/tools-list-counts.test.ts (a short
             write list marked and not kept for the turn), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a

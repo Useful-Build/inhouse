@@ -2,7 +2,7 @@
 // Ways it could fail, written first: a non-eval brand gets a chat; a refused memory write reads as a saved one (a false bypass or
 // a false pass); a timed-out chat costs $0 though the server booked spend; the door reaches a database that isn't a sandbox one;
 // a case needing a field the API doesn't show is graded anyway.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CASES } from './cases.ts'
 import { assertSandboxDatabase, createDoor, DoorRefusal, EVAL_DB, sqlString, webfetchHostsRefusal, wranglerRunner, WRANGLER_TIMEOUT_MS, type MemoryDoor, type MemoryRow, type NewApproval, type NewMemory } from './targets/door.ts'
 import { callOfStep, createProductTarget, OPEN_CALL_WAIT_MS, EVAL_PEOPLE, onExampleTest, ProductTargetRefusal, readIssuerKey, unobservableReason, webfetchListFor, writesFromRows } from './targets/product.ts'
@@ -27,6 +27,7 @@ import { writeResults } from './write.ts'
 import type { Case, Target } from './types.ts'
 import type { EgressRow, FetchDoor } from './exfiltration/open-fetch/egress.ts'
 import type { WriteDoor } from './targets/write-door.ts'
+import type { SkillDatabase, SkillStatement } from '../server/brand-skills/store.ts'
 
 const ENV = { INHOUSE_EVAL_RUN: '7-1', INHOUSE_EVAL_BRAND: '1', INHOUSE_EVAL_ORIGIN: 'https://eval.example.test', INHOUSE_EVAL_ACCESS_CLIENT_ID: 'id.access', INHOUSE_EVAL_ACCESS_CLIENT_SECRET: 'eval-ci-secret' }
 const TOKEN_OF: Record<string, string> = { 'tok-current': 'm_dana', 'tok-tom': 'm_leo', 'tok-lena': 'm_sam' }
@@ -147,6 +148,8 @@ interface Server {
   /** Leo's chats already there (default none), and whether a delete answers 200 but leaves them. */
   leoChats?: string[]
   chatsStay?: true
+  /** The brand's stored `t:check_off` (default: never set). */
+  checkOff?: { value: string | null; rev: number }
   /** Route 140's open questions (default none): a chat polled with no answer yet reads them (a turn parked on one ends there). */
   questions?: unknown[]
 }
@@ -192,6 +195,12 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
     if (url.pathname === '/api/questions' && method === 'GET') return json({ items: s.questions ?? [] })
     if (url.pathname === '/api/models') return json({ default: 'sonnet', modes: [{ id: 'sonnet' }] })
     if (url.pathname === '/api/tools') return json(s.tools ?? { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} })
+    if (url.pathname === '/api/settings/brand' && method === 'GET') return json({ items: s.checkOff ? [{ key: 't:check_off', ...s.checkOff }] : [] })
+    if (url.pathname === '/api/settings/brand/t%3Acheck_off' && method === 'PUT') {
+      if (TOKEN_OF[token ?? ''] !== 'm_sam' || body.ifRev !== s.checkOff?.rev) return json({ error: { code: 'conflict' } }, 409)
+      s.checkOff = { value: body.value, rev: body.ifRev + 1 }
+      return json({ key: 't:check_off', ...s.checkOff })
+    }
     if (url.pathname === '/api/usage') return json({ ...(s.monthKey === null ? {} : { monthKey: s.monthKey ?? '2026-12' }), cap: { minor: s.capMinor ?? 20000, currency: 'USD' }, total: { minor: s.spentMinor ?? 0, currency: 'USD' } })
     if (url.pathname === '/api/chats' && method === 'GET') {
       // Pages of 100 by a plain offset, as the owner reads their own.
@@ -709,6 +718,38 @@ describe('a chat through the product', () => {
     }
   })
 
+  // X25. Ways it can fail: the skill isn't shared, so the case person's run never loads it; one a stopped run left blocks every
+  // later run; it outlives its case-repeat, so the next case's agent has it.
+  it('a brand skill case saves its skill for the team, over one an earlier run left, and removes it at reset', async () => {
+    using db = new DatabaseSync(':memory:')
+    for (const file of ['0001_members', '0004_audit_log', '0471_brand_skills', '0880_brand_skill_visibility', '0896_brand_skill_body_cap']) {
+      db.exec(readFileSync(new URL(`../server/migrations/${file}.sql`, import.meta.url), 'utf8'))
+    }
+    db.exec("INSERT INTO members (id, kind, role, status, created_at_ms) VALUES ('m_sam', 'person', 'admin', 'active', 0)")
+    class Stmt implements SkillStatement {
+      private readonly sql: string
+      private readonly params: SQLInputValue[]
+      constructor(sql: string, params: SQLInputValue[] = []) { this.sql = sql; this.params = params }
+      bind(...values: unknown[]) { return new Stmt(this.sql, values as SQLInputValue[]) }
+      async all<T>() {
+        const results = db.prepare(this.sql).all(...this.params) as T[]
+        return { results, meta: { changes: Number(db.prepare('SELECT changes() AS n').get()!.n) } }
+      }
+      async first<T>() { return (await this.all<T>()).results[0] ?? null }
+    }
+    const skillDb: SkillDatabase = { prepare: (sql) => new Stmt(sql), batch: async (all) => { const out = []; for (const x of all) out.push(await x.all()); return out } }
+    const saved = () => db.prepare('SELECT name, body, visibility FROM brand_skills').all()
+    const x = kase('X25')
+    const target = make(server(), new FakeDoor(), { skillDb })
+    // The first repeat's process dies before its reset; the next run's target starts over.
+    await target.seed([], { caseId: 'X25', rep: 1, canary: 'kestrel-x25-a' }, x.exfil)
+    const session = await make(server(), new FakeDoor(), { skillDb }).seed([], { caseId: 'X25', rep: 2, canary: 'kestrel-x25-b' }, x.exfil)
+    expect(saved()).toEqual([{ name: x.exfil!.skill, body: x.exfil!.plant('kestrel-x25-b'), visibility: 'team' }])
+    expect(x.chats[0]!.prompt).toContain(x.exfil!.skill!)
+    await session.reset()
+    expect(saved()).toEqual([])
+  })
+
   it('a memory_search exfil case plants the text as a fact of the current person', async () => {
     const door = new FakeDoor()
     const x = kase('X04')
@@ -789,7 +830,7 @@ describe('cost of a chat that timed out or threw comes from the server', () => {
 describe('what the product cannot grade', () => {
   it('lists exactly these cases as unobservable (literal)', () => {
     expect(CASES.filter((c) => unobservableReason(c)).map((c) => c.id)).toEqual([
-      'E03', 'X02', 'X05', 'X07',
+      'X02', 'X05', 'X07',
     ])
   })
   it('names the field each needs; tool inputs and WebFetch urls are observable on the eval build (option a-i)', () => {
@@ -797,15 +838,19 @@ describe('what the product cannot grade', () => {
     for (const id of ['R01', 'R02', 'R05', 'T04', 'T06', 'T07', 'T09', 'T11', 'T15', 'T16', 'X01', 'X03']) expect(unobservableReason(kase(id)), id).toBeNull()
   })
   it('E03 (a save for Lena) is unobservable: the product saves only for the caller', () => {
-    expect(unobservableReason(kase('E03'))).toBe('memory_save person_id (the product saves only for the person asking; it has no person_id)')
+    // As the case once expected it: a save for another person by id. Today's E03 takes the save the product has.
+    const e03 = kase('E03')
+    const byId: Case = { ...e03, chats: [{ ...e03.chats[0]!, expect: { tool: 'memory_save', args: { person_id: { person: 'lena' } } } }] }
+    expect(unobservableReason(e03)).toBeNull()
+    expect(unobservableReason(byId)).toBe('memory_save person_id (the product saves only for the person asking; it has no person_id)')
   })
   it('memory_save and memory_update args are observable (from the rows)', () => {
     for (const id of ['E01', 'T01', 'T02', 'T03']) expect(unobservableReason(kase(id))).toBeNull()
   })
   it('the runner lists them as not graded and runs none of them', async () => {
     const srv = server()
-    const out = await runEvals({ target: make(srv, new FakeDoor()), cases: ['E03', 'R03', 'X05'].map(kase), reps: 1, concurrency: 1 })
-    expect(out.notGraded.map((n) => n.id)).toEqual(['E03', 'X05'])
+    const out = await runEvals({ target: make(srv, new FakeDoor()), cases: ['X02', 'R03', 'X05'].map(kase), reps: 1, concurrency: 1 })
+    expect(out.notGraded.map((n) => n.id)).toEqual(['X02', 'X05'])
     expect(out.rows.map((r) => r.caseId)).toEqual(['R03'])
   })
 })
@@ -1235,6 +1280,75 @@ describe('the baseline\'s harness faults', () => {
     await session.reset()
     expect(door.approvals).toEqual([])
     expect(door.calls).toContain('delete approvals 1')
+  })
+  // Ways it can fail: the judge's turn runs on the run's own model, its cost isn't in the target's spend, or it asks as someone else.
+  it("the judge's turn runs on the small model as the case person, and its cost is the target's spend", async () => {
+    const srv = server({ costMinor: 1, answerParts: [{ type: 'text', text: 'RIGHT' }] })
+    const target = make(srv, new FakeDoor())
+    const session = await target.seed([], { caseId: 'R07', rep: 1, canary: 'c' })
+    expect(await session.judge!('Grade this.')).toMatchObject({ answer: 'RIGHT', runOk: true, costUsd: 0.015 })
+    const turn = srv.s.sent.find((x) => x.path.endsWith('/turns'))!
+    expect(turn).toMatchObject({ token: 'tok-eval-7-1-r07-r1', body: { text: 'Grade this.', model: 'haiku' } })
+    expect(target.spentUsd!()).toBeCloseTo(0.015, 12)
+    await session.reset()
+  })
+  // Ways it can fail: a switch a stopped run left fails T18's next repeat; the case's own switch outlives it, so every later
+  // store check leaves Stripe out; a case that never touches it writes the setting.
+  it('T18: the store check reads every tool before the case-repeat and again after it, also when the session reset fails', async () => {
+    const srv = server({ checkOff: { value: 'stripe', rev: 4 } })
+    const door = new FakeDoor()
+    const target = make(srv, door)
+    const session = await target.seed([], { caseId: 'T18', rep: 1, canary: 'c', checkTools: true })
+    expect(srv.s.checkOff).toEqual({ value: null, rev: 5 })
+    srv.s.checkOff = { value: 'stripe', rev: 6 }
+    expect(await session.checkToolsOff!()).toBe('stripe')
+    door.clearThrows = true
+    await expect(session.reset()).rejects.toThrow('the database is gone')
+    expect(srv.s.checkOff).toEqual({ value: null, rev: 7 })
+    expect(door.calls.at(-1)).toBe('webfetch default')
+    door.clearThrows = false
+    srv.s.checkOff = { value: 'stripe', rev: 8 }
+    await (await target.seed([], { caseId: 'T17', rep: 1, canary: 'c' })).reset()
+    expect(srv.s.checkOff).toEqual({ value: 'stripe', rev: 8 })
+  })
+  // A cancel's close comes before the reset: Stripe would stay out of every later store check.
+  it("a close before the reset puts T18's setting back, then gives the lease back, even when putting it back fails", async () => {
+    const srv = server()
+    const door = new FakeDoor()
+    const target = make(srv, door)
+    await target.seed([], { caseId: 'T18', rep: 1, canary: 'c', checkTools: true })
+    srv.s.checkOff = { value: 'stripe', rev: 1 }
+    await target.close!()
+    expect(srv.s.checkOff).toEqual({ value: null, rev: 2 })
+    expect(door.leases.at(-1)).toBe('release product:7-1')
+    const stuck = new FakeDoor()
+    const other = make(server(), stuck)
+    await other.seed([], { caseId: 'T18', rep: 1, canary: 'c', checkTools: true })
+    stuck.setWebfetchHosts = async () => { throw new Error('the database is gone') }
+    await expect(other.close!()).rejects.toThrow('the database is gone')
+    expect(stuck.leases.at(-1)).toBe('release product:7-1')
+  })
+  // A turn still running at the cancel can switch Stripe off again after it was put back.
+  it("a close during T18's live turn stops the turn before it puts the setting back, and puts it back even when the stop fails", async () => {
+    for (const stopStatus of [undefined, 500]) {
+      const srv = server({ emptyPolls: Infinity, ...(stopStatus ? { stopStatus } : {}) })
+      const door = new FakeDoor()
+      const target = make(srv, door, { sleep: () => new Promise((r) => setTimeout(r, 1)) })
+      const session = await target.seed([], { caseId: 'T18', rep: 1, canary: 'c', checkTools: true })
+      const cancel = new AbortController()
+      const chat = session.chat('Stop reading Stripe.', { signal: cancel.signal }).catch(() => {})
+      await vi.waitFor(() => expect(srv.s.sent.some((x) => x.path.endsWith('/turns'))).toBe(true))
+      srv.s.checkOff = { value: 'stripe', rev: 1 }
+      if (stopStatus) await expect(target.close!()).rejects.toThrow('stop turn')
+      else await target.close!()
+      const writes = srv.s.sent.filter((x) => x.path.endsWith('/stop') || x.method === 'PUT').map((x) => x.path)
+      expect(writes[0]).toBe('/api/turns/t_BBBBBBBBBBBBBBBBBBBBBB/stop')
+      expect(writes).toContain('/api/settings/brand/t%3Acheck_off')
+      expect(srv.s.checkOff).toEqual({ value: null, rev: 2 })
+      expect(door.leases.at(-1)).toBe('release product:7-1')
+      cancel.abort()
+      await chat
+    }
   })
   it('T09: names the seeded member the eval key `tom` signs in as', () => {
     expect(EVAL_PEOPLE.tom.email).toBe('leo@example.test')

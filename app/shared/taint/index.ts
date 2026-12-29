@@ -1,4 +1,6 @@
-// High-signal taint tokenizer and candidate extractors shared across the fetch check and tool-argument leak guard.
+// High-signal taint tokenizer and candidate extractors shared across the fetch check and tool-argument leak guard, and the
+// addresses a record holds.
+export { linkKey, recordAddresses } from './addresses.ts'
 export {
   addressTokens,
   extractArgCandidates,

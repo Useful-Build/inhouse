@@ -1,5 +1,6 @@
 // Skills the agent has, and the ones it suggests.
 import { z } from 'zod'
+import { SKILL_CATEGORIES } from '../skill-category.ts'
 import { InstantSchema, StageIndexSchema } from './common.ts'
 
 /** One saved version of a skill: who changed it, when, and their one-line note. */
@@ -20,6 +21,8 @@ export const SkillDefSchema = z.object({
    * agent reads. A brand skill has neither: its maker wrote both.
    */
   title: z.string().optional(), line: z.string().optional(),
+  /** Which section of the Skills page a built-in skill is in. A brand skill has none: it's with the team's. */
+  category: z.enum(SKILL_CATEGORIES).optional(),
   // The skill's page. Each is optional: without them the page shows its header and side rail only.
   /**
    * The skill's instructions as markdown (a SKILL.md; any frontmatter is stripped when it's shown). Missing: not read yet.

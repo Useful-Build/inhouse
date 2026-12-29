@@ -1,6 +1,7 @@
 // Page actions: a routine's details and actions, a skill's page and its on switch, Library sort, row menu and
 // viewer stepping, and Settings' Admin confirm and field checks. Each flow reloads to prove what was saved.
 import { expect, test, type Fx } from './support/fx.js'
+import { showAll } from './support/show-all.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 
@@ -137,6 +138,7 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
 
 test("Activity: a routine run's line opens its report", async ({ fx, page }) => {
   await start(page, fx, '#/activity')
+  await showAll(page, page.locator('button[data-activity-row]'))
   await page.locator('button[data-activity-row]').filter({ hasText: 'Saved the weekly numbers report' }).click()
   const sheet = page.getByRole('dialog')
   await sheet.getByRole('button', { name: 'Open run report' }).click()
@@ -239,6 +241,14 @@ test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all o
   await toast(page, `Deleted ${name}`).getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
 
+  // A built-in check can always come back, and its confirm says so.
+  await page.getByRole('button', { name: 'Actions for Morning check' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(page.getByRole('dialog', { name: 'Delete routine' })).toContainText('You can restore it from this page at any time.')
+  await page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Cancel' }).click()
+  // That menu fades out: the next row's is the only one once it has gone.
+  await expect(page.getByRole('menu')).toHaveCount(0)
+
   // Delete another one for good, then reload: the pause, the run and the delete were all saved.
   await page.getByRole('button', { name: 'Actions for Weekly numbers report' }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
@@ -279,11 +289,13 @@ const names = (page: Page) => cards(page).getByRole('button', { name: /^Actions 
 test('Library: sort by name, delete from a row menu with Undo, step the viewer with the arrow keys in a tab', async ({ fx, page }) => {
   await start(page, fx, '#/library')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await showAll(page, cards(page))
   const total = await cards(page).count()
 
   // Sort by name, in every view.
   await page.getByRole('combobox', { name: 'Sort: Newest' }).click()
   await page.getByRole('option', { name: 'Name' }).click()
+  await showAll(page, cards(page))
   const byName = await names(page)
   expect(byName).toHaveLength(total)
   // Known first and last names from the sample data, not the page's own comparator.

@@ -14,7 +14,7 @@ import { newTaskIdeas } from '../state/new-task-ideas'
 import type { PickCard } from '../../shared/contract/picks'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
-import { useChunk } from '@/lib/lazy-route'
+import { lazyRoute, useChunk } from '@/lib/lazy-route'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
@@ -48,7 +48,8 @@ import { filesOfTurns, helpersBack } from './chat/view'
 import { helpersTurn, liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
 import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
-import { ChatList } from './chat/ChatList'
+import { FramePage } from '../shell/frame-page'
+import { chatListChunk } from './chat/list-chunk'
 import { ThreadLoading } from './chat/ThreadLoading'
 import { copyText } from './chat/copy'
 import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerData } from './chat/markers'
@@ -74,13 +75,15 @@ function Rate({ icon, label, on, onClick }: { icon: string; label: string; on: b
   )
 }
 
+const ChatList = lazyRoute(chatListChunk, m => m.ChatList)
+
 export function Chats() {
   const chatList = useUi(s => s.chatList)
   // The side panel shows only beside its own chat, on a desktop. It sits beside the page's column, in the slot the split keeps
   // for it (a portal keeps it in this tree), so the split runs the window's full height; the thread here narrows with it.
   const panel = useUi(shownPanel)
   const slot = useContext(PanelSlot)
-  if (chatList) return <ChatList />
+  if (chatList) return <Suspense fallback={<FramePage page="chats" chatList fresh={false} />}><ChatList /></Suspense>
   return (
     <div className="flex min-h-0 flex-1">
       <Thread />

@@ -63,6 +63,8 @@ export interface Resolved {
   toolReads?: true
   /** A connected tool Inhouse reviewed (the hub's word): the card's words, never the decision. */
   toolReviewed?: true
+  /** A connected tool that changes many records in one call: its card never offers "Always allow this tool". */
+  toolBulk?: true
 }
 
 export type RefuseReason =
@@ -140,6 +142,8 @@ export interface ConnectionWriteToolFacts {
   spends?: ToolSpend
   /** Inhouse reviewed the tool: how its card is worded, never whether it asks. Absent: not reviewed, or not known. */
   reviewed?: true
+  /** The hub's review says it changes many records in one call: every call asks, whatever `mode` says, and its card says how many. */
+  bulk?: true
   /** What each kind of call it takes does, by the review: how its card is worded (shared/spend.ts). */
   calls?: NamedCalls
 }

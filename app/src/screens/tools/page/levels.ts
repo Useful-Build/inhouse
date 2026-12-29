@@ -25,10 +25,18 @@ export type GroupLevel = Level | 'mixed'
 export const SPENDS = 'Spends money or credits'
 /** Why an action that spends has no Always allow (the hub refuses it too). */
 export const SPENDS_NOTE = 'It spends money or credits, so it always asks'
-/** On a group's Always allow, when some of its actions spend. */
+/** On the row of an action that changes many records in one call, and why it has no Always allow. */
+export const BULK = 'Changes many items at once'
+export const BULK_NOTE = 'It changes many items at once, so it always asks'
+/** On a group's Always allow, when some of its actions always ask. */
 export const SPENDS_GROUP_NOTE = 'Always allow. Actions that spend money or credits keep asking'
-/** Whether the tool spends, so it can't be set to Always allow. */
+export const ALWAYS_ASK_GROUP_NOTE = 'Always allow. Actions that spend or change many items at once keep asking'
+/** Whether the tool spends. */
 export const spends = (r: Pick<PermRow, 'tool'>): boolean => r.tool.spends === true
+/** Whether the tool changes many records in one call. */
+export const isBulk = (r: Pick<PermRow, 'tool'>): boolean => r.tool.bulk === true
+/** Whether the tool can't be set to Always allow. */
+export const alwaysAsks = (r: Pick<PermRow, 'tool'>): boolean => spends(r) || isBulk(r)
 
 /** The three levels in the order they read, with what each one means. */
 export const LEVELS: readonly { level: Level; label: string; means: string; icon: string }[] = [
@@ -244,7 +252,7 @@ export const undoOf = (changes: readonly Change[]): Change[] =>
 
 /** A whole group to one level: every tool an Admin can set that isn't there yet, less those that spend for Always allow. Each still goes through route 169's checks. */
 export function bulkChanges(rows: readonly PermRow[], level: Level): Change[] {
-  return rows.filter(r => r.settable && r.level !== level && !(level === 'allow' && spends(r))).map(row => ({ row, level }))
+  return rows.filter(r => r.settable && r.level !== level && !(level === 'allow' && alwaysAsks(r))).map(row => ({ row, level }))
 }
 
 /** Route 169's tools for the changes, at the hashes the page read. */

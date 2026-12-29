@@ -8,7 +8,7 @@
 // leads with money isn't told what its cost adds up.
 import { describe, expect, it } from 'vitest'
 import { headlineOf } from '../../../../shared/today-headline.ts'
-import { MORNING_CHECK_PROMPT_V10 } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V11 } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, MEASURES } from '../../../../shared/contract/today-kinds.ts'
@@ -16,7 +16,7 @@ import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V10
+const PROMPT = MORNING_CHECK_PROMPT_V11
 /** Every kind but low stock, which the server works out itself (server/stock/card.ts). */
 const ASKED_KEYS = KIND_KEYS.filter(k => k !== 'low-stock')
 const AMBER = 'Amber'
@@ -56,7 +56,7 @@ describe('the morning check prompt v2', () => {
     expect(PROMPT.indexOf('Leads:')).toBeGreaterThan(PROMPT.indexOf('Nothing else is an item'))
   })
   it('keeps the leads to what was read, strongest first, with a figure, a value only where the question takes one, and none rather than a guess', () => {
-    for (const t of ['Take them only from what you read for the problem kinds; make no extra reads for them, except that slow-stock reads orders back 30 days and team-unanswered reads Slack.', 'at most one lead per kind',
+    for (const t of ['Take them only from what you read for the problem kinds; make no extra reads for them, except that slow-stock may read orders back 30 days, as above, and team-unanswered reads Slack.', 'at most one lead per kind',
       'Nothing that is an item is also a lead.', 'List the most notable first', '`tool` is "shopify" for the store\'s leads, and the tool in brackets for the others.', '`fact` is one short sentence of figures you read',
       '`value` is only for sales-change: the size of the change as a percent with one decimal and no sign, like 12.4% (the fact says whether sales rose or fell); null for every other kind.',
       'For refunds-rising, name the product in the fact.',
@@ -235,5 +235,18 @@ describe('the morning check prompt v7', () => {
     const wire = morningCheckWireSchema() as { properties: { items: { items: { required: string[]; properties: { number: unknown } } } } }
     expect(wire.properties.items.items.required).toEqual(expect.arrayContaining(['number', 'measure']))
     expect(wire.properties.items.items.properties.number).toMatchObject({ anyOf: [{ type: 'number' }, { type: 'null' }] })
+  })
+})
+
+describe('the morning check prompt v11', () => {
+  it('adds up what is owed on a part-paid order, never its whole total, and the total of a pending or authorized one', () => {
+    expect(PROMPT).toContain('for unpaid-orders, the order totals of the pending and authorized ones and only `owed`, what is still unpaid, of the partially_paid ones;')
+    expect(PROMPT).not.toContain('the order totals for late-orders and unpaid-orders')
+  })
+  it('reads orders past 14 days for the slow-stock lead only on the orders read\'s own condition', () => {
+    expect(PROMPT).toContain('make no extra reads for them, except that slow-stock may read orders back 30 days, as above, and team-unanswered reads Slack.')
+  })
+  it('names the product first on a ticket cluster, so its card never lists ticket numbers alone', () => {
+    expect(PROMPT).toContain("for defect-ticket-cluster and defect-batch-cluster the first source's `n` is always the product's title or SKU")
   })
 })

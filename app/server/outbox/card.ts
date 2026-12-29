@@ -264,6 +264,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
     ...(plain !== null ? { plain } : {}),
     ...(spend !== null ? { spend } : {}),
     ...(stored.spend?.money ? { movesMoney: true } : {}),
+    ...(stored.spend?.billed ? { billedToRun: true } : {}),
     ...(row.operation === OWN_OPERATION ? { purchaseOrder: PurchaseOrderArgsSchema.parse(JSON.parse(row.args_json)) } : {}),
     approverKind: row.approver_kind,
     ...(admins && waiting && !own ? { waitingFor: WAITING_FOR_ADMIN } : {}),

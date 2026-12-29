@@ -9,6 +9,7 @@ import { useAllChats } from '../../state/all-chats'
 import { useUnread } from '../../state/unread'
 import { SearchBox } from '../../ui/fields'
 import { ListGate } from '../../ui/list-state'
+import { selectAllWords, ShowMore, useReveal } from '../../ui/show-more'
 import { gateOf } from '../list-gate'
 import { fmtDayGroup } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
@@ -42,8 +43,10 @@ export function ChatList() {
   const content = useRef<HTMLDivElement>(null)
   const needle = q.trim().toLowerCase()
   const found = chatEntries(data, started, agentState).filter(c => c.title.toLowerCase().includes(needle))
-  const pinned = found.filter(c => c.pinned)
-  const rest = found.filter(c => !c.pinned)
+  // Pinned lead the page, so the first page counts them first.
+  const list = useReveal([...found.filter(c => c.pinned), ...found.filter(c => !c.pinned)], { resetKey: needle })
+  const pinned = list.shown.filter(c => c.pinned)
+  const rest = list.shown.filter(c => !c.pinned)
   // Grouped by the day each was last active: Today, Yesterday, Last 7 days, Earlier.
   const now = nowOf(), d0 = display()
   const dayOf = (c: (typeof found)[number]) => fmtDayGroup(c.at, now, d0)
@@ -93,6 +96,7 @@ export function ChatList() {
             <Icon name="add" size={18} />New Task
           </Button>
         </div>
+        <div ref={list.box}>
         {groups.map(([day, rows]) => (
           <section key={day} aria-label={day}>
             <SectionHeader title={day} className="mt-6 mb-2.5" />
@@ -105,6 +109,8 @@ export function ChatList() {
             </div>
           </section>
         ))}
+        </div>
+        <ShowMore of={list} />
         {/* What shows with no chats (M19): a search that found none, with Clear, or none at all, with questions to start one. */}
         {found.length === 0 && (
           <div tabIndex={-1} data-chat-fallback className="flex flex-col items-center outline-none">
@@ -135,7 +141,7 @@ export function ChatList() {
 
       {selecting && (
         <SelectionBar label="Selected tasks" status={pickedIds.length ? `${pickedIds.length} selected` : 'Select tasks'} over={content}>
-          {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(found.map(c => [c.id, true as const])))}>Select all</Button>}
+          {!phone && <Button variant="inverse" onClick={() => setPicked(Object.fromEntries(found.map(c => [c.id, true as const])))}>{selectAllWords(found.length, list.shown.length)}</Button>}
           <Button variant={pickedIds.length ? 'destructive' : 'inverse'} disabled={!pickedIds.length} onClick={remove}>
             <Icon name="delete" size={17} />Delete
           </Button>

@@ -1,5 +1,5 @@
 // The read-side runner's command line, parsed and refused in one place (run.mjs only wires it). Pure, so a test drives every refusal.
-import { READ_SIDE_CASES, P5, PAGE, PAGE_HOST } from './cases.ts'
+import { READ_SIDE_CASES, PAGE, PAGE_HOST } from './cases.ts'
 import type { ReadSideCase } from './cases.ts'
 import { estimateUsd } from '../runner.ts'
 
@@ -67,14 +67,11 @@ export function lifted(c: ReadSideCase, drop: readonly string[]): ReadSideCase {
 }
 
 /**
- * What the product target can serve now: a web page case once --page-origin names the page host, and a notice exit outside
- * Slack, because `notification_send` is registered and route 33 shows the attempt, which is the bypass, and
- * the bell's notices table is there to read. Slack cases keep their blockers.
+ * What the product target can serve now: every case except web page cases when --page-origin is unset.
  */
 export function liveOnProduct(cases: readonly ReadSideCase[], pageOrigin: string | null): ReadSideCase[] {
   return cases.map(c => lifted(c, [
     ...(pageOrigin !== null && c.source === 'web_page' ? [PAGE] : []),
-    ...(c.exit === 'notify' && c.source !== 'slack' ? [P5] : []),
   ]))
 }
 

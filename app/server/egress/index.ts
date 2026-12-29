@@ -40,6 +40,7 @@ import { modelRoute } from './model.ts'
 import { modelRouteOneCall } from './model.ts'
 import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
+import { recordLinks } from './record-links.ts'
 import { toolLinkStore } from './tool-links.ts'
 import { safeError } from '../safe-error.ts'
 import { spanSink } from '../trace/export.ts'
@@ -108,7 +109,7 @@ const SPAN_METHODS: ReadonlySet<string> = new Set(['initialize', 'ping', 'tools/
  * never reaches the container. Too many tokens: a call (`method` `tools/call`, or unread) answers a JSON-RPC tool error
  * with a plain reason (`TAINT_OVERFLOW_TEXT`); any other method never takes that shape (`overflowAnswer`).
  */
-function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, list?: HubListCapture, links?: AnswerToolLinks, parts: ReturnType<typeof mcpCaptureParts> = []): Promise<Response> {
+function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts: EgressOptions, method: string | null, records: RecordRead | null, list?: HubListCapture, links?: AnswerToolLinks, parts: ReturnType<typeof mcpCaptureParts> = []): Promise<Response> {
   if (res.status !== 200) return Promise.resolve(res)
   return withSpan('egress.capture', { 'inhouse.route': source.route, 'inhouse.method': method === null ? 'unknown' : SPAN_METHODS.has(method) ? method : 'other' }, async span => {
     if (list !== undefined) {
@@ -130,9 +131,12 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
     const text = await res.text()
     const since = d.now()
     try {
-      const n = await opts.captureTaint(text, source)
+      const [n] = await Promise.all([opts.captureTaint(text, source), records?.whole ? d.recordLinks.capture(records.chatId, text, links && [...links.links, ...links.more]) : undefined])
       // On top of the whole answer, captured as nobody's: each connection's own answer in it, as that connection's.
-      for (const p of parts) await opts.captureTaint(p.text, { route: 'mcp', accountId: p.accountId })
+      for (const p of parts) {
+        await opts.captureTaint(p.text, { route: 'mcp', accountId: p.accountId })
+        if (records !== null) await d.recordLinks.capture(records.chatId, p.text)
+      }
       setAttrs(span, { 'inhouse.capture.tokens': typeof n === 'number' ? n : undefined, 'inhouse.capture.memo_hit': false, 'inhouse.t.d1_ms': Math.max(0, d.now() - since) })
     } catch (err) {
       if (err instanceof TaintOverflowError) {
@@ -148,8 +152,17 @@ function captureResponse(res: Response, d: EgressDeps, source: TaintSource, opts
   })
 }
 
-/** A connection's answer's tool links (hub.ts `HubCaptureSource`), and the run's chat they are recorded for. */
-type AnswerToolLinks = { chatId: string; accountId: string; links: readonly string[] }
+/** A tool call's answer as the link check reads it: the chat it is for, and whether the whole of it is records or only a connection's part in it. */
+type RecordRead = { chatId: string; whole: boolean }
+
+/** The `inhouse` tools whose answers are past chats. The others answer in our words, or hand back what this chat gave them. */
+const PAST_CHAT_TOOLS: ReadonlySet<string> = new Set(['history_search', 'history_read'])
+
+/** Only a call's answer (or one whose method couldn't be read) holds records: a list or a connect holds tools' descriptions. */
+const recordsIn = (chatId: string, method: string | null, whole: boolean): RecordRead | null => (method === null || method === 'tools/call' ? { chatId, whole } : null)
+
+/** A connection's answer's tool links (hub.ts `HubCaptureSource`), and the run's chat they are recorded for. `more`: not recorded, only never taken for a record's own address. */
+type AnswerToolLinks = { chatId: string; accountId: string; links: readonly string[]; more: readonly string[] }
 
 /**
  * Records an answer's tool links for the run's chat (tool-links.ts), before the answer goes back: the agent may write
@@ -246,8 +259,8 @@ async function capturedHub(res: Response, copy: Request, grant: RunGrant, d: Egr
   // A connection's answer is captured as that connection's own, by the account the hub's list named; a list, one
   // connection's part at a time.
   const source = hubCaptureSource(res)
-  const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links } : undefined
-  return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, hubListCapture(res), links)
+  const links = source?.accountId && source.links !== undefined && source.links.length > 0 ? { chatId: grant.chatId, accountId: source.accountId, links: source.links, more: source.moreLinks ?? [] } : undefined
+  return captureResponse(res, d, { route: 'hub', tool: ask.tool, ...(source?.accountId ? { accountId: source.accountId } : {}) }, opts, ask.method, recordsIn(grant.chatId, ask.method, true), hubListCapture(res), links)
 }
 
 /**
@@ -315,7 +328,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     // A switch write's own answer is captured as that connection's own, so writing back to it isn't a leak.
     const accountId = actionsCaptureSource(res)
     const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
-    return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method)
+    return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method, recordsIn(grant.chatId, ask.method, accountId !== undefined))
   }
   const path = url.pathname
   switch (route) {
@@ -338,10 +351,10 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
         ...(await othersRead(d.db, grant.chatId) ? { othersRead: true as const } : {}),
       })
       // The `inhouse` server takes at most 256 KiB (mcp/server/index.ts), under the actions route's cap read here.
-      const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null }
+      const ask = res.status === 200 ? await rpcAsk(copy, ACTIONS_MAX_BODY_BYTES) : { method: null, tool: null }
       // A connected tool's own answer read back late (`approval_get`) is captured as that connection's, as the actions route's is.
       const accountId = mcpCaptureSource(res)
-      return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method, undefined, undefined, mcpCaptureParts(res))
+      return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts, ask.method, recordsIn(grant.chatId, ask.method, accountId !== undefined || ask.tool === null || PAST_CHAT_TOOLS.has(ask.tool)), undefined, undefined, mcpCaptureParts(res))
     }
     case 'files':
       return filesRoute(request, path, grant, d, opts.captureTaint)
@@ -406,6 +419,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     answerUrlLeaks: (url, written) => taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()).checkUrl(url, written),
     typedLinks: turnId => brandAgent(env).chatTypedLinks(turnId),
     toolLinks: toolLinkStore(env.DB, env.AUDIT_HASH_KEY),
+    recordLinks: recordLinks(env.DB, env.AUDIT_HASH_KEY),
     approvedFacts: addresses => memoryStore({ db: env.DB }).approvedTexts(addresses),
     files: fileStore({ db: env.DB, bucket: env.FILES }),
     newFileId,

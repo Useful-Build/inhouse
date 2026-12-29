@@ -16,6 +16,7 @@ import { Confirm, TAP } from '../ui/fields'
 import { rememberTrigger } from '../ui/dialogs'
 import { rowNextRun } from './routine-next-run'
 import { ListGate } from '../ui/list-state'
+import { ShowMore, useReveal } from '../ui/show-more'
 import { gateOf } from './list-gate'
 import { RoutineSheet } from './routine-sheet'
 import type { Actions, Item } from './routine-lines'
@@ -23,7 +24,11 @@ import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRou
 import { doesWord, lastOf, listWords, manages, onlyMakerLine, personalNote, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
 
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
+const DELETED_SHOWN = 5
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
+/** A built-in check stays restorable; a team routine is listed for 30 days. */
+const restoreWords = (gone: readonly RoutineDef[]) => !gone.some(r => r.builtIn) ? 'Deleted routines can be restored for 30 days.'
+  : gone.every(r => r.builtIn) ? 'Built-in checks can be restored at any time.' : 'Deleted routines can be restored for 30 days, built-in checks at any time.'
 
 export function Routines() {
   const ctx = useCtx()
@@ -65,6 +70,9 @@ export function Routines() {
   }, [missing, showToast])
   const builtIn = list.filter(it => it.r.builtIn)
   const team = list.filter(it => !it.r.builtIn)
+  const teamList = useReveal<Item, HTMLUListElement>(team)
+  // A few of the latest deletes are what anyone comes back for.
+  const goneList = useReveal<RoutineDef, HTMLUListElement>(gone, { first: DELETED_SHOWN })
 
   const actions: Actions = {
     run: (it: Item) => {
@@ -118,28 +126,31 @@ export function Routines() {
       {team.length > 0 && (
         <section aria-labelledby="routines-team" className="mt-7">
           <SectionHead id="routines-team" title="Team routines" note="Made by people on your team" />
-          <ul className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">{team.map(row)}</ul>
+          <ul ref={teamList.box} className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">{teamList.shown.map(row)}</ul>
+          <ShowMore of={teamList} />
         </section>
       )}
       {gone.length > 0 && (
         <section aria-labelledby="routines-deleted" className="mt-7">
           <SectionHead id="routines-deleted" title="Deleted" note="They don't run" />
-          <ul className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">
-            {gone.map(r => (
-              <li key={r.id} data-deleted-routine={r.id} className="flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-1 rounded-xl px-4.5 py-2 text-md">
+          <ul ref={goneList.box} className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card p-1">
+            {goneList.shown.map(r => (
+              <li key={r.id} data-deleted-routine={r.id} data-reveal={r.canManage === false ? true : undefined} tabIndex={r.canManage === false ? -1 : undefined} className="flex min-h-12 flex-wrap items-center gap-x-3.5 gap-y-1 rounded-xl px-4.5 py-2 text-md">
                 <span className="min-w-0 flex-1 text-foreground-3 wrap-anywhere">{r.name}</span>
                 {r.canManage === false
                   ? <span className="text-sm text-muted-foreground">{r.builtIn ? 'Only an admin can restore it.' : onlyMakerLine(r.by, 'restore')}</span>
-                  : <Button variant="outline" size="sm" aria-label={`Restore ${r.name}`} className={cn(phone && TAP)} onClick={() => restore(r)}>Restore</Button>}
+                  : <Button variant="outline" size="sm" data-reveal aria-label={`Restore ${r.name}`} className={cn(phone && TAP)} onClick={() => restore(r)}>Restore</Button>}
               </li>
             ))}
           </ul>
+          <ShowMore of={goneList} />
+          <p className="mx-1.5 mt-2 text-sm text-muted-foreground">{restoreWords(gone)}</p>
         </section>
       )}
       {open && <RoutineSheet item={open} chatId={route?.chatId ?? null} phone={phone} paused={paused} actions={actions} />}
       {deleting && (
         <Confirm label="Delete routine" title={`Delete ${deleting.r.name}?`} action="Delete" onCancel={() => setDeleting(null)} onConfirm={confirmDelete}>
-          It stops running for everyone on the team. You can restore it from this page.
+          It stops running for everyone on the team. You can restore it from this page{deleting.r.builtIn ? ' at any time' : ' for 30 days'}.
         </Confirm>
       )}
     </Page>
@@ -173,7 +184,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
       <div className="min-w-0 flex-1">
         <div className={cn('flex flex-wrap items-center gap-2 text-md font-strong', locked && 'text-foreground-3')}>
           {/* The name opens the details; its tap area covers the whole row. */}
-          <button type="button" aria-haspopup="dialog" data-routine-open={it.id} onClick={() => { rememberTrigger(); openRoutine(it.id) }} className="text-left after:absolute after:inset-0 after:rounded-xl">{r.name}</button>
+          <button type="button" data-reveal aria-haspopup="dialog" data-routine-open={it.id} onClick={() => { rememberTrigger(); openRoutine(it.id) }} className="text-left after:absolute after:inset-0 after:rounded-xl">{r.name}</button>
           {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
           {locked && <StageTag tag={STAGE_TAGS[r.need]} />}
         </div>

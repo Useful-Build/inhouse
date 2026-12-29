@@ -55,7 +55,7 @@ export function detailRows(detail: ActionDetail): RowView[] {
 }
 
 /**
- * A single card's own lines, without a refund's "2 × line 90011" once a row of the store's names that line, or
+ * A single card's own lines, without a refund's "2 × line 90011" or a draft order's "2 × variant 7001" once a row of the store's names it, or
  * "Orders: 9001, 9002" once every order on it has its row (until then it's all that says which). A line that
  * says more of a refunded line ("Not shipped, so cancelled: 2 × line 90011.") shows the name in place of the number.
  */
@@ -63,6 +63,7 @@ export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[]
   const named = new Map(card.detail?.rows.map(r => [r.ref, r] as const))
   return card.lines
     .filter(l => { const id = /^\d+ × line (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Line ${id}`) })
+    .filter(l => { const id = /^\d+ × variant (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Variant ${id}`) })
     .filter(l => !/^Orders: \d+(, \d+)*$/.test(l) || !l.slice('Orders: '.length).split(', ').every(n => named.has(`Order ${n}`)))
     .map(l => withStockNames(l.replace(/\d+ × line (\d+)/g, (own, id: string) => { const r = named.get(`Line ${id}`); return r ? productText(r) : own }), card.detail))
 }

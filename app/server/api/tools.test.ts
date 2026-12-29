@@ -422,6 +422,28 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     const store = { sync: async () => ({ ok: true as const, listed: [], unreadable }) }
     expect(await toolsConnectionsOf({}, store as never).sync({ requestId: 'r', now: () => NOW })).toEqual({ ok: true, listed: [], unreadable })
   })
+  // Ways it can fail: a brand's old unfinished connect at a closed server still asks to be finished; one that has worked is
+  // hidden with it; an open server's unfinished connect goes too.
+  it('an unfinished connect at a server the catalog has closed isn\'t listed, whichever address or credential; one that ever connected, or an open server\'s, is', async () => {
+    const XERO = 'https://mcp.xero.com/mcp'
+    const listed = async (over: Record<string, unknown>, mcp: string) => {
+      const hub = HubConnectionSchema.parse({
+        accountId: 'mcp:desk', slug: 'desk', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, trusted: false, paused: false,
+        state: 'waiting_signin', list: null, tools: [], owner: null, destinations: { mcp }, ...over,
+      })
+      const connections = toolsConnectionsOf({}, { sync: async () => ({ ok: true as const, listed: [{ hub, text: { name: 'Desk', about: '' }, toolsLeftOut: false }] }) } as never)
+      const h = toolsHandlers(() => ({ ...fake({}).deps, connections: { sync: at => connections.sync(at) } }))
+      const { details } = ToolsDataSchema.parse(await (await h.listTools(ctx(admin, 'GET', '/api/tools', {}))).json())
+      return Object.hasOwn(details, 'mcp:desk')
+    }
+    expect(await listed({}, XERO)).toBe(false)
+    expect(await listed({ signedInAtMs: null, lastReadAtMs: null }, 'https://MCP.xero.com/mcp/')).toBe(false)
+    expect(await listed({ state: 'waiting_key', path: 'key' }, 'https://mcp.squareup.com/mcp')).toBe(false)
+    for (const state of ['needs_review', 'live', 'sign_in_again', 'unavailable']) expect(await listed({ state }, XERO), state).toBe(true)
+    expect(await listed({ signedInAtMs: 5 }, XERO), 'signed out').toBe(true)
+    expect(await listed({ state: 'waiting_key', path: 'key', lastReadAtMs: 5 }, XERO), 'its key dropped').toBe(true)
+    expect(await listed({}, 'https://mcp.customer.io/mcp')).toBe(true)
+  })
   it('a hub failure code with no connect reason of its own maps to "other"', () => {
     expect(failureReason('something_new')).toBe('other')
   })

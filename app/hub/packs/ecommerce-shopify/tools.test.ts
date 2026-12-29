@@ -498,3 +498,16 @@ describe('what a change needs from the reads', () => {
     expect((await value<any>('order_get', { name: '#1002' }, client)).order.shippedAt).toBeNull()
   })
 })
+
+describe('what a customer still owes', () => {
+  const partPaid = structuredClone(handDataset) as Dataset
+  Object.assign(partPaid.orders[0]!, { displayFinancialStatus: 'PARTIALLY_PAID', currentTotalPriceSet: usd('1000.00'), totalOutstandingSet: usd('100.00') })
+  const name = partPaid.orders[0]!.name
+  type Owed = { name: string; total: { minor: number }; owed: { minor: number; currency: string } }
+
+  it('a part-paid order shows what is left beside its total, in both order reads', async () => {
+    const found = (await value<Items<Owed>>('orders_search', { first: 20 }, fakeClient(partPaid))).items.find(o => o.name === name)!
+    const { order } = await value<{ order: Owed }>('order_get', { name }, fakeClient(partPaid))
+    for (const o of [found, order]) expect([o.total.minor, o.owed]).toEqual([100000, { minor: 10000, currency: 'USD' }])
+  })
+})
