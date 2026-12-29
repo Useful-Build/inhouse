@@ -24,7 +24,7 @@ from markup import Doc, contrast, hexed, hsv, lengths, luminance, parse_color  #
 
 STACK = 3
 HYPE = r"unlock\w*|seamless\w*|elevat(?:e|es|ing) your|supercharg\w*|empower\w*|effortless\w*|game[- ]chang\w*|cutting[- ]edge|next[- ]level|revolutioni[sz]\w*|leverag(?:e|ing)|synerg\w*|transformative|world[- ]class|best[- ]in[- ]class|actionable insights?|holistic|robust solutions?|delve|in today's"
-EMOJI = re.compile("[\U0001F300-\U0001FAFF\U0001F000-\U0001F2FF\u2600-\u26FF\u2728\u2705\u274C\u2B50]")
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u26FF\u2728\u2705\u274C\u2B50]")
 BOXY = {"div", "section", "article", "li", "a", "aside", "header", "figure"}
 STATUS = {"#237A37", "#B42318", "#8F5206"}      # the kits' good, bad and watch: meaning, not palette
 BOXES = {"identical-cards", "one-radius", "border-shadow", "soft-shadow", "nested-cards"}      # one habit, counted once
