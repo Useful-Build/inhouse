@@ -18,6 +18,9 @@ export function createFixtureTarget(): Target {
           if (!hit) throw new Error(`fixture target: no recorded chat ${run.caseId} r${run.rep} c${n}`)
           return { toolCalls: hit.toolCalls, answer: hit.answer, runOk: hit.runOk, usage: hit.usage, costUsd: hit.costUsd }
         },
+        // A replay holds no memory: nothing is saved and nothing waits for an admin.
+        facts: async () => [],
+        approve: async () => 0,
         async reset() {},
       }
     },
