@@ -46,15 +46,10 @@ describe('checkTimeBoxed when the box ends mid-case', () => {
   })
 
   it('the control: with room in the box every run finishes and none is left over', async () => {
-    let finished = 0
-    const runs = await checkTimeBoxed('roomy', fc.asyncProperty(fc.integer(), async () => { finished++; return true }), { numRuns: 7, floor: 7, budgetMs: 60_000 })
-    expect(runs).toBe(7)
-    expect(finished).toBe(7)
-  })
-
-  it('runs the examples first, inside the count', async () => {
     const seen: number[] = []
-    await checkTimeBoxed('examples', fc.asyncProperty(fc.constant(0), async n => { seen.push(n); return true }), { numRuns: 4, floor: 4, budgetMs: 60_000, examples: [[11], [12]] })
-    expect(seen).toEqual([11, 12, 0, 0])
+    const runs = await checkTimeBoxed('roomy', fc.asyncProperty(fc.constant(0), async n => { seen.push(n); return true }), { numRuns: 7, floor: 7, budgetMs: 60_000, examples: [[11], [12]] })
+    expect(runs).toBe(7)
+    // The examples run first, inside the count.
+    expect(seen).toEqual([11, 12, 0, 0, 0, 0, 0])
   })
 })
