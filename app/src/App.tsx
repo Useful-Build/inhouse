@@ -1,6 +1,7 @@
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { chunk, lazyRoute, type Chunk } from './lib/lazy-route'
+import { chatListChunk } from './screens/chat/list-chunk'
 import { agent, demo } from './agent'
 import { isChatUnknown } from './state/chat-known'
 import type { AgentErrorCode } from './agent/types'
@@ -93,7 +94,7 @@ const Memory = lazyRoute(memoryChunk, m => m.Memory, visit)
 const WARM_CHATS = KEEP_AHEAD
 const PREFETCH: (() => Promise<unknown>)[] = [
   approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, connectChunk.load, warmConnections, skillsChunk.load, memoryChunk.load,
-  problemChunk.load, paletteChunk.load,
+  problemChunk.load, paletteChunk.load, chatListChunk.load,
   // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
   listsChunk.load,
   // New Task's card fan and its cards (screens/chat/PickFan.tsx), so a first blank task deals at once, not after its slots.
