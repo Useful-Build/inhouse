@@ -16,6 +16,7 @@ import type { ProposalStanding, WaitingMemory } from '../../shared/contract/memo
 import type { ErrorReason, ResourceKey } from '../../shared/contract/common'
 import type { LiveList } from '../../shared/contract/keys'
 import type { Me } from '../../shared/contract/me'
+import type { DictationEngine } from '../dictation/engine'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { PutSlackTeammate, SlackTeammate, TeammateChannelChoices } from '../../shared/contract/slack'
 import type { InviteInput, MemberRole } from '../../shared/contract/members'
@@ -487,8 +488,8 @@ export interface AgentClient {
   uploadsFiles(): boolean
   /** Route 39: keeps `file` in the chat (which must exist) and answers its id. Rejects with an `AgentError` (a refusal has its `reason`) or `UploadCancelled` when `signal` aborts. */
   uploadFile(chatId: string, file: File, signal?: AbortSignal): Promise<{ fileId: string; name: string }>
-  /** Route 173: the text a recorded clip (16 kHz mono WAV, up to 60 seconds) says; '' when no speech was heard. Rejects with an `AgentError` (`invalid` with a reason for a clip too long or too short; a rate limit; `unavailable`). The demo answers a fixed sample sentence after a short pause. */
-  dictate(wav: Blob, signal?: AbortSignal): Promise<string>
+  /** What the composer's mic talks to. It and the engine load on the first press; the demo's is scripted. */
+  dictation(): Promise<DictationEngine>
   /** Closes the chat socket. Sign out calls it first, so nothing is followed while the sign-in ends (a no-op where there is no socket). */
   disconnect(): void
   /** Where signing out goes (`/cdn-cgi/access/logout` in the product), or null where there is no sign-in (the demo). */

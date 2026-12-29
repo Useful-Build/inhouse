@@ -6,8 +6,6 @@ import { draftTimes, foundByRoutine, loadSkillBodies } from './data'
 import type { MessagePart } from '../../shared/contract/chat'
 import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, SlackClient, LiveFrame, RunFrame, SendTurnResult, Instant, BrandSkillVisibility, LiveHandlers, LiveRead, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
-import { readWav } from '../../shared/dictation/wav'
-import { DEMO_DICTATION, DEMO_DICTATION_MS } from './demo-dictation'
 import { demoNow } from './demo-clock'
 import { instantOf } from '../lib/format'
 import { INVALID, NOT_FOUND, REASON, SLACK_NOT_SET_UP } from '../../shared/contract/error-codes'
@@ -128,15 +126,8 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     if (!res.ok) return this.rejected('unavailable', `Couldn't read ${saved.name}.`, false)
     return { blob: await res.blob(), name: saved.name }
   }
-  /** The demo has no model for speech: it checks the clip as the product's route does (so a broken encoder or a stray tap fails the same way), then after a short pause answers one sample sentence (src/agent/demo-dictation.ts). */
-  dictate = async (wav: Blob, signal?: AbortSignal): Promise<string> => {
-    const clip = readWav(new Uint8Array(await wav.arrayBuffer()))
-    if (!clip.ok) return this.rejected('invalid', 'That recording could not be used.', false, { reason: clip.reason })
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => resolve(DEMO_DICTATION), DEMO_DICTATION_MS)
-      signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')) }, { once: true })
-    })
-  }
+  /** The demo has no model for speech: its engine is scripted (src/dictation/scripted-engine.ts). */
+  dictation = async () => (await import('../dictation/scripted-engine')).makeScriptedEngine()
   signOutUrl = (): string | null => null
 
   // ---------- The Slack channels listed for notices ----------

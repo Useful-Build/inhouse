@@ -5,6 +5,7 @@
 //   "hash four eight two"             ->  "#482"
 //   "one two three go"                ->  "one two three go"      (no id word: counting, not an id)
 //   "ticket one two people"           ->  "ticket one two people" (two words: a quantity)
+//   "order two oh nine three one"     ->  "order 20931"           (an "oh" between two digit words is a zero)
 // A run that another number word follows ("order one two three twenty", "... hundred", "... oh", "double") might be part
 // of a longer number said in words, so the whole run is left alone rather than half converted.
 //
@@ -36,6 +37,15 @@ function word(token: string): { core: string; trail: string } | null {
 const continuesNumber = (token: string): boolean => {
   const [head, ...rest] = token.toLowerCase().replace(/[.,;:!?)]+$/, '').split('-')
   return NUMBERISH.test(head!) || (rest.length > 0 && head! in DIGITS)
+}
+
+/** The digit said at `i` of a run, or null when the run ends there. "Oh" is a zero only inside a run: a digit word before it (`inside`) and one after it. */
+function spokenDigit(parts: readonly string[], i: number, inside: boolean): { digit: string; trail: string } | null {
+  const w = word(parts[i] ?? '')
+  if (!w) return null
+  if (w.core in DIGITS) return { digit: DIGITS[w.core]!, trail: w.trail }
+  if (!inside || w.core !== 'oh' || w.trail !== '' || parts[i + 1] !== ' ') return null
+  return spokenDigit(parts, i + 2, true) && { digit: '0', trail: '' }
 }
 
 /** Words after which hyphenated digit groups are one id. Not "sku" (hyphenated by design) and not a bare "number" (phone numbers). */
@@ -100,9 +110,9 @@ export function cleanDictation(text: string): string {
       let digits = ''
       let trail = ''
       for (let j = i + 2; j < parts.length; j += 2) {
-        const w = word(parts[j]!)
-        if (!w || !(w.core in DIGITS)) break
-        digits += DIGITS[w.core]
+        const w = spokenDigit(parts, j, digits !== '')
+        if (!w) break
+        digits += w.digit
         end = j
         trail = w.trail
         if (trail !== '' || parts[j + 1] !== ' ') break

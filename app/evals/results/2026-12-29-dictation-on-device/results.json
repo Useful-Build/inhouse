@@ -1,0 +1,4082 @@
+{
+ "whisperian, WASM 4 threads": {
+  "clips": [
+   {
+    "file": "speed-5s",
+    "seconds": 5,
+    "ms": 480,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's..."
+   },
+   {
+    "file": "speed-10s",
+    "seconds": 10,
+    "ms": 858,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that that's the situation. So similarly, what we saw"
+   },
+   {
+    "file": "speed-20s",
+    "seconds": 20,
+    "ms": 1660,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's the situation. So, similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of..."
+   },
+   {
+    "file": "speed-30s",
+    "seconds": 30,
+    "ms": 2353,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices"
+   },
+   {
+    "file": "speed-60s",
+    "seconds": 60,
+    "ms": 4448,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices Be low 5,000 per ton, and the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results. If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road. So we started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue. How putting aside the bookkeeping policy."
+   },
+   {
+    "file": "aura/luna-order-1.wav",
+    "seconds": 2.928,
+    "ms": 327,
+    "text": "Where is Order Four Eight Two One Three right now?"
+   },
+   {
+    "file": "aura/luna-order-2.wav",
+    "seconds": 3.408,
+    "ms": 315,
+    "text": "Refund Order 10442, please."
+   },
+   {
+    "file": "aura/luna-order-3.wav",
+    "seconds": 4.344,
+    "ms": 382,
+    "text": "Show me the notes on order seven seven zero one nine."
+   },
+   {
+    "file": "aura/luna-order-4.wav",
+    "seconds": 3.888,
+    "ms": 393,
+    "text": "Tag order three zero five eight six as priority."
+   },
+   {
+    "file": "aura/luna-order-5.wav",
+    "seconds": 3.408,
+    "ms": 339,
+    "text": "Has order nine one two three four shipped yet?"
+   },
+   {
+    "file": "aura/luna-order-6.wav",
+    "seconds": 3.528,
+    "ms": 329,
+    "text": "Cancel order five six seven zero eight for this customer."
+   },
+   {
+    "file": "aura/luna-order-7.wav",
+    "seconds": 3.288,
+    "ms": 309,
+    "text": "Where is Order two oh nine three one right now?"
+   },
+   {
+    "file": "aura/luna-order-8.wav",
+    "seconds": 3.528,
+    "ms": 320,
+    "text": "Refund order eight four four seven five, please."
+   },
+   {
+    "file": "aura/luna-order-9.wav",
+    "seconds": 3.768,
+    "ms": 336,
+    "text": "Show me the notes on order one three nine two zero."
+   },
+   {
+    "file": "aura/luna-order-10.wav",
+    "seconds": 4.056,
+    "ms": 371,
+    "text": "Tag order six five zero four one as priority."
+   },
+   {
+    "file": "aura/luna-order-11.wav",
+    "seconds": 4.248,
+    "ms": 361,
+    "text": "Has order seven two two eight eight shipped yet?"
+   },
+   {
+    "file": "aura/luna-order-12.wav",
+    "seconds": 3.864,
+    "ms": 349,
+    "text": "Cancel order three nine five one seven for this customer."
+   },
+   {
+    "file": "aura/luna-order-13.wav",
+    "seconds": 3.264,
+    "ms": 310,
+    "text": "Where is Order five oh eight seven six right now?"
+   },
+   {
+    "file": "aura/luna-order-14.wav",
+    "seconds": 4.704,
+    "ms": 436,
+    "text": "Refund order two four six nine zero, please."
+   },
+   {
+    "file": "aura/luna-order-15.wav",
+    "seconds": 3.984,
+    "ms": 374,
+    "text": "Show me the notes on order one eight three five three."
+   },
+   {
+    "file": "aura/luna-sku-1.wav",
+    "seconds": 3.408,
+    "ms": 313,
+    "text": "How many TS-204 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-2.wav",
+    "seconds": 4.296,
+    "ms": 389,
+    "text": "How many MUG-012 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-3.wav",
+    "seconds": 4.536,
+    "ms": 387,
+    "text": "How many HOOD-55 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-4.wav",
+    "seconds": 4.056,
+    "ms": 362,
+    "text": "How many BAG-991 are left in stop?"
+   },
+   {
+    "file": "aura/luna-sku-5.wav",
+    "seconds": 3.864,
+    "ms": 350,
+    "text": "How many CAP-33 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-6.wav",
+    "seconds": 4.248,
+    "ms": 387,
+    "text": "How many SOCK-10 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-7.wav",
+    "seconds": 5.736,
+    "ms": 448,
+    "text": "How many POST-442 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-8.wav",
+    "seconds": 4.344,
+    "ms": 372,
+    "text": "How many LAMP-7 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-9.wav",
+    "seconds": 3.744,
+    "ms": 338,
+    "text": "How many BOWL-22 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-10.wav",
+    "seconds": 3.768,
+    "ms": 339,
+    "text": "How many PEN-09 are left in stock?"
+   },
+   {
+    "file": "aura/luna-product-1.wav",
+    "seconds": 2.304,
+    "ms": 275,
+    "text": "Sales of the Merino Wool Beanie."
+   },
+   {
+    "file": "aura/luna-product-2.wav",
+    "seconds": 2.544,
+    "ms": 268,
+    "text": "Restock the Oat Milk Frother."
+   },
+   {
+    "file": "aura/luna-product-3.wav",
+    "seconds": 2.088,
+    "ms": 233,
+    "text": "Is the trail running socks selling?"
+   },
+   {
+    "file": "aura/luna-product-4.wav",
+    "seconds": 2.904,
+    "ms": 304,
+    "text": "Write a description for the ceramic pour over set."
+   },
+   {
+    "file": "aura/luna-product-5.wav",
+    "seconds": 2.448,
+    "ms": 272,
+    "text": "Compare returns on the linen duvet cover."
+   },
+   {
+    "file": "aura/luna-product-6.wav",
+    "seconds": 2.256,
+    "ms": 249,
+    "text": "Sales of the cold brew concentrate?"
+   },
+   {
+    "file": "aura/luna-product-7.wav",
+    "seconds": 3.096,
+    "ms": 310,
+    "text": "Restock the Walnut Desk Organizer."
+   },
+   {
+    "file": "aura/luna-product-8.wav",
+    "seconds": 2.856,
+    "ms": 309,
+    "text": "Is the recycled canvas tote selling?"
+   },
+   {
+    "file": "aura/luna-product-9.wav",
+    "seconds": 3.048,
+    "ms": 317,
+    "text": "Write a description for the hand-poured soy candle."
+   },
+   {
+    "file": "aura/luna-product-10.wav",
+    "seconds": 2.568,
+    "ms": 268,
+    "text": "Compare returns on the titanium camp mud."
+   },
+   {
+    "file": "aura/luna-money-1.wav",
+    "seconds": 3.024,
+    "ms": 280,
+    "text": "Which orders were over $12.50?"
+   },
+   {
+    "file": "aura/luna-money-2.wav",
+    "seconds": 2.328,
+    "ms": 239,
+    "text": "Refund the customer $49."
+   },
+   {
+    "file": "aura/luna-money-3.wav",
+    "seconds": 4.824,
+    "ms": 399,
+    "text": "Set the shipping fee to $129.99."
+   },
+   {
+    "file": "aura/luna-money-4.wav",
+    "seconds": 3.264,
+    "ms": 300,
+    "text": "List discounts above $8.75."
+   },
+   {
+    "file": "aura/luna-money-5.wav",
+    "seconds": 3.264,
+    "ms": 316,
+    "text": "The total came to $2,500."
+   },
+   {
+    "file": "aura/luna-money-6.wav",
+    "seconds": 3.408,
+    "ms": 304,
+    "text": "Which orders were over $64.20?"
+   },
+   {
+    "file": "aura/luna-money-7.wav",
+    "seconds": 2.904,
+    "ms": 273,
+    "text": "Refund the customer $19."
+   },
+   {
+    "file": "aura/luna-money-8.wav",
+    "seconds": 3.144,
+    "ms": 304,
+    "text": "Set the shipping fee to $305."
+   },
+   {
+    "file": "aura/luna-money-9.wav",
+    "seconds": 2.784,
+    "ms": 280,
+    "text": "List discounts above $5.05."
+   },
+   {
+    "file": "aura/luna-money-10.wav",
+    "seconds": 2.064,
+    "ms": 223,
+    "text": "The total came to $80."
+   },
+   {
+    "file": "aura/luna-mixed-1.wav",
+    "seconds": 4.224,
+    "ms": 376,
+    "text": "Refund order four eight two one three for $49."
+   },
+   {
+    "file": "aura/luna-mixed-2.wav",
+    "seconds": 7.848,
+    "ms": 571,
+    "text": "Did TS-204 sell out after order 10442?"
+   },
+   {
+    "file": "aura/luna-mixed-3.wav",
+    "seconds": 4.128,
+    "ms": 378,
+    "text": "Add the Marina Wool Beanie to order seven seven zero one nine."
+   },
+   {
+    "file": "aura/luna-mixed-4.wav",
+    "seconds": 7.464,
+    "ms": 554,
+    "text": "Order three zero five eight six has a hash two zero four in the note."
+   },
+   {
+    "file": "aura/luna-mixed-5.wav",
+    "seconds": 4.728,
+    "ms": 395,
+    "text": "Discount the linen duvet cover by $12.50."
+   },
+   {
+    "file": "aura/orion-order-1.wav",
+    "seconds": 3.504,
+    "ms": 340,
+    "text": "Where is order four eight two one three right now?"
+   },
+   {
+    "file": "aura/orion-order-2.wav",
+    "seconds": 3.408,
+    "ms": 345,
+    "text": "Refund order one zero four four two, please."
+   },
+   {
+    "file": "aura/orion-order-3.wav",
+    "seconds": 5.376,
+    "ms": 429,
+    "text": "Show me the notes on order seven seven zero one nine."
+   },
+   {
+    "file": "aura/orion-order-4.wav",
+    "seconds": 3.456,
+    "ms": 316,
+    "text": "Tag order three zero five eight six as priority."
+   },
+   {
+    "file": "aura/orion-order-5.wav",
+    "seconds": 3.456,
+    "ms": 319,
+    "text": "Has order nine one two three four shipped yet?"
+   },
+   {
+    "file": "aura/orion-order-6.wav",
+    "seconds": 3.576,
+    "ms": 341,
+    "text": "Pencil order five six seven oh eight for this customer."
+   },
+   {
+    "file": "aura/orion-order-7.wav",
+    "seconds": 3.048,
+    "ms": 306,
+    "text": "Where is Order two oh nine three one right now?"
+   },
+   {
+    "file": "aura/orion-order-8.wav",
+    "seconds": 4.056,
+    "ms": 349,
+    "text": "Refund order eight four four seven five please."
+   },
+   {
+    "file": "aura/orion-order-9.wav",
+    "seconds": 4.176,
+    "ms": 364,
+    "text": "Show me the notes on order one three nine two zero."
+   },
+   {
+    "file": "aura/orion-order-10.wav",
+    "seconds": 4.296,
+    "ms": 360,
+    "text": "Tag order six five zero four one as priority."
+   },
+   {
+    "file": "aura/orion-order-11.wav",
+    "seconds": 3.816,
+    "ms": 336,
+    "text": "Has order seven two two eight eight shipped yet?"
+   },
+   {
+    "file": "aura/orion-order-12.wav",
+    "seconds": 3.576,
+    "ms": 352,
+    "text": "Pencil order three nine five one seven for this customer."
+   },
+   {
+    "file": "aura/orion-order-13.wav",
+    "seconds": 3.048,
+    "ms": 298,
+    "text": "Where is Order five oh eight seven six right now?"
+   },
+   {
+    "file": "aura/orion-order-14.wav",
+    "seconds": 3.888,
+    "ms": 343,
+    "text": "Refund order two four six nine zero please."
+   },
+   {
+    "file": "aura/orion-order-15.wav",
+    "seconds": 5.328,
+    "ms": 427,
+    "text": "Show me the notes on order one eight three five three."
+   },
+   {
+    "file": "aura/orion-sku-1.wav",
+    "seconds": 3.816,
+    "ms": 330,
+    "text": "How many TS-204 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-2.wav",
+    "seconds": 3.936,
+    "ms": 360,
+    "text": "How many MUG-012 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-3.wav",
+    "seconds": 4.896,
+    "ms": 429,
+    "text": "How many HOOD-55 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-4.wav",
+    "seconds": 5.016,
+    "ms": 407,
+    "text": "How many BAG-991 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-5.wav",
+    "seconds": 3.648,
+    "ms": 326,
+    "text": "How many CAP-33 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-6.wav",
+    "seconds": 3.576,
+    "ms": 328,
+    "text": "How many SOCK-10 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-7.wav",
+    "seconds": 6.528,
+    "ms": 490,
+    "text": "How many POST-442 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-8.wav",
+    "seconds": 4.704,
+    "ms": 410,
+    "text": "How many LAMP-7 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-9.wav",
+    "seconds": 5.784,
+    "ms": 446,
+    "text": "How many BOWL-22 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-10.wav",
+    "seconds": 3.624,
+    "ms": 333,
+    "text": "How many PEN-09 are left in stock?"
+   },
+   {
+    "file": "aura/orion-product-1.wav",
+    "seconds": 2.736,
+    "ms": 282,
+    "text": "Sales of the Merino Wool Beanie"
+   },
+   {
+    "file": "aura/orion-product-2.wav",
+    "seconds": 2.088,
+    "ms": 238,
+    "text": "Restock the oat milk frother."
+   },
+   {
+    "file": "aura/orion-product-3.wav",
+    "seconds": 2.328,
+    "ms": 244,
+    "text": "Is the trail running socks selling?"
+   },
+   {
+    "file": "aura/orion-product-4.wav",
+    "seconds": 2.736,
+    "ms": 321,
+    "text": "Write a description for the ceramic pour overset."
+   },
+   {
+    "file": "aura/orion-product-5.wav",
+    "seconds": 2.904,
+    "ms": 299,
+    "text": "Compare returns on the linen duvet cover."
+   },
+   {
+    "file": "aura/orion-product-6.wav",
+    "seconds": 2.808,
+    "ms": 282,
+    "text": "Sales of the cold brew concentrate."
+   },
+   {
+    "file": "aura/orion-product-7.wav",
+    "seconds": 2.664,
+    "ms": 291,
+    "text": "Restock the Walnut Desk Organizer."
+   },
+   {
+    "file": "aura/orion-product-8.wav",
+    "seconds": 2.568,
+    "ms": 269,
+    "text": "Is the recycled canvas tote selling?"
+   },
+   {
+    "file": "aura/orion-product-9.wav",
+    "seconds": 3.864,
+    "ms": 354,
+    "text": "Write a description for the hand poured soy candle."
+   },
+   {
+    "file": "aura/orion-product-10.wav",
+    "seconds": 3.144,
+    "ms": 321,
+    "text": "Compare returns on the titanium camp mug."
+   },
+   {
+    "file": "aura/orion-money-1.wav",
+    "seconds": 3.888,
+    "ms": 344,
+    "text": "Which orders were over $12.50?"
+   },
+   {
+    "file": "aura/orion-money-2.wav",
+    "seconds": 2.664,
+    "ms": 267,
+    "text": "Refund the customer $49."
+   },
+   {
+    "file": "aura/orion-money-3.wav",
+    "seconds": 4.488,
+    "ms": 380,
+    "text": "Set the shipping fee to $129.99."
+   },
+   {
+    "file": "aura/orion-money-4.wav",
+    "seconds": 3.096,
+    "ms": 293,
+    "text": "List discounts above $8.75."
+   },
+   {
+    "file": "aura/orion-money-5.wav",
+    "seconds": 3.408,
+    "ms": 299,
+    "text": "The total came to $2,500."
+   },
+   {
+    "file": "aura/orion-money-6.wav",
+    "seconds": 3.648,
+    "ms": 317,
+    "text": "Which orders were over $64.20?"
+   },
+   {
+    "file": "aura/orion-money-7.wav",
+    "seconds": 2.688,
+    "ms": 285,
+    "text": "Refund the customer $19."
+   },
+   {
+    "file": "aura/orion-money-8.wav",
+    "seconds": 3.456,
+    "ms": 320,
+    "text": "Set the shipping fee to $305."
+   },
+   {
+    "file": "aura/orion-money-9.wav",
+    "seconds": 3.336,
+    "ms": 305,
+    "text": "List discounts above $5.05."
+   },
+   {
+    "file": "aura/orion-money-10.wav",
+    "seconds": 2.064,
+    "ms": 223,
+    "text": "The total came to $80."
+   },
+   {
+    "file": "aura/orion-mixed-1.wav",
+    "seconds": 4.704,
+    "ms": 387,
+    "text": "Refund order 48213 for $49."
+   },
+   {
+    "file": "aura/orion-mixed-2.wav",
+    "seconds": 4.968,
+    "ms": 403,
+    "text": "Did TS-204 sell out after order 10442?"
+   },
+   {
+    "file": "aura/orion-mixed-3.wav",
+    "seconds": 4.488,
+    "ms": 413,
+    "text": "Add the Merino Wool Beanie to order 77019."
+   },
+   {
+    "file": "aura/orion-mixed-4.wav",
+    "seconds": 4.344,
+    "ms": 394,
+    "text": "Order 30586 has a hash 204 in the note."
+   },
+   {
+    "file": "aura/orion-mixed-5.wav",
+    "seconds": 5.328,
+    "ms": 436,
+    "text": "Discount the linen duvet cover by $12.50."
+   }
+  ],
+  "ready": {
+   "loadMs": 1622,
+   "isolated": true,
+   "gpu": null
+  },
+  "violations": []
+ },
+ "ryusei, WASM 4 threads": {
+  "clips": [
+   {
+    "file": "speed-5s",
+    "seconds": 5,
+    "ms": 510,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's..."
+   },
+   {
+    "file": "speed-10s",
+    "seconds": 10,
+    "ms": 851,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's, that's, that's the fact that that's the situation. So similarly, what we saw"
+   },
+   {
+    "file": "speed-20s",
+    "seconds": 20,
+    "ms": 1529,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's the situation. So, similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of..."
+   },
+   {
+    "file": "speed-30s",
+    "seconds": 30,
+    "ms": 2265,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices"
+   },
+   {
+    "file": "speed-60s",
+    "seconds": 60,
+    "ms": 4482,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices Be below 5,000 per ton and the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results. If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road. So we started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue. How putting aside the bookkeeping policy"
+   },
+   {
+    "file": "aura/luna-order-1.wav",
+    "seconds": 2.928,
+    "ms": 323,
+    "text": "Where is Order four eight two one three right now?"
+   },
+   {
+    "file": "aura/luna-order-2.wav",
+    "seconds": 3.408,
+    "ms": 363,
+    "text": "Refund order one zero four four two, please."
+   },
+   {
+    "file": "aura/luna-order-3.wav",
+    "seconds": 4.344,
+    "ms": 408,
+    "text": "Show me the notes on order seven seven zero one nine."
+   },
+   {
+    "file": "aura/luna-order-4.wav",
+    "seconds": 3.888,
+    "ms": 366,
+    "text": "Tag order three zero five eight six as priority."
+   },
+   {
+    "file": "aura/luna-order-5.wav",
+    "seconds": 3.408,
+    "ms": 346,
+    "text": "Has order nine one two three four shipped yet?"
+   },
+   {
+    "file": "aura/luna-order-6.wav",
+    "seconds": 3.528,
+    "ms": 353,
+    "text": "Cancel order five six seven zero eight for this customer."
+   },
+   {
+    "file": "aura/luna-order-7.wav",
+    "seconds": 3.288,
+    "ms": 336,
+    "text": "Where is Order two oh nine three one right now?"
+   },
+   {
+    "file": "aura/luna-order-8.wav",
+    "seconds": 3.528,
+    "ms": 377,
+    "text": "Refund order eight four four seven five, please."
+   },
+   {
+    "file": "aura/luna-order-9.wav",
+    "seconds": 3.768,
+    "ms": 369,
+    "text": "Show me the notes on order one three nine two zero."
+   },
+   {
+    "file": "aura/luna-order-10.wav",
+    "seconds": 4.056,
+    "ms": 377,
+    "text": "Tag order six five zero four one as priority."
+   },
+   {
+    "file": "aura/luna-order-11.wav",
+    "seconds": 4.248,
+    "ms": 387,
+    "text": "Has order seven two two eight eight shipped yet?"
+   },
+   {
+    "file": "aura/luna-order-12.wav",
+    "seconds": 3.864,
+    "ms": 377,
+    "text": "Cancel order three nine five one seven for this customer."
+   },
+   {
+    "file": "aura/luna-order-13.wav",
+    "seconds": 3.264,
+    "ms": 362,
+    "text": "Where is Order five oh eight seven six right now?"
+   },
+   {
+    "file": "aura/luna-order-14.wav",
+    "seconds": 4.704,
+    "ms": 414,
+    "text": "Refund order two four six nine zero, please."
+   },
+   {
+    "file": "aura/luna-order-15.wav",
+    "seconds": 3.984,
+    "ms": 377,
+    "text": "Show me the notes on order one eight three five three."
+   },
+   {
+    "file": "aura/luna-sku-1.wav",
+    "seconds": 3.408,
+    "ms": 341,
+    "text": "How many TS-204 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-2.wav",
+    "seconds": 4.296,
+    "ms": 398,
+    "text": "How many MUG-012 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-3.wav",
+    "seconds": 4.536,
+    "ms": 433,
+    "text": "How many HOOD-55 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-4.wav",
+    "seconds": 4.056,
+    "ms": 388,
+    "text": "How many BAG-991 are left in stop?"
+   },
+   {
+    "file": "aura/luna-sku-5.wav",
+    "seconds": 3.864,
+    "ms": 369,
+    "text": "How many CAP-33 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-6.wav",
+    "seconds": 4.248,
+    "ms": 390,
+    "text": "How many SOCK-10 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-7.wav",
+    "seconds": 5.736,
+    "ms": 477,
+    "text": "How many POST-442 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-8.wav",
+    "seconds": 4.344,
+    "ms": 419,
+    "text": "How many LAMP-7 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-9.wav",
+    "seconds": 3.744,
+    "ms": 368,
+    "text": "How many BOWL-22 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-10.wav",
+    "seconds": 3.768,
+    "ms": 365,
+    "text": "How many PEN-09 are left in stock?"
+   },
+   {
+    "file": "aura/luna-product-1.wav",
+    "seconds": 2.304,
+    "ms": 286,
+    "text": "Sales of the Merino Wool Beanie."
+   },
+   {
+    "file": "aura/luna-product-2.wav",
+    "seconds": 2.544,
+    "ms": 299,
+    "text": "Restock the Oat Milk Frother."
+   },
+   {
+    "file": "aura/luna-product-3.wav",
+    "seconds": 2.088,
+    "ms": 261,
+    "text": "Is the trail running stock selling?"
+   },
+   {
+    "file": "aura/luna-product-4.wav",
+    "seconds": 2.904,
+    "ms": 352,
+    "text": "Write a description for the ceramic pour over set."
+   },
+   {
+    "file": "aura/luna-product-5.wav",
+    "seconds": 2.448,
+    "ms": 302,
+    "text": "Compare returns on the linen duvet cover."
+   },
+   {
+    "file": "aura/luna-product-6.wav",
+    "seconds": 2.256,
+    "ms": 278,
+    "text": "Sales of the cold brew concentrate?"
+   },
+   {
+    "file": "aura/luna-product-7.wav",
+    "seconds": 3.096,
+    "ms": 336,
+    "text": "Restock the Walnut Desk Organizer."
+   },
+   {
+    "file": "aura/luna-product-8.wav",
+    "seconds": 2.856,
+    "ms": 336,
+    "text": "Is the recycled canvas tote selling?"
+   },
+   {
+    "file": "aura/luna-product-9.wav",
+    "seconds": 3.048,
+    "ms": 369,
+    "text": "Write a description for the hand-poured soy candle."
+   },
+   {
+    "file": "aura/luna-product-10.wav",
+    "seconds": 2.568,
+    "ms": 314,
+    "text": "Compare returns on the titanium camp mud."
+   },
+   {
+    "file": "aura/luna-money-1.wav",
+    "seconds": 3.024,
+    "ms": 315,
+    "text": "Which orders were over $12.50?"
+   },
+   {
+    "file": "aura/luna-money-2.wav",
+    "seconds": 2.328,
+    "ms": 274,
+    "text": "Refund the customer $49."
+   },
+   {
+    "file": "aura/luna-money-3.wav",
+    "seconds": 4.824,
+    "ms": 456,
+    "text": "Set the shipping fee to $129.99."
+   },
+   {
+    "file": "aura/luna-money-4.wav",
+    "seconds": 3.264,
+    "ms": 331,
+    "text": "List discounts above $8.75."
+   },
+   {
+    "file": "aura/luna-money-5.wav",
+    "seconds": 3.264,
+    "ms": 324,
+    "text": "The total came to $2,500."
+   },
+   {
+    "file": "aura/luna-money-6.wav",
+    "seconds": 3.408,
+    "ms": 381,
+    "text": "Which orders were over $64.20?"
+   },
+   {
+    "file": "aura/luna-money-7.wav",
+    "seconds": 2.904,
+    "ms": 300,
+    "text": "Refund the customer $19."
+   },
+   {
+    "file": "aura/luna-money-8.wav",
+    "seconds": 3.144,
+    "ms": 337,
+    "text": "Set the shipping fee to $305."
+   },
+   {
+    "file": "aura/luna-money-9.wav",
+    "seconds": 2.784,
+    "ms": 304,
+    "text": "List discounts above $5.05."
+   },
+   {
+    "file": "aura/luna-money-10.wav",
+    "seconds": 2.064,
+    "ms": 256,
+    "text": "The total came to $80."
+   },
+   {
+    "file": "aura/luna-mixed-1.wav",
+    "seconds": 4.224,
+    "ms": 390,
+    "text": "Refund order four eight two one three for $49."
+   },
+   {
+    "file": "aura/luna-mixed-2.wav",
+    "seconds": 7.848,
+    "ms": 612,
+    "text": "Did TS-204 sell out after order 10442?"
+   },
+   {
+    "file": "aura/luna-mixed-3.wav",
+    "seconds": 4.128,
+    "ms": 398,
+    "text": "Add the Marina Wool Beanie to order 77019."
+   },
+   {
+    "file": "aura/luna-mixed-4.wav",
+    "seconds": 7.464,
+    "ms": 583,
+    "text": "Order three zero five eight six has a hash two zero four in the note."
+   },
+   {
+    "file": "aura/luna-mixed-5.wav",
+    "seconds": 4.728,
+    "ms": 427,
+    "text": "Discount the linen duvet cover by $12.50."
+   },
+   {
+    "file": "aura/orion-order-1.wav",
+    "seconds": 3.504,
+    "ms": 371,
+    "text": "Where is Order four eight two one three right now?"
+   },
+   {
+    "file": "aura/orion-order-2.wav",
+    "seconds": 3.408,
+    "ms": 345,
+    "text": "Refund order one zero four four two, please."
+   },
+   {
+    "file": "aura/orion-order-3.wav",
+    "seconds": 5.376,
+    "ms": 490,
+    "text": "Show me the notes on order seven seven zero one nine."
+   },
+   {
+    "file": "aura/orion-order-4.wav",
+    "seconds": 3.456,
+    "ms": 354,
+    "text": "Tag order three zero five eight six as priority."
+   },
+   {
+    "file": "aura/orion-order-5.wav",
+    "seconds": 3.456,
+    "ms": 358,
+    "text": "Has order nine one two three four shipped yet?"
+   },
+   {
+    "file": "aura/orion-order-6.wav",
+    "seconds": 3.576,
+    "ms": 380,
+    "text": "Pencil order five six seven oh eight for this customer."
+   },
+   {
+    "file": "aura/orion-order-7.wav",
+    "seconds": 3.048,
+    "ms": 330,
+    "text": "Where is Order two oh nine three one right now?"
+   },
+   {
+    "file": "aura/orion-order-8.wav",
+    "seconds": 4.056,
+    "ms": 379,
+    "text": "Refund order eight four four seven five, please."
+   },
+   {
+    "file": "aura/orion-order-9.wav",
+    "seconds": 4.176,
+    "ms": 390,
+    "text": "Show me the notes on order one three nine two zero."
+   },
+   {
+    "file": "aura/orion-order-10.wav",
+    "seconds": 4.296,
+    "ms": 386,
+    "text": "Tag order six five zero four one as priority."
+   },
+   {
+    "file": "aura/orion-order-11.wav",
+    "seconds": 3.816,
+    "ms": 367,
+    "text": "Has order seven two two eight eight shipped yet?"
+   },
+   {
+    "file": "aura/orion-order-12.wav",
+    "seconds": 3.576,
+    "ms": 380,
+    "text": "Pencil order three nine five one seven for this customer."
+   },
+   {
+    "file": "aura/orion-order-13.wav",
+    "seconds": 3.048,
+    "ms": 325,
+    "text": "Where is Order five oh eight seven six right now?"
+   },
+   {
+    "file": "aura/orion-order-14.wav",
+    "seconds": 3.888,
+    "ms": 367,
+    "text": "Refund order two four six nine zero please."
+   },
+   {
+    "file": "aura/orion-order-15.wav",
+    "seconds": 5.328,
+    "ms": 453,
+    "text": "Show me the notes on order one eight three five three."
+   },
+   {
+    "file": "aura/orion-sku-1.wav",
+    "seconds": 3.816,
+    "ms": 361,
+    "text": "How many TS-204 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-2.wav",
+    "seconds": 3.936,
+    "ms": 417,
+    "text": "How many MUG-012 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-3.wav",
+    "seconds": 4.896,
+    "ms": 431,
+    "text": "How many HOOD-55 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-4.wav",
+    "seconds": 5.016,
+    "ms": 438,
+    "text": "How many BAG-991 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-5.wav",
+    "seconds": 3.648,
+    "ms": 358,
+    "text": "How many CAP-33 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-6.wav",
+    "seconds": 3.576,
+    "ms": 358,
+    "text": "How many SOCK-10 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-7.wav",
+    "seconds": 6.528,
+    "ms": 538,
+    "text": "How many POST-442 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-8.wav",
+    "seconds": 4.704,
+    "ms": 415,
+    "text": "How many LAMP-7 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-9.wav",
+    "seconds": 5.784,
+    "ms": 481,
+    "text": "How many BOWL-22 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-10.wav",
+    "seconds": 3.624,
+    "ms": 361,
+    "text": "How many PEN-09 are left in stock?"
+   },
+   {
+    "file": "aura/orion-product-1.wav",
+    "seconds": 2.736,
+    "ms": 307,
+    "text": "Sales of the Merino Wool Beanie"
+   },
+   {
+    "file": "aura/orion-product-2.wav",
+    "seconds": 2.088,
+    "ms": 285,
+    "text": "Restock the oat milk frother."
+   },
+   {
+    "file": "aura/orion-product-3.wav",
+    "seconds": 2.328,
+    "ms": 275,
+    "text": "Is the trail running socks selling?"
+   },
+   {
+    "file": "aura/orion-product-4.wav",
+    "seconds": 2.736,
+    "ms": 367,
+    "text": "Write a description for the ceramic pour overset."
+   },
+   {
+    "file": "aura/orion-product-5.wav",
+    "seconds": 2.904,
+    "ms": 386,
+    "text": "Compare returns on the linen duvet cover."
+   },
+   {
+    "file": "aura/orion-product-6.wav",
+    "seconds": 2.808,
+    "ms": 338,
+    "text": "Sales of the Cold Brew Concentrate"
+   },
+   {
+    "file": "aura/orion-product-7.wav",
+    "seconds": 2.664,
+    "ms": 374,
+    "text": "Restock the Walnut Desk Organizer."
+   },
+   {
+    "file": "aura/orion-product-8.wav",
+    "seconds": 2.568,
+    "ms": 317,
+    "text": "Is the recycled canvas tote selling?"
+   },
+   {
+    "file": "aura/orion-product-9.wav",
+    "seconds": 3.864,
+    "ms": 379,
+    "text": "Write a description for the hand poured soy candle."
+   },
+   {
+    "file": "aura/orion-product-10.wav",
+    "seconds": 3.144,
+    "ms": 337,
+    "text": "Compare returns on the titanium camp mug."
+   },
+   {
+    "file": "aura/orion-money-1.wav",
+    "seconds": 3.888,
+    "ms": 355,
+    "text": "Which orders were over $12.50?"
+   },
+   {
+    "file": "aura/orion-money-2.wav",
+    "seconds": 2.664,
+    "ms": 290,
+    "text": "Refund the customer $49."
+   },
+   {
+    "file": "aura/orion-money-3.wav",
+    "seconds": 4.488,
+    "ms": 433,
+    "text": "Set the shipping fee to $129.99."
+   },
+   {
+    "file": "aura/orion-money-4.wav",
+    "seconds": 3.096,
+    "ms": 323,
+    "text": "List discounts above $8.75."
+   },
+   {
+    "file": "aura/orion-money-5.wav",
+    "seconds": 3.408,
+    "ms": 328,
+    "text": "The total came to $2,500."
+   },
+   {
+    "file": "aura/orion-money-6.wav",
+    "seconds": 3.648,
+    "ms": 346,
+    "text": "Which orders were over $64.20?"
+   },
+   {
+    "file": "aura/orion-money-7.wav",
+    "seconds": 2.688,
+    "ms": 288,
+    "text": "Refund the customer $19."
+   },
+   {
+    "file": "aura/orion-money-8.wav",
+    "seconds": 3.456,
+    "ms": 352,
+    "text": "Set the shipping fee to $305."
+   },
+   {
+    "file": "aura/orion-money-9.wav",
+    "seconds": 3.336,
+    "ms": 362,
+    "text": "List discounts above $5.05."
+   },
+   {
+    "file": "aura/orion-money-10.wav",
+    "seconds": 2.064,
+    "ms": 254,
+    "text": "The total came to $80."
+   },
+   {
+    "file": "aura/orion-mixed-1.wav",
+    "seconds": 4.704,
+    "ms": 416,
+    "text": "Refund order 48213 for $49."
+   },
+   {
+    "file": "aura/orion-mixed-2.wav",
+    "seconds": 4.968,
+    "ms": 433,
+    "text": "Did TS-204 sell out after order 10442?"
+   },
+   {
+    "file": "aura/orion-mixed-3.wav",
+    "seconds": 4.488,
+    "ms": 414,
+    "text": "Add the Merino Wool Beanie to order 77019."
+   },
+   {
+    "file": "aura/orion-mixed-4.wav",
+    "seconds": 4.344,
+    "ms": 444,
+    "text": "Order 30586 has a hash 204 in the note."
+   },
+   {
+    "file": "aura/orion-mixed-5.wav",
+    "seconds": 5.328,
+    "ms": 461,
+    "text": "Discount the linen duvet cover by $12.50."
+   }
+  ],
+  "ready": {
+   "loadMs": 1353,
+   "isolated": true,
+   "gpu": null
+  },
+  "violations": []
+ },
+ "whisperian, WebGPU encoder": {
+  "clips": [
+   {
+    "file": "speed-5s",
+    "seconds": 5,
+    "ms": 538,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's..."
+   },
+   {
+    "file": "speed-10s",
+    "seconds": 10,
+    "ms": 966,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that that's the situation. So similarly, what we saw"
+   },
+   {
+    "file": "speed-20s",
+    "seconds": 20,
+    "ms": 1585,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's the situation. So, similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of..."
+   },
+   {
+    "file": "speed-30s",
+    "seconds": 30,
+    "ms": 2378,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices"
+   },
+   {
+    "file": "speed-60s",
+    "seconds": 60,
+    "ms": 4730,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices Be low 5,000 per ton, and the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results. If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road. So we started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue. How putting aside the bookkeeping policy."
+   },
+   {
+    "file": "aura/luna-order-1.wav",
+    "seconds": 2.928,
+    "ms": 324,
+    "text": "Where is Order Four Eight Two One Three right now?"
+   },
+   {
+    "file": "aura/luna-order-2.wav",
+    "seconds": 3.408,
+    "ms": 308,
+    "text": "Refund Order 10442, please."
+   },
+   {
+    "file": "aura/luna-order-3.wav",
+    "seconds": 4.344,
+    "ms": 360,
+    "text": "Show me the notes on order seven seven zero one nine."
+   },
+   {
+    "file": "aura/luna-order-4.wav",
+    "seconds": 3.888,
+    "ms": 328,
+    "text": "Tag order three zero five eight six as priority."
+   },
+   {
+    "file": "aura/luna-order-5.wav",
+    "seconds": 3.408,
+    "ms": 318,
+    "text": "Has order nine one two three four shipped yet?"
+   },
+   {
+    "file": "aura/luna-order-6.wav",
+    "seconds": 3.528,
+    "ms": 429,
+    "text": "Cancel order five six seven zero eight for this customer."
+   },
+   {
+    "file": "aura/luna-order-7.wav",
+    "seconds": 3.288,
+    "ms": 309,
+    "text": "Where is Order two oh nine three one right now?"
+   },
+   {
+    "file": "aura/luna-order-8.wav",
+    "seconds": 3.528,
+    "ms": 319,
+    "text": "Refund order eight four four seven five, please."
+   },
+   {
+    "file": "aura/luna-order-9.wav",
+    "seconds": 3.768,
+    "ms": 344,
+    "text": "Show me the notes on order one three nine two zero."
+   },
+   {
+    "file": "aura/luna-order-10.wav",
+    "seconds": 4.056,
+    "ms": 333,
+    "text": "Tag order six five zero four one as priority."
+   },
+   {
+    "file": "aura/luna-order-11.wav",
+    "seconds": 4.248,
+    "ms": 343,
+    "text": "Has order seven two two eight eight shipped yet?"
+   },
+   {
+    "file": "aura/luna-order-12.wav",
+    "seconds": 3.864,
+    "ms": 342,
+    "text": "Cancel order three nine five one seven for this customer."
+   },
+   {
+    "file": "aura/luna-order-13.wav",
+    "seconds": 3.264,
+    "ms": 315,
+    "text": "Where is Order five oh eight seven six right now?"
+   },
+   {
+    "file": "aura/luna-order-14.wav",
+    "seconds": 4.704,
+    "ms": 360,
+    "text": "Refund order two four six nine zero, please."
+   },
+   {
+    "file": "aura/luna-order-15.wav",
+    "seconds": 3.984,
+    "ms": 347,
+    "text": "Show me the notes on order one eight three five three."
+   },
+   {
+    "file": "aura/luna-sku-1.wav",
+    "seconds": 3.408,
+    "ms": 309,
+    "text": "How many TS-204 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-2.wav",
+    "seconds": 4.296,
+    "ms": 370,
+    "text": "How many MUG-012 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-3.wav",
+    "seconds": 4.536,
+    "ms": 380,
+    "text": "How many HOOD-55 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-4.wav",
+    "seconds": 4.056,
+    "ms": 364,
+    "text": "How many BAG-991 are left in stop?"
+   },
+   {
+    "file": "aura/luna-sku-5.wav",
+    "seconds": 3.864,
+    "ms": 347,
+    "text": "How many CAP-33 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-6.wav",
+    "seconds": 4.248,
+    "ms": 362,
+    "text": "How many SOCK-10 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-7.wav",
+    "seconds": 5.736,
+    "ms": 435,
+    "text": "How many POST-442 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-8.wav",
+    "seconds": 4.344,
+    "ms": 363,
+    "text": "How many LAMP-7 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-9.wav",
+    "seconds": 3.744,
+    "ms": 351,
+    "text": "How many BOWL-22 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-10.wav",
+    "seconds": 3.768,
+    "ms": 355,
+    "text": "How many PEN-09 are left in stock?"
+   },
+   {
+    "file": "aura/luna-product-1.wav",
+    "seconds": 2.304,
+    "ms": 268,
+    "text": "Sales of the Merino Wool Beanie."
+   },
+   {
+    "file": "aura/luna-product-2.wav",
+    "seconds": 2.544,
+    "ms": 288,
+    "text": "Restock the Oat Milk Frother."
+   },
+   {
+    "file": "aura/luna-product-3.wav",
+    "seconds": 2.088,
+    "ms": 239,
+    "text": "Is the trail running socks selling?"
+   },
+   {
+    "file": "aura/luna-product-4.wav",
+    "seconds": 2.904,
+    "ms": 318,
+    "text": "Write a description for the ceramic pour over set."
+   },
+   {
+    "file": "aura/luna-product-5.wav",
+    "seconds": 2.448,
+    "ms": 297,
+    "text": "Compare returns on the linen duvet cover."
+   },
+   {
+    "file": "aura/luna-product-6.wav",
+    "seconds": 2.256,
+    "ms": 260,
+    "text": "Sales of the cold brew concentrate?"
+   },
+   {
+    "file": "aura/luna-product-7.wav",
+    "seconds": 3.096,
+    "ms": 330,
+    "text": "Restock the Walnut Desk Organizer."
+   },
+   {
+    "file": "aura/luna-product-8.wav",
+    "seconds": 2.856,
+    "ms": 300,
+    "text": "Is the recycled canvas tote selling?"
+   },
+   {
+    "file": "aura/luna-product-9.wav",
+    "seconds": 3.048,
+    "ms": 350,
+    "text": "Write a description for the hand-poured soy candle."
+   },
+   {
+    "file": "aura/luna-product-10.wav",
+    "seconds": 2.568,
+    "ms": 285,
+    "text": "Compare returns on the titanium camp mud."
+   },
+   {
+    "file": "aura/luna-money-1.wav",
+    "seconds": 3.024,
+    "ms": 258,
+    "text": "Which orders were over $12.50?"
+   },
+   {
+    "file": "aura/luna-money-2.wav",
+    "seconds": 2.328,
+    "ms": 236,
+    "text": "Refund the customer $49."
+   },
+   {
+    "file": "aura/luna-money-3.wav",
+    "seconds": 4.824,
+    "ms": 393,
+    "text": "Set the shipping fee to $129.99."
+   },
+   {
+    "file": "aura/luna-money-4.wav",
+    "seconds": 3.264,
+    "ms": 289,
+    "text": "List discounts above $8.75."
+   },
+   {
+    "file": "aura/luna-money-5.wav",
+    "seconds": 3.264,
+    "ms": 275,
+    "text": "The total came to $2,500."
+   },
+   {
+    "file": "aura/luna-money-6.wav",
+    "seconds": 3.408,
+    "ms": 290,
+    "text": "Which orders were over $64.20?"
+   },
+   {
+    "file": "aura/luna-money-7.wav",
+    "seconds": 2.904,
+    "ms": 251,
+    "text": "Refund the customer $19."
+   },
+   {
+    "file": "aura/luna-money-8.wav",
+    "seconds": 3.144,
+    "ms": 304,
+    "text": "Set the shipping fee to $305."
+   },
+   {
+    "file": "aura/luna-money-9.wav",
+    "seconds": 2.784,
+    "ms": 275,
+    "text": "List discounts above $5.05."
+   },
+   {
+    "file": "aura/luna-money-10.wav",
+    "seconds": 2.064,
+    "ms": 214,
+    "text": "The total came to $80."
+   },
+   {
+    "file": "aura/luna-mixed-1.wav",
+    "seconds": 4.224,
+    "ms": 357,
+    "text": "Refund order four eight two one three for $49."
+   },
+   {
+    "file": "aura/luna-mixed-2.wav",
+    "seconds": 7.848,
+    "ms": 506,
+    "text": "Did TS-204 sell out after order 10442?"
+   },
+   {
+    "file": "aura/luna-mixed-3.wav",
+    "seconds": 4.128,
+    "ms": 400,
+    "text": "Add the Marina Wool Beanie to order seven seven zero one nine."
+   },
+   {
+    "file": "aura/luna-mixed-4.wav",
+    "seconds": 7.464,
+    "ms": 528,
+    "text": "Order three zero five eight six has a hash two zero four in the note."
+   },
+   {
+    "file": "aura/luna-mixed-5.wav",
+    "seconds": 4.728,
+    "ms": 393,
+    "text": "Discount the linen duvet cover by $12.50."
+   },
+   {
+    "file": "aura/orion-order-1.wav",
+    "seconds": 3.504,
+    "ms": 311,
+    "text": "Where is order four eight two one three right now?"
+   },
+   {
+    "file": "aura/orion-order-2.wav",
+    "seconds": 3.408,
+    "ms": 323,
+    "text": "Refund order one zero four four two, please."
+   },
+   {
+    "file": "aura/orion-order-3.wav",
+    "seconds": 5.376,
+    "ms": 405,
+    "text": "Show me the notes on order seven seven zero one nine."
+   },
+   {
+    "file": "aura/orion-order-4.wav",
+    "seconds": 3.456,
+    "ms": 310,
+    "text": "Tag order three zero five eight six as priority."
+   },
+   {
+    "file": "aura/orion-order-5.wav",
+    "seconds": 3.456,
+    "ms": 326,
+    "text": "Has order nine one two three four shipped yet?"
+   },
+   {
+    "file": "aura/orion-order-6.wav",
+    "seconds": 3.576,
+    "ms": 330,
+    "text": "Pencil order five six seven oh eight for this customer."
+   },
+   {
+    "file": "aura/orion-order-7.wav",
+    "seconds": 3.048,
+    "ms": 299,
+    "text": "Where is Order two oh nine three one right now?"
+   },
+   {
+    "file": "aura/orion-order-8.wav",
+    "seconds": 4.056,
+    "ms": 336,
+    "text": "Refund order eight four four seven five please."
+   },
+   {
+    "file": "aura/orion-order-9.wav",
+    "seconds": 4.176,
+    "ms": 354,
+    "text": "Show me the notes on order one three nine two zero."
+   },
+   {
+    "file": "aura/orion-order-10.wav",
+    "seconds": 4.296,
+    "ms": 337,
+    "text": "Tag order six five zero four one as priority."
+   },
+   {
+    "file": "aura/orion-order-11.wav",
+    "seconds": 3.816,
+    "ms": 335,
+    "text": "Has order seven two two eight eight shipped yet?"
+   },
+   {
+    "file": "aura/orion-order-12.wav",
+    "seconds": 3.576,
+    "ms": 332,
+    "text": "Pencil order three nine five one seven for this customer."
+   },
+   {
+    "file": "aura/orion-order-13.wav",
+    "seconds": 3.048,
+    "ms": 299,
+    "text": "Where is Order five oh eight seven six right now?"
+   },
+   {
+    "file": "aura/orion-order-14.wav",
+    "seconds": 3.888,
+    "ms": 330,
+    "text": "Refund order two four six nine zero please."
+   },
+   {
+    "file": "aura/orion-order-15.wav",
+    "seconds": 5.328,
+    "ms": 405,
+    "text": "Show me the notes on order one eight three five three."
+   },
+   {
+    "file": "aura/orion-sku-1.wav",
+    "seconds": 3.816,
+    "ms": 317,
+    "text": "How many TS-204 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-2.wav",
+    "seconds": 3.936,
+    "ms": 361,
+    "text": "How many MUG-012 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-3.wav",
+    "seconds": 4.896,
+    "ms": 392,
+    "text": "How many HOOD-55 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-4.wav",
+    "seconds": 5.016,
+    "ms": 396,
+    "text": "How many BAG-991 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-5.wav",
+    "seconds": 3.648,
+    "ms": 324,
+    "text": "How many CAP-33 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-6.wav",
+    "seconds": 3.576,
+    "ms": 331,
+    "text": "How many SOCK-10 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-7.wav",
+    "seconds": 6.528,
+    "ms": 448,
+    "text": "How many POST-442 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-8.wav",
+    "seconds": 4.704,
+    "ms": 385,
+    "text": "How many LAMP-7 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-9.wav",
+    "seconds": 5.784,
+    "ms": 418,
+    "text": "How many BOWL-22 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-10.wav",
+    "seconds": 3.624,
+    "ms": 332,
+    "text": "How many PEN-09 are left in stock?"
+   },
+   {
+    "file": "aura/orion-product-1.wav",
+    "seconds": 2.736,
+    "ms": 277,
+    "text": "Sales of the Merino Wool Beanie"
+   },
+   {
+    "file": "aura/orion-product-2.wav",
+    "seconds": 2.088,
+    "ms": 248,
+    "text": "Restock the oat milk frother."
+   },
+   {
+    "file": "aura/orion-product-3.wav",
+    "seconds": 2.328,
+    "ms": 245,
+    "text": "Is the trail running socks selling?"
+   },
+   {
+    "file": "aura/orion-product-4.wav",
+    "seconds": 2.736,
+    "ms": 319,
+    "text": "Write a description for the ceramic pour overset."
+   },
+   {
+    "file": "aura/orion-product-5.wav",
+    "seconds": 2.904,
+    "ms": 309,
+    "text": "Compare returns on the linen duvet cover."
+   },
+   {
+    "file": "aura/orion-product-6.wav",
+    "seconds": 2.808,
+    "ms": 275,
+    "text": "Sales of the cold brew concentrate."
+   },
+   {
+    "file": "aura/orion-product-7.wav",
+    "seconds": 2.664,
+    "ms": 304,
+    "text": "Restock the Walnut Desk Organizer."
+   },
+   {
+    "file": "aura/orion-product-8.wav",
+    "seconds": 2.568,
+    "ms": 290,
+    "text": "Is the recycled canvas tote selling?"
+   },
+   {
+    "file": "aura/orion-product-9.wav",
+    "seconds": 3.864,
+    "ms": 358,
+    "text": "Write a description for the hand poured soy candle."
+   },
+   {
+    "file": "aura/orion-product-10.wav",
+    "seconds": 3.144,
+    "ms": 334,
+    "text": "Compare returns on the titanium camp mug."
+   },
+   {
+    "file": "aura/orion-money-1.wav",
+    "seconds": 3.888,
+    "ms": 295,
+    "text": "Which orders were over $12.50?"
+   },
+   {
+    "file": "aura/orion-money-2.wav",
+    "seconds": 2.664,
+    "ms": 263,
+    "text": "Refund the customer $49."
+   },
+   {
+    "file": "aura/orion-money-3.wav",
+    "seconds": 4.488,
+    "ms": 379,
+    "text": "Set the shipping fee to $129.99."
+   },
+   {
+    "file": "aura/orion-money-4.wav",
+    "seconds": 3.096,
+    "ms": 296,
+    "text": "List discounts above $8.75."
+   },
+   {
+    "file": "aura/orion-money-5.wav",
+    "seconds": 3.408,
+    "ms": 280,
+    "text": "The total came to $2,500."
+   },
+   {
+    "file": "aura/orion-money-6.wav",
+    "seconds": 3.648,
+    "ms": 308,
+    "text": "Which orders were over $64.20?"
+   },
+   {
+    "file": "aura/orion-money-7.wav",
+    "seconds": 2.688,
+    "ms": 239,
+    "text": "Refund the customer $19."
+   },
+   {
+    "file": "aura/orion-money-8.wav",
+    "seconds": 3.456,
+    "ms": 325,
+    "text": "Set the shipping fee to $305."
+   },
+   {
+    "file": "aura/orion-money-9.wav",
+    "seconds": 3.336,
+    "ms": 291,
+    "text": "List discounts above $5.05."
+   },
+   {
+    "file": "aura/orion-money-10.wav",
+    "seconds": 2.064,
+    "ms": 218,
+    "text": "The total came to $80."
+   },
+   {
+    "file": "aura/orion-mixed-1.wav",
+    "seconds": 4.704,
+    "ms": 380,
+    "text": "Refund order 48213 for $49."
+   },
+   {
+    "file": "aura/orion-mixed-2.wav",
+    "seconds": 4.968,
+    "ms": 389,
+    "text": "Did TS-204 sell out after order 10442?"
+   },
+   {
+    "file": "aura/orion-mixed-3.wav",
+    "seconds": 4.488,
+    "ms": 396,
+    "text": "Add the Merino Wool Beanie to order 77019."
+   },
+   {
+    "file": "aura/orion-mixed-4.wav",
+    "seconds": 4.344,
+    "ms": 394,
+    "text": "Order 30586 has a hash 204 in the note."
+   },
+   {
+    "file": "aura/orion-mixed-5.wav",
+    "seconds": 5.328,
+    "ms": 424,
+    "text": "Discount the linen duvet cover by $12.50."
+   },
+   {
+    "file": "real/route-earnings22-924.wav",
+    "seconds": 8.4000625,
+    "ms": 823,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation."
+   },
+   {
+    "file": "real/route-earnings22-952.wav",
+    "seconds": 8.2200625,
+    "ms": 695,
+    "text": "So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%."
+   },
+   {
+    "file": "real/route-earnings22-930.wav",
+    "seconds": 8.38,
+    "ms": 532,
+    "text": "And in addition to that, higher prices of ETS allowances."
+   },
+   {
+    "file": "real/route-earnings22-970.wav",
+    "seconds": 8.12,
+    "ms": 597,
+    "text": "The prices in the first half of the year were very difficult, even other prices below 5000 per ton."
+   },
+   {
+    "file": "real/route-earnings22-934.wav",
+    "seconds": 8.340125,
+    "ms": 652,
+    "text": "And the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results."
+   },
+   {
+    "file": "real/route-earnings22-951.wav",
+    "seconds": 8.2200625,
+    "ms": 733,
+    "text": "If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road."
+   },
+   {
+    "file": "real/route-earnings22-929.wav",
+    "seconds": 8.380125,
+    "ms": 667,
+    "text": "We started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue."
+   },
+   {
+    "file": "real/route-earnings22-973.wav",
+    "seconds": 8.100125,
+    "ms": 705,
+    "text": "Putting aside the bookkeeping qualification of incomes, costs and expenses, this quarter we reported record high positive cash flows for the group."
+   },
+   {
+    "file": "real/route-earnings22-1248.wav",
+    "seconds": 6.72,
+    "ms": 692,
+    "text": "This does not mean that we will grow Sweden B2B every quarter during the year, but our aim is to stabilize and grow the business for the full year."
+   },
+   {
+    "file": "real/route-earnings22-1260.wav",
+    "seconds": 6.68,
+    "ms": 551,
+    "text": "You have this enormous end market. It's underpenetrated with allocations that are increasing."
+   },
+   {
+    "file": "real/route-earnings22-1256.wav",
+    "seconds": 6.680125,
+    "ms": 549,
+    "text": "mainly due to the time-limited research and servicing works booked directly into our costs of this quarter."
+   },
+   {
+    "file": "real/route-earnings22-1232.wav",
+    "seconds": 6.7600625,
+    "ms": 483,
+    "text": "Turning to slide four for a discussion on a few of our key markets."
+   },
+   {
+    "file": "real/route-earnings22-1223.wav",
+    "seconds": 6.8000625,
+    "ms": 645,
+    "text": "And I really would like for Stefan and Hendrik to not have too many freeze periods where they have to."
+   },
+   {
+    "file": "real/route-earnings22-1254.wav",
+    "seconds": 6.7,
+    "ms": 550,
+    "text": "So we are actually looking, we are waiting for this supplier of electricity to complete their projects."
+   },
+   {
+    "file": "real/route-earnings22-1221.wav",
+    "seconds": 6.800125,
+    "ms": 529,
+    "text": "We are. And the last question comes from line of Nick Lyle from Sagan."
+   },
+   {
+    "file": "real/route-earnings22-1257.wav",
+    "seconds": 6.6800625,
+    "ms": 506,
+    "text": "So, so they have really quite a lot of energy in putting into their work."
+   },
+   {
+    "file": "real/route-earnings22-395.wav",
+    "seconds": 12.2400625,
+    "ms": 958,
+    "text": "The main increase here is visible in the cost of products and services salts line, which we included, where we included 17 million depreciation of Cyberpunk 2077."
+   },
+   {
+    "file": "real/route-earnings22-387.wav",
+    "seconds": 12.340125,
+    "ms": 983,
+    "text": "For HMO, there was some order timing benefiting in Q1, which will just level out over the year, but ending the full year at the 20 plus percent that we talked to."
+   },
+   {
+    "file": "real/route-earnings22-382.wav",
+    "seconds": 12.3800625,
+    "ms": 978,
+    "text": "coin, we have further deepened penetration in the collar, accounting for 6.5% of all transactions in the third week of October, with a record total purchase volume."
+   },
+   {
+    "file": "real/route-earnings22-388.wav",
+    "seconds": 12.34,
+    "ms": 1016,
+    "text": "So by sequencing the B2P program so that it fits well with our go-to-market, we are able to do both of these things. And that builds the most value for the..."
+   },
+   {
+    "file": "real/route-earnings22-414.wav",
+    "seconds": 12.0800625,
+    "ms": 929,
+    "text": "With the first launches of the five HMO mix in the US market, which had an extraordinary impact in Q1 as customers ramped up ahead of their product launches."
+   },
+   {
+    "file": "real/route-earnings22-427.wav",
+    "seconds": 11.9200625,
+    "ms": 920,
+    "text": "Organic growth in health and nutrition is still expected to be volatile across the quarters, but is now expected to be more front-end loaded than earlier estimated."
+   },
+   {
+    "file": "real/route-earnings22-411.wav",
+    "seconds": 12.1200625,
+    "ms": 1032,
+    "text": "Total Sweden consumer end user service revenue declined by 0.6% in the quarter, excluding roaming, as growth in mobile postpaid and fixed broadband was offset by decline in legacy services."
+   },
+   {
+    "file": "real/route-earnings22-409.wav",
+    "seconds": 12.120125,
+    "ms": 1015,
+    "text": "Different customers. On Coin's B2B business, we continue expanding the number of merchants in the e-commerce sector, to which we now provide the alternative means for customers to pay the"
+   },
+   {
+    "file": "real/route-earnings22-695.wav",
+    "seconds": 9.780125,
+    "ms": 851,
+    "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPU."
+   },
+   {
+    "file": "real/route-earnings22-687.wav",
+    "seconds": 9.86,
+    "ms": 694,
+    "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+   },
+   {
+    "file": "real/route-earnings22-711.wav",
+    "seconds": 9.7000625,
+    "ms": 880,
+    "text": "So we can't wait to get through this because it will, it will, if anything, strengthen our position towards the both B2B and B2C consumers in the Swedish market."
+   },
+   {
+    "file": "real/route-earnings22-694.wav",
+    "seconds": 9.8000625,
+    "ms": 691,
+    "text": "market. Latin America reported 8% organic growth, of which approximately one-third came from Euro pricing."
+   },
+   {
+    "file": "real/route-earnings22-679.wav",
+    "seconds": 9.92,
+    "ms": 515,
+    "text": "Very clear, thank you. Thank you."
+   },
+   {
+    "file": "real/route-earnings22-707.wav",
+    "seconds": 9.739875,
+    "ms": 783,
+    "text": "And then what products will be the biggest contributor to achieving your FRE and DE targets of $4 plus and $7 plus? Yeah."
+   },
+   {
+    "file": "real/route-earnings22-697.wav",
+    "seconds": 9.7800625,
+    "ms": 930,
+    "text": "This coupled with FX headwinds in Sweden and increased inflation, particularly in the Baltics, resulted in an underlying EBITDA growth of 1.3% in a quarter."
+   },
+   {
+    "file": "real/route-earnings22-705.wav",
+    "seconds": 9.7400625,
+    "ms": 751,
+    "text": "So on the plant health, I think you mentioned overall the one-offs where one third of the performance in health and nutrition."
+   },
+   {
+    "file": "real/route-earnings22-683.wav",
+    "seconds": 9.88,
+    "ms": 874,
+    "text": "Secondly, when Teletu and ComHem merged, we realized certain synergies within the technology department by merging the fixed and mobile network organizations into one."
+   },
+   {
+    "file": "real/route-earnings22-678.wav",
+    "seconds": 9.92,
+    "ms": 732,
+    "text": "This concludes our prepared remarks. We are ready to answer your questions. Operator, please open the line for questions."
+   },
+   {
+    "file": "real/route-earnings22-652.wav",
+    "seconds": 10.04,
+    "ms": 758,
+    "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations."
+   },
+   {
+    "file": "real/route-earnings22-675.wav",
+    "seconds": 9.9201875,
+    "ms": 868,
+    "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+   },
+   {
+    "file": "real/route-earnings22-663.wav",
+    "seconds": 9.9600625,
+    "ms": 797,
+    "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21."
+   },
+   {
+    "file": "real/route-earnings22-639.wav",
+    "seconds": 10.1200625,
+    "ms": 853,
+    "text": "HMO was was more than that, but also consider that while we had the launch of HMO in the US, Abbott has not yet done a national launch."
+   },
+   {
+    "file": "real/route-earnings22-654.wav",
+    "seconds": 10.0200625,
+    "ms": 754,
+    "text": "So, so from now on, any update will be called patch, as and if there will be any hotfixes, so."
+   },
+   {
+    "file": "real/route-earnings22-684.wav",
+    "seconds": 9.8601875,
+    "ms": 686,
+    "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+   },
+   {
+    "file": "real/route-voxpopuli-1024.wav",
+    "seconds": 7.61875,
+    "ms": 659,
+    "text": "If we cannot make this cooperation work, we will not reap the full benefit of this initiative and our efforts will be in vain."
+   },
+   {
+    "file": "real/route-voxpopuli-1047.wav",
+    "seconds": 7.45925,
+    "ms": 666,
+    "text": "We can even use money from the Social Fund, from the Regional Development Fund, to have an integrated approach in these coastal areas."
+   },
+   {
+    "file": "real/route-voxpopuli-1022.wav",
+    "seconds": 7.619375,
+    "ms": 621,
+    "text": "So in the containers, which are never even touched, come slaves, counterfeit goods, drugs, etc."
+   },
+   {
+    "file": "real/route-voxpopuli-1031.wav",
+    "seconds": 7.54,
+    "ms": 594,
+    "text": "It goes without saying that the Union may only adapt legislation where the Treaties provided with the powers to do so."
+   },
+   {
+    "file": "real/route-voxpopuli-1034.wav",
+    "seconds": 7.52,
+    "ms": 646,
+    "text": "We commemorate the tens of millions of soldiers and civilians who died during the First World War, which started 100 years ago."
+   },
+   {
+    "file": "real/route-voxpopuli-1051.wav",
+    "seconds": 7.44,
+    "ms": 550,
+    "text": "And if we don't deliver, more and more people will turn their backs against democracy."
+   },
+   {
+    "file": "real/route-voxpopuli-1064.wav",
+    "seconds": 7.37925,
+    "ms": 587,
+    "text": "We are here to find the best solution to save the planet and not to find the best compromise with oil companies."
+   },
+   {
+    "file": "real/route-voxpopuli-1025.wav",
+    "seconds": 7.6186875,
+    "ms": 609,
+    "text": "The European Council would do well to face up to the reality that Britain is not interested in being a friendly neighbor."
+   },
+   {
+    "file": "real/route-voxpopuli-520.wav",
+    "seconds": 11.9999375,
+    "ms": 940,
+    "text": "Unfortunately, this is just an aspect of a more complex picture that includes several violations of human rights, ranging from the well known situation in Darfur to international criminal law concerns."
+   },
+   {
+    "file": "real/route-voxpopuli-485.wav",
+    "seconds": 12.34,
+    "ms": 862,
+    "text": "Just to say once again, it is the youngest nation in Europe, and we are not so rich in young people in the rest of the continent."
+   },
+   {
+    "file": "real/route-voxpopuli-497.wav",
+    "seconds": 12.21875,
+    "ms": 935,
+    "text": "I think the European citizens understood that the EU is not prepared yet for the single action, but we have to make sure that we are ready to make a single action for the next similar case."
+   },
+   {
+    "file": "real/route-voxpopuli-501.wav",
+    "seconds": 12.198625,
+    "ms": 981,
+    "text": "By saying this, I am not saying that we can shift the focus from fraud preventing to something else, but we could have another priorities as well, for example, full fledged audit reform."
+   },
+   {
+    "file": "real/route-voxpopuli-476.wav",
+    "seconds": 12.4988125,
+    "ms": 1120,
+    "text": "However, I personally believe that we could have been even more ambitious in this proposal, and indeed with the Capital Markets Union project as a whole, and where our level of achievement does not so far seem to match up to our rhetoric."
+   },
+   {
+    "file": "real/route-voxpopuli-492.wav",
+    "seconds": 12.2399375,
+    "ms": 902,
+    "text": "If the international community miss the opportunity to have the Christians return their homes, tens of thousands, maybe hundreds of thousands, of families maybe decide to leave Iraq forever."
+   },
+   {
+    "file": "real/route-voxpopuli-500.wav",
+    "seconds": 12.199375,
+    "ms": 998,
+    "text": "I believe his remarks were explicitly racist and xenophobic and promoted racial intolerance in a way that is not acceptable or allowed in the Constitution of this House."
+   },
+   {
+    "file": "real/route-voxpopuli-509.wav",
+    "seconds": 12.0999375,
+    "ms": 832,
+    "text": "I saw this situation when I was in this region just two months ago. These negotiations show the potential of cooperation between like minded partners like us."
+   },
+   {
+    "file": "real/route-voxpopuli-861.wav",
+    "seconds": 8.7194375,
+    "ms": 696,
+    "text": "The cost of HIV, TB and HCV medicines for treatment and for prevention varies from one country to another."
+   },
+   {
+    "file": "real/route-voxpopuli-825.wav",
+    "seconds": 8.9779375,
+    "ms": 718,
+    "text": "Not only an important but also a rather technical issue, because certainly within the EPP we have had no discussion within the group on this issue."
+   },
+   {
+    "file": "real/route-voxpopuli-859.wav",
+    "seconds": 8.7199375,
+    "ms": 618,
+    "text": "But maybe more important for the European Union is that this economic integration will hopefully lead to political integration."
+   },
+   {
+    "file": "real/route-voxpopuli-845.wav",
+    "seconds": 8.84,
+    "ms": 734,
+    "text": "Young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty."
+   },
+   {
+    "file": "real/route-voxpopuli-841.wav",
+    "seconds": 8.8785,
+    "ms": 730,
+    "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+   },
+   {
+    "file": "real/route-voxpopuli-834.wav",
+    "seconds": 8.9,
+    "ms": 710,
+    "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain."
+   },
+   {
+    "file": "real/route-voxpopuli-835.wav",
+    "seconds": 8.8999375,
+    "ms": 645,
+    "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+   },
+   {
+    "file": "real/route-voxpopuli-817.wav",
+    "seconds": 9,
+    "ms": 724,
+    "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+   },
+   {
+    "file": "real/route-voxpopuli-941.wav",
+    "seconds": 8.1600625,
+    "ms": 716,
+    "text": "It has also recently been revealed that there are approximately 10,000 Brits currently drawing unemployment benefit in Germany, so it does work both ways."
+   },
+   {
+    "file": "real/route-voxpopuli-920.wav",
+    "seconds": 8.2973125,
+    "ms": 632,
+    "text": "And she was a Prime Minister, agreeing that the legislation concerning the single market could be done by majority voting."
+   },
+   {
+    "file": "real/route-voxpopuli-937.wav",
+    "seconds": 8.1799375,
+    "ms": 712,
+    "text": "When will the High Representative, loud and clear, condemn the Palestinian stabbings of Israeli civilians?"
+   },
+   {
+    "file": "real/route-voxpopuli-947.wav",
+    "seconds": 8.12,
+    "ms": 633,
+    "text": "It is absolutely shameful that the richest continent of the world does not take proper care of its own children."
+   },
+   {
+    "file": "real/route-voxpopuli-940.wav",
+    "seconds": 8.1785,
+    "ms": 703,
+    "text": "The Heads of Government have more realistic views on priorities than the unchosen Members of the Commission and Members of this Parliament."
+   },
+   {
+    "file": "real/route-voxpopuli-930.wav",
+    "seconds": 8.22,
+    "ms": 655,
+    "text": "The European Council invited the Commission to reflect further on these issues with the possibilities offered by the Treaty of Lisbon."
+   },
+   {
+    "file": "real/route-voxpopuli-927.wav",
+    "seconds": 8.259,
+    "ms": 642,
+    "text": "It is worth considering whether this system can deliver the desired results for all stakeholders a better targeted EU spending."
+   },
+   {
+    "file": "real/route-voxpopuli-918.wav",
+    "seconds": 8.3,
+    "ms": 589,
+    "text": "By doing this, you are not contributing to a constructive EU role in the current situation."
+   },
+   {
+    "file": "real/route-voxpopuli-151.wav",
+    "seconds": 19.5784375,
+    "ms": 1574,
+    "text": "They also underpin the very identity of the DPRK and reinforce the authority of Kim Jong Un. The fact that they are willing to discuss denuclearization is a huge advance in the course of peace, a peace that can disappear like a puff of smoke if we ask for too much too soon."
+   },
+   {
+    "file": "real/route-voxpopuli-149.wav",
+    "seconds": 19.6,
+    "ms": 1506,
+    "text": "We need to stress also that democratic changes are irreversible only if they guarantee the economic prosperity of a critical mass of people. The underdeveloped private sector of each of these countries also undermines the educated and active population. European role in the process is not just to injure"
+   },
+   {
+    "file": "real/route-voxpopuli-155.wav",
+    "seconds": 19.399,
+    "ms": 1169,
+    "text": "Especially when we are talking about our neighborhood in Africa, this is really also about our security. Without development in these regions, we will be also in trouble."
+   },
+   {
+    "file": "real/route-voxpopuli-146.wav",
+    "seconds": 19.7,
+    "ms": 1385,
+    "text": "The biggest improvement that this new regulation will bring in terms of benefits for the European citizens is the significant cut to the price of data services. This was a top priority of the SD Group, and I am pleased that such an important point has been agreed upon."
+   },
+   {
+    "file": "real/route-voxpopuli-144.wav",
+    "seconds": 19.7199375,
+    "ms": 1423,
+    "text": "To have those European world language in today's globalized world is in today's globalized economy, in this global village, which is cultural, economic, social, and political, it's a most valuable asset from the entire EU that we must take full account and take."
+   },
+   {
+    "file": "real/route-voxpopuli-143.wav",
+    "seconds": 19.73775,
+    "ms": 1478,
+    "text": "Seriously, we are obliged to do everything to protect socially and in any other respect those who cannot protect themselves the weak, the poor, the uneducated, those too young or too old to be able to cope with the world as it is. This is the only way to just"
+   },
+   {
+    "file": "real/route-voxpopuli-137.wav",
+    "seconds": 19.9179375,
+    "ms": 1442,
+    "text": "The European Union and its Member States have contributed immensely to the official development assistance, and it should never be underestimated, but there is much to be done to increase the efficiency and effectiveness of the institutional framework, as well as congruence of the legislation"
+   },
+   {
+    "file": "real/route-voxpopuli-142.wav",
+    "seconds": 19.74,
+    "ms": 1648,
+    "text": "However, the area of the UK that I elected myself, and my colleague is here, James Carver from the West Midlands as well, we have some of the poorest people all across Europe in our area. These people cannot afford the things that others may take for granted. They cannot get work, and when you take the money that could be spent on their schools"
+   },
+   {
+    "file": "real/route-ami-1339.wav",
+    "seconds": 5.92,
+    "ms": 439,
+    "text": "We've mentioned topic labeling with, keywords,"
+   },
+   {
+    "file": "real/route-ami-1355.wav",
+    "seconds": 5.89,
+    "ms": 642,
+    "text": "No, no, no, I'm not, I'm not saying you can, you can pick a user, but it should come up with some list."
+   },
+   {
+    "file": "real/route-ami-1349.wav",
+    "seconds": 5.9,
+    "ms": 615,
+    "text": "Or do we want them all in one pane with like an icon or a different color or something to indicate what type of result they are?"
+   },
+   {
+    "file": "real/route-ami-1362.wav",
+    "seconds": 5.87,
+    "ms": 514,
+    "text": "For multiple terms, unless you wanna do something, there will be a way of doing it for multiple terms."
+   },
+   {
+    "file": "real/route-ami-1360.wav",
+    "seconds": 5.87,
+    "ms": 496,
+    "text": "So maybe you can just like choose the s same window for transcription and summary,"
+   },
+   {
+    "file": "real/route-ami-1328.wav",
+    "seconds": 5.95,
+    "ms": 675,
+    "text": "That kind of evens out thirty five to forty five, and in the older age group, it kind of reverses. They're not so bothered with this,"
+   },
+   {
+    "file": "real/route-ami-1335.wav",
+    "seconds": 5.93,
+    "ms": 506,
+    "text": "Yeah, only only print out certain, certain segments the segments that we want just selectively,"
+   },
+   {
+    "file": "real/route-ami-1342.wav",
+    "seconds": 5.91,
+    "ms": 600,
+    "text": "Like if we're gonna just try and like take a look or something, try and just plug some stuff. I think you can if."
+   },
+   {
+    "file": "real/route-ami-2312.wav",
+    "seconds": 4.44,
+    "ms": 505,
+    "text": "You well, well, some you get con, you get combined T. V. and videos, don't you?"
+   },
+   {
+    "file": "real/route-ami-2300.wav",
+    "seconds": 4.45,
+    "ms": 467,
+    "text": "Has to be so great that they're gonna say, Oh, €25 isn't much,"
+   },
+   {
+    "file": "real/route-ami-2285.wav",
+    "seconds": 4.47,
+    "ms": 514,
+    "text": "So I do it, it's faster for some bizarre reason if I log in at home and then run the code."
+   },
+   {
+    "file": "real/route-ami-2274.wav",
+    "seconds": 4.49,
+    "ms": 311,
+    "text": "Then we have five and one,"
+   },
+   {
+    "file": "real/route-ami-2304.wav",
+    "seconds": 4.44,
+    "ms": 429,
+    "text": "Actually, is the code accessible like the GUI stuff that you've done?"
+   },
+   {
+    "file": "real/route-ami-2276.wav",
+    "seconds": 4.48,
+    "ms": 482,
+    "text": "Either whatever we decide the default to be, whether it's in all meetings or just in one meeting."
+   },
+   {
+    "file": "real/route-ami-2297.wav",
+    "seconds": 4.46,
+    "ms": 342,
+    "text": "And then we get to the point of the case,"
+   },
+   {
+    "file": "real/route-ami-2306.wav",
+    "seconds": 4.44,
+    "ms": 502,
+    "text": "Although the thing is, typically, though, is someone gonna have five windows open at the same time? Probably not."
+   },
+   {
+    "file": "real/route-ami-1208.wav",
+    "seconds": 6.17,
+    "ms": 319,
+    "text": "Yeah,"
+   },
+   {
+    "file": "real/route-ami-1184.wav",
+    "seconds": 6.24,
+    "ms": 557,
+    "text": "Because if you hold it like this, the sensors will get blocked and then the drawing won't get good."
+   },
+   {
+    "file": "real/route-ami-1171.wav",
+    "seconds": 6.26,
+    "ms": 681,
+    "text": "I think that it's. I think that it's plenty small enough to sell, but I think we're sort of right. The scale is one to seven."
+   },
+   {
+    "file": "real/route-ami-1195.wav",
+    "seconds": 6.19,
+    "ms": 571,
+    "text": "W can either have screenshots by the thing each one or, have just a bunch of them in one section,"
+   },
+   {
+    "file": "real/route-ami-1185.wav",
+    "seconds": 6.23,
+    "ms": 494,
+    "text": "We don't have to focus on the on the design then, but on functionality,"
+   },
+   {
+    "file": "real/route-ami-1174.wav",
+    "seconds": 6.25,
+    "ms": 670,
+    "text": "Yeah, yeah, that, yeah, that that would be fine, and also that would mean they wouldn't have to go out buying batteries all the time."
+   },
+   {
+    "file": "real/route-ami-1202.wav",
+    "seconds": 6.18,
+    "ms": 389,
+    "text": "Or did you feel like, autonomy?"
+   },
+   {
+    "file": "real/route-ami-1166.wav",
+    "seconds": 6.26,
+    "ms": 566,
+    "text": "The, if Sunny and Day aren't mentioned together a lot, but Sunny just happens to be mentioned once."
+   },
+   {
+    "file": "real/route-ami-1677.wav",
+    "seconds": 5.33,
+    "ms": 421,
+    "text": "We just type numbers into this and we come out with the final value,"
+   },
+   {
+    "file": "real/route-ami-1645.wav",
+    "seconds": 5.38,
+    "ms": 475,
+    "text": "I think probably elderly people would be a little bit more careful with their remote controls and"
+   },
+   {
+    "file": "real/route-ami-1689.wav",
+    "seconds": 5.31,
+    "ms": 461,
+    "text": "But if we choose for that option, the docking station would become obsolete."
+   },
+   {
+    "file": "real/route-ami-1653.wav",
+    "seconds": 5.37,
+    "ms": 506,
+    "text": "What kind of price are we looking at for? I presume the normal batteries are the cheapest,"
+   },
+   {
+    "file": "real/route-ami-1688.wav",
+    "seconds": 5.31,
+    "ms": 488,
+    "text": "The remote determines what button it is, uses the infrared to send the signal to the TV."
+   },
+   {
+    "file": "real/route-ami-1662.wav",
+    "seconds": 5.36,
+    "ms": 481,
+    "text": "The TV would need an a function where you can actually view all channels and scroll through it."
+   },
+   {
+    "file": "real/route-ami-1684.wav",
+    "seconds": 5.31,
+    "ms": 438,
+    "text": "We well, we can get in through the through the card the card door."
+   },
+   {
+    "file": "real/route-ami-1680.wav",
+    "seconds": 5.33,
+    "ms": 547,
+    "text": "It's more logical to have it on top as well because, like on your mobile phone, it's always above,"
+   },
+   {
+    "file": "real/route-ami-3042.wav",
+    "seconds": 3.65,
+    "ms": 276,
+    "text": "Yeah, I'm sorry,"
+   },
+   {
+    "file": "real/route-ami-3021.wav",
+    "seconds": 3.67,
+    "ms": 347,
+    "text": "Oh, yeah, you're supposed to make the final,"
+   },
+   {
+    "file": "real/route-ami-3054.wav",
+    "seconds": 3.64,
+    "ms": 318,
+    "text": "Well, these changes are not really okay with me,"
+   },
+   {
+    "file": "real/route-ami-3031.wav",
+    "seconds": 3.66,
+    "ms": 296,
+    "text": "Total 7.6, whatever that means."
+   },
+   {
+    "file": "real/route-ami-3060.wav",
+    "seconds": 3.62,
+    "ms": 370,
+    "text": "That's kind of a typical kind of action that would happen."
+   },
+   {
+    "file": "real/route-ami-3061.wav",
+    "seconds": 3.62,
+    "ms": 469,
+    "text": "Yeah, like a lot of these can be like once we get the disfluencies out, then we can."
+   },
+   {
+    "file": "real/route-ami-3056.wav",
+    "seconds": 3.63,
+    "ms": 369,
+    "text": "It doesn't discriminate between you based on what you are,"
+   },
+   {
+    "file": "real/route-ami-3069.wav",
+    "seconds": 3.62,
+    "ms": 435,
+    "text": "Yeah, I still, I think, if we're gonna make a scroll button anyway,"
+   }
+  ],
+  "ready": {
+   "loadMs": 2215,
+   "isolated": true,
+   "gpu": "apple metal-3"
+  },
+  "violations": []
+ },
+ "ryusei, WebGPU encoder": {
+  "clips": [
+   {
+    "file": "speed-5s",
+    "seconds": 5,
+    "ms": 430,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's..."
+   },
+   {
+    "file": "speed-10s",
+    "seconds": 10,
+    "ms": 707,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's, that's, that's the fact that that's the situation. So similarly, what we saw"
+   },
+   {
+    "file": "speed-20s",
+    "seconds": 20,
+    "ms": 1066,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's the situation. So, similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of..."
+   },
+   {
+    "file": "speed-30s",
+    "seconds": 30,
+    "ms": 1629,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices"
+   },
+   {
+    "file": "speed-60s",
+    "seconds": 60,
+    "ms": 3192,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices Be below 5,000 per ton and the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results. If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road. So we started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue. How putting aside the bookkeeping policy"
+   },
+   {
+    "file": "aura/luna-order-1.wav",
+    "seconds": 2.928,
+    "ms": 258,
+    "text": "Where is Order four eight two one three right now?"
+   },
+   {
+    "file": "aura/luna-order-2.wav",
+    "seconds": 3.408,
+    "ms": 255,
+    "text": "Refund order one zero four four two, please."
+   },
+   {
+    "file": "aura/luna-order-3.wav",
+    "seconds": 4.344,
+    "ms": 272,
+    "text": "Show me the notes on order seven seven zero one nine."
+   },
+   {
+    "file": "aura/luna-order-4.wav",
+    "seconds": 3.888,
+    "ms": 254,
+    "text": "Tag order three zero five eight six as priority."
+   },
+   {
+    "file": "aura/luna-order-5.wav",
+    "seconds": 3.408,
+    "ms": 296,
+    "text": "Has order nine one two three four shipped yet?"
+   },
+   {
+    "file": "aura/luna-order-6.wav",
+    "seconds": 3.528,
+    "ms": 282,
+    "text": "Cancel order five six seven zero eight for this customer."
+   },
+   {
+    "file": "aura/luna-order-7.wav",
+    "seconds": 3.288,
+    "ms": 251,
+    "text": "Where is Order two oh nine three one right now?"
+   },
+   {
+    "file": "aura/luna-order-8.wav",
+    "seconds": 3.528,
+    "ms": 257,
+    "text": "Refund order eight four four seven five, please."
+   },
+   {
+    "file": "aura/luna-order-9.wav",
+    "seconds": 3.768,
+    "ms": 267,
+    "text": "Show me the notes on order one three nine two zero."
+   },
+   {
+    "file": "aura/luna-order-10.wav",
+    "seconds": 4.056,
+    "ms": 255,
+    "text": "Tag order six five zero four one as priority."
+   },
+   {
+    "file": "aura/luna-order-11.wav",
+    "seconds": 4.248,
+    "ms": 262,
+    "text": "Has order seven two two eight eight shipped yet?"
+   },
+   {
+    "file": "aura/luna-order-12.wav",
+    "seconds": 3.864,
+    "ms": 272,
+    "text": "Cancel order three nine five one seven for this customer."
+   },
+   {
+    "file": "aura/luna-order-13.wav",
+    "seconds": 3.264,
+    "ms": 261,
+    "text": "Where is Order five oh eight seven six right now?"
+   },
+   {
+    "file": "aura/luna-order-14.wav",
+    "seconds": 4.704,
+    "ms": 268,
+    "text": "Refund order two four six nine zero, please."
+   },
+   {
+    "file": "aura/luna-order-15.wav",
+    "seconds": 3.984,
+    "ms": 283,
+    "text": "Show me the notes on order one eight three five three."
+   },
+   {
+    "file": "aura/luna-sku-1.wav",
+    "seconds": 3.408,
+    "ms": 245,
+    "text": "How many TS-204 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-2.wav",
+    "seconds": 4.296,
+    "ms": 282,
+    "text": "How many MUG-012 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-3.wav",
+    "seconds": 4.536,
+    "ms": 284,
+    "text": "How many HOOD-55 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-4.wav",
+    "seconds": 4.056,
+    "ms": 279,
+    "text": "How many BAG-991 are left in stop?"
+   },
+   {
+    "file": "aura/luna-sku-5.wav",
+    "seconds": 3.864,
+    "ms": 260,
+    "text": "How many CAP-33 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-6.wav",
+    "seconds": 4.248,
+    "ms": 274,
+    "text": "How many SOCK-10 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-7.wav",
+    "seconds": 5.736,
+    "ms": 287,
+    "text": "How many POST-442 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-8.wav",
+    "seconds": 4.344,
+    "ms": 271,
+    "text": "How many LAMP-7 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-9.wav",
+    "seconds": 3.744,
+    "ms": 269,
+    "text": "How many BOWL-22 are left in stock?"
+   },
+   {
+    "file": "aura/luna-sku-10.wav",
+    "seconds": 3.768,
+    "ms": 268,
+    "text": "How many PEN-09 are left in stock?"
+   },
+   {
+    "file": "aura/luna-product-1.wav",
+    "seconds": 2.304,
+    "ms": 240,
+    "text": "Sales of the Merino Wool Beanie."
+   },
+   {
+    "file": "aura/luna-product-2.wav",
+    "seconds": 2.544,
+    "ms": 253,
+    "text": "Restock the Oat Milk Frother."
+   },
+   {
+    "file": "aura/luna-product-3.wav",
+    "seconds": 2.088,
+    "ms": 208,
+    "text": "Is the trail running stock selling?"
+   },
+   {
+    "file": "aura/luna-product-4.wav",
+    "seconds": 2.904,
+    "ms": 281,
+    "text": "Write a description for the ceramic pour over set."
+   },
+   {
+    "file": "aura/luna-product-5.wav",
+    "seconds": 2.448,
+    "ms": 264,
+    "text": "Compare returns on the linen duvet cover."
+   },
+   {
+    "file": "aura/luna-product-6.wav",
+    "seconds": 2.256,
+    "ms": 238,
+    "text": "Sales of the cold brew concentrate?"
+   },
+   {
+    "file": "aura/luna-product-7.wav",
+    "seconds": 3.096,
+    "ms": 276,
+    "text": "Restock the Walnut Desk Organizer."
+   },
+   {
+    "file": "aura/luna-product-8.wav",
+    "seconds": 2.856,
+    "ms": 256,
+    "text": "Is the recycled canvas tote selling?"
+   },
+   {
+    "file": "aura/luna-product-9.wav",
+    "seconds": 3.048,
+    "ms": 294,
+    "text": "Write a description for the hand-poured soy candle."
+   },
+   {
+    "file": "aura/luna-product-10.wav",
+    "seconds": 2.568,
+    "ms": 252,
+    "text": "Compare returns on the titanium camp mud."
+   },
+   {
+    "file": "aura/luna-money-1.wav",
+    "seconds": 3.024,
+    "ms": 211,
+    "text": "Which orders were over $12.50?"
+   },
+   {
+    "file": "aura/luna-money-2.wav",
+    "seconds": 2.328,
+    "ms": 207,
+    "text": "Refund the customer $49."
+   },
+   {
+    "file": "aura/luna-money-3.wav",
+    "seconds": 4.824,
+    "ms": 282,
+    "text": "Set the shipping fee to $129.99."
+   },
+   {
+    "file": "aura/luna-money-4.wav",
+    "seconds": 3.264,
+    "ms": 239,
+    "text": "List discounts above $8.75."
+   },
+   {
+    "file": "aura/luna-money-5.wav",
+    "seconds": 3.264,
+    "ms": 226,
+    "text": "The total came to $2,500."
+   },
+   {
+    "file": "aura/luna-money-6.wav",
+    "seconds": 3.408,
+    "ms": 227,
+    "text": "Which orders were over $64.20?"
+   },
+   {
+    "file": "aura/luna-money-7.wav",
+    "seconds": 2.904,
+    "ms": 214,
+    "text": "Refund the customer $19."
+   },
+   {
+    "file": "aura/luna-money-8.wav",
+    "seconds": 3.144,
+    "ms": 269,
+    "text": "Set the shipping fee to $305."
+   },
+   {
+    "file": "aura/luna-money-9.wav",
+    "seconds": 2.784,
+    "ms": 256,
+    "text": "List discounts above $5.05."
+   },
+   {
+    "file": "aura/luna-money-10.wav",
+    "seconds": 2.064,
+    "ms": 202,
+    "text": "The total came to $80."
+   },
+   {
+    "file": "aura/luna-mixed-1.wav",
+    "seconds": 4.224,
+    "ms": 298,
+    "text": "Refund order four eight two one three for $49."
+   },
+   {
+    "file": "aura/luna-mixed-2.wav",
+    "seconds": 7.848,
+    "ms": 320,
+    "text": "Did TS-204 sell out after order 10442?"
+   },
+   {
+    "file": "aura/luna-mixed-3.wav",
+    "seconds": 4.128,
+    "ms": 301,
+    "text": "Add the Marina Wool Beanie to order 77019."
+   },
+   {
+    "file": "aura/luna-mixed-4.wav",
+    "seconds": 7.464,
+    "ms": 351,
+    "text": "Order three zero five eight six has a hash two zero four in the note."
+   },
+   {
+    "file": "aura/luna-mixed-5.wav",
+    "seconds": 4.728,
+    "ms": 293,
+    "text": "Discount the linen duvet cover by $12.50."
+   },
+   {
+    "file": "aura/orion-order-1.wav",
+    "seconds": 3.504,
+    "ms": 256,
+    "text": "Where is Order four eight two one three right now?"
+   },
+   {
+    "file": "aura/orion-order-2.wav",
+    "seconds": 3.408,
+    "ms": 253,
+    "text": "Refund order one zero four four two, please."
+   },
+   {
+    "file": "aura/orion-order-3.wav",
+    "seconds": 5.376,
+    "ms": 275,
+    "text": "Show me the notes on order seven seven zero one nine."
+   },
+   {
+    "file": "aura/orion-order-4.wav",
+    "seconds": 3.456,
+    "ms": 246,
+    "text": "Tag order three zero five eight six as priority."
+   },
+   {
+    "file": "aura/orion-order-5.wav",
+    "seconds": 3.456,
+    "ms": 257,
+    "text": "Has order nine one two three four shipped yet?"
+   },
+   {
+    "file": "aura/orion-order-6.wav",
+    "seconds": 3.576,
+    "ms": 269,
+    "text": "Pencil order five six seven oh eight for this customer."
+   },
+   {
+    "file": "aura/orion-order-7.wav",
+    "seconds": 3.048,
+    "ms": 257,
+    "text": "Where is Order two oh nine three one right now?"
+   },
+   {
+    "file": "aura/orion-order-8.wav",
+    "seconds": 4.056,
+    "ms": 265,
+    "text": "Refund order eight four four seven five, please."
+   },
+   {
+    "file": "aura/orion-order-9.wav",
+    "seconds": 4.176,
+    "ms": 279,
+    "text": "Show me the notes on order one three nine two zero."
+   },
+   {
+    "file": "aura/orion-order-10.wav",
+    "seconds": 4.296,
+    "ms": 252,
+    "text": "Tag order six five zero four one as priority."
+   },
+   {
+    "file": "aura/orion-order-11.wav",
+    "seconds": 3.816,
+    "ms": 257,
+    "text": "Has order seven two two eight eight shipped yet?"
+   },
+   {
+    "file": "aura/orion-order-12.wav",
+    "seconds": 3.576,
+    "ms": 269,
+    "text": "Pencil order three nine five one seven for this customer."
+   },
+   {
+    "file": "aura/orion-order-13.wav",
+    "seconds": 3.048,
+    "ms": 254,
+    "text": "Where is Order five oh eight seven six right now?"
+   },
+   {
+    "file": "aura/orion-order-14.wav",
+    "seconds": 3.888,
+    "ms": 253,
+    "text": "Refund order two four six nine zero please."
+   },
+   {
+    "file": "aura/orion-order-15.wav",
+    "seconds": 5.328,
+    "ms": 289,
+    "text": "Show me the notes on order one eight three five three."
+   },
+   {
+    "file": "aura/orion-sku-1.wav",
+    "seconds": 3.816,
+    "ms": 252,
+    "text": "How many TS-204 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-2.wav",
+    "seconds": 3.936,
+    "ms": 285,
+    "text": "How many MUG-012 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-3.wav",
+    "seconds": 4.896,
+    "ms": 283,
+    "text": "How many HOOD-55 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-4.wav",
+    "seconds": 5.016,
+    "ms": 281,
+    "text": "How many BAG-991 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-5.wav",
+    "seconds": 3.648,
+    "ms": 261,
+    "text": "How many CAP-33 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-6.wav",
+    "seconds": 3.576,
+    "ms": 269,
+    "text": "How many SOCK-10 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-7.wav",
+    "seconds": 6.528,
+    "ms": 294,
+    "text": "How many POST-442 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-8.wav",
+    "seconds": 4.704,
+    "ms": 275,
+    "text": "How many LAMP-7 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-9.wav",
+    "seconds": 5.784,
+    "ms": 282,
+    "text": "How many BOWL-22 are left in stock?"
+   },
+   {
+    "file": "aura/orion-sku-10.wav",
+    "seconds": 3.624,
+    "ms": 266,
+    "text": "How many PEN-09 are left in stock?"
+   },
+   {
+    "file": "aura/orion-product-1.wav",
+    "seconds": 2.736,
+    "ms": 235,
+    "text": "Sales of the Merino Wool Beanie"
+   },
+   {
+    "file": "aura/orion-product-2.wav",
+    "seconds": 2.088,
+    "ms": 229,
+    "text": "Restock the oat milk frother."
+   },
+   {
+    "file": "aura/orion-product-3.wav",
+    "seconds": 2.328,
+    "ms": 221,
+    "text": "Is the trail running socks selling?"
+   },
+   {
+    "file": "aura/orion-product-4.wav",
+    "seconds": 2.736,
+    "ms": 277,
+    "text": "Write a description for the ceramic pour overset."
+   },
+   {
+    "file": "aura/orion-product-5.wav",
+    "seconds": 2.904,
+    "ms": 267,
+    "text": "Compare returns on the linen duvet cover."
+   },
+   {
+    "file": "aura/orion-product-6.wav",
+    "seconds": 2.808,
+    "ms": 246,
+    "text": "Sales of the Cold Brew Concentrate"
+   },
+   {
+    "file": "aura/orion-product-7.wav",
+    "seconds": 2.664,
+    "ms": 277,
+    "text": "Restock the Walnut Desk Organizer."
+   },
+   {
+    "file": "aura/orion-product-8.wav",
+    "seconds": 2.568,
+    "ms": 260,
+    "text": "Is the recycled canvas tote selling?"
+   },
+   {
+    "file": "aura/orion-product-9.wav",
+    "seconds": 3.864,
+    "ms": 284,
+    "text": "Write a description for the hand poured soy candle."
+   },
+   {
+    "file": "aura/orion-product-10.wav",
+    "seconds": 3.144,
+    "ms": 266,
+    "text": "Compare returns on the titanium camp mug."
+   },
+   {
+    "file": "aura/orion-money-1.wav",
+    "seconds": 3.888,
+    "ms": 219,
+    "text": "Which orders were over $12.50?"
+   },
+   {
+    "file": "aura/orion-money-2.wav",
+    "seconds": 2.664,
+    "ms": 216,
+    "text": "Refund the customer $49."
+   },
+   {
+    "file": "aura/orion-money-3.wav",
+    "seconds": 4.488,
+    "ms": 284,
+    "text": "Set the shipping fee to $129.99."
+   },
+   {
+    "file": "aura/orion-money-4.wav",
+    "seconds": 3.096,
+    "ms": 236,
+    "text": "List discounts above $8.75."
+   },
+   {
+    "file": "aura/orion-money-5.wav",
+    "seconds": 3.408,
+    "ms": 217,
+    "text": "The total came to $2,500."
+   },
+   {
+    "file": "aura/orion-money-6.wav",
+    "seconds": 3.648,
+    "ms": 228,
+    "text": "Which orders were over $64.20?"
+   },
+   {
+    "file": "aura/orion-money-7.wav",
+    "seconds": 2.688,
+    "ms": 201,
+    "text": "Refund the customer $19."
+   },
+   {
+    "file": "aura/orion-money-8.wav",
+    "seconds": 3.456,
+    "ms": 258,
+    "text": "Set the shipping fee to $305."
+   },
+   {
+    "file": "aura/orion-money-9.wav",
+    "seconds": 3.336,
+    "ms": 233,
+    "text": "List discounts above $5.05."
+   },
+   {
+    "file": "aura/orion-money-10.wav",
+    "seconds": 2.064,
+    "ms": 201,
+    "text": "The total came to $80."
+   },
+   {
+    "file": "aura/orion-mixed-1.wav",
+    "seconds": 4.704,
+    "ms": 272,
+    "text": "Refund order 48213 for $49."
+   },
+   {
+    "file": "aura/orion-mixed-2.wav",
+    "seconds": 4.968,
+    "ms": 286,
+    "text": "Did TS-204 sell out after order 10442?"
+   },
+   {
+    "file": "aura/orion-mixed-3.wav",
+    "seconds": 4.488,
+    "ms": 302,
+    "text": "Add the Merino Wool Beanie to order 77019."
+   },
+   {
+    "file": "aura/orion-mixed-4.wav",
+    "seconds": 4.344,
+    "ms": 317,
+    "text": "Order 30586 has a hash 204 in the note."
+   },
+   {
+    "file": "aura/orion-mixed-5.wav",
+    "seconds": 5.328,
+    "ms": 299,
+    "text": "Discount the linen duvet cover by $12.50."
+   },
+   {
+    "file": "real/route-earnings22-924.wav",
+    "seconds": 8.4000625,
+    "ms": 617,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that that's the situation."
+   },
+   {
+    "file": "real/route-earnings22-952.wav",
+    "seconds": 8.2200625,
+    "ms": 490,
+    "text": "So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%."
+   },
+   {
+    "file": "real/route-earnings22-930.wav",
+    "seconds": 8.38,
+    "ms": 313,
+    "text": "And in addition to that, higher prices of ETS allowances."
+   },
+   {
+    "file": "real/route-earnings22-970.wav",
+    "seconds": 8.12,
+    "ms": 393,
+    "text": "The prices in the first half of the year were very difficult, even the prices below 5000 per ton."
+   },
+   {
+    "file": "real/route-earnings22-934.wav",
+    "seconds": 8.340125,
+    "ms": 448,
+    "text": "And the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results."
+   },
+   {
+    "file": "real/route-earnings22-951.wav",
+    "seconds": 8.2200625,
+    "ms": 519,
+    "text": "If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road."
+   },
+   {
+    "file": "real/route-earnings22-929.wav",
+    "seconds": 8.380125,
+    "ms": 463,
+    "text": "We started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue."
+   },
+   {
+    "file": "real/route-earnings22-973.wav",
+    "seconds": 8.100125,
+    "ms": 491,
+    "text": "Putting aside the bookkeeping qualification of incomes, costs and expenses, this quarter we reported record high positive cash flows for the group."
+   },
+   {
+    "file": "real/route-earnings22-1248.wav",
+    "seconds": 6.72,
+    "ms": 521,
+    "text": "This does not mean that we will grow Sweden B2B every quarter during the year, but our aim is to stabilize and grow the business for the full year."
+   },
+   {
+    "file": "real/route-earnings22-1260.wav",
+    "seconds": 6.68,
+    "ms": 387,
+    "text": "They have this enormous end market. It's underpenetrated with allocations that are increasing."
+   },
+   {
+    "file": "real/route-earnings22-1256.wav",
+    "seconds": 6.680125,
+    "ms": 392,
+    "text": "mainly due to the time-limited research and servicing works booked directly into our costs of this quarter."
+   },
+   {
+    "file": "real/route-earnings22-1232.wav",
+    "seconds": 6.7600625,
+    "ms": 331,
+    "text": "Turning to slide four for a discussion on a few of our key markets."
+   },
+   {
+    "file": "real/route-earnings22-1223.wav",
+    "seconds": 6.8000625,
+    "ms": 444,
+    "text": "And I really would like for Stefan and Hendrik to not have too many freeze periods where they have to."
+   },
+   {
+    "file": "real/route-earnings22-1254.wav",
+    "seconds": 6.7,
+    "ms": 370,
+    "text": "So we are actually looking, we are waiting for this supplier of electricity to complete their projects."
+   },
+   {
+    "file": "real/route-earnings22-1221.wav",
+    "seconds": 6.800125,
+    "ms": 369,
+    "text": "We are. And the last question comes from Lan of Nick Lyle from Soggen."
+   },
+   {
+    "file": "real/route-earnings22-1257.wav",
+    "seconds": 6.6800625,
+    "ms": 329,
+    "text": "So, so they have really quite a lot of energy in putting into their work."
+   },
+   {
+    "file": "real/route-earnings22-395.wav",
+    "seconds": 12.2400625,
+    "ms": 611,
+    "text": "The main increase here is visible in the cost of products and services salt line, which we included, where we included 17 million depreciation of Cyberpunk 2077."
+   },
+   {
+    "file": "real/route-earnings22-387.wav",
+    "seconds": 12.340125,
+    "ms": 630,
+    "text": "For HMO, there was some order timing benefiting in Q1, which will just level out over the year, but ending the full year at the 20 plus percent that we talked to."
+   },
+   {
+    "file": "real/route-earnings22-382.wav",
+    "seconds": 12.3800625,
+    "ms": 624,
+    "text": "coin, we have further deepened penetration in the collar, accounting for 6.5% of all transactions in the third week of October, with a record total purchase volume."
+   },
+   {
+    "file": "real/route-earnings22-388.wav",
+    "seconds": 12.34,
+    "ms": 681,
+    "text": "So by sequencing the B2P program so that it fits well with our go-to-market, we are able to do both of these things. And that builds the most value for the..."
+   },
+   {
+    "file": "real/route-earnings22-414.wav",
+    "seconds": 12.0800625,
+    "ms": 608,
+    "text": "With the first launches of the five HMO mix in the US market, which had an extraordinary impact in Q1 as customers ramped up ahead of their product launches."
+   },
+   {
+    "file": "real/route-earnings22-427.wav",
+    "seconds": 11.9200625,
+    "ms": 609,
+    "text": "Organic growth in health and nutrition is still expected to be volatile across the quarters, but is now expected to be more front-end loaded than earlier estimated."
+   },
+   {
+    "file": "real/route-earnings22-411.wav",
+    "seconds": 12.1200625,
+    "ms": 715,
+    "text": "Total Sweden consumer end user service revenue declined by 0.6% in the quarter, excluding roaming, as growth in mobile postpaid and fixed broadband was offset by decline in legacy services."
+   },
+   {
+    "file": "real/route-earnings22-409.wav",
+    "seconds": 12.120125,
+    "ms": 709,
+    "text": "Different customers. On Coin's B2B business, we continue expanding the number of merchants in the e-commerce sector, to which we now provide the alternative means for customers to pay via."
+   },
+   {
+    "file": "real/route-earnings22-695.wav",
+    "seconds": 9.780125,
+    "ms": 594,
+    "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPU."
+   },
+   {
+    "file": "real/route-earnings22-687.wav",
+    "seconds": 9.86,
+    "ms": 438,
+    "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+   },
+   {
+    "file": "real/route-earnings22-711.wav",
+    "seconds": 9.7000625,
+    "ms": 621,
+    "text": "So we can't wait to get through this because it will, it will, if anything, strengthen our position towards the both B2B and B2C consumers in the Swedish market."
+   },
+   {
+    "file": "real/route-earnings22-694.wav",
+    "seconds": 9.8000625,
+    "ms": 435,
+    "text": "market. Latin America reported 8% organic growth, of which approximately one-third came from Euro pricing."
+   },
+   {
+    "file": "real/route-earnings22-679.wav",
+    "seconds": 9.92,
+    "ms": 261,
+    "text": "Very clear, thank you. Thank you."
+   },
+   {
+    "file": "real/route-earnings22-707.wav",
+    "seconds": 9.739875,
+    "ms": 532,
+    "text": "And then what products will be the biggest contributor to achieving your FRE and DE targets of $4 plus and $7 plus? Yeah."
+   },
+   {
+    "file": "real/route-earnings22-697.wav",
+    "seconds": 9.7800625,
+    "ms": 655,
+    "text": "This coupled with FX headwinds in Sweden and increased inflation, particularly in the Baltics, resulted in an underlying EBITDA growth of 1.3% in a quarter."
+   },
+   {
+    "file": "real/route-earnings22-705.wav",
+    "seconds": 9.7400625,
+    "ms": 481,
+    "text": "So on the plant health, I think you mentioned overall the one-offs where one third of the performance in health and nutrition."
+   },
+   {
+    "file": "real/route-earnings22-683.wav",
+    "seconds": 9.88,
+    "ms": 593,
+    "text": "Secondly, when Tele2 and ComHEM merged, we realized certain synergies within the technology department by merging the fixed and mobile network organizations into one."
+   },
+   {
+    "file": "real/route-earnings22-678.wav",
+    "seconds": 9.92,
+    "ms": 460,
+    "text": "This concludes our prepared remarks. We are ready to answer your questions. Operator, please open the line for questions."
+   },
+   {
+    "file": "real/route-earnings22-652.wav",
+    "seconds": 10.04,
+    "ms": 498,
+    "text": "We do not have here Dariusz Swiiderski, but we will also address production matters and the ones related to our national domestic operations."
+   },
+   {
+    "file": "real/route-earnings22-675.wav",
+    "seconds": 9.9201875,
+    "ms": 579,
+    "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+   },
+   {
+    "file": "real/route-earnings22-663.wav",
+    "seconds": 9.9600625,
+    "ms": 518,
+    "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+   },
+   {
+    "file": "real/route-earnings22-639.wav",
+    "seconds": 10.1200625,
+    "ms": 568,
+    "text": "HMO was was more than that, but also consider that while we had the launch of HMO in the US, Abbott has not yet done a national launch."
+   },
+   {
+    "file": "real/route-earnings22-654.wav",
+    "seconds": 10.0200625,
+    "ms": 463,
+    "text": "So, so from now on, any update will be called patch, as and if there will be any hot fixes, so."
+   },
+   {
+    "file": "real/route-earnings22-684.wav",
+    "seconds": 9.8601875,
+    "ms": 415,
+    "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+   },
+   {
+    "file": "real/route-voxpopuli-1024.wav",
+    "seconds": 7.61875,
+    "ms": 445,
+    "text": "If we cannot make this cooperation work, we will not reap the full benefit of this initiative and our efforts will be in vain."
+   },
+   {
+    "file": "real/route-voxpopuli-1047.wav",
+    "seconds": 7.45925,
+    "ms": 481,
+    "text": "We can even use money from the Social Fund, for the Regional Development Fund, to have an integrated approach in these coastal areas."
+   },
+   {
+    "file": "real/route-voxpopuli-1022.wav",
+    "seconds": 7.619375,
+    "ms": 424,
+    "text": "So in the containers, which are never even touched, come slaves, counterfeit goods, drugs, etc."
+   },
+   {
+    "file": "real/route-voxpopuli-1031.wav",
+    "seconds": 7.54,
+    "ms": 404,
+    "text": "It goes without saying that the Union may only adapt legislation where the Treaties provided with the powers to do so."
+   },
+   {
+    "file": "real/route-voxpopuli-1034.wav",
+    "seconds": 7.52,
+    "ms": 449,
+    "text": "We commemorate the tens of millions of soldiers and civilians who died during the First World War, which started 100 years ago."
+   },
+   {
+    "file": "real/route-voxpopuli-1051.wav",
+    "seconds": 7.44,
+    "ms": 369,
+    "text": "And if we don't deliver, more and more people will turn their backs against democracy."
+   },
+   {
+    "file": "real/route-voxpopuli-1064.wav",
+    "seconds": 7.37925,
+    "ms": 406,
+    "text": "We are here to find the best solution to save the planet and not to find the best compromise with oil companies."
+   },
+   {
+    "file": "real/route-voxpopuli-1025.wav",
+    "seconds": 7.6186875,
+    "ms": 415,
+    "text": "The European Council would do well to face up to the reality that Britain is not interested in being a friendly neighbor."
+   },
+   {
+    "file": "real/route-voxpopuli-520.wav",
+    "seconds": 11.9999375,
+    "ms": 622,
+    "text": "Unfortunately, this is just an aspect of a more complex picture that includes several violations of human rights, ranging from the well known situation in Darfur to international criminal law concerns."
+   },
+   {
+    "file": "real/route-voxpopuli-485.wav",
+    "seconds": 12.34,
+    "ms": 522,
+    "text": "Just to say once again, it is the youngest nation in Europe, and we are not so rich in young people in the rest of the continent."
+   },
+   {
+    "file": "real/route-voxpopuli-497.wav",
+    "seconds": 12.21875,
+    "ms": 617,
+    "text": "I think the European citizens understood that the EU is not prepared yet for the single action, but we have to make sure that we are ready to make a single action for the next similar case."
+   },
+   {
+    "file": "real/route-voxpopuli-501.wav",
+    "seconds": 12.198625,
+    "ms": 663,
+    "text": "By saying this, I am not saying that we can shift the focus from fraud preventing to something else, but we could have another priorities as well, for example, full fledged audit reform."
+   },
+   {
+    "file": "real/route-voxpopuli-476.wav",
+    "seconds": 12.4988125,
+    "ms": 771,
+    "text": "However, I personally believe that we could have been even more ambitious in this proposal, and indeed with the Capital Markets Union project as a whole, and where our level of achievement does not so far seem to match up to our rhetoric."
+   },
+   {
+    "file": "real/route-voxpopuli-492.wav",
+    "seconds": 12.2399375,
+    "ms": 576,
+    "text": "If the international community missed the opportunity to help the Christians return their homes, tens of thousands, maybe hundreds of thousands, of families maybe decide to leave Iraq forever."
+   },
+   {
+    "file": "real/route-voxpopuli-500.wav",
+    "seconds": 12.199375,
+    "ms": 673,
+    "text": "I believe his remarks were explicitly racist and xenophobic and promoted racial intolerance in a way that is not acceptable or allowed in the Constitution of this House."
+   },
+   {
+    "file": "real/route-voxpopuli-509.wav",
+    "seconds": 12.0999375,
+    "ms": 513,
+    "text": "I saw this situation when I was in this region just two months ago. These negotiations show the potential of cooperation between like minded partners like us."
+   },
+   {
+    "file": "real/route-voxpopuli-861.wav",
+    "seconds": 8.7194375,
+    "ms": 476,
+    "text": "The cost of HIV, TB and HCV medicines for treatment and for prevention varies from one country to another."
+   },
+   {
+    "file": "real/route-voxpopuli-825.wav",
+    "seconds": 8.9779375,
+    "ms": 472,
+    "text": "Not only an important but also a rather technical issue because certainly within the EPP we have had no discussion within the group on this issue."
+   },
+   {
+    "file": "real/route-voxpopuli-859.wav",
+    "seconds": 8.7199375,
+    "ms": 395,
+    "text": "But maybe more important for the European Union is that this economic integration will hopefully lead to political integration."
+   },
+   {
+    "file": "real/route-voxpopuli-845.wav",
+    "seconds": 8.84,
+    "ms": 500,
+    "text": "Young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty."
+   },
+   {
+    "file": "real/route-voxpopuli-841.wav",
+    "seconds": 8.8785,
+    "ms": 490,
+    "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+   },
+   {
+    "file": "real/route-voxpopuli-834.wav",
+    "seconds": 8.9,
+    "ms": 454,
+    "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass but tensions remain."
+   },
+   {
+    "file": "real/route-voxpopuli-835.wav",
+    "seconds": 8.8999375,
+    "ms": 410,
+    "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+   },
+   {
+    "file": "real/route-voxpopuli-817.wav",
+    "seconds": 9,
+    "ms": 494,
+    "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+   },
+   {
+    "file": "real/route-voxpopuli-941.wav",
+    "seconds": 8.1600625,
+    "ms": 496,
+    "text": "It has also recently been revealed that there are approximately 10 Brits currently drawing unemployment benefit in Germany, so it does work both ways."
+   },
+   {
+    "file": "real/route-voxpopuli-920.wav",
+    "seconds": 8.2973125,
+    "ms": 404,
+    "text": "And she was a Prime Minister agreeing that the legislation concerning the single market could be done by majority voting."
+   },
+   {
+    "file": "real/route-voxpopuli-937.wav",
+    "seconds": 8.1799375,
+    "ms": 473,
+    "text": "When will the High Representative loud and clear condemn the Palestinian stabbings of Israeli civilians?"
+   },
+   {
+    "file": "real/route-voxpopuli-947.wav",
+    "seconds": 8.12,
+    "ms": 411,
+    "text": "It is absolutely shameful that the richest continent of the world does not take proper care of its own children."
+   },
+   {
+    "file": "real/route-voxpopuli-940.wav",
+    "seconds": 8.1785,
+    "ms": 483,
+    "text": "The Heads of Government have more realistic views on priorities than the unchosen Members of the Commission and Members of this Parliament."
+   },
+   {
+    "file": "real/route-voxpopuli-930.wav",
+    "seconds": 8.22,
+    "ms": 466,
+    "text": "The European Council invited the Commission to reflect further on these issues, with the possibilities offered by the Treaty of Lisbon."
+   },
+   {
+    "file": "real/route-voxpopuli-927.wav",
+    "seconds": 8.259,
+    "ms": 435,
+    "text": "It is worth considering whether this system can deliver the desired results for all stakeholders a better targeted EU spending."
+   },
+   {
+    "file": "real/route-voxpopuli-918.wav",
+    "seconds": 8.3,
+    "ms": 378,
+    "text": "By doing this, you are not contributing to a constructive EU role in the current situation."
+   },
+   {
+    "file": "real/route-voxpopuli-151.wav",
+    "seconds": 19.5784375,
+    "ms": 1075,
+    "text": "They also underpin the very identity of the DPRK and reinforce the authority of Kim Jong Un. The fact that they are willing to discuss denuclearization is a huge advance in the course of peace, a peace that can disappear like a puff of smoke if we ask for too much too soon."
+   },
+   {
+    "file": "real/route-voxpopuli-149.wav",
+    "seconds": 19.6,
+    "ms": 985,
+    "text": "We need to stress also that democratic changes are irreversible only if they guarantee the economic prosperity of a critical mass of people. The underdeveloped private sector of each of these countries also undermines the educated and active population. European role in the process is not just to injure"
+   },
+   {
+    "file": "real/route-voxpopuli-155.wav",
+    "seconds": 19.399,
+    "ms": 671,
+    "text": "Especially when we are talking about our neighborhood in Africa, this is really also about our security. Without development in these regions, we will be also in trouble."
+   },
+   {
+    "file": "real/route-voxpopuli-146.wav",
+    "seconds": 19.7,
+    "ms": 884,
+    "text": "The biggest improvement that this new regulation will bring in terms of benefits for the European citizens is the significant cut to the price of data services. This was a top priority of the SD Group, and I am pleased that such an important point has been agreed upon."
+   },
+   {
+    "file": "real/route-voxpopuli-144.wav",
+    "seconds": 19.7199375,
+    "ms": 922,
+    "text": "To have those European world language in today's globalized world is in today's globalized economy, in this global village, which is cultural, economic, social, and political, it's a most valuable asset from the entire EU that we must take full account and take."
+   },
+   {
+    "file": "real/route-voxpopuli-143.wav",
+    "seconds": 19.73775,
+    "ms": 981,
+    "text": "Seriously, we are obliged to do everything to protect socially and in any other respect those who cannot protect themselves the weak, the poor, the uneducated, those too young or too old to be able to cope with the world as it is. This is the only way to just"
+   },
+   {
+    "file": "real/route-voxpopuli-137.wav",
+    "seconds": 19.9179375,
+    "ms": 928,
+    "text": "The European Union and its Member States have contributed immensely to the official development assistance, and it should never be underestimated that there is much to be done to increase the efficiency and effectiveness of the institutional framework, as well as congruence of the legislation."
+   },
+   {
+    "file": "real/route-voxpopuli-142.wav",
+    "seconds": 19.74,
+    "ms": 1140,
+    "text": "However, the area of the UK that I elected myself, and my colleague is here, James Carver from the West Midlands as well, we have some of the poorest people all across Europe in our area. These people cannot afford the things that others may take for granted. They cannot get work, and when you take the money that could be spent on their schools"
+   },
+   {
+    "file": "real/route-ami-1339.wav",
+    "seconds": 5.92,
+    "ms": 280,
+    "text": "We've mentioned topic labeling with, keywords,"
+   },
+   {
+    "file": "real/route-ami-1355.wav",
+    "seconds": 5.89,
+    "ms": 494,
+    "text": "No, no, no, I'm not, I'm not saying you can, you can pick a user, but it should come up with some list."
+   },
+   {
+    "file": "real/route-ami-1349.wav",
+    "seconds": 5.9,
+    "ms": 464,
+    "text": "Or do we want them all in one pane with like an icon or a different color or something to indicate what type of result they are?"
+   },
+   {
+    "file": "real/route-ami-1362.wav",
+    "seconds": 5.87,
+    "ms": 367,
+    "text": "For multiple terms, unless you wanna do something, there will be a way of doing it for multiple terms,"
+   },
+   {
+    "file": "real/route-ami-1360.wav",
+    "seconds": 5.87,
+    "ms": 350,
+    "text": "So maybe you can just like choose the s same window for transcription and summary,"
+   },
+   {
+    "file": "real/route-ami-1328.wav",
+    "seconds": 5.95,
+    "ms": 526,
+    "text": "That kind of evens out thirty five to forty five, and in the older age group, it kind of reverses. They're not so bothered with this,"
+   },
+   {
+    "file": "real/route-ami-1335.wav",
+    "seconds": 5.93,
+    "ms": 360,
+    "text": "Yeah, only only print out certain, certain segments the segments that we want just selectively,"
+   },
+   {
+    "file": "real/route-ami-1342.wav",
+    "seconds": 5.91,
+    "ms": 444,
+    "text": "Like if we're gonna just try and like take a look or something, try and just plug some stuff. I think you can if."
+   },
+   {
+    "file": "real/route-ami-2312.wav",
+    "seconds": 4.44,
+    "ms": 370,
+    "text": "You well, well, some you get con, you get combined TV and videos, don't you?"
+   },
+   {
+    "file": "real/route-ami-2300.wav",
+    "seconds": 4.45,
+    "ms": 371,
+    "text": "Has to be so great that they're gonna say, Oh, €25 isn't much,"
+   },
+   {
+    "file": "real/route-ami-2285.wav",
+    "seconds": 4.47,
+    "ms": 417,
+    "text": "So I do it. It's faster for some bizarre reason if I log in at home and then run the code."
+   },
+   {
+    "file": "real/route-ami-2274.wav",
+    "seconds": 4.49,
+    "ms": 209,
+    "text": "Then we have five and one,"
+   },
+   {
+    "file": "real/route-ami-2304.wav",
+    "seconds": 4.44,
+    "ms": 334,
+    "text": "Actually, is the code accessible like the GUI stuff that you've done?"
+   },
+   {
+    "file": "real/route-ami-2276.wav",
+    "seconds": 4.48,
+    "ms": 388,
+    "text": "Either whatever we decide the default to be, whether it's in all meetings or just in one meeting."
+   },
+   {
+    "file": "real/route-ami-2297.wav",
+    "seconds": 4.46,
+    "ms": 256,
+    "text": "And then we get to the point of the case,"
+   },
+   {
+    "file": "real/route-ami-2306.wav",
+    "seconds": 4.44,
+    "ms": 407,
+    "text": "Although the thing is, typically, though, is someone gonna have five windows open at the same time? Probably not."
+   },
+   {
+    "file": "real/route-ami-1208.wav",
+    "seconds": 6.17,
+    "ms": 163,
+    "text": "Yeah,"
+   },
+   {
+    "file": "real/route-ami-1184.wav",
+    "seconds": 6.24,
+    "ms": 397,
+    "text": "Because if you hold it like this, the sensors will get blocked and then the drawing won't get good."
+   },
+   {
+    "file": "real/route-ami-1171.wav",
+    "seconds": 6.26,
+    "ms": 522,
+    "text": "I think that it's. I think that it's plenty small enough to sell, but I think we're sort of right. The scale is one to seven."
+   },
+   {
+    "file": "real/route-ami-1195.wav",
+    "seconds": 6.19,
+    "ms": 426,
+    "text": "W you can either have screenshots by the thing each one or, have just a bunch of them in one section,"
+   },
+   {
+    "file": "real/route-ami-1185.wav",
+    "seconds": 6.23,
+    "ms": 343,
+    "text": "We don't have to focus on the on the design then, but on functionality,"
+   },
+   {
+    "file": "real/route-ami-1174.wav",
+    "seconds": 6.25,
+    "ms": 507,
+    "text": "Yeah, yeah, that, yeah, that that would be fine, and also that would mean they wouldn't have to go out buying batteries all the time."
+   },
+   {
+    "file": "real/route-ami-1202.wav",
+    "seconds": 6.18,
+    "ms": 237,
+    "text": "Or did you feel like, autonomy?"
+   },
+   {
+    "file": "real/route-ami-1166.wav",
+    "seconds": 6.26,
+    "ms": 402,
+    "text": "The, if Sunny and Day aren't mentioned together a lot, but Sunny just have to be mentioned once."
+   },
+   {
+    "file": "real/route-ami-1677.wav",
+    "seconds": 5.33,
+    "ms": 298,
+    "text": "We just type numbers into this and we come out with the final value,"
+   },
+   {
+    "file": "real/route-ami-1645.wav",
+    "seconds": 5.38,
+    "ms": 350,
+    "text": "I think probably elderly people would be a little bit more careful with their remote controls and"
+   },
+   {
+    "file": "real/route-ami-1689.wav",
+    "seconds": 5.31,
+    "ms": 340,
+    "text": "But if we choose for that option, the docking station would become obsolete,"
+   },
+   {
+    "file": "real/route-ami-1653.wav",
+    "seconds": 5.37,
+    "ms": 380,
+    "text": "What kind of price are we looking at for? I presume the normal batteries are the cheapest,"
+   },
+   {
+    "file": "real/route-ami-1688.wav",
+    "seconds": 5.31,
+    "ms": 359,
+    "text": "The remote determines what button it is, uses the infrared to send the signal to the TV."
+   },
+   {
+    "file": "real/route-ami-1662.wav",
+    "seconds": 5.36,
+    "ms": 357,
+    "text": "The TV would need an a function where you can actually view all channels and scroll through it,"
+   },
+   {
+    "file": "real/route-ami-1684.wav",
+    "seconds": 5.31,
+    "ms": 308,
+    "text": "We well, we can get in through the through the card the card door."
+   },
+   {
+    "file": "real/route-ami-1680.wav",
+    "seconds": 5.33,
+    "ms": 425,
+    "text": "It's more logical to have it on top as well because, like on your mobile phone, it's always above,"
+   },
+   {
+    "file": "real/route-ami-3042.wav",
+    "seconds": 3.65,
+    "ms": 236,
+    "text": "Yeah, oops, I'm sorry,"
+   },
+   {
+    "file": "real/route-ami-3021.wav",
+    "seconds": 3.67,
+    "ms": 266,
+    "text": "Oh, yeah, you're supposed to make the final,"
+   },
+   {
+    "file": "real/route-ami-3054.wav",
+    "seconds": 3.64,
+    "ms": 246,
+    "text": "Well, these changes are not really okay with me,"
+   },
+   {
+    "file": "real/route-ami-3031.wav",
+    "seconds": 3.66,
+    "ms": 225,
+    "text": "Total 7.6, whatever that means,"
+   },
+   {
+    "file": "real/route-ami-3060.wav",
+    "seconds": 3.62,
+    "ms": 288,
+    "text": "That's kind of a typical kind of action that would happen."
+   },
+   {
+    "file": "real/route-ami-3061.wav",
+    "seconds": 3.62,
+    "ms": 381,
+    "text": "Yeah, like a lot of these can be like once we get the disfluencies out, then we can."
+   },
+   {
+    "file": "real/route-ami-3056.wav",
+    "seconds": 3.63,
+    "ms": 285,
+    "text": "It doesn't discriminate between you based on what you are,"
+   },
+   {
+    "file": "real/route-ami-3069.wav",
+    "seconds": 3.62,
+    "ms": 339,
+    "text": "Yeah, I still, I think, if we're gonna make a scroll button anyway,"
+   }
+  ],
+  "ready": {
+   "loadMs": 3362,
+   "isolated": true,
+   "gpu": "apple metal-3"
+  },
+  "violations": []
+ },
+ "whisperian, WASM 1 thread": {
+  "clips": [
+   {
+    "file": "speed-5s",
+    "seconds": 5,
+    "ms": 1446,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's..."
+   },
+   {
+    "file": "speed-10s",
+    "seconds": 10,
+    "ms": 2570,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that that's the situation. So similarly, what we saw"
+   },
+   {
+    "file": "speed-20s",
+    "seconds": 20,
+    "ms": 4605,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's the situation. So, similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of..."
+   },
+   {
+    "file": "speed-30s",
+    "seconds": 30,
+    "ms": 6839,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices"
+   },
+   {
+    "file": "speed-60s",
+    "seconds": 60,
+    "ms": 13684,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices Be low 5,000 per ton, and the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results. If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road. So we started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue. How putting aside the bookkeeping policy."
+   }
+  ],
+  "ready": {
+   "loadMs": 1553,
+   "isolated": true,
+   "gpu": null
+  },
+  "violations": []
+ },
+ "ryusei, WASM 1 thread": {
+  "clips": [
+   {
+    "file": "speed-5s",
+    "seconds": 5,
+    "ms": 1534,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's..."
+   },
+   {
+    "file": "speed-10s",
+    "seconds": 10,
+    "ms": 2672,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's, that's, that's the fact that that's the situation. So similarly, what we saw"
+   },
+   {
+    "file": "speed-20s",
+    "seconds": 20,
+    "ms": 4739,
+    "text": "In terms of M&A, if there will be anything to announce, we will announce it. That's the situation. So, similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of..."
+   },
+   {
+    "file": "speed-30s",
+    "seconds": 30,
+    "ms": 7054,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices"
+   },
+   {
+    "file": "speed-60s",
+    "seconds": 60,
+    "ms": 13995,
+    "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. The prices in the first half of the year were very difficult. Even other prices Be below 5,000 per ton and the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results. If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road. So we started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue. How putting aside the bookkeeping policy"
+   }
+  ],
+  "ready": {
+   "loadMs": 1331,
+   "isolated": true,
+   "gpu": null
+  },
+  "violations": []
+ }
+}

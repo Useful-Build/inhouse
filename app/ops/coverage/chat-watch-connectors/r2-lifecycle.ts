@@ -28,6 +28,7 @@ export const R2_LIFECYCLE_PROPOSAL: readonly LifecycleDecision[] = [
   { prefix: 'backups/', expireDays: 30, why: 'backups are kept 30 days (decision Q3): a deleted person leaves them within that window' },
   { prefix: 'restore/', expireDays: 30, why: 'a restore\'s snapshot and records are kept 30 days, like the backups they came from' },
   { prefix: 'deletion-log/', expireDays: null, why: 'the deletion log is never shortened (F1\'s replay after a restore reads it)' },
+  { prefix: 'dictation-model/', expireDays: null, why: 'an app file each release checks and copies again only when it is missing; an age rule would break dictation setup' },
 ]
 
 /** Incomplete multipart uploads anywhere in the bucket are aborted after a day (no job uploads in parts). */

@@ -195,7 +195,6 @@ export const ANSWERS = lenientAll({
   // `files` defaults to none on the read only: a tab still running this build after a rollback reads the older server's
   // pages, which have no `files`, and must still open its chats.
   chatList: ChatListSchema, chatPage: ChatPageSchema.extend({ messages: messagesRead, files: ChatPageSchema.shape.files.default([]) }), chat: ChatSummarySchema, chatItems: z.object({ items: z.array(ChatSummarySchema) }),
-  dictation: z.object({ text: z.string() }),
   chatFile: UploadResultSchema, sendTurn: SendTurnResultSchema, ack: z.looseObject({}), activeRuns: ActiveRunsSchema, trace: TraceSchema, pause: PauseStateSchema,
   models: z.object({ default: z.string().nullable(), modes: z.array(ModelModeSchema) }),
   // The Tools page, routes C to E and the connect start.

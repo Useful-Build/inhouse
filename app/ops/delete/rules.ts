@@ -141,6 +141,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   permission_ceiling: { action: 'keep', why: 'the brand\'s ceiling: updated_by stays pseudonymous', kept: ['updated_by'] },
   permission_grants: { action: 'delete_rows', column: 'holder_member', kept: ['granted_by', 'revoked_by'] },
   // Dictation: one row per transcription (who, when, audio seconds; never audio or text). The person's rows go with them.
+  'dictation-model/': { action: 'keep', why: 'dictation\'s speech model is an app file: the same for every brand, with nothing of anyone\'s' },
   dictation_uses: { action: 'delete_rows', column: 'member_id' },
   permission_uses: { action: 'keep', why: 'no member id: a grant\'s day counter by action and grant id; retention removes it' },
   // A batch item's units given back from its grant use, by action id and position only.

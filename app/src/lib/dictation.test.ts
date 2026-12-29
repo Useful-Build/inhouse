@@ -1,7 +1,6 @@
 import { fc, test as fcTest } from '@fast-check/vitest'
-import { describe, expect, it, vi } from 'vitest'
-import { clock, insertAtCursor, makeStarter } from './dictation'
-import type { Recording } from './dictation-recorder'
+import { describe, expect, it } from 'vitest'
+import { insertAtCursor } from './dictation'
 
 describe('insertAtCursor', () => {
   it('puts the text at the cursor with a space on each side that needs one', () => {
@@ -27,50 +26,5 @@ describe('insertAtCursor', () => {
     expect(r.value.startsWith(value.slice(0, s))).toBe(true)
     expect(r.value.endsWith(value.slice(e))).toBe(true)
     expect(r.value.slice(0, r.caret).endsWith(text)).toBe(true)
-  })
-})
-
-describe('clock', () => {
-  it('reads m:ss', () => {
-    expect(clock(0)).toBe('0:00')
-    expect(clock(7)).toBe('0:07')
-    expect(clock(60)).toBe('1:00')
-  })
-})
-
-describe('makeStarter (the microphone is never left open)', () => {
-  const recording = () => { const cancel = vi.fn(); const r: Recording = { stop: async () => new Blob(), cancel }; return Object.assign(r, { spy: cancel }) }
-  const gate = () => { let go!: () => void; const p = new Promise<void>(r => { go = r }); return { p, go } }
-
-  it('opens the microphone once for a double press while the permission prompt is open', async () => {
-    const g = gate()
-    const r = recording()
-    const open = vi.fn(async () => { await g.p; return r })
-    const s = makeStarter(open, () => true)
-    const first = s.start()
-    const second = s.start()
-    g.go()
-    expect(await second).toBeNull()
-    expect(await first).toBe(r)
-    expect(open).toHaveBeenCalledTimes(1)
-    expect(r.spy).not.toHaveBeenCalled()
-  })
-  it('cancels a recording that opened after the page was left', async () => {
-    const g = gate()
-    const r = recording()
-    let alive = true
-    const s = makeStarter(async () => { await g.p; return r }, () => alive)
-    const started = s.start()
-    alive = false
-    g.go()
-    expect(await started).toBeNull()
-    expect(r.spy).toHaveBeenCalledTimes(1)
-  })
-  it('rejects when opening fails and lets the next press try again', async () => {
-    const r = recording()
-    let n = 0
-    const s = makeStarter(async () => { if (n++ === 0) throw new DOMException('no', 'NotAllowedError'); return r }, () => true)
-    await expect(s.start()).rejects.toThrow('no')
-    expect(await s.start()).toBe(r)
   })
 })

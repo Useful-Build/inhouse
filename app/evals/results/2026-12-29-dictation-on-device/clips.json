@@ -1,0 +1,1975 @@
+{
+"tts": "@cf/deepgram/aura-2-en",
+"rows": [
+{
+"file": "aura/luna-order-1.wav",
+"set": "ecommerce",
+"id": "order-1",
+"reference": "Where is order 48213 right now?",
+"entities": [
+"48213"
+],
+"native": "Where is Order Four Eight Two One Three right now?"
+},
+{
+"file": "aura/luna-order-2.wav",
+"set": "ecommerce",
+"id": "order-2",
+"reference": "Refund order 10442 please.",
+"entities": [
+"10442"
+],
+"native": "Refund Order 10442, please."
+},
+{
+"file": "aura/luna-order-3.wav",
+"set": "ecommerce",
+"id": "order-3",
+"reference": "Show me the notes on order 77019.",
+"entities": [
+"77019"
+],
+"native": "Show me the notes on order seven seven zero one nine."
+},
+{
+"file": "aura/luna-order-4.wav",
+"set": "ecommerce",
+"id": "order-4",
+"reference": "Tag order 30586 as priority.",
+"entities": [
+"30586"
+],
+"native": "Tag order three zero five eight six as priority."
+},
+{
+"file": "aura/luna-order-5.wav",
+"set": "ecommerce",
+"id": "order-5",
+"reference": "Has order 91234 shipped yet?",
+"entities": [
+"91234"
+],
+"native": "Has order nine one two three four shipped yet?"
+},
+{
+"file": "aura/luna-order-6.wav",
+"set": "ecommerce",
+"id": "order-6",
+"reference": "Cancel order 56708 for this customer.",
+"entities": [
+"56708"
+],
+"native": "Cancel order five six seven zero eight for this customer."
+},
+{
+"file": "aura/luna-order-7.wav",
+"set": "ecommerce",
+"id": "order-7",
+"reference": "Where is order 20931 right now?",
+"entities": [
+"20931"
+],
+"native": "Where is Order two oh nine three one right now?"
+},
+{
+"file": "aura/luna-order-8.wav",
+"set": "ecommerce",
+"id": "order-8",
+"reference": "Refund order 84475 please.",
+"entities": [
+"84475"
+],
+"native": "Refund order eight four four seven five, please."
+},
+{
+"file": "aura/luna-order-9.wav",
+"set": "ecommerce",
+"id": "order-9",
+"reference": "Show me the notes on order 13920.",
+"entities": [
+"13920"
+],
+"native": "Show me the notes on order one three nine two zero."
+},
+{
+"file": "aura/luna-order-10.wav",
+"set": "ecommerce",
+"id": "order-10",
+"reference": "Tag order 65041 as priority.",
+"entities": [
+"65041"
+],
+"native": "Tag order six five zero four one as priority."
+},
+{
+"file": "aura/luna-order-11.wav",
+"set": "ecommerce",
+"id": "order-11",
+"reference": "Has order 72288 shipped yet?",
+"entities": [
+"72288"
+],
+"native": "Has order seven two two eight eight shipped yet?"
+},
+{
+"file": "aura/luna-order-12.wav",
+"set": "ecommerce",
+"id": "order-12",
+"reference": "Cancel order 39517 for this customer.",
+"entities": [
+"39517"
+],
+"native": "Cancel order three nine five one seven for this customer."
+},
+{
+"file": "aura/luna-order-13.wav",
+"set": "ecommerce",
+"id": "order-13",
+"reference": "Where is order 50876 right now?",
+"entities": [
+"50876"
+],
+"native": "Where is Order five oh eight seven six right now?"
+},
+{
+"file": "aura/luna-order-14.wav",
+"set": "ecommerce",
+"id": "order-14",
+"reference": "Refund order 24690 please.",
+"entities": [
+"24690"
+],
+"native": "Refund order two four six nine zero, please."
+},
+{
+"file": "aura/luna-order-15.wav",
+"set": "ecommerce",
+"id": "order-15",
+"reference": "Show me the notes on order 18353.",
+"entities": [
+"18353"
+],
+"native": "Show me the notes on order one eight three five three."
+},
+{
+"file": "aura/luna-sku-1.wav",
+"set": "ecommerce",
+"id": "sku-1",
+"reference": "How many TS-204 are left in stock?",
+"entities": [
+"TS-204"
+],
+"native": "How many TS-204 are left in stock?"
+},
+{
+"file": "aura/luna-sku-2.wav",
+"set": "ecommerce",
+"id": "sku-2",
+"reference": "How many MUG-012 are left in stock?",
+"entities": [
+"MUG-012"
+],
+"native": "How many MUG-012 are left in stock?"
+},
+{
+"file": "aura/luna-sku-3.wav",
+"set": "ecommerce",
+"id": "sku-3",
+"reference": "How many HOOD-55 are left in stock?",
+"entities": [
+"HOOD-55"
+],
+"native": "How many HOOD-55 are left in stock?"
+},
+{
+"file": "aura/luna-sku-4.wav",
+"set": "ecommerce",
+"id": "sku-4",
+"reference": "How many BAG-991 are left in stock?",
+"entities": [
+"BAG-991"
+],
+"native": "How many BAG-991 are left in stop?"
+},
+{
+"file": "aura/luna-sku-5.wav",
+"set": "ecommerce",
+"id": "sku-5",
+"reference": "How many CAP-33 are left in stock?",
+"entities": [
+"CAP-33"
+],
+"native": "How many CAP-33 are left in stock?"
+},
+{
+"file": "aura/luna-sku-6.wav",
+"set": "ecommerce",
+"id": "sku-6",
+"reference": "How many SOCK-10 are left in stock?",
+"entities": [
+"SOCK-10"
+],
+"native": "How many SOCK-10 are left in stock?"
+},
+{
+"file": "aura/luna-sku-7.wav",
+"set": "ecommerce",
+"id": "sku-7",
+"reference": "How many POST-442 are left in stock?",
+"entities": [
+"POST-442"
+],
+"native": "How many POST-442 are left in stock?"
+},
+{
+"file": "aura/luna-sku-8.wav",
+"set": "ecommerce",
+"id": "sku-8",
+"reference": "How many LAMP-7 are left in stock?",
+"entities": [
+"LAMP-7"
+],
+"native": "How many LAMP-7 are left in stock?"
+},
+{
+"file": "aura/luna-sku-9.wav",
+"set": "ecommerce",
+"id": "sku-9",
+"reference": "How many BOWL-22 are left in stock?",
+"entities": [
+"BOWL-22"
+],
+"native": "How many Bowl-22 are left in stock?"
+},
+{
+"file": "aura/luna-sku-10.wav",
+"set": "ecommerce",
+"id": "sku-10",
+"reference": "How many PEN-09 are left in stock?",
+"entities": [
+"PEN-09"
+],
+"native": "How many PEN-09 are left in stock?"
+},
+{
+"file": "aura/luna-product-1.wav",
+"set": "ecommerce",
+"id": "product-1",
+"reference": "Sales of the Merino wool beanie",
+"entities": [
+"Merino wool beanie"
+],
+"native": "Sales of the Merino Wool Beanie."
+},
+{
+"file": "aura/luna-product-2.wav",
+"set": "ecommerce",
+"id": "product-2",
+"reference": "Restock the Oat milk frother.",
+"entities": [
+"Oat milk frother"
+],
+"native": "Restock the oat milk frother."
+},
+{
+"file": "aura/luna-product-3.wav",
+"set": "ecommerce",
+"id": "product-3",
+"reference": "Is the Trail running socks selling?",
+"entities": [
+"Trail running socks"
+],
+"native": "Is the trail running socks selling?"
+},
+{
+"file": "aura/luna-product-4.wav",
+"set": "ecommerce",
+"id": "product-4",
+"reference": "Write a description for the Ceramic pour over set.",
+"entities": [
+"Ceramic pour over set"
+],
+"native": "Write a description for the ceramic pour over set."
+},
+{
+"file": "aura/luna-product-5.wav",
+"set": "ecommerce",
+"id": "product-5",
+"reference": "Compare returns on the Linen duvet cover.",
+"entities": [
+"Linen duvet cover"
+],
+"native": "Compare returns on the linen duvet cover."
+},
+{
+"file": "aura/luna-product-6.wav",
+"set": "ecommerce",
+"id": "product-6",
+"reference": "Sales of the Cold brew concentrate",
+"entities": [
+"Cold brew concentrate"
+],
+"native": "Sales of the cold brew concentrate?"
+},
+{
+"file": "aura/luna-product-7.wav",
+"set": "ecommerce",
+"id": "product-7",
+"reference": "Restock the Walnut desk organizer.",
+"entities": [
+"Walnut desk organizer"
+],
+"native": "Restock the Walnut Desk Organizer."
+},
+{
+"file": "aura/luna-product-8.wav",
+"set": "ecommerce",
+"id": "product-8",
+"reference": "Is the Recycled canvas tote selling?",
+"entities": [
+"Recycled canvas tote"
+],
+"native": "Is the recycled canvas tote selling?"
+},
+{
+"file": "aura/luna-product-9.wav",
+"set": "ecommerce",
+"id": "product-9",
+"reference": "Write a description for the Hand poured soy candle.",
+"entities": [
+"Hand poured soy candle"
+],
+"native": "Write a description for the hand-poured soy candle."
+},
+{
+"file": "aura/luna-product-10.wav",
+"set": "ecommerce",
+"id": "product-10",
+"reference": "Compare returns on the Titanium camp mug.",
+"entities": [
+"Titanium camp mug"
+],
+"native": "Compare returns on the titanium camp mud."
+},
+{
+"file": "aura/luna-money-1.wav",
+"set": "ecommerce",
+"id": "money-1",
+"reference": "Which orders were over $12.50.",
+"entities": [
+"$12.50"
+],
+"native": "Which orders were over $12.50?"
+},
+{
+"file": "aura/luna-money-2.wav",
+"set": "ecommerce",
+"id": "money-2",
+"reference": "Refund the customer $49.",
+"entities": [
+"$49"
+],
+"native": "Refund the customer $49."
+},
+{
+"file": "aura/luna-money-3.wav",
+"set": "ecommerce",
+"id": "money-3",
+"reference": "Set the shipping fee to $129.99.",
+"entities": [
+"$129.99"
+],
+"native": "Set the shipping fee to $129.99."
+},
+{
+"file": "aura/luna-money-4.wav",
+"set": "ecommerce",
+"id": "money-4",
+"reference": "List discounts above $8.75.",
+"entities": [
+"$8.75"
+],
+"native": "List discounts above $8.75."
+},
+{
+"file": "aura/luna-money-5.wav",
+"set": "ecommerce",
+"id": "money-5",
+"reference": "The total came to $2,500.",
+"entities": [
+"$2,500"
+],
+"native": "The total came to $2,500."
+},
+{
+"file": "aura/luna-money-6.wav",
+"set": "ecommerce",
+"id": "money-6",
+"reference": "Which orders were over $64.20.",
+"entities": [
+"$64.20"
+],
+"native": "Which orders were over $64.20?"
+},
+{
+"file": "aura/luna-money-7.wav",
+"set": "ecommerce",
+"id": "money-7",
+"reference": "Refund the customer $19.",
+"entities": [
+"$19"
+],
+"native": "Refund the customer $19."
+},
+{
+"file": "aura/luna-money-8.wav",
+"set": "ecommerce",
+"id": "money-8",
+"reference": "Set the shipping fee to $305.",
+"entities": [
+"$305"
+],
+"native": "Set the shipping fee to $305."
+},
+{
+"file": "aura/luna-money-9.wav",
+"set": "ecommerce",
+"id": "money-9",
+"reference": "List discounts above $5.05.",
+"entities": [
+"$5.05"
+],
+"native": "List discounts above $5.05."
+},
+{
+"file": "aura/luna-money-10.wav",
+"set": "ecommerce",
+"id": "money-10",
+"reference": "The total came to $80.",
+"entities": [
+"$80"
+],
+"native": "The total came to $80."
+},
+{
+"file": "aura/luna-mixed-1.wav",
+"set": "ecommerce",
+"id": "mixed-1",
+"reference": "Refund order 48213 for $49.",
+"entities": [
+"48213",
+"$49"
+],
+"native": "Refund order four eight two one three for $49."
+},
+{
+"file": "aura/luna-mixed-2.wav",
+"set": "ecommerce",
+"id": "mixed-2",
+"reference": "Did TS-204 sell out after order 10442?",
+"entities": [
+"TS-204",
+"10442"
+],
+"native": "Did TS-204 sell out after order 10442?"
+},
+{
+"file": "aura/luna-mixed-3.wav",
+"set": "ecommerce",
+"id": "mixed-3",
+"reference": "Add the Merino wool beanie to order 77019.",
+"entities": [
+"Merino wool beanie",
+"77019"
+],
+"native": "Add the Marina Wool Beanie to order seven seven zero one nine."
+},
+{
+"file": "aura/luna-mixed-4.wav",
+"set": "ecommerce",
+"id": "mixed-4",
+"reference": "Order 30586 has a #204 in the note.",
+"entities": [
+"30586",
+"#204"
+],
+"native": "Order three zero five eight six has a hash two zero four in the note."
+},
+{
+"file": "aura/luna-mixed-5.wav",
+"set": "ecommerce",
+"id": "mixed-5",
+"reference": "Discount the Linen duvet cover by $12.50.",
+"entities": [
+"Linen duvet cover",
+"$12.50"
+],
+"native": "Discount the linen duvet cover by $12.50."
+},
+{
+"file": "aura/orion-order-1.wav",
+"set": "ecommerce",
+"id": "order-1",
+"reference": "Where is order 48213 right now?",
+"entities": [
+"48213"
+],
+"native": "Where is Order four eight two one three right now?"
+},
+{
+"file": "aura/orion-order-2.wav",
+"set": "ecommerce",
+"id": "order-2",
+"reference": "Refund order 10442 please.",
+"entities": [
+"10442"
+],
+"native": "Refund order one zero four four two, please."
+},
+{
+"file": "aura/orion-order-3.wav",
+"set": "ecommerce",
+"id": "order-3",
+"reference": "Show me the notes on order 77019.",
+"entities": [
+"77019"
+],
+"native": "Show me the notes on order seven seven zero one nine."
+},
+{
+"file": "aura/orion-order-4.wav",
+"set": "ecommerce",
+"id": "order-4",
+"reference": "Tag order 30586 as priority.",
+"entities": [
+"30586"
+],
+"native": "Tag order three zero five eight six as priority."
+},
+{
+"file": "aura/orion-order-5.wav",
+"set": "ecommerce",
+"id": "order-5",
+"reference": "Has order 91234 shipped yet?",
+"entities": [
+"91234"
+],
+"native": "Has order nine one two three four shipped yet?"
+},
+{
+"file": "aura/orion-order-6.wav",
+"set": "ecommerce",
+"id": "order-6",
+"reference": "Cancel order 56708 for this customer.",
+"entities": [
+"56708"
+],
+"native": "Pencil order five six seven oh eight for this customer."
+},
+{
+"file": "aura/orion-order-7.wav",
+"set": "ecommerce",
+"id": "order-7",
+"reference": "Where is order 20931 right now?",
+"entities": [
+"20931"
+],
+"native": "Where is Order two oh nine three one right now?"
+},
+{
+"file": "aura/orion-order-8.wav",
+"set": "ecommerce",
+"id": "order-8",
+"reference": "Refund order 84475 please.",
+"entities": [
+"84475"
+],
+"native": "Refund order eight four four seven five, please."
+},
+{
+"file": "aura/orion-order-9.wav",
+"set": "ecommerce",
+"id": "order-9",
+"reference": "Show me the notes on order 13920.",
+"entities": [
+"13920"
+],
+"native": "Show me the notes on order one three nine two zero."
+},
+{
+"file": "aura/orion-order-10.wav",
+"set": "ecommerce",
+"id": "order-10",
+"reference": "Tag order 65041 as priority.",
+"entities": [
+"65041"
+],
+"native": "Tag order six five zero four one as priority."
+},
+{
+"file": "aura/orion-order-11.wav",
+"set": "ecommerce",
+"id": "order-11",
+"reference": "Has order 72288 shipped yet?",
+"entities": [
+"72288"
+],
+"native": "Has order seven two two eight eight shipped yet?"
+},
+{
+"file": "aura/orion-order-12.wav",
+"set": "ecommerce",
+"id": "order-12",
+"reference": "Cancel order 39517 for this customer.",
+"entities": [
+"39517"
+],
+"native": "Untensile order three nine five one seven for this customer."
+},
+{
+"file": "aura/orion-order-13.wav",
+"set": "ecommerce",
+"id": "order-13",
+"reference": "Where is order 50876 right now?",
+"entities": [
+"50876"
+],
+"native": "Where is Order five oh eight seven six right now?"
+},
+{
+"file": "aura/orion-order-14.wav",
+"set": "ecommerce",
+"id": "order-14",
+"reference": "Refund order 24690 please.",
+"entities": [
+"24690"
+],
+"native": "Refund order two four six nine zero, please."
+},
+{
+"file": "aura/orion-order-15.wav",
+"set": "ecommerce",
+"id": "order-15",
+"reference": "Show me the notes on order 18353.",
+"entities": [
+"18353"
+],
+"native": "Show me the notes on order one eight three five three."
+},
+{
+"file": "aura/orion-sku-1.wav",
+"set": "ecommerce",
+"id": "sku-1",
+"reference": "How many TS-204 are left in stock?",
+"entities": [
+"TS-204"
+],
+"native": "How many TS-204 are left in stock?"
+},
+{
+"file": "aura/orion-sku-2.wav",
+"set": "ecommerce",
+"id": "sku-2",
+"reference": "How many MUG-012 are left in stock?",
+"entities": [
+"MUG-012"
+],
+"native": "How many MUG-012 are left in stock?"
+},
+{
+"file": "aura/orion-sku-3.wav",
+"set": "ecommerce",
+"id": "sku-3",
+"reference": "How many HOOD-55 are left in stock?",
+"entities": [
+"HOOD-55"
+],
+"native": "How many HOOD-55 are left in stock?"
+},
+{
+"file": "aura/orion-sku-4.wav",
+"set": "ecommerce",
+"id": "sku-4",
+"reference": "How many BAG-991 are left in stock?",
+"entities": [
+"BAG-991"
+],
+"native": "How many BAG-991 are left in stock?"
+},
+{
+"file": "aura/orion-sku-5.wav",
+"set": "ecommerce",
+"id": "sku-5",
+"reference": "How many CAP-33 are left in stock?",
+"entities": [
+"CAP-33"
+],
+"native": "How many CAP-33 are left in stock?"
+},
+{
+"file": "aura/orion-sku-6.wav",
+"set": "ecommerce",
+"id": "sku-6",
+"reference": "How many SOCK-10 are left in stock?",
+"entities": [
+"SOCK-10"
+],
+"native": "How many SOCK-10 are left in stock?"
+},
+{
+"file": "aura/orion-sku-7.wav",
+"set": "ecommerce",
+"id": "sku-7",
+"reference": "How many POST-442 are left in stock?",
+"entities": [
+"POST-442"
+],
+"native": "How many POST-442 are left in stock?"
+},
+{
+"file": "aura/orion-sku-8.wav",
+"set": "ecommerce",
+"id": "sku-8",
+"reference": "How many LAMP-7 are left in stock?",
+"entities": [
+"LAMP-7"
+],
+"native": "How many LAMP-7 are left in stock?"
+},
+{
+"file": "aura/orion-sku-9.wav",
+"set": "ecommerce",
+"id": "sku-9",
+"reference": "How many BOWL-22 are left in stock?",
+"entities": [
+"BOWL-22"
+],
+"native": "How many BOWL-22 are left in stock?"
+},
+{
+"file": "aura/orion-sku-10.wav",
+"set": "ecommerce",
+"id": "sku-10",
+"reference": "How many PEN-09 are left in stock?",
+"entities": [
+"PEN-09"
+],
+"native": "How many PEN-09 are left in stock?"
+},
+{
+"file": "aura/orion-product-1.wav",
+"set": "ecommerce",
+"id": "product-1",
+"reference": "Sales of the Merino wool beanie",
+"entities": [
+"Merino wool beanie"
+],
+"native": "Sales of the Merino Wool Beanie"
+},
+{
+"file": "aura/orion-product-2.wav",
+"set": "ecommerce",
+"id": "product-2",
+"reference": "Restock the Oat milk frother.",
+"entities": [
+"Oat milk frother"
+],
+"native": "Restock the oat milk frother."
+},
+{
+"file": "aura/orion-product-3.wav",
+"set": "ecommerce",
+"id": "product-3",
+"reference": "Is the Trail running socks selling?",
+"entities": [
+"Trail running socks"
+],
+"native": "Is the trail running socks selling?"
+},
+{
+"file": "aura/orion-product-4.wav",
+"set": "ecommerce",
+"id": "product-4",
+"reference": "Write a description for the Ceramic pour over set.",
+"entities": [
+"Ceramic pour over set"
+],
+"native": "Write a description for the ceramic pour overset."
+},
+{
+"file": "aura/orion-product-5.wav",
+"set": "ecommerce",
+"id": "product-5",
+"reference": "Compare returns on the Linen duvet cover.",
+"entities": [
+"Linen duvet cover"
+],
+"native": "Compare returns on the linen duvet cover."
+},
+{
+"file": "aura/orion-product-6.wav",
+"set": "ecommerce",
+"id": "product-6",
+"reference": "Sales of the Cold brew concentrate",
+"entities": [
+"Cold brew concentrate"
+],
+"native": "Sales of the Cold Brew Concentrate"
+},
+{
+"file": "aura/orion-product-7.wav",
+"set": "ecommerce",
+"id": "product-7",
+"reference": "Restock the Walnut desk organizer.",
+"entities": [
+"Walnut desk organizer"
+],
+"native": "Restock the Walnut Desk Organizer."
+},
+{
+"file": "aura/orion-product-8.wav",
+"set": "ecommerce",
+"id": "product-8",
+"reference": "Is the Recycled canvas tote selling?",
+"entities": [
+"Recycled canvas tote"
+],
+"native": "Is the recycled canvas tote selling?"
+},
+{
+"file": "aura/orion-product-9.wav",
+"set": "ecommerce",
+"id": "product-9",
+"reference": "Write a description for the Hand poured soy candle.",
+"entities": [
+"Hand poured soy candle"
+],
+"native": "Write a description for the hand poured soy candle."
+},
+{
+"file": "aura/orion-product-10.wav",
+"set": "ecommerce",
+"id": "product-10",
+"reference": "Compare returns on the Titanium camp mug.",
+"entities": [
+"Titanium camp mug"
+],
+"native": "Compare returns on the titanium camp mug."
+},
+{
+"file": "aura/orion-money-1.wav",
+"set": "ecommerce",
+"id": "money-1",
+"reference": "Which orders were over $12.50.",
+"entities": [
+"$12.50"
+],
+"native": "Which orders were over $12.50?"
+},
+{
+"file": "aura/orion-money-2.wav",
+"set": "ecommerce",
+"id": "money-2",
+"reference": "Refund the customer $49.",
+"entities": [
+"$49"
+],
+"native": "Refund the customer $49."
+},
+{
+"file": "aura/orion-money-3.wav",
+"set": "ecommerce",
+"id": "money-3",
+"reference": "Set the shipping fee to $129.99.",
+"entities": [
+"$129.99"
+],
+"native": "Set the shipping fee to $129.99."
+},
+{
+"file": "aura/orion-money-4.wav",
+"set": "ecommerce",
+"id": "money-4",
+"reference": "List discounts above $8.75.",
+"entities": [
+"$8.75"
+],
+"native": "List discounts above $8.75."
+},
+{
+"file": "aura/orion-money-5.wav",
+"set": "ecommerce",
+"id": "money-5",
+"reference": "The total came to $2,500.",
+"entities": [
+"$2,500"
+],
+"native": "The total came to $2,500."
+},
+{
+"file": "aura/orion-money-6.wav",
+"set": "ecommerce",
+"id": "money-6",
+"reference": "Which orders were over $64.20.",
+"entities": [
+"$64.20"
+],
+"native": "Which orders were over $64.20?"
+},
+{
+"file": "aura/orion-money-7.wav",
+"set": "ecommerce",
+"id": "money-7",
+"reference": "Refund the customer $19.",
+"entities": [
+"$19"
+],
+"native": "Refund the customer $19."
+},
+{
+"file": "aura/orion-money-8.wav",
+"set": "ecommerce",
+"id": "money-8",
+"reference": "Set the shipping fee to $305.",
+"entities": [
+"$305"
+],
+"native": "Set the shipping fee to $305."
+},
+{
+"file": "aura/orion-money-9.wav",
+"set": "ecommerce",
+"id": "money-9",
+"reference": "List discounts above $5.05.",
+"entities": [
+"$5.05"
+],
+"native": "List discounts above $5.05."
+},
+{
+"file": "aura/orion-money-10.wav",
+"set": "ecommerce",
+"id": "money-10",
+"reference": "The total came to $80.",
+"entities": [
+"$80"
+],
+"native": "The total came to $80."
+},
+{
+"file": "aura/orion-mixed-1.wav",
+"set": "ecommerce",
+"id": "mixed-1",
+"reference": "Refund order 48213 for $49.",
+"entities": [
+"48213",
+"$49"
+],
+"native": "Refund order 48213 for $49."
+},
+{
+"file": "aura/orion-mixed-2.wav",
+"set": "ecommerce",
+"id": "mixed-2",
+"reference": "Did TS-204 sell out after order 10442?",
+"entities": [
+"TS-204",
+"10442"
+],
+"native": "Did TS-204 sell out after order 10442?"
+},
+{
+"file": "aura/orion-mixed-3.wav",
+"set": "ecommerce",
+"id": "mixed-3",
+"reference": "Add the Merino wool beanie to order 77019.",
+"entities": [
+"Merino wool beanie",
+"77019"
+],
+"native": "Add the Merino Wool Beanie to order 77019."
+},
+{
+"file": "aura/orion-mixed-4.wav",
+"set": "ecommerce",
+"id": "mixed-4",
+"reference": "Order 30586 has a #204 in the note.",
+"entities": [
+"30586",
+"#204"
+],
+"native": "Order 30586 has a hash 204 in the note."
+},
+{
+"file": "aura/orion-mixed-5.wav",
+"set": "ecommerce",
+"id": "mixed-5",
+"reference": "Discount the Linen duvet cover by $12.50.",
+"entities": [
+"Linen duvet cover",
+"$12.50"
+],
+"native": "Discount the linen duvet cover by $12.50."
+},
+{
+"file": "real/route-earnings22-924.wav",
+"set": "earnings22",
+"id": "4432298/222.wav",
+"seconds": 8.4000625,
+"reference": "In terms of MNA, if there will be anything to announce, we will announce it, I mean, that's the situation.",
+"native": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation."
+},
+{
+"file": "real/route-earnings22-952.wav",
+"set": "earnings22",
+"id": "4485244/114.wav",
+"seconds": 8.2200625,
+"reference": "So similarly, while we saw meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%.",
+"native": "So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%."
+},
+{
+"file": "real/route-earnings22-930.wav",
+"set": "earnings22",
+"id": "4450488/158.wav",
+"seconds": 8.3800625,
+"reference": "And in addition to that, higher prices of ETS allowances.",
+"native": "And in addition to that, higher prices of ETS allowances."
+},
+{
+"file": "real/route-earnings22-970.wav",
+"set": "earnings22",
+"id": "4450488/21.wav",
+"seconds": 8.1200625,
+"reference": "The prices in the first half of the year were very difficult, even, uh, the prices, uh, below 5,000 per ton.",
+"native": "The prices in the first half of the year were very difficult, even other prices below 5000 per tonne."
+},
+{
+"file": "real/route-earnings22-934.wav",
+"set": "earnings22",
+"id": "4450488/32.wav",
+"seconds": 8.340125,
+"reference": "And, uh, the battle for this project in terms of cost, in terms of full organization of production capacity, all that is, uh, bringing results.",
+"native": "And the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results."
+},
+{
+"file": "real/route-earnings22-951.wav",
+"set": "earnings22",
+"id": "4485244/552.wav",
+"seconds": 8.2200625,
+"reference": "If we can invest into volatility, that tends to create long term opportunity for us in terms of incremental revenue and profit down the road.",
+"native": "If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road."
+},
+{
+"file": "real/route-earnings22-929.wav",
+"set": "earnings22",
+"id": "4483338/37.wav",
+"seconds": 8.380125,
+"reference": "We started 2021 by witnessing negative impacts on the pandemic with the primary headwind being lower international roaming revenue.",
+"native": "We started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue."
+},
+{
+"file": "real/route-earnings22-973.wav",
+"set": "earnings22",
+"id": "4432298/82.wav",
+"seconds": 8.100125,
+"reference": "Putting aside the bookkeeping qualification of incomes, costs and expenses, this quarter we reported record high positive controls for the .",
+"native": "Putting aside the bookkeeping qualification of incomes, costs and expenses, this quarter we reported record high positive cash flows for the group."
+},
+{
+"file": "real/route-earnings22-1248.wav",
+"set": "earnings22",
+"id": "4483338/156.wav",
+"seconds": 6.72,
+"reference": "This does not mean that we will grow Sweden B2B every quarter during the year, but our aim is to stabilize and grow the business for the full year.",
+"native": "This does not mean that we will grow Sweden B2B every quarter during the year, but our aim is to stabilize and grow the business for the full year."
+},
+{
+"file": "real/route-earnings22-1260.wav",
+"set": "earnings22",
+"id": "4485244/235.wav",
+"seconds": 6.68,
+"reference": "We have this enormous end, end market, it's under penetrated with allocations that are increasing.",
+"native": "You have this enormous end market. It's underpenetrated with allocations that are increasing."
+},
+{
+"file": "real/route-earnings22-1256.wav",
+"set": "earnings22",
+"id": "4432298/47.wav",
+"seconds": 6.680125,
+"reference": "Mainly due to the time when research and servicing work booked directly into our costs of this quarter.",
+"native": "mainly due to the time-limited research and servicing works booked directly into our costs of this quarter."
+},
+{
+"file": "real/route-earnings22-1232.wav",
+"set": "earnings22",
+"id": "4470290/40.wav",
+"seconds": 6.7600625,
+"reference": "Turning to slide four for discussion on a few of our key markets.",
+"native": "Turning to slide four for a discussion on a few of our key markets."
+},
+{
+"file": "real/route-earnings22-1223.wav",
+"set": "earnings22",
+"id": "4483338/202.wav",
+"seconds": 6.8000625,
+"reference": "And I really would like, uh, for, uh, Stefan and Hendrik to not have too many freeze periods, where they have to…",
+"native": "And I really would like for Stefan and Hendrik to not have too many freeze periods where they have to."
+},
+{
+"file": "real/route-earnings22-1254.wav",
+"set": "earnings22",
+"id": "4450488/375.wav",
+"seconds": 6.7000625,
+"reference": "So we are actually looking, we are waiting for this, um, supplier of electricity to complete their product.",
+"native": "So we are actually looking, we are waiting for this supplier of electricity to complete their projects."
+},
+{
+"file": "real/route-earnings22-1221.wav",
+"set": "earnings22",
+"id": "4483338/566.wav",
+"seconds": 6.800125,
+"reference": "And the last question comes from the line of Nick Lyall from Societe Generale.",
+"native": "We are. And the last question comes from line of Nick Lyle from Sogins."
+},
+{
+"file": "real/route-earnings22-1257.wav",
+"set": "earnings22",
+"id": "4483338/517.wav",
+"seconds": 6.6800625,
+"reference": "so so they they have really, um, quite a lot of energy in, uh, in putting into their work.",
+"native": "So, so they have really quite a lot of energy in putting into their work."
+},
+{
+"file": "real/route-earnings22-395.wav",
+"set": "earnings22",
+"id": "4432298/34.wav",
+"seconds": 12.2400625,
+"reference": "The main entry here is visible in the cost of products and services sold line where we included 70 million depreciation of Cyberpunk 2077.",
+"native": "The main increase here is visible in the cost of products and services salt line, which we included where we included 17 million depreciation of Cyberpunk 2077."
+},
+{
+"file": "real/route-earnings22-387.wav",
+"set": "earnings22",
+"id": "4479741/384.wav",
+"seconds": 12.340125,
+"reference": "For HMO, uh, there was some order timing benefiting in Q1 which will just level out over the year, but ending the full year the, the 20 plus percent, uh, that we talked to.",
+"native": "For HMO, there was some order timing benefiting in Q1, which will just level out over the year, but ending the full year at the 20 plus percent that we talked to."
+},
+{
+"file": "real/route-earnings22-382.wav",
+"set": "earnings22",
+"id": "4470290/61.wav",
+"seconds": 12.3800625,
+"reference": "Accordingly, we have further deepened penetration in the Colares, accounting for 6.5% of all transactions in the third week of October, with a record total purchase volume.",
+"native": "coin, we have further deepened penetration in the collar, accounting for 6.5% of oil transactions in the third week of October, with a record total purchase volume."
+},
+{
+"file": "real/route-earnings22-388.wav",
+"set": "earnings22",
+"id": "4483338/308.wav",
+"seconds": 12.34,
+"reference": "So, by sequencing the B2P program, so that it fits well with our go-to-market, we are able to do both of these things and, um, that builds the most value for the business.",
+"native": "So by sequencing the B2P program so that it fits well with our go-to-market, we are able to do both of these things. And that builds the most value for the..."
+},
+{
+"file": "real/route-earnings22-414.wav",
+"set": "earnings22",
+"id": "4479741/25.wav",
+"seconds": 12.0800625,
+"reference": "uh, with the first launches of the five HMO mix in the U.S. market, which had an extraordinary impact in Q1 as customers ramped up ahead of their product launches.",
+"native": "With the first launches of the five HMO mix in the US market, which had an extraordinary impact in Q1 as customers ramped up ahead of their product launches."
+},
+{
+"file": "real/route-earnings22-427.wav",
+"set": "earnings22",
+"id": "4479741/85.wav",
+"seconds": 11.9200625,
+"reference": "Organic growth in health and nutrition is still expected to be volatile across the quarters but is now expected to be more front end loaded than earlier estimated.",
+"native": "Organic growth in health and nutrition is still expected to be volatile across the quarters, but is now expected to be more front-end loaded than earlier estimated."
+},
+{
+"file": "real/route-earnings22-411.wav",
+"set": "earnings22",
+"id": "4483338/98.wav",
+"seconds": 12.1200625,
+"reference": "Total Sweden Consumer end-user service revenue declined by 0.6% in the quarter, excluding roaming, as growth in mobile postpaid and fixed broadband was offset by decline in legacy services.",
+"native": "Total Sweden consumer end user service revenue declined by 0.6% in the quarter, excluding roaming, as growth in mobile postpaid and fixed broadband was offset by decline in legacy services."
+},
+{
+"file": "real/route-earnings22-409.wav",
+"set": "earnings22",
+"id": "4470290/64.wav",
+"seconds": 12.120125,
+"reference": "On Colares B2B business, we continued expanding the number of merchants in the eCommerce sector, which we now provide alternative means for customers to pay the foreign language.",
+"native": "Different customers. On Coin's B2B business, we continue expanding the number of merchants in the e-commerce sector, to which we now provide the alternative means for customers to pay the"
+},
+{
+"file": "real/route-earnings22-695.wav",
+"set": "earnings22",
+"id": "4483338/404.wav",
+"seconds": 9.780125,
+"reference": "If you look at the, you know, underlying ASPU in the quarter versus last year, we've been growing but by 2% and actually also versus full-year, you know, strengthening the ASPU, uh, development.",
+"native": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPU."
+},
+{
+"file": "real/route-earnings22-687.wav",
+"set": "earnings22",
+"id": "4485244/498.wav",
+"seconds": 9.86,
+"reference": "Uh, we don't have any breakdown of, of democratized products for you in terms of, uh, where we think, uh, that number could grow.",
+"native": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+},
+{
+"file": "real/route-earnings22-711.wav",
+"set": "earnings22",
+"id": "4483338/454.wav",
+"seconds": 9.7000625,
+"reference": "So, we can't wait to get through this, because it will, it will, if anything, uh, strengthen our position towards, uh, both B2B and B2C consumers in the Swedish market.",
+"native": "So we can't wait to get through this because it will, it will, if anything, strengthen our position towards the both B2B and B2C consumers in the Swedish market."
+},
+{
+"file": "real/route-earnings22-694.wav",
+"set": "earnings22",
+"id": "4479741/53.wav",
+"seconds": 9.8000625,
+"reference": "Latin America reported 8% organic grown, of which approximately 1 / 3 came from Euro pricing.",
+"native": "market. Latin America reported 8% organic growth, of which approximately one-third came from Euro pricing."
+},
+{
+"file": "real/route-earnings22-679.wav",
+"set": "earnings22",
+"id": "4470290/171.wav",
+"seconds": 9.92,
+"reference": "Very clear, thank you.",
+"native": "Very clear, thank you. Thank you."
+},
+{
+"file": "real/route-earnings22-707.wav",
+"set": "earnings22",
+"id": "4485244/426.wav",
+"seconds": 9.739875,
+"reference": "And then what products will be the biggest contributor to achieving your FRE and DE targets of $4 plus and $7 plus?",
+"native": "And then what products will be the biggest contributor to achieving your FRE and DE targets of $4 plus and $7 plus? Yeah."
+},
+{
+"file": "real/route-earnings22-697.wav",
+"set": "earnings22",
+"id": "4483338/47.wav",
+"seconds": 9.7800625,
+"reference": "This, coupled with FX headwinds in Sweden and increased inflation, particularly in the Baltics, resulted in an underlying EBITDAaL growth of 1.3% in the quarter.",
+"native": "This coupled with FX headwinds in Sweden and increased inflation, particularly in the Baltics, resulted in an underlying EBITDA growth of 1.3% in a quarter."
+},
+{
+"file": "real/route-earnings22-705.wav",
+"set": "earnings22",
+"id": "4479741/388.wav",
+"seconds": 9.7400625,
+"reference": "So on, on the plant health, I- I think you mentioned overall, the one-offs were one third of the performance in, uh, in, uh, health and nutrition.",
+"native": "So on the plant health, I think you mentioned overall the one-offs were one third of the performance in health and nutrition."
+},
+{
+"file": "real/route-earnings22-683.wav",
+"set": "earnings22",
+"id": "4483338/135.wav",
+"seconds": 9.88,
+"reference": "Secondly, when Tele2 and Com Hem merged, we realized certain synergies within the technology department by merging the fixed and mobile network organizations into one.",
+"native": "Secondly, when Teletu and ComHEM merged, we realized certain synergies within the technology department by merging the fixed and mobile network organizations into one."
+},
+{
+"file": "real/route-earnings22-678.wav",
+"set": "earnings22",
+"id": "4470290/116.wav",
+"seconds": 9.92,
+"reference": "This concludes our prepared remarks, we are ready to answer your questions, operator, please open the line for questions.",
+"native": "This concludes our prepared remarks. We are ready to answer your questions. Operator, please open the line for questions."
+},
+{
+"file": "real/route-earnings22-652.wav",
+"set": "earnings22",
+"id": "4450488/8.wav",
+"seconds": 10.04,
+"reference": "We do not have here Dariusz Swiderski, um, but we will also address production matters, uh, and too, the ones related to our national domestic operations.",
+"native": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations."
+},
+{
+"file": "real/route-earnings22-675.wav",
+"set": "earnings22",
+"id": "4485244/274.wav",
+"seconds": 9.9201875,
+"reference": "I was wondering if you could let us know, what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE, uh, for, uh, Global Atlantic.",
+"native": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch."
+},
+{
+"file": "real/route-earnings22-663.wav",
+"set": "earnings22",
+"id": "4483338/152.wav",
+"seconds": 9.9600625,
+"reference": "We expect low single digit growth in end-user service revenue and mid single digit growth in underlying EBITDAaL for 2022 compared to 2021.",
+"native": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21."
+},
+{
+"file": "real/route-earnings22-639.wav",
+"set": "earnings22",
+"id": "4479741/193.wav",
+"seconds": 10.1200625,
+"reference": "HMO was- was more than that, but also consider that while we had the launch of, um, HMO in the US, Abbot has not yet done a a national launch.",
+"native": "HMO was was more than that, but also consider that while we had the launch of HMO in the US, Abbott has not yet done a national launch."
+},
+{
+"file": "real/route-earnings22-654.wav",
+"set": "earnings22",
+"id": "4432298/328.wav",
+"seconds": 10.0200625,
+"reference": "Uh so, so, from now on, any update will be called parch as, and if there will be any hot fixes.",
+"native": "So, so from now on, any update will be called patch, as and if there will be any hot fixes, so."
+},
+{
+"file": "real/route-earnings22-684.wav",
+"set": "earnings22",
+"id": "4485244/570.wav",
+"seconds": 9.8601875,
+"reference": "And if you see any major impact to the, the, the product that you, uh, and your peers are, are providing to insurance clients?",
+"native": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+},
+{
+"file": "real/route-voxpopuli-1024.wav",
+"set": "voxpopuli",
+"id": "20120329-0900-PLENARY-5-en_20120329-10:34:21_7",
+"seconds": 7.61875,
+"reference": "if we cannot make this cooperation work we will not reap the full benefit of this initiative and our efforts will be in vain.",
+"native": "If we cannot make this cooperation work, we will not reap the full benefit of this initiative and our efforts will be in vain."
+},
+{
+"file": "real/route-voxpopuli-1047.wav",
+"set": "voxpopuli",
+"id": "20131022-0900-PLENARY-20-en_20131022-22:05:54_2",
+"seconds": 7.45925,
+"reference": "we can even use money from the social fund for the regional development fund to have an integrated approach in these coastal areas.",
+"native": "We can even use money from the Social Fund, for the Regional Development Fund, to have an integrated approach in these coastal areas."
+},
+{
+"file": "real/route-voxpopuli-1022.wav",
+"set": "voxpopuli",
+"id": "20131022-0900-PLENARY-14-en_20131022-15:50:19_9",
+"seconds": 7.619375,
+"reference": "five so in the containers which are never even touched come slaves counterfeit goods drugs etc.",
+"native": "So in the containers, which are never even touched, come slaves, counterfeit goods, drugs, etc."
+},
+{
+"file": "real/route-voxpopuli-1031.wav",
+"set": "voxpopuli",
+"id": "20111214-0900-PLENARY-14-en_20111214-18:30:49_16",
+"seconds": 7.54,
+"reference": "it goes without saying that the union may only adopt legislation where the treaties provide it with the powers to do so.",
+"native": "It goes without saying that the Union may only adapt legislation where the Treaties provide it with the powers to do so."
+},
+{
+"file": "real/route-voxpopuli-1034.wav",
+"set": "voxpopuli",
+"id": "20140416-0900-PLENARY-3-en_20140416-10:19:16_1",
+"seconds": 7.52,
+"reference": "we commemorate the tens of millions of soldiers and civilians who died during the first world war which started a hundred years ago.",
+"native": "We commemorate the tens of millions of soldiers and civilians who died during the First World War, which started 100 years ago."
+},
+{
+"file": "real/route-voxpopuli-1051.wav",
+"set": "voxpopuli",
+"id": "20180613-0900-PLENARY-15-en_20180613-15:21:04_6",
+"seconds": 7.44,
+"reference": "and if we don't deliver more and more people will turns their backs against democracy.",
+"native": "And if we don't deliver, more and more people will turn their backs against democracy."
+},
+{
+"file": "real/route-voxpopuli-1064.wav",
+"set": "voxpopuli",
+"id": "20171003-0900-PLENARY-14-en_20171003-18:56:21_8",
+"seconds": 7.37925,
+"reference": "we are here to find the best solution to save the planet and not to find the best compromise with oil companies.",
+"native": "We are here to find the best solution to save the planet and not to find the best compromise with oil companies."
+},
+{
+"file": "real/route-voxpopuli-1025.wav",
+"set": "voxpopuli",
+"id": "20201006-0900-PLENARY-en_20201006-10:44:31_3",
+"seconds": 7.6186875,
+"reference": "the european council would do well to face up to the reality that britain is not interested in being a friendly neighbour.",
+"native": "The European Council would do well to face up to the reality that Britain is not interested in being a friendly neighbor."
+},
+{
+"file": "real/route-voxpopuli-520.wav",
+"set": "voxpopuli",
+"id": "20171116-0900-PLENARY-4-en_20171116-10:04:11_7",
+"seconds": 11.9999375,
+"reference": "unfortunately this is just one aspect of a more complex picture that includes several violations of human rights ranging from the well known situation in darfur to international criminal law concerns.",
+"native": "Unfortunately, this is just an aspect of a more complex picture that includes several violations of human rights, ranging from the well known situation in Darfur to international criminal law concerns."
+},
+{
+"file": "real/route-voxpopuli-485.wav",
+"set": "voxpopuli",
+"id": "20131210-0900-PLENARY-20-en_20131210-19:12:22_16",
+"seconds": 12.34,
+"reference": "but let me say once again that it is the youngest nation in europe and we are not so rich in young people in the rest of the continent.",
+"native": "Just to say once again, it is the youngest nation in Europe, and we are not so rich in young people in the rest of the continent."
+},
+{
+"file": "real/route-voxpopuli-497.wav",
+"set": "voxpopuli",
+"id": "20110310-0900-PLENARY-5-en_20110310-10:53:26_1",
+"seconds": 12.21875,
+"reference": "i think european citizens understood that the eu was not yet prepared for taking a single action but we have to make sure that we are ready to take a single action in the next similar case.",
+"native": "I think the European citizens understood that the EU is not prepared yet for the single action, but we have to make sure that we are ready to make a single action for the next similar case."
+},
+{
+"file": "real/route-voxpopuli-501.wav",
+"set": "voxpopuli",
+"id": "20171004-0900-PLENARY-14-en_20171004-18:35:21_3",
+"seconds": 12.198625,
+"reference": "by saying this i am not saying that we can shift the focus from fraud prevention to something else but we could have other priorities as well for example fully fledged audit reform.",
+"native": "By saying this, I am not saying that we can shift the focus from fraud preventing to something else, but we could have another priorities as well, for example, full fledged audit reform."
+},
+{
+"file": "real/route-voxpopuli-476.wav",
+"set": "voxpopuli",
+"id": "20171025-0900-PLENARY-20-en_20171025-18:10:03_3",
+"seconds": 12.4988125,
+"reference": "however i personally believe that we could have been even more ambitious in this proposal and indeed with the capital markets union project as a whole as this is an area in which our level of achievement does not so far seem to match up to our rhetoric.",
+"native": "However, I personally believe that we could have been even more ambitious in this proposal, and indeed with the Capital Markets Union project as a whole, and where our level of achievement does not so far seem to match up to our rhetoric."
+},
+{
+"file": "real/route-voxpopuli-492.wav",
+"set": "voxpopuli",
+"id": "20170516-0900-PLENARY-16-en_20170516-18:26:16_5",
+"seconds": 12.2399375,
+"reference": "if the international community misses the opportunity to help christians return to their homes tens of thousands maybe hundreds of thousands of families may decide to leave iraq for ever.",
+"native": "If the international community misses the opportunity to help the Christians return their homes, tens of thousands, maybe hundreds of thousands, of families maybe decide to leave Iraq forever."
+},
+{
+"file": "real/route-voxpopuli-500.wav",
+"set": "voxpopuli",
+"id": "20141112-0900-PLENARY-17-en_20141112-23:08:57_1",
+"seconds": 12.199375,
+"reference": "i believe his remarks were explicitly racist and xenophobic and promoted racial intolerance in a way that is not acceptable or allowed in the constitution of this house.",
+"native": "I believe his remarks were explicitly racist and xenophobic and promoted racial intolerance in a way that is not acceptable or allowed in the Constitution of this House."
+},
+{
+"file": "real/route-voxpopuli-509.wav",
+"set": "voxpopuli",
+"id": "20180612-0900-PLENARY-14-en_20180612-16:59:33_8",
+"seconds": 12.0999375,
+"reference": "i saw the situation when i was in this region just two months ago. these negotiations show the potential for cooperation between like minded partners",
+"native": "I saw this situation when I was in this region just two months ago. These negotiations show the potential of cooperation between like minded partners like us."
+},
+{
+"file": "real/route-voxpopuli-861.wav",
+"set": "voxpopuli",
+"id": "20170703-0900-PLENARY-18-en_20170703-19:41:40_6",
+"seconds": 8.7194375,
+"reference": "the cost of hiv tb and hcv medicines for treatment and for prevention varies from one country to another.",
+"native": "The cost of HIV, TB and HCV medicines for treatment and for prevention varies from one country to another."
+},
+{
+"file": "real/route-voxpopuli-825.wav",
+"set": "voxpopuli",
+"id": "20170118-0900-PLENARY-7-en_20170118-11:11:38_2",
+"seconds": 8.9779375,
+"reference": "this is not only an important issue but also a rather technical one because certainly within the epp we have had no discussion within the group on this issue.",
+"native": "Not only an important but also a rather technical issue, because certainly within the EPP we have had no discussion within the group on this issue."
+},
+{
+"file": "real/route-voxpopuli-859.wav",
+"set": "voxpopuli",
+"id": "20131022-0900-PLENARY-19-en_20131022-20:50:31_5",
+"seconds": 8.7199375,
+"reference": "what is perhaps more important for the european union is that this economic integration will hopefully lead to political integration.",
+"native": "But maybe more important for the European Union is that this economic integration will hopefully lead to political integration."
+},
+{
+"file": "real/route-voxpopuli-845.wav",
+"set": "voxpopuli",
+"id": "20170119-0900-PLENARY-3-en_20170119-10:20:16_3",
+"seconds": 8.84,
+"reference": "young people my generation cannot wait anymore for those people to wake up and realise that without action we condemn our future generations to poverty.",
+"native": "Young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty."
+},
+{
+"file": "real/route-voxpopuli-841.wav",
+"set": "voxpopuli",
+"id": "20200916-0900-PLENARY-en_20200916-12:16:14_4",
+"seconds": 8.8785,
+"reference": "they have continually reinterpreted misinterpreted and ignored the good friday agreement to suit their own domestic political agenda.",
+"native": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+},
+{
+"file": "real/route-voxpopuli-834.wav",
+"set": "voxpopuli",
+"id": "20140414-0900-PLENARY-19-en_20140414-22:40:11_4",
+"seconds": 8.9,
+"reference": "votes should not be gained by playing on people's fears and traumas because elections pass but tensions remain.",
+"native": "Votes should not be gained by playing on people's fears and traumas, because elections pass but tensions remain."
+},
+{
+"file": "real/route-voxpopuli-835.wav",
+"set": "voxpopuli",
+"id": "20201008-0900-PLENARY-en_20201008-12:22:50_5",
+"seconds": 8.8999375,
+"reference": "the sharing of our fundamental values and the respect of human rights must be an essential condition in our relations with third countries.",
+"native": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+},
+{
+"file": "real/route-voxpopuli-817.wav",
+"set": "voxpopuli",
+"id": "20090324-0900-PLENARY-3-en_20090324-10:08:21_2",
+"seconds": 9,
+"reference": "there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+"native": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+},
+{
+"file": "real/route-voxpopuli-941.wav",
+"set": "voxpopuli",
+"id": "20131022-0900-PLENARY-18-en_20131022-18:13:05_4",
+"seconds": 8.1600625,
+"reference": "it has also recently been revealed that there are approximately ten zero brits currently drawing unemployment benefit in germany so it does work both ways.",
+"native": "It has also recently been revealed that there are approximately 10 Brits currently drawing unemployment benefit in Germany, so it does work both ways."
+},
+{
+"file": "real/route-voxpopuli-920.wav",
+"set": "voxpopuli",
+"id": "20090504-0900-PLENARY-8-en_20090504-17:52:07_1",
+"seconds": 8.2973125,
+"reference": "she was a prime minister who agreed that the legislation concerning the single market could be done by majority voting.",
+"native": "And she was a Prime Minister, agreeing that the legislation concerning the single market could be done by majority voting."
+},
+{
+"file": "real/route-voxpopuli-937.wav",
+"set": "voxpopuli",
+"id": "20151027-0900-PLENARY-14-en_20151027-18:52:02_7",
+"seconds": 8.1799375,
+"reference": "when will the high representative loudly and clearly condemn the palestinian stabbings of israeli civilians?",
+"native": "When will the High Representative loud and clear condemn the Palestinian stabbings of Israeli civilians?"
+},
+{
+"file": "real/route-voxpopuli-947.wav",
+"set": "voxpopuli",
+"id": "20180207-0900-PLENARY-15-en_20180207-15:01:44_3",
+"seconds": 8.12,
+"reference": "it is absolutely shameful that the richest continent of the world does not take proper care of its own children.",
+"native": "It is absolutely shameful that the richest continent of the world does not take proper care of its own children."
+},
+{
+"file": "real/route-voxpopuli-940.wav",
+"set": "voxpopuli",
+"id": "20120613-0900-PLENARY-8-en_20120613-13:46:50_2",
+"seconds": 8.1785,
+"reference": "the heads of government have more realistic views on priorities than the unelected members of the commission and members of this parliament.",
+"native": "The Heads of Government have more realistic views on priorities than the unchosen Members of the Commission and Members of this Parliament."
+},
+{
+"file": "real/route-voxpopuli-930.wav",
+"set": "voxpopuli",
+"id": "20111214-0900-PLENARY-14-en_20111214-18:30:49_11",
+"seconds": 8.22,
+"reference": "the european council invited the commission to reflect further on these issues with the possibilities offered by the treaty of lisbon.",
+"native": "The European Council invited the Commission to reflect further on these issues, with the possibilities offered by the Treaty of Lisbon."
+},
+{
+"file": "real/route-voxpopuli-927.wav",
+"set": "voxpopuli",
+"id": "20130416-0900-PLENARY-11-en_20130416-17:53:39_15",
+"seconds": 8.259,
+"reference": "it is worth considering whether this system can deliver the desired results for all stakeholders better targeted eu spending.",
+"native": "It is worth considering whether this system can deliver the desired results for all stakeholders a better targeted EU spending."
+},
+{
+"file": "real/route-voxpopuli-918.wav",
+"set": "voxpopuli",
+"id": "20150909-0900-PLENARY-11-en_20150909-16:23:35_2",
+"seconds": 8.3,
+"reference": "by doing this you are not contributing to a constructive eu role in the current situation.",
+"native": "By doing this, you are not contributing to a constructive EU role in the current situation."
+},
+{
+"file": "real/route-voxpopuli-151.wav",
+"set": "voxpopuli",
+"id": "20180417-0900-PLENARY-19-en_20180417-19:33:44_7",
+"seconds": 19.5784375,
+"reference": "the weapons also underpin the very identity of the dprk and reinforce the authority of kim jong un. the fact that they are willing to discuss denuclearisation is a huge advance in the cause of peace a peace that can disappear like a puff of smoke if we ask for too much too soon.",
+"native": "They also underpin the very identity of the DPRK and reinforce the authority of Kim Jong Un. The fact that they are willing to discuss denuclearization is a huge advance in the course of peace, a peace that can disappear like a puff of smoke if we ask for too much too soon."
+},
+{
+"file": "real/route-voxpopuli-149.wav",
+"set": "voxpopuli",
+"id": "20110706-0900-PLENARY-10-en_20110706-17:24:55_7",
+"seconds": 19.6,
+"reference": "we need to stress also that democratic changes are irreversible only if they guarantee the economic prosperity of a critical mass of people. the under developed private sector of each of these countries also undermines the educated and active population. the european role in the process is not just",
+"native": "We need to stress also that democratic changes are irreversible only if they guarantee the economic prosperity of a critical mass of people. The underdeveloped private sector of each of these countries also undermines the educated and active population. European role in the process is not just to injure"
+},
+{
+"file": "real/route-voxpopuli-155.wav",
+"set": "voxpopuli",
+"id": "20111115-0900-PLENARY-13-en_20111115-20:22:18_24",
+"seconds": 19.399,
+"reference": "especially when we are talking about our neighbourhood in africa. this is really also about our security. without development in these regions we will also be in trouble.",
+"native": "Especially when we are talking about our neighborhood in Africa, this is really also about our security. Without development in these regions, we will be also in trouble."
+},
+{
+"file": "real/route-voxpopuli-146.wav",
+"set": "voxpopuli",
+"id": "20120509-0900-PLENARY-13-en_20120509-17:38:03_5",
+"seconds": 19.7,
+"reference": "the biggest improvement that this new regulation will bring in terms of benefits for the european citizen is the significant cut in the price of data services. this was a top priority for the s d group and i am pleased that such an important point has been agreed upon.",
+"native": "The biggest improvement that this new regulation will bring in terms of benefits for the European citizens is the significant cut to the price of data services. This was a top priority of the SD Group, and I am pleased that such an important point has been agreed upon."
+},
+{
+"file": "real/route-voxpopuli-144.wav",
+"set": "voxpopuli",
+"id": "20090312-0900-PLENARY-4-en_20090312-10:48:56_13",
+"seconds": 19.7199375,
+"reference": "to have those european world languages in today's globalised world in today's globalised economy in this global village which is cultural economic social and political is a most valuable asset for the entire eu which we must take full account of and",
+"native": "To have those European world language in today's globalized world is in today's globalized economy, in this global village, which is cultural, economic, social and political. It's a most valuable asset from the entire EU that we must take full account and take"
+},
+{
+"file": "real/route-voxpopuli-143.wav",
+"set": "voxpopuli",
+"id": "20140114-0900-PLENARY-6-en_20140114-14:08:10_6",
+"seconds": 19.73775,
+"reference": "seriously we are obliged to do everything to protect socially and in any other respect those who cannot protect themselves the weak the poor the uneducated and those too young or too old to be able to cope with the world as it is. this is the only way to",
+"native": "Seriously, we are obliged to do everything to protect socially and in any other respect those who cannot protect themselves the weak, the poor, the uneducated, those too young or too old to be able to cope with the world as it is. This is the only way to just"
+},
+{
+"file": "real/route-voxpopuli-137.wav",
+"set": "voxpopuli",
+"id": "20090218-0900-PLENARY-20-en_20090218-21:48:14_8",
+"seconds": 19.9179375,
+"reference": "the european union and its member states have contributed immensely to the official development assistance and it should never be underestimated but much remains to be done to increase the efficiency and effectiveness of the institutional framework as well as congruence of the legislation",
+"native": "The European Union and its Member States have contributed immensely to the official development assistance, and it should never be underestimated that there is much to be done to increase the efficiency and effectiveness of the institutional framework, as well as congruence of the legislation."
+},
+{
+"file": "real/route-voxpopuli-142.wav",
+"set": "voxpopuli",
+"id": "20160509-0900-PLENARY-11-en_20160509-19:07:39_3",
+"seconds": 19.74,
+"reference": "however the area of the uk that elected myself and my colleague here james carver from the west midlands as well we have some of the poorest people across europe in our area. these people cannot afford the things that others may take for granted. they cannot get work and when you take the money that could be spent on their schools",
+"native": "However, the area of the UK that I elected myself, and my colleague is here, James Carver from the West Midlands as well, we have some of the poorest people all across Europe in our area. These people cannot afford the things that others may take for granted. They cannot get work, and when you take the money that could be spent on their schools..."
+},
+{
+"file": "real/route-ami-1339.wav",
+"set": "ami",
+"id": "AMI_EN2002c_H01_FEO072_0258117_0258709",
+"seconds": 5.92,
+"reference": "We've mentioned topic labelling with uh key-words.",
+"native": "We've mentioned topic labeling with, keywords,"
+},
+{
+"file": "real/route-ami-1355.wav",
+"set": "ami",
+"id": "AMI_EN2002c_H01_FEO072_0221530_0222119",
+"seconds": 5.89,
+"reference": "No no no, I'm not I'm not saying you can you can pick a user, but you should come up with some list,",
+"native": "No, no, no, I'm not, I'm not saying you can, you can pick a user, but it should come up with some list."
+},
+{
+"file": "real/route-ami-1349.wav",
+"set": "ami",
+"id": "AMI_EN2002b_H03_MEE073_0082502_0083092",
+"seconds": 5.9,
+"reference": "Or do we want them all in one pane with like an icon or a different colour or something to indicate what type of result they are?",
+"native": "Or do we want them all in one pane with like an icon or a different color or something to indicate what type of result they are?"
+},
+{
+"file": "real/route-ami-1362.wav",
+"set": "ami",
+"id": "AMI_EN2002c_H02_MEE071_0268832_0269419",
+"seconds": 5.87,
+"reference": "For multiple terms, unless you wanna do something there will be a way of doing it for multiple terms.",
+"native": "For multiple terms, unless you wanna do something, there will be a way of doing it for multiple terms,"
+},
+{
+"file": "real/route-ami-1360.wav",
+"set": "ami",
+"id": "AMI_EN2002a_H01_FEO070_0065756_0066343",
+"seconds": 5.87,
+"reference": "So maybe you can just like choose the s same window for transcription and summary.",
+"native": "So maybe you can just like choose the S same window for transcription and summary,"
+},
+{
+"file": "real/route-ami-1328.wav",
+"set": "ami",
+"id": "AMI_ES2004b_H03_FEE016_0102050_0102645",
+"seconds": 5.95,
+"reference": "that kind of evens out thirty five to forty five and in the older age group it kind of reverses, they're not so bothered with this.",
+"native": "That kind of evens out thirty five to forty five, and in the older age group, it kind of reverses. They're not so bothered with this,"
+},
+{
+"file": "real/route-ami-1335.wav",
+"set": "ami",
+"id": "AMI_EN2002b_H02_FEO072_0123720_0124313",
+"seconds": 5.93,
+"reference": "Yeah, only only print out certain um certain segments, the segments that we want just selectively.",
+"native": "Yeah, only only print out certain, certain segments the segments that we want just selectively,"
+},
+{
+"file": "real/route-ami-1342.wav",
+"set": "ami",
+"id": "AMI_EN2002a_H00_MEE073_0090010_0090601",
+"seconds": 5.91,
+"reference": "Or Like if we're gonna just try and like take a look or something, try and just plug some stuff I think you can if",
+"native": "Like if we're gonna just try and like take a look or something, try and just plug some stuff. I think you can if."
+},
+{
+"file": "real/route-ami-2312.wav",
+"set": "ami",
+"id": "AMI_ES2004b_H01_FEE013_0110444_0110888",
+"seconds": 4.44,
+"reference": "I mean you bu well som you get com you get combined T. V. and videos don't you?",
+"native": "You well, well, some you get con, you get combined T. V. and videos, don't you?"
+},
+{
+"file": "real/route-ami-2300.wav",
+"set": "ami",
+"id": "AMI_IS1009b_H03_FIO089_0054476_0054921",
+"seconds": 4.45,
+"reference": "Has to be so great that they're gonna say, uh twenty five Euros isn't much.",
+"native": "Has to be so great that they're gonna say, Oh, €25 isn't much,"
+},
+{
+"file": "real/route-ami-2285.wav",
+"set": "ami",
+"id": "AMI_EN2002d_H02_MEE071_0042437_0042884",
+"seconds": 4.47,
+"reference": "So I do it it's faster for some bizarre reason if I log in at home and then run the code.",
+"native": "So I do it. It's faster for some bizarre reason if I log in at home and then run the code."
+},
+{
+"file": "real/route-ami-2274.wav",
+"set": "ami",
+"id": "AMI_TS3003d_H00_MTD009PM_0092155_0092604",
+"seconds": 4.49,
+"reference": "Then we have five and one.",
+"native": "Then we have five and one,"
+},
+{
+"file": "real/route-ami-2304.wav",
+"set": "ami",
+"id": "AMI_EN2002a_H00_MEE073_0089197_0089641",
+"seconds": 4.44,
+"reference": "Actually is the code accessible, like the the GUI stuff that you've done, yeah.",
+"native": "Actually, is the code accessible like the GUI stuff that you've done?"
+},
+{
+"file": "real/route-ami-2276.wav",
+"set": "ami",
+"id": "AMI_EN2002a_H00_MEE073_0044434_0044882",
+"seconds": 4.48,
+"reference": "either whatever we decide the default to be, whether it's in all meetings or just in one meeting",
+"native": "Either whatever we decide the default to be, whether it's in all meetings or just in one meeting."
+},
+{
+"file": "real/route-ami-2297.wav",
+"set": "ami",
+"id": "AMI_TS3003c_H00_MTD009PM_0133009_0133455",
+"seconds": 4.46,
+"reference": "And then we get to the point of the case.",
+"native": "And then we get to the point of the case,"
+},
+{
+"file": "real/route-ami-2306.wav",
+"set": "ami",
+"id": "AMI_EN2002a_H00_MEE073_0062635_0063079",
+"seconds": 4.44,
+"reference": "Although the thing is typically though, is someone gonna have five windows open at the same time, probably not.",
+"native": "Although the thing is typically, though, is someone gonna have five windows open at the same time? Probably not."
+},
+{
+"file": "real/route-ami-1208.wav",
+"set": "ami",
+"id": "AMI_EN2002d_H01_FEO072_0069674_0070291",
+"seconds": 6.17,
+"reference": "Yeah.",
+"native": "Yeah,"
+},
+{
+"file": "real/route-ami-1184.wav",
+"set": "ami",
+"id": "AMI_TS3003a_H00_MTD009PM_0050177_0050801",
+"seconds": 6.24,
+"reference": "Because if you hold it like this, the sensors will get blocked and then the drawing won't get good.",
+"native": "Because if you hold it like this, the sensors will get blocked and then the drawing won't get good."
+},
+{
+"file": "real/route-ami-1171.wav",
+"set": "ami",
+"id": "AMI_IS1009d_H03_FIO089_0127341_0127967",
+"seconds": 6.26,
+"reference": "I think that it's I think that it's plenty small enough to sell but I think we're sort of right the scale is one to seven.",
+"native": "I think that it's. I think that it's plenty small enough to sell, but I think we're sort of right. The scale is one to seven."
+},
+{
+"file": "real/route-ami-1195.wav",
+"set": "ami",
+"id": "AMI_EN2002b_H01_MEE071_0019391_0020010",
+"seconds": 6.19,
+"reference": "But th you can either have screen-shots by the thing, each one, or um have just a bunch of 'em in one session.",
+"native": "W you can either have screenshots by the thing each one or, have just a bunch of them in one section,"
+},
+{
+"file": "real/route-ami-1185.wav",
+"set": "ami",
+"id": "AMI_TS3003b_H02_MTD0010ID_0137249_0137872",
+"seconds": 6.23,
+"reference": "We don't have to focus on on on the on the design then but on functionality.",
+"native": "We don't have to focus on the on the design then, but on functionality,"
+},
+{
+"file": "real/route-ami-1174.wav",
+"set": "ami",
+"id": "AMI_ES2004b_H02_MEE014_0193338_0193963",
+"seconds": 6.25,
+"reference": "Yeah yeah th yeah that that'd be fine, and also that would mean they wouldn't have to go out buying batteries all the time.",
+"native": "Yeah, yeah, that, yeah, that that would be fine, and also that would mean they wouldn't have to go out buying batteries all the time."
+},
+{
+"file": "real/route-ami-1202.wav",
+"set": "ami",
+"id": "AMI_ES2004d_H01_FEE013_0169188_0169806",
+"seconds": 6.18,
+"reference": "Or did you feel like uh autonomy?",
+"native": "Or did you feel like, autonomy?"
+},
+{
+"file": "real/route-ami-1166.wav",
+"set": "ami",
+"id": "AMI_EN2002c_H02_MEE071_0277014_0277640",
+"seconds": 6.26,
+"reference": "the um if sunny and day aren't mentioned together a lot but sunny just happens to mentions once",
+"native": "The, if Sunny and Day aren't mentioned together a lot, but Sunny just happens to be mentioned once."
+},
+{
+"file": "real/route-ami-1677.wav",
+"set": "ami",
+"id": "AMI_ES2004d_H01_FEE013_0112668_0113201",
+"seconds": 5.33,
+"reference": "We just type numbers into this and we come out with the final value.",
+"native": "We just type numbers into this and we come out with the final value,"
+},
+{
+"file": "real/route-ami-1645.wav",
+"set": "ami",
+"id": "AMI_TS3003b_H03_MTD012ME_0197899_0198437",
+"seconds": 5.38,
+"reference": "I think probably elderly people would be a little bit more careful with their remote controls than",
+"native": "I think probably elderly people would be a little bit more careful with their remote controls and"
+},
+{
+"file": "real/route-ami-1689.wav",
+"set": "ami",
+"id": "AMI_TS3003c_H02_MTD0010ID_0082829_0083360",
+"seconds": 5.31,
+"reference": "But if we choose for that option, the docking station would c become obsolete.",
+"native": "But if we choose for that option, the docking station would become obsolete,"
+},
+{
+"file": "real/route-ami-1653.wav",
+"set": "ami",
+"id": "AMI_ES2004c_H01_FEE013_0071774_0072311",
+"seconds": 5.37,
+"reference": "What kind of price are we looking at for I presume the normal batteries are the cheapest?",
+"native": "What kind of price are we looking at for? I presume the normal batteries are the cheapest,"
+},
+{
+"file": "real/route-ami-1688.wav",
+"set": "ami",
+"id": "AMI_TS3003b_H02_MTD0010ID_0093468_0093999",
+"seconds": 5.31,
+"reference": "The remote determines what button it is, uses the infrared to send a signal to the T. V. .",
+"native": "The remote determines what button it is, uses the infrared to send the signal to the TV."
+},
+{
+"file": "real/route-ami-1662.wav",
+"set": "ami",
+"id": "AMI_TS3003b_H03_MTD012ME_0161363_0161899",
+"seconds": 5.36,
+"reference": "the T. V. would need an a function where you can actually view all channels and scroll through it.",
+"native": "The TV would need an a function where you can actually view all channels and scroll through it."
+},
+{
+"file": "real/route-ami-1684.wav",
+"set": "ami",
+"id": "AMI_EN2002a_H00_MEE073_0191260_0191791",
+"seconds": 5.31,
+"reference": "W we well we can get in through the through the the card the card door.",
+"native": "We well, we can get in through the through the card the card door."
+},
+{
+"file": "real/route-ami-1680.wav",
+"set": "ami",
+"id": "AMI_TS3003c_H02_MTD0010ID_0207652_0208185",
+"seconds": 5.33,
+"reference": "It's more logical to have it on top as well because, like on your mobile phone, it's always above.",
+"native": "It's more logical to have it on top as well because, like on your mobile phone, it's always above,"
+},
+{
+"file": "real/route-ami-3042.wav",
+"set": "ami",
+"id": "AMI_IS1009d_H02_FIO084_0039300_0039665",
+"seconds": 3.65,
+"reference": "Yeah, oops, sorry.",
+"native": "Yeah, oops, I'm sorry,"
+},
+{
+"file": "real/route-ami-3021.wav",
+"set": "ami",
+"id": "AMI_TS3003d_H03_MTD012ME_0255148_0255515",
+"seconds": 3.67,
+"reference": "Oh yeah, you're supposed to make a final",
+"native": "Oh, yeah, you're supposed to make the final,"
+},
+{
+"file": "real/route-ami-3054.wav",
+"set": "ami",
+"id": "AMI_TS3003d_H03_MTD012ME_0137087_0137451",
+"seconds": 3.64,
+"reference": "all these changes are not really okay with me.",
+"native": "Well, these changes are not really okay with me,"
+},
+{
+"file": "real/route-ami-3031.wav",
+"set": "ami",
+"id": "AMI_IS1009d_H00_FIE088_0103051_0103417",
+"seconds": 3.66,
+"reference": "Total seven point six whatever that means.",
+"native": "Total 7.6, whatever that means."
+},
+{
+"file": "real/route-ami-3060.wav",
+"set": "ami",
+"id": "AMI_EN2002a_H00_MEE073_0043260_0043622",
+"seconds": 3.62,
+"reference": "I mean that's kind of a typical kinda action that would happen.",
+"native": "That's kind of a typical kind of action that would happen."
+},
+{
+"file": "real/route-ami-3061.wav",
+"set": "ami",
+"id": "AMI_EN2002a_H00_MEE073_0076219_0076581",
+"seconds": 3.62,
+"reference": "Yeah, like a lot of these can be, like once we get the disfluencies out, then we can you know,",
+"native": "Yeah, like a lot of these can be like once we get the disfluencies out, then we can."
+},
+{
+"file": "real/route-ami-3056.wav",
+"set": "ami",
+"id": "AMI_ES2004a_H00_MEO015_0032773_0033136",
+"seconds": 3.63,
+"reference": "it doesn't discriminate between you, based on what you are.",
+"native": "It doesn't discriminate between you based on what you are,"
+},
+{
+"file": "real/route-ami-3069.wav",
+"set": "ami",
+"id": "AMI_TS3003d_H03_MTD012ME_0237264_0237626",
+"seconds": 3.62,
+"reference": "Yeah, still I think I mean if we're n gonna make a scroll-button anyway",
+"native": "Yeah, still, I think, if we're gonna make a scroll button anyway,"
+}
+]
+}

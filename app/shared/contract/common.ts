@@ -46,8 +46,6 @@ export const ErrorReasonSchema = z.enum([
   'run_open', 'stage',
   // A team routine past the brand's cap (the routine_create tool); an empty Library upload (row 63).
   'routine_limit', 'empty',
-  // Dictation (row 173): a clip past 60 seconds.
-  'too_long', 'daily_limit',
   // The Tools routes' refusals.
   'not_configured', 'not_disconnectable', 'not_connected',
   // The notice channel list's refusals (route 75 conflicts, route 74 while Slack can't be used).

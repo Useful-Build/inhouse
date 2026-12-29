@@ -1137,28 +1137,40 @@ Chat: Google Drive and Slack stubs
 
 Chat: Dictate
   Path:     composer -> Dictate (a computer; a phone's slim row has none)
-  Selector: button "Dictate" / "Stop dictating", `[role=timer]`, status "Transcribing…", `[role=alert]`
-  Expected: the mic records (Chrome and Firefox WebM, Safari MP4, written as a 16 kHz mono WAV in the browser); a bar
-            over the field shows the m:ss timer, "Enter or the mic to finish, Escape to cancel"; it stops itself at 60
-            seconds ("Stopped at one minute."); finishing shows "Transcribing…" (mic disabled), then the text lands in
-            the field at the cursor (read when the text arrives, so a cursor moved meanwhile is respected; a selection
-            is replaced; a space kept beside the words around it, none before punctuation) and the cursor goes after it;
-            Enter finishes a recording and never sends the message, Escape drops it. Send is off while it transcribes,
-            and text that arrives after leaving the page or switching chat is dropped. The recorder loads on the first
-            press, outside Today's first load. Honest errors in the bar with Dismiss and the field untouched: microphone
-            blocked, none found, in use, browser can't record, over a minute, too short, too many in a row, today's hour
-            used, "Couldn't turn that into text". The demo answers one sample sentence after a short pause; the product
-            sends the clip to route 173 (`POST /api/dictation`, people only, English, 60 s and ~2.9 MB caps, 12 a minute
-            and 60 minutes of audio a day per member, a 30 s model timeout, Workers AI Whisper, nothing of the audio or
-            words stored or logged, spoken digits cleaned to digits only after an id word (order, number, SKU, invoice,
-            ticket, id) with three or more, or after "hash" with one or more, and never part of a longer number;
-            hyphenated digit groups Whisper writes ("order 104-42", "#844-75", "order number 9-1-2-3-4") joined after
-            order, ticket or invoice, after "hash" or as a "#" token, with at least four digits and never a date, a
-            phone number or after SKU). `Permissions-Policy` allows the microphone for the app's own origin only
-  Covered:  e2e/dictation.spec.ts (demo: record, stop, text at the cursor; Enter and Escape; blocked microphone),
-            src/lib/dictation.test.ts, src/lib/dictation-recorder.test.ts, src/agent/mock.dictation.test.ts,
-            server/api/dictation.test.ts, shared/dictation/*.test.ts, e2e/real/product-hides.spec.ts (the mic shows in
-            the product), evals/dictation (accuracy and the product-name A/B, run by hand with Cloudflare credentials)
+  Selector: `[data-composer-mic]` (button "Dictate" / "Finish" / "Setting up, 42%"), `[data-dictation]` on the box
+            (asking, recording, finishing), `[role=timer]`, `[data-composer-rest-note]` (the pill's line), `.dictation-foot`,
+            the setup panel `[data-step]`, `[role=alert]`
+  Expected: the speech model runs in the browser, so a recording never leaves the computer.
+            Every session: the mic turns into Finish (a check), + into Cancel, the model's name into a timer, and the
+            caret opens into a trace of the voice at the cursor. No words show while someone talks. The hint says
+            "Listening. Enter to finish, Esc to cancel", "No sound yet. Is your microphone on?" after 4 s of silence, and
+            the last 10 of 60 seconds count down before it finishes by itself. On Finish the controls come back at
+            once and Today's pill opens if a voice was heard; past 0.6 s it says "Almost there". Then the caret writes the
+            text in at the cursor (a selection is replaced, spaces kept; inside a sentence the capital goes unless it's a
+            name, and the full stop goes when more of the draft follows). The field holds the text, the caret and focus
+            before that movement, so typing ends it. Enter finishes and never sends, nor does a held Enter or any Enter for
+            400 ms after the text lands. Escape or Cancel brings back the draft and its selection. Spoken digits are cleaned to digits only after an id word
+            (order, number, SKU, invoice, ticket, id) with three or more, "oh" counting as a zero between them, or after
+            "hash" with one or more, and never as part of a longer number. Leaving the page or switching chat turns the microphone off.
+            The first time: the press asks before a one-time download (284 MB). The mic lifts into a panel over the
+            field and fills as the bytes arrive; the browser's microphone question comes right after "Download and
+            start", and the microphone is off again until the end. Then it says "Ready", drops back and records by
+            itself, only if the panel is still open, nothing was typed, the tab is in front and the browser allows the
+            microphone. Otherwise the mic is tinted and the bar (or a toast, on another page) says it's ready. With nobody
+            speaking for 8 s it turns itself off. The download outlives the page's composer, shows as a ring on the mic,
+            pauses offline, carries on from the same byte, checks every file's hash and is kept in the browser's storage.
+            Problems show in the pill or in a row over the field, with Dismiss and the draft untouched: microphone blocked, none found, in use;
+            nothing heard; "Couldn't turn that into text" (also after 15 s, or 2 s for each second of sound still
+            waiting); no room; a browser that can't run it; offline before setup.
+            The demo is set up already and answers one sample sentence. The product fetches the model from its own
+            server (route 195, people only). None of this is in Today's first load
+  Covered:  e2e/dictation.spec.ts (each state on the demo's scripted engine), e2e/motion/dictation.spec.ts (the mic's trip and
+            the hand-over to listening, and a picture of each state on request), e2e/real/dictation-model.spec.ts (the
+            real engine starts under the product's headers; on request, the real model from download to text),
+            e2e/page-isolation.spec.ts, src/dictation/*.test.ts, src/lib/dictation.test.ts, shared/dictation/*.test.ts,
+            server/api/dictation-model.test.ts, scripts/dictation-model.test.mjs, e2e/real/product-hides.spec.ts (the mic
+            shows in the product), evals/dictation (accuracy)
+  Gaps:     a real microphone, Safari and Edge; where to remove the model (Settings has no row for it)
 
 Chat: answer actions
   Path:     answer -> hover or Tab into the row -> Reply, Copy, Regenerate, thumbs, More; More -> Send to #channel,

@@ -17,6 +17,11 @@ describe('examples', () => {
     ['please refund order nine one one now', 'please refund order 911 now'],
     ['check ticket one two three, please', 'check ticket 123, please'],
     ['a  b', 'a  b'],
+    ['order one two three oh four', 'order 12304'],
+    ['Where is Order two oh nine three one right now?', 'Where is Order 20931 right now?'],
+    ['order five six seven oh eight for this customer', 'order 56708 for this customer'],
+    ['order five oh oh two', 'order 5002'],
+    ['hash four oh two.', '#402.'],
   ])('%s -> %s', (from, to) => expect(cleanDictation(from)).toBe(to))
 
   it.each([
@@ -31,7 +36,13 @@ describe('examples', () => {
     'order four eight two)',
     'order one two three twenty',
     'order four eight two one hundred',
-    'order one two three oh four',
+    'order one two three oh',
+    'order one two three oh, four',
+    'order one two three oh twenty',
+    'order oh one two three',
+    'oh one two three',
+    'one oh two people',
+    'Oh, order that for me',
     'order one two three double four',
     'order one two three four-teen',
     'order one two three twenty-one',
@@ -155,6 +166,10 @@ describe('properties', () => {
   })
   test.prop([fc.constantFrom('order', 'Order', 'number', 'SKU', 'invoice', 'ticket', 'id'), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 3, maxLength: 10 })])('three or more spoken digits right after an id word become those digits', (id, digits) => {
     expect(cleanDictation(`${id} ${digits.map(d => DIGIT_WORDS[d]).join(' ')} go`)).toBe(`${id} ${digits.join('')} go`)
+  })
+  test.prop([fc.constantFrom('order', 'SKU', 'ticket'), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 3, maxLength: 10 })])('a zero said as "oh" inside an id gives the same digits as "zero"', (id, digits) => {
+    const said = digits.map((d, i) => (d === 0 && i > 0 && i < digits.length - 1 ? 'oh' : DIGIT_WORDS[d])).join(' ')
+    expect(cleanDictation(`${id} ${said} go`)).toBe(`${id} ${digits.join('')} go`)
   })
   test.prop([fc.constantFrom('order', 'ticket', 'SKU'), fc.array(fc.integer({ min: 0, max: 9 }), { minLength: 1, maxLength: 2 })])('one or two spoken digits after an id word stay words', (id, digits) => {
     const text = `${id} ${digits.map(d => DIGIT_WORDS[d]).join(' ')} go`

@@ -20,8 +20,7 @@ import type { ChatStore } from './chats.ts'
 import { fileStore } from '../files-io/store.ts'
 import type { FileStore } from '../files-io/store.ts'
 
-import { dictationStore } from '../dictation/store.ts'
-import type { DictationStore } from '../dictation/store.ts'
+import { dictationModelStore, type DictationModelStore } from '../dictation/model.ts'
 
 import { usageStore } from '../usage/store.ts'
 import type { UsageStore } from '../usage/store.ts'
@@ -157,8 +156,7 @@ export interface Stores extends AuthStores {
   ceiling: CeilingStore
   /** The copy of the tools connected by address (routes 70, 161 to 163 and 171; the sync). */
   toolConnections: ToolConnectionStore
-  /** Dictation: the member's rate limit and usage seconds (route 173). */
-  dictation: DictationStore
+  dictationModel: DictationModelStore
 }
 
 /** What the stores read from the Worker's env. `AUDIT_HASH_KEY` is a secret on the product Worker (a var in the test build). */
@@ -239,6 +237,6 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     questions: questionStore({ db }),
     ceiling: ceilingStore({ db, hook }),
     toolConnections: toolConnectionStore({ db, hook }),
-    dictation: dictationStore({ db }),
+    dictationModel: dictationModelStore({ bucket: env.FILES }),
   }
 }
