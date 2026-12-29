@@ -53,7 +53,8 @@ export function useReveal<T, E extends HTMLElement = HTMLDivElement>(items: read
   const press = () => {
     if (next) {
       focusAt.current = count
-      setState({ key: resetKey, count: next.to })
+      // "Show all" stays all: a row that returns (an Undo) must not hide the last one again.
+      setState({ key: resetKey, count: next.to === items.length ? Infinity : next.to })
       return
     }
     if (!load || busy) return

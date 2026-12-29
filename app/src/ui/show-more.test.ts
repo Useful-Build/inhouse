@@ -54,6 +54,13 @@ test('ten at first, ten more on a press, then all, focus on the first new one ea
   expect(button()).toBeNull()
 })
 
+test('after Show all, a row that comes back shows too', async () => {
+  await draw(19)
+  await press()
+  await act(async () => grow(20))
+  expect([items(), button()]).toEqual([20, null])
+})
+
 test('a new search starts from the first page', async () => {
   await draw(34)
   await press()

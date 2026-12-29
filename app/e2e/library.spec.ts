@@ -391,6 +391,7 @@ test('Select, Delete (asks first) and Undo, and the delete survives a reload', a
   await page.getByRole('button', { name: 'Reset demo' }).click()
   await page.getByRole('button', { name: 'Close demo switches' }).click()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
+  await showAll(page, cards(page))
   await expect(cards(page)).toHaveCount(total)
 })
 
