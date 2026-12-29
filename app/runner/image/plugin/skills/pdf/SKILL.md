@@ -26,6 +26,7 @@ Make a plain PDF such as a letter, form, invoice or price list, or read a PDF yo
   - Never add JavaScript actions, launch actions, or embedded external file references.
 - A `Paragraph` reads markup, so a value like `<a href=...>` turns into a live link. Pass any text from `inputs/`, a tool or a record through `escape()` (from `xml.sax.saxutils`) before it goes into a `Paragraph`. Write markup only in your own text. The helpers below already do this.
 - If you include a chart or image, generate it locally in the session (a chart: `matplotlib` on the `Agg` backend, saved as a PNG in `$TMPDIR`) and read it from that local path.
+- For a photo or an illustration, use `make_image`, then use the file it puts in `inputs/`.
 
 ## Reading a PDF
 

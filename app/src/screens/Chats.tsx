@@ -17,7 +17,6 @@ import { cn } from '@/lib/utils'
 import { lazyRoute, useChunk } from '@/lib/lazy-route'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
-import { panelKindOf } from '../state/side-panel'
 import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
@@ -43,8 +42,10 @@ import { frames } from '../state/frame-clock'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
-import { FileCard, FileChip, INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, OutputMedia } from './chat/FileChip'
-import { filesOfTurns, helpersBack } from './chat/view'
+import { AnswerFiles } from './chat/AnswerFiles'
+import { FileChip } from './chat/FileChip'
+import { placesOf, readyWords } from './chat/made-images'
+import { filesOfTurns, helpersBack, imageCallsOf } from './chat/view'
 import { helpersTurn, liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
 import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
@@ -374,6 +375,16 @@ function Thread() {
     </div>
   ))
 
+  /** The places of the pictures these turns make. */
+  const placesUnder = (turnIds: ReadonlySet<string>, ms: readonly AgentMsg[]) =>
+    placesOf(filesOfTurns(view, history?.files, turnIds), imageCallsOf(view, new Map(ms.flatMap(m => (m.steps ? [[m.trace, m.steps] as const] : []))), turnIds))
+  // "2 of 4 ready", beside the line that says the agent works on them.
+  const ready = view?.live == null ? null : readyWords(placesUnder(new Set([view.live]), []))
+  const filesUnder = (turnIds: ReadonlySet<string>, ms: readonly AgentMsg[]) => (
+    <AnswerFiles files={filesOfTurns(view, history?.files, turnIds)} places={placesUnder(turnIds, ms)} live={view?.live != null && turnIds.has(view.live)} phone={phone} shownFileId={shownFileId}
+      canWrite={!fromSlack} onOpen={!phone && openId !== null ? f => openSidePanel(openId, f) : undefined} onRetry={words => { void ask(words) }} />
+  )
+
   /** Under an answer: the actions; on a phone Copy and "···". */
   const answerBar = (b: Extract<Block, { kind: 'turn' }>) => {
     const m = b.ms[b.ms.length - 1]
@@ -689,28 +700,11 @@ function Thread() {
                         )
                     }).toSpliced(beforeRules, 0, ...words)}
                     {/* The status line, under the turn's newest item, never inside a bubble (live words take its place). */}
-                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} className={slots.length > 0 ? 'mt-3' : undefined} />}
+                    {streaming && line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} count={ready} {...liveHelpers} onToggle={onToggleLong} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* A question ended the turn: under it, the chat waits on the person's answer, then on the turn it resumes. */}
                     {!streaming && line !== null && line.kind !== 'words' && b.at + b.ms.length === msgs.length && <StatusLine line={line} start={clockStart} className="mt-3" />}
-                    {/* The files this answer saved, each with Download. */}
-                    {(() => {
-                      const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
-                      return files.length > 0 && (
-                        <>
-                          {/* A picture or a video the agent saved shows under its answer, the column's width; its card keeps Download. */}
-                          {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType) || INLINE_VIDEO_TYPES.has(f.contentType)) && (
-                            <div className="mt-1.5 flex w-full flex-col gap-3">
-                              <OutputMedia files={files} />
-                            </div>
-                          )}
-                          <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
-                            {files.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} parts={f.parts} tap={phone} open={f.fileId === shownFileId}
-                              deck={{ ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }), live: streaming }}
-                              onOpen={!phone && openId !== null && panelKindOf(f) !== null ? () => openSidePanel(openId, f) : undefined} />)}
-                          </div>
-                        </>
-                      )
-                    })()}
+                    {/* What this answer saved, and the places of the pictures it's making. */}
+                    {filesUnder(new Set(b.ms.map(m => m.trace)), b.ms)}
                     {/* The actions show once the turn is done, so the live log announces them once, not with every streamed part. */}
                     {endsTurn && answerBar(b)}
                   </ThreadRow>
@@ -724,7 +718,9 @@ function Thread() {
                   {pendingMark ? [marker(pendingMark)] : undefined}
                   {helpersFold(`steps:${pendingKey}`)}
                   {liveNotes(undefined, phone ? 'px-4' : 'px-5')}
-                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} {...liveHelpers} onToggle={onToggleLong} />}
+                  {line !== null && line.kind !== 'words' && <StatusLine line={line} start={clockStart} steps={view?.liveSteps} count={ready} {...liveHelpers} onToggle={onToggleLong} />}
+                  {null}
+                  {view?.live != null && filesUnder(new Set([view.live]), [])}
                 </ThreadRow>,
               ])}
               </ThreadLog>
@@ -739,7 +735,7 @@ function Thread() {
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree
           slot across blank and active states, so the first step of a first question is heard. */}
-      <div role="status" className="sr-only">{spokenStatus(ctx.data, thinkingText, view?.liveSteps)}</div>
+      <div role="status" className="sr-only">{[spokenStatus(ctx.data, thinkingText, view?.liveSteps), ready].filter(Boolean).join('. ')}</div>
 
       {/* The bottom dock: toasts stack above it (data-bottom-dock). Kept in one tree slot across blank and active
           states so Composer never unmounts or drops focus on the first send. */}

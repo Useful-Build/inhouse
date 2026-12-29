@@ -7,7 +7,7 @@ import { BUILT_IN_SKILLS } from './built-in.ts'
 
 /** The icon a skill's file can't say. A skill not named here (a new folder in the plugin) takes the default. */
 const ICONS: Readonly<Record<string, string>> = {
-  pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info', 'skill-scanner': 'shield_lock', 'brand-writing': 'edit_note', 'design-taste': 'tune', 'visual-design': 'monitoring',
+  pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info', 'skill-scanner': 'shield_lock', 'brand-writing': 'edit_note', 'design-taste': 'tune', 'visual-design': 'monitoring', images: 'image',
 }
 const DEFAULT_ICON = 'auto_awesome'
 
@@ -27,6 +27,7 @@ const WORDS: Readonly<Record<string, { title: string; line: string }>> = {
   'brand-writing': { title: 'Brand writing', line: "Writes emails, posts and product copy in your brand's voice." },
   'design-taste': { title: 'Design polish', line: 'Makes a file you have look better, and fixes what looks generic.' },
   'visual-design': { title: 'Visual design', line: 'Designs pages, decks and reports that look finished.' },
+  images: { title: 'Images', line: 'Makes and edits images for your products and posts.' },
 }
 
 /** Three short example requests for each of our skills, the "Try asking" cards on its page. A skill folder added without them still lists; a test fails until they're added here. */
@@ -41,6 +42,7 @@ const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
   'brand-writing': ['Write a product description for our best seller.', 'Draft an email to announce our winter sale.', 'Draft a reply to a customer whose parcel is late.'],
   'design-taste': ['Make this Word report look better.', 'This spreadsheet looks cluttered. Tidy it up.', 'Does this deck look generic? Fix what does.'],
   'visual-design': ["Make a dashboard of last month's sales by channel.", 'Build a pitch deck for our new linen range.', 'Turn this stock file into a designed PDF report.'],
+  images: ['Make a lifestyle photo of our best seller on a kitchen table.', 'Put this product on a plain white background.', 'Make three square images for our spring sale post.'],
 }
 
 /**
@@ -48,16 +50,17 @@ const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
  * has no entry.
  */
 export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = {
-  pdf: { changedOn: '2026-12-29', sha256: 'fdb57160049bfc6396a64611ce0916a3f12235771c7673b3bed249fbc335fd29' },
-  word: { changedOn: '2026-12-28', sha256: '3ca8f203ae3361c26106b9297693283f18621ad09423960b8871c0e8fde40417' },
+  pdf: { changedOn: '2026-12-29', sha256: '28b71431bac42cb4238caf61c33817fcce3859f23d0b51254332600ba7db52a5' },
+  word: { changedOn: '2026-12-29', sha256: '0c8109f3af2bec385884056c8c393a911550a449b225606e156b480106a53c60' },
   spreadsheet: { changedOn: '2026-12-28', sha256: '7e0a07055e648cd4afd2d47a8a7817c1a9376c272da7cbb1811569e0fbb1d507' },
-  slides: { changedOn: '2026-12-29', sha256: '4426f40b80439fb073803cbf3f7874738cb08d453aeb8716bdac2de2a85ca3cc' },
-  'skill-creator': { changedOn: '2026-12-29', sha256: '6065017f43b6e7250b3898ffad56c85e1b561543d097dedcc32d78b10fdbe7d6' },
+  slides: { changedOn: '2026-12-29', sha256: 'd1d71fdf89cd3e746bd11c0d97db1742651b42fef28ba3cafb639bfc597bde97' },
+  'skill-creator': { changedOn: '2026-12-29', sha256: '96d3824bf9c7e026c8934126523c1f4b591a9b0a1e1ebb6f48ae095d9abbf8b4' },
   'about-inhouse': { changedOn: '2026-12-28', sha256: 'd15229f8bea58db45ab6017921c6073a08c63501461c2fa487fa3c62006a2c2f' },
   'skill-scanner': { changedOn: '2026-12-28', sha256: 'c3115e1809fc6b6a51eb13d43594027ae834bbe5c12e522108aa2f858fbfea64' },
   'brand-writing': { changedOn: '2026-12-28', sha256: 'afa3da9bfd9142102d4d6b14ec61fb184a013cd4874ca3f2ca0aec61d221b5b9' },
   'design-taste': { changedOn: '2026-12-29', sha256: '9d9d4f4bb1d4f7d6ab28cad6edae869c96fb933cbb565af4905494cec50d7123' },
   'visual-design': { changedOn: '2026-12-29', sha256: '49124bffcfc04944b40bf889d8d63120ed974189c1f7f364576b62fbca90df6d' },
+  images: { changedOn: '2026-12-29', sha256: '1b3c1e9c785be020fff0c7a3254e4e0d8d3f551ddef09db3d1c93d650e68fd15' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */

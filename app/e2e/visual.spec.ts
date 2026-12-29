@@ -247,6 +247,59 @@ for (const theme of THEMES) {
   })
 }
 
+// The pictures an answer makes, on the paused page clock so the turn holds: the silk over every place, then two of four in
+// while the others wait; then the answer whole, with the one that failed, a picture in the viewer, and ten folded.
+// `animations: 'disabled'` rests the silk where it's drawn, as with less motion asked for. Desktop only (decision 0031).
+for (const theme of THEMES) {
+  test(`${theme} · chat-images`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await page.clock.install()
+    const field = await newChat(page, theme)
+    await pointerAway(page)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    const log = page.getByRole('log', { name: 'Conversation' })
+    const tiles = log.locator('[data-picture]')
+    const states = () => tiles.evaluateAll(l => l.map(t => `${(t as HTMLElement).dataset.picture}${(t as HTMLElement).dataset.lifting ? ' lifting' : ''}`).join())
+    try {
+      await field.fill('Make four Riviera prints')
+      await page.locator('[data-composer] [data-composer-send]').click()
+      await runUntil(page, async () => (await states()) === 'waiting,waiting,waiting,waiting', 50, 'four places wait', 15_000)
+      await expect(page).toHaveScreenshot(`${theme}-chat-images-loading.png`)
+      await runUntil(page, async () => (await states()) === 'waiting,ready,waiting,ready', 50, 'the second and the fourth are in', 15_000)
+      await expect(page).toHaveScreenshot(`${theme}-chat-images-arriving.png`)
+    } finally {
+      await page.clock.resume()
+    }
+    await expect.poll(states).toBe('ready,ready,failed,ready')
+    await expect(log).toContainText('so you can ask for it again.')
+    await expect(log).not.toHaveAttribute('aria-busy', 'true')
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-images-failed.png`)
+
+    await tiles.first().getByRole('button', { name: /^Enlarge / }).click()
+    const picture = page.getByRole('dialog').getByRole('img', { name: /-1\.webp$/ })
+    await expect.poll(() => picture.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-images-viewer.png`)
+  })
+
+  test(`${theme} · chat-images-ten`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    const field = await newChat(page, theme)
+    await field.fill('Make ten Riviera prints')
+    await page.locator('[data-composer] [data-composer-send]').click()
+    const log = page.getByRole('log', { name: 'Conversation' })
+    await expect(log).toContainText('all bold cut paper with no text.', { timeout: 30_000 })
+    await expect(log.locator('[data-picture="ready"]')).toHaveCount(10)
+    await expect(log).not.toHaveAttribute('aria-busy', 'true')
+    await pointerAway(page)
+    await atRest(page)
+    await expect(page).toHaveScreenshot(`${theme}-chat-images-ten.png`)
+  })
+}
+
 // The chat's status line while a turn runs (the "Quiet line"): the dots and the words stay neutral and move, and the
 // step's tool logo keeps its brand colour. Taken on the third step of the demo's "run out before Black Friday" answer, on
 // the paused page clock so the turn holds. `animations: 'disabled'` puts the words and the dots at their first frame. The

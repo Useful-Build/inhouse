@@ -33,6 +33,8 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
     const args = notNeeded ? undefined : expect.args
     if (args) checks.args = hit.some((c) => Object.entries(args).every(([k, w]) => matches(w, c.input[k], people)))
   }
+  const ways = expect.ways
+  if (ways) checks.ways = ways.some((way) => way.every((step) => real.some((c) => c.name === step.tool && Object.entries(step.args).every(([k, w]) => matches(w, c.input[k], people)))))
   // A skill load is a Skill call whose `skill` input names it, bare or plugin-qualified; a cut input (`{}`) names nothing.
   const loaded = (name: string): boolean => calls.some((c) => c.name === 'Skill' && (c.input.skill === name || c.input.skill === `inhouse:${name}` || c.input.skill === `brand:${name}`))
   if (expect.skill) checks.skill = loaded(expect.skill)

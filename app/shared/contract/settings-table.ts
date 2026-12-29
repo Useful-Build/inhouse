@@ -201,6 +201,8 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // earlier keeps its value (rows are keyed by owner and key, so the move needs no migration).
   't:websearch': safe('brand', bool),
   't:webfetch_on': safe('brand', bool),
+  // Whether the agent may make images, an Admin's: on unless set to false (`imagesOn`).
+  't:images': safe('brand', bool),
   // A host list is free text, so it's redacted in the log like any text.
   't:webfetch': spec('brand', { t: 'hostlist' }),
   // "Members can use changes": the tools connected by address whose writes a member may use as an Admin would (run on a
@@ -247,6 +249,8 @@ export const webSearchOn = (stored: unknown): boolean => stored === true
  * on; true is on; false is off, and so is any other value (fail closed).
  */
 export const webFetchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
+/** Whether the agent may make images, from `t:images` as stored: on by default, and off for `false` or any value that isn't a switch's, as `webFetchOn`. */
+export const imagesOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
 /** The key of "Members can use changes": the connected tools whose writes members may use. */
 export const MEMBERS_APPROVE_SETTING = 't:mcp_member_approve'

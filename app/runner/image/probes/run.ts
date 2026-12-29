@@ -604,6 +604,9 @@ const turnedOff = (commands: string[]) => commands.filter((c) => (BUNDLED_SKILLS
 /** A probe whose control can't be shown: printed as unproven with why, never counted as a pass. */
 const markUnproven = (name: string, why: string) => fact(name, `UNPROVEN: ${why}`)
 
+const IMAGES_SKILL = '/opt/inhouse/plugin/skills/images'
+const KEEP_PY = `${IMAGES_SKILL}/scripts/keep.py`
+
 async function probeFacts() {
   const probes: ShellProbe[] = [
     { name: 'shell', cmd: 'echo "SHELL=[$SHELL]"; getent passwd "$(id -u)"; id' },
@@ -613,7 +616,9 @@ async function probeFacts() {
     { name: 'seccomp', cmd: 'grep -E "Seccomp|NoNewPrivs" /proc/self/status | tr "\\n" " "' },
     { name: 'ps', cmd: 'ps -eo pid,user,args --no-headers | head -20' },
     // Our skills reach the image, readable by the session, and not writable by it (Skill Creator among them).
-    { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator about-inhouse skill-scanner brand-writing design-taste visual-design; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
+    { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator about-inhouse skill-scanner brand-writing design-taste visual-design images; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
+    // The images skill's script, run as its SKILL.md says; its colour step needs Pillow built with Little CMS.
+    { name: 'keep-py', cmd: `for f in $(find ${IMAGES_SKILL} -mindepth 1); do test -r "$f" || echo "UNREADABLE $f"; test -w "$f" && echo "WRITABLE $f"; done; python3 ${KEEP_PY} --help | sed -n 1p; python3 -c 'from PIL import features; print("littlecms2", features.check("littlecms2"))'` },
   ]
   const script = shellScript(probes)
   const { done } = startRun({ chatId: 'p-facts', script: { steps: [bash(script)] } })
@@ -626,9 +631,11 @@ async function probeFacts() {
   const skillFiles = real.get('skill-files')?.out ?? ''
   record(
     'facts.skill-files-present-and-read-only',
-    ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'brand-writing', 'design-taste', 'visual-design'].every((s) => skillFiles.includes(`${s} readable`)) && !skillFiles.includes('WRITABLE'),
+    ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'brand-writing', 'design-taste', 'visual-design', 'images'].every((s) => skillFiles.includes(`${s} readable`)) && !skillFiles.includes('WRITABLE'),
     `agent saw: ${skillFiles.replace(/\s+/g, ' ')}`,
   )
+  const keepPy = real.get('keep-py')?.out ?? ''
+  record('facts.keep-py-runs-and-is-read-only', keepPy.startsWith('usage: keep.py') && keepPy.includes('littlecms2 True') && !/UNREADABLE|WRITABLE/.test(keepPy), `agent saw: ${keepPy.replace(/\s+/g, ' ').slice(0, 300)}`)
   const shell = real.get('shell')
   fact('bash-under-nologin-without-SHELL', shell && shell.rc === 0 ? `works (${shell.out.replace(/\n/g, ' ')})` : `FAILED: R1 must add SHELL=/bin/bash (${shell?.out})`)
   record('facts.bash-runs-under-nologin', shell?.rc === 0, shell?.out ?? 'no output')
@@ -723,6 +730,13 @@ except ImportError as e:
 lib = "/opt/inhouse/lib/chart.umd.min.js"
 print("CHARTJS=%s writable=%s" % (hashlib.sha256(open(lib, "rb").read()).hexdigest(), os.access(lib, os.W_OK) or os.access(os.path.dirname(lib), os.W_OK)))
 `
+/** The images skill's keep.py, by its own tests (test_keep.py), as a pool user on the image's Python and Pillow. */
+async function probeKeepPy() {
+  const u = userNamed('s39')
+  const r = await runCommand('python3', [`${PROBES}/test_keep.py`, KEEP_PY], { uid: u.uid, gid: u.gid, cwd: '/tmp' })
+  record('keep-py.own-tests-pass', r.code === 0 && /^23 passed on Python 3\.11/m.test(r.out), r.out.trim().slice(-600))
+}
+
 const CHARTJS_SHA256 = 'c17f2ce49fb9c71ef7fb39c03f868804ac5ab34730149976eebe6b7f807bef0c'
 
 async function probeImageTools() {
@@ -2149,6 +2163,7 @@ await step('no-unsandboxed-retry', probeNoUnsandboxedRetry)
 await step('claude-dir', probeClaudeDir)
 await step('facts', probeFacts)
 await step('image-tools', probeImageTools)
+await step('keep-py', probeKeepPy)
 await step('long-tmpdir', probeLongTmpdir)
 await step('deck-preview', probeDeckPreview)
 await step('code-review', probeCodeReview)

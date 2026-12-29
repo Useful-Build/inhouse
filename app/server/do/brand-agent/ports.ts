@@ -18,6 +18,7 @@ import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/commo
 import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
 import type { ActiveRun, ModelCallTiming, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { CallImages, MadeImage } from '../../../shared/contract/images.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
 import type { SignalResult } from '../../ops/signals/types.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
@@ -178,6 +179,8 @@ export interface ChatFile {
   previewPages?: number
   /** A workbook's sheets or a PDF's pages; absent when the runner couldn't tell. */
   parts?: number
+  /** A picture an image model made: its call, place, model and size. */
+  image?: MadeImage
 }
 
 export interface FileLedgerPort {
@@ -533,6 +536,8 @@ export interface BrandAgentRpc {
    * own saves are (its `file` event, the Library's change). False when the turn is no longer open.
    */
   emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean>
+  /** How one call's pictures stand (server/images/make.ts), for the places the chat holds for them. Nothing once the turn is no longer open. */
+  imagesNoted(turnId: string, images: CallImages): Promise<void>
   /**
    * `check_back`: this turn asks for its chat to be opened again in `minutes`, to read a job's status (check-back.ts).
    * One waits per chat, three in a row at most, never from a routine's run or a long job's step. Throws on a time or

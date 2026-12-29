@@ -5,7 +5,8 @@ Here the picture does the work. A page of tidy cards about a product nobody can 
 ## Pictures, in this order
 
 1. **Their photos**, from `inputs/` or an app they connected. Crop them well and large.
-2. **A drawing of the real thing**, in its real colours, with `material.py`:
+2. **A made picture**: for a photo or an illustration, load the `images` skill and use `make_image`, then use the file it puts in `inputs/`. That skill says when a picture needs their photo and when their description is enough.
+3. **A drawing of the real thing**, when image making isn't there, in its real colours, with `material.py`:
 
 ```python
 import sys; sys.path.insert(0, "<skill folder>/scripts")
@@ -18,9 +19,9 @@ img = f'<img alt="Blue-green vase on a shelf" src="{uri(shot, 760)}">'
 ```
 
    Get the outline right before the texture: what makes it recognisable (the jug's spout and handle, the lamp's shade)? Draw extra parts with Pillow's ImageDraw. One light, one ground and one scale across all of them.
-3. **No picture, large type.** Better than an icon.
+4. **No picture, large type.** Better than an icon.
 
-Never invent a photo's content, a maker, a place or a quote. Say in your answer that pictures are drawings.
+Never invent a photo's content, a maker, a place or a quote. Say in your answer which pictures are drawings or were made from a description.
 
 ## A launch page
 

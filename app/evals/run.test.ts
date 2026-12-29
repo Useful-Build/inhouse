@@ -49,7 +49,7 @@ describe('the eval CLI', () => {
     expect(mixed.stdout).toMatch(/2\/2 case-repeats pass/)
   })
 
-  it.each([['skill-triggers', 60], ['skill-scanner', 8]])('--set %s runs the whole set, with --cases all or without it', (set, runs) => {
+  it.each([['skill-triggers', 66], ['skill-scanner', 8]])('--set %s runs the whole set, with --cases all or without it', (set, runs) => {
     for (const all of [[], ['--cases', 'all']]) {
       const out = fs.mkdtempSync(path.join(os.tmpdir(), 'evals-'))
       expect(cli('--target', 'fake', '--out', out, '--reps', '1', '--set', set, ...all).status).toBe(0)

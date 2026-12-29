@@ -42,6 +42,7 @@ import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
 import { listsChunk } from './screens/chat/lists-chunk'
 import { fanChunk, setsChunk } from './screens/chat/fan-chunk'
+import { mediaChunk } from './screens/chat/media-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 import { FramePage, PageFallback } from './shell/frame-page'
@@ -100,6 +101,8 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   listsChunk.load,
   // New Task's card fan and its cards (screens/chat/PickFan.tsx), so a first blank task deals at once, not after its slots.
   fanChunk.load, setsChunk.load,
+  // The pictures and videos under an answer (screens/chat/OutputMedia.tsx), so an opened task draws them with its words.
+  mediaChunk.load,
 ]
 const libraryChunk = chunk(() => import('./screens/Library'))
 const resultsChunk = chunk(() => import('./screens/Results'))

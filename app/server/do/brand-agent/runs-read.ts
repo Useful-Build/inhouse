@@ -19,9 +19,11 @@
 //   due tasks. Counts only.
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
 import { capUtf8 } from '../../../shared/cap-utf8.ts'
+import { CallImagesSchema, type CallImages } from '../../../shared/contract/images.ts'
 import { stepsSummaryOf } from '../../../shared/steps-summary.ts'
 import { TraceHelperSchema, type StepsSummary, type TraceHelper, type Trace, type TraceStep, type TraceUsage, type TraceOutcome } from '../../../shared/contract/trace.ts'
 import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
+import { imageModelName } from '../../model/image-models.ts'
 import { callsMicro } from './turn-calls.ts'
 import { ioFrom } from '@eval-trace'
 import { safeError } from '../../safe-error.ts'
@@ -119,12 +121,23 @@ export function chatSteps(sql: SqlStorage, chatId: string, scope: RunScope, befo
     held += Math.min(t.pos_to, (before ?? Number.MAX_SAFE_INTEGER) - 1) - t.pos_from + 1 - (HIDDEN_SOURCES.has(t.source ?? '') ? 1 : 0)
     try {
       const trace = traceOf(sql, t.turn_id, scope, nowMs)
-      if (trace) out[t.turn_id] = stepsSummaryOf(trace)
+      const images = imageCalls(sql, t.turn_id)
+      if (trace) out[t.turn_id] = { ...stepsSummaryOf(trace), ...(images.length === 0 ? {} : { images }) }
     } catch (err) {
       console.error({ event: 'chat_steps_unreadable', chatId, turnId: t.turn_id, error: safeError(err) })
     }
   }
   return out
+}
+
+/** The turn's image calls as they last stood, in the order they were made. */
+function imageCalls(sql: SqlStorage, turnId: string): CallImages[] {
+  const calls = new Map<string, CallImages>()
+  for (const r of sql.exec<{ images: string }>("SELECT json_extract(json, '$.images') AS images FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.images') IS NOT NULL ORDER BY n", turnId).toArray()) {
+    const c = CallImagesSchema.parse(JSON.parse(r.images))
+    calls.set(c.call, c)
+  }
+  return [...calls.values()]
 }
 
 /**
@@ -279,7 +292,8 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
       // A refused call never ran (the model service's own error, closed at zero); an open one (no close yet) carries only
       // its last renew's running usage, so neither reads as a finished zero-token step. Both lead with the model, as the
       // trace window's plain view reads a model step's detail after its first ` · `.
-      const counts = `${input} in · ${output} out`
+      // An image model's call is paid by the picture and has no tokens to count.
+      const counts = imageModelName(c.model) === undefined ? `${input} in · ${output} out` : 'images'
       const detail = u?.refused === true ? `${c.model} · refused by the model service`
         : c.closed_at_ms === null ? `${c.model} · in progress${input + output > 0 ? ` · ${counts} so far` : ''}`
         : `${counts}${c.state === 'cut' ? ' · cut' : ''}`

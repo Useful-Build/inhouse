@@ -7,6 +7,7 @@ import type { NotifyDeps } from '../tools/notifications/deps.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-back.ts'
 import type { CheckOffDoor } from '../tools/routines/check-off.ts'
+import type { ImagesAsk, ImagesMade, ImagesRefused } from '../../images/make.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
 export interface ToolScope {
@@ -28,6 +29,8 @@ export interface ToolScope {
   personAsking?: true
   /** Others read this chat (slack/shared.ts): a tool uses and shows only what's the whole team's or this chat's. */
   othersRead?: true
+  /** Aborts when the agent's request is closed (a Stop, or the engine gave up waiting). */
+  signal?: AbortSignal
 }
 
 /** An MCP `CallToolResult` (2025-11-25): text the model reads, the same data as `structuredContent`, `isError` on a refusal. */
@@ -37,7 +40,7 @@ export interface ToolResult {
   isError?: true
 }
 
-/** The 28 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools, `check_back` and the three supply tools); `tools/index.ts` checks at load that they equal the registry's. */
+/** The 30 tool names of the registry (agent-tools, plus `connect_propose`, `skill_save`, `member_find`, the three Library tools, `check_back`, the three supply tools, `make_image` and `remove_background`); `tools/index.ts` checks at load that they equal the registry's. */
 export const INHOUSE_TOOL_NAMES = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
   'approval_request', 'approval_get', 'approval_list', 'approval_withdraw',
@@ -49,6 +52,7 @@ export const INHOUSE_TOOL_NAMES = [
   'library_search', 'library_get', 'library_delete',
   'check_back',
   'supply_get', 'supply_save', 'purchase_order_close',
+  'make_image', 'remove_background',
 ] as const
 export type InhouseToolName = (typeof INHOUSE_TOOL_NAMES)[number]
 
@@ -70,6 +74,8 @@ export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'r
   check_back: 'team',
   // The plan, the supply facts and the team's rules are the team's, the same for every member.
   supply_get: 'team', supply_save: 'team', purchase_order_close: 'team',
+  // A picture is the team's, like any file the agent makes, and so are the Library files it may start from.
+  make_image: 'team', remove_background: 'team',
 }
 
 /** What a handler gets besides its arguments: the Worker's bindings it reads through (each area opens its own store). */
@@ -93,6 +99,8 @@ export interface ToolDeps {
   // The one brand setting a tool may change, the tools the store check leaves out, and nothing else of the settings.
   // Absent: that change throws.
   checkOff?: CheckOffDoor
+  // The image models (server/images/make.ts) and the Admin's switch for them. Absent: the image tools throw.
+  images?: { on(): Promise<boolean>; make(scope: ToolScope, ask: ImagesAsk): Promise<ImagesMade | ImagesRefused>; cutOut(scope: ToolScope, images: readonly string[]): Promise<ImagesMade | ImagesRefused> }
 }
 
 /**

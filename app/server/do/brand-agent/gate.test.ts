@@ -36,9 +36,9 @@ async function liveTurn(h: Harness, chat = 'c1', key = 'key-gate1'): Promise<Sen
 
 /** An admit whose answer the test reads once it came (undefined while the call waits). */
 interface Asked { v?: AdmitAnswer }
-const ask = (h: Harness, turnId: string, callId: string, worst: number): Asked => {
+const ask = (h: Harness, turnId: string, callId: string, worst: number, model = 'claude-sonnet-5-6'): Asked => {
   const r: Asked = {}
-  void h.core.admitModelCall(turnId, callId, W(worst)).then(v => { r.v = v })
+  void h.core.admitModelCall(turnId, callId, { ...W(worst), model }).then(v => { r.v = v })
   return r
 }
 const GRANTED = { granted: true }
@@ -604,6 +604,29 @@ describe('waits: money, order, bounds (8.2 rules 1 and 3)', () => {
     const sent = h.usage.calls.find(c => c.method === 'settle')!
     expect(sent.args[1]).toBe(57_000)
     expect(sent.args[4]).toEqual({ 'claude-opus-5-6': 50_000, 'claude-sonnet-5-6': 7_000 })
+  }))
+
+  it('a turn that makes images settles them with its model calls, each under its own model; one never closed at its worst', () => inAgent(async h => {
+    const t = (await liveTurn(h)).turnId
+    const open = async (callId: string, model: string, worst: number) => {
+      const r = ask(h, t, callId, worst, model)
+      await settle()
+      expect(r.v).toEqual(GRANTED)
+      await h.core.renewModelCall(t, callId, U(0))
+    }
+    await open('c1', 'claude-sonnet-5-6', 20_000)
+    // Three images beside an open model call: both hold their worst case.
+    await open('i1', 'meta/muse-image-2.0', 30_000)
+    await h.core.releaseModelCall(t, 'i1', { usage: U(20_000), cut: false })
+    await h.core.releaseModelCall(t, 'c1', { usage: U(7_000), cut: false })
+    await open('i2', 'google/nano-banana-3', 41_000)
+    await settle()
+    await h.tick(61 * SEC)
+    h.push(t, ...fullAnswer('done', 2))
+    await settle()
+    const sent = h.usage.calls.find(c => c.method === 'settle')!
+    expect(sent.args[1]).toBe(68_000)
+    expect(sent.args[4]).toEqual({ 'claude-sonnet-5-6': 7_000, 'google/nano-banana-3': 41_000, 'meta/muse-image-2.0': 20_000 })
   }))
 
   it('the sweep\'s reader keeps a model whose first call is still open and unpriced', () => inAgent(async h => {

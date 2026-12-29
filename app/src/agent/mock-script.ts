@@ -357,6 +357,11 @@ const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes fr
  * the picture and plays the clip in place, and gives the project's own link in that tool, which the chat draws as a tool
  * link with its host (the server's stamp, `toolLinks`). The link ends its line, so nothing touches it.
  */
+// Built-in image making: four prints, one of which doesn't come, or ten; and the one the person asks for again.
+const IMAGES_ASK = /\briviera prints?\b/i
+const IMAGE_AGAIN_ASK = /^Try the image "[^"]+" again/
+export const IMAGES_STEPS: readonly string[] = ['Skill', 'mcp__inhouse__make_image']
+export const IMAGES_ANSWER = { some: 'Here are three of the four Riviera prints. The third took too long, so you can ask for it again.', all: 'Here are ten Riviera prints, all bold cut paper with no text.', again: "Here's that print again." } as const
 const MEDIA_ASK = /\bproduct shots?\b/i
 export const MEDIA_FILES: ReadonlySet<string> = new Set(['brightframe-81f17b6dcb.png', 'brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
 export const MEDIA_TOOL_LINK = 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9'
@@ -1087,6 +1092,16 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
   }
   if (SAVED_FILES_ASK.test(q)) {
     return { thinking: ['mcp__apps__orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && f.name !== SLIDES_FILE && !EVERY_FORMAT_FILES.has(f.name) && !MEDIA_FILES.has(f.name)) }
+  }
+  if (IMAGE_AGAIN_ASK.test(q)) {
+    return { thinking: [...IMAGES_STEPS], delayMs: 1700, trace: 'generic', parts: [text(IMAGES_ANSWER.again)], images: { call: 2, make: 1, order: [1] } }
+  }
+  if (IMAGES_ASK.test(q)) {
+    const ten = /\b(ten|10)\b/i.test(q)
+    return {
+      thinking: [...IMAGES_STEPS], delayMs: 1700, trace: 'generic', parts: [text(ten ? IMAGES_ANSWER.all : IMAGES_ANSWER.some)],
+      images: ten ? { call: 1, make: 10, order: [2, 7, 4, 1, 10, 3, 5, 9, 8, 6] } : { call: 0, make: 4, order: [2, 4, 1, 3], missed: { n: 3, why: 'late' } },
+    }
   }
   if (MEDIA_ASK.test(q)) {
     return { thinking: [...MEDIA_STEPS], delayMs: fb.delayMs, trace: 'generic', parts: [{ type: 'text', text: MEDIA_ANSWER, toolLinks: [MEDIA_TOOL_LINK] }], files: DEMO_FILES.filter(f => MEDIA_FILES.has(f.name)) }

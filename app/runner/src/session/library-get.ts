@@ -34,10 +34,10 @@ export const BRING_IN_FAILED =
 const context = (additionalContext: string): HookJSONOutput => ({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext } })
 
 /**
- * The `path` a successful `library_get` answered: its data block (`{"file_id":...,"path":"inputs/..."}`), however the
- * SDK hands the MCP result over (the content blocks, the result with them, or their text joined); null for a refusal.
+ * What `read` takes from a successful answer's data block, however the SDK hands the MCP result over (the content blocks,
+ * the result with them, or their text joined); null for a refusal, or when no block has it.
  */
-export function pathOf(response: unknown): string | null {
+export function readAnswer<T>(response: unknown, read: (data: Record<string, unknown>) => T | undefined): T | null {
   const seen: unknown[] = [response]
   for (let i = 0; i < seen.length && i < 64; i++) {
     const v = seen[i]
@@ -55,12 +55,17 @@ export function pathOf(response: unknown): string | null {
     else if (typeof v === 'object' && v !== null) {
       const o = v as Record<string, unknown>
       if (o.isError === true || typeof o.error === 'string') return null
-      if (typeof o.file_id === 'string' && typeof o.path === 'string' && o.path.startsWith('inputs/')) return o.path
+      const found = read(o)
+      if (found !== undefined) return found
       seen.push(...Object.values(o))
     }
   }
   return null
 }
+
+/** The `path` a successful `library_get` answered (`{"file_id":...,"path":"inputs/..."}`); null for a refusal. */
+export const pathOf = (response: unknown): string | null =>
+  readAnswer(response, (o) => (typeof o.file_id === 'string' && typeof o.path === 'string' && o.path.startsWith('inputs/') ? o.path : undefined))
 
 /**
  * The hook: after each successful `library_get` call, `bringIn` brings the answered path in; when it isn't there after

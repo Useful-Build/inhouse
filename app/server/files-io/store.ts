@@ -6,6 +6,8 @@
 // row keeps the hash counted as it streamed (R2 keeps its own MD5 of a single-part put).
 import type { ChatFile } from '../do/brand-agent/ports.ts'
 import type { TurnFile } from '../../shared/contract/runs.ts'
+import type { MadeImage } from '../../shared/contract/images.ts'
+import { imageModelName } from '../model/image-models.ts'
 import { chatFileKey, previewKey } from '../db/r2-keys.ts'
 import type { KeyedBucket } from '../db/r2-keys.ts'
 import { all, first, runBatch, stmt } from '../db/sql.ts'
@@ -33,6 +35,11 @@ interface Row {
   preview_bytes: number | null
   preview_pages: number | null
   parts: number | null
+  ai_model: string | null
+  ai_call: string | null
+  ai_n: number | null
+  width: number | null
+  height: number | null
 }
 
 /** A saved file with where its bytes are and when it was made. */
@@ -53,9 +60,14 @@ const previewPages = (r: Pick<Row, 'preview_pages'>): { previewPages?: number } 
 /** A workbook's sheets or a PDF's pages, when the save could tell. */
 const partsOf = (r: Pick<Row, 'parts'>): { parts?: number } => (r.parts === null ? {} : { parts: r.parts })
 
+/** An image model's picture, as the chat's grid places it. */
+const imageOf = (r: Pick<Row, 'ai_model' | 'ai_call' | 'ai_n' | 'width' | 'height'>): { image?: MadeImage } =>
+  r.ai_model === null || r.ai_call === null || r.ai_n === null ? {}
+    : { image: { call: r.ai_call, n: r.ai_n, model: imageModelName(r.ai_model) ?? r.ai_model, ...(r.width === null || r.height === null ? {} : { width: r.width, height: r.height }) } }
+
 const file = (r: Row): StoredFile => ({
   id: r.id, chatId: r.chat_id, kind: r.kind, path: r.path, name: r.name, contentType: r.content_type, bytes: r.bytes, sha256: r.sha256,
-  turnId: r.turn_id, r2Key: r.r2_key, createdAtMs: r.created_at_ms, createdBy: r.created_by, ...previewPages(r), ...partsOf(r),
+  turnId: r.turn_id, r2Key: r.r2_key, createdAtMs: r.created_at_ms, createdBy: r.created_by, ...previewPages(r), ...partsOf(r), ...imageOf(r),
   preview: r.preview_key !== null && r.preview_bytes !== null && r.preview_pages !== null && r.preview_pages > 0
     ? { r2Key: r.preview_key, bytes: r.preview_bytes, pages: r.preview_pages } : null,
 })
@@ -74,10 +86,13 @@ export const savedOfTurnsStmt = (chatId: string, turns: Stmt): Stmt => stmt(
 /** A `savedOfTurnsStmt` row: `turn_id IN (...)`, so never null. */
 export type TurnFileRow = Row & { turn_id: string }
 export const turnFileOf = (r: TurnFileRow): TurnFile =>
-  ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r), ...partsOf(r) })
+  ({ turnId: r.turn_id, fileId: r.id, name: r.name, bytes: r.bytes, contentType: r.content_type, ...previewPages(r), ...partsOf(r), ...imageOf(r) })
 
 /** A turn's outputs and their previews, pending ones at their declared size: what the answer's total counts. */
 const ANSWER_BYTES = "COALESCE((SELECT SUM(bytes + COALESCE(preview_bytes, 0)) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0)"
+
+/** The pictures image models made since a moment, by when their places were taken. */
+const AI_MADE = '(SELECT COUNT(*) FROM chat_files WHERE ai_model IS NOT NULL AND created_at_ms >= ?)'
 
 /**
  * A row that already holds `path` for this turn: the chat's current saved file, or a pending output of the turn begun
@@ -153,6 +168,30 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
+     * Takes places for pictures a model is about to make, all of them or none, in one conditional insert before any is
+     * paid for: within the turn's `maxPerTurn` files and `maxAnswerBytes` (each at its slot's `bytes`), and the brand's
+     * `maxPerDay` pictures made since `dayFrom`. The rows are `reserveOutput`'s, marked with the model and the call that make them and each one's place in it.
+     */
+    async reserveImages(slots: readonly OutputSlot[], by: { model: string; call: string }, most: { perTurn: number; answerBytes: number; perDay: number; dayFrom: number }): Promise<boolean> {
+      const { chatId, turnId, nowMs } = slots[0]!
+      const bytes = slots.reduce((sum, s) => sum + (s.bytes ?? 0), 0)
+      const [r] = await runBatch(db, [stmt(
+        `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, ai_model, ai_call, ai_n)
+         SELECT value ->> 'id', ?, 'output', value ->> 'path', value ->> 'name', '', value ->> 'bytes', '', value ->> 'r2Key', 'pending', ?, NULL, ?, ?, ?, key + 1
+         FROM json_each(?)
+         WHERE (SELECT COUNT(*) FROM chat_files WHERE turn_id = ? AND kind = 'output') + ? <= ? AND ${ANSWER_BYTES} + ? <= ? AND ${AI_MADE} + ? <= ?`,
+        chatId, turnId, nowMs, by.model, by.call, JSON.stringify(slots.map(s => ({ id: s.id, path: s.path, name: s.name, bytes: s.bytes ?? 0, r2Key: s.r2Key }))),
+        turnId, slots.length, most.perTurn, turnId, bytes, most.answerBytes, most.dayFrom, slots.length, most.perDay,
+      )])
+      return (r?.meta.changes ?? 0) === slots.length
+    },
+
+    /** How many pictures the brand's models made since `dayFrom`, the ones being made now included. */
+    async imagesMadeSince(dayFrom: number): Promise<number> {
+      return (await first<{ n: number }>(db, stmt(`SELECT ${AI_MADE} AS n`, dayFrom)))?.n ?? 0
+    },
+
+    /**
      * Whether `path` is already held for this turn: `kept` (saved, or its bytes are in and its confirm is
      * on its way), `deleted` (saved, and the person deleted it in the Library: it waits in the trash, so it is neither
      * kept nor free to save again), `saving` (another call is writing it), or null when it's free.
@@ -172,11 +211,11 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
-     * The reserved output's bytes are in R2: its type, size and hash (still `pending`). False when no pending row of that
+     * The reserved output's bytes are in R2: its type, size and hash, and a made picture's pixels (still `pending`). False when no pending row of that
      * id was there to change (the sweep expired it, or a purge deleted it, while the bytes were written).
      */
-    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string }): Promise<boolean> {
-      const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ? WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, id)])
+    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string; width?: number; height?: number }): Promise<boolean> {
+      const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ?, width = ?, height = ? WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, f.width ?? null, f.height ?? null, id)])
       return (r?.meta.changes ?? 0) === 1
     },
 
@@ -276,6 +315,7 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
         id, chat_id: f.chatId, kind: 'input', path: `inputs/${id}-${f.name}`, name: f.name, content_type: s.contentType,
         bytes: s.bytes, sha256: s.sha256, r2_key: r2Key, state: 'saved', turn_id: null,
         created_by: f.createdBy, created_at_ms: f.nowMs, replaced_at_ms: null, preview_key: null, preview_bytes: null, preview_pages: null, parts: null,
+        ai_model: null, ai_call: null, ai_n: null, width: null, height: null,
       }
       await runBatch(db, [stmt(
         `INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms)
@@ -310,6 +350,15 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     /** The chat's current saved file at `path`, or null. */
     async currentAt(chatId: string, path: string): Promise<StoredFile | null> {
       const row = await first<Row>(db, stmt("SELECT * FROM chat_files WHERE chat_id = ? AND path = ? AND state = 'saved' AND replaced_at_ms IS NULL", chatId, path))
+      return row ? file(row) : null
+    },
+
+    /**
+     * This turn's own file at `path`, its newest copy: saved, or only sent (`pending`, its bytes in): one the runner sent for
+     * a call mid-run, which nothing confirms, so the sweep takes it later. Null when the turn sent none.
+     */
+    async turnFileAt(chatId: string, turnId: string, path: string): Promise<StoredFile | null> {
+      const row = await first<Row>(db, stmt("SELECT * FROM chat_files WHERE chat_id = ? AND turn_id = ? AND path = ? AND kind = 'output' AND sha256 <> '' ORDER BY created_at_ms DESC, id DESC LIMIT 1", chatId, turnId, path))
       return row ? file(row) : null
     },
 

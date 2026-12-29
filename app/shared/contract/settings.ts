@@ -70,7 +70,7 @@ const SETTING_LABELS: Record<string, string> = {
   's:job_cap': 'Per-job limit', 's:currency': 'Display currency', 'stage': 'Stage', 'g:mode': 'Default model',
   'l:daily': 'Daily limit', 'l:restock': 'Largest restock', 'd:chats': 'Tasks', 'd:steps': 'Activity history',
   't:max_turns': 'Max steps per answer', 't:webfetch': 'Web pages the agent may read',
-  't:websearch': 'Search the web', 't:webfetch_on': 'Read web pages', 't:webfetch_mode': 'Which websites it can read',
+  't:websearch': 'Search the web', 't:webfetch_on': 'Read web pages', 't:images': 'Make images', 't:webfetch_mode': 'Which websites it can read',
   't:mcp_writes': 'Changes in connected tools', // retired with its switch (one-door slice 4): old audit lines still name it
   't:mcp_member_approve': 'Members can use changes',
   't:check_off': 'Tools the store check leaves out',

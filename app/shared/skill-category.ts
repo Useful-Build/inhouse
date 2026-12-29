@@ -11,7 +11,7 @@ export const SKILL_CATEGORY_TITLE: Readonly<Record<SkillCategory, string>> = {
 /** Our own skills, by the name in their file. A name here with no skill behind it does nothing. */
 const BUILT_IN: Readonly<Record<string, SkillCategory>> = {
   pdf: 'documents', word: 'documents', spreadsheet: 'documents', slides: 'documents',
-  'brand-writing': 'writing', 'design-taste': 'writing', 'visual-design': 'writing',
+  'brand-writing': 'writing', 'design-taste': 'writing', 'visual-design': 'writing', images: 'writing',
   'about-inhouse': 'inhouse', 'skill-creator': 'inhouse', 'skill-scanner': 'inhouse',
 }
 

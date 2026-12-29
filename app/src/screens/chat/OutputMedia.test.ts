@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The pictures and videos under an answer (FileChip.tsx `OutputMedia`). Ways it could break, written first:
+// The pictures and videos under an answer (OutputMedia.tsx). Ways it could break, written first:
 //  - a video reads its file before its card is near the screen (a long chat fetches every clip at once);
 //  - the player misses the browser's controls, plays full screen on a phone, reads the whole file, or opens on a blank box;
 //  - a file of another type gets a card here, or a video is asked for from the SVG preview route;
@@ -14,7 +14,7 @@ import type { LargeMedia } from './ImageWindow'
 const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; index: number; onClose: () => void }[] }))
 // The viewer is the lightbox library in its own chunk: here it is what it was handed.
 vi.mock('./ImageWindow', () => ({ default: (p: { items: readonly unknown[]; index: number; onClose: () => void }) => { fake.viewer.push(p); return createElement('div', { 'data-viewer': '' }) } }))
-const { OutputMedia } = await import('./FileChip')
+const { OutputMedia } = await import('./OutputMedia')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -57,9 +57,14 @@ const videos = () => [...host.querySelectorAll<HTMLVideoElement>('[data-output-v
 const comeNear = (name: string) => act(() => { for (const w of watchers) if (w.el?.closest('[data-output-figure]')?.textContent?.includes(name)) w.near() })
 const settle = () => act(async () => { await vi.dynamicImportSettled() })
 
-test('a picture and a video each get a card; a file of another type gets none', () => {
+test('a picture and a video each get a card; a file of another type gets none', async () => {
+  render([PNG, CSV, MOV, WEBM])
+  expect(figures()).toHaveLength(2)
+  // Two pictures share the grid (PictureGrid.tsx), each a tile of its own.
   render([PNG, CSV, SVG, MOV, WEBM])
-  expect(figures()).toHaveLength(3)
+  await settle()
+  expect(host.querySelectorAll('[data-picture="ready"]')).toHaveLength(2)
+  expect(figures()).toHaveLength(1)
   expect([...host.querySelectorAll<HTMLImageElement>('[data-output-image]')].map(i => i.getAttribute('src'))).toEqual([PNG.src, SVG.src])
   expect(host.textContent).not.toContain('numbers.csv')
   expect(host.textContent).not.toContain('clip.mov')
@@ -112,6 +117,7 @@ test('Enlarge on a video stops its card and opens the viewer on it, at the secon
 
 test('a click on a picture opens the viewer on that picture, an SVG marked as one', async () => {
   render([PNG, SVG])
+  await settle()
   act(() => { host.querySelector<HTMLButtonElement>('button[aria-label="Enlarge chart.svg"]')!.click() })
   await settle()
   const shown = fake.viewer.at(-1)!

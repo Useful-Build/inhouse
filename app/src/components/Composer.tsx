@@ -10,7 +10,7 @@ import type { ChangeEvent, ClipboardEvent, DragEvent, MouseEvent, ReactElement }
 import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
 import { focusAtEnd } from '../lib/focus-field'
-import { dropFile, keepFile } from '../state/pending-files'
+import { MAX_FILES, dropFile, keepFile } from '../state/pending-files'
 import { activeMode, chatTools, emptyToolsNote, modelsReady, thinkingModes, toolDetail } from '../state/derive'
 import { adminNames } from '../lib/admins'
 import { openAnswering, openChatKey, toolsScope, useCtx, useUi } from '../state/store'
@@ -123,7 +123,6 @@ export type ComposerFlex = {
 }
 
 // Phase 1 limits on files a person adds. A file over them shows why and isn't added.
-const MAX_FILES = 10
 const MAX_MB = 50
 /** The phone layout's breakpoint (App.tsx), read directly: the store's `phone` is set after the first render. */
 export const PHONE_QUERY = '(max-width: 760px)'

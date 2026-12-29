@@ -1,0 +1,465 @@
+// One `make_image` or `remove_background` call, run here on the server: the agent's container has no way out to a model or
+// a file host. Both go one way (`produce`), so they share the limits, the money and what happens on a failure. In order:
+//  1. the pictures to work from are read (the Library's files, this chat's own attachments and what this turn's agent wrote
+//     to `outputs/`, nobody else's);
+//  2. a place is taken for every picture before any is paid for (files-io/store.ts `reserveImages`): the turn's file
+//     limits and the brand's day limit, in one insert, so calls at the same moment can't pass a limit together;
+//  3. the spend gate admits the call as it does a model call (do/brand-agent/gate.ts), at its most expensive outcome, so
+//     its price counts toward the month's cap under the image model's own name;
+//  4. the pictures are made, and each is saved to the chat the moment it's in, so one that fails costs the others nothing;
+//  5. the gate gets what was spent: a picture's price, or the tokens its answer names; a request the service refused is
+//     free, one that went out and never answered counts whole (it may have been billed), one never sent is free.
+// A Stop closes the agent's request, which ends the work here: requests out are dropped, and a picture that lands after
+// its turn is over is deleted.
+import type { ImageAsk, ImageModel, TokenRates } from '../model/image-models.ts'
+import { CUTOUT_MODEL, endingOf, picturesOf, usageMicro } from '../model/image-models.ts'
+import type { ModelCallUsage } from '../do/brand-agent/ports.ts'
+import type { EgressRpc } from '../egress/deps.ts'
+import { IMAGE_CALL_MS, PreSendError, type CallMeta, type ImageUpstream } from '../egress/gateway.ts'
+import { endsWith, fetchChecked, PICTURE_TYPES, type MediaDeps } from '../egress/media.ts'
+import { readCapped } from '../db/handler-kit.ts'
+import { chatFileKey } from '../db/r2-keys.ts'
+import { FILE_CAPS } from '../files-io/caps.ts'
+import type { FileStore } from '../files-io/store.ts'
+import type { LibraryStore } from '../files/store.ts'
+import { instantOf, intlZone } from '../routines/slots.ts'
+import { safeError } from '../safe-error.ts'
+import { IMAGES_PER_DAY, REFERENCES_MAX_BYTES } from './limits.ts'
+import { isTurned, pixelSize, type PixelSize } from './size.ts'
+import type { ImageNotMade } from '../../shared/contract/images.ts'
+import { sniffType } from '../../shared/files/sniff.ts'
+
+/** Whose day that is: one for every brand, not the brand's own zone. */
+const DAY_ZONE = 'Europe/Berlin'
+/** What each picture is counted at toward the answer's file total until its size is known: the total's share of one file. */
+export const IMAGE_HOLD_BYTES = FILE_CAPS.maxAnswerBytes / FILE_CAPS.maxFilesPerTurn
+/** The same for a picture over 1K, which can be a file many times as large. */
+export const LARGE_IMAGE_HOLD_BYTES = 4 * IMAGE_HOLD_BYTES
+/** The largest picture kept: a 4K PNG is about 20 MB. Each is held whole, so fewer large ones are made at once. */
+export const IMAGE_MAX_BYTES = 32 * 1024 * 1024
+/** The types every image model reads. */
+const REFERENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+/** Requests out at once; fewer when each carries heavy references or brings back a large picture. */
+const AT_ONCE = 5
+const AT_ONCE_HEAVY = 3
+/** The same for large pictures to cut out: each one's bytes are held with its cut-out's. */
+const CUTOUTS_AT_ONCE_HEAVY = 2
+const HEAVY_REFERENCES_BYTES = 4 * 1024 * 1024
+/** The gate's answer, all the requests, then one download: together under the 3 minutes the agent waits for a tool. */
+export const ADMIT_MS = 20_000
+export const WORK_MS = 130_000
+export const DOWNLOAD_MS = 20_000
+/** The call's lease at the gate is 60 seconds. */
+const RENEW_EVERY_MS = 20_000
+/** An answer's addresses; a picture sent inline is base64. */
+const ANSWER_MAX_BYTES = 48 * 1024 * 1024
+
+/** Whose turn it is. `signal` aborts when the agent's request is closed (a Stop). */
+export interface ImageRun { chatId: string; turnId: string; requestId?: string; signal?: AbortSignal }
+/**
+ * `references` and `mask`: a Library file's id, an attachment's, or the `outputs/` path of a file this turn's agent wrote
+ * (the runner sends that file just before the call, runner/src/session/make-image.ts).
+ */
+export interface ImagesAsk extends ImageAsk { model: ImageModel; count: number }
+
+export interface MadeImage { fileId: string; name: string; bytes: number; contentType: string }
+/** One that isn't there: its place among the call's, the name the chat's Retry asks for it by, and for a cut-out the picture it was of. */
+export interface ImageFailure { n: number; name: string; why: ImageNotMade; input?: string }
+export type ImagesRefused =
+  /** `reference_turned`: its pixels lie on their side or upside down, with a note to turn them (`isTurned`). */
+  | { refused: 'reference_not_found' | 'reference_type' | 'reference_turned'; fileIds: string[] }
+  /** `fileIds`: each of these alone; absent: all of them together. */
+  | { refused: 'references_too_large'; fileIds?: string[] }
+  | { refused: 'mask_type' }
+  /** The mask isn't the size of the first reference; null for a size that can't be read. */
+  | { refused: 'mask_size'; mask: PixelSize | null; picture: PixelSize | null }
+  | { refused: 'day_limit'; left: number }
+  | { refused: 'answer_full' | 'spending_limit' | 'busy' | 'stopped' }
+export type ImagesMade = { made: MadeImage[]; failed: ImageFailure[] }
+
+export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'record' | 'timeout' | 'newFileId' | 'now' | 'log'> {
+  files: Pick<FileStore, 'inputsOf' | 'turnFileAt' | 'readBytes' | 'reserveImages' | 'imagesMadeSince' | 'putBytes' | 'completeOutput' | 'confirm' | 'dropOutput' | 'outputState' | 'deleteBytes'>
+  library: Pick<LibraryStore, 'live' | 'readObject'>
+  rpc: Pick<EgressRpc, 'admitModelCall' | 'renewModelCall' | 'releaseModelCall' | 'emitTurnFile' | 'imagesNoted'>
+  upstream: ImageUpstream
+  newCallId(): string
+  setInterval(fn: () => void, ms: number): ReturnType<typeof setInterval>
+  clearInterval(t: ReturnType<typeof setInterval>): void
+}
+
+type Place = { id: string; name: string; path: string; r2Key: string }
+
+/** Midnight of this day in Berlin. */
+export function dayFrom(nowMs: number): number {
+  const zone = intlZone(DAY_ZONE)
+  return instantOf(zone, zone(nowMs).date, '00:00')
+}
+
+/** A file's name from the prompt's first words, so the Library's search finds it, and a mark of the call's own. */
+export function pictureName(prompt: string, mark: string, n: number, ending: string): string {
+  const words = prompt.normalize('NFKD').toLowerCase().match(/[a-z0-9]+/g) ?? []
+  return `${[...words.slice(0, 5).join('-').slice(0, 40).split('-').filter(w => w !== ''), mark, n].join('-')}.${ending}`
+}
+
+const base64 = (b: Uint8Array): string => {
+  let out = ''
+  for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode(...b.subarray(i, i + 0x8000))
+  return btoa(out)
+}
+
+interface Found { ref: string; type: string; bytes: number; read(): Promise<ReadableStream | null> }
+
+/** The pictures these name, in order, each its own size at most: only files this person's team or this chat holds, and only pictures. */
+async function lookUp(run: ImageRun, refs: readonly string[], d: ImageDeps): Promise<Found[] | ImagesRefused> {
+  const found: Found[] = []
+  const missing: string[] = []
+  for (const ref of refs) {
+    const f = ref.startsWith('outputs/') ? await d.files.turnFileAt(run.chatId, run.turnId, ref) : null
+    const row = f === null ? await d.library.live(ref) : null
+    const own = f === null && row === null ? await d.files.inputsOf(run.chatId, [ref]) : null
+    const mine = f ?? (own !== null && 'ok' in own ? own.files[0]! : null)
+    if (row !== null) found.push({ ref, type: row.content_type, bytes: row.bytes, read: async () => (await d.library.readObject(row))?.body ?? null })
+    else if (mine !== null) found.push({ ref, type: mine.contentType, bytes: mine.bytes, read: () => d.files.readBytes(mine) })
+    else missing.push(ref)
+  }
+  if (missing.length > 0) return { refused: 'reference_not_found', fileIds: missing }
+  const wrong = found.filter(f => !REFERENCE_TYPES.includes(f.type))
+  return wrong.length > 0 ? { refused: 'reference_type', fileIds: wrong.map(f => f.ref) } : found
+}
+
+/** A found picture's bytes, or null when they're gone. */
+async function bytesOfFound(f: Found): Promise<Uint8Array | null> {
+  const body = await f.read()
+  return body === null ? null : new Uint8Array(await new Response(body).arrayBuffer())
+}
+const dataAddress = (f: Found, bytes: Uint8Array) => `data:${f.type};base64,${base64(bytes)}`
+
+/**
+ * The gateway's own codes for an account that can't pay (developers.cloudflare.com/ai-gateway/reference/troubleshooting/,
+ * read 2026-12-29): no prepaid credits, no credentials, or a gateway without Unified Billing. One of them is a plain 400,
+ * so the status isn't enough. Its rate limit (2018) and a short outage (7005) aren't here: those pass by themselves.
+ */
+const CANT_PAY_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2009|2021|2036|2042|2044|2049|2052)\b/
+/** "Quota" alone isn't one of these: Google's limit per minute says it too, down to "check your plan and billing details". */
+const CANT_PAY_WORDS = /insufficient[\w ]{0,40}(?:balance|credit|funds)|insufficient_quota/i
+/** The gateway's "Failed to get response from provider", a plain 400. */
+const NO_ANSWER_CODE = /"(?:code|internalCode)"\s*:\s*"?2005\b/
+
+/** What an error answer means. The body is only searched for a refusal by policy or for payment, never logged or passed on. */
+function failureOf(status: number, body: string): ImageNotMade {
+  if (CANT_PAY_CODE.test(body) || CANT_PAY_WORDS.test(body)) return 'setup'
+  if (/content_policy_violation|moderat/i.test(body)) return 'policy'
+  if (status === 401 || status === 402 || status === 403) return 'setup'
+  if (status === 429) return 'busy'
+  if (status === 408 || status === 504) return 'late'
+  if (NO_ANSWER_CODE.test(body)) return 'service'
+  return status >= 400 && status < 500 ? 'rejected' : 'service'
+}
+
+/** Whether the request reached the provider and only its answer is missing. */
+const wentUnanswered = (status: number, body: string): boolean => status === 408 || status === 504 || NO_ANSWER_CODE.test(body)
+
+const usageOf = (micro: number): ModelCallUsage => ({ inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
+
+const aborted = (signal: AbortSignal) => new Promise<null>(resolve => {
+  if (signal.aborted) resolve(null)
+  signal.addEventListener('abort', () => resolve(null), { once: true })
+})
+
+/** What one call makes, and what each picture may cost. */
+interface Work {
+  /** The model, as the gate, the file rows and the Usage page know it. */
+  model: string
+  rates: TokenRates | null
+  /** The most one picture costs; its price, when `rates` is null. */
+  price: number
+  /** Their shape, for the places the chat holds for them. */
+  shape: PixelSize
+  /** Each picture's file name. */
+  names: readonly string[]
+  /** For a cut-out, what each is of, as the agent named it. */
+  inputs?: readonly string[]
+  /** The files can be many times a usual picture's size. */
+  large: boolean
+  /** Requests out at once. */
+  lanes: number
+  /** One request makes all of them. */
+  several: boolean
+  /** All are of one prompt: once it's refused, it isn't sent again. */
+  onePrompt: boolean
+  /** The body of the request for these pictures (by their place in `names`). Throws when it can't be made: nothing is sent. */
+  body(these: readonly number[]): Promise<Record<string, unknown>>
+}
+
+export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): Promise<ImagesMade | ImagesRefused> {
+  const { model, count } = ask
+  const found = await lookUp(run, [...ask.references, ...(ask.mask === undefined ? [] : [ask.mask])], d)
+  if ('refused' in found) return found
+  const total = found.reduce((sum, f) => sum + f.bytes, 0)
+  if (total > REFERENCES_MAX_BYTES) return { refused: 'references_too_large' }
+  const bytes: Uint8Array[] = []
+  for (const f of found) {
+    const b = await bytesOfFound(f)
+    if (b === null) return { refused: 'reference_not_found', fileIds: [f.ref] }
+    bytes.push(b)
+  }
+  let pixels: number | undefined
+  if (ask.mask !== undefined) {
+    if (found.at(-1)!.type !== 'image/png') return { refused: 'mask_type' }
+    // The mask was drawn over the pixels one way up: a model that turns the photo first would keep the wrong ones.
+    if (isTurned(bytes[0]!)) return { refused: 'reference_turned', fileIds: [found[0]!.ref] }
+    const [picture, mask] = [pixelSize(bytes[0]!), pixelSize(bytes.at(-1)!)]
+    if (picture === null || mask === null || picture.width !== mask.width || picture.height !== mask.height) return { refused: 'mask_size', mask, picture }
+    pixels = picture.width * picture.height
+  }
+  const data = found.map((f, i) => dataAddress(f, bytes[i]!))
+  const { mask, ...rest } = ask
+  const sent: ImageAsk = mask === undefined ? { ...rest, references: data } : { ...rest, references: data.slice(0, -1), mask: data.at(-1)! }
+  const large = (ask.resolution ?? '1K') !== '1K' || mask !== undefined
+  const ending = endingOf(model.body(sent, 1))
+  const mark = newMark()
+  const [w, h] = (ask.aspect ?? '1:1').split(':').map(Number) as [number, number]
+  const kept = ask.aspect === undefined && ask.references.length > 0 && model.keepsShape ? pixelSize(bytes[0]!) : null
+  return produce(run, {
+    shape: kept ?? { width: w, height: h }, model: model.id, rates: model.rates, price: model.worstMicro({ ...ask, references: ask.references.length, ...(pixels === undefined ? {} : { pixels }) }),
+    names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1, ending)),
+    large, lanes: large || total > HEAVY_REFERENCES_BYTES ? AT_ONCE_HEAVY : AT_ONCE, several: model.several, onePrompt: true,
+    body: async these => model.body(sent, these.length),
+  }, d)
+}
+
+/** A `remove_background` call: a cut-out of each of these pictures (named as `ImagesAsk`'s references are). */
+export async function removeBackgrounds(run: ImageRun, refs: readonly string[], d: ImageDeps): Promise<ImagesMade | ImagesRefused> {
+  const found = await lookUp(run, refs, d)
+  if ('refused' in found) return found
+  const over = found.filter(f => f.bytes > REFERENCES_MAX_BYTES)
+  if (over.length > 0) return { refused: 'references_too_large', fileIds: over.map(f => f.ref) }
+  // A cut-out is a new PNG: one that lost the photo's note to turn it would come back on its side.
+  const turned: string[] = []
+  let first: Uint8Array | null = null
+  for (const f of found) {
+    const bytes = await bytesOfFound(f)
+    if (bytes === null) return { refused: 'reference_not_found', fileIds: [f.ref] }
+    if (isTurned(bytes)) turned.push(f.ref)
+    first ??= bytes
+  }
+  if (turned.length > 0) return { refused: 'reference_turned', fileIds: turned }
+  const mark = newMark()
+  return produce(run, {
+    shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, rates: null, price: CUTOUT_MODEL.micro,
+    names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')), inputs: refs,
+    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, several: false, onePrompt: false,
+    body: async ([i]) => {
+      const f = found[i!]!
+      const bytes = await bytesOfFound(f)
+      if (bytes === null) throw new Error('a picture to cut out has no bytes')
+      return CUTOUT_MODEL.body(dataAddress(f, bytes))
+    },
+  }, d)
+}
+
+const newMark = () => crypto.randomUUID().slice(0, 6)
+
+/** Takes the places, pays, makes and saves: the pictures that came, and why each of the others didn't. */
+async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesMade | ImagesRefused> {
+  const nowMs = d.now()
+  const callId = d.newCallId()
+  const places: Place[] = work.names.map(name => {
+    const id = d.newFileId()
+    return { id, name, path: `outputs/${name}`, r2Key: chatFileKey(run.chatId, id) }
+  })
+  const today = dayFrom(nowMs)
+  const slots = places.map(p => ({ ...p, chatId: run.chatId, turnId: run.turnId, nowMs, bytes: work.large ? LARGE_IMAGE_HOLD_BYTES : IMAGE_HOLD_BYTES }))
+  if (!(await d.files.reserveImages(slots, { model: work.model, call: callId }, { perTurn: FILE_CAPS.maxFilesPerTurn, answerBytes: FILE_CAPS.maxAnswerBytes, perDay: IMAGES_PER_DAY, dayFrom: today }))) {
+    const left = Math.max(0, IMAGES_PER_DAY - await d.files.imagesMadeSince(today))
+    return left < places.length ? { refused: 'day_limit', left } : { refused: 'answer_full' }
+  }
+
+  const made = new Map<Place, MadeImage>()
+  const failed = new Map<Place, ImageNotMade>()
+  /** The places whose bytes reached R2: one that isn't kept has them deleted. */
+  const written = new Set<Place>()
+  try {
+    const refused = await spend(run, work, callId, places, { made, failed, written }, d)
+    if (refused !== null) return refused
+  } finally {
+    for (const p of places) if (!made.has(p)) await drop(p, written.has(p), d)
+  }
+  return { made: places.flatMap(p => made.get(p) ?? []), failed: notMadeOf(places, failed).map(f => ({ ...f, ...(work.inputs === undefined ? {} : { input: work.inputs[f.n - 1]! }) })) }
+}
+
+/** The places that stay empty. The name is the file's it would have been, less its ending: no other call's picture has it. */
+const notMadeOf = (places: readonly Place[], failed: ReadonlyMap<Place, ImageNotMade>) =>
+  places.flatMap((p, i) => (failed.has(p) ? [{ n: i + 1, name: p.name.replace(/\.\w+$/, ''), why: failed.get(p)! }] : []))
+
+/** Frees a place with no picture kept in it. The object goes only once its row has: a row the turn's own confirm saved keeps it. */
+async function drop(p: Place, written: boolean, d: ImageDeps): Promise<void> {
+  try {
+    await d.files.dropOutput(p.id)
+    if (written && (await d.files.outputState(p.id)) === null) await d.files.deleteBytes(p.r2Key)
+  } catch (e) {
+    d.log({ event: 'image_cleanup_failed', error: safeError(e) })
+  }
+}
+
+type Outcome = { made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; written: Set<Place> }
+
+/** The admitted part: from the gate's word to its close. Null once the pictures were tried. */
+async function spend(run: ImageRun, work: Work, callId: string, places: Place[], out: Outcome, d: ImageDeps): Promise<ImagesRefused | null> {
+  const { model, price } = work
+  const { turnId } = run
+  const stop = new AbortController()
+  const gone = () => stop.abort()
+  if (run.signal?.aborted) gone()
+  run.signal?.addEventListener('abort', gone, { once: true })
+  try {
+    // A grant that comes after this stopped waiting is never confirmed, and the gate frees it by itself.
+    const answer = await Promise.race([
+      d.rpc.admitModelCall(turnId, callId, { model, inputTokens: 0, maxTokens: 0, modifiers: {}, micro: price * places.length }),
+      aborted(AbortSignal.any([stop.signal, d.timeout(ADMIT_MS)])),
+    ])
+    if (stop.signal.aborted) return { refused: 'stopped' }
+    if (answer === null || 'busy' in answer) return { refused: 'busy' }
+    if ('refused' in answer) return { refused: answer.refused === 'budget_busy' ? 'busy' : 'spending_limit' }
+    if ('gone' in await d.rpc.renewModelCall(turnId, callId, usageOf(0))) return { refused: 'busy' }
+
+    /** What the call has cost so far, each request counted whole from the moment it goes out. */
+    let spent = 0
+    const renew = d.setInterval(() => {
+      d.rpc.renewModelCall(turnId, callId, usageOf(spent)).then(a => {
+        if ('gone' in a) stop.abort()
+      }, (e: unknown) => d.log({ event: 'image_renew_failed', error: safeError(e) }))
+    }, RENEW_EVERY_MS)
+    const ending = AbortSignal.any([stop.signal, d.timeout(WORK_MS)])
+    const meta: CallMeta = { turnId, ...(run.requestId !== undefined ? { requestId: run.requestId } : {}) }
+    /** Tells the chat how the call's pictures stand, one word after another. The pictures don't depend on it. */
+    const note = () => {
+      const notMade = notMadeOf(places, out.failed)
+      noted = noted.then(() => d.rpc.imagesNoted(turnId, { call: callId, count: places.length, ...work.shape, notMade }))
+        .catch((e: unknown) => d.log({ event: 'image_note_failed', error: safeError(e) }))
+      return noted
+    }
+    let noted: Promise<void> = Promise.resolve()
+    // Before any picture, so each has a place to come to.
+    await note()
+    const fail = (these: readonly Place[], why: ImageNotMade) => {
+      these.forEach(p => out.failed.set(p, why))
+      void note()
+    }
+    /** Why the call's other requests aren't sent: they'd be answered the same. */
+    let halt: ImageNotMade | null = null
+
+    const request = async (these: Place[]) => {
+      if (halt !== null) return fail(these, halt)
+      if (ending.aborted) return fail(these, stop.signal.aborted ? 'stopped' : 'late')
+      const cost = price * these.length
+      const since = d.now()
+      let pictures: string[] | null
+      let sent = false
+      try {
+        const input = await work.body(these.map(p => places.indexOf(p)))
+        const signal = AbortSignal.any([ending, d.timeout(IMAGE_CALL_MS)])
+        spent += cost
+        sent = true
+        const res = await d.upstream(model, input, { signal, meta })
+        const body = res.body === null ? new Uint8Array() : await readCapped(new Response(endsWith(signal, res.body)) as unknown as Request, ANSWER_MAX_BYTES)
+        const text = body === null ? '' : new TextDecoder().decode(body)
+        if (!res.ok) {
+          // One that went out and got no answer may have been billed: it stays counted whole, as one that timed out here is.
+          if (!wentUnanswered(res.status, text)) spent -= cost
+          const why = failureOf(res.status, text)
+          if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
+          d.log({ event: 'image_call_refused', model, status: res.status, why, ms: d.now() - since })
+          return fail(these, why)
+        }
+        const answer = parsed(text)
+        pictures = picturesOf(answer)
+        const told = work.rates === null ? null : usageMicro(work.rates, answer)
+        if (told !== null) spent += told - cost
+        // Paid by the picture: one the model left out isn't.
+        else if (work.rates === null && pictures !== null) spent -= price * Math.max(0, these.length - pictures.length)
+        d.log({ event: 'image_call', model, asked: these.length, made: pictures?.length ?? 0, usage: told !== null, ms: d.now() - since })
+      } catch (e) {
+        if (sent && e instanceof PreSendError) spent -= cost
+        d.log({ event: 'image_call_failed', model, error: safeError(e), ms: d.now() - since })
+        const late = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
+        return fail(these, stop.signal.aborted ? 'stopped' : e instanceof PreSendError ? 'setup' : late ? 'late' : 'service')
+      }
+      await Promise.all(these.map(async (p, i) => {
+        const at = pictures?.[i]
+        if (at === undefined) return fail([p], 'service')
+        try {
+          const kept = await keep(run, p, at, out.written, d)
+          if (typeof kept === 'string') fail([p], kept)
+          else out.made.set(p, kept)
+        } catch (e) {
+          d.log({ event: 'image_save_failed', error: safeError(e) })
+          fail([p], 'unsaved')
+        }
+      }))
+    }
+
+    try {
+      const requests = work.several ? [places] : places.map(p => [p])
+      await Promise.all(Array.from({ length: work.lanes }, async () => {
+        for (let next = requests.shift(); next !== undefined; next = requests.shift()) await request(next)
+      }))
+    } finally {
+      d.clearInterval(renew)
+      await noted
+      // Not a cut: a cut is booked at the call's worst case, and what was spent is known here.
+      // The pictures are already in the chat, so a lost close doesn't fail the call: its lease ends and it's booked whole.
+      await d.rpc.releaseModelCall(turnId, callId, { usage: usageOf(spent), cut: false })
+        .catch((e: unknown) => d.log({ event: 'image_close_failed', error: safeError(e) }))
+    }
+    return null
+  } finally {
+    run.signal?.removeEventListener('abort', gone)
+  }
+}
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+/** One picture's bytes, from the address the model gave (the provider's store, for an hour) or from the answer itself. */
+async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayBuffer> | null> {
+  const inline = /^data:image\/[a-z]+;base64,/.exec(address)
+  if (inline !== null) return Uint8Array.from(atob(address.slice(inline[0].length)), c => c.charCodeAt(0))
+  const signal = d.timeout(DOWNLOAD_MS)
+  const url = new URL(address)
+  // Which host a provider serves its pictures from isn't documented, so the address is held to the rules every fetch
+  // here is (https, a public host, never one of Inhouse's own) with its own host as the list, and each request is recorded.
+  const res = await fetchChecked(url, [url.hostname], signal, d)
+  if (typeof res === 'string' || !res.ok || res.body === null) {
+    d.log({ event: 'image_download_refused', why: typeof res === 'string' ? res : res.status })
+    if (typeof res !== 'string') await res.body?.cancel()
+    return null
+  }
+  return readCapped(new Response(endsWith(signal, res.body)) as unknown as Request, IMAGE_MAX_BYTES)
+}
+
+/**
+ * Saves one picture in its place and shows it in the chat; or why it isn't kept. Its bytes are stored exactly as they came:
+ * the mark that says a model made it (C2PA, IPTC `trainedAlgorithmicMedia`) is inside the file, and shops such as Google
+ * Shopping require it to stay there.
+ */
+async function keep(run: ImageRun, p: Place, address: string, written: Set<Place>, d: ImageDeps): Promise<MadeImage | 'unsaved' | 'stopped'> {
+  const bytes = await bytesOf(address, d)
+  if (bytes === null) return 'unsaved'
+  const contentType = sniffType(bytes, p.name)
+  if (!PICTURE_TYPES.includes(contentType)) return 'unsaved'
+  const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('')
+  written.add(p)
+  await d.files.putBytes(p.r2Key, bytes, sha256, contentType)
+  if (!(await d.files.completeOutput(p.id, { contentType, bytes: bytes.length, sha256, ...pixelSize(bytes) }))) return 'unsaved'
+  if (!(await d.rpc.emitTurnFile(run.turnId, p.path, sha256))) return 'stopped'
+  // The turn confirms the file by itself, a moment later. Confirmed here too (it's idempotent), since the agent's own copy
+  // is asked for as soon as this call answers and only a saved file is listed.
+  await d.files.confirm(run.chatId, run.turnId, p.path, sha256, d.now())
+  return { fileId: p.id, name: p.name, bytes: bytes.length, contentType }
+}

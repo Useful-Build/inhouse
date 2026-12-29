@@ -37,9 +37,21 @@ export const DEMO_FILES: readonly DemoFile[] = [
   { fileId: 'f_demoJacketColoursWebm1', name: 'brightframe-c05b82409c.webm', contentType: 'video/webm', bytes: 57213, path: '/library/trail-shell-jacket-colours.webm' },
 ]
 
+const RIVIERA_BYTES = [17086, 22296, 14798, 14814, 15438, 17516, 14130, 12128, 18546, 17752]
+/**
+ * The pictures the demo's image answers make (mock-script.ts `IMAGES_ASK`), under the names the product gives one: the
+ * first words asked for, a mark of the call and its place. `call` tells two answers' files apart. Invented prints, drawn for the demo.
+ */
+export const rivieraFiles = (call: number, count: number) => Array.from({ length: count }, (_, i) => ({
+  fileId: `f_demoRiviera${String(call).padStart(3, '0')}Print${String(i + 1).padStart(5, '0')}`, name: `riviera-prints-7c1e4${call % 10}-${i + 1}.webp`, contentType: 'image/webp',
+  bytes: RIVIERA_BYTES[i % 10]!, path: `/library/riviera-${(i % 10) + 1}.webp`, image: { call: `demo_${call}`, n: i + 1, model: 'Muse Image 2.0', width: 640, height: 640 },
+}))
+/** The sizes of answer the demo makes, each a call of its own. */
+export const RIVIERA_CALLS = [4, 10, 1] as const
+
 /** The purchase order a low stock card's fix makes (mock-fixes.ts), as the product writes one (server/stock/order-file.ts). */
 export const ORDER_FILE: DemoFile = {
   fileId: 'f_demoPurchaseOrder00001', name: 'PO-1 Fieldhouse Goods.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: 9167, path: '/library/purchase-order-1.xlsx', parts: 1,
 }
 
-export const demoFile = (id: string): DemoFile | undefined => [...DEMO_FILES, ORDER_FILE].find(f => f.fileId === id)
+export const demoFile = (id: string): DemoFile | undefined => [...DEMO_FILES, ORDER_FILE, ...RIVIERA_CALLS.flatMap((count, call) => rivieraFiles(call, count))].find(f => f.fileId === id)

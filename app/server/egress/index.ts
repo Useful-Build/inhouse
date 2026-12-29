@@ -9,6 +9,9 @@ import { EGRESS_ROUTES, hashRunToken } from '../do/brand-agent/tokens.ts'
 import type { EgressRoute, RunGrant } from '../do/brand-agent/tokens.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
+import { libraryStore } from '../files/store.ts'
+import { makeImages, removeBackgrounds, type ImageDeps } from '../images/make.ts'
+import { imagesOn } from '../../shared/contract/settings-table.ts'
 import { quoteKeeper } from './spend-quote.ts'
 import { saveToolMedia, type MediaDeps } from './media.ts'
 import { ownHosts, recordFetch } from './webfetch.ts'
@@ -17,7 +20,7 @@ import { auditRoute } from './audit.ts'
 import type { EgressDeps, EgressRpc } from './deps.ts'
 import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
-import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
+import { gatewayUpstream, imageUpstream, scriptedImageUpstream, scriptedUpstream, type ImageBinding } from './gateway.ts'
 import { handleHub, HUB_MAX_BODY_BYTES, HUB_PATH, hubCaptureSource, hubListCapture, hubRouteDeps, hubUnlisted, isolateTurnCache, type HubListCapture, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, actionsUnknownTool, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
@@ -369,6 +372,12 @@ export async function brandSettings(db: D1Database): Promise<SettingsView> {
   return out
 }
 
+/** Whether the brand's Admins let the agent make images (`t:images`), as the setting is now. */
+export async function imagesSwitch(db: D1Database): Promise<boolean> {
+  const row = await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:images'").first<{ value_json: string }>()
+  return imagesOn(row === null ? undefined : JSON.parse(row.value_json))
+}
+
 /** The env the egress reads beyond the generated `Env`: the test build's flag, set only on the test build's config. */
 type EgressEnv = Env & { INHOUSE_TEST_BUILD?: string }
 
@@ -405,6 +414,12 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     tried: isolateTurnCache, timeout: ms => AbortSignal.timeout(ms),
     newFileId, now: () => Date.now(), log: entry => console.log(entry),
   }
+  // The image tools' models, the media save's own fetch rules and the chat's file store.
+  const imageDeps: ImageDeps = {
+    ...mediaDeps, files: fileStore({ db: env.DB, bucket: env.FILES }), library: libraryStore({ db: env.DB, bucket: env.FILES }), rpc,
+    upstream: usesScriptedModel(env) ? scriptedImageUpstream() : imageUpstream(env as { AI?: ImageBinding; AI_GATEWAY_ID?: string }),
+    newCallId: () => `i_${crypto.randomUUID()}`, setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: t => clearInterval(t),
+  }
   return {
     rpc,
     runner: props.runner,
@@ -429,7 +444,20 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // admission and the send's task; opaque to the egress (the one allowed import from the notifications tool).
     // The files bucket, for the Library tools' search and copy into the chat's `inputs/`.
     // A tool's declared lists to the open tabs after it succeeded (BrandAgent `listsChanged`, as the run's person).
-    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), ruleCard: (scope, rule) => rpc.ruleNoted(scope.turnId, rule), checkBack: (scope, ask) => rpc.checkBack(scope.turnId, ask), answerStands: (scope, questionId) => rpc.answerStands(scope.turnId, questionId), checkOff: checkOffDoor(settingStore({ db: env.DB, hashKey: env.AUDIT_HASH_KEY, members: memberStore({ db: env.DB }) })), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId) }),
+    mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), ruleCard: (scope, rule) => rpc.ruleNoted(scope.turnId, rule), checkBack: (scope, ask) => rpc.checkBack(scope.turnId, ask), answerStands: (scope, questionId) => rpc.answerStands(scope.turnId, questionId), checkOff: checkOffDoor(settingStore({ db: env.DB, hashKey: env.AUDIT_HASH_KEY, members: memberStore({ db: env.DB }) })), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId), images: {
+      on: () => imagesSwitch(env.DB),
+      // Kept alive past a closed request, so its spend is still closed and its unfinished files dropped.
+      make: (scope, ask) => {
+        const work = makeImages(scope, ask, imageDeps)
+        ctx.waitUntil(work.then(() => undefined, () => undefined))
+        return work
+      },
+      cutOut: (scope, images) => {
+        const work = removeBackgrounds(scope, images, imageDeps)
+        ctx.waitUntil(work.then(() => undefined, () => undefined))
+        return work
+      },
+    } }),
     // A connection read's media is saved to the run's chat as the turn's own output files (media.ts).
     // The hub's ReadGateway (P4 H1, OC 4: the only hub entrypoint the product Worker binds). In the test and eval builds
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).

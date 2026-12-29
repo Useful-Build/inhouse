@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+// The grid of an answer's pictures (PictureGrid.tsx, through OutputMedia.tsx). Ways it can fail, written first:
+//  - the silk goes before its picture can be drawn, stays for ever, or lifts from a tile that isn't ready;
+//  - a picture that arrives takes another's tile away and with it the focus on it;
+//  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
+//  - a control has no name of its own; Edit or Download acts on another picture;
+//  - ten pictures don't fold, or a folded one can't be reached;
+//  - with less motion asked for, a picture waits for a lift that never runs.
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { TurnFile } from '../../../shared/contract/runs'
+import type { LargeMedia } from './ImageWindow'
+import { placesOf, type AnswerCall } from './made-images'
+
+const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; index: number }[] }))
+vi.mock('./ImageWindow', () => ({ default: (p: { items: readonly unknown[]; index: number }) => { fake.viewer.push(p); return null } }))
+const { OutputMedia } = await import('./OutputMedia')
+const { rivieraFiles } = await import('../../agent/demo-files')
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const files: TurnFile[] = rivieraFiles(1, 10).map(({ fileId, name, bytes, contentType, image }) => ({ turnId: 't_1', fileId, name, bytes, contentType, image }))
+const call = (count: number, over: Partial<AnswerCall> = {}): AnswerCall => ({ call: 'demo_1', count, width: 1, height: 1, notMade: [], live: true, ...over })
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+let decoded: (() => void)[]
+let less: boolean
+beforeEach(() => {
+  vi.useFakeTimers()
+  decoded = []; less = false; fake.viewer.length = 0
+  vi.stubGlobal('matchMedia', () => ({ matches: less }))
+  HTMLImageElement.prototype.decode = () => new Promise(r => { decoded.push(r) })
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.useRealTimers() })
+
+const edited: string[] = [], retried: string[] = []
+const render = async (shown: TurnFile[], calls: AnswerCall[], canWrite = true) => {
+  const on = canWrite ? { onEdit: (f: { fileId: string }) => { edited.push(f.fileId) }, onRetry: (w: string) => { retried.push(w) } } : {}
+  await act(async () => { root.render(createElement(TooltipProvider, null, createElement(OutputMedia, { files: shown, places: placesOf(shown, calls), downloads: true, ...on }))); await vi.dynamicImportSettled() })
+}
+const tiles = () => [...host.querySelectorAll<HTMLElement>('ol > li')]
+const states = () => tiles().map(t => `${t.dataset.picture}${t.dataset.lifting ? ' lifting' : ''}${t.querySelector('[data-silk]') ? ' silk' : ''}`)
+const button = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
+
+test('the silk lifts off a picture once it can be drawn, in any order, and the other tiles stay as they are', async () => {
+  await render([], [call(3)])
+  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting silk'])
+  expect(tiles()[0]!.textContent).toBe('Making image 1')
+  const before = tiles()
+  await render([files[2]!], [call(3)])
+  // Its bytes are still coming: nothing blank under a lifting sheet.
+  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting silk'])
+  await act(async () => { decoded[0]!() })
+  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting lifting silk'])
+  await act(async () => { vi.advanceTimersByTime(820) })
+  expect(states()).toEqual(['waiting silk', 'waiting silk', 'ready'])
+  await render([files[2]!, files[0]!], [call(3)])
+  expect(tiles()).toEqual(before)
+})
+
+test('with less motion asked for, the picture is simply there', async () => {
+  less = true
+  await render([], [call(1)])
+  await render([files[0]!], [call(1)])
+  await act(async () => { decoded[0]!() })
+  expect(states()).toEqual(['ready'])
+})
+
+test('an answer opened later shows its pictures at once, with no silk', async () => {
+  await render(files.slice(0, 2), [call(2, { live: false })])
+  expect(states()).toEqual(['ready', 'ready'])
+})
+
+test('a tile that failed says why, and Retry asks for that one, only where the person can write', async () => {
+  const failed = call(3, { live: false, notMade: [{ n: 2, name: 'riviera-prints-7c1e41-2', why: 'late' }] })
+  await render([files[0]!, files[2]!], [failed])
+  expect(states()).toEqual(['ready', 'failed', 'ready'])
+  expect(tiles()[1]!.textContent).toContain('This one took too long')
+  act(() => { button('Retry image 2')!.click() })
+  expect(retried).toEqual(['Try the image "riviera-prints-7c1e41-2" again.'])
+  await render([files[0]!, files[2]!], [failed], false)
+  expect(button('Retry image 2')).toBeNull()
+  expect(button('Edit image 1')).toBeNull()
+  expect(button(`Download ${files[0]!.name}`)).not.toBeNull()
+})
+
+test('with two calls in one answer, Retry names the picture of the call it failed in, not its number in the grid', async () => {
+  retried.length = 0
+  const other = call(2, { call: 'demo_2', live: false, notMade: [{ n: 1, name: 'beach-9f02aa-1', why: 'late' }] })
+  await render(files.slice(0, 3), [call(3, { live: false }), other])
+  act(() => { button('Retry image 4')!.click() })
+  expect(retried).toEqual(['Try the image "beach-9f02aa-1" again.'])
+})
+
+test('each tile opens, edits and downloads its own picture, and the viewer says its shape and its model', async () => {
+  await render(files.slice(0, 3), [call(3, { live: false })])
+  expect([...tiles()[1]!.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual([`Enlarge ${files[1]!.name}`, 'Edit image 2', `Download ${files[1]!.name}`])
+  act(() => { button('Edit image 2')!.click() })
+  expect(edited).toEqual([files[1]!.fileId])
+  await act(async () => { button(`Enlarge ${files[1]!.name}`)!.click(); await vi.dynamicImportSettled() })
+  const shown = fake.viewer.at(-1)!
+  expect(shown.index).toBe(1)
+  expect((shown.items as LargeMedia[]).map(m => [m.name, m.note])).toEqual(files.slice(0, 3).map(f => [f.name, '1:1 · Muse Image 2.0']))
+})
+
+test('ten pictures fold to the first ones and a strip of the rest, and Show all opens them', async () => {
+  await render(files, [call(10, { live: false })])
+  const list = host.querySelector('ol')!
+  expect(list.hasAttribute('data-folded')).toBe(true)
+  expect(host.querySelectorAll('.picture-strip > *')).toHaveLength(6)
+  const more = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('Show all 10'))!
+  expect(more.getAttribute('aria-expanded')).toBe('false')
+  act(() => { more.click() })
+  expect(list.hasAttribute('data-folded')).toBe(false)
+  expect(more.textContent).toContain('Show less')
+  expect(more.getAttribute('aria-expanded')).toBe('true')
+})
+
+test("a picture that can't be read goes, and the rest stay", async () => {
+  await render(files.slice(0, 2), [call(2, { live: false })])
+  act(() => { tiles()[0]!.querySelector('img')!.dispatchEvent(new Event('error')) })
+  expect(tiles()).toHaveLength(1)
+  expect(button(`Enlarge ${files[1]!.name}`)).not.toBeNull()
+})

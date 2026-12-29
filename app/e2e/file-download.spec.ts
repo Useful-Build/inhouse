@@ -138,9 +138,10 @@ test('Media: a picture and a video the agent saves show under the answer; the vi
   await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer')
   await expect(link).toContainText('Trail Shell Jacket launch')
   await expect(log.locator('[data-tool-link-host="app.brightframe.example"]')).toHaveCount(1)
-  // Each file keeps its card, with Download; a video never opens in the side panel.
+  // The picture has its Download on it and no card; each video keeps its card, and never opens in the side panel.
   const card = (name: string) => log.locator('[data-file-card]').filter({ hasText: name })
-  await expect(card('brightframe-81f17b6dcb.png')).toContainText('PNG image · 67 KB')
+  await expect(card('brightframe-81f17b6dcb.png')).toHaveCount(0)
+  await expect(log.getByRole('button', { name: 'Download brightframe-81f17b6dcb.png' })).toBeVisible()
   await expect(card('brightframe-455835fc45.mp4')).toContainText('MP4 video · 82 KB')
   await expect(card('brightframe-c05b82409c.webm')).toContainText('WebM video · 57 KB')
   await expect(log.getByRole('button', { name: /^Open brightframe-/ })).toHaveCount(0)

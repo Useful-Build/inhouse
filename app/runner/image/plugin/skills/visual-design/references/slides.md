@@ -49,4 +49,4 @@ Write one line per slide before any code: the layout and its title. Reading the 
 
 ## Pictures
 
-Product photos from `inputs/` first (`fill_picture` crops, never stretches). Without photos, draw the product: `art(name, w, h, draw, ground)` for flat shapes, or `material.py` for cloth, wood, paper and glaze. See showing.md. Never a stock-style icon in a circle.
+Product photos from `inputs/` first (`fill_picture` crops, never stretches). For a photo or an illustration, use `make_image` (with the `images` skill), then the file it puts in `inputs/`. When that isn't there, draw the product: `art(name, w, h, draw, ground)` for flat shapes, or `material.py` for cloth, wood, paper and glaze. See showing.md. Never a stock-style icon in a circle.

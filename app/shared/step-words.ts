@@ -55,6 +55,8 @@ export const MCP_LABELS: Readonly<Record<string, string>> = {
   supply_get: 'Working out what to reorder',
   supply_save: 'Working on your supplier details',
   purchase_order_close: 'Closing a purchase order',
+  make_image: 'Working on your images',
+  remove_background: 'Working on your images',
 }
 
 /** A script is its own step. `code_run` on the `apps` server (invocations.ts `CODE_RUN_TOOL`). */

@@ -77,4 +77,4 @@ export const PLUGIN_NAME = 'inhouse'
 /**
  * The skills the agent may use: ours only, plugin-qualified. Each one added here must exist under image/plugin/skills/.
  */
-export const OUR_SKILLS: readonly string[] = ['inhouse:pdf', 'inhouse:word', 'inhouse:spreadsheet', 'inhouse:slides', 'inhouse:skill-creator', 'inhouse:about-inhouse', 'inhouse:skill-scanner', 'inhouse:brand-writing', 'inhouse:design-taste', 'inhouse:visual-design']
+export const OUR_SKILLS: readonly string[] = ['inhouse:pdf', 'inhouse:word', 'inhouse:spreadsheet', 'inhouse:slides', 'inhouse:skill-creator', 'inhouse:about-inhouse', 'inhouse:skill-scanner', 'inhouse:brand-writing', 'inhouse:design-taste', 'inhouse:visual-design', 'inhouse:images']

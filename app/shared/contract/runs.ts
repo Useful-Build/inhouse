@@ -6,6 +6,7 @@ import { AgentErrorCodeSchema, InstantSchema, MoneySchema } from './common.ts'
 import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
 import { AttachmentRefSchema, FileRefusalReasonSchema } from './attachments.ts'
+import { CallImagesSchema, MadeImageSchema } from './images.ts'
 import { MemberIdSchema } from './members.ts'
 import { CreateChatInputSchema, SendPrioritySchema } from './requests.ts'
 import { JobEndCauseSchema, JobIdSchema, JobOutcomeSchema } from './jobs.ts'
@@ -88,6 +89,8 @@ export const TurnFileSchema = z.object({
   previewPages: z.number().int().min(0).optional(),
   /** A workbook's sheets or a PDF's pages, counted when the file was saved; absent when that couldn't tell. */
   parts: z.number().int().min(1).optional(),
+  /** A picture an image model made. */
+  image: MadeImageSchema.optional(),
 })
 export type TurnFile = z.infer<typeof TurnFileSchema>
 
@@ -228,6 +231,9 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
     reason: z.string().min(1).max(HELPER_REASON_MAX_CHARS).optional(),
   }),
   z.object({ type: z.literal('file'), ...TurnFileSchema.shape }),
+  // One image call's pictures as they stand: sent when they start and when one won't come, whole each time. A picture that
+  // comes is its `file`, whose `image` names the call and its place.
+  z.object({ type: z.literal('images'), turnId: TurnIdSchema, ...CallImagesSchema.shape }),
   // A saved deck's preview is ready (`pages`), or none could be made (0): its card and side panel follow.
   z.object({ type: z.literal('file.preview'), turnId: TurnIdSchema, fileId: FileIdSchema, pages: z.number().int().min(0) }),
   z.object({ type: z.literal('file.refused'), turnId: TurnIdSchema, name: z.string(), reason: FileRefusalReasonSchema }),

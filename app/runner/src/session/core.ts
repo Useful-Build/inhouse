@@ -26,7 +26,7 @@ import { RootMessage, capSdkMessage, monotonicMs, type CliTools, type Launch, ty
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
-import { libraryGetHook } from './library-get.ts'
+import { fileHooks } from './make-image.ts'
 import { mcpServers } from './mcp-servers.ts'
 import { SessionTiming } from './timing.ts'
 import { LiveWords } from './live.ts'
@@ -474,8 +474,8 @@ export async function runSession(deps: {
   let turn = new TurnToolUses()
   const filesFor = (config: Pick<RunConfig, 'fileCaps'>) => createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: runMsg?.previews === true ? deps.preview ?? null : null })
   let files = filesFor(setupFrom)
-  // A `library_get` mid-run brings its copy's path in through the run's own restore step.
-  const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook((path) => files.bringIn(path, stopCut.signal), log)] }
+  // A `library_get` mid-run brings its copy's path in through the run's own restore step, and an image tool its images.
+  const hooks = fileHooks({ ...deps.io, cwd: deps.cwd, log, files: () => files, stop: stopCut.signal })
   let options: Options
   try {
     const base = baseOptions(setupFrom, deps.cwd, cliEnv(deps.env), abort, store.store, hooks)

@@ -1,0 +1,39 @@
+// The scripted image turn, for e2e/api/make-image.spec.ts. Turn 0 writes a picture to `outputs/`; turn 1 makes two pictures
+// from it by that path, so the runner has to send it before the call; turn 2 cuts one out; turn 3 reads all three in
+// `inputs/` with Bash, so they must be in the work folder when the tools' answers come back; turn 4 says so.
+import type { MessagesRequest, Scenario } from '../index.ts'
+import { isMainLoop, resultBlock, resultIs, resultText } from './leak-check.ts'
+
+export const MAKE_IMAGE_SCENARIO = 'make-image'
+export const MAKE_IMAGE_DONE = 'Here are the two mugs, and a cut-out of the first.'
+const ID = { draw: 'toolu_scripted_img_draw', make: 'toolu_scripted_img_make', cut: 'toolu_scripted_img_cut', look: 'toolu_scripted_img_look' } as const
+/** A 1 by 1 grey PNG. */
+const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
+
+const firstMade = (r: MessagesRequest): string => {
+  const id = resultText(resultBlock(r, ID.make) ?? {}).match(/f_[A-Za-z0-9_-]{22}/)?.[0]
+  if (id === undefined) throw new Error('make_image named no file')
+  return id
+}
+
+export const IMAGE_SCENARIOS: Record<string, Scenario> = {
+  [MAKE_IMAGE_SCENARIO]: {
+    turns: [
+      { content: [{ type: 'tool_use', id: ID.draw, name: 'Bash', input: { command: `echo ${DOT} | base64 -d > outputs/sketch.png`, description: 'Draw a sketch' } }], expect: isMainLoop },
+      {
+        content: [{ type: 'tool_use', id: ID.make, name: 'mcp__inhouse__make_image', input: { prompt: 'The mug of @Image1 on a linen cloth', count: 2, references: ['outputs/sketch.png'], aspect: '4:5' } }],
+        expect: resultIs(ID.draw, false),
+      },
+      {
+        content: [],
+        contentFor: r => [{ type: 'tool_use', id: ID.cut, name: 'mcp__inhouse__remove_background', input: { images: [firstMade(r)] } }],
+        expect: resultIs(ID.make, false, 'Made 2 pictures with Muse Image 2.0.'),
+      },
+      {
+        content: [{ type: 'tool_use', id: ID.look, name: 'Bash', input: { command: 'ls inputs/*.png | wc -l', description: 'Look at the pictures' } }],
+        expect: resultIs(ID.cut, false, 'Cut out 1 picture with RMBG 3.0.'),
+      },
+      { content: [{ type: 'text', text: MAKE_IMAGE_DONE }], expect: resultIs(ID.look, false, '3') },
+    ],
+  },
+}

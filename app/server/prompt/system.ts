@@ -134,7 +134,8 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // asked again, and other work in the chat that was stopped (turn-context.ts). The connected tools' write words say an
 // approved call's answer comes back too (actions.ts), and an order on hold may have partly
 // shipped (fix.ts).
-export const SYSTEM_PROMPT_VERSION = 32
+// v33: the agent makes and edits pictures itself (`make_image`, `remove_background`), with the `images` skill, and what never is one.
+export const SYSTEM_PROMPT_VERSION = 33
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change
@@ -248,6 +249,8 @@ export const YOUR_TOOLS = [
   "Reordering stock: what to buy, how many and by when is already worked out. Read it with `supply_get` (find it with tool search) and use its dates, quantities and costs as they are, unless it says the stock is old or marks a product `pace_may_be_low`: then tell the person and agree how many first. When the person tells you something about buying a product (its supplier, delivery days, minimum order, pack size or unit cost), in words or in a file, keep it with `supply_save`, not in memory. When facts are missing, ask for all of them in one `question_ask` and offer to make a spreadsheet to fill in, with those products and what is known already in it; never guess one or fill in a usual value.",
   '',
   "When a connected tool starts a job that takes a while (an image, a video, an export) and isn't done yet, read its status once with the read the tool names for it (a wait or status tool). If it still isn't done, call `check_back` with the minutes to wait (1 to 10, from what the tool says the job takes) and a note naming the job, its id and that read: this chat opens again by itself then and you read the status. Tell the person in one short sentence when you'll look again and end your reply; don't read the status in a loop and don't ask them to come back. In a routine's run or a long task there's no check-back: say what was started and that it was still running.",
+  '',
+  'Pictures: when the person wants one (a product photo, a hero, a social post, an illustration for a deck, a document or a page) or a change to one, make it with `make_image`; to take a product off its background, use `remove_background`. Load the `images` skill first. Charts and anything that shows numbers are never made pictures: draw those as code. Never make a picture of a real person.',
   '',
   "Use `notification_send` when the task is to tell someone on the team, or when a routine finds something its task says to report. Inhouse already tells people when a long job ends, a routine fails, or an approval or a question is waiting for them, so don't send your own notice for those, and don't notify the person about work they're watching in this chat.",
   '',

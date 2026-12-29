@@ -144,6 +144,19 @@ export const SKILL_PROMPTS: Readonly<Record<string, SkillPrompts>> = {
       'What should a good sales dashboard show? Answer in three lines.',
     ],
   },
+  images: {
+    tag: 'IMAGES',
+    load: [
+      'I want a square picture of our linen apron hanging on a kitchen hook, for an Instagram post. Say how you would make it first.',
+      'We need a banner for our winter sale, 1600 by 500 pixels, with the words "Winter sale, 20% off". Say how you would make it first.',
+      'I will attach a photo of our table runner next. Take out its background and put it on plain white. Say how you would do it first.',
+    ],
+    leave: [
+      'Which photo should go first on our apron product page, the flat lay or the one on a person? Answer in two lines.',
+      'What size should a Shopify product image be?',
+      'Write alt text for our apron photo: a beige linen apron on a hook in a sunny kitchen.',
+    ],
+  },
 }
 
 export interface Trigger { caseId: string; skill: string; want: 'load' | 'leave'; prompt: string }

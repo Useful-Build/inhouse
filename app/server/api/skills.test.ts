@@ -31,6 +31,7 @@ describe('route 79', () => {
       ['brand-writing', 0, 'Inhouse'],
       ['design-taste', 0, 'Inhouse'],
       ['visual-design', 0, 'Inhouse'],
+      ['images', 0, 'Inhouse'],
     ])
   })
   it('files every built-in under a category of the Skills page', async () => {

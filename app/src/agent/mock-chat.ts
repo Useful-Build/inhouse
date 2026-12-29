@@ -23,7 +23,7 @@ import { longThreadMessages } from './mock-long-thread'
 import type { ScriptHost } from './mock-script'
 import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock-saved'
 import { stepEvents } from './mock-saved'
-import { playHelpers } from './mock-helpers'
+import { playHelpers, playImages } from './mock-helpers'
 import type { Host } from './mock-chat-host'
 import { CheckBacks } from './mock-check-back'
 import { WORDS_EVERY_MS, wordPieces } from './mock-words'
@@ -461,6 +461,7 @@ export class ChatEngine {
         step(s.thinking[i++])
       }
     }
+    await playImages(turn.turnId, s.images, { pause: ms => this.pause_(ms, turn), over: () => ended() || this.epoch !== myEpoch, emit: e => this.emit(run, e), save: f => { this.savedFiles.set(turn.chatId, [...(this.savedFiles.get(turn.chatId) ?? []), f]) } })
     await playHelpers(turn.turnId, s.helpers, { pause: () => this.pause_(this.h.k.THINKING_STEP_MS, turn), over: () => ended() || this.epoch !== myEpoch, step, emit: e => this.emit(run, e), now: () => this.nowInstant().ms - turn.queuedAt.ms, keep: helpers => { if (this.epoch === myEpoch) this.h.saveRunInfo(turn.turnId, info = { ...info, helpers }) } })
     if (this.epoch !== myEpoch) return false
     let carryOn: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey } | null = null

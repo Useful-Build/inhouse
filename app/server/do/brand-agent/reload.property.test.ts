@@ -166,7 +166,7 @@ const EVERYTHING: Move[] = [
   { do: 'step', end: 'ok', helper: false }, { do: 'step', end: 'error', helper: false }, { do: 'step', end: 'refused', helper: false }, { do: 'step', end: 'sent', helper: false }, { do: 'step', end: 'not sent', helper: false },
   { do: 'helper starts' }, { do: 'step', end: 'error', helper: true }, { do: 'helper ends', well: true }, { do: 'helper starts' }, { do: 'helper ends', well: false }, { do: 'helper starts' },
   { do: 'reload' },
-  { do: 'file', deck: false, pages: 4 }, { do: 'file', deck: true, pages: 3 }, { do: 'file', deck: true, pages: null }, { do: 'file', deck: true, pages: 'unsaid' }, { do: 'file refused', reason: 'too_large' },
+  { do: 'file', deck: false, pages: 4 }, { do: 'file', deck: true, pages: 3 }, { do: 'file', deck: true, pages: null }, { do: 'file', deck: true, pages: 'unsaid' }, { do: 'images', missed: true }, { do: 'images', missed: false }, { do: 'file refused', reason: 'too_large' },
   { do: 'card', card: 'routine' }, { do: 'card', card: 'memory' }, { do: 'propose' }, { do: 'propose' },
   { do: 'end', how: 'max_turns' }, { do: 'job progress' }, { do: 'say', parts: 1 }, { do: 'settle', as: 'sent' }, { do: 'end', how: 'session_crashed' }, { do: 'end', how: 'done' }, { do: 'settle', as: 'denied' }, { do: 'say', parts: 1 }, { do: 'reload' }, { do: 'end', how: 'done' },
   SEND, { do: 'say', parts: 1 }, { do: 'ask', card: 'in the turn' }, { do: 'reload' }, { do: 'answer' }, { do: 'say', parts: 1 }, { do: 'ask', card: 'after it' }, { do: 'answer' }, { do: 'end', how: 'sdk_error' },

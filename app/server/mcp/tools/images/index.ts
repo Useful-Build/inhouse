@@ -1,0 +1,130 @@
+// `make_image`, for a new picture or an edit of one, and `remove_background`, which takes no prompt and no choice of model.
+// The work is server/images/make.ts's; this is each call's shape and the words the agent reads. Both answer text only: a picture in a
+// result would be read back into every later step's prompt, and the agent can open the file it needs.
+import { z } from 'zod'
+import { FileIdSchema } from '../../../../shared/contract/chat-ids.ts'
+import { CALL_IMAGES_MAX, type ImageNotMade } from '../../../../shared/contract/images.ts'
+import type { PixelSize } from '../../../images/size.ts'
+import { formatSize, kindOf } from '../../../files/kinds.ts'
+import { IMAGES_PER_DAY, REFERENCES_MAX_BYTES } from '../../../images/limits.ts'
+import type { ImageFailure, ImagesMade, ImagesRefused } from '../../../images/make.ts'
+import { CUTOUT_MODEL, DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_BACKGROUNDS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../../model/image-models.ts'
+import { answer, refusal, tool } from '../../server/tool.ts'
+import type { ToolHandler, ToolResult } from '../../server/tool.ts'
+
+const MOST_REFERENCES = Math.max(...Object.values(IMAGE_MODELS).map(m => m.maxReferences))
+
+/** A picture to work from. An `outputs/` path is a file the agent wrote in this answer: the runner sends it just before the call. */
+const PictureSchema = z.union([FileIdSchema, z.string().regex(/^outputs\/[^\\#]+$/).max(1024)])
+const PICTURE_WORDS = 'each a `file_id` (from library_search or an earlier picture; an attachment\'s starts its name in `inputs/`: `f_` and 22 characters) or the `outputs/` path of a picture you wrote in this answer. A file passed by its `outputs/` path is a working file: it isn\'t saved as one of your answer\'s files. PNG, JPEG or WebP.'
+
+export const MakeImageInputSchema = z.strictObject({
+  prompt: z.string().trim().min(1).max(4000)
+    .describe('What to make or change: subject, setting, light, camera and mood, in plain sentences. Put words that must appear in the picture in quotes. Name references by their order: @Image1 for Muse, image 1 for the others.'),
+  model: z.enum(IMAGE_MODEL_IDS).default(DEFAULT_IMAGE_MODEL).describe('Which model makes it. The tool\'s description says what each is best at.'),
+  count: z.int().min(1).max(IMAGE_COUNT_MAX).default(1).describe(`How many pictures of this prompt, 1 to ${IMAGE_COUNT_MAX}. Different scenes are different calls.`),
+  references: z.array(PictureSchema).max(MOST_REFERENCES).default([]).describe(`Pictures to work from, in the order the prompt names them, ${PICTURE_WORDS}`),
+  mask: PictureSchema.optional().describe('FLUX only: a black and white PNG the size of the first reference. White is what may change; black is kept pixel for pixel, so paint the product black. Write it to `outputs/` with Python (from a cut-out\'s alpha, say) and pass that path. Leave `aspect` out.'),
+  aspect: z.enum(IMAGE_ASPECTS).optional().describe('The shape, width to height. Leave it out for a square, or to keep an edited picture\'s own shape. GPT Image makes 1:1, 3:2 and 2:3 only.'),
+  quality: z.enum(IMAGE_QUALITIES).optional().describe('GPT Image only: low unless you say (about 2 cents), medium (4) or high (5).'),
+  resolution: z.enum(IMAGE_RESOLUTIONS).optional().describe('Nano Banana only: 1K unless you say (about 4 cents), 2K (6) or 4K (12), for print or a very large screen.'),
+  background: z.enum(IMAGE_BACKGROUNDS).optional().describe('GPT Image and Nano Banana only: transparent for a made object with nothing behind it. To cut out a real product, use remove_background.'),
+})
+
+export const RemoveBackgroundInputSchema = z.strictObject({
+  images: z.array(PictureSchema).min(1).max(CALL_IMAGES_MAX).describe(`The pictures to cut out, 1 to ${CALL_IMAGES_MAX}, ${PICTURE_WORDS}`),
+})
+
+export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Inhouse agent. Tell the person, and carry on without one.'
+const NOTHING = 'No picture was made'
+const sizeWords = (s: PixelSize | null) => (s === null ? 'a size that can\'t be read' : `${s.width}x${s.height}`)
+const ids = (l: readonly string[]) => l.map(id => `"${id}"`).join(', ')
+
+/** Why nothing was tried, and what to do. */
+function refusedWords(r: ImagesRefused, count: number): ToolResult {
+  switch (r.refused) {
+    case 'reference_not_found': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't a file" : "aren't files"} in the Library, attached to this chat or in outputs/. Find the picture with library_search and use the file_id it returns.`)
+    case 'reference_type': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't" : "aren't"} PNG, JPEG or WebP. Convert it in outputs/ first, or use another picture.`)
+    case 'references_too_large': return refusal(r.refused, `${NOTHING}: ${r.fileIds === undefined ? `the pictures to work from are over ${formatSize(REFERENCES_MAX_BYTES)} together` : `${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is' : 'are'} over ${formatSize(REFERENCES_MAX_BYTES)}`}. Make smaller copies in outputs/ (2,000 pixels on the long side is plenty) and pass those${r.fileIds === undefined ? ', or use fewer' : ''}.`)
+    case 'reference_turned': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is stored' : 'are stored'} sideways, with a note to turn ${r.fileIds.length === 1 ? 'it' : 'them'} that the model may not follow. Write an upright copy to outputs/ (Pillow's ImageOps.exif_transpose, saved with the photo's own icc_profile) and pass that.`)
+    case 'mask_type': return refusal(r.refused, `${NOTHING}: the mask isn't a PNG. Save it as one.`)
+    case 'mask_size': return refusal(r.refused, `${NOTHING}: the mask is ${sizeWords(r.mask)} and the first reference ${sizeWords(r.picture)}. Make the mask exactly the first reference's size.`)
+    case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${IMAGES_PER_DAY} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
+    case 'answer_full': return refusal(r.refused, `${NOTHING}: this answer already holds as many files as one answer can. Finish it, and make the rest in your next one.`)
+    case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's spending limit. Tell the person; an Admin can raise it in Settings.`)
+    case 'busy': return refusal(r.refused, `${NOTHING}: several calls of this answer are running. Try once more; if it fails again, tell the person.`)
+    case 'stopped': return refusal(r.refused, `${NOTHING}: the task was stopped.`)
+  }
+}
+
+const FAILED: Record<ImageNotMade, string> = {
+  policy: "the model's content policy refused it. Don't send it again or try to get round it: tell the person plainly, and offer something else",
+  rejected: "the model couldn't take this request. Change the prompt, the shape or the references before you try again",
+  late: 'the model took too long. You can try once more',
+  service: "the model failed. You can try once more, or with another of the models",
+  busy: 'the model has too many requests right now. Try another of the models',
+  setup: "Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that",
+  unsaved: "it was made but couldn't be saved. You can try once more",
+  stopped: 'the task was stopped',
+}
+
+/** The pictures that failed, each by the name Retry gives, and why. An account that can't pay is one sentence for all. */
+function failedWords(failed: readonly ImageFailure[], asked: number): string {
+  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' ? `${FAILED.setup}.`
+    : `${failed.filter(f => f.why === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${FAILED[w]}.`))
+  const again = failed.every(f => f.why === 'setup' || f.why === 'stopped') ? []
+    : [`If the person asks for one again by its name, do only that one: the same call with ${failed[0]!.input === undefined ? '`count` 1' : 'only its picture'}.`]
+  return [...why, ...again].join(' ')
+}
+
+/** What came of a call: the files made, and plainly which of the pictures failed and why. `did`: what it does to a picture. */
+function madeWords(r: ImagesMade, model: { id: string; name: string }, did: string): ToolResult {
+  const why = failedWords(r.failed, r.made.length + r.failed.length)
+  if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
+  const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))
+  const one = images.length === 1
+  return answer(
+    `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
+    + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).`
+    + `${r.failed.length === 0 ? '' : ` Not made: ${why} Say which.`}\n${images.map(i => `- ${i.path} (file_id: ${i.file_id}, ${i.type}, ${i.size})`).join('\n')}`,
+    { model: model.id, images, ...(r.failed.length > 0 ? { not_made: r.failed } : {}) },
+  )
+}
+
+export const makeImage: ToolHandler = tool({
+  input: MakeImageInputSchema,
+  async call(args, scope, deps) {
+    // The egress always passes it; a server built without it is a wiring bug, never a quiet refusal.
+    if (deps.images === undefined) throw new Error('make_image: no image models in the MCP deps')
+    if (!(await deps.images.on())) return refusal('switched_off', OFF_TEXT)
+    const model = IMAGE_MODELS[args.model]
+    if (args.aspect !== undefined && !model.aspects.includes(args.aspect)) {
+      return refusal('invalid_arguments', `${NOTHING}: ${model.id} makes ${model.aspects.join(', ')}, not ${args.aspect}. Pick one of those, or another model.`)
+    }
+    const { model: _id, ...ask } = args
+    for (const option of ['quality', 'resolution', 'background', 'mask'] as const) {
+      if (ask[option] !== undefined && !model.takes.includes(option)) {
+        const others = Object.values(IMAGE_MODELS).filter(m => m.takes.includes(option)).map(m => m.id).join(' and ')
+        return refusal('invalid_arguments', `${NOTHING}: ${model.id} has no ${option}, only ${others} ${option === 'background' ? 'do' : 'does'}. Leave it out, or use that model.`)
+      }
+    }
+    const most = ask.mask === undefined ? model.maxReferences : model.maxWithMask ?? model.maxReferences
+    if (ask.references.length > most) {
+      return refusal('invalid_arguments', `${NOTHING}: ${model.id} takes up to ${most} references${ask.mask === undefined ? '' : ' with a mask'}, not ${ask.references.length}. Use fewer, or another model.`)
+    }
+    if (ask.mask !== undefined && ask.references.length === 0) return refusal('invalid_arguments', `${NOTHING}: a mask says what may change in a picture. Pass that picture as the first of the references.`)
+    if (ask.mask !== undefined && ask.aspect !== undefined) return refusal('invalid_arguments', `${NOTHING}: an edit with a mask keeps the first reference's own shape. Leave aspect out.`)
+    const r = await deps.images.make(scope, { ...ask, model })
+    return 'refused' in r ? refusedWords(r, args.count) : madeWords(r, model, 'Made')
+  },
+})
+
+export const removeBackground: ToolHandler = tool({
+  input: RemoveBackgroundInputSchema,
+  async call(args, scope, deps) {
+    if (deps.images === undefined) throw new Error('remove_background: no image models in the MCP deps')
+    if (!(await deps.images.on())) return refusal('switched_off', OFF_TEXT)
+    const r = await deps.images.cutOut(scope, args.images)
+    return 'refused' in r ? refusedWords(r, args.images.length) : madeWords(r, CUTOUT_MODEL, 'Cut out')
+  },
+})

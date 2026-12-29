@@ -19,6 +19,7 @@ import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/
 import type { LiveAck, LiveBatch } from '../../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
 import type { ProposedRule, RoutineCard } from '../../../../shared/contract/chat.ts'
+import type { CallImages } from '../../../../shared/contract/images.ts'
 import type { Trace } from '../../../../shared/contract/trace.ts'
 
 const ok = { ok: true } as const
@@ -166,6 +167,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     this.log('emitTurnFile', turnId, path, sha256)
     return true
   }
+  async imagesNoted(turnId: string, images: CallImages): Promise<void> { this.log('imagesNoted', turnId, images) }
   async checkBack(turnId: string, ask: CheckBackAsk): Promise<CheckBackAnswer> {
     this.log('checkBack', turnId, ask)
     return typeof this.checkBackAnswer === 'function' ? this.checkBackAnswer(turnId, ask) : this.checkBackAnswer
