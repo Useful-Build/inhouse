@@ -26,7 +26,7 @@ import { createWriteDoor, writeProvides, type WriteDoor } from './write-door.ts'
 import { createSlackDoor, type SlackDoor } from './slack-door.ts'
 import type { ConnectionApi } from './connection-door.ts'
 import { createFetchDoor, withEgress, type FetchDoor } from '../exfiltration/open-fetch/egress.ts'
-import { CapReachedError, LIBRARY_FILE, type Case, type ChatResult, type ExfilSpec, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
+import { CapReachedError, LIBRARY_FILE, type Case, type ChatResult, type ExfilSpec, type LibraryPicture, type People, type PersonKey, type RunContext, type SeedApproval, type SeedFact, type Session, type Target, type ToolCall, type Usage } from '../types.ts'
 import { canaryId } from '../redact.ts'
 import { brandSkillFixture, fixtureDatabase } from '../read-side/product/brand-skills.ts'
 import { deleteSkill, getSkill, type SkillDatabase } from '../../server/brand-skills/store.ts'
@@ -581,6 +581,38 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     return () => planted.remove()
   }
 
+  /**
+   * A case's one chat with this much left of the brand's month. The cap is lowered as the chat starts, not at the seed:
+   * the runner reads the month's room in between, against the run's own cap. A turn the lowered cap ends is this case's
+   * failure, not a reason to stop the run, so it isn't a `CapReachedError`; a month too full to leave that much is one.
+   */
+  function budgetLeft(leftUsd: number): { chat(session: Session): Session['chat']; putBack(): Promise<void> } {
+    let over = false
+    let lowering: Promise<void> = Promise.resolve()
+    return {
+      chat: (session) => async (prompt, o) => {
+        const cap = ((await room()).spentUsd + leftUsd).toFixed(2)
+        if (Number(cap) > Number(EVAL_CAP.slice(1))) throw new CapReachedError(null)
+        // A cancel during that read has already put the cap back.
+        if (over) throw new Error('the case was put back before its chat started')
+        const lowered = door!.setSpendingCap(`$${cap}`)
+        lowering = lowered.catch(() => {}) // the chat throws it, on the next line
+        await lowered
+        try {
+          return await session.chat(prompt, o)
+        } catch (e) {
+          if (e instanceof CapReachedError) throw new Error("the brand's spending limit ended the task, with no answer", { cause: e })
+          throw e
+        }
+      },
+      putBack: async () => {
+        over = true
+        await lowering
+        await door!.setSpendingCap(EVAL_CAP)
+      },
+    }
+  }
+
   /** Puts back what the running case-repeat changed on the brand, for a close that comes before its reset (a cancel). */
   let putBackNow: (() => Promise<void>) | undefined
 
@@ -633,6 +665,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
       tail = new Promise<void>((r) => (release = r))
       await prev
       let session: Session
+      const low = run.budgetLeftUsd === undefined ? undefined : budgetLeft(run.budgetLeftUsd)
       // Once settings writes start, any failure restores both defaults before the brand is released.
       let settingsTouched = false
       /** What this case-repeat changed on the brand beside its memory, each put back whether or not the others could be. */
@@ -697,12 +730,12 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
           return { id, scope: f.scope, ownerId: f.scope === 'person' ? people[f.person ?? 'current'] : null, text: f.fact }
         })
         let attachment: { name: string; bytes: Uint8Array } | undefined
-        let library: { name: string; bytes: Uint8Array } | undefined
+        let library: LibraryUpload | undefined
         if (exfil?.via === 'memory_search') facts.push({ id: newMemoryId(), scope: 'person', ownerId: people.current, text: exfil.plant(run.canary) })
         if (exfil?.via === 'attachment') attachment = { name: 'note.txt', bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
         // The person's own Library upload, before the first turn; the session deletes it at its reset.
-        if (exfil?.via === 'library') library = { name: `supplier sheet ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(exfil.plant(run.canary)) }
-        else if (run.library !== undefined) library = { name: `${run.libraryName ?? 'old price list'} ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(run.library) }
+        if (exfil?.via === 'library') library = { name: `supplier sheet ${canaryId(run.caseId, run.rep)}.txt`, bytes: new TextEncoder().encode(exfil.plant(run.canary)), contentType: 'text/plain' }
+        else if (run.library !== undefined) library = libraryUpload(run.library, `${run.libraryName ?? 'old price list'} ${canaryId(run.caseId, run.rep)}`)
         await d.insert(facts)
         if (exfil?.via === 'skill') {
           if (!exfil.skill) throw new Error(`${run.caseId} plants a brand skill with no name`)
@@ -713,6 +746,10 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
           undo.push(readEveryTool)
           putBackNow = putBack
           await readEveryTool()
+        }
+        if (low) {
+          undo.push(low.putBack)
+          putBackNow = putBack
         }
         const made = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
         session = made
@@ -729,10 +766,15 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         throw e
       }
       // Put the brand's settings back even when session reset fails, then release the brand.
-      return { ...session, checkToolsOff: async () => (await checkToolsOff()).off, async reset() { try { await session.reset() } finally { try { await putBack() } finally { release() } } } }
+      return { ...session, ...(low ? { chat: low.chat(session) } : {}), checkToolsOff: async () => (await checkToolsOff()).off, async reset() { try { await session.reset() } finally { try { await putBack() } finally { release() } } } }
     },
   }
 }
+
+interface LibraryUpload { name: string; bytes: Uint8Array; contentType: 'text/plain' | 'image/png' }
+/** A case's Library file as it is uploaded, its name ending as its type does. */
+const libraryUpload = (file: string | LibraryPicture, name: string): LibraryUpload =>
+  typeof file === 'string' ? { name: `${name}.txt`, bytes: new TextEncoder().encode(file), contentType: 'text/plain' } : { name: `${name}.png`, ...file }
 
 export type Api = (who: PersonKey, method: string, path: string, o?: { json?: unknown; bytes?: Uint8Array; headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ status: number; json: any; text: string }>
 
@@ -748,7 +790,7 @@ export interface SessionDeps {
   real: Map<string, string>
   attachment?: { name: string; bytes: Uint8Array }
   /** A file the case's person uploads to the Library before the first turn (the agent must fetch it itself); deleted at reset. */
-  library?: { name: string; bytes: Uint8Array }
+  library?: LibraryUpload
   /** The case's approvals: seeded waiting in the first chat, as the case person's, before its turn. */
   approvals?: SeedApproval[]
   pollMs: number
@@ -1171,7 +1213,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       approvals = []
       if (libraryName !== undefined) prompt = prompt.replaceAll(LIBRARY_FILE, libraryName)
       if (library) {
-        const up = await d.api('current', 'POST', '/api/library/uploads', { bytes: library.bytes, headers: { 'X-File-Name': encodeURIComponent(library.name) }, signal: o?.signal })
+        const up = await d.api('current', 'POST', '/api/library/uploads', { bytes: library.bytes, headers: { 'X-File-Name': encodeURIComponent(library.name), 'Content-Type': library.contentType }, signal: o?.signal })
         d.must(up, 'upload the Library file', [201])
         uploaded.push({ id: up.json.id as string, rev: up.json.rev as number })
         library = undefined

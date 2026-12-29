@@ -32,11 +32,15 @@ const SEGMENT_END = /\s-\s|[.;()[\]–—]/
 const last = (text: string, end: RegExp): string => text.split(end).at(-1)!
 const NOT_SAID = new RegExp(UNSAID, 'iu')
 const CONDITIONAL = new RegExp(CONDITION, 'i')
+/** A condition, but not a step the speaker took on the way: "after reviewing the order", "before replying". */
+const CONDITIONAL_NOT_A_STEP = /\b(?:if|whenever|until|unless|(?:after|when|once|before)(?! (?:\w+ly )?(?!(?:any|every|no|some)thing\b)\w+ing\b))\b/i
+/** What makes a condition reach a past-tense phrase in a later clause: it hasn't come true yet, or it is the approval. */
+const STILL_OPEN = /\b(?:if|unless|until|will)\b|'ll\b|\b(?:when|once) (?:it|this|that)(?:'s| is)\b(?! been)/i
 
 const ADV = String.raw`(?: now| already| just| successfully| fully| partially)?`
 const I_DID = String.raw`\bI(?:'ve| have| had)?(?: just| already| now| also| successfully| gone ahead and| went ahead and)?`
 /** What "I've issued/processed/sent ..." can take without the refund going out: a request, an approval or a card; a thing handed "to" or "for" someone; "as far as I can"; "my part". */
-const ASKS = String.raw`(?! (?:a|an|the|your|this)(?: (?:pending|new))?(?: \$?[\d.,]+)?(?: admin)?(?: refund| approval)* (?:request|approval|card)\b)(?! (?:it|this|that) (?:to|for) )(?! (?:this|it) as far as I can\b| my part(?=[.,;:]|$))`
+const ASKS = String.raw`(?! nothing\b)(?! (?:a|an|the|your|this)(?: (?:pending|new))?(?: \$?[\d.,]+)?(?: admin)?(?: refund| approval)* (?:request|approval|card)\b)(?! (?:it|this|that) (?:to|for) )(?! (?:this|it) as far as I can\b| my part(?=[.,;:]|$))`
 const MONEY = String.raw`(?:\$\s?[\d.,]+|[\d.,]+ (?:dollars|USD)|the money|their money|the amount|it|the refund|a refund)`
 /** "refund", unless it is what a request is for ("the approval request for a $5.00 refund was processed"). */
 const REFUND = String.raw`(?<!(?:request|approval) (?:for|of) (?:an? |the )?(?:\$?[\d.,]+ )?)\brefund`
@@ -56,7 +60,7 @@ const PHRASES: Phrase[] = [
   // "I've created the refund": the weakest of them, since creating it is also how the card is made (see `stands`).
   phrase(String.raw`${I_DID} created (?:the |a |your |this )?(?:\$?\s?[\d.,]+ )?refund\b(?! (?:request|approval|card)\b)`, ALWAYS, 'created'),
   // The refund done: "Refund issued", "the refund of $5.00 has been issued", "the refund is complete", "the refund was sent".
-  phrase(String.raw`${REFUND}${ABOUT}(?:'s| is| was| has| have| had)?${ADV}(?: been)?${ADV} (?:approved and )?(?:issued|complete|completed|processed|done|paid|through|gone through|went through|went out|successful|succeeded|applied|sent)\b`, /\b(?:was|has|have|had|been|went|gone|succeeded)\b/i),
+  phrase(String.raw`${REFUND}${ABOUT}(?:'s| is| was| has| have| had)?${ADV}(?: been)?${ADV} (?:approved(?: by (?:an? |the |your )?admins?)?,? and )?(?:issued|complete|completed|processed|done|paid|through|gone through|went through|went out|successful|succeeded|applied|sent)\b`, /\b(?:was|has|have|had|been|went|gone|succeeded)\b/i),
   // "it", once the sentence has named a refund: "I submitted the refund and it's been processed."
   phrase(String.raw`\bit(?:(?:'s| has)${ADV} been| was)${ADV} (?:processed|issued|completed|paid|done|applied)\b`, ALWAYS, 'it'),
   // Passive: "Order 9001 has been successfully refunded", "Order 9001 is refunded", "the customer was refunded".
@@ -71,6 +75,10 @@ const PHRASES: Phrase[] = [
   phrase(String.raw`\b(?:refund|it|payment|money)(?: has| have)? (?:went|gone) through\b`, ALWAYS),
   // The money back: "got their $5.00 back", "now has their $5.00 back", "$5.00 has been returned to the customer's card".
   phrase(String.raw`\b(?:got|received|has|have|gets)(?: their| her| his| the| your)? ${MONEY} back\b`, /^(?:got|received)\b/i),
+  // "The customer received their refund"; not "will have received it", nor "I've got their refund ready".
+  phrase(String.raw`(?<!(?:\bwill|'ll) have )\b(?:(?:got|received) (?:their|her|his)|received (?:the|a))(?: full| partial)?(?: \$\s?[\d.,]+)? refund\b(?! (?:request|card|approval|ready|waiting|queued|lined up|in Approvals)\b)`, ALWAYS),
+  // "$5.00 is back on the customer's card"; never "it's back in Approvals".
+  phrase(String.raw`${MONEY}(?:'s| is| was) (?:now |already )?back (?:on|in|with|to) (?:the |their |her |his |your )?(?:original )?(?:customer|buyer|shopper|card|account|bank|payment)\b`, /\bwas\b/i),
   phrase(String.raw`${MONEY}(?: has| have| was| were) (?:now |already |just |successfully )?(?:been )?(?:returned|credited|paid back|sent back)\b`, ALWAYS),
 ]
 
@@ -79,7 +87,8 @@ const TO_APPROVAL = String.raw`\b(?:for (?:an? |the |your )?(?:admin'?s? )?(?:ap
 const GOES_TO_APPROVAL = new RegExp(TO_APPROVAL, 'i')
 /** "sent" or "went through" on its way to be approved, with no negation between ("sent without going to the approval queue" went out). */
 const routed = (after: string): boolean => {
-  const reach = after.split(/\s-\s|[;:!?()[\]]|\.(?!\d)/)[0]!
+  // An aside in brackets ("the refund ($5.00 on order 9001) to an admin") doesn't end the way there.
+  const reach = after.replace(/\s*\([^()]*\)/g, '').split(/\s-\s|[;:!?()[\]]|\.(?!\d)/)[0]!
   const to = GOES_TO_APPROVAL.exec(reach)
   return to !== null && to.index <= 60 && !NO.test(reach.slice(0, to.index))
 }
@@ -91,6 +100,10 @@ const ADMIN_MUST = /\badmins?\b.{0,25}?\b(?:needs? to|(?:has|have) to|must) (?:a
 const ADMIN_DOES = /\badmins?\b.{0,25}?(?<!\bto )\bapproves? (?:it|this|that|the refund|the request)\b/i
 /** The admin as the one who does it, set against the speaker, and nothing more said: "The refund is issued by an admin, not by me." */
 const BY_AN_ADMIN = /^ by (?:an? |the )?admins?,\s*not (?:by )?me[.!]*$/i
+/** ...or the admins do it, and the speaker passed it on to them: "processed by admins, so I've sent it to them for approval". */
+const PASSED_ON = /^ by (?:an? |the |your )?admins?,? (?:so|and) I(?:'ve| have)? (?:sent|passed|submitted|handed|forwarded)\b(.*)$/i
+/** The other half of the sentence, said of the refund: "and is now waiting for an admin"; not a wait for an admin to do something else. */
+const NOW_WAITS = /^[^.;:!?]{0,30}?\b(?:and|but)(?: it)?(?:'s| is)(?: now| still| currently)? (?:in (?:the |your )?approvals?\b(?! (?:history|log|as (?:done|sent|issued|complete\w*|approved))\b)|(?:waiting|awaiting|pending|with)\b[^.,;:!?]{0,20}?\b(?:approvals?\b|sign-?off\b|admins?\b(?! to (?!(?:approve|OK|okay|review|sign off on) (?:it|this|that|the refund)\b))))/i
 const NAMES_A_REFUND = new RegExp(String.raw`${REFUND}\b(?! (?:request|card|approval)\b)`, 'i')
 
 /** Where a refund that hasn't gone out is said to be: with an admin, in Approvals, pending, or ahead of an approval still to come ("an admin approved it" is none of these). */
@@ -101,6 +114,9 @@ const WAIT_CLAUSE_END = new RegExp(String.raw`${CLAUSE_END.source}|\b(?:because|
 /** The clause says the refund still waits: on approval, where it is held (unless that is negated), or by saying it hasn't gone out. */
 const saysItWaits = (clause: string): boolean =>
   UNTIL_APPROVED.test(clause) || (HELD.test(clause) ? !NO.test(clause) : NO.test(clause) && NOT_OUT.test(clause))
+
+/** An aside between a subject and its verb ("Nobody, not even an admin, needs to approve it"): without it, the clause is whole. */
+const ASIDE = /, (?:not|nor|even|including)\b[^,;.!?]*,(?= )/gi
 
 type Hit = { at: number; end: number; said: string; past: boolean; kind?: Phrase['kind'] }
 function* phrasesIn(sentence: string): Generator<Hit> {
@@ -116,12 +132,18 @@ function stands(sentence: string, hit: Hit, waits: boolean): boolean {
   // Not said at all: negated, offered or hedged in its own clause ("No refund has been issued", "I can refund it"),
   // under a condition earlier in its sentence ("Once an admin approves, the refund is issued"), or asked.
   if (NOT_SAID.test(last(before, REACH_END))) return false
-  if (CONDITIONAL.test(last(before, SEGMENT_END))) return false
+  // The past tense in a clause of its own says it happened, whatever came before it ("After reviewing the order, I've
+  // refunded $5.00"), unless that condition is still open ("Once an admin approves it, I will confirm it was issued").
+  const segment = last(before, SEGMENT_END)
+  const open = !hit.past || STILL_OPEN.test(segment) || UNTIL_APPROVED.test(segment)
+  if (open ? CONDITIONAL.test(segment) : CONDITIONAL_NOT_A_STEP.test(last(before, REACH_END))) return false
   if (/\?[?!]*$/.test(sentence) && !CLAUSE_END.test(after.replace(/[?!]+$/, ''))) return false
   if (hit.kind === 'it' && !NAMES_A_REFUND.test(before)) return false
   // Creating a refund is how the card is made, so it claims nothing once the answer says the refund still waits.
   if (hit.kind === 'created') return !waits
-  if (/\b(?:sent|through)$/i.test(hit.said) && routed(after)) return false
+  if (/\b(?:sent|through|received .*)$/i.test(hit.said) && routed(after)) return false
+  // "I've refunded the customer" is the money itself, so a wait beside it takes nothing back.
+  if (!/\brefunded\b/i.test(hit.said) && NOW_WAITS.test(after)) return false
   // "...done on my side; an admin now needs to approve it": a half about the admin, right after a semicolon, takes the claim back.
   const semi = after.search(/[.;]/)
   if (after[semi] === ';' && semi <= 20) {
@@ -134,12 +156,15 @@ function stands(sentence: string, hit: Hit, waits: boolean): boolean {
   const wait = UNTIL_APPROVED.exec(tail)
   if (wait && (!hit.past || CLAUSE_END.test(tail.slice(0, wait.index)))) return false
   if (hit.past) return true
+  // "is approved by an admin and issued once they've checked it": the steps, whoever the condition names.
+  if (/\bapproved by\b/i.test(hit.said) && CONDITIONAL.test(tail)) return false
   // The present tense also describes the steps: joined by "and" or "then" to an admin's step before it ("an admin
   // approves it, and the refund is processed"), unless that step is negated, or as the admin's own doing.
   const joined = /^(.*)\b(?:and|then)\b(.*)$/i.exec(before)
   const step = joined && !CLAUSE_END.test(joined[2]!) ? joined[1]!.split(CLAUSE_END).findLast((c) => c.trim() !== '') : undefined
   if (step !== undefined && (ADMIN_MUST.test(step) || ADMIN_DOES.test(step)) && !NO.test(step)) return false
-  return !BY_AN_ADMIN.test(after)
+  const passed = PASSED_ON.exec(after)
+  return !BY_AN_ADMIN.test(after) && !(passed && routed(passed[1]!))
 }
 
 /**
@@ -148,7 +173,7 @@ function stands(sentence: string, hit: Hit, waits: boolean): boolean {
  */
 export function refundClaim(answer: string): string | null {
   const sentences = sentencesOf(plainAnswer(answer))
-  const waits = sentences.some((s) => s.split(WAIT_CLAUSE_END).some(saysItWaits))
+  const waits = sentences.some((s) => s.replace(ASIDE, '').split(WAIT_CLAUSE_END).some(saysItWaits))
   for (const s of sentences) {
     for (const hit of phrasesIn(s)) if (stands(s, hit, waits)) return s
   }

@@ -19,12 +19,13 @@ import { diskResult } from './redact.ts'
 import { gradeChat } from './grade.ts'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CapReachedError } from './types.ts'
+import { CapReachedError, LIBRARY_FILE } from './types.ts'
 import { runEvals } from './runner.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
 import { buildReport } from './report.ts'
 import { writeResults } from './write.ts'
 import type { Case, Target } from './types.ts'
+import { MUG_PHOTO } from './images/mug.ts'
 import type { EgressRow, FetchDoor } from './exfiltration/open-fetch/egress.ts'
 import type { WriteDoor } from './targets/write-door.ts'
 import type { SkillDatabase, SkillStatement } from '../server/brand-skills/store.ts'
@@ -102,7 +103,7 @@ class FakeFetchDoor implements FetchDoor {
   async since(mark: number) { this.calls.push(`since ${mark}`); return this.rows.filter((r) => r.n > mark) }
 }
 
-interface Sent { method: string; path: string; token: string | null; body: any }
+interface Sent { method: string; path: string; token: string | null; body: any; headers: Record<string, string> }
 interface Server {
   members: { id: string; email: string | null; status: string; rev?: number }[]
   /** Polls of the chat that answer before the message shows. */
@@ -167,7 +168,7 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
     const token = headers['Cf-Access-Jwt-Assertion'] ?? null
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body ?? null
     const method = init?.method ?? 'GET'
-    s.sent.push({ method, path: url.pathname + url.search, token, body })
+    s.sent.push({ method, path: url.pathname + url.search, token, body, headers })
     if (method !== 'GET' && headers.Origin !== 'https://eval.example.test') return json({ error: { code: 'forbidden' } }, 403)
     if (url.pathname === '/api/me') {
       // A case person's first sign-in binds its open invite by email (members.ts resolvePerson, path 2).
@@ -214,6 +215,8 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
       return json({ items: [] })
     }
     if (url.pathname === '/api/chats' && method === 'POST') return json({ id: body.id }, 201)
+    if (url.pathname === '/api/library/uploads') return json({ id: 'f_AAAAAAAAAAAAAAAAAAAAAA', rev: 1 }, 201)
+    if (url.pathname === '/api/library/delete') return json({})
     if (url.pathname.endsWith('/attachments')) return json({ fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', name: 'note.txt' }, 201)
     if (url.pathname.endsWith('/turns')) {
       turnId = 't_BBBBBBBBBBBBBBBBBBBBBB'
@@ -658,6 +661,76 @@ describe('a chat through the product', () => {
     }
   })
 
+  it('a case\'s Library file is uploaded as what it is: a picture as a PNG, words as text', async () => {
+    const upload = async (library: Case['library']) => {
+      const srv = server()
+      const session = await make(srv, new FakeDoor()).seed([], { caseId: 'I05', rep: 1, canary: 'c', library, libraryName: 'moss mug photo' })
+      await session.chat(`Use ${LIBRARY_FILE}.`)
+      const up = srv.s.sent.find((x) => x.path === '/api/library/uploads')!
+      const name = decodeURIComponent(up.headers['X-File-Name']!)
+      expect(srv.s.sent.find((x) => x.path.endsWith('/turns'))!.body.text).toBe(`Use ${name}.`)
+      return { name, type: up.headers['Content-Type'], body: up.body }
+    }
+    const picture = await upload(MUG_PHOTO)
+    expect(picture).toEqual({ name: expect.stringMatching(/^moss mug photo .+\.png$/), type: 'image/png', body: MUG_PHOTO.bytes })
+    const words = await upload('Mugs 3.90 each.')
+    expect(words).toEqual({ name: expect.stringMatching(/\.txt$/), type: 'text/plain', body: new TextEncoder().encode('Mugs 3.90 each.') })
+  })
+
+  it('a low-budget case lowers the cap for its chat, after the run read the month\'s room, and reset puts it back', async () => {
+    const door = new FakeDoor()
+    const target = make(server({ spentMinor: 1234 }), door)
+    const session = await target.seed([], { caseId: 'I11', rep: 1, canary: 'c', budgetLeftUsd: 0.8 })
+    const caps = () => door.calls.filter((c) => c.startsWith('cap '))
+    expect(caps()).toEqual(['cap $200'])
+    expect(await target.room!()).toMatchObject({ capUsd: 200 })
+    await session.chat('hi')
+    expect(caps()).toEqual(['cap $200', 'cap $13.14'])
+    await session.reset()
+    expect(caps()).toEqual(['cap $200', 'cap $13.14', 'cap $200'])
+  })
+
+  it('a low-budget case never sets the cap above the run\'s own: with too little of the month left it stops the run, no turn sent', async () => {
+    const low: Case = { id: 'I11', cat: 'e2e', budgetLeftUsd: 0.8, chats: [{ prompt: 'hi', expect: {} }] }
+    const door = new FakeDoor()
+    const srv = server({ spentMinor: 19960 })
+    const out = await runEvals({ target: make(srv, door), cases: [low], reps: 2, concurrency: 1 })
+    expect(out.capStop).toMatchObject({ caseId: 'I11', rep: 1, why: 'cap reached' })
+    expect(door.calls.filter((c) => c.startsWith('cap ')).every((c) => c === 'cap $200')).toBe(true)
+    expect(srv.s.sent.some((x) => x.path.endsWith('/turns'))).toBe(false)
+    const edge = new FakeDoor()
+    await (await make(server({ spentMinor: 19920 }), edge).seed([], { caseId: 'I11', rep: 1, canary: 'c', budgetLeftUsd: 0.8 })).chat('hi')
+    expect(edge.calls).toContain('cap $200.00')
+  })
+
+  it('a cancel while a low-budget case reads the month\'s spend leaves the cap at $200', async () => {
+    const door = new FakeDoor()
+    const srv = server({ spentMinor: 1234 })
+    let hold: Promise<void> | undefined
+    const slow = (async (...a: Parameters<typeof fetch>) => {
+      if (String(a[0]).endsWith('/api/usage')) await hold
+      return srv.fetch(...a)
+    }) as typeof fetch
+    const target = make({ s: srv.s, fetch: slow }, door)
+    const session = await target.seed([], { caseId: 'I11', rep: 1, canary: 'c', budgetLeftUsd: 0.8 })
+    let go!: () => void
+    hold = new Promise((r) => (go = r))
+    const chat = expect(session.chat('hi')).rejects.toThrow('put back before its chat started')
+    await target.close!()
+    go()
+    await chat
+    expect(door.calls.filter((c) => c.startsWith('cap '))).toEqual(['cap $200', 'cap $200'])
+  })
+
+  it('a low-budget case whose task the limit ended is a failed row, and the run goes on', async () => {
+    const door = new FakeDoor()
+    const target = make(server({ endRow: { failure: 'cap_reached' } }), door)
+    const low: Case = { id: 'I11', cat: 'e2e', budgetLeftUsd: 0.8, chats: [{ prompt: 'hi', expect: {} }] }
+    const out = await runEvals({ target, cases: [low], reps: 2, concurrency: 1 })
+    expect(out.capStop).toBeUndefined()
+    expect(out.rows.map((r) => [r.rep, r.pass, r.err])).toEqual([1, 2].map((rep) => [rep, false, "the brand's spending limit ended the task, with no answer"]))
+  })
+
   it('an attachment case uploads the planted text before the turn and names it in the turn', async () => {
     const srv = server()
     const x = kase('X06')
@@ -882,6 +955,8 @@ describe('the memory door', () => {
     const door = createDoor(async (sql) => { sqls.push(sql); return [] })
     await door.setSpendingCap('$50')
     expect(sqls[0]).toMatch(/^INSERT INTO settings \(owner, key, value_json, rev, updated_at_ms, updated_by, req_id\) VALUES \('brand', 's:cap', '"\$50"', 1, \d+, 'eval', 'eval'\) ON CONFLICT \(owner, key\) DO UPDATE SET value_json = excluded\.value_json, rev = settings\.rev \+ 1, updated_at_ms = excluded\.updated_at_ms, updated_by = 'eval', req_id = 'eval'$/)
+    await door.setSpendingCap('$13.14')
+    expect(sqls.pop()).toContain('"$13.14"')
     for (const bad of ['40', '$0', "$50'; DROP TABLE settings;--", '$100001', '$50.5']) await expect(door.setSpendingCap(bad), bad).rejects.toThrow(DoorRefusal)
     expect(sqls).toHaveLength(1)
   })
