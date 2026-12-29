@@ -1,4 +1,4 @@
-// A long list shows its first page and the rest on demand: the next ten, or all of them once fewer than twenty wait.
+// A long list shows its first page and the rest on demand: the next fifteen, or all of them once fewer than thirty wait.
 // Where the server pages the list, "Load more" reads the next page once everything held is shown.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '.'
@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { fmtCount } from '../lib/format'
 import { display } from '../state/display'
 
-export const REVEAL_PAGE = 10
+export const REVEAL_PAGE = 15
 
 /** What the button does next: how many the list shows after it, and its words. `more`: the server holds more than `total`. */
 export function nextReveal(count: number, total: number, more = false): { to: number; label: string } | null {
