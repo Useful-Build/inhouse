@@ -31,6 +31,7 @@ import type { GuardedSend } from './send'
 import type { MethodHooks } from './hooks'
 import type { IndexAdd, IndexEntry } from './index'
 import { RECOVER_CHANGED } from './recover'
+import { EVICT_CLOSED, EvictAnswerSchema, neverConnectedAtClosed } from './evict'
 import { serverScope } from '../index/schemas'
 
 /** A connection's own SignIn object, as the gateway calls it. */
@@ -115,7 +116,11 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
   // A soft check first, so a full brand writes nothing; the index's own transaction is the hard one.
   const listed = await settledAnswer(deps.index().indexList())
   if (!listed.ok) return listed
-  if (listed.value.length >= CONNECTION_CAPS.perBrand && !listed.value.some(e => e.accountId === accountId)) return err('invalid_args', 'connections_cap')
+  if (listed.value.length >= CONNECTION_CAPS.perBrand && !listed.value.some(e => e.accountId === accountId)) {
+    const evicted = await evictClosed(deps, scope)
+    if (!evicted.ok) return evicted
+    if (listed.value.length - evicted.value >= CONNECTION_CAPS.perBrand) return err('invalid_args', 'connections_cap')
+  }
   const object = deps.object(accountId)
   const prepared = await settledAnswer(object.prepareConnection({ accountId, slug, binding, memberId: actor.memberId, ...(personal === true ? { personal: true } : {}), ...(rebind !== undefined ? { rebind } : {}) }))
   if (!prepared.ok) return prepared
@@ -147,6 +152,34 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
   if (!marked.ok) return marked
   if (marked.value.listed) return ok({ ...prepared.value.view })
   return settleMovedRecord(deps, object, accountId, slug, generation, actor.memberId)
+}
+
+/**
+ * At the cap: removes every listed connection that never connected at a server the catalog has closed since (evict.ts),
+ * and answers how many. Each one's own object decides, at the generation read here; then its index entry goes, up to the
+ * tombstone's generation as in a remove, so a newer prepare's entry stays. One that can't be read or asked keeps its slot.
+ */
+async function evictClosed(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<number>> {
+  const listed = await listConnections(deps, scope)
+  if (!listed.ok) return listed
+  let evicted = 0
+  for (const c of listed.value) {
+    if ('unreadable' in c || !neverConnectedAtClosed(c)) continue
+    const { accountId } = c
+    // As its owner: a personal connection's object answers nobody else, and any Admin may remove one (`removeConnection`).
+    const asked = await settledAnswer(deps.object(accountId).connectionOp(accountId, EVICT_CLOSED, { generation: c.generation }, c.owner ?? undefined))
+    if (!asked.ok) {
+      log('hub_internal', { accountId, code: `connection_evict_${asked.error.code}` })
+      continue
+    }
+    const { removedAt } = EvictAnswerSchema.parse(asked.value)
+    if (removedAt === null) continue
+    const unlisted = await settledAnswer(deps.index().indexRemove(accountId, removedAt))
+    if (!unlisted.ok) return unlisted
+    log('hub_internal', { accountId, code: 'connection_evicted_closed', generation: removedAt })
+    evicted++
+  }
+  return ok(evicted)
 }
 
 /** How many times the stale branch follows a record that keeps moving before it answers stale and leaves it as it is. */
