@@ -555,23 +555,30 @@
 
 /* The media viewer (screens/chat/ImageWindow.tsx): the lightbox library's own variables, set from the app's tokens so it
  * follows the theme. It sits inside a window that is already on the confirm layer, so its own layer only orders within
- * that window. Its buttons read as the app's ghost icon buttons, with the app's focus ring (the library draws none). */
+ * that window. Its counter and buttons lie over the picture, so each has a ground of its own that reads on any picture, and
+ * the app's focus ring (the library draws none). */
 .media-viewer {
   --yarl__portal_zindex: 0;
   --yarl__color_backdrop: var(--background);
   --yarl__color_button: var(--foreground-2);
   --yarl__color_button_active: var(--foreground);
-  --yarl__color_button_disabled: var(--border-strong);
+  --yarl__color_button_disabled: var(--faint);
   --yarl__button_filter: none;
-  --yarl__button_padding: 5px;
-  --yarl__icon_size: 22px;
-  --yarl__toolbar_padding: 10px;
+  --yarl__button_padding: 0;
+  --yarl__navigation_button_padding: 0;
+  --yarl__toolbar_padding: 12px;
   --yarl__slide_icon_error_color: var(--destructive);
 }
-.media-viewer .yarl__toolbar { align-items: center; gap: 4px; }
-.media-viewer .yarl__button { border-radius: var(--radius-lg); }
-.media-viewer .yarl__button:hover:not(:disabled) { background-color: var(--fill-hover); }
-.media-viewer .yarl__button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.media-viewer .yarl__toolbar { align-items: center; gap: 8px; }
+.media-viewer :is(.yarl__toolbar > *, .yarl__button) {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 36px;
+  border: 1px solid var(--border); border-radius: 18px; background-color: var(--popover); color: var(--foreground-2); box-shadow: var(--elevation-float);
+}
+.media-viewer .yarl__navigation_prev { left: 12px; }
+.media-viewer .yarl__navigation_next { right: 12px; }
+.media-viewer button:hover:not(:disabled) { background-color: var(--fill-hover); color: var(--foreground); }
+.media-viewer button:disabled { background-color: var(--fill); color: var(--faint); box-shadow: none; }
+.media-viewer button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 /* A window's ground (data-surface="window", with bg-window-surface): a hovered or picked row and an
  * inset well (bg-muted) each take a clear step off it. Menus portal out of it, so theirs are unchanged. */
