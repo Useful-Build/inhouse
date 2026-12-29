@@ -909,7 +909,6 @@
   --app-composer-morph: .42s;       /* the box and its parts move to their open places together */
   --app-text-chip: 12.5px;          /* the attached card's chip */
   --app-text-stack-count: 10px;     /* the "+N" after the composer's stack of tool logos */
-  --app-shadow-composer-glow: 0 0 0 5px var(--brand-tint), var(--elevation-float); /* a card dragged over the composer */
   --app-slab-top: #ffffff;          /* the slab's lit top edge, fading into the card colour */
   --app-slab: linear-gradient(180deg, var(--app-slab-top), var(--card) 55%);
   --app-shadow-slab: inset 0 1px 0 #ffffff, 0 0 0 1px rgba(0, 0, 0, .07), 0 40px 70px -40px rgba(17, 17, 40, .35);
@@ -922,7 +921,6 @@
   --radius-composer-pill: var(--app-composer-pill);
   --radius-composer-open: var(--app-composer-open);
   --radius-composer-chip: var(--app-composer-chip);
-  --shadow-composer-glow: var(--app-shadow-composer-glow);
   --shadow-slab: var(--app-shadow-slab);
   --background-image-slab: var(--app-slab);
 }

@@ -167,8 +167,6 @@ function Thread() {
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
-  // A New Task card dragged over the composer: the box lights up to take it.
-  const [glow, setGlow] = useState(false)
   // Replace puts focus in the composer; closing the question must not take it back to the Edit button.
   const replaced = useRef(false)
   const viewport = useRef<HTMLDivElement>(null)
@@ -485,7 +483,7 @@ function Thread() {
   // The fan's code isn't in Today's first load: its empty slots hold the room until it is in (the idle prefetch usually wins).
   const fanCode = useChunk(fanChunk, fan)
   const composerTools = ideas?.tools
-  const newTaskComposer = useMemo<ComposerFlex | undefined>(() => (composerTools === undefined ? NEW_TASK_COMPOSER : { open: true, glow, ...(composerTools === 'all' ? {} : { tools: composerTools }) }), [composerTools, glow])
+  const newTaskComposer = useMemo<ComposerFlex | undefined>(() => (composerTools === undefined ? NEW_TASK_COMPOSER : { open: true, ...(composerTools === 'all' ? {} : { tools: composerTools }) }), [composerTools])
   const openTools = (c: PickCard) => { if (c.kind === 'fix' && c.tool !== null) go('app', { appKey: c.tool }); else go('apps') }
   // A notice that holds the turn back (the budget, a busy runner pool) is said in the status line, so the dock keeps its height.
   const notice = view?.notice && !view.damaged && view.notice.code !== NOTICE.paused && view.notice.code !== NOTICE.poolBusy && !view.budgetWait ? view.notice : null
@@ -763,7 +761,7 @@ function Thread() {
 
       {ideas ? (
         <NewTaskBelow fan>
-          {fanCode ? <fanCode.PickFan ideas={ideas} held={held} onGlow={setGlow} onTools={openTools} /> : <FanSlots />}
+          {fanCode ? <fanCode.PickFan ideas={ideas} held={held} onTools={openTools} /> : <FanSlots />}
         </NewTaskBelow>
       ) : isBlank && (
         <NewTaskBelow>

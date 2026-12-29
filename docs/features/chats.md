@@ -989,7 +989,7 @@ Chat: New Task's ideas (the card fan)
             one names the fix (Reconnect, or Resume when paused; a lost login wins over a pause), and its card draws the tool's mark as Tools does (the vendor logo, its own icon or its initials), never a logo file named by its `mcp:` key. While the tools are read, or the fan's code loads: the title
             and composer with five empty card slots; the reload frame draws the same slots. Cards: 202 x 232, radius 22, 206px apart (closer in a narrow window), each
             `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one, the strongest in the middle; the `today-slab`
-            face; a 22px tile (`LogoTile` or the board's topic glyph), the tag, a drag grip, the question (16px, 600),
+            face; a 22px tile (`LogoTile` or the board's topic glyph), the tag, the question (16px, 600),
             the fact (12.5px), a divider, the time and a round arrow. A lead that joins two tools (`also` on the card)
             shows both logos, the second tucked 7px under the first on a card-coloured ring, and shows only while both
             tools read. The sales change says its direction and a whole percent from the fact's two figures ("Why did
@@ -1001,20 +1001,18 @@ Chat: New Task's ideas (the card fan)
             arrow turns primary. Click, Enter or Space puts the question in the composer, focused, the caret at the end
             ("In the composer. Edit it, then send."; the routine: "... Send it and we set up the routine together.");
             clearing the composer puts the first hint back, and words typed after it keep it;
-            a drag (pointer capture, 6px threshold) above -110px lights the composer (brand border and ring) and a drop
-            there shrinks the card into the box, fills it and deals the card back; elsewhere it springs back. Typing
+            a card doesn't drag: a press that moves and ends on the card is still a click. Typing
             your own words fades the label row and fan to 38%; clearing brings them back. Shuffle gathers and deals the
-            next set 60ms apart, and its counter follows ("2 of 3"), back to "1 of 3" after the last. Connect and Fix open Tools (Fix at the tool's page) and never drag. A card never sends
+            next set 60ms apart, and its counter follows ("2 of 3"), back to "1 of 3" after the last. Connect and Fix open Tools (Fix at the tool's page). A card never sends
             by itself. Each card is one button named "<tag>: <question>"; a card
-            reached by the keyboard sits over its neighbours. Reduced motion: no deal, lift, drag tilt or
-            absorb. The empty list of chats offers the same set's 3 strongest questions as chips
+            reached by the keyboard sits over its neighbours. Reduced motion: no deal or lift. The empty list of chats offers the same set's 3 strongest questions as chips
   Covered:  src/state/new-task-ideas.test.ts (each state's trigger, the two fixed mismatches, Shopify's topics, every
             set fits the fan, picks that outlive their tools, strongest-first and an empty set, the sales change said
             plainly, a two-tool lead, a custom tool's card),
             src/state/vendor-tools.test.ts (the product's `mcp:` connections: readable vendors, starters, picks and the
             fix), src/screens/chat/pick-tool.test.ts (the fix card's mark and Resume or Reconnect, one or two logos),
             src/screens/chat/fan-words.test.ts (the counter wraps, the hint resets), server/today/picks.test.ts (no picks once the store is gone), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
-            shots, click, keyboard, hover, drag to the composer and short of it, Connect and Fix, the typing fade,
+            shots, click, keyboard, hover, a press and drag that does nothing, Connect and Fix, the typing fade,
             Shuffle, its counter, the hint reset, paused, reduced motion), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
             the composer steady), e2e/visual.spec.ts and e2e/a11y.spec.ts (`chat-empty`, `chat-empty-starter`,
             `-shopify`, `-none`, `-unreadable`, `-paused`)

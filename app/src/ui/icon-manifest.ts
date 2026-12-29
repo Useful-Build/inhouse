@@ -95,7 +95,6 @@ export const ICON_NAMES = [
   'person',
   'person_book',
   'pick_box',
-  'pick_grip',
   'pick_list',
   'pick_pen',
   'pick_people',

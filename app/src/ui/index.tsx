@@ -321,7 +321,7 @@ const cardFaceVariants = cva('bg-card text-card-foreground', {
   variants: {
     /** `today-slab`: Today's ring cards and New Task's cards, a lit top edge fading into the card colour over a deep shadow. */
     variant: { 'today-slab': 'bg-slab' },
-    /** Lifted off the page (a card under the pointer or being dragged): a deeper shadow and a brighter edge. */
+    /** Lifted off the page (a card under the pointer): a deeper shadow and a brighter edge. */
     lifted: { false: 'shadow-slab', true: 'shadow-slab-lift' },
   },
   defaultVariants: { variant: 'today-slab', lifted: false },
