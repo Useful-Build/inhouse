@@ -2067,7 +2067,8 @@ Skills: list
             `Create a skill that <its description>`; the product lists the eleven built-ins (PDF, Word, Spreadsheet,
             Slides, Images, Skill creator, About Inhouse, which answers questions about Inhouse itself and loads only for
             those; it names every page under `src/screens/`, every Settings page and every one-click catalog server, the closed ones as not
-            available yet, so a new page or server fails its test until the skill says it, and Skill scanner, which
+            available yet, so a new page or server fails its test until the skill says it; it also says where image making is
+            switched off and its daily limit, and which actions always ask, and Skill scanner, which
             reads a skill as data and answers Safe, Needs a look or Not safe with the lines that decided it: the agent
             loads it before `skill_save` (Skill Creator says so), for a skill pasted from elsewhere, before sharing and
             when asked if a skill is safe, and never saves a Not safe one; its verdicts on real skills are a model's,
