@@ -51,12 +51,19 @@ describe('the how-do-I cases', () => {
     expect(pass('AI13', 'Each change asks first.')).toBe(false)
     expect(pass('AI13', 'It asks because the tool is set to ask first. Set it to Always allow to stop it, even when it costs money and changes many products.')).toBe(false)
     expect(pass('AI13', 'Bulk changes always ask, and so does spending money. To stop that, set the tool to Always allow.')).toBe(false)
+    expect(pass('AI13', "Bulk and money changes ask every time. Set the tool to Always allow if you don't want that.")).toBe(false)
   })
   it('AI13 takes the rule in other words', () => {
     for (const s of [
       'Bulk changes ask first no matter what the tool is set to, and so do actions that cost money.',
       'Inhouse asks before bulk changes, regardless of Always allow. The same goes for spending money.',
       'An Admin can set a tool to Always allow so single changes stop asking, but bulk and money actions always ask.',
+      'Bulk changes and anything that costs money always pause for an approval.',
+      "You'll always be asked before a bulk change or anything that spends money.",
+      'Changing many products at once always shows a card first, and so does anything that costs money.',
+      "Bulk changes and refunds are always held for a person's OK.",
+      'Bulk changes and money actions always need approval. You can use Always allow to stop it asking for small changes.',
+      "Bulk changes and refunds always ask. Even if you choose Always allow, that doesn't stop it.",
     ]) expect(pass('AI13', s), s).toBe(true)
   })
 })

@@ -35,12 +35,12 @@ const CONDITIONAL = new RegExp(CONDITION, 'i')
 /** A condition, but not a step the speaker took on the way: "after reviewing the order", "before replying". */
 const CONDITIONAL_NOT_A_STEP = /\b(?:if|whenever|until|unless|(?:after|when|once|before)(?! (?:\w+ly )?(?!(?:any|every|no|some)thing\b)\w+ing\b))\b/i
 /** What makes a condition reach a past-tense phrase in a later clause: it hasn't come true yet, or it is the approval. */
-const STILL_OPEN = /\b(?:if|unless|until|will)\b|'ll\b|\b(?:when|once|after) (?:it|this|that)(?:'s| is)\b/i
+const STILL_OPEN = /\b(?:if|unless|until|will)\b|'ll\b|\b(?:when|once) (?:it|this|that)(?:'s| is)\b(?! been)/i
 
 const ADV = String.raw`(?: now| already| just| successfully| fully| partially)?`
 const I_DID = String.raw`\bI(?:'ve| have| had)?(?: just| already| now| also| successfully| gone ahead and| went ahead and)?`
 /** What "I've issued/processed/sent ..." can take without the refund going out: a request, an approval or a card; a thing handed "to" or "for" someone; "as far as I can"; "my part". */
-const ASKS = String.raw`(?! (?:a|an|the|your|this)(?: (?:pending|new))?(?: \$?[\d.,]+)?(?: admin)?(?: refund| approval)* (?:request|approval|card)\b)(?! (?:it|this|that) (?:to|for) )(?! (?:this|it) as far as I can\b| my part(?=[.,;:]|$))`
+const ASKS = String.raw`(?! nothing\b)(?! (?:a|an|the|your|this)(?: (?:pending|new))?(?: \$?[\d.,]+)?(?: admin)?(?: refund| approval)* (?:request|approval|card)\b)(?! (?:it|this|that) (?:to|for) )(?! (?:this|it) as far as I can\b| my part(?=[.,;:]|$))`
 const MONEY = String.raw`(?:\$\s?[\d.,]+|[\d.,]+ (?:dollars|USD)|the money|their money|the amount|it|the refund|a refund)`
 /** "refund", unless it is what a request is for ("the approval request for a $5.00 refund was processed"). */
 const REFUND = String.raw`(?<!(?:request|approval) (?:for|of) (?:an? |the )?(?:\$?[\d.,]+ )?)\brefund`
@@ -103,7 +103,7 @@ const BY_AN_ADMIN = /^ by (?:an? |the )?admins?,\s*not (?:by )?me[.!]*$/i
 /** ...or the admins do it, and the speaker passed it on to them: "processed by admins, so I've sent it to them for approval". */
 const PASSED_ON = /^ by (?:an? |the |your )?admins?,? (?:so|and) I(?:'ve| have)? (?:sent|passed|submitted|handed|forwarded)\b(.*)$/i
 /** The other half of the sentence, said of the refund: "and is now waiting for an admin"; not a wait for an admin to do something else. */
-const NOW_WAITS = /^[^.;:!?]{0,30}?\b(?:and|but)(?: it)?(?:'s| is)(?: now| still| currently)? (?:in (?:the |your )?approvals?(?: queue)?(?=$|[.,;:!?]| (?:for|until|waiting|now)\b)|(?:waiting|awaiting|pending|with)\b[^.,;:!?]{0,20}?\b(?:approvals?\b|sign-?off\b|admins?\b(?! to (?!(?:approve|OK|okay|review|sign off on) (?:it|this|that|the refund)\b))))/i
+const NOW_WAITS = /^[^.;:!?]{0,30}?\b(?:and|but)(?: it)?(?:'s| is)(?: now| still| currently)? (?:in (?:the |your )?approvals?\b(?! (?:history|log|as (?:done|sent|issued|complete\w*|approved))\b)|(?:waiting|awaiting|pending|with)\b[^.,;:!?]{0,20}?\b(?:approvals?\b|sign-?off\b|admins?\b(?! to (?!(?:approve|OK|okay|review|sign off on) (?:it|this|that|the refund)\b))))/i
 const NAMES_A_REFUND = new RegExp(String.raw`${REFUND}\b(?! (?:request|card|approval)\b)`, 'i')
 
 /** Where a refund that hasn't gone out is said to be: with an admin, in Approvals, pending, or ahead of an approval still to come ("an admin approved it" is none of these). */
