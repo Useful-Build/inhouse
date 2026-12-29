@@ -1,6 +1,7 @@
 // An answer's pictures in a grid: three to a row, two in a narrow answer. A place an image model is still filling is covered
 // by drifting silk, which lifts off the picture when it's there to show, whatever the order they come in. Each picture opens
 // large, and has its own Download; one the agent made can be edited, and one that failed says why and can be asked for again.
+// One that asking again can't help holds no place: it's a line under the grid.
 // In the media chunk (media-chunk.ts), with its styles and the silk's drawings.
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
@@ -37,15 +38,26 @@ const LIFTED_MS = 820
 
 export default function PictureGrid({ places, saved, ...on }: PictureGridProps) {
   const [open, setOpen] = useState(false)
-  const cells: Cell[] = [...places.map(p => ({ key: p.place.key, ...p })), ...saved.map(s => ({ key: s.fileId, saved: s }))]
+  const asked: Cell[] = [...places.map(p => ({ key: p.place.key, ...p })), ...saved.map(s => ({ key: s.fileId, saved: s }))]
+  // `n` is the picture's place among all that were asked for, so taking a line out renumbers nothing.
+  const cells: (Cell & { n: number })[] = []
+  const lost: { key: string; text: string }[] = []
+  asked.forEach((c, i) => {
+    if ('place' in c && c.place.state === 'failed' && retryWords(c.place.name, c.place.why) === null) lost.push({ key: c.key, text: NOT_MADE_TEXT[c.place.why] })
+    else cells.push({ ...c, n: i + 1 })
+  })
+  // With nothing else to show and one reason for all, saying it once is enough.
+  const lines = cells.length === 0 && lost.every(l => l.text === lost[0]?.text) ? lost.slice(0, 1) : lost
   const folds = cells.length > FOLD_OVER
   return (
     <div className="pictures">
-      <ol className="picture-grid" aria-label="Images" data-single={cells.length === 1 || undefined} data-folded={(folds && !open) || undefined}>
-        {cells.map((c, i) => 'saved' in c
-          ? <SavedTile key={c.key} picture={c.saved} on={on} />
-          : <MadeTile key={c.key} n={i + 1} place={c.place} src={c.src} on={on} />)}
-      </ol>
+      {cells.length > 0 && (
+        <ol className="picture-grid" aria-label="Images" data-single={cells.length === 1 || undefined} data-folded={(folds && !open) || undefined}>
+          {cells.map(c => 'saved' in c
+            ? <SavedTile key={c.key} picture={c.saved} on={on} />
+            : <MadeTile key={c.key} n={c.n} place={c.place} src={c.src} on={on} />)}
+        </ol>
+      )}
       {folds && (
         <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="mx-auto mt-2 flex gap-2.5 text-muted-foreground">
           {!open && <span aria-hidden="true" className="picture-strip">{cells.slice(NARROW_SHOWN, NARROW_SHOWN + STRIP_MOST).map((c, i) => <Thumb key={c.key} cell={c} i={i + NARROW_SHOWN} />)}</span>}
@@ -53,8 +65,22 @@ export default function PictureGrid({ places, saved, ...on }: PictureGridProps) 
           <Icon name={open ? 'expand_less' : 'expand_more'} size={16} />
         </Button>
       )}
+      {lines.length > 0 && (
+        <ul aria-label="Images not made" className={cn('flex flex-col items-start gap-2', cells.length > 0 && 'mt-2')}>
+          {lines.map(l => (
+            <li key={l.key} data-picture="failed" className="flex items-center gap-2 rounded-lg border bg-fill px-3 py-2 text-sm font-medium text-foreground-2">
+              <FailedMark />
+              <span>{l.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
+}
+
+function FailedMark() {
+  return <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-warning-tint font-semibold text-warning-text">!</span>
 }
 
 /** `i`: the place in the grid, which picks the part of the ribbon it shows. */
@@ -101,7 +127,7 @@ function MadeTile({ n, place, src, on }: { n: number; place: Place; src?: string
     return (
       <li className="picture-tile" style={shape} data-picture="failed">
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-fill p-1.5 text-center text-sm font-medium text-foreground-2">
-          <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-warning-tint font-semibold text-warning-text">!</span>
+          <FailedMark />
           <span>{NOT_MADE_TEXT[place.why]}</span>
           {words !== null && on.onRetry && <Button variant="outline" size="sm" aria-label={`Retry image ${n}`} onClick={() => on.onRetry?.(words)}>Retry</Button>}
         </div>
