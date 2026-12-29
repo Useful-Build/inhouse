@@ -76,7 +76,7 @@ for name in wb.sheetnames:
 
 ## Charts in a workbook
 
-When the person wants a chart they can keep in Excel, add a native Excel chart with `openpyxl.chart`. It stays live: it redraws when the numbers change, and it works in Excel, Google Sheets and LibreOffice. (For a quick look in the chat, draw a Mermaid chart in your answer instead of making a file.)
+When the person wants a chart they can keep in Excel, add a native Excel chart with `openpyxl.chart`. It stays live: it redraws when the numbers change, and it works in Excel, Google Sheets and LibreOffice. (For a quick look in the chat, put a ```chart block in your answer instead of making a file.)
 
 ```python
 from openpyxl.chart import BarChart, LineChart, PieChart, Reference

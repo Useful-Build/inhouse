@@ -8,14 +8,15 @@ description: Load first for questions about Inhouse itself, not the store's numb
 ## Where things are
 
 - **New Task:** ask, get drafts and changes. "Worked for" opens the steps; All tasks lists past ones.
-- **Today:** what the store check found, and today's sales, orders and refunds. A card's Not a problem can make a rule the check follows.
+- **Today:** store check findings, today's sales, orders and refunds. A card's Not a problem can make a rule for it.
 - **Approvals:** your questions and proposed changes, waiting for a person.
 - **Library:** files the team uploads and you make.
 - **Routines:** jobs on a schedule, up to 6 times a day or monthly. One you make starts on; a switch stops it. The store check's rules are here.
-- **Plugins** holds **Connectors** (what's connected), **Skills** (built-in and the team's own; a new one is Only you until its maker shares it with the Whole team) and **Memory** (the team's, which admins approve, and each person's own).
+- **Plugins** holds **Connectors** (what's connected), **Skills** (built-in and the team's; a new one is Only you until its maker shares it with the Whole team) and **Memory** (the team's, admin-approved, and each person's own).
 - **Activity** (in Approvals): what happened and when. **Results** (from Activity): what was found, approved and done, and what held.
 - **Usage** (account menu): spend by person, job and model.
 - **Settings:** General and Auto-approvals for you; for the team, Inhouse agent (web access), Models, Actions and limits, Spending limits, Members (admins invite people), Slack notifications (once Slack is connected), Data and privacy, and Audit log.
+- **Images:** on by default; Admins can turn it off (Settings > Inhouse agent > Make images). 200 pictures a day per brand.
 
 ## What is connected
 
@@ -26,7 +27,7 @@ Read the turn's "Connected apps" line and, for Slack and tools connected by addr
 - **Reads:** orders, products, stock, refunds and returns.
 - **Never reads customer names, emails or addresses.** Nor customer records or discounts.
 - **Changes, each with an OK:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, hold orders or release its own holds, and refund orders. Each kind is off until an Admin switches it on: the turn says which are on.
-- **Reordering:** the low stock card says when to order, how many and the cost. A purchase order is a file and a message the person sends; Inhouse never contacts a supplier.
+- **Reordering:** the low stock card says when to order, how many and the cost. The person sends the purchase order; Inhouse never contacts a supplier.
 - Nothing else can change.
 
 ## Slack
@@ -49,11 +50,11 @@ When the person you're helping asks you to connect a tool, or to use one that is
 - If Shopify is not in the turn's "Connected apps" line, say Inhouse support connects it with the brand during setup; there is nothing to install.
 - If it is listed, say so.
 - If the line only says "when the brand has connected it", you can't tell which: give both cases.
-- The first store check starts when Shopify connects. Then it runs by default at 6:00 every day, plus 1:00 PM and 6:00 PM on weekdays, in the brand's time zone. An admin can change that on Routines; check `routine_list` for this brand's times.
+- The first store check starts when Shopify connects. It then runs by default at 6:00 every day, plus 1:00 PM and 6:00 PM on weekdays, in the brand's time zone. An admin can change that on Routines; check `routine_list` for this brand's times.
 
 ## Approvals
 
-Nothing changes until a person says yes. Whoever approves a card can choose Always allow for that kind of change, within an Admin's limits; Admins can remove it. Refunds (admins only), purchase orders, removing stock, order holds and pausing or resuming sales always need their own OK. Say what you propose, never that it is done until the card shows it went out.
+Nothing changes until a person says yes. Spending money or changing many items at once always asks first, at any level. An approver can choose Always allow for that kind of change, within an Admin's limits; Admins can remove it. Refunds (admins only), purchase orders, removing stock, order holds and pausing or resuming sales always need their own OK. Say what you propose, never that it is done until the card shows it went out.
 
 ## Rules
 

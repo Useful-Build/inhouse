@@ -37,6 +37,20 @@ describe('a SKILL.md as the page shows it', () => {
   })
 })
 
+describe('the PDF and Slide decks cards, now new decks and number reports go to Visual design', () => {
+  const card = (name: string) => SKILLS.find(s => s.n === name)!
+  const asks = (name: string) => card(name).examples!
+
+  it('PDF reports offers plain documents, never a report with numbers', () => {
+    expect(card('pdf').line).toBe('Makes letters, forms, invoices and price lists. Reads and fills PDFs.')
+    for (const ask of asks('pdf')) expect(ask).not.toMatch(/sales|report|one-pager|one-page|best-selling/i)
+  })
+  it('Slide decks only asks about a deck that is attached', () => {
+    expect(card('slides').line).toBe('Reads and edits the decks you attach. Visual design makes new ones.')
+    for (const ask of asks('slides')) expect(ask).toContain('deck I attach')
+  })
+})
+
 describe('the built-in list', () => {
   it('has our seven skills in the order the page has always listed them, each from its file, and not the engine\'s dataviz', () => {
     expect(BUILT_IN_SKILLS.map(s => s.name)).toEqual(['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'brand-writing', 'design-taste', 'visual-design', 'images'])

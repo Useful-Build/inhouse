@@ -11,10 +11,10 @@ import { open, signInAs } from '../support/clients/real.js'
 import { settleAnimations } from '../support/settle-animations.js'
 
 /** The line written for people (WORDS in server/skills/list.ts). */
-const PDF_LINE = 'Makes PDF reports and one-pagers, and reads the PDFs you attach.'
+const PDF_LINE = 'Makes letters, forms, invoices and price lists. Reads and fills PDFs.'
 const ARTICLE = 'article[aria-labelledby="skill-instructions"]'
 const RAIL = 'aside[aria-label="About this skill"]'
-const EXAMPLES = ["Turn last week's sales into a one-page PDF.", 'Make a printable price list of our products as a PDF.', "Make a one-page PDF of this month's best-selling products."]
+const EXAMPLES = ['Make a printable price list of our products as a PDF.', 'Make a PDF invoice for a wholesale order.', 'Write a letter to a supplier as a PDF.']
 
 /** Watches the document from its first byte: how often the instructions' article is removed, where the side rail's left edge has been, and each `[data-page-loading]` that appears after `reset`. */
 const WATCH = () => {

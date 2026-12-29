@@ -49,7 +49,7 @@ python3 <skill folder>/../design-taste/scripts/plan_lint.py $TMPDIR/plan.json
 | Dashboard, report page, one-pager | `pagekit.py` | [references/pages.md](references/pages.md), and [references/example.md](references/example.md) for a full script |
 | Deck | `deckkit.py` | [references/slides.md](references/slides.md) |
 | PDF report | `reportkit.py` | [references/print.md](references/print.md) |
-| Launch page, HTML email | your own HTML, `material.py` for pictures | [references/showing.md](references/showing.md) |
+| Launch page, HTML email | your own HTML; pictures: `make_image` first, a `material.py` drawing if image making isn't there | [references/showing.md](references/showing.md) |
 
 Picking a chart, or unsure how to show something: [references/charts.md](references/charts.md).
 
@@ -90,4 +90,4 @@ Add `--brand "#RRGGBB"` when the colours are the brand's. An ERROR or a MISSING 
 
 ## In your answer
 
-One or two sentences: the file's name, its main finding and the thing most worth checking. If you drew the product, say it's a drawing and offer to use their photos. If you assumed a number, say which. Don't describe the design.
+One or two sentences: the file's name, its main finding and the thing most worth checking. If a picture is a drawing or was made from a description, say so and offer to use their photos. If you assumed a number, say which. Don't describe the design.
