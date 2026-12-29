@@ -253,7 +253,8 @@ export async function listRoutineRuns(c: HandlerContext): Promise<Response> {
  * one the system member owns: a person's own chat is never read here, whatever ids are asked. There is
  * no way to send in it (route 29 sends only into the sender's own chat), and no chat list shows it. Beside it, the
  * approval cards the run asked for that the reader may see on Approvals. A run whose report is kept on the run (the
- * store check) reads with that report as its text (`withRunReport`).
+ * store check) reads with that report as its text (`withRunReport`). A deleted routine's run still reads, and the answer
+ * names the routine, since route 52 may no longer list it.
  */
 export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   const viewer = viewerOf(c)
@@ -276,7 +277,10 @@ export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
   const messages = reportOf === undefined ? page.messages : withRunReport(page.messages, chatId.data, run, before === null ? reportOf(run) : null)
   // Stored parts pass through, as on a task's page: one of a kind this build doesn't know (a newer build's, read after a
   // rollback) still opens the run, and the browser checks each part itself.
-  const rest = RoutineRunChatSchema.omit({ messages: true }).parse({ files: page.files, nextCursor: page.nextCursor, approvals })
+  const rest = RoutineRunChatSchema.omit({ messages: true }).parse({
+    files: page.files, nextCursor: page.nextCursor, approvals,
+    ...(run.routine_deleted_at_ms === null ? {} : { deletedRoutine: { name: run.routine_name } }),
+  })
   return apiJson({ messages, ...rest })
 }
 

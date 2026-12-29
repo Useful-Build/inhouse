@@ -130,8 +130,14 @@ describe('the demo: a routine\'s runs', () => {
     }
     const payout = (await agent.routineRunHistory(PAYOUT)).runs[0].chatId!
     await expect(agent.routineRunChat(MORNING, payout)).rejects.toMatchObject({ code: 'not_found' })
+    const live = await agent.routineRunChat(PAYOUT, payout)
+    expect(live).not.toHaveProperty('deletedRoutine')
+    // A deleted routine's past run stays, as on the server, and says so; removed for good too.
+    const kept = { ...live, deletedRoutine: { name: 'Amazon payout check' } }
     await agent.deleteRoutine(PAYOUT)
-    await expect(agent.routineRunChat(PAYOUT, payout)).rejects.toMatchObject({ code: 'not_found' })
+    expect(RoutineRunChatSchema.parse(await agent.routineRunChat(PAYOUT, payout))).toEqual(kept)
+    await agent.purgeRoutine(PAYOUT)
+    expect(await agent.routineRunChat(PAYOUT, payout)).toEqual(kept)
   })
 
   test("Today's cards open the report of the check that found them, in every scenario that shows one", async () => {

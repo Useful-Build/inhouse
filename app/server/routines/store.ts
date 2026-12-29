@@ -84,7 +84,9 @@ export type WriteOutcome = { ok: RoutineRow } | { conflict: RoutineRow } | { ref
 /** Why a guarded write matched nothing: gone (removed for good too), a newer `rev`, or not this person's to change. */
 async function whyNot(db: D1Database, id: string, ifRev: number, at: At, deleted: 'live' | 'deleted'): Promise<Exclude<WriteOutcome, { ok: RoutineRow }>> {
   const now = await readRoutine(db, id)
-  if (!now || now.purged_at_ms !== null || (deleted === 'live') !== (now.deleted_at_ms === null)) return { refused: 'not_found' }
+  // Both columns, as `allRoutines` reads them: a release from before `purged_at_ms` restores a routine without clearing it.
+  const removed = now !== null && now.deleted_at_ms !== null && now.purged_at_ms !== null
+  if (!now || removed || (deleted === 'live') !== (now.deleted_at_ms === null)) return { refused: 'not_found' }
   if (now.rev !== ifRev) return { conflict: now }
   return (await mayManage(db, now, at)) ? { conflict: now } : { refused: 'not_allowed' }
 }
@@ -557,21 +559,21 @@ export function routineStore({ db }: { db: D1Database }) {
 }
 export type RoutineStore = ReturnType<typeof routineStore>
 
-/** The run whose chat route 175 reads: its routine's kind and what its report is read from. */
+/** The run whose chat route 175 reads: its routine's kind, name and whether it's deleted, and what its report is read from. */
 export type ChatRun = Pick<SlotRow, 'state' | 'run_id' | 'turn_id' | 'started_at_ms' | 'ended_at_ms' | 'claimed_at_ms' | 'report_text' | 'result_text' | 'failure' | 'failed_step'>
-  & { routine_kind: string }
+  & { routine_kind: string; routine_name: string; routine_deleted_at_ms: number | null }
 
 /**
- * The run of routine `id` (not deleted) that started in chat `chatId` and that `viewerId` may read, else null: route 175
+ * The run of routine `id` (deleted or removed for good too: its past runs stay) that started in chat `chatId` and that `viewerId` may read, else null: route 175
  * reads only such a chat. The chat itself is the system member's (tick.ts makes it), never a person's. Anyone but the
  * creator reads it only while the creator holds no personal connection (`CREATOR_PERSONAL`), Admins included.
  */
 export async function runOfChat(db: D1Database, id: string, chatId: string, viewerId: string): Promise<ChatRun | null> {
   return db.prepare(
     `SELECT s.state, s.run_id, s.turn_id, s.started_at_ms, s.ended_at_ms, s.claimed_at_ms, s.report_text, s.result_text, s.failure, s.failed_step,
-        r.kind AS routine_kind
+        r.kind AS routine_kind, r.name AS routine_name, r.deleted_at_ms AS routine_deleted_at_ms
       FROM routine_slots s JOIN routines r ON r.id = s.routine_id
-      WHERE s.routine_id = ? AND s.chat_id = ? AND s.turn_id IS NOT NULL AND r.deleted_at_ms IS NULL
+      WHERE s.routine_id = ? AND s.chat_id = ? AND s.turn_id IS NOT NULL
         AND (s.creator_id = ? OR NOT ${CREATOR_PERSONAL}) LIMIT 1`,
   ).bind(id, chatId, viewerId).first<ChatRun>()
 }

@@ -18,14 +18,15 @@ import { rowNextRun } from './routine-next-run'
 import { ListGate } from '../ui/list-state'
 import { ShowMore, useReveal } from '../ui/show-more'
 import { gateOf } from './list-gate'
-import { RoutineSheet } from './routine-sheet'
+import { DeletedRunSheet, RoutineSheet } from './routine-sheet'
 import type { Actions, Item } from './routine-lines'
 import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRoutineRoute } from './routine-route'
 import { doesWord, lastOf, listWords, manages, onlyMakerLine, personalNote, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
 
-const DELETED_SHOWN = 5
 /** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
+/** How many deleted routines show before Show all. */
+const DELETED_SHOWN = 5
 /** A built-in check stays restorable; a team routine is listed for 30 days. */
 const restoreWords = (gone: readonly RoutineDef[]) => !gone.some(r => r.builtIn) ? 'Deleted routines can be restored for 30 days.'
   : gone.every(r => r.builtIn) ? 'Built-in checks can be restored at any time.' : 'Deleted routines can be restored for 30 days, built-in checks at any time.'
@@ -62,8 +63,12 @@ export function Routines() {
   const gone = [...all, ...(data.deletedRoutines ?? []).filter(r => !all.some(x => x.id === r.id))].filter(r => st.routinesDeleted[r.id] && !st.routinesPurged[r.id])
   const gate = gateOf(data, 'routines')
   const open = route ? list.find(it => it.id === route.id) ?? null : null
-  // A link to a routine that isn't here (deleted, or never was) lands on the list, and says so.
-  const missing = route !== null && open === null && gate.state === 'ready'
+  // A deleted routine's past run still opens, from the run's own record: only its read says whether there is one.
+  const [missingRun, setMissingRun] = useState<string | null>(null)
+  const unlisted = route !== null && open === null && gate.state === 'ready'
+  const pastRun = unlisted && route.chatId !== null && route.chatId !== missingRun ? { id: route.id, chatId: route.chatId } : null
+  // Any other link to a routine that isn't here (deleted, or never was) lands on the list, and says so.
+  const missing = unlisted && pastRun === null
   useEffect(() => {
     if (!missing) return
     dropRoutineEntry()
@@ -158,6 +163,7 @@ export function Routines() {
         </section>
       )}
       {open && <RoutineSheet item={open} chatId={route?.chatId ?? null} phone={phone} paused={paused} actions={actions} />}
+      {pastRun && <DeletedRunSheet key={pastRun.chatId} routineId={pastRun.id} chatId={pastRun.chatId} phone={phone} onMissing={setMissingRun} />}
       {deleting && (
         <Confirm label="Delete routine" title={`Delete ${deleting.r.name}?`} action="Delete" onCancel={() => setDeleting(null)} onConfirm={confirmDelete}>
           It stops running for everyone on the team. You can restore it from this page{deleting.r.builtIn ? ' at any time' : ' for 30 days'}.

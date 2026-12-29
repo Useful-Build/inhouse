@@ -264,8 +264,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             opened while it ran and read again after it wrote more than a page shows the new page with its own "Show
             earlier", never the two joined over a gap: the report on every newest page doesn't count as a shared message); nobody can
             type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
-            routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)
-            is 404; run chats never show in Recent tasks or All tasks; a run's own search of past runs (`history_search`,
+            routine (a person's chat a slot names, a chat with no slot, another routine's run) is 404; a deleted
+            routine's run still opens for the same people, also once it's removed for good: the sheet holds only the
+            report, under "This routine was deleted. Its past runs are kept." (`data-run-deleted`), and its back button
+            goes to Routines; run chats never show in Recent tasks or All tasks; a run's own search of past runs (`history_search`,
             `history_read`) follows the same rule for the person it acts for: that person's own runs and the runs any
             Member may open, or only the latter when it acts for no one (a built-in routine, a run someone else
             started, an instruction someone else wrote last); "Ask about this" opens a new task of the person's
@@ -318,7 +320,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             0.35 s, none with reduced motion; a drafted approval's status reads again when Approvals or Routines change; on Approvals a
             routine's card reads "From <routine>, today 7:30 AM" (`data-card-routine`, the run's start from
             `routineRun.runAt`) and opens the run, or the routine for a viewer who may not read the run
-  Covered:  server/api/routines.test.ts (route 175 allowed and refused, a stored part of an unknown kind still opening
+  Covered:  server/api/routines.test.ts (route 175 allowed and refused, a deleted routine's run, a stored part of an unknown kind still opening
             the run), hub/codemode/api.test.ts and server/egress/script-proposals.test.ts (how a script's reads went
             reaching the turn, the model's text unchanged), server/api/routine-run-report.test.ts (the
             check's run through the real end, then routes 86 and 175 as a Member: the report names the stored cards,
@@ -329,6 +331,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             server/routines/end.test.ts (the ready notice, quiet runs, a run that couldn't read its tools, a card an earlier run left waiting and the
             summary words), server/do/brand-agent/routine-seams.test.ts (which failed reads a run's end counts, and which actions it names), shared/notify/bound.test.ts
             and server/notices/store.test.ts (the run link), server/activity/checks.test.ts (the routine field),
+            src/screens/Routines.test.ts (a deleted routine's run opens with its line),
             src/screens/RoutineRun.test.ts (a saved video is the chat's player, a working note left out),
             src/screens/routine-run.test.ts (working notes left out of the report and its quote), src/screens/approvals/routine-link.test.ts,
             src/screens/chat/ChatQuestion.test.ts (the
@@ -344,7 +347,7 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
   Gaps:     the run's own list of approval cards leaves out a card an earlier run made (it is on Approvals, and on that
             run); inside a `code_run` script a read is told by its tool's name, so one that works clears an earlier failed one of that tool whatever was asked, and a made-up name or bad arguments aren't counted (a Shopify query Shopify refused or too large is cleared by any later one that works, and one that failed otherwise, a missing permission included, only by the same query); a tool already disconnected, paused or signed out when the run starts isn't offered to it, so a run that never
             tries to read it, sends nothing and says so only in its text still reads "Nothing to report"; the summary may undercount notices of a run that resumed after two or more questions (the send log is keyed
-            by run); a run older than the 20 Last runs opens without its meta line; a check that ended before reports
+            by run); a run older than the 20 Last runs, or of a deleted routine, opens without its meta line; a check that ended before reports
             were kept says how many cards it found, not which; a one-line finding followed by another step
             and a closing line is left out (unless a card comes right after it), and a note just before a card shows; a run that took several turns as a long job can still
             show the last note of a turn that ended partway
@@ -355,7 +358,7 @@ Routines: links to a routine and a run (Wave 4)
   Selector: the sheet's heading (focused on open); the routine's row (`data-routine-open`, focused on close)
   Expected: the sheet opens on the routine or straight on the run and survives a reload; Back walks run, routine, list
             (a link from outside gets the list and routine laid under it, its address kept); Close steps back to the
-            list; a link to a routine that isn't here lands on the list with "That routine isn't here any more."; an
+            list; a link to a routine that isn't here (or to a run nobody kept) lands on the list with "That routine isn't here any more."; an
             Activity line names its run (route 59's `run`) only for a viewer who may read it; in the demo, the bell's
             "<routine> is ready" notice opens its run's report and Activity's routine-run lines name their runs too,
             as the product's do; App leaves a #/routines/... hash alone (shell/route-sync.ts), as it does the
@@ -363,7 +366,7 @@ Routines: links to a routine and a run (Wave 4)
   Covered:  src/screens/routine-route.test.ts, src/shell/route-sync.test.ts, src/screens/approvals/routine-link.test.ts,
             server/api/routines.test.ts (the Activity line's run), src/agent/mock.routine-runs.test.ts,
             e2e/page-details.spec.ts (a deep link survives a reload, Back walks run, routine, list, and Activity's run
-            line opens its report), e2e/mock-behaviour.spec.ts (the demo's ready notice opens its run)
+            line opens its report), src/screens/Routines.test.ts (a link to nothing), e2e/mock-behaviour.spec.ts (the demo's ready notice opens its run)
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
