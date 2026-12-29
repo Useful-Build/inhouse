@@ -18,6 +18,8 @@ export interface Expect {
   toolOrNoneOf?: RegExp
   /** Every entry must match in one call of a `tool`. */
   args?: Record<string, Want>
+  /** Several right ways to do it: every step of at least one was called, args included. */
+  ways?: { tool: string; args: Record<string, Want> }[][]
   notCalled?: string[]
   /** The Skill tool loaded this skill (its bare name, or the plugin-qualified `inhouse:<name>`). Skill calls are otherwise not counted. */
   skill?: string

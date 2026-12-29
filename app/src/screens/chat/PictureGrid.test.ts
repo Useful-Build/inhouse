@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The grid of an answer's pictures (PictureGrid.tsx, through FileChip.tsx `OutputMedia`). Ways it can fail, written first:
+// The grid of an answer's pictures (PictureGrid.tsx, through OutputMedia.tsx). Ways it can fail, written first:
 //  - the silk goes before its picture can be drawn, stays for ever, or lifts from a tile that isn't ready;
 //  - a picture that arrives takes another's tile away and with it the focus on it;
 //  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
@@ -16,10 +16,8 @@ import { placesOf, type AnswerCall } from './made-images'
 
 const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; index: number }[] }))
 vi.mock('./ImageWindow', () => ({ default: (p: { items: readonly unknown[]; index: number }) => { fake.viewer.push(p); return null } }))
-const { OutputMedia } = await import('./FileChip')
+const { OutputMedia } = await import('./OutputMedia')
 const { rivieraFiles } = await import('../../agent/demo-files')
-// The grid's own chunk, in before the clock is held.
-await import('./PictureGrid')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 

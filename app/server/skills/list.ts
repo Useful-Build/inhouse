@@ -35,7 +35,7 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   'skill-creator': { changedOn: '2026-12-29', sha256: '04245349e0cdb2096399e42d59793ddee16dd844886c2b0ba8f36fbeea207fdf' },
   'about-inhouse': { changedOn: '2026-12-28', sha256: '6ae732c106a0bbbe7b5ae4f0c392766aa272d0412b803ca33ee35e4559cf56dc' },
   'skill-scanner': { changedOn: '2026-12-28', sha256: '5ae07c4559adfb03813c9eefbe56e0fe265196833eb9298c6b14a6748559ec8e' },
-  images: { changedOn: '2026-12-29', sha256: '24eb69f51b03c1f80e3a45cb0484e7842cc9c384407eeaed619f16fc258c780d' },
+  images: { changedOn: '2026-12-29', sha256: '1b3c1e9c785be020fff0c7a3254e4e0d8d3f551ddef09db3d1c93d650e68fd15' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */

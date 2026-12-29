@@ -5,7 +5,8 @@
 import { describe, expect, it, test } from 'vitest'
 import { IMAGE_NOT_MADE } from '../../../shared/contract/images'
 import type { TurnFile } from '../../../shared/contract/runs'
-import { NOT_MADE_TEXT, placesOf, readyWords, retryWords, shapeWords, type AnswerCall } from './made-images'
+import { placesOf, readyWords, type AnswerCall } from './made-images'
+import { NOT_MADE_TEXT, retryWords, shapeWords } from './made-words'
 
 const file = (call: string, n: number, size = {}): TurnFile => ({ turnId: 't_1', fileId: `f_${call}${n}`, name: `${call}-${n}.png`, bytes: 1, contentType: 'image/png', image: { call, n, model: 'Muse Image 2.0', ...size } })
 const call = (id: string, count: number, over: Partial<AnswerCall> = {}): AnswerCall => ({ call: id, count, width: 4, height: 5, notMade: [], live: true, ...over })

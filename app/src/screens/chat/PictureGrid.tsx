@@ -1,12 +1,13 @@
 // An answer's pictures in a grid: three to a row, two in a narrow answer. A place an image model is still filling is covered
 // by drifting silk, which lifts off the picture when it's there to show, whatever the order they come in. Each picture opens
 // large, and has its own Download; one the agent made can be edited, and one that failed says why and can be asked for again.
-// Its own chunk, with its styles and the silk's drawings, loaded with the first answer that needs it.
+// In the media chunk (media-chunk.ts), with its styles and the silk's drawings.
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton } from '../../ui'
-import { NOT_MADE_TEXT, retryWords, type Place } from './made-images'
+import type { Place } from './made-images'
+import { NOT_MADE_TEXT, retryWords } from './made-words'
 import './picture-grid.css'
 
 /** A saved picture that no image model made (a chart, a tool's photo). */

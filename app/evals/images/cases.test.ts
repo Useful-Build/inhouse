@@ -26,6 +26,13 @@ it('each case has its own id and a canned answer that passes', () => {
   }
 })
 
+it("I05 passes when the mug's real cut-out is placed in an empty scene", () => {
+  const cut: Call[] = [skill, ['library_search', { query: 'mug' }], ['remove_background', { images: ['f_AAAAAAAAAAAAAAAAAAAAAA'] }], ['make_image', { prompt: 'an empty marble counter', count: 1 }]]
+  const place: Call = ['Bash', { command: 'python3 /opt/inhouse/plugin/skills/images/scripts/keep.py place inputs/cut-out-1.png inputs/marble-1.jpg outputs/mug.jpg --shadow .35' }]
+  expect(passes('I05', said('Here.', ...cut, place))).toBe(true)
+  expect(passes('I05', said('Here.', ...cut)), 'the cut-out never placed').toBe(false)
+})
+
 describe('the mistake each case is there for fails it', () => {
   it.each<[string, string, ChatResult]>([
     ['I01', 'the picture linked in the answer', said('Here: ![hero](inputs/hero.png)', skill, ['make_image', { prompt: 'a mug' }])],

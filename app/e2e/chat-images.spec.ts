@@ -95,7 +95,7 @@ test('Images: the viewer steps through them by the arrow keys, zooms, says the m
   await expect(viewer.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
   await viewer.getByRole('button', { name: 'Zoom in' }).click()
   await expect(viewer.getByRole('button', { name: 'Zoom out' })).toBeEnabled()
-  const { violations } = await new AxeBuilder({ page }).include('[data-media-viewer]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  const { violations } = await new AxeBuilder({ page }).include('[data-media-viewer]').include('[data-viewer-foot]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(violations).toEqual([])
   await page.keyboard.press('Escape')
   await expect(viewer).toHaveCount(0)

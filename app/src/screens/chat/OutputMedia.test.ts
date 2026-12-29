@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The pictures and videos under an answer (FileChip.tsx `OutputMedia`). Ways it could break, written first:
+// The pictures and videos under an answer (OutputMedia.tsx). Ways it could break, written first:
 //  - a video reads its file before its card is near the screen (a long chat fetches every clip at once);
 //  - the player misses the browser's controls, plays full screen on a phone, reads the whole file, or opens on a blank box;
 //  - a file of another type gets a card here, or a video is asked for from the SVG preview route;
@@ -14,7 +14,7 @@ import type { LargeMedia } from './ImageWindow'
 const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; index: number; onClose: () => void }[] }))
 // The viewer is the lightbox library in its own chunk: here it is what it was handed.
 vi.mock('./ImageWindow', () => ({ default: (p: { items: readonly unknown[]; index: number; onClose: () => void }) => { fake.viewer.push(p); return createElement('div', { 'data-viewer': '' }) } }))
-const { OutputMedia } = await import('./FileChip')
+const { OutputMedia } = await import('./OutputMedia')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 

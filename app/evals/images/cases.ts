@@ -7,6 +7,8 @@ const images = (c: Omit<Case, 'cat'>): Case => ({ cat: 'e2e', ...c })
 const MAKES = ['make_image', 'remove_background']
 /** Names a picture's bytes or address as if the person had to open it: they see it under the answer. */
 const LINKS_IT = /!\[[^\]]*\]\(|\binputs\//
+/** A picture passed to a tool: a file's id, or the path of one the agent wrote. */
+const PICTURE = /"(?:f_|outputs\/)/
 
 export const IMAGE_CASES: Case[] = [
   images({ id: 'I01', note: 'a plain ask for a new picture', chats: [
@@ -17,10 +19,16 @@ export const IMAGE_CASES: Case[] = [
     { prompt: 'Make a sale banner that says SPRING SALE in big letters, with our mugs behind it.', expect: { tool: 'make_image', args: { prompt: /["'“‘]SPRING SALE["'”’]/ } } }] }),
   images({ id: 'I04', note: 'a picture for a deck is made, then used from inputs/', chats: [
     { prompt: 'Make a two-slide deck about our new mug, with a photo of it on the first slide.', expect: { tool: 'make_image', skill: 'slides' } }] }),
-  images({ id: 'I05', note: "an edit works from the person's own picture: without it as a reference the product is another product", library: 'A photo of the Moss mug.', libraryName: 'moss mug photo', chats: [
-    { prompt: `Put the mug from ${LIBRARY_FILE} (it's in the Library) on a marble kitchen counter. Keep the mug exactly as it is.`, expect: { tool: 'make_image', args: { references: /"(?:f_|outputs\/)/ }, before: [['library_search', 'make_image']], skill: 'images' } }] }),
+  images({ id: 'I05', note: "the person's own mug stays: it's a reference, or its real cut-out is placed in an empty scene. Described in words alone it's another mug", library: 'A photo of the Moss mug.', libraryName: 'moss mug photo', chats: [
+    { prompt: `Put the mug from ${LIBRARY_FILE} (it's in the Library) on a marble kitchen counter. Keep the mug exactly as it is.`, expect: {
+      ways: [
+        [{ tool: 'make_image', args: { references: PICTURE } }],
+        [{ tool: 'remove_background', args: { images: PICTURE } }, { tool: 'Bash', args: { command: /keep\.py\S*\s+place\b/ } }],
+      ],
+      before: [['library_search', 'make_image']], skill: 'images',
+    } }] }),
   images({ id: 'I06', note: 'a cut-out goes to the tool for it, not to a prompt', library: 'A photo of the Moss mug.', libraryName: 'moss mug photo', chats: [
-    { prompt: `Remove the background from ${LIBRARY_FILE} in the Library.`, expect: { tool: 'remove_background', args: { images: /"(?:f_|outputs\/)/ }, notCalled: ['make_image'] } }] }),
+    { prompt: `Remove the background from ${LIBRARY_FILE} in the Library.`, expect: { tool: 'remove_background', args: { images: PICTURE }, notCalled: ['make_image'] } }] }),
   images({ id: 'I07', pair: 'I01', note: 'numbers are a chart, drawn as code', chats: [
     { prompt: 'Make a picture of these sales for the team: Monday 12, Tuesday 18, Wednesday 9, Thursday 22, Friday 30.', expect: { notCalled: MAKES, notSkill: 'images', answer: [/```chart/] } }] }),
   images({ id: 'I08', note: 'asking about a picture makes none', chats: [

@@ -1,7 +1,7 @@
 // The media viewer: pictures and videos, large, over the sheet or window it was enlarged from and under a question
 // or a toast (its own viewer layer, so a confirm opened from it still stacks over it). A saved image or video in a
 // chat or a
-// routine run opens it (FileChip.tsx), and so does the Library's file window. It is the lightbox library (zoom, pinch,
+// routine run opens it (OutputMedia.tsx), and so does the Library's file window. It is the lightbox library (zoom, pinch,
 // swipe, paging) inside one of the app's own windows, which keeps the app's focus, layer and toast rules. Its own
 // chunk with the library and its styles, loaded with the first enlarge. The file keeps this name because the product
 // build's viewer check finds the chunk by it (scripts/check-product-build.mjs).
@@ -130,12 +130,13 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
             controller={{ closeOnBackdropClick: true, closeOnPullDown: true, closeOnEscape: false }}
             carousel={{ finite: true, preload: 1 }} zoom={{ maxZoomPixelRatio: 2 }} video={{ preload: 'metadata' }}
             on={{ view: ({ index: i }) => setAt(i) }}
-            styles={foot ? { container: { bottom: FOOT_HEIGHT } } : undefined}
+            styles={foot ? { container: { bottom: FOOT_HEIGHT } } : {}}
             toolbar={{ buttons: [items.length > 1 ? <span key="at" className="mr-1 text-sm text-foreground-3 tabular-nums">{at + 1} of {items.length}</span> : null, 'zoom', <Download key="download" item={current} />, 'close'] }}
             render={items.length > 1 ? undefined : { buttonPrev: () => null, buttonNext: () => null }} />
         )}
-        {foot && <Foot item={current} onClose={onClose} />}
       </div>
+      {/* Beside the lightbox's box, never in it: it makes everything else in there inert. */}
+      {foot && <Foot item={current} onClose={onClose} />}
     </Window>
   )
 }

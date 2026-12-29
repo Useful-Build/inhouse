@@ -3,9 +3,10 @@
 import { useState } from 'react'
 import type { TurnFile } from '../../../shared/contract/runs'
 import { panelKindOf } from '../../state/side-panel'
-import { FileCard, INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES, OutputMedia } from './FileChip'
+import { useChunk } from '@/lib/lazy-route'
+import { FileCard, INLINE_IMAGE_TYPES, INLINE_VIDEO_TYPES } from './FileChip'
 import type { Place } from './made-images'
-import { attachPicture } from './attach-picture'
+import { mediaChunk } from './media-chunk'
 
 export function AnswerFiles({ files, places, live, phone, shownFileId, canWrite, onOpen, onRetry }: {
   files: readonly TurnFile[]; places: readonly Place[]
@@ -20,14 +21,16 @@ export function AnswerFiles({ files, places, live, phone, shownFileId, canWrite,
   onRetry: (words: string) => void
 }) {
   const [unshown, setUnshown] = useState<readonly string[]>([])
+  const hasMedia = places.length > 0 || files.some(f => INLINE_IMAGE_TYPES.has(f.contentType) || INLINE_VIDEO_TYPES.has(f.contentType))
+  const media = useChunk(mediaChunk, hasMedia)
   if (files.length === 0 && places.length === 0) return null
   const cards = files.filter(f => !INLINE_IMAGE_TYPES.has(f.contentType) || unshown.includes(f.fileId))
   return (
     <>
-      {(places.length > 0 || files.some(f => INLINE_IMAGE_TYPES.has(f.contentType) || INLINE_VIDEO_TYPES.has(f.contentType))) && (
+      {hasMedia && media && (
         <div className="mt-1.5 flex w-full flex-col gap-3">
-          <OutputMedia files={files} places={places} downloads onUnshown={id => setUnshown(ids => [...ids, id])}
-            onEdit={canWrite ? f => { void attachPicture(f) } : undefined} onRetry={canWrite && !live ? onRetry : undefined} />
+          <media.OutputMedia files={files} places={places} downloads onUnshown={id => setUnshown(ids => [...ids, id])}
+            onEdit={canWrite ? f => { void media.attachPicture(f) } : undefined} onRetry={canWrite && !live ? onRetry : undefined} />
         </div>
       )}
       {cards.length > 0 && (
