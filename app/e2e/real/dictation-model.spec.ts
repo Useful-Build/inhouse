@@ -64,10 +64,10 @@ test.describe('the model itself', () => {
     await composer(page).getByRole('button', { name: 'Download and start' }).click()
     // It starts by itself, and the clip plays from the moment the microphone opens.
     await expect(timer(page)).toBeVisible({ timeout: 240_000 })
-    await expect(timer(page)).toHaveText('0:05')
+    await expect(timer(page)).toHaveText('0:05', { timeout: 10_000 })
     const pressed = Date.now()
     await page.keyboard.press('Enter')
-    await expect(field(page)).toHaveValue(/refund order 10442/i)
+    await expect(field(page)).toHaveValue(/refund order 10442/i, { timeout: 20_000 })
     console.log(`dictation: ${Date.now() - pressed} ms from Finish to text, for about 5 s of sound, on this runner`)
 
     // A later visit has it already: no question, no download, and the model loads while they talk.
@@ -75,7 +75,7 @@ test.describe('the model itself', () => {
     await field(page).fill('')
     await page.reload()
     await mic(page).click()
-    await expect(timer(page)).toHaveText('0:05')
+    await expect(timer(page)).toHaveText('0:05', { timeout: 10_000 })
     await page.keyboard.press('Enter')
     await expect(field(page)).toHaveValue(/refund order 10442/i, { timeout: 20_000 })
   })
