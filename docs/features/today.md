@@ -1093,7 +1093,8 @@ Today: the composer that opens
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
             box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an
-            item). At rest files show in the field's slot as one compact chip (`2 files ×`, or the name
+            item), unless the person is already in the field, which keeps it (src/components/Composer.menu-focus.test.ts).
+            At rest files show in the field's slot as one compact chip (`2 files ×`, or the name
             when one; error tone for rejected) whose × removes all and stays at rest; a rejected chip's × (Dismiss)
             clears only the rejected files, so accepted files show again with their own ×. Dictate shows `Recording 0:12` then
             `Transcribing…` there, and when the transcript lands the box opens with the words and the caret at the end. A

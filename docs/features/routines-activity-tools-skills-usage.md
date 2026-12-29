@@ -716,7 +716,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (15 seconds) leaves the field empty with its usual hint, and Done never
             waits for it. The demo drafts one sample sentence. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
-            (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Add by address" are as they were, even when the loading dialog took focus first. Step 1 takes an address (a bare
+            (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Add by address" are as they were, even when the loading dialog took focus first or was closed before the dialog came (src/ui/window-opener.test.ts); the same from a connector's own page. Step 1 takes an address (a bare
             host gets https; an empty one or http reads "Use a full address that starts with https://", and that or a
             `#` part is refused at the page and never asked; a query is part of the
             exact address, and one whose parameter names a key, a token, a secret or a password (or is exactly `auth`,
