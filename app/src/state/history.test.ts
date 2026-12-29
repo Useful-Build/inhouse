@@ -26,7 +26,8 @@ async function load() {
   await import('../screens/chat/run')
   // A page's cards seed the thread's card store, which the read loads beside the page (store-history.ts).
   await import('../screens/chat/card-fold')
-  await import('../screens/chat/card-code')
+  // A page with a card waits for the card's code, loaded here first.
+  await (await import('../screens/chat/card-code')).preloadCard()
   await import('../agent/mock-actions')
   await import('../agent/mock-chat')
   await import('../agent/mock-jobs')

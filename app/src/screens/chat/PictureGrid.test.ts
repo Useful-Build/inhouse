@@ -5,6 +5,7 @@
 //  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
 //  - a control has no name of its own; Edit or Download acts on another picture;
 //  - one that can't be made holds a tall empty tile, or the others lose their numbers when it leaves the grid;
+//  - a tool's one picture is laid out another way, or its file shows a second time beside it;
 //  - ten pictures don't fold, or a folded one can't be reached;
 //  - with less motion asked for, a picture waits for a lift that never runs.
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -18,6 +19,7 @@ import { placesOf, type AnswerCall } from './made-images'
 const fake = vi.hoisted(() => ({ viewer: [] as { items: readonly unknown[]; index: number }[] }))
 vi.mock('./ImageWindow', () => ({ default: (p: { items: readonly unknown[]; index: number }) => { fake.viewer.push(p); return null } }))
 const { OutputMedia } = await import('./OutputMedia')
+const { AnswerFiles } = await import('./AnswerFiles')
 const { rivieraFiles } = await import('../../agent/demo-files')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -142,6 +144,17 @@ test('ten pictures fold to the first ones and a strip of the rest, and Show all 
   expect(list.hasAttribute('data-folded')).toBe(false)
   expect(more.textContent).toContain('Show less')
   expect(more.getAttribute('aria-expanded')).toBe('true')
+})
+
+test("a tool's one picture is a card alone in the grid, with its Download on it and nothing beside it", async () => {
+  // Drawn by the answer's own part, so a second card or Download for the same file would show here too.
+  const photo: TurnFile = { turnId: 't_1', fileId: 'f_demoJacketShotPng00001', name: 'jacket.png', bytes: 2048, contentType: 'image/png' }
+  await act(async () => { root.render(createElement(TooltipProvider, null, createElement(AnswerFiles, { files: [photo], places: [], live: false, phone: false, shownFileId: null, canWrite: true, onRetry: () => {} }))); await vi.dynamicImportSettled() })
+  expect(states()).toEqual(['ready'])
+  expect(host.querySelector('ol')!.hasAttribute('data-single')).toBe(true)
+  expect([...tiles()[0]!.querySelectorAll('button')].map(b => b.getAttribute('aria-label'))).toEqual(['Enlarge jacket.png', 'Download jacket.png'])
+  expect(host.querySelectorAll('button')).toHaveLength(2)
+  expect(host.querySelector('[data-output-figure], [data-file-card]')).toBeNull()
 })
 
 test("a picture that can't be read goes, and the rest stay", async () => {

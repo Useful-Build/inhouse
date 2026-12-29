@@ -151,7 +151,7 @@ export const STATES: UiState[] = [
   // Nothing waits: one line and the way back to Today.
   page_('act-approvals-empty', 'Quiet day', '#/approvals', 'Nothing is waiting for you.', true),
   // Ready once the list's own button shows: the files load after the rest of the page.
-  page_('act-library', 'Normal', '#/library', 'Show 10 more', true),
+  page_('act-library', 'Normal', '#/library', 'Show all 36', true),
   // The Library with nothing in it yet, and while it loads.
   page_('act-library-first-day', 'First day', '#/library', 'No files yet', true),
   page_('act-library-loading', 'Loading', '#/library', 'All files', true),

@@ -9,7 +9,7 @@
 import { NOT_FOUND } from '../../shared/contract/error-codes'
 import { agent, demo } from '../agent'
 import { AgentError } from '../agent/types'
-import type { ChatMessage, ChatPage } from '../agent/types'
+import type { ChatMessage, ChatPage, MessagePart } from '../agent/types'
 import { chatSource, eachFileOnce } from '../screens/chat/notes'
 import { preloadMarkdown } from '../screens/chat/markdown'
 import { HistoryKeep, READS_AHEAD_AT_ONCE } from './history-keep'
@@ -22,10 +22,13 @@ interface Deps {
   followRuns(list: readonly { runId: string; chatId: string }[]): Promise<void>
   /**
    * The chat code (it loads with the first send, not with the page): the words of a turn's stored end row, and the
-   * thread's card store (card-fold.ts) and the action card's code (card-code.ts), as a chat's page needs them.
+   * thread's card store (card-fold.ts) and the cards' code (card-code.ts), as a chat's page needs them.
    */
   loadChat(): Promise<Pick<typeof import('../screens/chat/run'), 'historyMessages' | 'seedCards' | 'cardReady' | 'preloadCard' | 'helpersReady' | 'preloadHelpers'>>
 }
+
+/** The parts drawn as cards, whose code loads outside Today's first load (screens/chat/card-code.ts). */
+const CARDS: ReadonlySet<MessagePart['type']> = new Set(['ask', 'question', 'approval', 'table', 'skill', 'routine'])
 
 /** What a read is for: the page the chat opens on, an older page, the newest page again behind what shows, or the page read ahead of an open. */
 type Mode = 'open' | 'older' | 'again' | 'ahead'
@@ -104,9 +107,9 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     // The chat code and the markdown renderer load beside the page: a turn's end row needs the code's words, and an answer
     // drawn before the renderer is in shows as raw text, then changes height when it formats.
     Promise.all([agent.getChat(chatId, cursor), loadChat(), preloadMarkdown()]).then(([page, code]) => {
-      // And the action card's code for a page that asks for one, so the card draws in its first frame, never its loading look.
+      // And the cards' code for a page that has one, so the card draws in its first frame, never its loading look.
       const needs = [
-        !code.cardReady() && page.messages.some(m => m.role === 'agent' && (m.part.type === 'ask' || m.part.type === 'question')) ? code.preloadCard() : undefined,
+        !code.cardReady() && page.messages.some(m => m.role === 'agent' && CARDS.has(m.part.type)) ? code.preloadCard() : undefined,
         // A turn with helpers draws its crew in its steps row's first frame, which needs the helpers' code in.
         !code.helpersReady() && page.messages.some(m => m.role === 'agent' && m.steps?.helpers !== undefined) ? code.preloadHelpers() : undefined,
       ].filter(p => p !== undefined)

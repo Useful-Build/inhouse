@@ -359,6 +359,7 @@ function sysvKernel(objects: SysVObject[]) {
   const left = new Set(objects)
   const marked = new Set<SysVObject>()
   const calls: [PoolUser, string[]][] = []
+  const shown = new Map<SysVObject['kind'], string>()
   const row = (o: SysVObject) => {
     const perms = ((marked.has(o) ? 0o1000 : 0) | (o.unreadable ? 0 : 0o600)).toString(8)
     const head = `${marked.has(o) ? 0 : 4096 + o.id} ${o.id} ${perms}`
@@ -368,7 +369,12 @@ function sysvKernel(objects: SysVObject[]) {
   }
   const show = () => {
     for (const kind of ['shm', 'msg', 'sem'] as const) {
-      writeFileSync(join(sysv, kind), [SYSV_HEAD[kind], ...[...left].filter((o) => o.kind === kind).map(row)].join('\n') + '\n')
+      const table = [SYSV_HEAD[kind], ...[...left].filter((o) => o.kind === kind).map(row)].join('\n') + '\n'
+      // Only a table that changed: the properties' many runs otherwise rewrite all three after every `ipcrm`, and on a
+      // loaded runner those writes can run them out of their time.
+      if (shown.get(kind) === table) continue
+      shown.set(kind, table)
+      writeFileSync(join(sysv, kind), table)
     }
   }
   const remove = (u: PoolUser, o: SysVObject) => {

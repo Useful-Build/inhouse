@@ -2,9 +2,12 @@
 // A PDF too large for the panel. Ways it can fail, written first: the panel fetches and hands PDF.js a file of any size.
 import { Suspense, createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PanelView } from './SidePanel'
 import { PDF_BYTES_READ } from './limits'
+// The test-id listing also loads this file from a second checkout whose node_modules is a symlink. The worker then
+// resolves outside that checkout, and Vite refuses a `?url` file from there. No test here draws a page.
+vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: 'pdf.worker.min.mjs' }))
 // Loaded before the tests: code that first loads while one runs can arrive after it has looked.
 await import('./PdfView')
 

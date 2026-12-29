@@ -38,13 +38,14 @@ export const DRAWN_ICONS: Record<string, ReactNode> = {
   // The composer's + and Dictate, beside its solid Send: Material's `add` and `mic` read faint and spindly there at
   // their small sizes. An even cross, and a capsule in its cradle on a short stem, centred on the grid.
   composer_plus: <path d="M12 5.5v13M5.5 12h13" />,
+  // The media viewer's Zoom out: that cross without its upright, so the two read as a pair (the font subset has no remove).
+  minus: <path d="M5.5 12h13" />,
   composer_mic: <><rect x="9" y="3.25" width="6" height="11" rx="3" /><path d="M5.75 11.25a6.25 6.25 0 0 0 12.5 0" /><path d="M12 17.5v3.25" /></>,
   // New Task's card fan, from its approved board: the label row's sparkle and Shuffle, a card's grip and its arrow (up
   // fills the composer, right opens Tools), the routine's clock, and each topic card's tile. Stroked line drawings,
   // except the grip's six dots, a shape. Named `pick_*` so none takes over a Material name another screen draws.
   pick_sparkle: <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />,
   pick_shuffle: <path d="M4 7h3.5c4 0 5 10 9 10H20M17 14l3 3-3 3M4 17h3.5c1.4 0 2.4-1.2 3.3-2.8M13.2 9.8C14.1 8.2 15.1 7 16.5 7H20M17 4l3 3-3 3" />,
-  pick_grip: <g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></g>,
   pick_up: <path d="M12 19V5M6 11l6-6 6 6" />,
   pick_right: <path d="M5 12h14M13 6l6 6-6 6" />,
   pick_repeat: <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4M12 8v4l2.5 2" />,

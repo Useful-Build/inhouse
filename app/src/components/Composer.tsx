@@ -119,8 +119,6 @@ export type ComposerFlex = {
   onOpen?: (open: boolean) => void
   /** Which tools' logos show when open: the ones the agent reads (`all`, the default when it reads any), Shopify's only, or none. */
   tools?: 'all' | 'shopify' | 'none'
-  /** A card is dragged over the box (New Task): it lights up to take it. */
-  glow?: boolean
 }
 
 // Phase 1 limits on files a person adds. A file over them shows why and isn't added.
@@ -476,10 +474,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
       className={flexOn
         // Open, the rows over the field stack up from 96px above the foot; the pill has none (its padding would hold it taller).
         ? cn(FLEX_BOX, FLEX_VARIANT_BOX[variant], open ? 'rounded-composer-open pb-24' : 'rounded-composer-pill pb-0',
-          fx.glow
-            ? 'border-brand shadow-composer-glow has-[[data-slot=input-group-control]:focus]:border-brand has-[[data-slot=input-group-control]:focus]:shadow-composer-glow'
-            : cn(focused ? 'border-border-strong' : 'border-input', open ? 'shadow-float' : 'shadow-card',
-              'has-[[data-slot=input-group-control]:focus]:border-border-strong has-[[data-slot=input-group-control]:focus]:shadow-float'),
+          focused ? 'border-border-strong' : 'border-input', open ? 'shadow-float' : 'shadow-card',
+          'has-[[data-slot=input-group-control]:focus]:border-border-strong has-[[data-slot=input-group-control]:focus]:shadow-float',
           dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')
         : cn(BOX, VARIANT_BOX[variant], 'has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:border-ring/45 has-[[data-slot=input-group-control]:focus]:shadow-composer-focus',
           dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')}
