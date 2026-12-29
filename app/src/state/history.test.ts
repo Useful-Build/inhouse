@@ -27,6 +27,14 @@ async function load() {
   // A page's cards seed the thread's card store, which the read loads beside the page (store-history.ts).
   await import('../screens/chat/card-fold')
   await import('../screens/chat/card-code')
+  await import('../agent/mock-actions')
+  await import('../agent/mock-chat')
+  await import('../agent/mock-jobs')
+  await import('../agent/mock-library')
+  await import('../agent/mock-scenes')
+  await import('../agent/traces')
+  await import('../screens/chat/HelpersLine')
+  await import('../screens/chat/markdown/renderer')
   await (agent as unknown as MockAgent).preload()
   return { mock: agent as unknown as MockAgent, ui: () => store.useUi.getState() }
 }

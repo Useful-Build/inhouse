@@ -26,6 +26,8 @@ vi.mock('../../state/store', () => ({
 import { Preview } from './Viewer'
 import { XLSX_TYPE } from '../../state/side-panel'
 import { PPTX_TYPE } from '../../../shared/files/preview'
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await vi.importActual('../chat/panel/SidePanel')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

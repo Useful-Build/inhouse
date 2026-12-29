@@ -14,6 +14,8 @@ import type { Token } from '@/lib/highlight'
 const fake = vi.hoisted(() => ({ highlight: vi.fn() }))
 vi.mock('@/lib/highlight', () => ({ highlight: fake.highlight }))
 const { TOKEN_CACHE_BLOCKS, tokenCache, useHighlight } = await import('./use-highlight')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await vi.importActual('@/lib/highlight')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

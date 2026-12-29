@@ -12,6 +12,8 @@ const { agent } = await import('../../../agent')
 const { useUi } = await import('../../../state/store')
 const { ShopifyPermissions, useShopifyActions } = await import('./ShopifyPermissions')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await import('../../../agent/mock-actions')
 
 /** The tab as the page fills it. */
 function Tab() {

@@ -69,6 +69,39 @@ const START: Answer[] = ['me', 'settings']
 const used = new Set<Fine>()
 
 stubBrowser()
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await Promise.all([
+  import('../shared/step-later'),
+  import('./agent/http/actions'),
+  import('./agent/http/ceiling'),
+  import('./agent/http/connections'),
+  import('./agent/http/jobs'),
+  import('./agent/http/notifications'),
+  import('./agent/http/slack'),
+  import('./report-send'),
+  import('./screens/Activity'),
+  import('./screens/Approvals'),
+  import('./screens/Library'),
+  import('./screens/Memory'),
+  import('./screens/Results'),
+  import('./screens/Routines'),
+  import('./screens/Settings'),
+  import('./screens/Skills'),
+  import('./screens/Tools'),
+  import('./screens/Usage'),
+  import('./screens/chat/ChatList'),
+  import('./screens/chat/ChatQuestion'),
+  import('./screens/chat/ComposerQuestion'),
+  import('./screens/chat/JobStatus'),
+  import('./screens/chat/MemoryCard'),
+  import('./screens/chat/PickFan'),
+  import('./screens/chat/markdown/renderer'),
+  import('./screens/chat/run'),
+  import('./screens/today/scenes/Body'),
+  import('./screens/tools/connect'),
+  import('./shell/Handoff'),
+  import('./ui/agent/fold-hold'),
+])
 
 /** The words of a page with everything in. */
 async function wholeOf(page: string) {

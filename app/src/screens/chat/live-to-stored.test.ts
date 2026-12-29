@@ -70,12 +70,23 @@ function firstText(el: Element): Text | null {
   return walk.nextNode() as Text | null
 }
 
+/** Calls `see` with the live words' element at each change of the page: they can come and go between two steps of the clock. */
+function watchLive(see: (el: HTMLElement) => void) {
+  new MutationObserver(() => {
+    const el = host.querySelector<HTMLElement>('[data-live-words]')
+    if (el !== null) see(el)
+  }).observe(host, { subtree: true, childList: true, characterData: true, attributes: true })
+}
+
+/** Asks, and waits for the first live words: their element, and whether it was inert while they showed. */
 async function ask(question: string) {
   useUi.setState({ page: 'chats' })
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(Chats))))
+  const live: { note: HTMLElement; inert: boolean }[] = []
+  watchLive(el => { if (live.length === 0 && firstText(el) !== null) live.push({ note: el, inert: el.hasAttribute('inert') }) })
   void useUi.getState().ask(question)
-  await until(() => host.querySelector('[data-live-words]') !== null && firstText(host.querySelector('[data-live-words]')!) !== null, 'the answer is written live')
-  return host.querySelector<HTMLElement>('[data-live-words]')!
+  await until(() => live.length > 0, 'the answer is written live')
+  return live[0]!
 }
 
 test('a streamed block keeps its element, its first text node and its code block when its stored part takes over', async () => {
@@ -87,8 +98,8 @@ test('a streamed block keeps its element, its first text node and its code block
     if (before === null && live !== null && ev.type === 'part' && ev.part.type === 'text') before = { text: firstText(live), code: live.querySelector('[data-md-code]') }
     stored(chat, ev)
   })
-  const note = await ask("Give me the query for last week's orders by SKU")
-  expect(note.hasAttribute('inert'), 'live words are inert').toBe(true)
+  const { note, inert } = await ask("Give me the query for last week's orders by SKU")
+  expect(inert, 'live words are inert').toBe(true)
   await until(() => host.querySelector('[data-live-words]') === null && before !== null, 'the stored part takes over')
   const swap = before as unknown as { text: Text | null; code: Element | null }
   expect(note.isConnected, 'the note is the stored part\'s element').toBe(true)
@@ -119,12 +130,10 @@ test("a turn's last note steps up into the answer card as the same element, its 
 })
 
 test('a mermaid fence written live is the diagram box waiting to be drawn, never its source as code', async () => {
-  const note = await ask('Draw a flowchart of our refund steps')
   const seen: { code: boolean; box: boolean }[] = []
-  await until(() => {
-    if (note.hasAttribute('data-live-words')) seen.push({ code: /flowchart LR/.test(note.textContent ?? ''), box: note.querySelector('[data-md-diagram][data-state="drawing"]') !== null })
-    return host.querySelector('[data-live-words]') === null && host.querySelector('[data-answer-card]') !== null
-  }, 'the stored answer takes over')
+  watchLive(el => seen.push({ code: /flowchart LR/.test(el.textContent ?? ''), box: el.querySelector('[data-md-diagram][data-state="drawing"]') !== null }))
+  const { note } = await ask('Draw a flowchart of our refund steps')
+  await until(() => host.querySelector('[data-live-words]') === null && host.querySelector('[data-answer-card]') !== null, 'the stored answer takes over')
   expect(seen.some(s => s.box), 'the diagram box showed while the words were live').toBe(true)
   expect(seen.filter(s => s.code), 'the diagram\'s source showed as text while live').toEqual([])
   expect(note.isConnected, 'the note is the stored part\'s element').toBe(true)
