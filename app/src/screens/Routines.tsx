@@ -246,13 +246,18 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
   )
 }
 
+/**
+ * Named apart from a live routine's "Actions for", so nobody takes a deleted one for a routine that still runs. It hides
+ * while its button is out of view (a window made shorter): the row can be the last on the page, and the menu would hang
+ * past the edge with it.
+ */
 function DeletedMenu({ name, phone, onRemove }: { name: string; phone: boolean; onRemove: () => void }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <IconButton icon="more_horiz" label={`Actions for ${name}`} tip={false} size={18} className={cn(phone && TAP)} />
+        <IconButton icon="more_horiz" label={`More for ${name}`} tip={false} size={18} className={cn(phone && TAP)} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={16} aria-label="Deleted routine actions" aria-labelledby={undefined} className="border-input">
+      <DropdownMenuContent align="end" collisionPadding={16} hideWhenDetached aria-label="Deleted routine actions" aria-labelledby={undefined} className="border-input">
         <MenuItem variant="destructive" onSelect={onRemove}>
           <Icon name="delete" size={18} />Remove now
         </MenuItem>

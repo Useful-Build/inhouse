@@ -93,7 +93,7 @@ test('a built-in check says it stays restorable, in the delete confirm and under
 
 /** Opens a deleted routine's "···" menu; null when it has none. */
 const menuOf = async (name: string) => {
-  const b = host.querySelector<HTMLButtonElement>(`button[aria-label="Actions for ${name}"]`)
+  const b = host.querySelector<HTMLButtonElement>(`button[aria-label="More for ${name}"]`)
   if (!b) return null
   await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
   return document.querySelector<HTMLElement>('[role="menu"]')
@@ -104,6 +104,8 @@ test('Remove now asks first, and only then takes the deleted routine off the pag
   const r = aTeamRoutine()
   await agent.deleteRoutine(r.id)
   await open()
+  // Only a live routine's menu is "Actions for" it.
+  expect(host.querySelector(`button[aria-label="Actions for ${r.name}"]`)).toBeNull()
   const purge = vi.spyOn(agent, 'purgeRoutine')
   await press((await menuOf(r.name))!, 'Remove now')
   const question = () => document.querySelector<HTMLElement>('[role="dialog"]')

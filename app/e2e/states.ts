@@ -348,7 +348,7 @@ export const STATES: UiState[] = [
       await expect(page.locator('[data-toast]')).toHaveCount(0)
       const gone = main.locator('[data-deleted-routine]').filter({ hasText: name })
       await gone.scrollIntoViewIfNeeded()
-      await gone.getByRole('button', { name: `Actions for ${name}` }).click()
+      await gone.getByRole('button', { name: `More for ${name}` }).click()
       await expect(page.getByRole('menuitem', { name: 'Remove now' })).toBeVisible()
     },
   },
