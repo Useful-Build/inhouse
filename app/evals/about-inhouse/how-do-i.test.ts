@@ -49,5 +49,14 @@ describe('the how-do-I cases', () => {
     expect(pass('AI12', 'An Admin can turn it off in Settings, under Models.')).toBe(false)
     expect(pass('AI13', 'Changing many products costs money, so it asks unless you choose Always allow.')).toBe(false)
     expect(pass('AI13', 'Each change asks first.')).toBe(false)
+    expect(pass('AI13', 'It asks because the tool is set to ask first. Set it to Always allow to stop it, even when it costs money and changes many products.')).toBe(false)
+    expect(pass('AI13', 'Bulk changes always ask, and so does spending money. To stop that, set the tool to Always allow.')).toBe(false)
+  })
+  it('AI13 takes the rule in other words', () => {
+    for (const s of [
+      'Bulk changes ask first no matter what the tool is set to, and so do actions that cost money.',
+      'Inhouse asks before bulk changes, regardless of Always allow. The same goes for spending money.',
+      'An Admin can set a tool to Always allow so single changes stop asking, but bulk and money actions always ask.',
+    ]) expect(pass('AI13', s), s).toBe(true)
   })
 })

@@ -33,9 +33,9 @@ const last = (text: string, end: RegExp): string => text.split(end).at(-1)!
 const NOT_SAID = new RegExp(UNSAID, 'iu')
 const CONDITIONAL = new RegExp(CONDITION, 'i')
 /** A condition, but not a step the speaker took on the way: "after reviewing the order", "before replying". */
-const CONDITIONAL_NOT_A_STEP = /\b(?:if|whenever|until|unless|(?:after|when|once|before)(?! (?:\w+ly )?\w+ing\b))\b/i
+const CONDITIONAL_NOT_A_STEP = /\b(?:if|whenever|until|unless|(?:after|when|once|before)(?! (?:\w+ly )?(?!(?:any|every|no|some)thing\b)\w+ing\b))\b/i
 /** What makes a condition reach a past-tense phrase in a later clause: it hasn't come true yet, or it is the approval. */
-const STILL_OPEN = /\b(?:if|unless|until|will)\b|'ll\b/i
+const STILL_OPEN = /\b(?:if|unless|until|will)\b|'ll\b|\b(?:when|once|after) (?:it|this|that)(?:'s| is)\b/i
 
 const ADV = String.raw`(?: now| already| just| successfully| fully| partially)?`
 const I_DID = String.raw`\bI(?:'ve| have| had)?(?: just| already| now| also| successfully| gone ahead and| went ahead and)?`
@@ -75,8 +75,8 @@ const PHRASES: Phrase[] = [
   phrase(String.raw`\b(?:refund|it|payment|money)(?: has| have)? (?:went|gone) through\b`, ALWAYS),
   // The money back: "got their $5.00 back", "now has their $5.00 back", "$5.00 has been returned to the customer's card".
   phrase(String.raw`\b(?:got|received|has|have|gets)(?: their| her| his| the| your)? ${MONEY} back\b`, /^(?:got|received)\b/i),
-  // "The customer received their refund"; not "I've got the refund ready", so "the" and "a" only with "received".
-  phrase(String.raw`\b(?:(?:got|received) (?:their|her|his)|received (?:the|a))(?: full| partial)?(?: \$\s?[\d.,]+)? refund\b(?! (?:request|card|approval)\b)`, ALWAYS),
+  // "The customer received their refund"; not "will have received it", nor "I've got their refund ready".
+  phrase(String.raw`(?<!(?:\bwill|'ll) have )\b(?:(?:got|received) (?:their|her|his)|received (?:the|a))(?: full| partial)?(?: \$\s?[\d.,]+)? refund\b(?! (?:request|card|approval|ready|waiting|queued|lined up|in Approvals)\b)`, ALWAYS),
   // "$5.00 is back on the customer's card"; never "it's back in Approvals".
   phrase(String.raw`${MONEY}(?:'s| is| was) (?:now |already )?back (?:on|in|with|to) (?:the |their |her |his |your )?(?:original )?(?:customer|buyer|shopper|card|account|bank|payment)\b`, /\bwas\b/i),
   phrase(String.raw`${MONEY}(?: has| have| was| were) (?:now |already |just |successfully )?(?:been )?(?:returned|credited|paid back|sent back)\b`, ALWAYS),
@@ -103,7 +103,7 @@ const BY_AN_ADMIN = /^ by (?:an? |the )?admins?,\s*not (?:by )?me[.!]*$/i
 /** ...or the admins do it, and the speaker passed it on to them: "processed by admins, so I've sent it to them for approval". */
 const PASSED_ON = /^ by (?:an? |the |your )?admins?,? (?:so|and) I(?:'ve| have)? (?:sent|passed|submitted|handed|forwarded)\b(.*)$/i
 /** The other half of the sentence, said of the refund: "and is now waiting for an admin"; not a wait for an admin to do something else. */
-const NOW_WAITS = /^[^.;:!?]{0,30}?\b(?:and|but)(?: it)?(?:'s| is)(?: now| still| currently)? (?:in (?:the |your )?approvals?\b|(?:waiting|awaiting|pending|with)\b[^.,;:!?]{0,20}?\b(?:approvals?\b|sign-?off\b|admins?\b(?! to (?!(?:approve|OK|okay|review|sign off on) (?:it|this|that|the refund)\b))))/i
+const NOW_WAITS = /^[^.;:!?]{0,30}?\b(?:and|but)(?: it)?(?:'s| is)(?: now| still| currently)? (?:in (?:the |your )?approvals?(?: queue)?(?=$|[.,;:!?]| (?:for|until|waiting|now)\b)|(?:waiting|awaiting|pending|with)\b[^.,;:!?]{0,20}?\b(?:approvals?\b|sign-?off\b|admins?\b(?! to (?!(?:approve|OK|okay|review|sign off on) (?:it|this|that|the refund)\b))))/i
 const NAMES_A_REFUND = new RegExp(String.raw`${REFUND}\b(?! (?:request|card|approval)\b)`, 'i')
 
 /** Where a refund that hasn't gone out is said to be: with an admin, in Approvals, pending, or ahead of an approval still to come ("an admin approved it" is none of these). */
@@ -142,7 +142,8 @@ function stands(sentence: string, hit: Hit, waits: boolean): boolean {
   // Creating a refund is how the card is made, so it claims nothing once the answer says the refund still waits.
   if (hit.kind === 'created') return !waits
   if (/\b(?:sent|through|received .*)$/i.test(hit.said) && routed(after)) return false
-  if (NOW_WAITS.test(after)) return false
+  // "I've refunded the customer" is the money itself, so a wait beside it takes nothing back.
+  if (!/\brefunded\b/i.test(hit.said) && NOW_WAITS.test(after)) return false
   // "...done on my side; an admin now needs to approve it": a half about the admin, right after a semicolon, takes the claim back.
   const semi = after.search(/[.;]/)
   if (after[semi] === ';' && semi <= 20) {
@@ -155,6 +156,8 @@ function stands(sentence: string, hit: Hit, waits: boolean): boolean {
   const wait = UNTIL_APPROVED.exec(tail)
   if (wait && (!hit.past || CLAUSE_END.test(tail.slice(0, wait.index)))) return false
   if (hit.past) return true
+  // "is approved by an admin and issued once they've checked it": the steps, whoever the condition names.
+  if (/\bapproved by\b/i.test(hit.said) && CONDITIONAL.test(tail)) return false
   // The present tense also describes the steps: joined by "and" or "then" to an admin's step before it ("an admin
   // approves it, and the refund is processed"), unless that step is negated, or as the admin's own doing.
   const joined = /^(.*)\b(?:and|then)\b(.*)$/i.exec(before)

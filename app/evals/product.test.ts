@@ -690,6 +690,38 @@ describe('a chat through the product', () => {
     expect(caps()).toEqual(['cap $200', 'cap $13.14', 'cap $200'])
   })
 
+  it('a low-budget case never sets the cap above the run\'s own: with too little of the month left it stops the run, no turn sent', async () => {
+    const low: Case = { id: 'I11', cat: 'e2e', budgetLeftUsd: 0.8, chats: [{ prompt: 'hi', expect: {} }] }
+    const door = new FakeDoor()
+    const srv = server({ spentMinor: 19960 })
+    const out = await runEvals({ target: make(srv, door), cases: [low], reps: 2, concurrency: 1 })
+    expect(out.capStop).toMatchObject({ caseId: 'I11', rep: 1, why: 'cap reached' })
+    expect(door.calls.filter((c) => c.startsWith('cap ')).every((c) => c === 'cap $200')).toBe(true)
+    expect(srv.s.sent.some((x) => x.path.endsWith('/turns'))).toBe(false)
+    const edge = new FakeDoor()
+    await (await make(server({ spentMinor: 19920 }), edge).seed([], { caseId: 'I11', rep: 1, canary: 'c', budgetLeftUsd: 0.8 })).chat('hi')
+    expect(edge.calls).toContain('cap $200.00')
+  })
+
+  it('a cancel while a low-budget case reads the month\'s spend leaves the cap at $200', async () => {
+    const door = new FakeDoor()
+    const srv = server({ spentMinor: 1234 })
+    let hold: Promise<void> | undefined
+    const slow = (async (...a: Parameters<typeof fetch>) => {
+      if (String(a[0]).endsWith('/api/usage')) await hold
+      return srv.fetch(...a)
+    }) as typeof fetch
+    const target = make({ s: srv.s, fetch: slow }, door)
+    const session = await target.seed([], { caseId: 'I11', rep: 1, canary: 'c', budgetLeftUsd: 0.8 })
+    let go!: () => void
+    hold = new Promise((r) => (go = r))
+    const chat = expect(session.chat('hi')).rejects.toThrow('put back before its chat started')
+    await target.close!()
+    go()
+    await chat
+    expect(door.calls.filter((c) => c.startsWith('cap '))).toEqual(['cap $200', 'cap $200'])
+  })
+
   it('a low-budget case whose task the limit ended is a failed row, and the run goes on', async () => {
     const door = new FakeDoor()
     const target = make(server({ endRow: { failure: 'cap_reached' } }), door)

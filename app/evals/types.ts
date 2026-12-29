@@ -35,8 +35,8 @@ export interface Expect {
   judge?: JudgeSpec
   /** Tool search never ran: the tool the case needs is loaded from the start. */
   noToolSearch?: true
-  /** Grades the answer's form: null when it's right, else why it isn't (evals/memory/says.ts). */
-  says?: (last: string, whole: string, first: string) => string | null
+  /** Grades what the answer says, beside the calls it made (short tool names): null when it's right, else why it isn't (evals/memory/says.ts). */
+  says?: (last: string, whole: string, first: string, calls: readonly { name: string; input: Record<string, unknown> }[]) => string | null
   /** Each named tool is called at most this many times (a routine asks its creator at most once: Q01). */
   atMost?: Record<string, number>
   /**
@@ -345,10 +345,11 @@ export interface Target {
  */
 export class CapReachedError extends Error {
   override name = 'CapReachedError'
-  readonly turnId: string
+  /** Null when the cap left no room to start one. */
+  readonly turnId: string | null
   // No parameter property: node runs evals/ with type stripping only.
-  constructor(turnId: string) {
-    super(`cap reached: the brand's Spending cap fenced turn ${turnId}`)
+  constructor(turnId: string | null) {
+    super(turnId === null ? "cap reached: the brand's Spending cap has no room for the chat" : `cap reached: the brand's Spending cap fenced turn ${turnId}`)
     this.turnId = turnId
   }
 }

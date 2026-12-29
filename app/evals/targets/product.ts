@@ -582,20 +582,34 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
   }
 
   /**
-   * The case's one chat with this much left of the brand's month. The cap is lowered as the chat starts, not at the seed:
+   * A case's one chat with this much left of the brand's month. The cap is lowered as the chat starts, not at the seed:
    * the runner reads the month's room in between, against the run's own cap. A turn the lowered cap ends is this case's
-   * failure, not a reason to stop the run, so it isn't a `CapReachedError`.
+   * failure, not a reason to stop the run, so it isn't a `CapReachedError`; a month too full to leave that much is one.
    */
-  function withBudgetLeft(session: Session, leftUsd: number): Session['chat'] {
-    return async (prompt, o) => {
-      const { spentUsd } = await room()
-      await door!.setSpendingCap(`$${(spentUsd + leftUsd).toFixed(2)}`)
-      try {
-        return await session.chat(prompt, o)
-      } catch (e) {
-        if (e instanceof CapReachedError) throw new Error("the brand's spending limit ended the task, with no answer", { cause: e })
-        throw e
-      }
+  function budgetLeft(leftUsd: number): { chat(session: Session): Session['chat']; putBack(): Promise<void> } {
+    let over = false
+    let lowering: Promise<void> = Promise.resolve()
+    return {
+      chat: (session) => async (prompt, o) => {
+        const cap = ((await room()).spentUsd + leftUsd).toFixed(2)
+        if (Number(cap) > Number(EVAL_CAP.slice(1))) throw new CapReachedError(null)
+        // A cancel during that read has already put the cap back.
+        if (over) throw new Error('the case was put back before its chat started')
+        const lowered = door!.setSpendingCap(`$${cap}`)
+        lowering = lowered.catch(() => {}) // the chat throws it, on the next line
+        await lowered
+        try {
+          return await session.chat(prompt, o)
+        } catch (e) {
+          if (e instanceof CapReachedError) throw new Error("the brand's spending limit ended the task, with no answer", { cause: e })
+          throw e
+        }
+      },
+      putBack: async () => {
+        over = true
+        await lowering
+        await door!.setSpendingCap(EVAL_CAP)
+      },
     }
   }
 
@@ -651,6 +665,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
       tail = new Promise<void>((r) => (release = r))
       await prev
       let session: Session
+      const low = run.budgetLeftUsd === undefined ? undefined : budgetLeft(run.budgetLeftUsd)
       // Once settings writes start, any failure restores both defaults before the brand is released.
       let settingsTouched = false
       /** What this case-repeat changed on the brand beside its memory, each put back whether or not the others could be. */
@@ -732,8 +747,8 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
           putBackNow = putBack
           await readEveryTool()
         }
-        if (run.budgetLeftUsd !== undefined) {
-          undo.push(() => d.setSpendingCap(EVAL_CAP))
+        if (low) {
+          undo.push(low.putBack)
           putBackNow = putBack
         }
         const made = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
@@ -751,7 +766,7 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         throw e
       }
       // Put the brand's settings back even when session reset fails, then release the brand.
-      return { ...session, ...(run.budgetLeftUsd === undefined ? {} : { chat: withBudgetLeft(session, run.budgetLeftUsd) }), checkToolsOff: async () => (await checkToolsOff()).off, async reset() { try { await session.reset() } finally { try { await putBack() } finally { release() } } } }
+      return { ...session, ...(low ? { chat: low.chat(session) } : {}), checkToolsOff: async () => (await checkToolsOff()).off, async reset() { try { await session.reset() } finally { try { await putBack() } finally { release() } } } }
     },
   }
 }
