@@ -68,6 +68,7 @@ describe('readableText', () => {
     ['tags with attributes, and text escaped as for JSON', '<example description="List pages">\\nCall it with {\\"query\\": \\"x\\"}.</example>', 'Call it with {"query": "x"}.'],
     ['placeholders with a space stay', 'Pass <workspace name> and <user id>.', 'Pass <workspace name> and <user id>.'],
     ['a tag between two words is a space', 'a<br/>b and <b>bold</b>, then c<br>d', 'a b and bold, then c<br>d'],
+    ['the space left of an HTML sample goes, one in a sentence stays', 'Drop in blocks:\n<div class="text">Hello world!</div>\n<div class="image">&nbsp;</div>\nWrite &nbsp; for a space.', 'Drop in blocks:\nHello world!\n\nWrite &nbsp; for a space.'],
     ['a table keeps its cells, not its rule', '| Name | Type |\n|---|:---:|\n| id | string |', 'Name | Type\nid | string'],
     ['a path keeps its backslashes when the text around it is escaped', 'Reads C:\\new\\table.txt and stops.\\nNext line.\\nLast.', 'Reads C:\\new\\table.txt and stops.\nNext line.\nLast.'],
     ['a path ends before an escape that starts a sentence', 'Reads C:\\new\\table.txt\\nNext and \\"q\\"', 'Reads C:\\new\\table.txt\nNext and "q"'],

@@ -752,7 +752,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             Back, Sign in instead). A login server that
             takes no Inhouse app (`signin_needs_app`) asks for the team's own app in two steps (`[data-step-of]`, "Step
             1 of 2"): Register an app at it,
-            with the hub's exact callback address to copy (`[data-redirect-address]`, never cut short, the hub's `CONNECT_REDIRECT_URI`
+            with the hub's exact callback address to copy (`[data-redirect-address]`, never cut short, wrapped after a slash, the hub's `CONNECT_REDIRECT_URI`
             on the detect answer) and what signing in asks for, in words (`[data-scopes]`: the strongest permission
             and how many more, with See all in a popover; a permission the table doesn't know shows as the server
             spelled it, as text), then Paste its ID and secret (Client ID and a write-only Client secret, with "Where
@@ -1083,7 +1083,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
             or at the vendor's other address for the same server (`alsoAt`: Intercom's EU and SSE ones) is refused at the
             Address step before any request (`not_approved`: "This connector isn't available in Inhouse yet." with "It's on
-            our list for later. You can connect any other tool now.") and at a sign-in's start or a first key for a connection prepared
+            our list for later. You can add any other connector now."; the dialog's notice shows the title "This connector isn't
+            available yet" and the second sentence, never the same thing twice) and at a sign-in's start or a first key for a connection prepared
             before. A list that fails once signed in (`list_unreadable`, `server_refused`, `version_unsupported`) says
             what to try there, never to check the address. A 2025 server that refuses the 2026-07-28 probe with
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
@@ -1324,6 +1325,9 @@ only)
             Permissions (`[data-permissions]`): "Access" with the two switches ("Members can use changes"
             `[data-members-approve=on|off]`, "Share data from your other tools" `[data-tool-trust=trusted|untrusted]`;
             a Member reads On or Off, `[data-access-word]`), the search `[data-permission-search]`, then the groups
+            (above them, when the server added actions after it was connected and no admin has set them yet, one line
+            `[data-added-note]`: "N actions are new since <name> was connected. Inhouse asks first, even to read, until an
+            admin changes them."; not while searching)
             `[data-permission-group=read|write]` "Reads N" and "Changes N" with their level `data-level` and, for an
             Admin, a three-way switch (a radio group: Always allow, Ask first, Block) named "Permission for all reads"
             or "Permission for all changes" ("matching" for "all" while a search is on); a group past 7 rows shows its
@@ -1517,7 +1521,7 @@ waited settle at once instead of waiting for the sweep. Activity keeps naming it
 removes too, a sample tool included, until Reset demo: Larkdesk's waiting "Close ticket in Larkdesk" card is
 withdrawn in both views, its bell waiting notices follow, and its "members can use changes" mark goes, so
             added again it starts clean. Permissions with more than 20 reads and changes gets a search over the groups
-            ("Search N actions"): it matches every word against an action's name and plain description, marks the matches,
+            ("Search N actions", the tab's own count; a screen reader hears "N of M actions and N left out"): it matches every word against an action's name and plain description, marks the matches,
             filters Left out
             too, and with none says
             "No actions match "<words>""; while searching a group counts "N of M" and its switch sets only the
@@ -2050,7 +2054,7 @@ Skills: list
             share it); who made a skill is on its page ("Made by <name>", or "a former member" once the maker's personal
             data is deleted); a suggestion's "+" (shown to anyone who can chat) opens a new chat holding
             `Create a skill that <its description>`; the product lists the ten built-ins (PDF, Word, Spreadsheet,
-            Slides, Skill Creator, About Inhouse, which answers questions about Inhouse itself and loads only for
+            Slides, Skill creator, About Inhouse, which answers questions about Inhouse itself and loads only for
             those; it names every page under `src/screens/`, every Settings page and every one-click catalog server, the closed ones as not
             available yet, so a new page or server fails its test until the skill says it, and Skill scanner, which
             reads a skill as data and answers Safe, Needs a look or Not safe with the lines that decided it: the agent
@@ -2058,11 +2062,13 @@ Skills: list
             when asked if a skill is safe, and never saves a Not safe one; its verdicts on real skills are a model's,
             with an eval set and no paid run yet, and Brand writing, which writes product descriptions, emails, ads and
             customer replies in the brand's voice from its saved facts, and names what it couldn't confirm; it shipped
-            before its with/without eval, Design taste, which styles a Word file, spreadsheet, plain PDF or attached deck,
+            before its with/without eval, Design polish (`design-taste`), which styles a Word file, spreadsheet, plain PDF or attached deck,
             and Visual design, which builds new dashboards, pages, emails, decks and reports with numbers, so Slides now
             reads or edits an attached deck and PDF makes plain documents; both shipped after a with/without eval,
             app/evals/results/2026-12-29-design-skills.md), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
-            shows up with no code change), each with the file's own `description` as its line (when to use it, in plain words, no library names) and three short example requests
+            shows up with no code change), each with a title and one plain line written for people (`WORDS` in
+            `server/skills/list.ts`, sent as `title` and `line`; the file's name stays the id in links, Use and the runner, and
+            its `description` is the agent's; search finds a skill by its title, id, line or that description, so "docx" works) and three short example requests
             for its page (`EXAMPLES` in `server/skills/list.ts`; the demo's sample skills carry three too), while
             the engine's bundled `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the
             answer's Mermaid block, so it is neither listed nor allowed; then the brand's own from `GET /api/skills` (read again each time the
@@ -2119,7 +2125,7 @@ Skills: a skill's page
             read or have failed to load; the product reads the instructions from
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
-            (U-08): the line under the title is the file's `description`, the header has no byline (who
+            (U-08): a built-in's title and the line under it are the ones on its card, the header has no byline (who
             made it and when are the rail's "Made by" and "Changed" ("Today" or a date), each said once), and `/api/skills/dataviz` is a 404 (the name stays reserved, so
             a brand can't make a skill called dataviz); the page is steady from its first paint (U-07): the
             "Instructions" card (a placeholder of fixed height until the instructions are read, or "Couldn't

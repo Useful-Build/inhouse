@@ -252,7 +252,8 @@ describe('checking the address', () => {
       fake.detect.mockRejectedValueOnce(new AgentError('invalid', 'Server said: leak', { reason }))
       await check()
       const n = notice()
-      expect(n?.textContent, reason).toContain(CONNECT_REASON_TEXT[reason])
+      // One that isn't open yet says it in its heading alone.
+      expect(n?.textContent, reason).toContain(reason === 'not_approved' ? "This connector isn't available yet" : CONNECT_REASON_TEXT[reason])
       // The short name is for the team: in Copy details only, never printed on the notice.
       expect(n?.textContent, reason).not.toContain(reason)
       expect(n?.textContent, reason).not.toContain('leak')
@@ -2240,6 +2241,8 @@ describe("the team's own app and an API key instead", () => {
     expect(page().querySelector('[data-step-of]')?.textContent).toBe('Step 1 of 2')
     expect(text()).toContain('Register an app at GitHub')
     expect(page().querySelector('[data-redirect-address]')?.textContent).toBe(REDIRECT)
+    // Where a line may end: after a slash, so no last letter is left alone on one.
+    expect(page().querySelector('[data-redirect-address]')?.innerHTML.split('<wbr>')).toEqual(['https://brand.example.com/', 'api/', 'connect/', 'callback'])
     await press('Copy')
     expect(fake.clipboard).toHaveBeenCalledWith(REDIRECT)
     expect(button('Copied')).toBeDefined()

@@ -2,7 +2,7 @@
 // one main button; a login server that takes only the team's own app (register it, then paste its ID and secret); an API
 // key, found or used instead of a sign-in. Each view holds its own fields, so its main button knows when it can go. A key
 // or a client secret is a write-only field: no reveal, and nothing shows it back.
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -93,7 +93,10 @@ function CallbackField({ address }: { address: string }) {
     <div>
       <p id="connect-callback-label" className="mb-1.5 text-sm">Callback address</p>
       <div className="flex min-h-11 items-center gap-2 rounded-plugin-control bg-tile py-1.25 pr-1.25 pl-3.5">
-        <span data-redirect-address aria-labelledby="connect-callback-label" className="min-w-0 flex-1 font-mono text-sm wrap-anywhere text-foreground">{address}</span>
+        <span data-redirect-address aria-labelledby="connect-callback-label" className="min-w-0 flex-1 font-mono text-sm wrap-anywhere text-foreground">
+          {/* A line ends after a slash where it can, so no last letter is left alone. */}
+          {address.split(/(?<=[^/]\/)(?=[^/])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}
+        </span>
         <Button variant="outline" size="sm" onClick={copy}>
           <Icon name={copied === 'yes' ? 'check' : 'content_copy'} size={15} />{copied === 'yes' ? 'Copied' : copied === 'failed' ? "Couldn't copy" : 'Copy'}
         </Button>

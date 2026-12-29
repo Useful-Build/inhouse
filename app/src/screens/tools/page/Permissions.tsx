@@ -24,7 +24,7 @@ import { ActionGroup, ActionRow, RowFacts } from './ActionRows'
 import { inputNames, saysMore } from './inputs'
 import { LevelSwitch, LevelText } from './LevelSwitch'
 import type { LevelNotes } from './LevelSwitch'
-import { ALWAYS_ASK_GROUP_NOTE, BULK, BULK_NOTE, SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, alwaysAsks, blocksWrites, bulkChanges, confirmTools, folds, groupLevel, isBulk, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, undoOf, unchangedToast, unreadToast, withLevels } from './levels'
+import { ALWAYS_ASK_GROUP_NOTE, BULK, BULK_NOTE, SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, addedLine, alwaysAsks, blocksWrites, bulkChanges, confirmTools, folds, groupLevel, isBulk, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, undoOf, unchangedToast, unreadToast, withLevels } from './levels'
 import type { Change, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
@@ -299,12 +299,15 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
     else void save(changes)
   }, [save])
 
-  const all = groups.read.length + groups.write.length + groups.notUsed.length
-  const empty = all === 0
-  const searchable = groups.read.length + groups.write.length > SEARCH_PAST
+  // The tab's own count: what Inhouse can use. A search covers the ones left out too, and counts those apart.
+  const all = groups.read.length + groups.write.length
+  const empty = all + groups.notUsed.length === 0
+  const searchable = all > SEARCH_PAST
   const searching = searchable && words.length > 0
   const shown = searching ? found : groups
-  const matches = found.read.length + found.write.length + found.notUsed.length
+  const usable = found.read.length + found.write.length
+  const matches = usable + found.notUsed.length
+  const added = useMemo(() => addedLine([...groups.read, ...groups.write], name), [groups, name])
   return (
     <div data-permissions aria-busy={busy || undefined} className="flex flex-col gap-8.5">
       {empty && <p className="text-base text-pretty text-muted-foreground">{name} offers no actions we can list.</p>}
@@ -318,12 +321,13 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
         <div data-permission-search className="-mb-2.5 flex">
           <SearchBox value={query} onChange={setQuery} placeholder={`Search ${all} actions`} label={`Search ${name}'s actions`} className="h-10 rounded-plugin-control" />
           {/* Each group's own count shows it; this says it once for a screen reader. */}
-          <span role="status" data-search-count className="sr-only">{searching && matches > 0 && `${matches} of ${all} actions`}</span>
+          <span role="status" data-search-count className="sr-only">{searching && matches > 0 && `${usable} of ${all} actions${found.notUsed.length > 0 ? ` and ${found.notUsed.length} left out` : ''}`}</span>
         </div>
       )}
       {searching && matches === 0 && (
         <p role="status" data-permission-empty className="py-7 text-center text-base text-pretty text-muted-foreground">No actions match "{query.trim()}"</p>
       )}
+      {added !== null && !searching && <p data-added-note className="-mb-2.5 px-0.5 text-sm text-pretty text-muted-foreground">{added}</p>}
       {shown.read.length > 0 && <PermissionGroup kind="read" rows={shown.read} total={groups.read.length} words={searching ? words : NO_WORDS} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
       {shown.write.length > 0 && <PermissionGroup kind="write" rows={shown.write} total={groups.write.length} words={searching ? words : NO_WORDS} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
       {groups.read.length > 0 && groups.write.length === 0 && <p data-read-only className="-mt-3.5 px-0.5 text-base text-pretty text-muted-foreground">Read only. Inhouse can't change anything in {name}.</p>}

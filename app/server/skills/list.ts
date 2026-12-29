@@ -1,6 +1,6 @@
 // The skills the agent has: our own skills (the engine's bundled `dataviz` is
 // off). The Skills page reads this list (route 79) with the brand's own skills after it. Each entry is built from
-// the skill's own file (built-in.ts): its name, and the file's `description` as the line under it. A test in
+// the skill's own file (built-in.ts), with a title and a line for people beside the file's name and `description`. A test in
 // build-support/ fails if the list and the runner's `OUR_SKILLS` ever differ.
 import type { SkillDef } from '../../shared/contract/skill.ts'
 import { BUILT_IN_SKILLS } from './built-in.ts'
@@ -10,6 +10,24 @@ const ICONS: Readonly<Record<string, string>> = {
   pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info', 'skill-scanner': 'shield_lock', 'brand-writing': 'edit_note', 'design-taste': 'tune', 'visual-design': 'monitoring',
 }
 const DEFAULT_ICON = 'auto_awesome'
+
+/**
+ * What each of our skills is called on the page, and one plain line on what it does. The file's own name and `description`
+ * are written for the agent, which reads them as they are. A skill folder added without words here still lists by its
+ * file's; a test fails until they're added.
+ */
+const WORDS: Readonly<Record<string, { title: string; line: string }>> = {
+  pdf: { title: 'PDF reports', line: 'Makes PDF reports and one-pagers, and reads the PDFs you attach.' },
+  word: { title: 'Word documents', line: 'Writes and edits Word documents, and reads the ones you attach.' },
+  spreadsheet: { title: 'Spreadsheets', line: 'Makes Excel and CSV files, and reads the ones you attach.' },
+  slides: { title: 'Slide decks', line: 'Turns your numbers and notes into a PowerPoint deck.' },
+  'skill-creator': { title: 'Skill creator', line: 'Turns a job you do often into a skill, or improves one you made.' },
+  'about-inhouse': { title: 'About Inhouse', line: 'Answers questions about what Inhouse can do and how to set it up.' },
+  'skill-scanner': { title: 'Skill scanner', line: 'Checks a skill for anything unsafe before you save or share it.' },
+  'brand-writing': { title: 'Brand writing', line: "Writes emails, posts and product copy in your brand's voice." },
+  'design-taste': { title: 'Design polish', line: 'Makes a file you have look better, and fixes what looks generic.' },
+  'visual-design': { title: 'Visual design', line: 'Designs pages, decks and reports that look finished.' },
+}
 
 /** Three short example requests for each of our skills, the "Try asking" cards on its page. A skill folder added without them still lists; a test fails until they're added here. */
 const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
@@ -53,7 +71,7 @@ export function changedAtMs(name: string, changes: Readonly<Record<string, { cha
 export const skillDefOf = (s: { name: string; description: string }, changes?: Readonly<Record<string, { changedOn: string }>>): SkillDef => {
   const ms = changedAtMs(s.name, changes)
   return {
-    n: s.name, d: s.description, icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '',
+    n: s.name, d: s.description, ...(Object.hasOwn(WORDS, s.name) ? WORDS[s.name] : {}), icon: Object.hasOwn(ICONS, s.name) ? ICONS[s.name]! : DEFAULT_ICON, need: 0, by: 'Inhouse', used: '',
     ...(Object.hasOwn(EXAMPLES, s.name) ? { example: EXAMPLES[s.name]![0], examples: [...EXAMPLES[s.name]!] } : {}),
     updatedAt: { iso: new Date(ms).toISOString(), ms },
   }
