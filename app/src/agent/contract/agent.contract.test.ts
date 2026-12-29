@@ -2117,7 +2117,8 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     ]
     test('a write that fails to save rejects with an AgentError, tells the person, and never changes the snapshot', async ({ signal }) => {
       let rejected = 0
-      await fc.assert(fc.asyncProperty(fc.array(op, { maxLength: 10 }), writeOp, async (before, failing) => {
+      // Time-boxed like the property above, for the same reason: on a real target each run is up to 11 writes over HTTP.
+      await checkTimeBoxed('writes that fail to save', fc.asyncProperty(fc.array(op, { maxLength: 10 }), writeOp, async (before, failing) => {
         signal.throwIfAborted()
         await fresh()
         for (const s of before) { signal.throwIfAborted(); await errorOf(s.run(t.client, ids())) }
@@ -2144,7 +2145,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect(notices.some(n => n.type === t.failedSaveNotice && (!t.failedSaveCode || (n.type === 'error' && n.code === t.failedSaveCode))), `${failing.name} sends the failed-save notice`).toBe(true)
         expect(t.client.getSnapshot(), `after ${failing.name} failed to save`).toBe(snap)
         rejected++
-      }), { ...runParams, examples: demoted })
+      }), { numRuns: runParams.numRuns!, floor: Math.ceil(runParams.numRuns! * 0.25), budgetMs: 15_000, seed: runParams.seed, examples: demoted })
       expect(rejected, 'the property reached failing writes').toBeGreaterThan(0)
     })
   })
