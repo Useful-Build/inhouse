@@ -224,3 +224,18 @@ it('changing a line opens a task with its words; with learning off nothing about
   expect(names(host).filter(n => /^(Change|addAdd|Remember)/.test(n!))).toEqual([])
   expect(names(lines()[0])).toEqual([`Forget: ${text}`])
 })
+
+it('a rule approved past the first ten shows, and lights up', async () => {
+  const line = (i: number): MemoryLine => ({ key: `mem_${i}`, text: `Rule ${i}`, source: 'Priya told your Inhouse agent in a task', at: { ...at, ms: at.ms - i * 1000 }, rev: 2, scope: 'brand' })
+  const memory = { team: [{ group: 'Team', lines: Array.from({ length: 15 }, (_, i) => line(i)) }], personal: [] }
+  vi.spyOn(agent, 'reviewMemory').mockResolvedValue()
+  vi.spyOn(agent, 'refreshMemory').mockResolvedValue()
+  await page({ memory, waiting: vi.fn().mockResolvedValueOnce([fact('mem_12', 'Rule 12')]).mockResolvedValue([]) })
+  expect(lines()).toHaveLength(10)
+  await press('Approve: Rule 12', cards()[0])
+  const approved = lines().find(l => l.textContent!.startsWith('Rule 12'))
+  expect(approved?.classList.contains('memory-flash')).toBe(true)
+  // It stays once the flash is over.
+  await act(async () => { approved!.dispatchEvent(new Event('animationend', { bubbles: true })) })
+  expect(lines()).toContain(approved)
+})

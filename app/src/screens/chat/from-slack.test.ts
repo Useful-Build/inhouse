@@ -21,6 +21,14 @@ const { useUi } = await import('../../state/store')
 const { AskedHere } = await import('./from-slack')
 await import('./SlackReply')
 const { sendFailureText } = await import('./turn-text')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await Promise.all([
+  import('../../agent/mock-actions'),
+  import('../../agent/mock-jobs'),
+  import('../../agent/mock-slack'),
+  import('./markdown/renderer'),
+  import('./run'),
+])
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

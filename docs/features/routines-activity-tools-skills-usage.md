@@ -11,7 +11,7 @@ Routines: the list (Wave 4)
             "Made by <name>", the personal note (`data-personal`), the last run line, the status
             (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
             (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
-            "Restore <name>")
+            "Restore <name>", and "More for <name>" with Remove now)
   Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
@@ -31,7 +31,10 @@ Routines: the list (Wave 4)
             "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
             until the server has a later run (the pressed one's end, or a scheduled one), then that run's; the next run shows only while it's on; the page
             lists the deleted routines in their own section under the others, however they were deleted, each with
-            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the
+            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the same
+            people get Remove now (route 194) in its "···" menu, never on a built-in check: it asks "Remove <name> for
+            good?", then the routine leaves the section and can't be restored, while its past runs stay in Activity and
+            a task's card for it still says Deleted; the
             section shows the 5 latest with the rest behind Show more, lists a deleted built-in check however long ago and team routines of the last 30 days (50 at
             most; the rows stay, so their runs and Activity lines still read) and says "Deleted routines can be restored
             for 30 days." (with a built-in check listed it says checks can be restored at any time, as its delete confirm does); the client
@@ -40,9 +43,9 @@ Routines: the list (Wave 4)
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
             no app it read). A vendor outage after a call stays green.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
-            src/screens/Routines.test.ts (the Deleted section and Restore), server/routines/store.test.ts (the 30 days, built-in ones always),
+            src/screens/Routines.test.ts (the Deleted section, Restore and Remove now), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
-            ("routes 52 and 86: ..."), e2e/page-details.spec.ts
+            ("routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now), e2e/states.ts `act-routine-remove`
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
 
@@ -427,14 +430,21 @@ Activity: log
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
             Today. The demo logs rule additions and removals; in the demo only, Undo on a dismissal also removes the rule
             made with it during this visit.
-            Which day is today follows the brand's time zone (the device's for a zone the browser doesn't know), also
-            for lines read again unchanged after midnight.
+            Which day is today follows the brand's time zone, the same one times are shown in (unset: the server's
+            default, America/New_York; the device's for a zone the browser doesn't know), also
+            for lines read again unchanged after midnight. While the server has more lines, actions older than the last
+            line read wait for them, so "Load more" only adds below and focus lands on the first new row; a press that
+            adds nothing says "No more matches in these lines", and never takes focus later, nor from someone who moved on while it
+            read. The empty Changes and search words end "in the lines read so far" then. With more on the server
+            the button says "Show N more", not "Show all N".
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
             server/activity/render.test.ts, server/api/activity-bell.test.ts, server/stock/check.test.ts (a Today
             set-aside line names its card's kind, and never a rewritten title), src/agent/http/client-reads.test.ts (lines move off today after the brand's midnight or a zone change),
+            src/agent/http/activity.test.ts (no brand zone, a viewer in another zone),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
-            src/screens/activity/action-rows.test.ts (the timeline)
+            src/screens/activity/action-rows.test.ts (the timeline), src/screens/Activity.load-more.test.ts,
+            src/ui/show-more.test.ts (Load more's focus and note)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
@@ -505,7 +515,7 @@ Tools: list and pages
             has worked, Needs you among it (not there with nothing in it), in the same category sections. A connect left unfinished at a server the
             catalog has closed (Xero, Canva, Intercom, Square) isn't sent by route C (`closedUnfinished`), so it's in no
             section and no count; one that has ever connected stays listed, and an Admin's remove by id (route 171) still
-            clears an unlisted one. The switch and the menu count the whole list, a
+            clears an unlisted one, as does a new connect at the 20-connection cap (`hub/connections/evict.ts`), so none keeps a slot. The switch and the menu count the whole list, a
             search doesn't change them. While the custom tools couldn't be read no count is shown,
             and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). Each stored state
             is in exactly one place: a connection by address waiting for its sign-in says "The sign-in isn't finished", one
@@ -555,6 +565,7 @@ Tools: list and pages
             clips a name or what's wrong at 1440 and 1100 px, where an unfinished card's button stays beside its name
   Covered:  e2e/tools-list.spec.ts (the sections, their order and counts, folding, the Connected view, a category, a card's menu, the words on who connects a tool; descriptions match the search),
             src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
+            hub/connections/evict.test.ts (at the cap, unfinished connects at closed servers make room, nothing else does),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
             an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, the Connected view's categories, a long section, a card's menu, Remove on an unfinished card; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
@@ -716,7 +727,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             first through route 163 ("We couldn't save that. Try again." keeps the dialog) and then the trust offer; a draft that fails or is slow (15 seconds) leaves the field empty with its usual hint, and Done never
             waits for it. The demo drafts one sample sentence. The new tool is in the Tools list and its page,
             kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
-            (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Add by address" are as they were, even when the loading dialog took focus first. Step 1 takes an address (a bare
+            (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Add by address" are as they were, even when the loading dialog took focus first or was closed before the dialog came (src/ui/window-opener.test.ts); the same from a connector's own page. Step 1 takes an address (a bare
             host gets https; an empty one or http reads "Use a full address that starts with https://", and that or a
             `#` part is refused at the page and never asked; a query is part of the
             exact address, and one whose parameter names a key, a token, a secret or a password (or is exactly `auth`,
@@ -1988,7 +1999,7 @@ Plugins: Memory
             when at its right ("Sam, Nov 9", "From a routine, Nov 8", "You, Nov 9" on Only you; no weekday). The pencil and the
             bin take that place when a line is pointed at or holds the keyboard, always on a touch screen. The pencil opens a new task holding "Change what you remember
             from ..." and the words; Add in a task opens one holding "Remember for the team that " or "Remember that I ".
-            Memory is read again when the page opens or changes between Team and Only you. Loading shows quiet rows, a
+            A rule just approved here shows and flashes even past the first ten. Memory is read again when the page opens or changes between Team and Only you. Loading shows quiet rows, a
             failed read says so with Retry, and an empty list says so. An old address is replaced by the new one, with no
             "page doesn't exist" and nothing left for Back to land on.
             Only you: Forget works for everyone; the switch says what off means, and off, the page offers no way to add or
@@ -2023,7 +2034,7 @@ Plugins: Memory
             src/App.memory-route.test.ts (the old addresses, Back), src/screens/settings/menu-search.test.ts,
             src/agent/http/socket-client.test.ts (Undo after the forget's own live notice has read the list again),
             src/agent/http/answers-in-any-order.property.test.ts (a forgotten line stays away while its forget is saved),
-            src/screens/settings/memory-waiting.test.ts, src/screens/memory/words.test.ts (the marked words),
+            src/screens/settings/memory-waiting.test.ts (also an approved rule past the first ten), src/screens/memory/words.test.ts (the marked words),
             src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
             server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
             server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),

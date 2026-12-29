@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PanelView } from './SidePanel'
 import { PDF_BYTES_READ } from './limits'
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await import('./PdfView')
 
 const pdf = (bytes: number) => ({ fileId: 'f_pdf', name: 'Year review.pdf', contentType: 'application/pdf', bytes })
 const render = (bytes: number) => renderToStaticMarkup(createElement(Suspense, { fallback: 'Loading the viewer' }, createElement(PanelView, { file: pdf(bytes) })))

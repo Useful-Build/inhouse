@@ -30,13 +30,13 @@ const olderPage: Answer = { body: { items: [row(50, 'Spring supplier shortlist')
 let root: ReturnType<typeof createRoot> | null = null
 let host: HTMLDivElement
 /** A fresh app over `routes`, with the first reads in. */
-async function app(routes: Record<string, Answer | ((r: Req) => Answer)>) {
+async function app(routes: Record<string, Answer | ((r: Req) => Answer)>, now = 1_000_000) {
   const s = server({ ...reads(), 'GET /api/chats?limit=50': { body: firstPage }, ...routes })
   vi.resetModules()
   // A client of its own per test: the pages one test read must not be there for the next.
   vi.doMock('@client', async () => {
     const { HttpAgent: Client } = await import('../../agent/http/client')
-    return { default: { agent: new Client({ fetch: s.fetch }), demo: null, now: () => 1_000_000 } }
+    return { default: { agent: new Client({ fetch: s.fetch }), demo: null, now: () => now } }
   })
   const { agent } = await import('../../agent')
   const { useUi } = await import('../../state/store')
@@ -142,4 +142,13 @@ test('Select all over more tasks than one delete takes deletes every one, and Un
   await act(async () => { toast.undo!() })
   await vi.waitFor(() => expect(new Set(sent.restore!.flat()).size).toBe(51))
   expect(Object.keys(a.agent.getSnapshot().chatDeleted)).toEqual([])
+})
+
+test('a task from yesterday sits under "Yesterday" with its own date on the row', async () => {
+  // Local times, so the calendar days are the same in whatever zone the test runs.
+  const yesterday = new Date(2026, 11, 28, 18, 1).getTime()
+  const a = await app({ 'GET /api/chats?limit=50': { body: { items: [chatRow('c1', { at: iso(yesterday) })], nextCursor: null } } }, new Date(2026, 11, 29, 6, 45).getTime())
+  await a.show('list')
+  const group = document.querySelector('section[aria-label="Yesterday"]')
+  expect(group?.textContent).toContain('Mon, Dec 28')
 })

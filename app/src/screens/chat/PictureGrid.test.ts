@@ -4,6 +4,7 @@
 //  - a picture that arrives takes another's tile away and with it the focus on it;
 //  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
 //  - a control has no name of its own; Edit or Download acts on another picture;
+//  - one that can't be made holds a tall empty tile, or the others lose their numbers when it leaves the grid;
 //  - ten pictures don't fold, or a folded one can't be reached;
 //  - with less motion asked for, a picture waits for a lift that never runs.
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -86,6 +87,29 @@ test('a tile that failed says why, and Retry asks for that one, only where the p
   expect(button('Retry image 2')).toBeNull()
   expect(button('Edit image 1')).toBeNull()
   expect(button(`Download ${files[0]!.name}`)).not.toBeNull()
+})
+
+const lines = () => [...host.querySelectorAll<HTMLElement>('ul[aria-label="Images not made"] > li')]
+const miss = (n: number, why: 'setup' | 'late') => ({ n, name: `riviera-prints-7c1e41-${n}`, why })
+
+test("pictures that can't be made are one short line with no shape or Retry, not tiles", async () => {
+  await render([], [call(2)])
+  expect(states()).toEqual(['waiting silk', 'waiting silk'])
+  await render([], [call(2, { notMade: [miss(1, 'setup'), miss(2, 'setup')] })])
+  expect(host.querySelector('ol')).toBeNull()
+  expect(lines().map(l => l.textContent)).toEqual(["!Image making isn't set up yet"])
+  expect(lines()[0]!.style.aspectRatio).toBe('')
+  expect(host.querySelector('button')).toBeNull()
+})
+
+test('beside other pictures each one that can\'t be made is its own line; a retryable failure keeps its tile and number', async () => {
+  retried.length = 0
+  await render([files[0]!], [call(4, { live: false, notMade: [miss(2, 'setup'), miss(3, 'late'), miss(4, 'setup')] })])
+  expect(states()).toEqual(['ready', 'failed'])
+  expect(tiles()[1]!.style.aspectRatio).toBe('1 / 1')
+  act(() => { button('Retry image 3')!.click() })
+  expect(retried).toEqual(['Try the image "riviera-prints-7c1e41-3" again.'])
+  expect(lines()).toHaveLength(2)
 })
 
 test('with two calls in one answer, Retry names the picture of the call it failed in, not its number in the grid', async () => {

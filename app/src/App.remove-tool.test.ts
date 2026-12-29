@@ -25,6 +25,12 @@ const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { default: App } = await import('./App')
 // The tool's page is its own chunk: loaded here, so the test waits for the app and never for a slow import.
 await import('./screens/Tools')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await Promise.all([
+  import('./agent/mock-actions'),
+  import('./agent/mock-connections'),
+  import('./agent/mock-slack'),
+])
 
 const host = document.createElement('div')
 document.body.append(host)

@@ -75,7 +75,7 @@ describe('the tables (failure 2)', () => {
   it('the activity template ids are the literal list', () => {
     expect(Object.keys(ACTIVITY_TEMPLATES).sort()).toEqual([
       'check_rule_added', 'check_rule_removed', 'library_deleted', 'library_restored', 'library_uploaded', 'morning_check_ran', 'purchase_order_closed', 'routine_changed', 'routine_deleted', 'routine_failed',
-      'routine_lost', 'routine_made', 'routine_missed', 'routine_ran', 'routine_refused', 'routine_restored', 'supply_saved', 'today_dismissed', 'today_done', 'today_set_aside', 'today_snoozed',
+      'routine_lost', 'routine_made', 'routine_missed', 'routine_purged', 'routine_ran', 'routine_refused', 'routine_restored', 'supply_saved', 'today_dismissed', 'today_done', 'today_set_aside', 'today_snoozed',
     ])
   })
   it("every notice row fills only declared field slots and person", () => {

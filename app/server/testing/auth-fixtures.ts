@@ -159,6 +159,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/routines/:id/run', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/routines/:id/delete', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'POST', pattern: '/api/routines/:id/restore', class: 'baseline', allow: ['member', 'admin'] },
+  // Row 194: a deleted routine removed for good, the same people as its delete.
+  { method: 'POST', pattern: '/api/routines/:id/purge', class: 'baseline', allow: ['member', 'admin'] },
   // Routes 68 and 69: connect start and the OAuth callback, an Admin.
   { method: 'GET', pattern: '/api/connect/callback', class: 'baseline', allow: ['admin'] },
   // Routes 70 to 72: the Tools page; everyone reads, an Admin writes.

@@ -80,7 +80,7 @@ Today: the page frame and header (Today and New Task redesign)
             above the grown composer, 1100 x 800, 1440 x 800 and 2560 x 1440 for the ring, handled list and a scene, the header's 44px
             insets on a wide screen, the paused pill clearing the header's right side), e2e/real/list-states.spec.ts,
             src/state/today.test.ts (the ring's order, the handled list, the skipped notice, a partial read against a
-            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale and the open margin's cap), src/shell/asks-count.test.ts
+            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale and the open margin's cap), src/screens/today/fit.pin.test.ts (a long draft stays pinned to the end while the open motion finishes), src/shell/asks-count.test.ts
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
             inline icons are the app's Material glyphs at the board's sizes. The demo's top-right switches still float
             over the header's right corner on Today. A dot says "done" for every time up to the last check that ended: which
@@ -1093,7 +1093,8 @@ Today: the composer that opens
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
             box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an
-            item). At rest files show in the field's slot as one compact chip (`2 files ×`, or the name
+            item), unless the person is already in the field, which keeps it (src/components/Composer.menu-focus.test.ts).
+            At rest files show in the field's slot as one compact chip (`2 files ×`, or the name
             when one; error tone for rejected) whose × removes all and stays at rest; a rejected chip's × (Dismiss)
             clears only the rejected files, so accepted files show again with their own ×. Dictate shows `Recording 0:12` then
             `Transcribing…` there, and when the transcript lands the box opens with the words and the caret at the end. A

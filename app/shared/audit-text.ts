@@ -213,6 +213,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'routine.enabled': return { what: args.on ? 'turned a routine on' : 'turned a routine off', detail: named(args.routineId) }
     case 'routine.deleted': return { what: 'deleted a routine', detail: named(args.routineId) }
     case 'routine.restored': return { what: 'brought back a routine', detail: named(args.routineId) }
+    case 'routine.purged': return { what: 'removed a deleted routine for good', detail: named(args.routineId) }
     case 'routine.run_now': return { what: 'ran a routine now', detail: named(args.routineId) }
     case 'library.uploaded': return { what: 'added a file to the Library', detail: `${FILE_TYPE[args.contentType] ?? args.contentType}, ${size(args.bytes)}` }
     case 'library.deleted': return { what: 'deleted Library files', detail: files(args.fileIds.length) }

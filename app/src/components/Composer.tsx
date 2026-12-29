@@ -16,6 +16,7 @@ import { adminNames } from '../lib/admins'
 import { openAnswering, openChatKey, toolsScope, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { AttachmentChip, Button, Icon, IconButton, LogoCount, SwitchLook } from '../ui'
+import { keepFocusIn } from '../ui/dialogs'
 import { TAP } from '../ui/fields'
 import { fileIcon, fileSize } from '@/lib/file-meta'
 import { clock } from '../lib/dictation'
@@ -453,7 +454,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   )
 
   const side = below ? 'bottom' : 'top'
-  const menuProps = { side, sideOffset: 8, collisionPadding: 16 } as const
+  const menuProps = { side, sideOffset: 8, collisionPadding: 16, onCloseAutoFocus: keepFocusIn(inputRef) } as const
   const onOpen = (name: Exclude<Pop, null>) => (shown: boolean) => { if (!shown && pop === name) setClosingPop(true); setPop(shown ? name : p => (p === name ? null : p)) }
   // The box that opens: each part's place at rest or open, and its height with the rows over the field and the field's extra.
   const at = open ? 'open' : 'rest'

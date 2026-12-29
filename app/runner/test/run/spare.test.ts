@@ -220,7 +220,10 @@ describe('a spare session process', () => {
 
   it(`holds at most SPARE_MAX (${SPARE_MAX}): the next is refused full, nothing started for it`, async () => {
     const root = await spareRoot()
-    for (let i = 0; i < SPARE_MAX; i++) await spare(root)
+    // Started together: each is its own process, and starting them in turn costs a slow runner most of the test's time.
+    const asked = await Promise.all(Array.from({ length: SPARE_MAX }, () => postSpare(root, launchOf(runStart({ prompt: 'one' })))))
+    expect(asked).toEqual(asked.map(() => ({ status: 202, body: { started: true } })))
+    await waitFor(() => root.logs.filter((l) => l.type === 'spare_started').length === SPARE_MAX, 'every spare to be up')
     const before = spawned
     expect(await postSpare(root, launchOf(runStart()))).toEqual({ status: 409, body: { refused: 'full' } })
     expect(spawned).toBe(before)

@@ -19,6 +19,8 @@ import type { Ctx } from '../state/derive'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { askOf, attentionLabel, pausedWhy, toolsNeedingAttention, type AttentionTool } from './tools-attention'
 import { ToolsAttention } from './ToolsAttention'
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await import('../screens/tools/reconnect')
 
 const fake = vi.hoisted(() => ({ paused: vi.fn(async () => undefined), connect: vi.fn(async () => ({ authorizeUrl: '/tools/klaviyo?connected=1' })), go: vi.fn(), startSignIn: vi.fn(), toasts: [] as string[] }))
 vi.mock('../agent', () => ({

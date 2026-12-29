@@ -25,6 +25,12 @@ const { agent, demo } = await import('../../../agent')
 const { useUi } = await import('../../../state/store')
 const { ConnectTool } = await import('./index')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
+// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
+await Promise.all([
+  import('../../../agent/mock-actions'),
+  import('../../../agent/mock-connections'),
+  import('../../chat/markdown/renderer'),
+])
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

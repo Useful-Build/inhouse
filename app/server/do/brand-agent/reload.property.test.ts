@@ -212,6 +212,8 @@ const FIXED: Move[][] = [
   [SEND, { do: 'wait', ms: 120_000 }, { do: 'wait', ms: 120_000 }, SEND, { do: 'stop', late: false }],
   // A question's card from a turn that said nothing stood under the lines said after its turn ended.
   [SEND, { do: 'server turn', source: 'check_back' }, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'after it' }, { do: 'propose' }],
+  // So it did once the question was answered.
+  [SEND, { do: 'server turn', source: 'check_back' }, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'after it' }, { do: 'answer' }],
 ]
 
 describe('a reload shows the same chat a person watched live', () => {

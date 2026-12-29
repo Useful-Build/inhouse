@@ -56,9 +56,13 @@ export function Activity() {
   const now = nowOf(), d0 = display()
   const dayName = (r: ActivityRow) => (r.day === 'Today' ? r.day : fmtDayGroup(r.at, now, d0) === 'Yesterday' ? 'Yesterday' : r.day)
   const actionDay = (a: ActionCard) => { const n = daysBefore(a.askedAt, now, d0); return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : fmtWeekday(a.askedAt, d0) }
+  // Lines not read yet belong above any action older than the last one read, so those actions wait for them: Load more
+  // then only ever adds below what's shown.
+  const { today, earlier } = ctx.data.activity
+  const readFrom = ctx.data.more.activity ? Math.min(...[...today, ...earlier].map(l => l.at.ms)) : -Infinity
   const days = timeline([
     ...groupByDay(rows).flatMap(d => d.rows.map(line => ({ day: dayName(d.rows[0]), entry: { at: line.at.ms, line } }))),
-    ...(actions.rows ?? []).map(action => ({ day: actionDay(action), entry: { at: action.askedAt.ms, action } })),
+    ...(actions.rows ?? []).filter(a => a.askedAt.ms >= readFrom).map(action => ({ day: actionDay(action), entry: { at: action.askedAt.ms, action } })),
   ])
   // The page counts lines and actions together, newest first, across its days.
   const loadOlder = ctx.data.more.activity ? () => agent.loadMore('activity') : undefined
@@ -73,8 +77,11 @@ export function Activity() {
   const reading = actions.rows === null
   const gate = gateOf(ctx.data, 'activity')
   const state = gate.state === 'ready' && reading ? 'loading' : gate.state
-  // "Nothing here" only when neither the lines nor the actions show anything.
-  const empty = filter === 'all' ? 'Nothing yet. Lines show here once your Inhouse agent starts working.' : 'Nothing has been changed yet.'
+  // "Nothing here" only when neither the lines nor the actions show anything. While the server has more, held actions or
+  // unread lines may still match, so the words cover only what was read.
+  const readSoFar = loadOlder ? ' in the lines read so far' : ''
+  const empty = filter === 'all' ? 'Nothing yet. Lines show here once your Inhouse agent starts working.'
+    : loadOlder ? `No changes${readSoFar}.` : 'Nothing has been changed yet.'
 
   return (
     <Page>
@@ -86,7 +93,7 @@ export function Activity() {
       </div>
       <ListGate {...gate} state={state} what="Activity">
         {days.length === 0 && (needle
-          ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}".</EmptyState>
+          ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}"{readSoFar}.</EmptyState>
           : <EmptyState className="mt-6">{empty}</EmptyState>)}
       </ListGate>
       {drafts.state === 'error' && <LoadError what="today's drafts" error={drafts.error} onRetry={drafts.onRetry} />}
