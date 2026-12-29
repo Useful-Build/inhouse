@@ -1,7 +1,11 @@
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Cross-Origin-Opener-Policy: same-origin
+  # Dictation runs a speech model in the page (src/dictation/): 'wasm-unsafe-eval' lets it compile, and this gives it
+  # threads, which make it three times as fast. It isolates this page alone, so the frames in it keep their own rules
+  # (Cross-Origin-Embedder-Policy would reach into them). Browsers without it run the model on one thread.
+  Document-Isolation-Policy: isolate-and-credentialless
   Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=()
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000; includeSubDomains
