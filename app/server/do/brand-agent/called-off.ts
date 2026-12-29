@@ -45,7 +45,7 @@ export interface TaskTurn {
 export interface Made { turnId: string | null; jobId: string | null }
 
 export const createOwedTable = (sql: SqlStorage): void => {
-  // A called-off action the chat's agent is still to be told of. `told_in`: the turn whose start carried it once it had
+  // A called-off action, or one whose card was taken back, the chat's agent is still to be told of. `told_in`: the turn whose start carried it once it had
   // settled, '' when the agent had heard of it another way.
   sql.exec('CREATE TABLE IF NOT EXISTS ask_owed (action_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, at_ms INTEGER NOT NULL, told_in TEXT)')
   sql.exec('CREATE INDEX IF NOT EXISTS ask_owed_chat ON ask_owed(chat_id)')
@@ -131,7 +131,26 @@ export function actionOff(sql: SqlStorage, actionId: string, made?: Made): boole
   return askers.every(a => (a.turn_id === made?.turnId && jobOff(sql, made.jobId)) || turnOff(sql, a))
 }
 
-/** The action is called off: what comes of it waits for the chat's next turn. */
+/**
+ * For the turn that brings an action's result: something else in its chat was stopped since that action was asked for. The
+ * session still holds that request, so a note to carry on would have the agent do it too. Only one whose query ran is there.
+ * A stopped task that asked for the same card is another task while one that asked for it is still on: a Stop marks every
+ * turn of its task, so nothing of that one's own is off. A Stop before it asked (then a Retry, say) is not since.
+ */
+export function stoppedBeside(sql: SqlStorage, t: TaskTurn & { chat_id: string }): boolean {
+  const key = t.source === 'action' ? resumeKeyParts(t.client_key) : null
+  if (key === null) return false
+  const askers = askersOf(sql, key.actionId)
+  const on = askers.filter(a => !turnOff(sql, a))
+  const mine = new Set(on.length > 0 ? [] : taskOf(sql, t.chat_id, [t]).map(u => u.turn_id))
+  return sql.exec<TaskTurn>(
+    `SELECT ${TASK_TURN} FROM turns WHERE chat_id = ? AND query_ran = 1
+       AND rowid > (SELECT MIN(rowid) FROM turns WHERE turn_id IN (SELECT value FROM json_each(?)))`,
+    t.chat_id, JSON.stringify((on.length > 0 ? on : askers).map(a => a.turn_id))).toArray()
+    .some(u => !mine.has(u.turn_id) && turnOff(sql, u))
+}
+
+/** The action is called off, or its card was taken back: what came of it waits for the chat's next turn. */
 export function owe(sql: SqlStorage, chatId: string, actionId: string, nowMs: number): void {
   sql.exec('INSERT INTO ask_owed (action_id, chat_id, at_ms) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', actionId, chatId, nowMs)
 }

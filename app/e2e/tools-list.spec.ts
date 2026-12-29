@@ -3,7 +3,7 @@
 // e2e/real/tool-page-ui.spec.ts. It would fail if:
 //  - another heading came back (Channels, Being connected, Not connected), or a heading showed over nothing;
 //  - the Slack channel row read like the Slack tool, or an unfinished connection said "Being connected";
-//  - an Admin's unfinished row had no way on (its connect dialog, Remove on its page), or a Member got a button;
+//  - an Admin's unfinished row had no way on (its connect dialog, Remove on its card and its page), or a Member got a button;
 //  - a card's menu couldn't be reached with the pointer or the keyboard, or a card with nothing to press said nothing;
 //  - the search or a picked category left another section in view;
 //  - the list scrolled sideways or clipped what's wrong at 1100 px, or an unfinished card's button wrapped under its name.
@@ -38,8 +38,10 @@ test('Connectors groups its cards: Needs you says what waits and why, then a sec
   await expect(slack.getByRole('img', { name: 'Connected' })).toBeVisible()
   // The unfinished connect before what only wants a check or a choice.
   expect(await keysOf(page, 'data-needs')).toEqual(['mcp:ledgerline', 'mcp:larkdesk', 'mcp:tidewell'])
-  // A long section shows its first four until it's opened.
+  // Every section is open, and a long one folds to its first four.
   const marketing = main(page).getByRole('region', { name: 'Marketing' })
+  await expect(marketing.locator('[data-tool-row]')).toHaveCount(7)
+  await marketing.getByRole('button', { name: 'Show less, Marketing' }).click()
   await expect(marketing.locator('[data-tool-row]')).toHaveCount(4)
   await marketing.getByRole('button', { name: 'Show all, Marketing' }).click()
   await expect(marketing.locator('[data-tool-row]')).toHaveCount(7)
@@ -52,14 +54,14 @@ test('Connectors groups its cards: Needs you says what waits and why, then a sec
   await expect(main(page)).not.toContainText('Being connected')
   // Connected alone: everything that has worked, what needs a look among it, and nothing to add.
   await main(page).getByRole('radio', { name: /^Connected/ }).click()
-  await expect(headings(page)).toHaveText(['Needs you 2', 'Working 8'])
+  await expect(headings(page)).toHaveText(['Needs you 2', 'Store and shipping 3', 'Money 1', 'Customers 1', 'Marketing 2', 'Team and files 1'])
   await main(page).getByRole('radio', { name: /^All/ }).click()
 
   // Try again opens the connect dialog at the connection (the demo's skips the sign-in).
   await row(page, 'mcp:ledgerline').getByRole('button', { name: 'Try again, Ledgerline' }).click()
   await expect(page).toHaveURL(/#\/tools\/connect\/ledgerline$/)
   await page.goBack()
-  // Removing it is on its page, not on its card.
+  // The card shows no Remove until its menu is opened; the page has its own.
   await expect(main(page).getByRole('button', { name: /^Remove/ })).toHaveCount(0)
   await row(page, 'mcp:ledgerline').locator('[data-row-main]').click()
   await expect(page).toHaveURL(/#\/tools\/mcp:ledgerline$/)
@@ -67,6 +69,23 @@ test('Connectors groups its cards: Needs you says what waits and why, then a sec
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page).toHaveURL(/#\/tools$/)
   await expect(row(page, 'mcp:ledgerline')).toHaveCount(0)
+})
+
+test('Connected shows every connector that works by category, with nothing folded and no other heading', async ({ page }) => {
+  await start(page)
+  await main(page).getByRole('radio', { name: /^Connected/ }).click()
+  await expect(headings(page)).toHaveText(['Needs you 2', 'Store and shipping 3', 'Money 1', 'Customers 1', 'Marketing 2', 'Team and files 1'])
+  const total = Number((await main(page).getByRole('radio', { name: /^Connected/ }).textContent())!.replace(/\D/g, ''))
+  await expect(main(page).locator('[data-tool-row], [data-channel-row]')).toHaveCount(total)
+})
+
+test("an unfinished connect is removed from its card's menu, once asked", async ({ page }) => {
+  await start(page)
+  await row(page, 'mcp:ledgerline').getByRole('button', { name: 'More for Ledgerline' }).click()
+  await page.getByRole('menuitem', { name: 'Remove' }).click()
+  await page.getByRole('dialog', { name: 'Remove Ledgerline' }).getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(row(page, 'mcp:ledgerline')).toHaveCount(0)
+  await expect(headings(page).first()).toHaveText('Needs you 2')
 })
 
 test('a picked category shows its own section alone, and the menu counts each', async ({ page }) => {

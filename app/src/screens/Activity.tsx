@@ -22,6 +22,8 @@ import { SearchBox, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from '../ui/dialogs'
 import { ListGate } from '../ui/list-state'
+import { ShowMore, useReveal } from '../ui/show-more'
+import { agent } from '../agent'
 import { LoadError } from '../ui/retry'
 import { gateOf } from './list-gate'
 import { goRoutine } from './routine-route'
@@ -48,7 +50,6 @@ export function Activity() {
   // The agent's actions (the demo's are its sample cards), listed under All and Changes alike.
   const actions = useActivityActions(needle)
 
-  // The list is short (under 20 lines, even with every problem set aside), so it shows whole, with no paging.
   const all = activityRows(ctx)
   const rows = all.filter(r => (filter === 'all' || r.kind === filter) && (!needle || plainSpaces(`${r.text} ${r.who} ${r.why} ${r.result}`.toLowerCase()).includes(needle)))
   // The day's group as All chats names it: "Today", "Yesterday", else the row's own date ("Fri, Nov 13").
@@ -59,6 +60,10 @@ export function Activity() {
     ...groupByDay(rows).flatMap(d => d.rows.map(line => ({ day: dayName(d.rows[0]), entry: { at: line.at.ms, line } }))),
     ...(actions.rows ?? []).map(action => ({ day: actionDay(action), entry: { at: action.askedAt.ms, action } })),
   ])
+  // The page counts lines and actions together, newest first, across its days.
+  const loadOlder = ctx.data.more.activity ? () => agent.loadMore('activity') : undefined
+  const paged = useReveal(days.flatMap(d => d.entries.map(entry => ({ day: d.label, entry }))), { resetKey: `${filter}|${needle}`, load: loadOlder })
+  const shownDays = days.map(d => ({ label: d.label, entries: paged.shown.filter(x => x.day === d.label).map(x => x.entry) })).filter(d => d.entries.length > 0)
   // The open row is looked up in every row, not just the shown ones, so a search typed behind the sheet doesn't close it.
   const openRow = open ? all.find(r => r.key === open) : undefined
   // Today's drafts are lines here too, so a page without them says so.
@@ -86,14 +91,14 @@ export function Activity() {
       </ListGate>
       {drafts.state === 'error' && <LoadError what="today's drafts" error={drafts.error} onRetry={drafts.onRetry} />}
       {actions.around}
-      {!reading && state !== 'loading' && days.map(day => (
+      {!reading && state !== 'loading' && <div ref={paged.box}>{shownDays.map(day => (
         <section key={day.label} aria-label={day.label}>
           <SectionHeader title={day.label} className="mt-6 mb-2.5" />
           {/* The All chats card: a 2px gap, so two hovered rows next to each other stay two rows. */}
           <ul className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card px-2 py-1">
             {day.entries.map(({ line: r, action }) => (r === undefined ? actions.row(action) : (
               <li key={r.key}>
-                <button type="button" data-activity-row aria-haspopup="dialog" onClick={() => setOpen(r.key)}
+                <button type="button" data-activity-row data-reveal aria-haspopup="dialog" onClick={() => setOpen(r.key)}
                   className={cn('flex min-h-13 w-full items-center gap-3.5 rounded-lg py-2 pr-3 pl-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent',
                     open === r.key && 'bg-fill-hover hover:bg-fill-hover')}>
                   <Icon name="history" size={19} className="flex-none text-muted-foreground" />
@@ -105,7 +110,7 @@ export function Activity() {
             )))}
           </ul>
         </section>
-      ))}
+      ))}<ShowMore of={paged} /></div>}
       {openRow && <ActivitySheet row={openRow} day={dayName(openRow)} onClose={() => setOpen(null)} />}
     </Page>
   )

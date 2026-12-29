@@ -1,8 +1,9 @@
 // The production wiring of the guards seam: R2's implementations (src/guards/). `requireProduction` refuses any
 // implementation not marked production, so the test implementation (test/run/support/) can never be wired in here.
-import { readFileSync } from 'node:fs'
-import { createSessionHost, parkAllFolders, type HostDeps } from '../guards/host.ts'
+import { readFileSync, statfsSync } from 'node:fs'
+import { createSessionHost, parkAllFolders, WORK_FREE_FLOOR_BYTES, type HostDeps } from '../guards/host.ts'
 import { createQueryGuards } from '../guards/options.ts'
+import { WORK_ROOT } from '../guards/paths.ts'
 import { createSessionPool, readPool, type PoolUser } from '../guards/users.ts'
 import { hostAddresses } from '../proxy/proc-net.ts'
 import type { QueryGuards, SessionUsers } from '../session/seam.ts'
@@ -29,6 +30,12 @@ export function productionSessionUsers(): SessionUsers {
   parkAllFolders()
   const host = createSessionHost(productionHostDeps(pool))
   return requireProduction<SessionUsers>(createSessionPool(pool, host), 'SessionUsers')
+}
+
+/** Whether the work disk is under the floor the guards make room at. */
+export function productionDiskLow(): boolean {
+  const s = statfsSync(WORK_ROOT)
+  return s.bavail * s.bsize < WORK_FREE_FLOOR_BYTES
 }
 
 /**

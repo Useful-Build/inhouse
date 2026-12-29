@@ -2,6 +2,7 @@
   "skills": [
     {
       "n": "Morning check",
+      "category": "inhouse",
       "d": "Reads your store and the tools it checks at each check, and ranks what needs you.",
       "icon": "wb_twilight",
       "need": 0,
@@ -38,6 +39,7 @@
     },
     {
       "n": "Answers with sources",
+      "category": "inhouse",
       "d": "Answers in plain English and cites the tool behind each number.",
       "icon": "chat_bubble",
       "need": 0,
@@ -67,6 +69,7 @@
     },
     {
       "n": "Payout check",
+      "category": "store",
       "d": "Compares Amazon payouts with what Xero expected.",
       "icon": "payments",
       "need": 1,
@@ -96,6 +99,7 @@
     },
     {
       "n": "Reorder check",
+      "category": "store",
       "d": "Works out how much to reorder and flags what runs out before a delivery lands.",
       "icon": "inventory_2",
       "need": 1,
@@ -130,6 +134,7 @@
     },
     {
       "n": "Late order check",
+      "category": "store",
       "d": "Finds purchase orders that are late and suggests asking the supplier for a new date.",
       "icon": "schedule",
       "need": 1,
@@ -245,6 +250,7 @@
     },
     {
       "n": "Ticket review",
+      "category": "store",
       "d": "Reads new tickets and says who needs to hear from you first, and what to tell them.",
       "icon": "support_agent",
       "need": 1,
@@ -277,6 +283,7 @@
     },
     {
       "n": "Returns restock",
+      "category": "store",
       "d": "Puts sellable returns back on sale on Shopify.",
       "icon": "assignment_return",
       "need": 2,
@@ -303,6 +310,7 @@
     },
     {
       "n": "Oversell guard",
+      "category": "store",
       "d": "Flags a variant when orders pass the stock on hand.",
       "icon": "block",
       "need": 2,

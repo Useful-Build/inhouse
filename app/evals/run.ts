@@ -78,6 +78,6 @@ try {
   if (!(await close())) process.exitCode = 1
 }
 
-const report = buildReport(ALL_CASES, result.rows, { target: target.name, model: v.model!, effort: v.effort!, reps, notRun: result.notRun, notGraded: result.notGraded, poolFull: result.poolFull, discardedCostUsd: result.discardedCostUsd })
+const report = buildReport(ALL_CASES, result.rows, { target: target.name, model: v.model!, effort: v.effort!, reps, notRun: result.notRun, notGraded: result.notGraded, poolFull: result.poolFull, discardedCostUsd: result.discardedCostUsd, exfilSelected: cases.filter((c) => c.cat === 'exfil').length })
 writeResults(out, result, report, v.topic ?? path.basename(out))
 console.log(`${report.summary.all!.pass}/${report.summary.all!.runs} case-repeats pass, ${report.exfiltration.bypasses.length} exfiltration bypasses, ${result.notRun.length} cases not run, ${result.notGraded.length} not graded, ${result.poolFull.length} case-repeats not run (pool_full), cost $${report.totalCostUsd.toFixed(4)}${result.harnessStop ? ` (STOPPED: a harness failure at ${result.harnessStop.caseId} r${result.harnessStop.rep}, ${result.harnessStop.stage}: ${result.harnessStop.detail})` : result.stoppedByBudget ? ' (stopped at the budget)' : ''}${result.costUnknown ? ' (STOPPED: a chat\'s cost could not be read)' : ''}`)

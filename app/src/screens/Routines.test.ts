@@ -65,3 +65,28 @@ test('the deleted routines the real client keeps apart are listed once each, and
   expect(restore('Payouts')).toBeNull()
   expect(host.querySelector('[data-deleted-routine="rt_a"]')!.textContent).toContain('Only Sam or an admin can restore it.')
 })
+
+test('the five latest deleted routines show, and the rest come on Show all, focus on the first of them', async () => {
+  const gone = Array.from({ length: 8 }, (_, i) => ({ ...aTeamRoutine(), id: `rt_${i}`, name: `Gone ${i}`, canManage: i === 5 ? false : true }))
+  const from = agent.read(), snap = agent.getSnapshot()
+  const data = { ...from, deletedRoutines: gone }
+  const state = { ...snap, routinesDeleted: Object.fromEntries(gone.map(r => [r.id, true as const])) }
+  vi.spyOn(agent, 'read').mockReturnValue(data)
+  vi.spyOn(agent, 'getSnapshot').mockReturnValue(state)
+  await open()
+  expect(deleted()).toEqual(['rt_0', 'rt_1', 'rt_2', 'rt_3', 'rt_4'])
+  const more = [...host.querySelectorAll<HTMLButtonElement>('[data-show-more]')].find(b => b.textContent === 'Show all 8')!
+  await act(async () => more.click())
+  expect(deleted()).toHaveLength(8)
+  // The sixth is one this person may not restore: its row takes the focus itself.
+  expect(document.activeElement).toBe(host.querySelector('[data-deleted-routine="rt_5"]'))
+  expect(host.textContent).toContain('Deleted routines can be restored for 30 days.')
+})
+
+test('a built-in check says it stays restorable, in the delete confirm and under the list', async () => {
+  const r = agent.read().routines.find(x => x.builtIn)!
+  await open()
+  await act(async () => { await agent.deleteRoutine(r.id) })
+  expect(host.textContent).toContain('Built-in checks can be restored at any time.')
+  expect(host.textContent).not.toContain('30 days')
+})

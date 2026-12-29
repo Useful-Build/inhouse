@@ -9,9 +9,13 @@
 import { writeStamp } from '../db/ids.ts'
 import { all, runBatch, stmt } from '../db/sql.ts'
 import { linesForStamped } from './sql.ts'
+import type { OutboxActionRow } from './types.ts'
 
 /** The call an item came from: a script's `n`th proposal is keyed `<the script's call>#n` (store.ts `proposalKey`). */
 const ITS_CALL = "substr(i.tool_use_id, 1, instr(i.tool_use_id || '#', '#') - 1)"
+
+/** A card nobody was told is withdrawn: in a task still on, `withdrawReplaced` took it back. */
+export const takenBack = (row: Pick<OutboxActionRow, 'state' | 'report'>): boolean => row.state === 'withdrawn' && row.report === 'none'
 
 /**
  * Withdraws what waits in this chat of what these turns asked for, for the person who asked: the cards the turns made and the

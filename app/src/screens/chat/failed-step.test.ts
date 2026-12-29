@@ -14,7 +14,7 @@ import { ASK_READ_LABEL } from '../../../shared/step-words'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import type { AgentData, Trace, TraceStep } from '../../agent/types'
 
-const DATA = vi.hoisted(() => ({ tools: { details: {} } }))
+const DATA = vi.hoisted(() => ({ tools: { details: {} }, resources: { tools: { status: 'ready' } } }))
 vi.mock('../../agent', () => ({ agent: {} }))
 vi.mock('../../state/store', () => {
   const ui = { phone: false, scenario: 'Normal' }

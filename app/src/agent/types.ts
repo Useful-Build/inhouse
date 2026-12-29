@@ -461,7 +461,7 @@ export interface AgentClient {
    * The next page of a list. Does nothing when `read().more` says there is none; a call while that page is on its way waits
    * for it. A page of chats that fails sends no notice: the screen that asked says so where the tasks would be.
    */
-  loadMore(list: 'audit' | 'members' | 'chats'): Promise<void>
+  loadMore(list: 'audit' | 'members' | 'chats' | 'activity'): Promise<void>
   /** Reads a resource again after its read failed (`read().resources[resource].status` is `error`). */
   retry(resource: ResourceKey): Promise<void>
   /** Reads an earlier month's usage (one of `read().usage.months`) into `read().usageMonths`; at once when it's there, joining a read already on its way. Rejects with the read's `AgentError`, no notice. The demo holds every month. */

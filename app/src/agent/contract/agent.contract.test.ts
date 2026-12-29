@@ -1886,7 +1886,7 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
 
     test.skipIf(t.capabilities.pagesLists)('a list that does not page says there is no more, and loadMore does nothing', async () => {
       const before = t.client.read()
-      expect(before.more).toEqual({ audit: false, members: false, chats: false })
+      expect(before.more).toEqual({ audit: false, members: false, chats: false, activity: false })
       await t.client.loadMore('audit')
       await t.client.loadMore('members')
       await t.client.loadMore('chats')

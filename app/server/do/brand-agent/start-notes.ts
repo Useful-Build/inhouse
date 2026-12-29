@@ -5,7 +5,7 @@ import { PROMPT_MAX_CHARS } from '../../../shared/protocol/index.ts'
 import { sha256Hex } from '../../egress/http.ts'
 import { NOTES_MAX_CHARS, notesText } from '../../mcp/tools/memory/notes.ts'
 import type { SavedNotes } from '../../mcp/tools/memory/notes.ts'
-import { TURN_CONTEXT_MAX_CHARS, notSavedLine, restartLine, slackLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
+import { STOPPED_BESIDE_LINE, TURN_CONTEXT_MAX_CHARS, notSavedLine, restartLine, slackLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import { safeError } from '../../safe-error.ts'
 import type { TurnRow } from './core-shared.ts'
@@ -28,10 +28,10 @@ async function startNotes(saved: SavedNotes, message: Parameters<typeof composeT
   return text === null ? null : { text, stamp: await sha256Hex(text) }
 }
 
-/** A read that failed is logged and leaves its lines out. */
+/** A read that failed is logged and leaves its lines out. `stoppedBeside`: asked each time the lines are, so a Stop during the reads counts. */
 export async function ownLines(
   { turn_id: turnId, chat_id: chatId }: Pick<TurnRow, 'turn_id' | 'chat_id'>, reads: { facts: Read<TurnFacts> | null; notes: Read<SavedNotes> | null },
-  message: Parameters<typeof composeTurnPrompt>[0], refused: () => ReturnType<typeof lastRefused>, now: () => number,
+  message: Parameters<typeof composeTurnPrompt>[0], refused: () => ReturnType<typeof lastRefused>, now: () => number, stoppedBeside: () => boolean,
 ): Promise<OwnLines> {
   let time: string | null = null, slack: string | null = null, notes: StartNotes | null = null
   // Others read the chat, or it couldn't be told.
@@ -48,7 +48,7 @@ export async function ownLines(
   }
   const context = (restarted: boolean) => {
     const { files, more } = refused()
-    return turnContext([time ?? utcTimeLine(now()), slack, restarted ? restartLine(chatId, othersRead) : null, notSavedLine(files, more)])
+    return turnContext([time ?? utcTimeLine(now()), slack, restarted ? restartLine(chatId, othersRead) : null, notSavedLine(files, more), stoppedBeside() ? STOPPED_BESIDE_LINE : null])
   }
   const fits = (text: string) => composeTurnPrompt({ ...message, context: text }).length <= PROMPT_MAX_CHARS
   return { context, notesDue: (held, owed) => (notes !== null && notes.stamp !== held && fits(`${notes.text}\n${context(true)}${owed}`) ? notes : null) }

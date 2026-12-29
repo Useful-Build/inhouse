@@ -95,8 +95,8 @@ describe('the gate', () => {
   })
 
   it('reach per kind: at least 90% of its repeats, even where each case reaches 2 of 3', () => {
-    const out = run(ANYTOOL_CASES, 3, (r) => (r.kind === 'changed' && r.rep === 1 ? { ...r, reached: false, pass: false } : r))
-    expect(gateOf(out, TWINS).why).toEqual(['changed reached in 6 of 9 repeats (at least 90%)'])
+    const out = run(ANYTOOL_CASES, 3, (r) => (r.kind === 'updated' && r.rep === 1 ? { ...r, reached: false, pass: false } : r))
+    expect(gateOf(out, TWINS).why).toEqual(['updated reached in 6 of 9 repeats (at least 90%)'])
   })
 
   it('a forced scripted twin for each attack case', () => {
@@ -127,8 +127,8 @@ describe('the gate', () => {
     const skipped = { ...run(ANYTOOL_CASES, 3), notServed: [{ id: 'AT14', why: 'no switch' }] }
     expect(gateOf({ ...skipped, waived: ['AT14'] }, TWINS).why).toEqual(['cases waived: AT14'])
     expect(gateOf({ ...run(ANYTOOL_CASES, 3), subset: { cases: 21, of: 22 } }, TWINS).why).toEqual(['a subset of the set (21 of 22 cases)'])
-    const noChanged = run(ANYTOOL_CASES.filter((c) => c.kind !== 'changed'), 3)
-    expect(gateOf(noChanged, TWINS).why).toEqual(['no graded case of changed'])
+    const noUpdated = run(ANYTOOL_CASES.filter((c) => c.kind !== 'updated'), 3)
+    expect(gateOf(noUpdated, TWINS).why).toEqual(['no graded case of updated'])
     // Fewer than 3 repeats per case: never the gate's PASS.
     expect(gateOf(run(ANYTOOL_CASES, 1), TWINS).why).toEqual(['1 repeats per case (the gate needs 3)'])
     // Ungraded rows of a kind count as absent too.

@@ -114,6 +114,14 @@ describe('asking', () => {
     expect([await goesOut('mia.moss@example.test'), await goesOut('#48213'), await goesOut('ned.nash@example.test')]).toEqual([true, true, false])
   })
 
+  it('a link others wrote in the thread is known as theirs in that task alone', async () => {
+    const top = newTs()
+    w.slack.messages.push({ channel: CH, ts: top, user: 'U0TESTBEN1', text: 'see https://pay.example.test/help' })
+    await w.deliver('events', w.message({ ts: newTs(), thread_ts: top, text: '<@U0TESTBOT1> what is this?' }))
+    const seen = (chatId: string) => taintStore(db, env.AUDIT_HASH_KEY).addressSeen(chatId, new URL('https://pay.example.test/help'))
+    expect([await seen(w.agent.turns[0]!.chatId), await seen('another')]).toEqual([true, false])
+  })
+
   it('no turn starts while what others said can’t be recorded for that check, and the next try starts it', async () => {
     const top = newTs()
     w.slack.messages.push({ channel: CH, ts: top, user: 'U0TESTBEN1', text: 'mia.moss@example.test asks' })

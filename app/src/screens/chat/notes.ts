@@ -56,7 +56,7 @@ export const CONNECTION_TEXT = {
  * projection.ts): a question's card (`<turnId>.q`) under what the turn said, a file that wasn't saved (`<turnId>.r.<name>`)
  * above its end line.
  */
-export function upsert(messages: ChatMessage[], m: ChatMessage): ChatMessage[] {
+export function upsert(messages: ChatMessage[], m: ChatMessage, endedUnder?: string | null): ChatMessage[] {
   const i = messages.findIndex(x => x.id === m.id)
   if (i >= 0) return messages.toSpliced(i, 1, m)
   const [turn, row] = m.id.split('.')
@@ -64,7 +64,9 @@ export function upsert(messages: ChatMessage[], m: ChatMessage): ChatMessage[] {
   const under = row === 'q' ? 'rlxf' : row === 'r' ? 'xf' : ''
   const last = (stays: boolean) => messages.findLastIndex(x => x.id.startsWith(`${turn}.`) && under.includes(x.id.split('.')[1]!) === stays)
   // Under the last line above it, or right above the end line of a turn that has no other.
-  const at = under ? last(false) + 1 || last(true) : -1
+  let at = under ? last(false) + 1 || last(true) : -1
+  // A card of a turn with no line at all goes where the thread ended when its turn did (view.ts; null: at the top).
+  if (at < 0 && row === 'q' && endedUnder !== undefined) at = messages.findIndex(x => x.id === endedUnder) + 1
   return messages.toSpliced(at < 0 ? messages.length : at, 0, m)
 }
 

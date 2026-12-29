@@ -11,6 +11,7 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fx.js'
 import { atRest, fontsReady } from './states.js'
+import { showAll } from './support/show-all.js'
 
 const sentence = (page: Page) => page.locator('[data-results-sentence]')
 const figure = (page: Page, key: string) => page.locator(`[data-results-figure=${key}]`)
@@ -65,6 +66,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     const problems = figure(page, 'found').getByRole('button')
     await problems.click()
+    await showAll(proof(page), rows(page))
     await expect(rows(page)).toHaveCount(14)
     await page.keyboard.press('Escape')
     const held = figure(page, 'held').getByRole('button')

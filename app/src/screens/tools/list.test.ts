@@ -275,7 +275,7 @@ describe('the sections', () => {
     catalog: [{ k: 'xero', name: 'Xero', desc: '', category: 'money', accountId: 'x' }, { k: 'zendesk', name: 'Zendesk', desc: '', category: 'customers' }],
     details: { ...Object.fromEntries(store.map(k => [k, at(k, 'store')])), stripe: at('Stripe', 'money'), 'mcp:quill': { ...mcp('Quill', 'sign_in_again'), category: 'store' }, 'mcp:ledger': mcp('Ledger', 'waiting_key'), 'mcp:own': mcp('Own', 'live') },
   })
-  const now = { who: 'admin', view: 'all', category: 'all', searching: false, opened: [] } as const
+  const now = { who: 'admin', view: 'all', category: 'all', searching: false, folded: [] } as const
   const read = (sections: ReturnType<typeof sectionsOf>) => sections.map(s => [s.title, s.count, s.cards.map(c => c.row.name).join(' '), s.open])
 
   test('what needs a person first, then one per category with the connected ones first; a tool with no category is with the team ones', () => {
@@ -286,7 +286,16 @@ describe('the sections', () => {
   })
 
   test('the Connected view puts what works in one section, and holds only what has worked', () => {
-    expect(read(sectionsOf(whole(2), { ...now, view: 'connected' }))).toEqual([['Needs you', 1, 'Quill', null], ['Working', 4, 'A B Stripe Own', null]])
+    // One category picked: its one section, without the store's own Xero or anything else only offered.
+    expect(read(sectionsOf(whole(2), { ...now, view: 'connected', category: 'money' }))).toEqual([['Money', 1, 'Stripe', null]])
+  })
+
+  test('with every category, the Connected view has the same category sections as All, none of them empty, and Needs you only when something does', () => {
+    expect(read(sectionsOf(whole(2), { ...now, view: 'connected' }))).toEqual([
+      ['Needs you', 1, 'Quill', null], ['Store and shipping', 2, 'A B', null], ['Money', 1, 'Stripe', null], ['Team and files', 1, 'Own', null],
+    ])
+    const fine = list({ connected: ['stripe'], details: { stripe: at('Stripe', 'money') } })
+    for (const view of ['all', 'connected'] as const) expect(read(sectionsOf(fine, { ...now, view }))).toEqual([['Money', 1, 'Stripe', null]])
   })
 
   test('a picked category is one section, what needs a person included, and its count in the menu is the cards it shows', () => {
@@ -302,9 +311,15 @@ describe('the sections', () => {
 
   test('a section of more than six shows four until it is opened, and a search never folds one', () => {
     const of = (over: Partial<Parameters<typeof sectionsOf>[1]>, n = 7) => read(sectionsOf(whole(n), { ...now, ...over })).find(s => s[0] === 'Store and shipping')
-    expect(of({})).toEqual(['Store and shipping', 7, 'A B C D', false])
-    expect(of({ opened: ['Store and shipping'] })).toEqual(['Store and shipping', 7, 'A B C D E F G', true])
-    expect(of({ searching: true })).toEqual(['Store and shipping', 7, 'A B C D E F G', null])
-    expect(of({}, 6)).toEqual(['Store and shipping', 6, 'A B C D E F', null])
+    const folded = ['Store and shipping']
+    expect(of({ folded })).toEqual(['Store and shipping', 7, 'A B C D', false])
+    expect(of({ folded, searching: true })).toEqual(['Store and shipping', 7, 'A B C D E F G', null])
+    expect(of({ folded }, 6)).toEqual(['Store and shipping', 6, 'A B C D E F', null])
+  })
+
+  test('every section starts open in both views, with a way to fold a long one', () => {
+    for (const view of ['all', 'connected'] as const) {
+      expect(read(sectionsOf(whole(), { ...now, view })).find(s => s[0] === 'Store and shipping')).toEqual(['Store and shipping', 7, 'A B C D E F G', true])
+    }
   })
 })

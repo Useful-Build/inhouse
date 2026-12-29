@@ -19,8 +19,8 @@ export interface KeptQuote extends SpendQuote { atMs: number; used?: true }
 export interface QuoteKey { accountId: string; tool: string; ref: string }
 export type TakeQuote = (turnId: string, key: QuoteKey) => Promise<KeptQuote | null>
 
-/** What `card_json` keeps for a spend. `quote`: `old`, its quote was used or out of date; `lost`, no answer of ours holds it. `money`: real money, with no price or quote. */
-export interface StoredSpend extends SpendWords { makes: SpendMakes; price?: { credits: number; balance?: number; atMs: number }; quote?: 'old' | 'lost'; maybe?: true; money?: true }
+/** What `card_json` keeps for a spend. `quote`: `old`, its quote was used or out of date; `lost`, no answer of ours holds it. `money`: real money, with no price or quote; `billed`: the service bills each run, and the call moves none. */
+export interface StoredSpend extends SpendWords { makes: SpendMakes; price?: { credits: number; balance?: number; atMs: number }; quote?: 'old' | 'lost'; maybe?: true; money?: true; billed?: true }
 
 /** "z_image" as "Z Image": a model's id in plain words. */
 const modelWords = (id: string): string => id.split(/[_\-\s]+/).filter(Boolean).map(w => w[0]!.toUpperCase() + w.slice(1)).join(' ')
@@ -63,7 +63,7 @@ export async function spendOfCall(r: Resolved, f: ResolveFacts, turnId: string |
   // Only the call's look of a quote says a tool no review names spends: no read of ours prices it either.
   if (tool.spends === undefined) return { makes: 'other', ...wordsOfParams(callParams(args)), quote: 'lost', maybe: true }
   // Real money has no quote of ours, and a quote's words speak of credits: the call's own inputs say what it does.
-  if (tool.spends.money) return { makes: tool.spends.makes, money: true }
+  if (tool.spends.money) return { makes: tool.spends.makes, money: true, ...(tool.spends.billed ? { billed: true } : {}) }
   const { makes, quotedBy } = tool.spends
   const ref = soleQuoteRef(args)
   if (ref !== null) {

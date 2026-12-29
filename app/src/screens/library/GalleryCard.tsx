@@ -85,7 +85,7 @@ export function GalleryCard({ file: f, selecting, gone = false, on, onClick, men
     <div role="listitem" className="group relative min-w-0">
       <Tooltip open={tip !== null} onOpenChange={openTip}>
         <TooltipTrigger asChild>
-          <Body data-file data-file-id={f.id} {...(onClick ? { type: 'button' as const, onClick, 'aria-pressed': selecting ? on : undefined } : {})}
+          <Body data-file data-file-id={f.id} data-reveal tabIndex={onClick ? undefined : -1} {...(onClick ? { type: 'button' as const, onClick, 'aria-pressed': selecting ? on : undefined } : {})}
             className="group/card block w-full rounded-2xl text-left focus-visible:outline-none">
             {/* The tile draws the focus ring and the Select ring: the rounded clip would cut the button's own. */}
             <div ref={tile} data-tile className={cn('relative aspect-16/11 overflow-hidden rounded-2xl bg-tile outline-offset-2 transition-colors group-hover:bg-tile-hover motion-reduce:transition-none',

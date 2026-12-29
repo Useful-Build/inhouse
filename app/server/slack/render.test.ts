@@ -64,6 +64,12 @@ describe('charts (failure 3)', () => {
     }
     expect(blocksOf(chart(`type: line\ntitle: T\nx,y\n${Array.from({ length: 25 }, (_, i) => `d${i},${i}`).join('\n')}`))[1]!.text).toContain('And 5 more rows in Inhouse.')
   })
+  it('a long title is cut short on the chart and said whole under it', () => {
+    const long = 'Refunds by day for the last two weeks of October'
+    const [drawn, note] = blocksOf(chart(`type: line\ntitle: ${long}\nDay,Refunds\nMon,1\nTue,2`)).slice(1)
+    expect(drawn!.title).toBe('Refunds by day for the last t…')
+    expect(note!.text).toContain(long)
+  })
   it('a chart keeps its subtitle and source, and a pie its measure and unit, drawn or as a table', () => {
     const said = 'subtitle: Net of refunds\nunit: EUR\nsource: Shopify, Nov 1 to Nov 30\n'
     const pie = answerMessages([part(chart(`type: pie\ntitle: Share\n${said}Where,Revenue\nWeb,3\nStore,1`))], [], APP)[0]!

@@ -4,6 +4,7 @@
 // The sample brand is overridden through `fx.seed({ demo: { brand } })`.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
+import { showAll } from './support/show-all.js'
 
 const BRAND = 'Fernwood Supply'
 
@@ -19,6 +20,7 @@ test('another brand without a channel: its name shows in the chrome, and no page
   await expect(side(page)).toContainText(BRAND)
   await expect(side(page)).not.toContainText('Northline')
   // A document's first page (the thumbnail) carries the brand's name.
+  await showAll(page, page.locator('[data-file-id]'))
   const card = page.locator('[data-file-id]').filter({ hasText: 'Purchase order' }).first()
   await expect(card).toContainText(`${BRAND} · Purchase order`)
   await page.screenshot({ path: test.info().outputPath('library-brand.png') })

@@ -13,7 +13,7 @@ import { all, first, stmt } from '../db/sql.ts'
 import { openStores } from '../db/stores.ts'
 import type { TaskHandler } from '../do/brand-agent/scheduler.ts'
 import { storedDetail } from '../outbox/batch/rows.ts'
-import { cardsOf } from '../outbox/card.ts'
+import { cardsOf, wentUnasked } from '../outbox/card.ts'
 import type { StoredCard } from '../outbox/card.ts'
 import { cardRow, stepsOfOne } from '../outbox/group/read.ts'
 import { operationEntry } from '../outbox/operations/index.ts'
@@ -69,6 +69,16 @@ const withOrderNames = (s: string, at: RegExp, detail: ActionCard['detail'] | nu
 const IN_TITLE = /(\border )(\d+)/, IN_LINE = /^(Orders?:? )(\d+(?:, \d+)*)/
 const titleOf = (c: Pick<CardPart, 'title' | 'detail'>, said?: Set<string>) => withStockNames(withOrderNames(c.title, IN_TITLE, c.detail, said), c.detail)
 
+/** A draft order's "2 × variant 7001" as the product's name, once the store's row has it; `said` collects the row it replaced. */
+const withProductNames = (line: string, detail: ActionCard['detail'] | null | undefined, said: Set<string>): string =>
+  line.replace(/^(\d+) × variant (\d+)$/, (own, quantity: string, id: string) => {
+    const ref = `Variant ${id}`
+    const row = detail?.rows.find(r => r.ref === ref)
+    if (row === undefined || (!row.notFound && row.product === undefined)) return own
+    said.add(ref)
+    return `${quantity} × ${row.notFound ? `${ref} (not found in the store)` : row.product}`
+  })
+
 /** Everything the card says it does, as its card in Inhouse. Never a customer's name: a channel reads this. */
 function whatItDoes(card: ActionCard): string[] {
   /** What the store calls each row, but for an order `said` has by its name already. */
@@ -79,7 +89,7 @@ function whatItDoes(card: ActionCard): string[] {
     if (batch === undefined) {
       const said = new Set<string>()
       titleOf(c, said)
-      const lines = c.lines.map(l => withStockNames(withOrderNames(l, IN_LINE, c.detail, said), c.detail))
+      const lines = c.lines.map(l => withStockNames(withOrderNames(withProductNames(l, c.detail, said), IN_LINE, c.detail, said), c.detail))
       return [...lines, ...namesIn(c.detail, said).map(n => (n.ref === '' ? n.name : `${n.ref}: ${n.name}`)), ...(c.detail?.note === undefined ? [] : [c.detail.note])]
     }
     const more = batch.itemCount - batch.firstLines.length
@@ -227,13 +237,27 @@ export async function showCard(d: CardDeps, actionId: string): Promise<void> {
   const post = (await d.store.postsLike(own.chatId, key))[0]
   // A change nobody was asked about (it's always allowed) has no card, and a task in the trash gets no new one. One that's
   // there already is brought to its end, so no button of it is left.
-  if (post?.ts == null && (row.state !== 'waiting' || own.deleted)) return
+  const unsent = post?.ts == null && (row.state !== 'waiting' || own.deleted)
+  if (unsent && (row.state === 'waiting' || wentUnasked(row))) return
   const thread = await writable(d, channels, own)
   if (thread === null) return
+  // A card may be up with its send's answer lost, its buttons still live, so look before posting another. Not only on the
+  // task's own retry: a new revision starts the count again.
+  const ts = post?.ts ?? await lostCard(d, thread, row.id)
+  if (unsent && ts === null) return
   const { card, appOnly } = await shownCard(d.db, row, d.now())
   const message = cardMessage({ card, came: await cameOf(d.db, row), appOnly, who: await whoAnswered(d.db, row), origin: on.origin, chatId: thread.chatId, answerable: await answerable(d.db, row, thread) })
-  if (post?.ts == null) await once(d, { key, chatId: thread.chatId, turnId: row.turn_id }, async () => must(await d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, ...message })).ts)
-  else must(await d.bot('edit', { channelId: thread.channelId, ts: post.ts, ...message }))
+  if (ts === null) await once(d, { key, chatId: thread.chatId, turnId: row.turn_id }, async () => must(await d.bot('post', { channelId: thread.channelId, threadTs: thread.threadTs, ...message })).ts)
+  else must(await d.bot('edit', { channelId: thread.channelId, ts, ...message }))
+}
+
+/** The time of the thread's message whose buttons answer `actionId`, remembered so the next change finds it. */
+async function lostCard(d: CardDeps, thread: SlackThread, actionId: string): Promise<string | null> {
+  const seen = must(await d.bot('thread', { channelId: thread.channelId, threadTs: thread.threadTs, beforeTs: `${Math.floor((d.now() + 60_000) / 1000)}.000000` }))
+  const found = seen.messages.find(m => m.values?.some(v => v.includes(`"id":"${actionId}"`)))
+  if (found === undefined) return null
+  await d.store.rememberPost({ key: postKey(actionId), chatId: thread.chatId, turnId: null, ts: found.ts }, d.now())
+  return found.ts
 }
 
 /** In a DM only its owner presses, so a card for an Admin has buttons there only for one. */

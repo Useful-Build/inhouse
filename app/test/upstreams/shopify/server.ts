@@ -6,7 +6,7 @@
 // Bundled into the hub's TEST build through app/hub/testing/index.ts, so: no npm package, relative imports and runtime
 // globals only; no clock and no randomness (every answer is a function of the dataset and the request).
 import { CARD_STOCK_QUERY, documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/packs/ecommerce-shopify/documents.ts'
-import { checkDataset, type Dataset, type OrderNode, type ProductNode } from './dataset.ts'
+import { checkDataset, type Dataset, type MoneyBag, type OrderNode, type ProductNode } from './dataset.ts'
 import { parseQuery } from './query.ts'
 
 /** Found in the test bundle, never in the deployable one (the orchestrator's bundle scan looks for this exact value). */
@@ -439,8 +439,8 @@ export const gqlError = (message: string, code: string, version: string) =>
  * recording still answers (withLaterFields fills what it lacks). Any further change to a document fails loud again.
  */
 const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> = {
-  OrdersSearch: ['bb1a2fa3', '6f60fd01'],
-  OrderGet: ['52bc7aee', '9aba8e39'],
+  OrdersSearch: ['bb1a2fa3', '29129b2b'],
+  OrderGet: ['52bc7aee', 'ebc4e837'],
   RefundsSearch: ['97532501', 'e8d2d6fd'],
   ProductsSearch: ['3c181229', 'c08b0d0c'],
   InventoryLevelsGet: ['11073517', '0de5e126'],
@@ -464,6 +464,17 @@ const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
 const numberOf = (gid: string) => gid.slice(gid.lastIndexOf('/') + 1)
 
 /**
+ * What an order's customer still owes: all of it while nothing is captured, nothing once it is settled. A part-paid order
+ * says its own, as its status doesn't tell how much was paid.
+ */
+function outstandingOf(o: OrderNode): MoneyBag {
+  if (o.totalOutstandingSet !== undefined) return o.totalOutstandingSet
+  if (o.displayFinancialStatus === 'PARTIALLY_PAID') throw new Error(`shopify dataset: ${o.name} is part paid, so it needs its totalOutstandingSet`)
+  const { amount, currencyCode } = o.currentTotalPriceSet.shopMoney
+  return { shopMoney: { amount: ['PENDING', 'AUTHORIZED'].includes(o.displayFinancialStatus ?? '') ? amount : '0.00', currencyCode } }
+}
+
+/**
  * The fields a dataset may leave out, as a plain store would have them: a line numbered after its order and sold with no discount, nothing shipped on record, selling stops at zero, a variant is older than any order,
  * the sellable quantity is the sum of `available`, the inventory item's number is its variant's and a location's is its
  * name's hash. No cost is saved, and the vendor is the shop itself, as Shopify fills it in for a store that never set one.
@@ -472,7 +483,7 @@ function withLaterFields(d: Dataset): Dataset {
   return {
     ...d,
     orders: d.orders.map(o => ({
-      ...o, fulfillments: o.fulfillments ?? [],
+      ...o, totalOutstandingSet: outstandingOf(o), fulfillments: o.fulfillments ?? [],
       lineItems: { nodes: o.lineItems.nodes.map((l, i) => ({
         ...l, id: l.id ?? `gid://shopify/LineItem/${numberOf(o.id)}${String(i + 1).padStart(2, '0')}`,
         discountedUnitPriceAfterAllDiscountsSet: l.discountedUnitPriceAfterAllDiscountsSet ?? l.originalUnitPriceSet,

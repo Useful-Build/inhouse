@@ -17,6 +17,7 @@ import { openTraceFrom } from './support/steps.js'
 import { atRest } from './states.js'
 import { settleAnimations } from './support/settle-animations.js'
 import { phoneOn } from './support/frozen-390.js'
+import { showAll } from './support/show-all.js'
 
 async function start(page: Page, hash: string) {
   // Time keeps flowing; runFor adds app time on top (answers, the session save, toasts), so no real sleep.
@@ -640,6 +641,7 @@ test.describe('desktop', () => {
   test("All chats: the time column ends on the card's edge and doesn't move when Select is toggled", async ({ page }) => {
     await start(page, '#/chats/all')
     const main = page.locator('main')
+    await showAll(main, main.locator('[data-chat-row]'))
     const row = main.locator('[data-chat-row]').filter({ hasText: 'Kestrel delivery times' })
     const time = row.locator('[data-chat-open] > span').last()
     await expect(time).toHaveText('Nov 2')

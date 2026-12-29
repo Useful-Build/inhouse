@@ -79,8 +79,10 @@ Approvals: a card in its Slack thread (product)
             An order is named as the store does (#1042), by its id only when its name isn't known.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
             a refund), server/do/brand-agent/asks.test.ts
-  Gaps:     a card whose post Slack took but whose answer was lost, and whose change ended meanwhile, keeps its buttons
-            until someone presses it; nothing can be approved from it.
+  Gaps:     a card whose post Slack took but whose answer was lost is found by its buttons before another is posted, or once its change ends; a card
+            that has only an "open in Inhouse" link (a refund, a spend) has no button to find, so it isn't updated, and
+            nothing can be approved from it; a lost card is looked for in its thread's last 30 messages only, so an older
+            one keeps its buttons until someone presses one.
 
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Settings > Slack notifications; Pause
@@ -164,7 +166,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             out"), never by Shopify's internal number, and counts them ("2 orders") when the store's names weren't read; a refund
             says "refund on order #1042: 24.90 USD" with no refund id (one to a manual payment goes on, for the agent too: "Shopify only
             recorded it, so someone has to pay the customer 24.90 USD by hand"), a draft order its store name ("draft order #D12: 3
-            items") and a stock change only its quantity ("stock +20"), none with a location or item number; a stock change Shopify
+            items"), a Slack post its channel only ("#ops-alerts", never the message's time) and a stock change only its quantity ("stock +20"), none with a location or item number; a stock change Shopify
             refuses because apps can't change that item's stock says so ("It didn’t go out. Shopify doesn’t let apps change this
             item’s stock. It may be a bundle."), any other refusal of one only "It didn’t go out."; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
@@ -349,7 +351,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             order by its variant ids and quantities (a batch that is a step of a whole fix gives only the count); each row carries the store's facts when they were read (Stage 1 M3
             card details, display only, never the agent's): the order's own name in the record slot ("#3901", not the
             id), the customer in place of the change with the change quiet under it, and the order's total as the amount
-            ("#3901 · Alex Moore · $642.10"); a draft order's row names its products; without facts the record is "Order
+            ("#3901 · Alex Moore · $642.10"); a draft order's row names its products (and its own card drops the "2 × variant <id>" lines once they're read, as its card in Slack does); without facts the record is "Order
             9001" (the id, never with a `#`); a call that goes on to collect (a script's proposal, an exact card past the grant's count, or a single-record run its
             grant has no room for)
             into a batch already holding 10 items reads no facts, so its row (item 11 and later) has no store facts either, and
@@ -456,7 +458,7 @@ M3-S1, M3-S2)
   Path:     the demo -> the chats "Loyalty tags for repeat buyers", "Draft order for the photo shoot", "Damaged stock at
             location 601" and "Order 4601 and its note" (sample data, the Normal scenario)
   Selector: a sent card `[data-action-card="sent"]`; a batch's `[data-card-more]` "See all 450" and the sheet's
-            `[data-item-state="failed"]` rows; a draft order's lines (product, SKU and quantity) under its title; the
+            `[data-item-state="failed"]` rows; a draft order's lines (product, SKU and quantity, never the variant ids) under its title; the
             stock reduction's "Can't be taken back"
   Expected: the batch says "Sent. 447 of 450 went out. 3 didn’t go out." (under "Partly done", and stays in view in its chat) and its full list marks the 3 items that
             didn't with "It didn’t go out."; the draft order is "Create a draft order of 12 items" with its note and
@@ -665,7 +667,7 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             quote is out of date"), and a card that ended keeps what it said then. Every value is plain text, cut to a length, with no link or markup. Which tools spend
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
             doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
-            Stripe's send money, transfer money, convert currency and general write, PayPal's pay order, check out cart, refund
+            Stripe's send money, transfer money, convert currency, analytics (billed by use) and general write, PayPal's pay order, check out cart, refund
             and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with every
             input on the card, up to 40 (past that, Show more says how many), those named as amounts before the others,
             each by its whole name in plain words ("Transfer amount", "Recipient email"), or as the tool wrote it when it isn't
@@ -673,7 +675,12 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             says what each kind of call does, the title says it (Stripe's general write: "Refund in Stripe", "Create a price in Stripe"), and an amount it
             knows is in minor units reads as money beside the number sent: "$24.90 (sent as 2490)"; a refund, whose charge decides the currency,
             says "$1.00 if the charge is in USD (sent as 100)", or "1.00 if the currency has cents (sent as 100)" when the call
-            names no currency (a Stripe refund often doesn't). Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
+            names no currency (a Stripe refund often doesn't). The argument such a tool puts its inputs in is left off their
+            names on every surface, Slack too, unless an input would then read like another. A tool our review says changes
+            many records in one call (Klaviyo's `bulk_*`, its list membership and its tag tools) always asks, never offers "Always allow this tool", and its title says
+            how many: "Bulk create events in Klaviyo (25 records)" (no count when it could be wrong: no list, two that could be it, or records that hold lists of their own, as events
+            grouped by profile do). One the service bills for running (Stripe's analytics) says "This tool can cost money each
+            time it runs, so it always asks first." Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
             Ask about it if you're not sure." A read that carries one (the agent's, a helper's or a
@@ -686,7 +693,7 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             src/screens/chat/spend-words.test.ts, shared/spend.test.ts, server/egress/spend-quote.test.ts (what counts as a
             quote; the read that keeps it), server/do/brand-agent/quotes.test.ts (the id, connection, chat, person, one use),
             server/outbox/spend.test.ts (known, unknown, stale, another person's; no Always allow),
-            server/outbox/operations/mcp-tool-call.test.ts (a refund's title and money, every case where the unit isn't known),
+            server/outbox/operations/mcp-tool-call.test.ts (a refund's title and money, every case where the unit isn't known; the wrapper left out; a bulk call's count),
             hub/connections/spends.test.ts, src/agent/mock-actions.test.ts
   Gaps:     no real-build spec for the priced card yet (unit and server tests only)
 

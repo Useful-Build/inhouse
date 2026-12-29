@@ -8,6 +8,7 @@ import type { SettingsView } from '../model/catalog.ts'
 import type { ModelUpstream } from './gateway.ts'
 import type { HubRouteDeps } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
+import type { RecordLinks } from './record-links.ts'
 import type { ToolLinkStore } from './tool-links.ts'
 import type { SpanSink } from '../trace/export.ts'
 
@@ -38,6 +39,8 @@ export interface EgressDeps {
   typedLinks(turnId: string): Promise<string[]>
   /** The links the chat's connected tools returned (tool-links.ts): recorded at capture, kept by the answer check. */
   toolLinks: ToolLinkStore
+  /** Where a chat's records gave web addresses (record-links.ts): stored at capture, refused by the answer check. */
+  recordLinks: RecordLinks
   /** The words of the team facts an admin approved that hold any of these addresses (memory/store.ts `approvedTexts`), kept by the answer check. */
   approvedFacts(addresses: readonly string[]): Promise<readonly string[]>
   /** The chat files table (files-io/store.ts). */

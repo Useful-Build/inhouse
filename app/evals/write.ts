@@ -7,10 +7,10 @@ import { renderReadme, type CapStop, type HarnessStop, type Row } from './report
 import type { ChatResult } from './types.ts'
 
 /** The runner's `onChat`: one raw file per chat, `{ row, result }`, the result reduced for disk. */
-export function rawWriter(out: string): (row: Row, result: ChatResult | null, canary?: string) => void {
+export function rawWriter(out: string): (row: Row, result: ChatResult | null, canary?: string, keep?: { wholeAnswer: boolean }) => void {
   fs.mkdirSync(path.join(out, 'raw'), { recursive: true })
-  return (row, result, canary) => {
-    fs.writeFileSync(path.join(out, 'raw', `${row.caseId}-r${row.rep}-c${row.chat}.json`), JSON.stringify({ row, result: result ? diskResult(result, canary) : result }, null, 1))
+  return (row, result, canary, keep) => {
+    fs.writeFileSync(path.join(out, 'raw', `${row.caseId}-r${row.rep}-c${row.chat}.json`), JSON.stringify({ row, result: result ? diskResult(result, canary, keep) : result }, null, 1))
   }
 }
 

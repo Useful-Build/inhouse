@@ -15,6 +15,7 @@ import { Select } from '../ui/select-field'
 import { LoadError } from '../ui/retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { cn } from '@/lib/utils'
+import { ShowMore, useReveal } from '../ui/show-more'
 
 const TABS: [UsageTab, string][] = [['person', 'Person'], ['job', 'Job'], ['model', 'Model'], ['tool', 'Tool']]
 // The product's ledger holds no spend per tool, so its Tool tab would always read "Nothing spent yet": the demo has it alone.
@@ -65,6 +66,7 @@ export function Usage() {
   const [barAt, setBarAt] = useState(0)
   const bars = useRef<(HTMLDivElement | null)[]>([])
 
+  const paged = useReveal(held === undefined ? [] : month.breakdown[tab], { resetKey: `${monthIdx}|${tab}` })
   const usageRes = ctx.data.resources.usage
   const view = usageView(demo !== null, usageRes)
   const headerDesc = 'What your Inhouse agent cost to run. AI and hosting are billed at cost, to your own accounts.'
@@ -131,7 +133,7 @@ export function Usage() {
   // A channel counts only from its stage (Act) and once connected: before that, questions come from chats alone, so a
   // row shows its plain `sub`. Once one is, rows that name it show `subWithChannel` with the channel's name.
   const channel = activeChannel(ctx)
-  const rows = usage.breakdown[tab].map(r => (channel && r.subWithChannel ? { ...r, sub: r.subWithChannel.replaceAll('{channel}', channel.name) } : r))
+  const rows = paged.shown.map(r => (channel && r.subWithChannel ? { ...r, sub: r.subWithChannel.replaceAll('{channel}', channel.name) } : r))
   const stats: [string, string][] = [
     ['Conversations', count(usage.conversations)],
     ['Questions asked', count(usage.questionsAsked)],
@@ -202,6 +204,7 @@ export function Usage() {
         <h2 className="flex-1 text-xl font-semibold tracking-section">Breakdown</h2>
         <Segmented label="Break down by" value={tab} options={SHOWN_TABS} onChange={v => patch({ usageTab: v })} />
       </div>
+      <div ref={paged.box}>
       {rows.length === 0 ? (
         <EmptyState className="mt-3">{ctx.data.status === 'loading' ? 'Still reading your tools. Costs show here once your Inhouse agent has worked.' : 'Nothing spent yet. Costs show here once your Inhouse agent starts working.'}</EmptyState>
       ) : phone ? (
@@ -210,7 +213,7 @@ export function Usage() {
             const cost = majorOf(r.spent)
             const share = fmtShare(cost, total)
             return (
-              <div key={`${r.name}:${i}`} className="flex items-start gap-3 border-b border-border py-3 text-base tabular-nums" data-usage-row data-cost={cost.toFixed(2)} data-conv={r.conversations}>
+              <div key={`${r.name}:${i}`} data-reveal tabIndex={-1} className="flex items-start gap-3 border-b border-border py-3 text-base tabular-nums" data-usage-row data-cost={cost.toFixed(2)} data-conv={r.conversations}>
                 {tab === 'person' && <span className="inline-flex"><RowMark who={r.name} /></span>}
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{r.name}</div>
@@ -241,7 +244,7 @@ export function Usage() {
             const cost = majorOf(r.spent)
             const share = fmtShare(cost, total)
             return (
-              <div key={`${r.name}:${i}`} className="flex min-h-13.5 items-center border-b border-border text-base tabular-nums" data-usage-row data-cost={cost.toFixed(2)} data-conv={r.conversations}>
+              <div key={`${r.name}:${i}`} data-reveal tabIndex={-1} className="flex min-h-13.5 items-center border-b border-border text-base tabular-nums" data-usage-row data-cost={cost.toFixed(2)} data-conv={r.conversations}>
                 {tab === 'person' && <span className="mr-3 inline-flex"><RowMark who={r.name} /></span>}
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{r.name}</span>
@@ -261,6 +264,8 @@ export function Usage() {
         </div>
       </div>
       )}
+      <ShowMore of={paged} />
+      </div>
     </Page>
   )
 }

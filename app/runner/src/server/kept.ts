@@ -143,6 +143,11 @@ export function createKeptTable(deps: {
   chatBusy?: (chatId: string) => boolean
   /** The container's free memory (`/proc/meminfo`), null where it can't be read: then nothing is ended for it. */
   freeBytes?: () => number | null
+  /**
+   * Whether the work disk is under its floor. A start on a kept process or spare skips the check a new session user gets
+   * (`SessionUsers.allocate`), so one is then ended, and the start's new user makes room or is refused.
+   */
+  diskLow?: () => boolean
 }): KeptTable {
   const max = deps.max ?? KEEP_MAX
   const idleMs = deps.idleMs ?? KEEP_IDLE_MS
@@ -316,6 +321,7 @@ export function createKeptTable(deps: {
       if (k === undefined) return null
       const refusal = !k.handle.alive ? 'dead'
         : !accept[k.kind] ? 'off'
+        : deps.diskLow?.() ? 'disk_low'
         : k.kind === 'spare' ? spareRefusal(k.spare, config, protocol, keep)
         : takeRefusal(k.state, config, protocol, deps.timers.now())
       if (refusal !== null) {

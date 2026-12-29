@@ -28,6 +28,12 @@ export function expectedFindings(d: Dataset, now: number): Found[] {
   const names = (os: { name: string }[]) => os.map(o => o.name).sort()
   const cents = (amounts: string[]) => amounts.reduce((n, a) => n + Math.round(Number(a) * 100), 0)
   const totals = (os: Dataset['orders']) => cents(os.map(o => o.currentTotalPriceSet.shopMoney.amount))
+  // A part-paid order owes only what is left of it.
+  const owed = (o: Dataset['orders'][number]) => {
+    if (o.displayFinancialStatus !== 'PARTIALLY_PAID') return o.currentTotalPriceSet.shopMoney.amount
+    if (o.totalOutstandingSet === undefined) throw new Error(`oracle: ${o.name} is part paid and doesn't say what is owed`)
+    return o.totalOutstandingSet.shopMoney.amount
+  }
   const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0)
 
   const late = live.filter(o => o.displayFinancialStatus === 'PAID' && o.displayFulfillmentStatus === 'UNFULFILLED' && age(o.processedAt) > 3)
@@ -35,7 +41,7 @@ export function expectedFindings(d: Dataset, now: number): Found[] {
 
   // An open order: not cancelled and not yet fulfilled (the dataset has no closed or archived flag).
   const unpaid = live.filter(o => o.displayFulfillmentStatus !== 'FULFILLED' && ['PENDING', 'AUTHORIZED', 'PARTIALLY_PAID'].includes(o.displayFinancialStatus ?? '') && age(o.processedAt) > 2)
-  if (unpaid.length > 0) out.push({ key: 'unpaid-orders', sev: 'amber', sources: names(unpaid), headline: totals(unpaid) })
+  if (unpaid.length > 0) out.push({ key: 'unpaid-orders', sev: 'amber', sources: names(unpaid), headline: cents(unpaid.map(owed)) })
 
   type Order = Dataset['orders'][number]
   const stuck = (o: Order) => o.returns.nodes.filter(r => (r.status === 'REQUESTED' || r.status === 'OPEN') && Math.min(age(r.createdAt), age(o.updatedAt)) > 3)

@@ -70,7 +70,7 @@ const BADGES = Object.entries(KINDS).reduce<Record<string, string[]>>((out, [con
   return out
 }, {})
 const BADGE_NAMES = Object.keys(BADGES) as [string, ...string[]]
-const KIND_NAMES = ['images', 'documents', 'code'] as const
+const KIND_NAMES = ['images', 'documents', 'code', 'media'] as const
 
 export { LIBRARY_DATA_TEXT }
 
@@ -122,7 +122,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: z.object({
       query: z.string().trim().max(200).optional().describe('Words from the file\'s name, like "price list" or "logo". Every word must be in the name (any case, any language). Leave it out to list the newest files.'),
       type: z.enum(BADGE_NAMES).optional().describe('Only files of this type, as the Library shows it (CSV, PDF, PNG ...).'),
-      kind: z.enum(KIND_NAMES).optional().describe('Only images, documents or code files.'),
+      kind: z.enum(KIND_NAMES).optional().describe('Only images, documents, code files or media (videos).'),
       limit: z.number().int().min(1).max(LIBRARY_SEARCH_MAX).default(10).describe(`At most this many files, newest first (1 to ${LIBRARY_SEARCH_MAX}).`),
     }).strict(),
     async call({ query, type, kind, limit }, scope, deps) {

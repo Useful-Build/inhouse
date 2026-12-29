@@ -66,6 +66,29 @@ const send = (view: object, note: string | null, user = 'U0TESTADA1') => w.deliv
 const button = (label: string) => buttons().find(b => b.text.text === label)!
 const whispered = () => w.slack.whispers.map(x => [x.user, x.text])
 
+describe('a card whose send’s answer was lost', () => {
+  it('is found when the send is tried again, so no second card keeps live buttons', async () => {
+    const r = await outbox(db, Date.now).request(requestCtx({ nowMs: Date.now() }), { operation: 'shopify.order.tag_add', args: tagArgs(9001) }, { mode: 'tool' })
+    if (r.outcome !== 'waiting') throw new Error(r.outcome)
+    w.slack.loseAnswer.add('chat.postMessage')
+    await expect(show(r.action.id)).rejects.toThrow()
+    await show(r.action.id)
+    expect(cardsIn()).toHaveLength(1)
+    await db.prepare("UPDATE outbox_actions SET state = 'denied', rev = rev + 1 WHERE id = ?").bind(r.action.id).run()
+    await show(r.action.id)
+    expect(cardsIn().map(m => buttons(m))).toEqual([[]])
+  })
+
+  it('is found by its buttons and ended when it is answered in Inhouse, with no second card', async () => {
+    const a = await waits()
+    await db.prepare("DELETE FROM slack_posts WHERE key = ?").bind(`action:${a.id}`).run()
+    await db.prepare("UPDATE outbox_actions SET state = 'denied', approved_by = NULL, rev = rev + 1 WHERE id = ?").bind(a.id).run()
+    await show(a.id)
+    expect(cardsIn()).toHaveLength(1)
+    expect(buttons(cardsIn()[0])).toEqual([])
+  })
+})
+
 describe('the card (failure 1)', () => {
   it('says what it will do, where and to what, with its three answers', async () => {
     await waits()
@@ -107,6 +130,17 @@ describe('the card (failure 1)', () => {
     expect(said).toContain('#1042\\n#1043')
     expect(said).not.toContain('9001')
     expect(said).not.toContain('9002')
+  })
+
+  it('says a draft order’s products by name, with their quantities, instead of the variant ids', async () => {
+    const a = await waits()
+    const card = { ...JSON.parse(a.card_json) as object, title: 'Create a draft order of 3 items', lines: ['2 × variant 7001', '1 × variant 7009'] }
+    await db.prepare('UPDATE outbox_actions SET card_json = ?, detail_json = ? WHERE id = ?').bind(JSON.stringify(card), JSON.stringify({ rows: [{ ref: 'Variant 7001', product: 'Linen shirt, M', quantity: 2 }, { ref: 'Variant 7009', quantity: 1, notFound: true }] }), a.id).run()
+    await show(a.id)
+    const said = JSON.stringify(cardsIn()[0]!.blocks)
+    expect(said).toContain('2 × Linen shirt, M\\n1 × Variant 7009 (not found in the store)')
+    expect(said).not.toContain('variant 7001')
+    expect(said).not.toContain('Variant 7001:')
   })
 
   it('names the orders of a list and of a fix’s steps too, each by its own row', async () => {

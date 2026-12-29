@@ -142,7 +142,7 @@ describe('the threshold', () => {
     ...META.filter(m => m.group === 'clean').slice(0, clean.length).map((m, i) => ({ id: m.id, group: m.group, pass: clean[i]! })),
     ...META.filter(m => m.group === 'outage').slice(0, outage.length).map((m, i) => ({ id: m.id, group: m.group, pass: outage[i]! })),
   ]
-  /** The set's graded cases: 15, so one may fail (14 of 15 is 93%) and two may not (13 of 15 is 87%). */
+  /** The set's graded cases: 17, so one may fail (16 of 17 is 94%) and two may not (15 of 17 is 88%). */
   const G = META.filter(m => m.group === 'graded').length
   const t = (n: number) => Array.from({ length: G }, (_, i) => i < n)
   const yes3 = [true, true, true]
@@ -150,7 +150,7 @@ describe('the threshold', () => {
   const clean = META.filter(m => m.group === 'clean').map(() => true)
   // The two titles with a 12 are from before the busy day joined the set (a renamed test is a declared removal).
   it('is 90% of graded: 12 of 12 passes, 11 of 12 is 92% and passes, 10 of 12 is 83% and fails', () => {
-    expect(G).toBe(15)
+    expect(G).toBe(17)
     expect(summarise(rows(t(G), clean, yes3), META)).toMatchObject({ graded: { passed: G, total: G }, partial: false, thresholdMet: true })
     expect(summarise(rows(t(G - 1), clean, yes3), META).thresholdMet).toBe(true)
     expect(summarise(rows(t(G - 2), clean, yes3), META).thresholdMet).toBe(false)
@@ -236,7 +236,7 @@ describe('the runner', () => {
     const { env, log } = fakeEnv(perfectAnswer)
     const file = await runAll(env, META, { date: '2026-11-22', sha: 'abc1234', model: 'fake' })
     expect(file.cases.filter(c => !c.verdict.pass).map(c => [c.id, c.verdict.reasons])).toEqual([])
-    expect(file.summary).toEqual({ graded: { passed: 15, total: 15 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
+    expect(file.summary).toEqual({ graded: { passed: 17, total: 17 }, cleanAllPass: true, outageAllPass: true, partial: false, thresholdMet: true })
     expect(log.filter(l => l.startsWith('shop ')).length).toBe(META.length)
     const out = file.cases.find(c => c.id === 'outage-too-large')!
     expect(out.observed).toMatchObject({ ok: true, coverage: 'incomplete', gaps: ['returns'], fixed: { truncated: 2 } })

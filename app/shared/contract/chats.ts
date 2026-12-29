@@ -80,7 +80,7 @@ export type ChatList = z.infer<typeof ChatListSchema>
  * card as the caller sees it (none for one they may not see), and each `question` part's question once it isn't open
  * (one asked on the page and not here is open, or can't be read).
  */
-export const ChatPageCardsSchema = z.object({ actions: z.array(ActionCardSchema), settledQuestions: z.array(QuestionSchema) })
+export const ChatPageCardsSchema = z.object({ actions: z.array(ActionCardSchema), settledQuestions: z.array(QuestionSchema), openQuestions: z.array(QuestionSchema).optional() })
 export type ChatPageCards = z.infer<typeof ChatPageCardsSchema>
 
 /**

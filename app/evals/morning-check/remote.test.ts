@@ -291,6 +291,21 @@ describe('the remote runner env', () => {
     expect(asked).toEqual(['t_AAAAAAAAAAAAAAAAAAAAAA', 't_AAAAAAAAAAAAAAAAAAAAAA'])
   })
 
+  it('with promptTrace, each case keeps what its tool calls asked for, in order, and not the final result\'s own call', async () => {
+    const { door } = fakes(false)
+    const slot = door.slot
+    door.slot = async (k: string) => ({ ...(await slot(k))!, turn_id: 't_AAAAAAAAAAAAAAAAAAAAAA' })
+    let now = 0
+    const steps = [
+      { kind: 'model', detail: '' }, { kind: 'tool', detail: 'mcp__apps__orders_search', io: { input: '{"first":20}' } },
+      { kind: 'tool', detail: 'mcp__apps__order_get', io: { input: '{"name":"#20', cut: true } }, { kind: 'tool', detail: 'ToolSearch' },
+      { kind: 'tool', detail: 'StructuredOutput', io: { input: '{"coverage":"complete"}' } },
+    ]
+    const env = remoteEnv({ door, runNow: async () => {}, alarm: null, pause: async () => { now += 1000 }, nowMs: () => now, caseTimeoutMs: 60_000, settleMs: 10_000, warn: () => {}, promptTrace: async () => ({ promptVersions: [GRADED_PROMPT_VERSION], promptApps: [['Shopify']], steps }) })
+    const file = await runAll(env, [META.find(c => c.id === 'clean-empty')!], meta)
+    expect(file.cases[0]!.inputs).toEqual([{ tool: 'mcp__apps__orders_search', input: '{"first":20}' }, { tool: 'mcp__apps__order_get', input: '{"name":"#20', cut: true }])
+  })
+
   it('with promptTrace, a turn sent v2 or with none recorded fails its case naming why (never a pass)', async () => {
     for (const [versions, sent] of [[[3], 3], [[2], 2], [undefined, 'missing'], [[null], 'missing']] as const) {
       const { door } = fakes(false)
