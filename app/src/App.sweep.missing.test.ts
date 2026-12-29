@@ -6,7 +6,7 @@
 // or that it's loading or couldn't load; when they fail it says so, and its Retry brings the whole page back. What it leaves
 // out while it waits isn't judged: a grey row has no words.
 import { act } from 'react'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
 import type { Answer } from './agent/http/transport'
 import { setsOf } from './state/new-task-sets'
 import { plainly } from './testing/app-sweep/answers'
@@ -69,39 +69,8 @@ const START: Answer[] = ['me', 'settings']
 const used = new Set<Fine>()
 
 stubBrowser()
-// Loaded before the tests: code that first loads while one runs can arrive after it has looked.
-await Promise.all([
-  import('../shared/step-later'),
-  import('./agent/http/actions'),
-  import('./agent/http/ceiling'),
-  import('./agent/http/connections'),
-  import('./agent/http/jobs'),
-  import('./agent/http/notifications'),
-  import('./agent/http/slack'),
-  import('./report-send'),
-  import('./screens/Activity'),
-  import('./screens/Approvals'),
-  import('./screens/Library'),
-  import('./screens/Memory'),
-  import('./screens/Results'),
-  import('./screens/Routines'),
-  import('./screens/Settings'),
-  import('./screens/Skills'),
-  import('./screens/Tools'),
-  import('./screens/Usage'),
-  import('./screens/chat/ChatList'),
-  import('./screens/chat/ChatQuestion'),
-  import('./screens/chat/ComposerQuestion'),
-  import('./screens/chat/JobStatus'),
-  import('./screens/chat/MemoryCard'),
-  import('./screens/chat/PickFan'),
-  import('./screens/chat/markdown/renderer'),
-  import('./screens/chat/run'),
-  import('./screens/today/scenes/Body'),
-  import('./screens/tools/connect'),
-  import('./shell/Handoff'),
-  import('./ui/agent/fold-hold'),
-])
+// This file's own imports start the demo's background load: done with before the first page resets the modules under it.
+beforeAll(() => vi.dynamicImportSettled())
 
 /** The words of a page with everything in. */
 async function wholeOf(page: string) {
