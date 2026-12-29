@@ -106,7 +106,7 @@ export const EMPTY_STATE: AgentState = {
   approved: {}, sent: {}, undone: {}, edits: {}, paused: null, toggles: {},
   routinesExtra: [], skillsExtra: [], toolPaused: {},
   forgot: {}, settings: {}, readNotices: {}, libraryDeleted: {},
-  setAside: {}, routinesDeleted: {}, routineRuns: [],
+  setAside: {}, routinesDeleted: {}, routinesPurged: {}, routineRuns: [],
   chatTitles: {}, chatPinned: {}, chatDeleted: {},
 }
 export const NO_FILES: LibraryFile[] = []

@@ -81,10 +81,10 @@ export async function mayManage(db: D1Database, r: RoutineRow, at: Pick<At, 'act
 
 export type WriteOutcome = { ok: RoutineRow } | { conflict: RoutineRow } | { refused: 'not_found' | 'not_allowed' | 'routine_limit' }
 
-/** Why a guarded write matched nothing: gone, a newer `rev`, or not this person's to change. */
+/** Why a guarded write matched nothing: gone (removed for good too), a newer `rev`, or not this person's to change. */
 async function whyNot(db: D1Database, id: string, ifRev: number, at: At, deleted: 'live' | 'deleted'): Promise<Exclude<WriteOutcome, { ok: RoutineRow }>> {
   const now = await readRoutine(db, id)
-  if (!now || (deleted === 'live') !== (now.deleted_at_ms === null)) return { refused: 'not_found' }
+  if (!now || now.purged_at_ms !== null || (deleted === 'live') !== (now.deleted_at_ms === null)) return { refused: 'not_found' }
   if (now.rev !== ifRev) return { conflict: now }
   return (await mayManage(db, now, at)) ? { conflict: now } : { refused: 'not_allowed' }
 }
@@ -198,12 +198,16 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   return { ok: written(res, 'updateRoutine'), grantsEnded: revokeAt < 0 ? 0 : results[revokeAt]!.meta.changes }
 }
 
-/** A soft delete by the creator or an Admin, against `ifRev` (Undo is route 56's restore). */
+/**
+ * A soft delete by the creator or an Admin, against `ifRev` (Undo is route 56's restore). It clears `purged_at_ms`: a
+ * release from before the column restores a removed routine with the mark still on, which would keep this delete off the
+ * deleted list.
+ */
 export async function deleteRoutine(db: D1Database, id: string, ifRev: number, at: At): Promise<WriteOutcome> {
   const stamp = writeStamp(at.requestId)
   const [res] = await db.batch([
     db.prepare(
-      `UPDATE routines SET deleted_at_ms = ?, updated_at_ms = ?, rev = rev + 1, req_id = ?
+      `UPDATE routines SET deleted_at_ms = ?, purged_at_ms = NULL, updated_at_ms = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND deleted_at_ms IS NULL AND ${MAY_MANAGE} RETURNING *`,
     ).bind(at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
     routineAudit(db, at, { action: 'routine.deleted', routineId: id }, id, stamped(id, stamp)),
@@ -224,7 +228,7 @@ export async function restoreRoutine(db: D1Database, id: string, ifRev: number, 
   const [res] = await db.batch([
     db.prepare(
       `UPDATE routines SET deleted_at_ms = NULL, checked_until_ms = ?, updated_at_ms = ?, rev = rev + 1, req_id = ?
-        WHERE id = ? AND rev = ? AND deleted_at_ms IS NOT NULL AND ${MAY_MANAGE}
+        WHERE id = ? AND rev = ? AND deleted_at_ms IS NOT NULL AND purged_at_ms IS NULL AND ${MAY_MANAGE}
           AND (origin = 'system' OR (${LIVE_TEAM_COUNT}) < ?) RETURNING *`,
     ).bind(at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at), MAX_TEAM_ROUTINES),
     routineAudit(db, at, { action: 'routine.restored', routineId: id }, id, stamped(id, stamp)),
@@ -238,6 +242,28 @@ export async function restoreRoutine(db: D1Database, id: string, ifRev: number, 
     return o
   }
   return { ok: written(res, 'restoreRoutine') }
+}
+
+/**
+ * A deleted team routine removed for good (route 194) by the creator or an Admin, against `ifRev`: it leaves the deleted
+ * list and can't be restored. Its row stays, so its runs, traces and Activity lines still read. A system routine is
+ * refused: nothing but its Restore brings one back.
+ */
+export async function purgeRoutine(db: D1Database, id: string, ifRev: number, at: At): Promise<WriteOutcome> {
+  const stamp = writeStamp(at.requestId)
+  const [res] = await db.batch([
+    db.prepare(
+      `UPDATE routines SET purged_at_ms = ?, updated_at_ms = ?, rev = rev + 1, req_id = ?
+        WHERE id = ? AND rev = ? AND deleted_at_ms IS NOT NULL AND purged_at_ms IS NULL AND origin <> 'system' AND ${MAY_MANAGE} RETURNING *`,
+    ).bind(at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
+    routineAudit(db, at, { action: 'routine.purged', routineId: id }, id, stamped(id, stamp)),
+    personLine(db, 'routine_purged', at, `${id}|rev${ifRev + 1}`, stamped(id, stamp)),
+  ])
+  if (res.meta.changes === 0) {
+    const o = await whyNot(db, id, ifRev, at, 'deleted')
+    return 'conflict' in o && o.conflict.origin === 'system' ? { refused: 'not_allowed' } : o
+  }
+  return { ok: written(res, 'purgeRoutine') }
 }
 
 export type RunNowOutcome =
@@ -438,15 +464,18 @@ export const DELETED_LISTED_MS = 30 * 24 * 60 * 60_000
 
 /**
  * Route 52's read: every routine, newest first. The deleted ones (to restore) are Inhouse's own, however long ago (nothing
- * else can bring one back), then the team's of the last 30 days; 50 at most.
+ * else can bring one back), then the team's of the last 30 days; 50 at most. `purged`: the ids of the ones removed for
+ * good, so a task's card for one still says it's deleted.
  */
-export async function allRoutines(db: D1Database, nowMs: number): Promise<{ live: ListedRoutine[]; deleted: ListedRoutine[] }> {
+export async function allRoutines(db: D1Database, nowMs: number): Promise<{ live: ListedRoutine[]; deleted: ListedRoutine[]; purged: string[] }> {
   const select = `SELECT r.*, ${LAST_COLUMNS}, ${EXTRA_COLUMNS} FROM routines r LEFT JOIN routine_slots s ON s.slot_key = r.last_slot_key`
-  const [live, deleted] = await db.batch<ListedRoutine>([
+  const [live, deleted, purged] = await db.batch<ListedRoutine>([
     db.prepare(`${select} WHERE r.deleted_at_ms IS NULL ORDER BY r.created_at_ms DESC, r.id DESC`),
-    db.prepare(`${select} WHERE r.deleted_at_ms IS NOT NULL AND (r.origin = 'system' OR r.deleted_at_ms > ?) ORDER BY r.origin = 'system' DESC, r.deleted_at_ms DESC, r.id DESC LIMIT 50`).bind(nowMs - DELETED_LISTED_MS),
+    db.prepare(`${select} WHERE r.deleted_at_ms IS NOT NULL AND r.purged_at_ms IS NULL AND (r.origin = 'system' OR r.deleted_at_ms > ?) ORDER BY r.origin = 'system' DESC, r.deleted_at_ms DESC, r.id DESC LIMIT 50`).bind(nowMs - DELETED_LISTED_MS),
+    // Still deleted: a release from before the column restores one without clearing it, and that routine runs.
+    db.prepare('SELECT id FROM routines WHERE deleted_at_ms IS NOT NULL AND purged_at_ms IS NOT NULL'),
   ])
-  return { live: live.results, deleted: deleted.results }
+  return { live: live.results, deleted: deleted.results, purged: purged.results.map(r => r.id) }
 }
 
 /**
@@ -505,7 +534,7 @@ async function withLast(db: D1Database, id: string, write: () => Promise<WriteOu
   return o
 }
 
-/** The routines slot of the D1 stores (server/db/stores.ts): data in, data out, for routes 33, 52 to 56 and 68 and the signal. */
+/** The routines slot of the D1 stores (server/db/stores.ts): data in, data out, for routes 33, 52 to 56, 68 and 194 and the signal. */
 export function routineStore({ db }: { db: D1Database }) {
   return {
     signal: (nowMs: number) => routinesSignal(db, nowMs),
@@ -520,6 +549,7 @@ export function routineStore({ db }: { db: D1Database }) {
     runNow: (id: string, clientKey: string, at: At) => runNow(db, id, clientKey, at),
     remove: (id: string, ifRev: number, at: At) => withLast(db, id, () => deleteRoutine(db, id, ifRev, at)),
     restore: (id: string, ifRev: number, at: At) => withLast(db, id, () => restoreRoutine(db, id, ifRev, at)),
+    purge: (id: string, ifRev: number, at: At) => withLast(db, id, () => purgeRoutine(db, id, ifRev, at)),
     routineRunOf: (id: string) => routineRunOf(db, id),
     runs: (id: string, limit: number) => routineRuns(db, id, limit),
     runOfChat: (id: string, chatId: string, viewerId: string) => runOfChat(db, id, chatId, viewerId),

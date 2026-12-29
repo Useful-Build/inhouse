@@ -79,6 +79,12 @@ export const ACTIVITY_TEMPLATES = {
     text: '{actor} brought back a routine', why: '{actor} undid the delete', result: 'It runs on its schedule again', who: '{actor}',
     fields: {},
   },
+  // Route 194: a deleted routine removed for good.
+  routine_purged: {
+    kind: 'change', source: 'routine',
+    text: '{actor} removed a deleted routine for good', why: '{actor} asked for it', result: 'It can\'t be restored', who: '{actor}',
+    fields: {},
+  },
   // "<person> snoozed the late orders card on Today", the person as `actorId`, the card's id as `item` (read as the
   // card's kind in fixed words, never its text, which later checks and saved facts rewrite).
   today_snoozed: {

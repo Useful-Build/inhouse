@@ -11,7 +11,7 @@ Routines: the list (Wave 4)
             "Made by <name>", the personal note (`data-personal`), the last run line, the status
             (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
             (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
-            "Restore <name>")
+            "Restore <name>", and "More for <name>" with Remove now)
   Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
@@ -31,7 +31,10 @@ Routines: the list (Wave 4)
             "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
             until the server has a later run (the pressed one's end, or a scheduled one), then that run's; the next run shows only while it's on; the page
             lists the deleted routines in their own section under the others, however they were deleted, each with
-            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the
+            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the same
+            people get Remove now (route 194) in its "···" menu, never on a built-in check: it asks "Remove <name> for
+            good?", then the routine leaves the section and can't be restored, while its past runs stay in Activity and
+            a task's card for it still says Deleted; the
             section shows the 5 latest with the rest behind Show more, lists a deleted built-in check however long ago and team routines of the last 30 days (50 at
             most; the rows stay, so their runs and Activity lines still read) and says "Deleted routines can be restored
             for 30 days." (with a built-in check listed it says checks can be restored at any time, as its delete confirm does); the client
@@ -40,9 +43,9 @@ Routines: the list (Wave 4)
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
             no app it read). A vendor outage after a call stays green.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
-            src/screens/Routines.test.ts (the Deleted section and Restore), server/routines/store.test.ts (the 30 days, built-in ones always),
+            src/screens/Routines.test.ts (the Deleted section, Restore and Remove now), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
-            ("routes 52 and 86: ..."), e2e/page-details.spec.ts
+            ("routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now), e2e/states.ts `act-routine-remove`
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
 

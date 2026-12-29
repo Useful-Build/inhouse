@@ -177,9 +177,9 @@ export const routineRow = (id: string) =>
 
 export const memberIdOf = async (request: APIRequestContext, who: Actor): Promise<string> => (await me(request, who)).memberId
 
-/** Every P4 route (access rows 52 to 66) as `<method> <pattern>`: the specs' 401 sweep keys on these, with cases.ts's requests. */
+/** Every P4 route (access rows 52 to 66, and 194) as `<method> <pattern>`: the specs' 401 sweep keys on these, with cases.ts's requests. */
 export const P4_ROUTES: readonly string[] = [
-  'GET /api/routines', 'PUT /api/routines/:id/enabled', 'POST /api/routines/:id/run', 'POST /api/routines/:id/delete', 'POST /api/routines/:id/restore',
+  'GET /api/routines', 'PUT /api/routines/:id/enabled', 'POST /api/routines/:id/run', 'POST /api/routines/:id/delete', 'POST /api/routines/:id/restore', 'POST /api/routines/:id/purge',
   'GET /api/routines/:id/runs',
   'GET /api/today', 'PUT /api/today/:id/aside',
   'GET /api/activity', 'GET /api/notifications', 'POST /api/notifications/read',

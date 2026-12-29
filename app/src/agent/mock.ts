@@ -310,9 +310,10 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     const id = reuse ?? nextChatRoutineId(this.state.routinesExtra)
     const routine = { ...part.routine, id, rev: reuse ? this.rev(`routine:${id}`, 1) + 1 : 1 }
     const routinesDeleted = { ...this.state.routinesDeleted }; delete routinesDeleted[routine.id]
+    const routinesPurged = { ...this.state.routinesPurged }; delete routinesPurged[routine.id]
     this.commit({
       routinesExtra: reuse ? this.state.routinesExtra.map(x => (x.id === reuse ? routine : x)) : [...this.state.routinesExtra, routine],
-      routinesDeleted,
+      routinesDeleted, routinesPurged,
     }, false, reuse ? this.bumped([[`routine:${id}`, 1]]) : undefined)
     if (reuse) this.seen[`routine:${id}`] = routine.rev
     info.routine = routine.id

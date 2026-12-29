@@ -23,6 +23,7 @@ export const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = 
   'routine.enabled': { action: 'routine.enabled', routineId: 'routine-morning-check', on: false },
   'routine.deleted': { action: 'routine.deleted', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA' },
   'routine.restored': { action: 'routine.restored', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA' },
+  'routine.purged': { action: 'routine.purged', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA' },
   'routine.run_now': { action: 'routine.run_now', routineId: 'rt_AAAAAAAAAAAAAAAAAAAAAA', slotKey: 'now|rt_AAAAAAAAAAAAAAAAAAAAAA|ck_12345678' },
   'library.uploaded': { action: 'library.uploaded', fileId: 'f_AAAAAAAAAAAAAAAAAAAAAA', contentType: 'application/pdf', bytes: 2048 },
   'library.deleted': { action: 'library.deleted', fileIds: ['f_AAAAAAAAAAAAAAAAAAAAAA'] },

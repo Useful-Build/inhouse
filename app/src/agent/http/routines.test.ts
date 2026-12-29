@@ -125,6 +125,42 @@ describe('the client: routines', () => {
     expect(agent.getSnapshot().routinesDeleted.rt_gone).toBe(true)
   })
 
+  test('Remove now: off the deleted list at once and for good, with its rev; it still reads as deleted, and an Undo is refused here', async () => {
+    const { agent, calls } = await loaded({ ...reads({ routines: LIST }), 'POST /api/routines/rt_gone/purge': (r: Req) => ({ body: state(def('rt_gone', (body(r).ifRev as number) + 1)) }) })
+    const p = agent.purgeRoutine('rt_gone')
+    expect(agent.getSnapshot().routinesPurged).toEqual({ rt_gone: true })
+    await p
+    expect(agent.read().deletedRoutines).toEqual([])
+    expect(agent.getSnapshot().routinesDeleted).toEqual({ rt_gone: true })
+    await expect(agent.restoreRoutine('rt_gone')).rejects.toMatchObject({ code: 'not_found' })
+    expect(calls.filter(c => c.method === 'POST').map(c => [c.path, body(c)])).toEqual([['/api/routines/rt_gone/purge', { ifRev: 3 }]])
+  })
+
+  test('a refused Remove now lists the routine as deleted again', async () => {
+    const { agent } = await loaded({ ...reads({ routines: LIST }), 'POST /api/routines/rt_gone/purge': refusal(403, 'forbidden', { reason: 'not_owner' }) })
+    await expect(agent.purgeRoutine('rt_gone')).rejects.toMatchObject({ code: 'forbidden' })
+    expect(agent.getSnapshot()).toMatchObject({ routinesPurged: {}, routinesDeleted: { rt_gone: true } })
+    expect(agent.read().deletedRoutines?.map(r => r.id)).toEqual(['rt_gone'])
+  })
+
+  test('Remove now pressed while a delete that then fails is on its way: the routine is back, live', async () => {
+    const { agent, release } = await loadedHolding({
+      ...reads({ routines: LIST }), 'POST /api/routines/rt_a/delete': refusal(503, 'unavailable'), 'POST /api/routines/rt_a/purge': refusal(404, 'not_found'),
+    }, '/api/routines/rt_a/delete')
+    const settled = Promise.allSettled([agent.deleteRoutine('rt_a'), agent.purgeRoutine('rt_a')])
+    release()
+    expect((await settled).map(r => r.status)).toEqual(['rejected', 'rejected'])
+    expect(agent.getSnapshot()).toMatchObject({ routinesPurged: {}, routinesDeleted: { rt_gone: true } })
+    expect(agent.getSnapshot().routinesDeleted.rt_a).toBeUndefined()
+    expect(agent.read().routines.map(r => r.id)).toContain('rt_a')
+  })
+
+  test('a routine the server says was removed for good reads as deleted and is listed nowhere', async () => {
+    const { agent } = await loaded(reads({ routines: { ...LIST, purged: ['rt_old'] } }))
+    expect(agent.getSnapshot()).toMatchObject({ routinesPurged: { rt_old: true }, routinesDeleted: { rt_old: true, rt_gone: true } })
+    expect(agent.read().deletedRoutines?.map(r => r.id)).toEqual(['rt_gone'])
+  })
+
   test('Run now holds the tab from reloading from the press, before the schemas answer', async () => {
     const { agent } = await loaded({ ...reads({ routines: LIST }), 'POST /api/routines/rt_a/run': { body: { routine: 'rt_a', at: at(NOW) } } })
     const run = agent.runRoutine('rt_a')

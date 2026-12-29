@@ -34,7 +34,7 @@ export const AuditActionSchema = z.enum([
   'ops_task_revive',
   // Routines, the Library and Today's set-aside. The
   // actor is the member who acted.
-  'routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now',
+  'routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.purged', 'routine.run_now',
   'library.uploaded', 'library.deleted', 'library.restored',
   'today.set_aside',
   // An Admin starts connecting a tool, and how the connect ended.
@@ -274,6 +274,7 @@ const otherLines = [
   line('routine.enabled', { routineId: RoutineIdSchema, on: z.boolean() }),
   line('routine.deleted', { routineId: RoutineIdSchema }),
   line('routine.restored', { routineId: RoutineIdSchema }),
+  line('routine.purged', { routineId: RoutineIdSchema }),
   /** The slot key names the same routine as `routineId` (a manual key `now|<id>|...`, or a scheduled `<id>|...`). */
   line('routine.run_now', { routineId: RoutineIdSchema, slotKey: SlotKeySchema }).superRefine((a, ctx) => {
     if (typeof a.slotKey !== 'string' || typeof a.routineId !== 'string') return
