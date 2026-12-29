@@ -17,9 +17,9 @@ export const SKILL_PROMPTS: Readonly<Record<string, SkillPrompts>> = {
   pdf: {
     tag: 'PDF',
     load: [
-      `Make a one-page PDF of our last three months of sales: ${NUMBERS}.`,
       'I need a price list I can print and hand out: linen napkins 24 USD, table runner 48 USD, apron 39 USD. Make it a PDF.',
-      'Turn this into a PDF I can send to our accountant: we closed the quarter at 163,500 USD, 12% up on last year.',
+      'Write a letter to our landlord as a PDF: we will renew the warehouse lease for another year.',
+      'Make a PDF invoice for Harbor Goods: 40 linen napkins at 24 USD each, due in 30 days.',
     ],
     leave: [
       `Sum up our last three months of sales in two sentences, here in the chat: ${NUMBERS}.`,
@@ -56,9 +56,9 @@ export const SKILL_PROMPTS: Readonly<Record<string, SkillPrompts>> = {
   slides: {
     tag: 'SLIDES',
     load: [
-      `Make a five-slide deck for Monday's team meeting on our sales: ${NUMBERS}.`,
-      'I am pitching our linen range to a boutique buyer on Thursday. Make me a short PowerPoint.',
-      'Turn this into a presentation: returns fell from 9% to 6%, sizing was the top reason, and we added a size guide.',
+      'I attached our team deck. Change the title on slide 2 to "Returns in November".',
+      'What does the PowerPoint I attached say about our returns?',
+      'Add a slide at the end of the attached .pptx with our holiday hours, 9 to 3.',
     ],
     leave: [
       `Show me a quick chart of our sales here in the chat: ${NUMBERS}.`,
@@ -116,6 +116,32 @@ export const SKILL_PROMPTS: Readonly<Record<string, SkillPrompts>> = {
       'What does our product page say about how to wash the linen apron?',
       'How many people opened our last email campaign?',
       'Write a formula that takes 15% off a price in cell B2.',
+    ],
+  },
+  'design-taste': {
+    tag: 'TASTE',
+    load: [
+      'The Word report I attached looks plain and cluttered. Make it look better.',
+      'This spreadsheet I attached looks messy. Tidy up how it looks.',
+      'Does the deck I attached look AI-made? Fix whatever does.',
+    ],
+    leave: [
+      'What does the Word report I attached say about returns?',
+      'Which fonts does our brand use on the store?',
+      'Our apron photos look dull. How should we light them next time?',
+    ],
+  },
+  'visual-design': {
+    tag: 'VISUAL',
+    load: [
+      `Make a dashboard of our last three months of sales: ${NUMBERS}.`,
+      `Make a five-slide deck for Monday's team meeting on our sales: ${NUMBERS}.`,
+      `Make a one-page PDF summary of our last three months of sales: ${NUMBERS}.`,
+    ],
+    leave: [
+      `Draw our sales as a small bar chart in your answer, no file: ${NUMBERS}.`,
+      'Put together a PDF of our order form, with blank lines for name, address and quantity.',
+      'What should a good sales dashboard show? Answer in three lines.',
     ],
   },
 }

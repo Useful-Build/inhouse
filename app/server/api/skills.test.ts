@@ -28,6 +28,8 @@ describe('route 79', () => {
       ['pdf', 0, 'Inhouse'], ['word', 0, 'Inhouse'], ['spreadsheet', 0, 'Inhouse'],
       ['slides', 0, 'Inhouse'], ['skill-creator', 0, 'Inhouse'], ['about-inhouse', 0, 'Inhouse'], ['skill-scanner', 0, 'Inhouse'],
       ['brand-writing', 0, 'Inhouse'],
+      ['design-taste', 0, 'Inhouse'],
+      ['visual-design', 0, 'Inhouse'],
     ])
   })
   it("sends each one's date, the same date its page sends (U-07, U-08)", async () => {

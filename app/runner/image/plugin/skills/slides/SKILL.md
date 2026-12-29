@@ -1,6 +1,6 @@
 ---
 name: slides
-description: Make or read a PowerPoint slide deck (.pptx) when someone wants a presentation, pitch or review to show in a meeting.
+description: Read or edit a PowerPoint (.pptx) deck someone attached. A new deck uses visual-design.
 ---
 
 # Slide decks

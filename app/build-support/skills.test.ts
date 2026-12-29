@@ -34,7 +34,7 @@ const ALLOWED_TOOLS = ['Bash', 'Read', 'Write', 'Edit']
 describe('the skills list', () => {
   it("the page's list is exactly the runner's allowed skills (plugin prefix dropped)", () => {
     expect(SKILLS.map(s => s.n).sort()).toEqual(OUR_SKILLS.map(s => s.replace(`${PLUGIN_NAME}:`, '')).sort())
-    expect(SKILLS.map(s => s.n).sort()).toEqual(['about-inhouse', 'brand-writing', 'pdf', 'skill-creator', 'skill-scanner', 'slides', 'spreadsheet', 'word'])
+    expect(SKILLS.map(s => s.n).sort()).toEqual(['about-inhouse', 'brand-writing', 'design-taste', 'pdf', 'skill-creator', 'skill-scanner', 'slides', 'spreadsheet', 'visual-design', 'word'])
   })
   it('every entry shows on the product with no stage tag', () => {
     for (const s of SKILLS) expect(s.need).toBe(0)
@@ -150,7 +150,13 @@ describe('brand-writing', () => {
 describe('each description', () => {
   it('says when to use the skill, and names no library', () => {
     for (const s of SKILLS) expect(s.d, s.n).not.toMatch(/python|openpyxl|matplotlib|reportlab|pypdf|pandas|\bcsv\.|, and csv\b/i)
-    for (const name of ['word', 'spreadsheet', 'slides', 'brand-writing']) expect(SKILLS.find(s => s.n === name)!.d, name).toContain(' when someone wants ')
+    for (const name of ['word', 'spreadsheet', 'brand-writing']) expect(SKILLS.find(s => s.n === name)!.d, name).toContain(' when someone wants ')
+  })
+  it('sends new decks and reports with numbers to visual-design, not to slides or pdf', () => {
+    const d = (name: string) => SKILLS.find(s => s.n === name)!.d
+    expect(d('slides')).toContain('A new deck uses visual-design.')
+    expect(d('pdf')).toContain('A report, summary or one-pager with numbers uses visual-design.')
+    expect(d('visual-design')).toContain('load it instead of slides or pdf')
   })
 })
 

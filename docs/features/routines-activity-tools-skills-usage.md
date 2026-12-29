@@ -2037,7 +2037,7 @@ Skills: list
             agent's Skill Creator makes it with the person and saves it with `skill_save`, private to them until they
             share it); who made a skill is on its page ("Made by <name>", or "a former member" once the maker's personal
             data is deleted); a suggestion's "+" (shown to anyone who can chat) opens a new chat holding
-            `Create a skill that <its description>`; the product lists the eight built-ins (PDF, Word, Spreadsheet,
+            `Create a skill that <its description>`; the product lists the ten built-ins (PDF, Word, Spreadsheet,
             Slides, Skill Creator, About Inhouse, which answers questions about Inhouse itself and loads only for
             those; it names every page under `src/screens/`, every Settings page and every one-click catalog server, the closed ones as not
             available yet, so a new page or server fails its test until the skill says it, and Skill scanner, which
@@ -2046,7 +2046,10 @@ Skills: list
             when asked if a skill is safe, and never saves a Not safe one; its verdicts on real skills are a model's,
             with an eval set and no paid run yet, and Brand writing, which writes product descriptions, emails, ads and
             customer replies in the brand's voice from its saved facts, and names what it couldn't confirm; it shipped
-            before its with/without eval), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
+            before its with/without eval, Design taste, which styles a Word file, spreadsheet, plain PDF or attached deck,
+            and Visual design, which builds new dashboards, pages, emails, decks and reports with numbers, so Slides now
+            reads or edits an attached deck and PDF makes plain documents; both shipped after a with/without eval,
+            app/evals/results/2026-12-29-design-skills.md), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
             shows up with no code change), each with the file's own `description` as its line (when to use it, in plain words, no library names) and three short example requests
             for its page (`EXAMPLES` in `server/skills/list.ts`; the demo's sample skills carry three too), while
             the engine's bundled `dataviz` is turned off, 2026-12-05: the agent drew charts as PNGs instead of the
@@ -2061,7 +2064,7 @@ Skills: list
             S10), src/screens/skill-sharing.test.ts, src/screens/skills-list.test.ts (what a card offers, Delete), e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
             server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts,
             the eval sets' own tests (evals/{skill-triggers,skill-scanner,brand-writing,about-inhouse}/)
-  Gaps:     no paid run yet of the skill trigger, skill-scanner, how-do-I or brand-writing evals; a brand's own skill
+  Gaps:     no paid run yet of the skill trigger (its design-taste and visual-design prompts included), skill-scanner, how-do-I or brand-writing evals; a brand's own skill
             saved as `brand-writing` before the name was ours stays listed and can be deleted, but no longer loads in a
             task, and its card opens our skill's page, so its text can't be read there
 
