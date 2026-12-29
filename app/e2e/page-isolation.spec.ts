@@ -3,7 +3,7 @@
 // they can't: the page really is isolated, and a worker file cached before the header existed still loads.
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { expect, test } from './support/fx.js'
+import { expect, fxFor, test } from './support/fx.js'
 
 test('the page is isolated', async ({ page }) => {
   await page.goto('/?demo#/today')
@@ -30,16 +30,20 @@ test('a spreadsheet still draws with the worker file a returning person has cach
   })
   await new Promise<void>(ready => { site.listen(0, '127.0.0.1', ready) })
   try {
-    const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/?demo#/library`
-    const sheet = page.locator('[data-file]').filter({ hasText: 'monday-reorder-list.xlsx' }).locator('[data-sheet="drawn"] th').first()
-    await page.goto(address)
-    await expect(sheet).toHaveText('Product')
+    await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
+    /** Has the agent save a workbook, which opens beside the chat, read by its worker. */
+    const openWorkbook = async () => {
+      await page.goto(`http://127.0.0.1:${(site.address() as AddressInfo).port}/?demo#/chats/stuck`)
+      await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Save the numbers in every format')
+      await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
+      await expect(page.getByRole('region', { name: 'File: weekly-numbers.xlsx' }).getByRole('columnheader').first()).toHaveText('Day')
+    }
+    await openWorkbook()
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
     expect(workers).toBe(1)
     before = false
     await page.goto('about:blank')
-    await page.goto(address)
-    await expect(sheet).toHaveText('Product')
+    await openWorkbook()
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true)
     expect(workers, 'the second visit used the cached file').toBe(1)
   } finally {

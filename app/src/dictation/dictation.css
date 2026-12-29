@@ -83,8 +83,9 @@
 [data-composer-attach] > * { transition: rotate var(--dictation-turn) var(--app-composer-ease); }
 [data-dictation="recording"] [data-composer-attach] > * { rotate: 45deg; }
 
-/* ---------- the row over the field: what went wrong, or setting dictation up ---------- */
-.dictation-row { box-sizing: border-box; width: auto; min-height: 44px; margin: 0 -4px 8px; padding: 8px 8px 8px 14px; gap: 12px; border-radius: var(--radius-xl); background: var(--accent); font-size: var(--text-sm); font-weight: 400; color: var(--foreground); cursor: default; animation: dictation-in .25s ease; }
+/* ---------- the row over the field: what went wrong, or setting dictation up ----------
+ * Never shrinks: a box that's still opening is shorter than its rows, and it's their height that says how far to open. */
+.dictation-row { box-sizing: border-box; flex: none; width: auto; min-height: 44px; margin: 0 -4px 8px; padding: 8px 8px 8px 14px; gap: 12px; border-radius: var(--radius-xl); background: var(--accent); font-size: var(--text-sm); font-weight: 400; color: var(--foreground); cursor: default; animation: dictation-in .25s ease; }
 .dark .dictation-row { background: var(--fill); }
 [data-composer]:not([data-composer-flex]) .dictation-row { margin: 0 0 8px -8px; border-radius: var(--radius-lg); }
 .dictation-row > span:not(.dictation-error) { flex: 1; min-width: 0; }
