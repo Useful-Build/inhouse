@@ -1,6 +1,7 @@
 // A run's recorded steps (`getTrace`).
 import { z } from 'zod'
 import { DurationMsSchema, MoneySchema } from './common.ts'
+import { CallImagesSchema } from './images.ts'
 
 export const TraceStepKindSchema = z.enum(['root', 'model', 'tool', 'agent', 'wait', 'handoff', 'approval', 'answer', 'fail'])
 export type TraceStepKind = z.infer<typeof TraceStepKindSchema>
@@ -125,5 +126,7 @@ export const StepsSummarySchema = z.object({
   }).optional(),
   /** How the turn ended, so a reopened stopped or failed turn says so in its first frame. */
   outcome: TraceOutcomeSchema.optional(),
+  /** The turn's image calls in order (`CallImagesSchema`), so a reopened task shows their pictures where they were, and says which didn't come and why. */
+  images: z.array(CallImagesSchema).optional(),
 })
 export type StepsSummary = z.infer<typeof StepsSummarySchema>

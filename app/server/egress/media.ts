@@ -49,7 +49,7 @@ export const MEDIA_HEADERS: Readonly<Record<string, string>> = { accept: 'image/
 /** The endings a saved name keeps from its address. The type itself is always read from the bytes. */
 const NAME_ENDINGS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm']
 /** What a picture the answer carried itself may be: an `image` part is never a video. */
-const PICTURE_TYPES = TOOL_MEDIA_TYPES.filter(t => t.startsWith('image/'))
+export const PICTURE_TYPES = TOOL_MEDIA_TYPES.filter(t => t.startsWith('image/'))
 
 /** One file to save: where its body comes from (fetched, or already in hand), and the types its bytes may be. */
 type Source = { open(signal: AbortSignal): Promise<Response | MediaRefusal>; types: readonly string[] }
@@ -176,7 +176,7 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
 }
 
 /** The response for `url` after its redirects, each hop checked and recorded before it is sent; or why there is none. */
-async function fetchChecked(url: URL, hosts: readonly string[], signal: AbortSignal, d: MediaDeps): Promise<Response | MediaRefusal> {
+export async function fetchChecked(url: URL, hosts: readonly string[], signal: AbortSignal, d: Pick<MediaDeps, 'fetch' | 'ownHosts' | 'record'>): Promise<Response | MediaRefusal> {
   const own = d.ownHosts()
   // The DNS lookups are held to the same time as the request: one that hangs can't hold the tool's answer.
   const timed = ((input: RequestInfo | URL, init?: RequestInit) => d.fetch(input, { ...init, signal })) as typeof fetch
@@ -206,7 +206,7 @@ async function fetchChecked(url: URL, hosts: readonly string[], signal: AbortSig
  * `body`, failing once `signal` aborts: a download that stalls part-way ends at its time limit whatever the runtime's
  * fetch does with the signal it was given.
  */
-function endsWith(signal: AbortSignal, body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+export function endsWith(signal: AbortSignal, body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
   const reader = body.getReader()
   const late = new Promise<never>((_, reject) => {
     if (signal.aborted) reject(signal.reason as Error)

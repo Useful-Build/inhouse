@@ -1,0 +1,509 @@
+// `makeImages` over the migrated test D1 and R2, with a fake gate and a fake image service. Amounts and texts are literals
+// from the price list and the brief, never read back from the code. Ways it can fail, written first:
+//  1. money: a picture is made without the gate's word, at another worst case or under another name; what is booked isn't
+//     what was spent (a refused request charged, one that went out and never answered not, one never sent charged), or the
+//     ledger is called some other way; the call is never closed;
+//  2. the day's limit lets a 201st picture through, two calls at once pass it together, yesterday counts, or a picture
+//     that failed keeps its place; the turn's own file limits are passed;
+//  3. one picture's failure loses the others, or a failure isn't named; a refused prompt is sent again;
+//  4. a Stop leaves requests running, a file in the Library, or a row or an object with nothing pointing to it;
+//  5. a file isn't saved as the turn's own (bytes, type, hash, the model that made it), isn't there when the agent asks
+//     for it, or something that isn't a picture is kept;
+//  6. a reference is another person's file, goes out in another order, or is silently left out;
+//  7. a picture is fetched from an address inside, over plain http, or with no record of it.
+import { env } from 'cloudflare:workers'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { AdmitAnswer } from '../do/brand-agent/ports.ts'
+import { FakeEgressRpc, until } from '../egress/testing/harness.ts'
+import type { ImageUpstream } from '../egress/gateway.ts'
+import { newFileId } from '../files-io/bytes.ts'
+import { fileStore } from '../files-io/store.ts'
+import { concat, png, pngChunk, tEXt, zlib } from '../files-io/testing/images.ts'
+import { libraryStore } from '../files/store.ts'
+import { IMAGE_MODELS } from '../model/image-models.ts'
+import { dayFrom, IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, type ImageDeps, type ImagesAsk } from './make.ts'
+
+const db = env.DB
+const files = fileStore({ db, bucket: env.FILES })
+const MUSE = IMAGE_MODELS['meta/muse-image-2.0']
+const FLUX = IMAGE_MODELS['black-forest-labs/flux-3.1-image']
+const GPT = IMAGE_MODELS['openai/gpt-image-2.6-flare']
+const NANO = IMAGE_MODELS['google/nano-banana-3']
+const NOW = Date.UTC(2026, 11, 29, 12)
+const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
+const ONE_IP = { Status: 0, Answer: [{ type: 1, data: '93.184.216.34' }] }
+
+let n = 0
+let chatId = ''
+beforeEach(async () => {
+  await db.exec('DELETE FROM chat_files')
+  chatId = `chat-img-${++n}`
+  await db.prepare("INSERT OR IGNORE INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES ('m_img', 'person', 'member', 'active', 'Mia Lund', 'mia@example.com', 1)").run()
+  await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_img', 'Pictures', 1, 1)").bind(chatId).run()
+})
+
+const dataUrl = (b: Uint8Array) => `data:image/png;base64,${btoa(String.fromCharCode(...b))}`
+/** A picture of its own: each has other bytes. */
+const picture = () => png([tEXt('n', String(++n))])
+
+interface World {
+  d: ImageDeps
+  rpc: FakeEgressRpc
+  sent: { model: string; body: Record<string, unknown>; signal: AbortSignal; meta: unknown }[]
+  fetched: string[]
+  recorded: string[]
+  renew: (() => void)[]
+  logs: Record<string, unknown>[]
+  timers: { ms: number; fire: () => void }[]
+}
+function world(upstream: (body: Record<string, unknown>, signal: AbortSignal, i: number) => Promise<Response>, over: Partial<ImageDeps> = {}): World {
+  const rpc = new FakeEgressRpc()
+  const w: World = { rpc, sent: [], fetched: [], recorded: [], renew: [], logs: [], timers: [], d: undefined as unknown as ImageDeps }
+  const call: ImageUpstream = (model, body, init) => {
+    w.sent.push({ model, body, ...init })
+    return upstream(body, init.signal, w.sent.length - 1)
+  }
+  w.d = {
+    files, library: libraryStore({ db, bucket: env.FILES }), rpc, upstream: call,
+    fetch: (async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.startsWith('https://cloudflare-dns.com/')) return Response.json(ONE_IP)
+      w.fetched.push(url)
+      return new Response(await picture())
+    }) as typeof fetch,
+    ownHosts: () => ['app.brand.example'], record: async r => void w.recorded.push(`${r.verdict} ${r.host}`),
+    timeout: ms => {
+      const c = new AbortController()
+      w.timers.push({ ms, fire: () => c.abort(new DOMException('late', 'TimeoutError')) })
+      return c.signal
+    },
+    newFileId, now: () => NOW, log: e => void w.logs.push(e), newCallId: () => 'i_1',
+    setInterval: fn => w.renew.push(fn) as unknown as ReturnType<typeof setInterval>, clearInterval: () => undefined, ...over,
+  }
+  return w
+}
+const muse = async (body: Record<string, unknown>) => {
+  const images = await Promise.all(Array.from({ length: body.n as number }, async () => dataUrl(await picture())))
+  return Response.json({ state: 'Completed', result: { image: images[0], images } })
+}
+const flux = async () => Response.json({ image: dataUrl(await picture()) })
+const refusedPrompt = async () => Response.json({ errors: [{ code: 7003, message: 'content_policy_violation: no' }] }, { status: 400 })
+const ask = (over: Partial<ImagesAsk> = {}): ImagesAsk => ({ model: MUSE, prompt: 'A steel bottle on wet slate', count: 1, references: [], ...over })
+const run = (signal?: AbortSignal) => ({ chatId, turnId: TURN, requestId: 'req-1', ...(signal ? { signal } : {}) })
+const rows = async () => (await db.prepare('SELECT id, name, path, state, bytes, sha256, content_type, ai_model, turn_id, r2_key FROM chat_files WHERE chat_id = ? ORDER BY path').bind(chatId).all<Record<string, string | number>>()).results
+const booked = (w: World) => w.rpc.callsOf('releaseModelCall').map(c => (c.args[2] as { usage: { micro: number }; cut: boolean })).map(e => [e.usage.micro, e.cut])
+const hang = (signal: AbortSignal) => new Promise<Response>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)))
+const madeOf = (r: Awaited<ReturnType<typeof makeImages>>) => {
+  if ('refused' in r) throw new Error(`refused: ${r.refused}`)
+  return r
+}
+
+describe('a call that works (failures 1 and 5)', () => {
+  it('is admitted at its whole price under the model\'s id, saves each picture as the turn\'s own file, and books what it spent', async () => {
+    const sent: string[] = []
+    const w = world(async body => {
+      const res = await muse(body)
+      sent.push(...((await res.clone().json()) as { result: { images: string[] } }).result.images)
+      return res
+    })
+    const r = madeOf(await makeImages(run(), ask({ count: 3 }), w.d))
+    expect(r.failed).toEqual([])
+    expect(w.sent.map(s => [s.model, s.body.n, s.meta])).toEqual([['meta/muse-image-2.0', 3, { turnId: TURN, requestId: 'req-1' }]])
+    expect(w.rpc.callsOf('admitModelCall').map(c => c.args)).toEqual([[TURN, 'i_1', { model: 'meta/muse-image-2.0', inputTokens: 0, maxTokens: 0, modifiers: {}, micro: 30_000 }]])
+    expect(booked(w)).toEqual([[30_000, false]])
+    // Of the money's, the gate's calls only, in order.
+    expect(w.rpc.calls.map(c => c.method)).toEqual(['admitModelCall', 'renewModelCall', 'imagesNoted', 'emitTurnFile', 'emitTurnFile', 'emitTurnFile', 'releaseModelCall'])
+    const saved = await rows()
+    expect(saved.map(x => [x.state, x.ai_model, x.content_type, x.turn_id])).toEqual(Array.from({ length: 3 }, () => ['saved', 'meta/muse-image-2.0', 'image/png', TURN]))
+    expect(r.made.map(m => m.name)).toEqual(saved.map(x => x.name))
+    for (const x of saved) {
+      expect(x.path).toBe(`outputs/${x.name}`)
+      expect(x.name).toMatch(/^a-steel-bottle-on-wet-[0-9a-f]{6}-[123]\.jpg$/)
+      const kept = await env.FILES.get(x.r2_key as string)
+      // Byte for byte what the model sent: its own AI mark (C2PA, IPTC) is in there.
+      expect(sent).toContain(dataUrl(new Uint8Array(await kept!.arrayBuffer())))
+      expect(await files.savedById(x.id as string)).toMatchObject({ image: { call: 'i_1', n: r.made.findIndex(m => m.fileId === x.id) + 1, model: 'Muse Image 2.0', width: 1, height: 1 } })
+      expect(w.rpc.callsOf('emitTurnFile').some(c => c.args[1] === x.path && c.args[2] === x.sha256)).toBe(true)
+      // What the runner's copy is asked by.
+      expect((await files.currentAt(chatId, x.path as string))?.id).toBe(x.id)
+    }
+  })
+  it('a model that makes one at a time gets one request each, at most five out at once', async () => {
+    let out = 0
+    let most = 0
+    const w = world(async () => {
+      most = Math.max(most, ++out)
+      await new Promise(r => setTimeout(r, 1))
+      out--
+      return flux()
+    })
+    const r = madeOf(await makeImages(run(), ask({ model: FLUX, count: 10 }), w.d))
+    expect(r.made).toHaveLength(10)
+    expect([w.sent.length, most]).toEqual([10, 5])
+    expect(booked(w)).toEqual([[150_000, false]])
+  })
+  it('a model paid by the token is held at its worst and booked at the usage its answer gives', async () => {
+    const usage = { input_tokens: 40, input_tokens_details: { text_tokens: 40, image_tokens: 0 }, output_tokens: 700 }
+    const w = world(async () => Response.json({ result: { image: dataUrl(await picture()) }, usage }))
+    madeOf(await makeImages(run(), ask({ model: GPT, count: 2, quality: 'high', prompt: 'mug' }), w.d))
+    expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ model: 'openai/gpt-image-2.6-flare', micro: 2 * 52_695 })
+    expect(booked(w)).toEqual([[2 * (200 + 21_000), false]])
+  })
+  it('one whose answer gives no usage is booked at what was held for it, never less', async () => {
+    const w = world(flux)
+    madeOf(await makeImages(run(), ask({ model: NANO, prompt: 'mugs' }), w.d))
+    expect(booked(w)).toEqual([[41_106, false]])
+  })
+  it('large pictures are made three at a time and held at 16 MiB each', async () => {
+    let out = 0
+    let most = 0
+    const w = world(async () => {
+      most = Math.max(most, ++out)
+      await new Promise(r => setTimeout(r, 1))
+      out--
+      return flux()
+    })
+    // The answer's 200 MiB hold 12 of them.
+    const first = makeImages(run(), ask({ model: NANO, count: 10, resolution: '4K' }), w.d)
+    await until(() => w.sent.length === 3)
+    expect(await makeImages(run(), ask({ model: NANO, count: 3, resolution: '4K' }), w.d)).toEqual({ refused: 'answer_full' })
+    expect(madeOf(await first).made).toHaveLength(10)
+    expect(most).toBe(3)
+  })
+  it('the lease is renewed with what is spent so far', async () => {
+    let go!: () => void
+    const wait = new Promise<void>(r => (go = r))
+    const w = world(async body => (await wait, muse(body)))
+    const p = makeImages(run(), ask({ count: 2 }), w.d)
+    await until(() => w.sent.length === 1)
+    w.renew[0]!()
+    expect(w.rpc.callsOf('renewModelCall').map(c => (c.args[2] as { micro: number }).micro)).toEqual([0, 20_000])
+    go()
+    await p
+  })
+})
+
+describe('the gate says no (failure 1)', () => {
+  it.each([
+    [{ refused: 'cap_reached' }, 'spending_limit'], [{ refused: 'turn_budget' }, 'spending_limit'], [{ refused: 'budget_busy' }, 'busy'], [{ busy: true }, 'busy'],
+  ] as [AdmitAnswer, string][])('%j: nothing is asked of the model, and no place is kept', async (answer, refused) => {
+    const w = world(muse)
+    w.rpc.admitAnswer = answer
+    expect(await makeImages(run(), ask({ count: 2 }), w.d)).toEqual({ refused })
+    expect(w.sent).toEqual([])
+    expect(await rows()).toEqual([])
+    expect(w.rpc.callsOf('releaseModelCall')).toEqual([])
+  })
+  it('a grant that never comes is given up on, and one that is gone at once is not used', async () => {
+    const never = world(muse)
+    never.rpc.admitAnswer = () => new Promise<AdmitAnswer>(() => undefined)
+    const p = makeImages(run(), ask(), never.d)
+    await until(() => never.timers.length === 1)
+    expect(never.timers[0]!.ms).toBe(20_000)
+    never.timers[0]!.fire()
+    expect(await p).toEqual({ refused: 'busy' })
+    const gone = world(muse)
+    gone.rpc.renewAnswer = { gone: true }
+    expect(await makeImages(run(), ask(), gone.d)).toEqual({ refused: 'busy' })
+    expect([...never.sent, ...gone.sent]).toEqual([])
+    expect(await rows()).toEqual([])
+  })
+})
+
+describe('failures (failures 1 and 3)', () => {
+  it('keeps the pictures that came, names what failed, and is not charged for one the service refused or left out', async () => {
+    const w = world(async (_b, _s, i) => (i === 1 ? new Response('down', { status: 503 }) : flux()))
+    const r = madeOf(await makeImages(run(), ask({ model: FLUX, count: 3 }), w.d))
+    expect([r.made.length, r.failed]).toEqual([2, ['service']])
+    expect(booked(w)).toEqual([[30_000, false]])
+    expect((await rows()).length).toBe(2)
+    const short = world(async () => Response.json({ image: dataUrl(await picture()), images: [dataUrl(await picture())] }))
+    expect(madeOf(await makeImages(run(), ask({ count: 3 }), short.d)).failed).toEqual(['service', 'service'])
+    expect(booked(short)).toEqual([[10_000, false]])
+  })
+  it('a prompt the policy refuses is asked once per request already out and never again, free, with no file', async () => {
+    const w = world(refusedPrompt)
+    const r = madeOf(await makeImages(run(), ask({ model: FLUX, count: 10 }), w.d))
+    expect(r).toEqual({ made: [], failed: Array(10).fill('policy') })
+    expect(w.sent.length).toBe(5)
+    expect(booked(w)).toEqual([[0, false]])
+    expect(await rows()).toEqual([])
+  })
+  it.each([[402, 'setup'], [403, 'setup'], [429, 'busy'], [413, 'rejected'], [500, 'service']])('a %i answer reads as %s and is free', async (status, why) => {
+    const w = world(async () => new Response('{}', { status }))
+    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual([why])
+    expect(booked(w)).toEqual([[0, false]])
+  })
+  it.each([
+    [402, 2052, 'Insufficient unified billing balance for this request. Your available balance is $0.00.'],
+    [402, 2021, 'Insufficient balance; add money to your gateway or use BYOK'],
+    [403, 2049, 'Unified billing is not enabled for this gateway.'],
+    [400, 2044, 'Customer-provided provider credentials are required for this request.'],
+    [429, 7003, 'You exceeded your current quota, please check your plan and billing details.'],
+  ])('an account that can\'t pay (%i, code %i) reads as not set up: free, no place in the day, and the rest isn\'t sent', async (status, code, message) => {
+    const w = world(async () => Response.json({ success: false, errors: [{ code, message }] }, { status }))
+    const count = 10
+    const r = madeOf(await makeImages(run(), ask({ model: IMAGE_MODELS['black-forest-labs/flux-3.1-image'], count }), w.d))
+    expect(r).toEqual({ made: [], failed: Array(count).fill('setup') })
+    expect(w.sent.length).toBeLessThan(count)
+    expect(booked(w)).toEqual([[0, false]])
+    expect(await rows()).toEqual([])
+    expect(await w.d.files.imagesMadeSince(0)).toBe(0)
+  })
+  it.each([[429, 2018, 'Unified billing rate limit exceeded for this gateway.', 'busy'], [503, 7005, 'Unified billing is temporarily unavailable for this provider; retry.', 'service']])('a gateway that is only full or down for a moment (%i, code %i) can be tried again', async (status, code, message, why) => {
+    const w = world(async () => Response.json({ success: false, errors: [{ code, message }] }, { status }))
+    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual([why])
+    expect(booked(w)).toEqual([[0, false]])
+  })
+  it('a request over its 60 seconds is closed and counted whole: it may have been billed', async () => {
+    const w = world((_b, signal) => hang(signal))
+    const p = makeImages(run(), ask({ count: 2 }), w.d)
+    await until(() => w.sent.length === 1)
+    w.timers.find(t => t.ms === 60_000)!.fire()
+    expect(madeOf(await p)).toEqual({ made: [], failed: ['late', 'late'] })
+    expect(booked(w)).toEqual([[20_000, false]])
+    expect(await rows()).toEqual([])
+  })
+  it('an answer that is not a picture is not kept, though it was paid for', async () => {
+    const w = world(async () => Response.json({ image: `data:image/png;base64,${btoa('<html>no</html>')}` }))
+    expect(madeOf(await makeImages(run(), ask(), w.d))).toEqual({ made: [], failed: ['unsaved'] })
+    expect(booked(w)).toEqual([[10_000, false]])
+    expect(await rows()).toEqual([])
+  })
+})
+
+describe('Stop (failure 4)', () => {
+  it('ends the requests that are out, counts them and not the ones never sent, and leaves no file', async () => {
+    const stop = new AbortController()
+    const w = world((_b, signal) => hang(signal))
+    const p = makeImages(run(stop.signal), ask({ model: FLUX, count: 8 }), w.d)
+    await until(() => w.sent.length === 5)
+    stop.abort()
+    expect(madeOf(await p)).toEqual({ made: [], failed: Array(8).fill('stopped') })
+    expect(w.sent.length).toBe(5)
+    expect(booked(w)).toEqual([[75_000, false]])
+    expect(await rows()).toEqual([])
+  })
+  it('a picture that lands after its turn is over goes, its object too', async () => {
+    const w = world(muse)
+    const keys: string[] = []
+    w.rpc.emitTurnFile = async () => {
+      keys.push(...(await rows()).map(r => r.r2_key as string))
+      return false
+    }
+    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['stopped'])
+    expect(await rows()).toEqual([])
+    expect(keys).toHaveLength(1)
+    expect(await env.FILES.head(keys[0]!)).toBeNull()
+  })
+  it('a lease the gate already closed ends the work', async () => {
+    const w = world((_b, signal) => hang(signal))
+    const p = makeImages(run(), ask(), w.d)
+    await until(() => w.sent.length === 1)
+    w.rpc.renewAnswer = { gone: true }
+    w.renew[0]!()
+    expect(madeOf(await p).failed).toEqual(['stopped'])
+  })
+})
+
+describe('the limits (failure 2)', () => {
+  const seed = (count: number, atMs: number, turn = 't_old') => files.reserveImages(
+    Array.from({ length: count }, () => ({ id: newFileId(), chatId, turnId: turn, path: `outputs/s${++n}.jpg`, name: `s${n}.jpg`, r2Key: `files/x/${n}`, nowMs: atMs })),
+    { model: 'meta/muse-image-2.0', call: 'i_old' }, { perTurn: 1000, answerBytes: 1e12, perDay: 1000, dayFrom: 0 })
+
+  it('200 a day in Berlin: the 200th is made, a 201st is refused before anything is paid, and yesterday does not count', async () => {
+    // 23:00 UTC on the 28th is midnight on the 29th in Berlin.
+    expect(dayFrom(NOW)).toBe(Date.UTC(2026, 11, 28, 23))
+    await seed(50, dayFrom(NOW) - 1)
+    await seed(198, dayFrom(NOW))
+    const w = world(muse)
+    expect(await makeImages(run(), ask({ count: 3 }), w.d)).toEqual({ refused: 'day_limit', left: 2 })
+    expect(w.rpc.calls).toEqual([])
+    expect(madeOf(await makeImages(run(), ask({ count: 2 }), w.d)).made).toHaveLength(2)
+    expect(await makeImages(run(), ask(), w.d)).toEqual({ refused: 'day_limit', left: 0 })
+  })
+  it('two calls at once share what is left: one of them is refused', async () => {
+    await seed(195, NOW)
+    const w = world(muse)
+    const both = await Promise.all([makeImages(run(), ask({ count: 4 }), w.d), makeImages(run(), ask({ count: 4 }), w.d)])
+    expect(both.filter(r => 'refused' in r)).toEqual([{ refused: 'day_limit', left: 1 }])
+  })
+  it('a picture that failed gives its place back', async () => {
+    await seed(199, NOW)
+    expect(madeOf(await makeImages(run(), ask(), world(refusedPrompt).d)).failed).toEqual(['policy'])
+    expect(madeOf(await makeImages(run(), ask(), world(muse).d)).made).toHaveLength(1)
+  })
+  it("an answer's 50 files hold here too, and each picture is held at 4 MiB until its size is known", async () => {
+    await seed(45, NOW, TURN)
+    const w = world(muse)
+    expect(await makeImages(run(), ask({ count: 6 }), w.d)).toEqual({ refused: 'answer_full' })
+    expect(w.sent).toEqual([])
+    expect(IMAGE_HOLD_BYTES).toBe(4_194_304)
+  })
+})
+
+describe('references (failure 6)', () => {
+  const input = async (chat: string, body: Uint8Array<ArrayBuffer>, name = 'mug.png') => {
+    const saved = await files.saveInput({ chatId: chat, name, request: new Request('https://brand.example.test/x', { method: 'POST', headers: { 'Content-Length': String(body.length) }, body }), createdBy: 'm_img', nowMs: 1 })
+    if ('refused' in saved) throw new Error(saved.refused)
+    return saved.id
+  }
+  it("this chat's attachment and a Library file go out in the order given, as they are", async () => {
+    const [a, b] = [await picture(), await picture()]
+    const mine = await input(chatId, a)
+    const upload = await libraryStore({ db, bucket: env.FILES }).upload({ name: 'team.png', request: new Request('https://brand.example.test/u', { method: 'POST', headers: { 'Content-Length': String(b.length) }, body: b }), sha256: undefined, at: { actorId: 'm_img', requestId: `req-${++n}`, nowMs: 10 } })
+    if (!('ok' in upload)) throw new Error('upload')
+    const w = world(muse)
+    madeOf(await makeImages(run(), ask({ references: [upload.ok.id, mine] }), w.d))
+    expect(w.sent[0]!.body.images).toEqual([dataUrl(b), dataUrl(a)])
+  })
+  it("another chat's attachment, an unknown id and a file that isn't a picture are named, and nothing is made", async () => {
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_img', 'Other', 1, 1)").bind(`${chatId}-b`).run()
+    const other = await input(`${chatId}-b`, await picture())
+    const text = await input(chatId, new TextEncoder().encode('sku,qty\n1,2\n'), 'stock.csv')
+    const unknown = newFileId()
+    const w = world(muse)
+    expect(await makeImages(run(), ask({ references: [other, unknown] }), w.d)).toEqual({ refused: 'reference_not_found', fileIds: [other, unknown] })
+    expect(await makeImages(run(), ask({ references: [text] }), w.d)).toEqual({ refused: 'reference_type', fileIds: [text] })
+    expect(w.rpc.calls).toEqual([])
+  })
+})
+
+describe('a picture given by address (failure 7)', () => {
+  it('is fetched at once over https from the public host the model named, and the request is recorded', async () => {
+    const w = world(async () => Response.json({ image: 'https://pics.provider.example/a.jpg?sig=1' }))
+    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    expect(w.fetched).toEqual(['https://pics.provider.example/a.jpg?sig=1'])
+    expect(w.recorded).toEqual(['allowed pics.provider.example'])
+  })
+  it.each(['http://pics.provider.example/a.jpg', 'https://app.brand.example/a.jpg', 'https://127.0.0.1/a.jpg', 'https://pics.provider.example:8443/a.jpg', 'not an address'])('%s is not fetched', async address => {
+    const w = world(async () => Response.json({ image: address }))
+    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['unsaved'])
+    expect(w.fetched).toEqual([])
+  })
+})
+
+it('a name is the prompt\'s first words in plain letters, never a path', () => {
+  expect(pictureName('../../Crème brûlée: a "SPRING" hero, wide', 'abc123', 2, 'jpg')).toBe('cre-me-bru-le-e-abc123-2.jpg')
+  expect(pictureName('日本の茶碗', 'abc123', 1, 'png')).toBe('abc123-1.png')
+  expect(pictureName('x'.repeat(300), 'abc123', 1, 'png')).toBe(`${'x'.repeat(40)}-abc123-1.png`)
+})
+
+/** A grey PNG of this size. */
+const sized = async (width: number, height: number) => {
+  const u32 = (v: number) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]
+  return concat([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], pngChunk('IHDR', [...u32(width), ...u32(height), 8, 0, 0, 0, 0]), tEXt('n', String(++n)), pngChunk('IDAT', await zlib(new Uint8Array((width + 1) * height))), pngChunk('IEND', []))
+}
+/** A file the runner sent for a call: its bytes in, never confirmed (egress/files.ts PUT). */
+async function lent(path: string, body: Uint8Array<ArrayBuffer>, turnId = TURN): Promise<string> {
+  const id = newFileId()
+  await files.reserveOutput({ id, chatId, turnId, path, name: path.split('/').at(-1)!, r2Key: `files/${chatId}/${id}`, nowMs: NOW + ++n }, 50)
+  await files.putBytes(`files/${chatId}/${id}`, body, undefined, 'image/png')
+  await files.completeOutput(id, { contentType: 'image/png', bytes: body.length, sha256: 'a'.repeat(64) })
+  return id
+}
+
+// Ways these can fail, written first: a file the agent wrote in another turn, or its older copy, is used; it turns into one
+// of the answer's files; a mask of another size or type goes out and is paid for; a masked edit is held at the 1K price.
+describe("the agent's own files and a mask", () => {
+  it("an outputs/ path is this turn's newest copy, and stays no file of the answer", async () => {
+    await lent('outputs/crop.png', await picture())
+    const newest = await picture()
+    const id = await lent('outputs/crop.png', newest)
+    const w = world(muse)
+    madeOf(await makeImages(run(), ask({ references: ['outputs/crop.png'] }), w.d))
+    expect(w.sent[0]!.body.images).toEqual([dataUrl(newest)])
+    expect(await files.outputState(id)).toBe('pending')
+    await lent('outputs/old.png', await picture(), 't_other')
+    expect(await makeImages(run(), ask({ references: ['outputs/old.png'] }), w.d)).toEqual({ refused: 'reference_not_found', fileIds: ['outputs/old.png'] })
+  })
+  it('a mask goes beside the references, and the edit is held and booked at the price of its size', async () => {
+    const [photo, mask] = [await sized(2000, 1000), await sized(2000, 1000)]
+    await lent('outputs/photo.png', photo)
+    await lent('outputs/mask.png', mask)
+    const w = world(flux)
+    madeOf(await makeImages(run(), ask({ model: FLUX, references: ['outputs/photo.png'], mask: 'outputs/mask.png' }), w.d))
+    expect(w.sent[0]!.body).toMatchObject({ images: [dataUrl(photo)], mask: dataUrl(mask), resolution: 'match_first_image', output_format: 'png' })
+    expect(booked(w)).toEqual([[24_000, false]])
+    expect(w.rpc.callsOf('imagesNoted')[0]!.args[1]).toEqual({ call: 'i_1', count: 1, width: 2000, height: 1000, notMade: [] })
+  })
+  it('a mask of another size, or not a PNG, is refused before anything is paid', async () => {
+    await lent('outputs/photo.png', await sized(200, 100))
+    await lent('outputs/mask.png', await sized(100, 200))
+    const w = world(flux)
+    const call = (mask: string) => makeImages(run(), ask({ model: FLUX, references: ['outputs/photo.png'], mask }), w.d)
+    expect(await call('outputs/mask.png')).toEqual({ refused: 'mask_size', mask: { width: 100, height: 200 }, picture: { width: 200, height: 100 } })
+    await db.prepare("UPDATE chat_files SET content_type = 'image/jpeg' WHERE path = 'outputs/mask.png'").run()
+    expect(await call('outputs/mask.png')).toEqual({ refused: 'mask_type' })
+    expect(w.rpc.calls).toEqual([])
+  })
+})
+
+// Ways these can fail, written first: two pictures go in one request; one the model refuses stops the others; a cut-out
+// skips the day's limit or the gate; a picture too large for the model fails the call halfway through.
+describe('cutting out', () => {
+  it('asks once per picture, books each at its price, and saves each as a made picture', async () => {
+    const [a, b] = [await picture(), await picture()]
+    await lent('outputs/a.png', a)
+    await lent('outputs/b.png', b)
+    const w = world(flux)
+    const r = madeOf(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png'], w.d))
+    expect(w.sent.map(s => [s.model, s.body])).toEqual([a, b].map(x => ['bria/rmbg-3.0', { image: dataUrl(x), visual_input_content_moderation: false }]))
+    expect(r.made.map(m => m.name)).toEqual([expect.stringMatching(/^cut-out-[0-9a-f]{6}-1\.png$/), expect.stringMatching(/-2\.png$/)])
+    expect(booked(w)).toEqual([[36_000, false]])
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM chat_files WHERE ai_model = 'bria/rmbg-3.0' AND state = 'saved'").first<{ n: number }>())!.n).toBe(2)
+  })
+  it('one that is refused costs the others nothing', async () => {
+    for (const x of ['a', 'b', 'c']) await lent(`outputs/${x}.png`, await picture())
+    const w = world(async (_b, _s, i) => (i === 0 ? refusedPrompt() : flux()))
+    const r = madeOf(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png', 'outputs/c.png'], w.d))
+    expect([r.made.length, r.failed]).toEqual([2, ['policy']])
+    expect(booked(w)).toEqual([[36_000, false]])
+  })
+  it('a photo stored sideways is refused before it is paid for, by name, and so is one a mask is for', async () => {
+    const sideways = concat([0xff, 0xd8, 0xff, 0xe1, 0, 30], new TextEncoder().encode('Exif'), [0, 0, 0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0xff, 0xc0, 0, 17, 8, 0, 9, 0, 9, 1, 1, 1])
+    await lent('outputs/a.png', await picture())
+    await lent('outputs/phone.jpg', sideways)
+    await lent('outputs/mask.png', await sized(9, 9))
+    const w = world(flux)
+    expect(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/phone.jpg'], w.d)).toEqual({ refused: 'reference_turned', fileIds: ['outputs/phone.jpg'] })
+    expect(await makeImages(run(), ask({ model: FLUX, references: ['outputs/phone.jpg'], mask: 'outputs/mask.png' }), w.d)).toEqual({ refused: 'reference_turned', fileIds: ['outputs/phone.jpg'] })
+    expect([w.sent, w.rpc.calls]).toEqual([[], []])
+  })
+  it('counts toward the same 200 a day', async () => {
+    await files.reserveImages(Array.from({ length: 199 }, (_, i) => ({ id: newFileId(), chatId, turnId: 't_old', path: `outputs/d${i}.jpg`, name: `d${i}.jpg`, r2Key: `files/y/${chatId}/${i}`, nowMs: NOW })), { model: 'meta/muse-image-2.0', call: 'i_old' }, { perTurn: 1000, answerBytes: 1e12, perDay: 1000, dayFrom: 0 })
+    for (const x of ['a', 'b']) await lent(`outputs/${x}.png`, await picture())
+    expect(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png'], world(flux).d)).toEqual({ refused: 'day_limit', left: 1 })
+  })
+  it('a picture over 12 MB is named before anything is made', async () => {
+    const id = await lent('outputs/huge.png', await picture())
+    await db.prepare('UPDATE chat_files SET bytes = 13000000 WHERE id = ?').bind(id).run()
+    const w = world(flux)
+    expect(await removeBackgrounds(run(), ['outputs/huge.png'], w.d)).toEqual({ refused: 'references_too_large', fileIds: ['outputs/huge.png'] })
+    expect(w.rpc.calls).toEqual([])
+  })
+})
+
+// Ways it can fail, written first: a picture comes before its place does; one that failed is told late, twice or at
+// another place; the chat's word failing fails the pictures.
+describe('what the chat is told', () => {
+  it('the places and their shape before any picture, then each failure at its place', async () => {
+    const w = world(async (_b, _s, i) => (i === 1 ? new Response('down', { status: 503 }) : flux()))
+    await makeImages(run(), ask({ model: FLUX, count: 3, aspect: '4:5' }), w.d)
+    const order = w.rpc.calls.map(c => c.method)
+    expect(order.indexOf('imagesNoted')).toBeLessThan(order.indexOf('emitTurnFile'))
+    expect(w.rpc.callsOf('imagesNoted').map(c => c.args[1])).toEqual([
+      { call: 'i_1', count: 3, width: 4, height: 5, notMade: [] }, { call: 'i_1', count: 3, width: 4, height: 5, notMade: [{ n: 2, why: 'service' }] },
+    ])
+  })
+  it('a refused call tells nothing, and a word that fails is only logged', async () => {
+    const no = world(muse)
+    no.rpc.admitAnswer = { refused: 'cap_reached' }
+    await makeImages(run(), ask(), no.d)
+    expect(no.rpc.callsOf('imagesNoted')).toEqual([])
+    const w = world(muse)
+    w.rpc.imagesNoted = async () => { throw new Error('gone') }
+    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    expect(w.logs.some(l => l.event === 'image_note_failed')).toBe(true)
+  })
+})

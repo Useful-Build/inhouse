@@ -38,6 +38,8 @@ const THE_20 = [
   'check_back',
   // What to reorder, and what a person said about buying it.
   'supply_get', 'supply_save', 'purchase_order_close',
+  // New pictures and edits.
+  'make_image', 'remove_background',
 ]
 // v17: these always load; `approval_request` is found by tool search (the Actions line's tools carry the usual asking).
 // `check_back` too: the turn that started a job often ends without a tool search, so a deferred one was never called.

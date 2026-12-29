@@ -241,6 +241,7 @@
   --app-paper: #ffffff;                                /* a sheet the Library draws a file's text on (Markdown, CSV, JSON, text, Excel) */
   --app-paper-head: #f6f6f8;                           /* that sheet's table head */
   --app-paper-rule: #ececef;                           /* that sheet's table rules */
+  --app-silk-ground: #edf1f8;                          /* behind the silk over a picture being made (picture-grid.css) */
   --app-success: #1e6b45;                              /* healthy deltas and live status accents */
   --app-success-tint: #e8f3ec;
   --app-success-text: #165435;
@@ -374,6 +375,7 @@
   --app-shadow-sheet-lift: 0 2px 4px rgba(0, 0, 0, .45), 0 16px 32px -10px rgba(0, 0, 0, .65);
   --app-shadow-plugin-lift: 0 0 0 1px rgba(255, 255, 255, .06), 0 14px 30px -12px rgba(0, 0, 0, .8);
   --app-draft-kind: #242834;
+  --app-silk-ground: #161c29;
   --app-success: #55b886;
   --app-success-tint: #15281f;
   --app-success-text: #9ad9b8;

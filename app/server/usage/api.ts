@@ -9,6 +9,7 @@ import { readQuery, storesOf } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
 import { modelByApiId } from '../model/catalog.ts'
+import { imageModelName } from '../model/image-models.ts'
 import { START_HOLD_MICRO } from './ledger.ts'
 import { MONTH_KEY, monthName } from './month.ts'
 import type { UsageGroupRow, UsageMonthView } from './store.ts'
@@ -27,7 +28,7 @@ const jobRow = (r: UsageGroupRow): UsageRow => ({
   name: r.name ?? 'Other routines', sub: runs(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
 const modelRow = (r: UsageGroupRow): UsageRow => ({
-  name: modelName(r.key) ?? r.key, sub: modelByApiId(r.key)?.label ?? questions(r.questions), spent: money(r.micro), conversations: r.conversations,
+  name: modelName(r.key) ?? imageModelName(r.key) ?? r.key, sub: modelByApiId(r.key)?.label ?? questions(r.questions), spent: money(r.micro), conversations: r.conversations,
 })
 
 /** The view as the shared contract's `UsageData`. */

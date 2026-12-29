@@ -556,8 +556,9 @@ Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image or video (demo: "Make product shots of the Trail Shell Jacket"), or a table
   Selector: `[data-output-figure]`, `[data-output-image]`, `[data-output-video]`, the window "Image: <name>" or
             "Video: <name>" holding `[data-media-viewer]`, `[data-md-table] td[data-cell]`
-  Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer at the column's full width, in a framed card
-            like a diagram's (a 16:9 box from the first paint, the picture fitted inside, its name under it), from the
+  Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer; one alone at the column's full width, in a
+            framed card like a diagram's (a 16:9 box from the first paint, the picture fitted inside, its name and its
+            Download under it), several in the grid of the entry below, each whole in a square tile; from the
             Library's signed-in file route (same origin, no CSP change), and an SVG it saved shows the same way from its
             preview route (route 172, rebuilt script-free at save); an MP4 or WebM video shows in the same card as a
             player with the browser's own controls (`playsInline`, `preload="metadata"`, opened on its first frame),
@@ -571,9 +572,9 @@ Chat: what the agent made (S-50, S-51)
             browser's controls from the second its card had reached (the card stops), Previous and Next (or the arrow
             keys, or a swipe) through the answer's other pictures and videos, Download and Close; Escape, Close, a click
             outside the picture or a pull down closes it alone (a sheet, panel or file window under it stays) and focus
-            goes back to what opened it; each file's card below keeps Download, and a picture that can't be read or a
-            video the browser can't play is left out; the picture and its card show again after a reload (the history
-            names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
+            goes back to what opened it; a video keeps its file card below, a picture has none (its Download is on it)
+            unless it can't be read, when its card offers it instead; a video the browser can't play is left out; the
+            pictures show again after a reload (the history names the turn's files); in a table a text cell wraps at a readable width and a number, amount or date
             stays on one line
   Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
             e2e/file-download.spec.ts (the demo's saved SVG at the column's width; the viewer: its shape, Zoom in and
@@ -595,6 +596,33 @@ Chat: what the agent made (S-50, S-51)
             plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
             an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
             only): H.264 playback in real browsers is live QA's
+
+Chat: pictures the agent makes
+  Path:     an answer that uses the built-in `make_image` or `remove_background` tool; the demo: "Make four Riviera prints"
+            (the third fails) and "Make ten Riviera prints"
+  Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-silk]` while it's covered,
+            `[data-lifting]` as the silk goes; "Enlarge <name>", "Edit image <n>", "Download <name>", "Retry image <n>",
+            "Show all <n>"; the viewer's `[data-viewer-foot]`; the status line's `[data-count]`
+  Expected: as soon as the call starts, a place per picture asked for shows under the status line ("Working on your
+            images"), at the shape asked for; drifting silk covers each place, one ribbon across the grid, and lifts off a
+            picture once it can be drawn, whatever order they come in, with "2 of 4 ready" at the line's end; with less
+            motion asked for the silk rests and a picture is simply there. The grid is three to a row, two when the
+            answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
+            first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
+            Edit (on hover, focus or touch) and Download; no file card repeats a picture. The viewer adds the place in
+            the set ("2 of 3"), the shape and the model that made it ("4:5 · Muse Image 2.0") and "Use as reference";
+            that and Edit attach the picture to the person's next message and put the caret in the box. A picture that
+            doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
+            busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try image 3 again."
+            as the person's message (with "a different description" for one the model refused); no Retry where image
+            making isn't set up, nor Edit or Retry in a task from Slack. A Stop leaves only the pictures that came. A
+            reload shows the same places, pictures and reasons
+  Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
+            product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
+            src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
+            server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
+            the bytes kept as they came), server/model/image-models.test.ts (prices and request shapes)
+  Gaps:     no test asks a live model for a picture (it costs money)
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")

@@ -27,19 +27,21 @@ import { useChanges, WorkDots } from './WorkDots'
  * and the line says the run's own state (not a notice, a wait or Starting), the line is the helpers' (status.ts `helpersTurn`).
  * `onToggle` runs before it opens or closes (the thread keeps the reader's place).
  */
-export function StatusLine({ line, start, steps, frames, turnId, onToggle, className }: {
+export function StatusLine({ line, start, steps, count = null, frames, turnId, onToggle, className }: {
   line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]
+  /** How far the step's pictures are ("2 of 4 ready"), at the line's end. */
+  count?: string | null
   frames?: readonly HelperFrame[]; turnId?: string; onToggle?: () => void; className?: string
 }) {
   // The rows start open, so what's remembered is that the person closed them.
   const closed = useKeptOpen(`helpers-closed:${turnId}`)
-  const state = <StateLine line={line} start={start} steps={steps} className={className} />
+  const state = <StateLine line={line} start={start} steps={steps} count={count} className={className} />
   return frames?.some(f => f.ev.type === 'helper.started') && helpersTurn(line)
     ? <Suspense fallback={state}><HelpersLine frames={frames} state={state} writing={line.kind === 'writing'} clock={start !== null && <Elapsed start={start} />} closed={closed} onToggle={onToggle} className={className} /></Suspense>
     : state
 }
 
-function StateLine({ line, start, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; className?: string }) {
+function StateLine({ line, start, steps, count, className }: { line: Exclude<StatusLook, { kind: 'words' }>; start: number | null; steps?: readonly LiveStep[]; count: string | null; className?: string }) {
   const ctx = useCtx()
   useChunk(stepLater)
   const last = steps?.at(-1)
@@ -63,6 +65,7 @@ function StateLine({ line, start, steps, className }: { line: Exclude<StatusLook
               <TraceTitle key={n} data-rolled={n > 0 || undefined} className="shimmer-text font-medium">{words}</TraceTitle>
               {/* The task's time: the same clock through every state, so a new state never starts it again. */}
               {start !== null && <Elapsed start={start} />}
+              {count !== null && <span data-count="" className="ml-auto flex-none text-sm text-muted-foreground tabular-nums">{count}</span>}
             </span>
           </TraceLine>
         </div>

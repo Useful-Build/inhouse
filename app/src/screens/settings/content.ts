@@ -400,6 +400,9 @@ export function settingsPage(tab: string, env: Env): Page {
       ] },
       // The list of websites has its own list with Add and Remove (WebsiteList.tsx).
       { label: 'Allowed websites', rows: [], websites: { saved: saved['t:webfetch'] ?? '', open: reach === 'open' } },
+      { label: 'Images', rows: [
+        { ...R('Make images', 'Allow your Inhouse agent to make and edit images. Each one counts toward your monthly spending limit.', 'toggle', '', 0, 't:images', true), keywords: 'pictures photos generate' },
+      ] },
       { label: 'Skills', needs: ['skills'], rows: [R('Skills', `Saved workflows your Inhouse agent knows how to run. ${skills.length} available.`, 'button', 'Open skills', 0, undefined, undefined, env.goSkills)] },
     ] },
     'team-modes': { title: 'Models', sections: [

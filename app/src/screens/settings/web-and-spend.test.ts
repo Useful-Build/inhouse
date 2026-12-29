@@ -34,7 +34,9 @@ describe('the web switches (failures 1 and 2)', () => {
       const read = r.find(x => x.title === 'Read web pages')!
       expect([search.kind, search.key, search.def]).toEqual(['toggle', 't:websearch', false])
       expect([read.kind, read.key, read.def]).toEqual(['toggle', 't:webfetch_on', true])
-      for (const k of ['t:websearch', 't:webfetch_on']) {
+      const images = r.find(x => x.title === 'Make images')!
+      expect([images.kind, images.key, images.def]).toEqual(['toggle', 't:images', true])
+      for (const k of ['t:websearch', 't:webfetch_on', 't:images']) {
         expect(settingSpec(k)!.scope, k).toBe('brand')
       }
     })
@@ -42,7 +44,7 @@ describe('the web switches (failures 1 and 2)', () => {
   it('an Admin flips both and edits the website list, a Member none', () => {
     const r = rows('team-agent', true)
     const control = (title: string, can: Can) => allowance(r.find(x => x.title === title)!, can, true)
-    for (const title of ['Search the web', 'Read web pages']) {
+    for (const title of ['Search the web', 'Read web pages', 'Make images']) {
       expect(control(title, ADMIN), `admin ${title}`).toBe(true)
       expect(control(title, MEMBER), `member ${title}`).toBe(false)
     }

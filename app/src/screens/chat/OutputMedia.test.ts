@@ -57,9 +57,14 @@ const videos = () => [...host.querySelectorAll<HTMLVideoElement>('[data-output-v
 const comeNear = (name: string) => act(() => { for (const w of watchers) if (w.el?.closest('[data-output-figure]')?.textContent?.includes(name)) w.near() })
 const settle = () => act(async () => { await vi.dynamicImportSettled() })
 
-test('a picture and a video each get a card; a file of another type gets none', () => {
+test('a picture and a video each get a card; a file of another type gets none', async () => {
+  render([PNG, CSV, MOV, WEBM])
+  expect(figures()).toHaveLength(2)
+  // Two pictures share the grid (PictureGrid.tsx), each a tile of its own.
   render([PNG, CSV, SVG, MOV, WEBM])
-  expect(figures()).toHaveLength(3)
+  await settle()
+  expect(host.querySelectorAll('[data-picture="ready"]')).toHaveLength(2)
+  expect(figures()).toHaveLength(1)
   expect([...host.querySelectorAll<HTMLImageElement>('[data-output-image]')].map(i => i.getAttribute('src'))).toEqual([PNG.src, SVG.src])
   expect(host.textContent).not.toContain('numbers.csv')
   expect(host.textContent).not.toContain('clip.mov')
@@ -112,6 +117,7 @@ test('Enlarge on a video stops its card and opens the viewer on it, at the secon
 
 test('a click on a picture opens the viewer on that picture, an SVG marked as one', async () => {
   render([PNG, SVG])
+  await settle()
   act(() => { host.querySelector<HTMLButtonElement>('button[aria-label="Enlarge chart.svg"]')!.click() })
   await settle()
   const shown = fake.viewer.at(-1)!

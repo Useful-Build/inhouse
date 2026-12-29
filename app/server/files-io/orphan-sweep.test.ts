@@ -257,9 +257,11 @@ describe('0121 indexes and the key invariant (review of #199)', () => {
     // egress/media.ts (a connected tool's saved media) builds its key for the store's own `reserveOutput`: the pending
     // row names the key before a byte is put, its confirm is queued in the object as a runner's is, and a save
     // that died part-way leaves the pending row and its object to the pending phase.
+    // images/make.ts (a made picture) does the same: `reserveImages` writes each pending row, with its key, before the model
+    // is asked, and a call that fails or stops drops the rows it didn't fill.
     // stock/orders.ts (a purchase order's file) puts the object, then writes its `saved` row in the order's own write, all
     // within one send: a write that fails leaves an object no row names, which the orphan rule takes.
-    expect(callers).toEqual(['egress/files.ts', 'egress/media.ts', 'files-io/library-copy.ts', 'files-io/orphan-sweep.ts', 'files-io/store.ts', 'stock/orders.ts'])
+    expect(callers).toEqual(['egress/files.ts', 'egress/media.ts', 'files-io/library-copy.ts', 'files-io/orphan-sweep.ts', 'files-io/store.ts', 'images/make.ts', 'stock/orders.ts'])
   })
 
   it('the handler reads a real turn_effects row from the BrandAgent object', () => inAgent(async h => {

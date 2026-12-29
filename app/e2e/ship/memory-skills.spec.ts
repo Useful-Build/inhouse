@@ -323,7 +323,7 @@ test('S6: The Skills page lists PDF, Word, Spreadsheet, Slides, Skill Creator an
   await openAs(context, page, 'dana', '#/skills')
   await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
   // The product lists ours by the skill's own name (`GET /api/skills`).
-  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner']) {
+  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'images']) {
     const open = page.getByRole('button', { name, exact: true })
     await expect(open, `${name} is listed`).toBeVisible()
     // The deepest row element holding the name's button is the name line: a locked skill has its stage tag there.

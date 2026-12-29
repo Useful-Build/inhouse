@@ -12,6 +12,7 @@ import { keepToolIo, toolInputs } from './tool-io.ts'
 import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
+import { CallImagesSchema, type CallImages } from '../../../shared/contract/images.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { safeError } from '../../safe-error.ts'
@@ -696,6 +697,15 @@ export class AgentCoreIngest extends AgentCoreStart {
     return true
   }
 
+  /** One call's pictures as they stand: the open tabs' `images` event, kept with the turn's trace for a reopened task (runs-read.ts). */
+  imagesNoted(turnId: string, images: CallImages): void {
+    const t = this.turn(turnId)
+    if (!t || t.fenced === 1 || !['starting', 'live', 'ending'].includes(t.state)) return
+    const noted = CallImagesSchema.parse(images)
+    this.emit(t.run_id, turnId, { type: 'images', turnId, ...noted })
+    this.trace(turnId, this.d.now(), { images: JSON.stringify(noted) })
+  }
+
   /** File confirms, one at a time per turn, each idempotent by `(turnId, seq)` (4.2.6). */
   async drainEffects(turnId: string): Promise<void> {
     if (this.draining.has(turnId)) return
@@ -723,7 +733,7 @@ export class AgentCoreIngest extends AgentCoreStart {
         if (!gone && file && preview) {
           this.emit(row.run_id, turnId, { type: 'file.preview', turnId, fileId: file.id, pages: file.previewPages ?? 0 })
         } else if (!gone && file) {
-          this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType, ...(file.parts === undefined ? {} : { parts: file.parts }) })
+          this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType, ...(file.parts === undefined ? {} : { parts: file.parts }), ...(file.image === undefined ? {} : { image: file.image }) })
           // A saved file is a Library file and an Activity line for the whole team.
           this.d.live?.changed(['library', 'activity'], null)
         }

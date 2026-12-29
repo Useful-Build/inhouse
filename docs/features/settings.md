@@ -35,6 +35,17 @@ Settings: dropdowns and fields
   Covered:  e2e/sample-data.spec.ts, e2e/menus.spec.ts,
             src/agent/http/answers-in-any-order.property.test.ts (a refused change, whatever was read meanwhile)
 
+Settings: Inhouse agent, making images
+  Path:     Settings -> Inhouse agent
+  Selector: the switch "Make images"
+  Expected: a brand setting (`t:images`), on unless an Admin turns it off; a Member reads it as text and the server refuses
+            their write (403). Off, `make_image` and `remove_background` refuse from the next call and say an Admin
+            turned it off. A brand makes at most 200 pictures a day (Berlin time), cut-outs included, and each one counts
+            toward the monthly spending limit
+  Covered:  e2e/chat-images.spec.ts, e2e/api/make-image.spec.ts, server/mcp/tools/images/tools.test.ts,
+            server/images/make.test.ts (the day's limit), src/screens/settings/web-and-spend.test.ts
+  Gaps:     none known
+
 Settings: Inhouse agent web tools
   Path:     Settings -> Inhouse agent
   Selector: switches "Search the web" and "Read web pages", the region "Websites it may read" (Stage 2 A2, mockup 2B):

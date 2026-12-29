@@ -10,6 +10,7 @@ import type { InhouseToolName, ToolHandler } from '../server/tool.ts'
 import { handlers as approvals } from './approvals/index.ts'
 import { checkBack } from './check-back/index.ts'
 import { handlers as history } from './history/index.ts'
+import { makeImage, removeBackground } from './images/index.ts'
 import { handlers as library } from './library/index.ts'
 import { handlers as memory } from './memory/index.ts'
 import { handlers as notifications } from './notifications/index.ts'
@@ -34,6 +35,7 @@ const AREAS: readonly Area[] = [
   ['library', library],
   ['check-back', { check_back: checkBack }],
   ['supply', supply],
+  ['images', { make_image: makeImage, remove_background: removeBackground }],
 ]
 
 /** The map the server serves, or a thrown error naming what breaks the rules. Exported for its tests. */

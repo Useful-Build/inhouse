@@ -1,4 +1,4 @@
-// Skills (P6a acceptance 7, route 79). Every role sees the seven built-in skills, each with no stage tag at Watch.
+// Skills (P6a acceptance 7, route 79). Every role sees the built-in skills, each with no stage tag at Watch.
 // The built-ins precede any brand skills, whose access and metadata are covered in brand-skills.spec.ts.
 // This spec uses the API and runs on deployed test builds too.
 import { readFileSync } from 'node:fs'
@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 import { actor, call, expectError } from './kit.ts'
 import type { Who } from './kit.ts'
 
-const BUILT_INS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner']
+const BUILT_INS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'images']
 
 for (const who of ['admin', 'memberA'] as Who[]) {
   test(`${who} gets all seven built-in skills first, none with a stage`, async ({ request }) => {
@@ -30,7 +30,7 @@ const file = (name: string) => readFileSync(new URL(`../../runner/image/plugin/s
 
 test("each built-in is listed with the file's own description and the date its page carries; its page is the file's own text (U-07, U-08)", async ({ request }) => {
   const list = (await call(request, actor('admin'), 'GET', '/api/skills')).json as { n: string; d: string; updatedAt?: { ms: number } }[]
-  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner']) {
+  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'images']) {
     const entry = list.find(s => s.n === name)!
     expect(entry.d, name).toBe(/^description: (.*)$/m.exec(file(name))![1])
     const r = await call(request, actor('admin'), 'GET', `/api/skills/${name}`)

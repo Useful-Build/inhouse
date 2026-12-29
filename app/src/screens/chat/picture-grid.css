@@ -1,0 +1,56 @@
+/* The grid of an answer's pictures (PictureGrid.tsx). The silk over a picture still being made is two drawn sheets that drift
+ * on 12 and 17 second loops, by transforms only: 450 units of cloth seen 150 at a time, with room to travel past either
+ * edge of a tile, and tiles side by side show adjoining views, so one ribbon runs across the grid. */
+.pictures { container-type: inline-size; width: 100%; }
+.picture-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.picture-grid[data-single] { grid-template-columns: minmax(0, 1fr); max-width: 380px; }
+.picture-tile { width: 100%; align-self: start; border-radius: var(--radius-xl); }
+.picture-tile, .picture-thumb { position: relative; min-width: 0; overflow: hidden; contain: layout paint; isolation: isolate; background: var(--card); }
+.picture-tile::after, .picture-thumb::after { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--border); pointer-events: none; }
+.picture-tile img, .picture-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A chart or a drawing keeps its edges: only a made picture fills its tile. */
+.picture-tile[data-whole] img { object-fit: contain; padding: 8px; }
+.picture-open { position: absolute; inset: 0; cursor: zoom-in; border-radius: inherit; }
+.picture-open:focus-visible { outline: 3px solid var(--card); outline-offset: -4px; box-shadow: inset 0 0 0 6px var(--ring); }
+.picture-actions { position: absolute; inset: auto 8px 8px; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: 5px; pointer-events: none; }
+.picture-actions > * { pointer-events: auto; }
+.picture-actions > :last-child { margin-left: auto; }
+.picture-edit { opacity: 0; transition: opacity .15s; }
+.picture-tile:is(:hover, :focus-within) .picture-edit { opacity: 1; }
+@media (hover: none), (pointer: coarse) { .picture-edit { opacity: 1; } }
+
+.picture-grid[data-folded] > :nth-child(n+7), .picture-strip > :nth-child(-n+2) { display: none; }
+.picture-strip { display: flex; align-items: center; gap: 3px; }
+.picture-thumb { display: block; width: 28px; aspect-ratio: 1; border-radius: var(--radius-sm); }
+
+@container (width < 520px) {
+  .picture-grid:not([data-single]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .picture-grid[data-folded] > :nth-child(n+5) { display: none; }
+  .picture-strip > :nth-child(-n+2) { display: block; }
+  .picture-thumb { width: clamp(22px, 7cqw, 28px); }
+}
+@container (width < 335px) {
+  .picture-edit { width: 32px; padding: 0; }
+  .picture-edit span { display: none; }
+}
+
+.silk { position: absolute; inset: 0 0 -15%; z-index: 2; overflow: hidden; border-radius: 0 0 87% 45% / 0 0 12% 9%; background: var(--app-silk-ground); pointer-events: none; }
+.silk-cloth { position: absolute; inset: 0 0 13.043478%; }
+.silk-sheet { position: absolute; inset: 0 -25%; background: url("./silk/silk-near-light.svg") var(--crop, 0%) center / 300% 100% no-repeat; }
+.silk-sheet[data-far] { background-image: url("./silk/silk-far-light.svg"); }
+.dark .silk-sheet { background-image: url("./silk/silk-near-dark.svg"); }
+.dark .silk-sheet[data-far] { background-image: url("./silk/silk-far-dark.svg"); }
+@keyframes silk-near { from { transform: translate(-14%, 4%) scaleY(.88); } to { transform: translate(14%, -2%) scaleY(1.02); } }
+@keyframes silk-far { from { transform: translate(15%, -6%) scaleY(.92); } to { transform: translate(-15%, 4%) scaleY(1.07); } }
+@keyframes silk-lift { to { transform: translateY(-101%); } }
+@keyframes silk-carry { to { transform: translateY(72%); } }
+@keyframes picture-settle { from { transform: scale(1.045); } }
+
+/* Without motion the sheets rest where they're drawn, and a picture that arrives is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .picture-tile .silk-sheet { animation: silk-near 6s cubic-bezier(.4, 0, .6, 1) -3s infinite alternate; }
+  .picture-tile .silk-sheet[data-far] { animation: silk-far 8.5s cubic-bezier(.4, 0, .6, 1) -4.25s infinite alternate; }
+  .picture-tile[data-lifting] .silk { animation: silk-lift .72s cubic-bezier(.63, .02, .19, 1) forwards; }
+  .picture-tile[data-lifting] .silk-cloth { animation: silk-carry .72s cubic-bezier(.63, .02, .19, 1) forwards; }
+  .picture-tile[data-lifting] img { animation: picture-settle .77s cubic-bezier(.22, 1, .36, 1); }
+}

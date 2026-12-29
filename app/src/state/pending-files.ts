@@ -2,6 +2,9 @@
 // is plain data in the store; a `File` can't be saved or compared, so it waits here. Nothing is kept past the send.
 import type { Attachment } from '../agent/types'
 
+/** The most files one message carries. */
+export const MAX_FILES = 10
+
 const held = new Map<string, File>()
 
 /** Holds a file and answers the key its chip carries. The key is unique to this page load, so a chip saved before a reload can never name a file held after it. */

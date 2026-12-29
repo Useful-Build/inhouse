@@ -14,6 +14,7 @@ export const SCRIPTED_MODEL_CANARY = 'inhouse-scripted-model-canary-7f3c9b21'
 import { TITLE_SYSTEM } from '../../shared/chat-title.ts'
 
 export { SCENARIOS } from './scenarios.ts'
+export { scriptedImage } from './images.ts'
 export { routesFor } from './routes.ts'
 export type { ScenarioRoute } from './routes.ts'
 

@@ -15,11 +15,15 @@
 //   Metadata-only log entries are still saved."
 // - Caching (/ai-gateway/features/caching/): `cf-aig-skip-cache: true`.
 // - Request handling (/ai-gateway/configuration/request-handling/): `cf-aig-max-attempts` sets the attempts (1: no retry).
+// - Images (/ai/models/<id>/ and /ai-gateway/usage/worker-binding-methods/, read 2026-12-29): `env.AI.run(id, input,
+//   { gateway })` for a model another company hosts, paid from the account's Unified Billing credits; the binding needs no
+//   token. `returnRawResponse` hands back the answer as sent: the error the binding would throw drops the provider's own
+//   code, which is what tells a refused prompt from a failure.
 // - Custom metadata (/ai-gateway/observability/custom-metadata/, read 2026-12-08): `cf-aig-metadata`, a JSON object of
 //   string, number or boolean values, at most 10 entries and 12 KB, keys starting `cf.` reserved. Ours names the turn
 //   and the request, so a gateway log line joins the turn's trace.
 import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
-import { createScriptedModel, routesFor, SCENARIOS } from '@scripted-model'
+import { createScriptedModel, routesFor, SCENARIOS, scriptedImage } from '@scripted-model'
 import type { MessagesRequest, ScenarioRoute, ScriptedModel } from '@scripted-model'
 
 export type ModelPath = '/v1/messages' | '/v1/messages/count_tokens'
@@ -29,6 +33,8 @@ export type ModelPath = '/v1/messages' | '/v1/messages/count_tokens'
  * a call outside any turn, the job it does and the request it answers.
  */
 export type CallMeta = { turnId: string; requestId?: string } | { job: string; requestId: string }
+
+const metadataOf = (m: CallMeta): Record<string, string> => ({ ...('job' in m ? { job: m.job } : { turn_id: m.turnId }), ...(m.requestId !== undefined ? { request_id: m.requestId } : {}) })
 
 /** One call upstream. `headers` are the forwarded Messages API headers; credentials are added here only. */
 export type ModelUpstream = (path: ModelPath, init: { body: string; headers: Headers; signal: AbortSignal; meta: CallMeta }) => Promise<Response>
@@ -47,8 +53,7 @@ export function gatewayRequest(baseUrl: string, path: ModelPath, init: { body: s
   headers.set('cf-aig-collect-log-payload', 'false')
   headers.set('cf-aig-skip-cache', 'true')
   headers.set('cf-aig-max-attempts', '1')
-  const m = init.meta
-  headers.set('cf-aig-metadata', JSON.stringify({ ...('job' in m ? { job: m.job } : { turn_id: m.turnId }), ...(m.requestId !== undefined ? { request_id: m.requestId } : {}) }))
+  headers.set('cf-aig-metadata', JSON.stringify(metadataOf(init.meta)))
   return new Request(`${baseUrl.replace(/\/+$/, '')}${path}`, { method: 'POST', headers, body: init.body, signal: init.signal, redirect: 'manual' })
 }
 
@@ -73,6 +78,36 @@ export function gatewayUpstream(env: { AI?: AiGatewayBinding; AI_GATEWAY_ID?: st
     return fetcher(gatewayRequest(base, path, init, env.AI_GATEWAY_TOKEN))
   }
 }
+
+/** One image request upstream (server/model/image-models.ts makes `body`). */
+export type ImageUpstream = (model: string, body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta }) => Promise<Response>
+
+/** The Workers AI binding's `run`, as the image models are called. */
+export interface ImageBinding {
+  run(model: string, input: Record<string, unknown>, options: Record<string, unknown>): Promise<Response>
+}
+
+/** How long one image request may take, held here and at the gateway. */
+export const IMAGE_CALL_MS = 60_000
+
+/** The options of one image call (pure, so their exact shape is tested): one attempt, never cached, its prompt and pictures never logged. */
+export function imageCallOptions(gatewayId: string, init: { signal: AbortSignal; meta: CallMeta }) {
+  return {
+    gateway: { id: gatewayId, skipCache: true, requestTimeoutMs: IMAGE_CALL_MS, retries: { maxAttempts: 1 as const }, metadata: metadataOf(init.meta) },
+    extraHeaders: { 'cf-aig-collect-log-payload': 'false' }, returnRawResponse: true as const, signal: init.signal,
+  }
+}
+
+/** The image models, through the same gateway. */
+export function imageUpstream(env: { AI?: ImageBinding; AI_GATEWAY_ID?: string }): ImageUpstream {
+  return async (model, body, init) => {
+    if (!env.AI || !env.AI_GATEWAY_ID) throw new PreSendError('the AI Gateway is not configured (AI binding, AI_GATEWAY_ID)')
+    return env.AI.run(model, body, imageCallOptions(env.AI_GATEWAY_ID, init))
+  }
+}
+
+/** The scripted image models (test build only, as `scriptedUpstream`). */
+export const scriptedImageUpstream = (): ImageUpstream => async (model, body, init) => scriptedImage(model, body, init.signal)
 
 /**
  * The default scenario, and the marker a test names its own with in a user message (`scenario:<name>`). The newest user

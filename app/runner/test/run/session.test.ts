@@ -34,6 +34,7 @@ import { AUDIT_ACK_MARGIN_MS, LEFT_OUT_NOTE_MAX_CHARS, SDK_MESSAGE_MAX_DEPTH, le
 import { monotonicMs, parseSessionMessage } from '../../src/protocol/local.ts'
 import { sessionEnv } from '../../src/session/env.ts'
 import { BRING_IN_FAILED, LIBRARY_GET_TOOL, NOT_BROUGHT_IN, pathOf } from '../../src/session/library-get.ts'
+import { MAKE_IMAGE_TOOL, NOT_HERE, NOT_SENT, REMOVE_BACKGROUND_TOOL } from '../../src/session/make-image.ts'
 import type { QueryGuards, RunContext } from '../../src/session/seam.ts'
 import { AUDIT_HOOK_TIMEOUT_S, AuditRefusedError } from '../../src/guards/audit.ts'
 import { DEFER, DEFERRED_TOOLS, deferHook } from '../../src/guards/defer.ts'
@@ -1058,6 +1059,64 @@ describe('the run lifecycle', () => {
       told(BRING_IN_FAILED),
     ])
     expect(h.logs).toContainEqual({ type: 'library_get_restore_failed', code: 'Error' })
+  })
+
+  // Ways it could fail, written first: an image isn't in inputs/ when the model reads the answer; it lands in outputs/, so
+  // the run's end saves it a second time; one that can't be brought in stops the others or isn't said; a refusal brings in anything.
+  it('make_image: each image is in inputs/ before the answer goes back and is not saved again, or the agent is told', async () => {
+    const egress = fakeEgress()
+    const said: unknown[] = []
+    const answered = (...names: string[]) => ({ content: [{ type: 'text', text: 'Made.' }], structuredContent: { message: 'Made.', model: 'm', images: names.map((name) => ({ file_id: 'f_1', name, path: `inputs/${name}` })) } })
+    const q = scriptedQuery(async function* ({ options }) {
+      const matchers = options.hooks!.PostToolUse!.filter((m) => m.matcher?.split('|').includes(MAKE_IMAGE_TOOL))
+      expect(matchers).toHaveLength(1)
+      const post = (response: unknown) =>
+        matchers[0]!.hooks[0]!({ hook_event_name: 'PostToolUse', tool_name: MAKE_IMAGE_TOOL, tool_input: {}, tool_response: response, tool_use_id: 't', session_id: 's', transcript_path: '', cwd: options.cwd! } as never, 't', { signal: new AbortController().signal })
+      // The Worker saved both to the chat's outputs mid-run.
+      egress.files.set('outputs/mug-1.jpg', { body: new TextEncoder().encode('one') })
+      egress.files.set('outputs/mug-2.jpg', { body: new TextEncoder().encode('two') })
+      said.push(await post(answered('mug-1.jpg', 'gone.jpg', 'mug-2.jpg')))
+      said.push(await post({ content: [{ type: 'text', text: 'No picture was made.' }], structuredContent: { error: 'policy', message: 'No picture was made.' }, isError: true }))
+      expect(readdirSync(join(options.cwd!, 'inputs')).sort()).toEqual(['mug-1.jpg', 'mug-2.jpg'])
+      expect(readFileSync(join(options.cwd!, 'inputs', 'mug-2.jpg'), 'utf8')).toBe('two')
+      expect(readdirSync(join(options.cwd!, 'outputs'))).toEqual([])
+      yield result
+    })
+    const h = harness(q.query, testQueryGuards, { egress })
+    h.deliver({ type: 'run', config: config({ prompt: 'go', fileCaps: { maxFileBytes: 1000, maxFilesPerTurn: 5, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] } }) })
+    await h.done
+    expect(types(h.events())).toEqual(['sdk', 'checkpoint', 'finished'])
+    expect(said).toEqual([{ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: NOT_HERE(['inputs/gone.jpg']) } }, {}])
+  })
+
+  // Ways it could fail, written first: a call runs with a file the server never got; a file id or an inputs/ path is sent;
+  // a mask is saved among the answer's files; a refused call isn't told why.
+  it('an image tool: the outputs/ files a call names are sent before it runs, and one that cannot be refuses the call', async () => {
+    const egress = fakeEgress()
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+    const said: unknown[] = []
+    const q = scriptedQuery(async function* ({ options }) {
+      const matchers = options.hooks!.PreToolUse!.filter((m) => new RegExp(`^(${m.matcher})$`).test(REMOVE_BACKGROUND_TOOL))
+      expect(matchers).toHaveLength(1)
+      expect(matchers[0]).toMatchObject({ onFailure: 'block' })
+      const pre = (tool: string, input: unknown) =>
+        matchers[0]!.hooks[0]!({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input, tool_use_id: 't', session_id: 's', transcript_path: '', cwd: options.cwd! } as never, 't', { signal: new AbortController().signal })
+      writeFileSync(join(options.cwd!, 'outputs', 'mask.png'), png)
+      writeFileSync(join(options.cwd!, 'outputs', 'notes.png'), 'only words')
+      said.push(await pre(MAKE_IMAGE_TOOL, { prompt: 'p', references: ['f_cccccccccccccccccccccc'], mask: 'outputs/mask.png' }))
+      expect(egress.calls.filter((c) => c.startsWith('PUT '))).toEqual(['PUT /files/outputs/mask.png'])
+      said.push(await pre(REMOVE_BACKGROUND_TOOL, { images: ['outputs/notes.png'] }))
+      said.push(await pre(REMOVE_BACKGROUND_TOOL, { images: ['outputs/gone.png'] }))
+      said.push(await pre('mcp__inhouse__memory_search', { images: ['outputs/gone.png'] }))
+      rmSync(join(options.cwd!, 'outputs', 'notes.png'))
+      yield result
+    })
+    const h = harness(q.query, testQueryGuards, { egress })
+    h.deliver({ type: 'run', config: config({ prompt: 'go', fileCaps: { maxFileBytes: 1000, maxFilesPerTurn: 5, maxRestoreBytes: 1000, allowedTypes: ['image/png', 'text/plain'] } }) })
+    await h.done
+    const denied = (why: string) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `No picture was made: ${why}` } })
+    expect(said).toEqual([{}, denied(NOT_SENT.not_a_picture('outputs/notes.png')), denied(NOT_SENT.missing('outputs/gone.png')), {}])
+    expect(types(h.events())).not.toContain('file_saved')
   })
 
   it('pathOf reads the answered path from the MCP result however it comes, and none from a refusal', () => {

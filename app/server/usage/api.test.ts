@@ -80,6 +80,15 @@ describe('route 42', () => {
     expect(u.breakdown.tool).toEqual([])
   })
 
+  it("an image model's spend is a row under its own name", () => {
+    const row = (key: string) => ({ key, name: null, micro: 30_000, conversations: 1, questions: 2 })
+    const view = { month: '2026-11', current: true, capMicro: 0, alertPct: 80, spentMicro: 90_000, conversations: 1, questions: 2, jobsRun: 0, dailyMicro: [], people: [], jobs: [], months: ['2026-11'], alertsChannel: false }
+    expect(toUsageData({ ...view, models: ['meta/muse-image-2.0', 'google/nano-banana-3', 'someone/else'].map(row) }).breakdown.model).toEqual([
+      { name: 'Muse Image 2.0', sub: '2 questions', spent: usd(3), conversations: 1 }, { name: 'Nano Banana 3', sub: '2 questions', spent: usd(3), conversations: 1 },
+      { name: 'someone/else', sub: '2 questions', spent: usd(3), conversations: 1 },
+    ])
+  })
+
   it('marks follow the cap as it is now: lowered, reached and crossed; raised, both clear (failure 3)', async () => {
     await setSetting('s:cap', '$4')
     expect(await usage()).toMatchObject({ cap: usd(400), capReached: true, alertCrossed: true })

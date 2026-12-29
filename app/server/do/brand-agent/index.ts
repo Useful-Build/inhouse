@@ -11,6 +11,7 @@ import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import { ProposedRuleSchema, RoutineCardSchema } from '../../../shared/contract/chat.ts'
+import type { CallImages } from '../../../shared/contract/images.ts'
 import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
 import { asksDeps, checkBackDeps, composePorts, jobDeps, wireP6 } from './compose.ts'
@@ -562,6 +563,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** A file the server saved for an open turn (core-ingest.ts `emitTurnFile`): its confirm and its `file` event, as a runner's save. */
   async emitTurnFile(turnId: string, path: string, sha256: string): Promise<boolean> {
     return this.core.emitTurnFile(turnId, path, sha256)
+  }
+  async imagesNoted(turnId: string, images: CallImages): Promise<void> {
+    this.core.imagesNoted(turnId, images)
   }
   /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> {

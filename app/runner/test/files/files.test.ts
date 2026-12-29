@@ -30,6 +30,7 @@ import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import { RunEventBody, type FileCaps } from '../../../shared/protocol/index.ts'
 import { LEFT_OUT_MAX, REFUSALS_MAX, capLeftOut, createFiles, filesPath, localPath, snapshotOutputs } from '../../src/files/files.ts'
+import { LEND_MAX_BYTES, createLend, type Files } from '../../src/files/lend.ts'
 import { closeDir, openDir, openFileIn, readPrefix } from '../../src/files/safe-dir.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
 import { HTML_STAMP } from '../../../shared/files/safe-markup.ts'
@@ -121,6 +122,8 @@ function files(c: FileCaps = caps(), preview?: Preview | null) {
   const logs: Record<string, unknown>[] = []
   return { f: createFiles({ fetch: egress.fetch, proxyUrl: PROXY_URL, cwd, caps: c, log: (e) => logs.push(e), ...(preview === undefined ? {} : { preview }) }), logs }
 }
+
+const lendOf = (f: Files) => createLend({ fetch: (url, init) => egress.fetch(url, init), proxyUrl: PROXY_URL, cwd, log: () => undefined, files: () => f })
 
 async function saveAll(c: FileCaps = caps(), before = new Map<string, string>()) {
   const events: RunEventBody[] = []
@@ -1121,6 +1124,46 @@ describe('restoring the chat files', () => {
     expect(asked.sort()).toEqual(['inputs/huge.csv', 'inputs/many.csv'])
     expect(logs.filter((l) => l.type === 'file_restore_skipped')).toHaveLength(2)
     expect(await f.bringIn('inputs/not-listed.csv')).toBe('missing')
+  })
+
+  // Ways lending can fail, written first: a file outside outputs/, a symlink or a second link to one is sent; a type the
+  // models don't take goes out; an unchanged file is sent twice, or a changed one not again; a working file is saved as one
+  // of the answer's; the answer's own file isn't, for having been a working file before; a send that fails passes as sent.
+  it('lends a picture from outputs/ once, and saves it at the end only if it changed after', async () => {
+    mkdirSync(join(cwd, 'outputs', 'masks'), { recursive: true })
+    writeFileSync(join(cwd, 'outputs', 'crop.png'), PNG)
+    writeFileSync(join(cwd, 'outputs', 'masks', 'm.png'), PNG)
+    const { f } = files()
+    const lend = lendOf(f)
+    const events: RunEventBody[] = []
+    expect([await lend('outputs/crop.png'), await lend('outputs/crop.png'), await lend('outputs/masks/m.png')]).toEqual(['sent', 'sent', 'sent'])
+    expect(egress.calls).toEqual(['PUT /files/outputs/crop.png', 'PUT /files/outputs/masks/m.png'])
+    writeFileSync(join(cwd, 'outputs', 'crop.png'), Buffer.concat([PNG, PNG]))
+    expect(await lend('outputs/crop.png')).toBe('sent')
+    expect(egress.files.get('outputs/crop.png')!.body).toHaveLength(PNG.length * 2)
+    // The agent then made its answer under the same name.
+    writeFileSync(join(cwd, 'outputs', 'crop.png'), Buffer.concat([PNG, PNG, PNG]))
+    await f.save(new Map(), (e) => events.push(e))
+    expect(events).toEqual([expect.objectContaining({ type: 'file_saved', path: 'outputs/crop.png' })])
+  })
+  it('lends nothing it may not read or the models cannot take, and a failed send throws', async () => {
+    mkdirSync(join(cwd, 'outputs'), { recursive: true })
+    mkdirSync(join(cwd, 'inputs'), { recursive: true })
+    const secret = join(elsewhere, 'secret.png')
+    for (const at of [secret, join(cwd, 'inputs', 'a.png')]) writeFileSync(at, PNG)
+    symlinkSync(secret, join(cwd, 'outputs', 'link.png'))
+    symlinkSync(elsewhere, join(cwd, 'outputs', 'dir'))
+    linkSync(secret, join(cwd, 'outputs', 'hard.png'))
+    writeFileSync(join(cwd, 'outputs', 'a.gif'), GIF)
+    writeFileSync(join(cwd, 'outputs', 'a.png'), PDF)
+    writeFileSync(join(cwd, 'outputs', 'huge.png'), Buffer.concat([PNG, Buffer.alloc(LEND_MAX_BYTES)]))
+    const lend = lendOf(files().f)
+    for (const path of ['outputs/link.png', 'outputs/dir/secret.png', 'outputs/hard.png', 'outputs/gone.png', 'outputs/', 'outputs/../inputs/a.png', 'inputs/a.png']) expect(await lend(path), path).toBe('missing')
+    expect([await lend('outputs/a.gif'), await lend('outputs/a.png'), await lend('outputs/huge.png')]).toEqual(['not_a_picture', 'not_a_picture', 'too_large'])
+    expect(egress.calls).toEqual([])
+    writeFileSync(join(cwd, 'outputs', 'ok.png'), PNG)
+    egress.fail = () => 503
+    await expect(lend('outputs/ok.png')).rejects.toThrow('503')
   })
 
   it('a restored file is not saved again at the run end', async () => {

@@ -34,6 +34,8 @@ export type Move =
   | { do: 'helper ends'; well: boolean }
   /** `pages`: of a deck's preview, or of any other file as counted when it was saved. */
   | { do: 'file'; deck: boolean; pages: number | null | 'unsaid' }
+  /** An image model's call of two pictures: one that comes, and one that comes too or doesn't. */
+  | { do: 'images'; missed: boolean }
   | { do: 'file refused'; reason: FileRefusalReason }
   | { do: 'files left out' }
   | { do: 'job progress' }
@@ -62,6 +64,7 @@ const moveArb: fc.Arbitrary<Move> = fc.oneof(
   { weight: 3, arbitrary: fc.constant({ do: 'helper starts' as const }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant('helper ends' as const), well: fc.boolean() }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant('file' as const), deck: fc.boolean(), pages: fc.constantFrom(3, null, 'unsaid' as const) }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant('images' as const), missed: fc.boolean() }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant('file refused' as const), reason: fc.constantFrom(...Object.values(FILE_REFUSAL)) }) },
   { weight: 1, arbitrary: fc.constant({ do: 'files left out' as const }) },
   { weight: 1, arbitrary: fc.constant({ do: 'job progress' as const }) },
@@ -239,6 +242,21 @@ export class Play {
         await env.DB.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, preview_key, preview_bytes)
           VALUES (?, ?, 'output', ?, ?, ?, 10, ?, ?, 'pending', ?, NULL, ?, ?, ?)`).bind(id, chat, `outputs/${name}`, name, type, sha, `chats/${id}`, t.turn_id, h.clock.now + ++this.files, m.deck && m.pages !== null ? `chats/${id}.pdf` : null, m.deck && m.pages !== null ? 5 : null).run()
         this.push({ type: 'file_saved', path: `outputs/${name}`, bytes: 10, contentType: type, sha256: sha, ...(!m.deck && typeof m.pages === 'number' && m.pages > 0 ? { parts: m.pages } : {}) }, ...(m.deck && m.pages !== 'unsaid' ? [ev.filePreview(`outputs/${name}`, sha, m.pages)] : []))
+        return this.said(m)
+      }
+      case 'images': {
+        if (t === undefined) return
+        const call = { call: id22('i_'), count: 2, width: 4, height: 5 }
+        h.core.imagesNoted(t.turn_id, { ...call, notMade: [] })
+        // The server saves each picture itself (images/make.ts), no runner in between.
+        for (const n of m.missed ? [2] : [2, 1]) {
+          const id = id22('f_')
+          const sha = String(made).padStart(64, '0')
+          await env.DB.prepare(`INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, ai_model, ai_call, ai_n, width, height)
+            VALUES (?, ?, 'output', ?, ?, 'image/jpeg', 10, ?, ?, 'pending', ?, NULL, ?, 'meta/muse-image-2.0', ?, ?, 400, 500)`).bind(id, chat, `outputs/${id}.jpg`, `${id}.jpg`, sha, `chats/${id}`, t.turn_id, h.clock.now + ++this.files, call.call, n).run()
+          h.core.emitTurnFile(t.turn_id, `outputs/${id}.jpg`, sha)
+        }
+        if (m.missed) h.core.imagesNoted(t.turn_id, { ...call, notMade: [{ n: 1, why: 'late' }] })
         return this.said(m)
       }
       case 'file refused':

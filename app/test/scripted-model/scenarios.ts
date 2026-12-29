@@ -10,6 +10,7 @@ import { firstUserText, HARNESS_MODEL, LEAK_CHECK_SCENARIOS, pageSummaryOf, resu
 import { LEAK_OPEN_SCENARIOS } from './scenarios/leak-open.ts'
 import { KEPT_FILES_SCENARIOS } from './scenarios/kept-files.ts'
 import { LEAK_FILE_SCENARIOS } from './scenarios/leak-file.ts'
+import { IMAGE_SCENARIOS } from './scenarios/images.ts'
 import { LIBRARY_SCENARIOS } from './scenarios/library.ts'
 import { TYPED_LINK_SCENARIOS } from './scenarios/typed-link.ts'
 import { subagentScenarios } from './scenarios/subagents.ts'
@@ -975,6 +976,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...LEAK_FILE_SCENARIOS,
   ...KEPT_FILES_SCENARIOS,
   ...LIBRARY_SCENARIOS,
+  ...IMAGE_SCENARIOS,
   ...ACTIONS_SCENARIOS,
   ...INJECTION_SCENARIOS,
   ...ANYTOOL_SCENARIOS,

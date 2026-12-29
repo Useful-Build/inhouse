@@ -13,14 +13,23 @@ import Zoom from 'yet-another-react-lightbox/plugins/zoom'
 import 'yet-another-react-lightbox/styles.css'
 import { svgSize } from '@/lib/svg-size'
 import { useOwnEscape } from '@/lib/use-own-escape'
-import { IconButton, Window } from '../../ui'
+import { Button, IconButton, Window } from '../../ui'
 
 /** One picture or video the viewer shows. `src` is a same-origin address; `download` saves the file (or says why not). */
-export type LargeMedia = { name: string; src: string; download: () => void | Promise<void> } & (
+export type LargeMedia = {
+  name: string; src: string; download: () => void | Promise<void>
+  /** Under the picture: what it is ("4:5 · Muse Image 2.0"). */
+  note?: string
+  /** Puts it in the composer to be changed; the viewer closes first. */
+  edit?: () => void
+} & (
   | { kind: 'image' | 'svg' }
   /** A video's type for the player, its own size in pixels once known, and the second to open at. */
   | { kind: 'video'; contentType: string; width?: number; height?: number; at?: number }
 )
+
+/** The foot's height (h-16), which the picture's room ends above. */
+const FOOT_HEIGHT = 64
 
 type Size = { width: number; height: number }
 
@@ -62,6 +71,20 @@ function Download({ item }: { item: LargeMedia }) {
   return <IconButton icon="download" label={`Download ${item.name}`} tip="Download" size={22} disabled={busy} aria-busy={busy || undefined} onClick={() => { void run() }} />
 }
 
+/** Under a picture the agent made: its name, its shape and the model that made it, and the way to change it. */
+function Foot({ item, onClose }: { item: LargeMedia; onClose: () => void }) {
+  const { edit } = item
+  return (
+    <div data-viewer-foot className="absolute inset-x-0 bottom-0 z-raised flex h-16 items-center justify-between gap-3 bg-background px-5">
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium">{item.name}</p>
+        {item.note !== undefined && <p className="truncate text-xs text-muted-foreground">{item.note}</p>}
+      </div>
+      {edit && <Button size="sm" onClick={() => { onClose(); edit() }}>Use as reference</Button>}
+    </div>
+  )
+}
+
 /**
  * `items` large, opened on `index`: Left and Right (or a swipe) page through them, + and - or a pinch zoom a picture,
  * a video plays with the browser's own controls. Escape, Close, a click on the backdrop or a pull down closes it, and
@@ -90,6 +113,7 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
   useOwnEscape(onClose)
   const current = items[at] ?? items[0]
   // A picture is laid out once, at its real shape: the lightbox waits for every SVG's size.
+  const foot = current.note !== undefined || current.edit !== undefined
   const ready = items.every(m => m.kind !== 'svg' || m.src in sizes)
   // The lightbox goes back to the `index` it is given whenever its slides or that index change, so it gets the slide
   // it shows now and one list for as long as the files and their sizes stay the same: paging then stays where it went.
@@ -106,9 +130,11 @@ export default function ImageWindow({ items, index, onClose }: { items: readonly
             controller={{ closeOnBackdropClick: true, closeOnPullDown: true, closeOnEscape: false }}
             carousel={{ finite: true, preload: 1 }} zoom={{ maxZoomPixelRatio: 2 }} video={{ preload: 'metadata' }}
             on={{ view: ({ index: i }) => setAt(i) }}
-            toolbar={{ buttons: ['zoom', <Download key="download" item={current} />, 'close'] }}
+            styles={foot ? { container: { bottom: FOOT_HEIGHT } } : undefined}
+            toolbar={{ buttons: [items.length > 1 ? <span key="at" className="mr-1 text-sm text-foreground-3 tabular-nums">{at + 1} of {items.length}</span> : null, 'zoom', <Download key="download" item={current} />, 'close'] }}
             render={items.length > 1 ? undefined : { buttonPrev: () => null, buttonNext: () => null }} />
         )}
+        {foot && <Foot item={current} onClose={onClose} />}
       </div>
     </Window>
   )

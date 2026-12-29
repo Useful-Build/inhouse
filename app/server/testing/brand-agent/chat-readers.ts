@@ -17,7 +17,8 @@ import { jobShown } from '../../../src/screens/chat/job-status'
 import { eachFileOnce, mergeHistory, upsert } from '../../../src/screens/chat/notes'
 import { isFailedStep } from '../../../src/screens/chat/step-data'
 import { historyMessages } from '../../../src/screens/chat/turn-text'
-import { emptyView, filesOfTurns, reduce } from '../../../src/screens/chat/view'
+import { emptyView, filesOfTurns, imageCallsOf, reduce } from '../../../src/screens/chat/view'
+import { placesOf, type Place } from '../../../src/screens/chat/made-images'
 import type { ChatView } from '../../../src/screens/chat/view'
 import { getChat } from '../../api/chats.ts'
 import { ctx, personPrincipal } from '../../db/test-support.ts'
@@ -221,6 +222,7 @@ export class Tab {
       const hs = frames === undefined ? null : helpersOf(frames)
       return [id, {
         files: filesOfTurns(this.view, this.history?.files, new Set([id])).map(fileSeen),
+        places: placesOf(filesOfTurns(this.view, this.history?.files, new Set([id])), imageCallsOf(this.view, new Map(Object.entries(this.history?.steps ?? {})), new Set([id]))).map(placeSeen),
         steps: live === undefined ? was.steps : live.map(s => stepSeen(s.label, s.tool, s.failed === true, s.ran === true)),
         helpers: hs === null ? was.helpers : hs.map(helperSeen),
         row: hs === null ? was.row : helpersSettled('', hs, stoppedTurn(frames!)),
@@ -234,6 +236,8 @@ export class Tab {
 
 export interface TurnSeen {
   files: string[]
+  /** The places of its pictures: each one's file, or why it isn't there. */
+  places: string[]
   steps: string[]
   helpers: string[]
   /** The words of the turn's steps row about its helpers. */
@@ -243,6 +247,7 @@ export interface Seen { messages: string[]; ids: string[]; turns: Record<string,
 
 /** The whole record, so a field it gets later is compared from that day. */
 const fileSeen = (f: TurnFile): string => `${f.name}: ${JSON.stringify(f, Object.keys(f).sort())}`
+const placeSeen = (p: Place): string => `${p.key} ${p.width}x${p.height} ${p.state === 'ready' ? p.file.fileId : p.state === 'failed' ? p.why : 'waiting'}`
 const stepSeen = (label: string, tool: string | undefined, failed: boolean, ran: boolean): string =>
   `${label} [${tool ?? ''}]${failed ? ' failed' : ''}${ran ? ' ran' : ''}`
 const helperSeen = (h: HelperInfo): string =>
@@ -265,6 +270,7 @@ export function storedSeen({ h, id: chatId, owner }: Chat, s: Stored): Seen {
     const summary = s.steps[id] ?? stepsSummaryOf(trace)
     return [id, {
       files: s.files.filter(f => f.turnId === id).map(fileSeen),
+      places: placesOf(s.files.filter(f => f.turnId === id), (summary.images ?? []).map(c => ({ ...c, live: false }))).map(placeSeen),
       // Only its calls: the model's own steps and a hook's refusal are lines of the trace window, never of the live row.
       steps: trace.steps.filter(x => x.kind === 'tool').map(x => stepSeen(x.label, x.detail === '' ? undefined : x.detail, isFailedStep(x), x.ran === true)),
       helpers: helpersOfTrace(trace).map(helperSeen),

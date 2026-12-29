@@ -61,10 +61,10 @@ export function filesPath(path: string): string | null {
 /** A snapshot of `outputs/`: path -> size, mtime and inode, to tell new and changed files at the run's end. */
 export type Snapshot = Map<string, string>
 
-const sig = (s: { size: number; mtimeMs: number; ino: number }) => `${s.size}:${s.mtimeMs}:${s.ino}`
+export const sig = (s: { size: number; mtimeMs: number; ino: number }) => `${s.size}:${s.mtimeMs}:${s.ino}`
 
 /** Splits `a/b/c` into its folders and its name. */
-function split(rel: string) {
+export function split(rel: string) {
   const parts = rel.split('/')
   return { folders: parts.slice(0, -1), name: parts.at(-1)! }
 }
@@ -120,7 +120,7 @@ export function errnoOf(e: unknown): { code: string; syscall?: string } {
 }
 
 /** `outputs/`, opened as a real folder; null (logged) when it's missing, a symlink or not a folder. */
-async function openOutputs(cwd: string, log: (entry: Record<string, unknown>) => void): Promise<Dir | null> {
+export async function openOutputs(cwd: string, log: (entry: Record<string, unknown>) => void): Promise<Dir | null> {
   try {
     return await openDir(join(cwd, OUTPUTS))
   } catch (e) {
@@ -154,7 +154,7 @@ export async function snapshotOutputs(cwd: string, log: (entry: Record<string, u
 /** Thrown when a save is cut by its signal (a stop's deadline). */
 class Cut extends Error {}
 
-function untilAborted<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+export function untilAborted<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (signal === undefined) return p
   if (signal.aborted) return Promise.reject(new Cut())
   return new Promise<T>((res, rej) => {
@@ -276,9 +276,12 @@ export function createFiles(deps: {
 
   type Brought = { kind: 'here' | 'skipped' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' } | { kind: 'restored'; bytes: number }
 
-  /** Brings one listed file into its place, within the run's budget, or says why it isn't there (a stale copy removed). */
-  async function bringOne(f: FileListing['files'][number], tops: Map<string, Dir>, signal: AbortSignal | undefined): Promise<Brought> {
-    const url = filesPath(f.path)
+  /**
+   * Brings one listed file into its place, within the run's budget, or says why it isn't there (a stale copy removed).
+   * `from`: the path it's listed at, when its place here is another.
+   */
+  async function bringOne(f: FileListing['files'][number], tops: Map<string, Dir>, signal: AbortSignal | undefined, from = f.path): Promise<Brought> {
+    const url = filesPath(from)
     if (localPath(cwd, f.path) === null || url === null) {
       log({ type: 'file_restore_skipped', reason: 'bad path', bytes: f.bytes })
       return { kind: 'skipped' }
@@ -479,13 +482,15 @@ export function createFiles(deps: {
 
   /**
    * Brings the chat's file at `path` (a `library_get` copy) into its place mid-run, as `restore` would, and says
-   * whether it's there now: `missing` when the chat's files don't hold it (or it can't be put there).
+   * whether it's there now: `missing` when the chat's files don't hold it (or it can't be put there). `place`: where it
+   * goes, when that isn't its own path: a file the server saved to `outputs/` mid-run is copied into `inputs/`, since
+   * whatever is new in `outputs/` at the run's end is saved again.
    */
-  function bringIn(path: string, signal?: AbortSignal): Promise<'here' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' | 'missing'> {
+  function bringIn(path: string, signal?: AbortSignal, place = path): Promise<'here' | 'over_budget' | 'too_many_tokens' | 'too_big_to_check' | 'missing'> {
     return serial(() => withListing(signal, async (tops, listing) => {
       const f = listing.files.find((x) => x.path === path)
       if (f === undefined) return 'missing'
-      const b = await bringOne(f, tops, signal)
+      const b = await bringOne({ ...f, path: place }, tops, signal, path)
       return b.kind === 'restored' ? 'here' : b.kind === 'skipped' ? 'missing' : b.kind
     }))
   }
@@ -564,7 +569,7 @@ export function createFiles(deps: {
       const st = await lstatIn(dir, name).catch(() => null)
       if (st === null) return
       if (!st.isFile()) return refuse({ type: 'file_refused', path: shown, reason: 'type_not_allowed' })
-      if (before.get(rel) === sig(st)) return void handled.add(shown)
+      if (before.get(rel) === sig(st) || working.get(path) === sig(st)) return void handled.add(shown)
       // A `#` in the file's own name is saved as `No.` (the files route can't carry it); one in a folder name is still
       // refused (`filesPath`), since only the file is renamed on the agent's disk. The stored path is what the Library and
       // the next run see.
@@ -739,7 +744,11 @@ export function createFiles(deps: {
     await emit({ type: 'file_preview', path, sha256, pages })
   }
 
-  return { restore, bringIn, save }
+  /** A working file, as it stood when a tool took it (lend.ts): not one of the answer's unless it changed since. */
+  const working = new Map<string, string>()
+  const leaveOut = (path: string, was: string): void => { working.set(path, was) }
+
+  return { restore, bringIn, leaveOut, save }
 }
 
 /** The local path for a listed file: under `inputs/` or `outputs/` of the work folder, or null. */

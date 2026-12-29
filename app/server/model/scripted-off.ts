@@ -17,3 +17,6 @@ export const createScriptedModel: Real['createScriptedModel'] = () => {
 export const SCENARIOS: Real['SCENARIOS'] = {}
 /** No routes outside the test build. */
 export const routesFor: Real['routesFor'] = () => []
+export const scriptedImage: Real['scriptedImage'] = () => {
+  throw new Error('The scripted image models are not in this build.')
+}

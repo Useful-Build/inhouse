@@ -13,7 +13,10 @@
 // root's limit or cut, a continuation's failure the job carries on from or retries, or the server's cut. The server's
 // history projection (projection.ts) keeps no end row for exactly those, so a reload agrees.
 import type { Attachment, AttachmentRef, ChatEvent, ChatMessage, Instant, Money } from '../../agent/types'
+import type { StepsSummary } from '../../../shared/contract/trace'
+import type { AnswerCall } from './made-images'
 import type { TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
+import type { CallImages } from '../../../shared/contract/images'
 import type { JobEndCause, JobOutcome } from '../../../shared/contract/jobs'
 import { FAIL, NOTICE } from '../../../shared/contract/chat-codes'
 import { CHECK_BACK_SOURCE, JOB_TURN_FAILURES_SHOWN, serverTurnText } from '../../../shared/server-turn-text'
@@ -105,6 +108,8 @@ export interface ChatView {
   files: TurnFile[]
   /** A saved deck's preview pages (0: none could be made), by file id, from `file.preview`: a file a reload read gets its word too. */
   previews: Readonly<Record<string, number>>
+  /** Each turn's image calls as they last stood, by turn id, in the order they were made (`images`). */
+  images: Readonly<Record<string, readonly CallImages[]>>
   /** The chat's newest long job in this run, or null. */
   job: JobInfo | null
   /**
@@ -300,7 +305,12 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     case 'helper.ended':
       return v.live === ev.turnId ? { ...v, helperFrames: framed(v, ev.turnId, ev, at.ms) } : v
     case 'file':
-      return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType, ...(ev.parts === undefined ? {} : { parts: ev.parts }) }] }
+      return v.files.some(f => f.fileId === ev.fileId) ? v : { ...v, files: [...v.files, { turnId: ev.turnId, fileId: ev.fileId, name: ev.name, bytes: ev.bytes, contentType: ev.contentType, ...(ev.parts === undefined ? {} : { parts: ev.parts }), ...(ev.image === undefined ? {} : { image: ev.image }) }] }
+    case 'images': {
+      const { type: _, turnId, ...call } = ev
+      const had = v.images[turnId] ?? []
+      return { ...v, images: { ...v.images, [turnId]: had.some(c => c.call === call.call) ? had.map(c => (c.call === call.call ? call : c)) : [...had, call] } }
+    }
     case 'file.preview':
       return v.previews[ev.fileId] === ev.pages ? v : { ...v, previews: { ...v.previews, [ev.fileId]: ev.pages } }
     case 'file.refused':
@@ -411,4 +421,9 @@ export function filesOfTurns(v: ChatView | undefined, stored: readonly TurnFile[
     const pages = v?.previews[f.fileId] ?? f.previewPages
     return pages === f.previewPages ? f : { ...f, previewPages: pages }
   })
+}
+
+/** These turns' image calls: the live events' where this view saw the turn, else its stored summary's; the live turn's still waits for what isn't there. */
+export function imageCallsOf(v: ChatView | undefined, summaries: ReadonlyMap<string, StepsSummary>, turnIds: ReadonlySet<string>): AnswerCall[] {
+  return [...turnIds].flatMap(id => (v?.images[id] ?? summaries.get(id)?.images ?? []).map(c => ({ ...c, live: v?.live === id })))
 }
