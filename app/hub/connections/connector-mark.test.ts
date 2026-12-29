@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { driftBeforeCall } from './drift'
 import { readToolsOf } from './read'
 import { preparedRecord, type ConnectionRecord } from './record'
-import { confirmed, readList, withList } from './snapshot'
+import { confirmed, readList, toolsOf, withList } from './snapshot'
 import { binding } from './testing/kit'
 
 const T = 1_800_000_000_000
@@ -70,7 +70,11 @@ describe('the floor at the confirm', () => {
     const viaConnector = await later(connectorRecord(), true)
     expect(viaConnector.tools.find(t => t.name === 'more')).toMatchObject({ mode: 'ask', added: true })
     expect(confirmAs(viaConnector, 'more', 'read').ok).toBe(true)
-    expect(confirmAs(await later(addressRecord(), false), 'more', 'read')).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    const viaAddress = await later(addressRecord(), false)
+    const classIn = (r: ConnectionRecord) => toolsOf(r, null).tools.find(t => t.name === 'more')!.class
+    expect([classIn(viaConnector), classIn(viaAddress)]).toEqual(['read', 'write'])
+    const allowed = confirmAs(viaAddress, 'more', 'read')
+    expect(allowed.ok && classIn(allowed.record)).toBe('read')
   })
 
   it('an address\'s tool is held to its class too: one hinted as a write is never confirmed read, one hinted read is', async () => {

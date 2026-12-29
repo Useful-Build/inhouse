@@ -1336,6 +1336,25 @@ describe('a connection that is already there', () => {
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ tools: [{ name: 'get_ticket', mode: 'read' }, { name: 'drop_all', mode: 'off' }, { name: 'new_tool', mode: 'ask' }] })
   })
+  test('in a review, the new actions that only read are allowed by name as reads, and the new writes beside them keep asking', async () => {
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    const late = (name: string, readOnlyHint: boolean) => tool(name, { readOnlyHint, class: 'write', mode: 'ask', added: true, confirmedHash: hash(name.length), defHash: hash(name.length) })
+    fake.tools.mockResolvedValue(snapshot([late('list_issues', true), late('get_issue', true), late('save_issue', false)]))
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    await press('Allow the 2 that only read')
+    expect([...page().querySelectorAll('[data-new-read]')].map(e => e.textContent)).toEqual(['List issues', 'Get issue'])
+    // The rows' switches carry the same words, so the question's own button.
+    const yes = [...page().querySelectorAll<HTMLButtonElement>('[role="dialog"][aria-label="Always allow 2 actions that only read?"] button')].find(b => label(b) === 'Always allow')!
+    await act(async () => { yes.click() })
+    expect([...page().querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['list_issues', 'allow'], ['get_issue', 'allow'], ['save_issue', 'approve']])
+    expect(button('Allow the 2 that only read')).toBeUndefined()
+    await press('Confirm and connect')
+    expect(fake.confirmTools.mock.calls.map(c => c[1].tools)).toEqual([[
+      { name: 'list_issues', defHash: hash(11), mode: 'read' }, { name: 'get_issue', defHash: hash(9), mode: 'read' }, { name: 'save_issue', defHash: hash(10), mode: 'ask' },
+    ]])
+  })
   test('a changed tool that sorts past the fifth row still shows above Show all, first in its group, with its note', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     // Eleven writes as confirmed (Ask first, this hash) and two whose text changed: by title they'd be the last rows.

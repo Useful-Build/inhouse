@@ -12,7 +12,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ConnectionToolsAnswer } from '../../../agent/types'
+import type { ConnectionTool, ConnectionToolsAnswer } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 import type { Can } from './testing/mcp-tool-page'
 
@@ -560,6 +560,51 @@ describe('searching Permissions', () => {
     await show({ state: 'live' })
     await openTab('Permissions')
     expect(host.querySelector('[data-added-note]')?.textContent).toBe('2 actions are new since Kestrel Desk was connected. Inhouse asks first, even to read, until an admin changes them.')
+  })
+  // Connected with one read; since then the server added two reads, a write, one with no mark, and one that spends.
+  const renamed = () => {
+    const late = (name: string, n: number, o: Partial<ConnectionTool> = {}) => tool(name, { mode: 'ask', class: 'write', start: 'read', added: true, defHash: hash(n), confirmedHash: hash(n), ...o })
+    return snapshot([
+      tool('list_teams'), late('list_issues', 51), late('get_issue', 52), late('save_issue', 53, { readOnlyHint: false, start: 'ask' }),
+      late('sync_issues', 54, { readOnlyHint: null, start: 'ask' }), late('render_issue', 55, { spends: true }),
+    ])
+  }
+  const question = () => document.body.querySelector('[role="dialog"]')
+  test('the new actions that only read are named in one question and allowed in one save, never a write or one that spends; Cancel sends nothing', async () => {
+    fake.tools.mockResolvedValue(renamed())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    await press('Allow the 2 that only read')
+    expect(question()!.querySelector('h2')!.textContent).toBe('Always allow 2 actions that only read?')
+    expect([...question()!.querySelectorAll('[data-new-read]')].map(e => e.textContent)).toEqual(['List issues', 'Get issue'])
+    await answer('Cancel')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    await press('Allow the 2 that only read')
+    const s = renamed()
+    fake.tools.mockResolvedValue({ ...s, rev: 2, tools: s.tools.map(t => (['list_issues', 'get_issue'].includes(t.name) ? { ...t, mode: 'read' as const, class: 'read' as const, added: false } : t)) })
+    await answer('Always allow')
+    expect(fake.confirmTools.mock.calls).toEqual([['mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [
+      { name: 'list_issues', defHash: hash(51), mode: 'read' }, { name: 'get_issue', defHash: hash(52), mode: 'read' },
+    ] }]])
+    expect(question()).toBeNull()
+    expect(fake.toast).toHaveBeenLastCalledWith('2 actions are always allowed.', expect.anything())
+    expect([...group('read')!.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['list_teams', 'list_issues', 'get_issue'])
+    expect(host.querySelector('[data-allow-new-reads]')).toBeNull()
+    expect(host.querySelector('[data-added-note]')?.textContent).toContain('3 actions are new')
+  })
+  test('nothing offers to allow the new reads to a Member, or where a review classed the actions', async () => {
+    fake.tools.mockResolvedValue({ ...renamed(), manifest: true })
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    expect(host.querySelector('[data-added-note]')).not.toBeNull()
+    expect(host.querySelector('[data-allow-new-reads]')).toBeNull()
+    unmount(); ({ host, root } = mount())
+    fake.me = { name: 'Max', can: MEMBER }
+    fake.tools.mockResolvedValue(renamed())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    expect(host.querySelector('[data-added-note]')).not.toBeNull()
+    expect(host.querySelector('[data-allow-new-reads]')).toBeNull()
   })
   test('no match says so with Clear search, which brings every tool back', async () => {
     fake.tools.mockResolvedValue(many())

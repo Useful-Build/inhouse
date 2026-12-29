@@ -452,7 +452,9 @@ describe('a tool the server adds after connect', () => {
     const blocked = settled(reviewed, 'off')
     const updated = await stored(reviewed, [tool('a'), late('now it says something else')], [], T + 2)
     for (const [label, x] of [['added', r], ['left on Ask', reviewed], ['Blocked', blocked], ['updated', updated]] as const) {
-      expect(as(x, 'read'), label).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+      expect(byName(x, 'later').mode, label).not.toBe('read')
+      expect(as(x, 'read').ok, label).toBe(true)
+      expect(as(x, 'read', classedRead(x, 'a')), label).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
       expect(toolsOf(x, null).tools.find(t => t.name === 'later'), label).toMatchObject({ class: 'write', readOnlyHint: true })
       expect(checkRecord(x), label).toEqual({ ok: true })
     }

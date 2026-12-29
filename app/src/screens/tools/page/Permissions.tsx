@@ -6,7 +6,8 @@
 // gets nothing to press. A change is one route 169 confirm
 // at the generation, revision and hashes the page read, so a bulk change has the same per-tool checks as one tool, and the
 // tab reads the tools again either way and names any that didn't change. Actions the agent can't use are listed last,
-// closed, with the reason. A list past SEARCH_PAST gets a search over titles and descriptions; while it's on, a group's
+// closed, with the reason. Actions the server added after connect that only read are allowed together, by name
+// (`AllowNewReads`). A list past SEARCH_PAST gets a search over titles and descriptions; while it's on, a group's
 // switch sets only its matches, and says so. A tool server can list hundreds of tools, so a row redraws only when its own props change
 // (one stable pick for every row), the groups are worked out once per list, and past LAZY_PAST rows the browser skips
 // laying out the rows off screen.
@@ -24,7 +25,7 @@ import { ActionGroup, ActionRow, RowFacts } from './ActionRows'
 import { inputNames, saysMore } from './inputs'
 import { LevelSwitch, LevelText } from './LevelSwitch'
 import type { LevelNotes } from './LevelSwitch'
-import { ALWAYS_ASK_GROUP_NOTE, BULK, BULK_NOTE, SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, addedLine, alwaysAsks, blocksWrites, bulkChanges, confirmTools, folds, groupLevel, isBulk, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, undoOf, unchangedToast, unreadToast, withLevels } from './levels'
+import { ALWAYS_ASK_GROUP_NOTE, BULK, BULK_NOTE, SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, addedLine, alwaysAsks, blocksWrites, bulkChanges, confirmTools, folds, groupLevel, isBulk, matching, newReads, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, undoOf, unchangedToast, unreadToast, withLevels } from './levels'
 import type { Change, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
@@ -164,6 +165,36 @@ export function WritesConfirm({ changes, name, onCancel, onConfirm }: { changes:
     <Confirm label={title} title={title} action="Always allow" tone="primary" onCancel={onCancel} onConfirm={onConfirm}>
       Inhouse uses {one ? 'it' : 'them'} in {name} without asking first. After 10 uses in one reply, or 100 in a day, it asks again.
     </Confirm>
+  )
+}
+
+/**
+ * "Allow the N that only read": the new actions the server marks read-only (levels.ts `newReads`), named in one question
+ * and allowed together, the same on the tab and in a review. What the question names is exactly what `onAllow` gets.
+ * Nothing shows when there are none.
+ */
+export function AllowNewReads({ rows, manifest, name, busy, className, onAllow }: {
+  rows: readonly PermRow[]; manifest: boolean; name: string; busy: boolean; className?: string; onAllow: (changes: Change[]) => void
+}) {
+  const [asking, setAsking] = useState<Change[] | null>(null)
+  const reads = newReads(rows, manifest)
+  const one = asking?.length === 1
+  const title = asking === null ? '' : `Always allow ${one ? `"${asking[0]!.row.title}"` : `${asking.length} actions that only read`}?`
+  return (
+    <>
+      {reads.length > 0 && <Button variant="outline" data-allow-new-reads disabled={busy} className={className} onClick={() => setAsking(reads)}>{reads.length === 1 ? 'Allow the one that only reads' : `Allow the ${reads.length} that only read`}</Button>}
+      {asking !== null && (
+        <Confirm label={title} title={title} action="Always allow" tone="primary" onCancel={() => setAsking(null)} onConfirm={() => { setAsking(null); onAllow(asking) }}>
+          {name} says {one ? 'it only reads' : 'they only read'}. Inhouse uses {one ? 'it' : 'them'} without asking first. Every other action stays as it is.
+          {!one && (
+            // Spans: the question's text is a paragraph, which holds no list element.
+            <span role="list" aria-label="Actions that only read" tabIndex={0} className="mt-3.5 block max-h-60 overflow-y-auto rounded-lg border border-border px-3.5 py-2 text-foreground">
+              {asking.map(c => <span key={c.row.name} role="listitem" data-new-read={c.row.name} className="block py-1 wrap-anywhere">{c.row.title}</span>)}
+            </span>
+          )}
+        </Confirm>
+      )}
+    </>
   )
 }
 
@@ -327,7 +358,12 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
       {searching && matches === 0 && (
         <p role="status" data-permission-empty className="py-7 text-center text-base text-pretty text-muted-foreground">No actions match "{query.trim()}"</p>
       )}
-      {added !== null && !searching && <p data-added-note className="-mb-2.5 px-0.5 text-sm text-pretty text-muted-foreground">{added}</p>}
+      {added !== null && !searching && (
+        <div className="-mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-2.5 px-0.5">
+          <p data-added-note className="min-w-0 flex-1 basis-60 text-sm text-pretty text-muted-foreground">{added}</p>
+          {admin && <AllowNewReads rows={[...groups.read, ...groups.write]} manifest={snap.manifest} name={name} busy={busy} onAllow={pick} />}
+        </div>
+      )}
       {shown.read.length > 0 && <PermissionGroup kind="read" rows={shown.read} total={groups.read.length} words={searching ? words : NO_WORDS} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
       {shown.write.length > 0 && <PermissionGroup kind="write" rows={shown.write} total={groups.write.length} words={searching ? words : NO_WORDS} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
       {groups.read.length > 0 && groups.write.length === 0 && <p data-read-only className="-mt-3.5 px-0.5 text-base text-pretty text-muted-foreground">Read only. Inhouse can't change anything in {name}.</p>}

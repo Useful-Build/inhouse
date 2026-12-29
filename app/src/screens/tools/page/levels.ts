@@ -4,7 +4,8 @@
 //
 // The levels map onto the hub's modes (decision 0033) with no new mode:
 //  - Always allow: `read` for a read-only tool (it runs as a read), `write` for any other (it runs without a card, each
-//    use going out at once). A tool an Admin marked as only reading (`read`) is Always allow too.
+//    use going out at once). A tool the server added after connect is a write until an Admin allows it as one that only
+//    reads (`newReads`), which sends `read`.
 //  - Ask first: `ask` (a card for every use).
 //  - Block: `off`.
 // A tool's group is its class (the hub's: a reviewed manifest's word, else the server's `readOnlyHint`): `read` is a
@@ -171,8 +172,9 @@ export function shownRows<R extends Noted>(rows: readonly R[], all: boolean): re
  * kept with the definition it was picked for. Until a tool is picked it stands where Confirm would leave it untouched
  * (`reviewStart`), and a pick made on another definition counts for nothing.
  */
-export type Picks = Readonly<Record<string, { defHash: string; level: Level }>>
 type Mode4 = 'read' | 'write' | 'ask' | 'off'
+type Picked = { defHash: string; level: Level; mode?: Mode4 }
+export type Picks = Readonly<Record<string, Picked>>
 
 /**
  * The mode Confirm sends for a tool nobody picked, or null for one a review doesn't list (gone, left out). On connect
@@ -189,15 +191,15 @@ export function reviewStart(t: ConnectionTool, fresh: boolean): Mode4 | null {
   return 'ask'
 }
 
-const pickOf = (t: ConnectionTool, picks: Picks): Level | null => {
+const pickOf = (t: ConnectionTool, picks: Picks): Picked | null => {
   const p = picks[t.name]
-  return p !== undefined && p.defHash === t.defHash ? p.level : null
+  return p !== undefined && p.defHash === t.defHash ? p : null
 }
 
 /** The picks after a change (one row or a group's switch). */
 export function withPicks(picks: Picks, changes: readonly Change[]): Picks {
   const next = { ...picks }
-  for (const c of changes) next[c.row.name] = { defHash: c.row.tool.defHash, level: c.level }
+  for (const c of changes) next[c.row.name] = { defHash: c.row.tool.defHash, level: c.level, ...(c.mode !== undefined ? { mode: c.mode } : {}) }
   return next
 }
 
@@ -215,7 +217,7 @@ export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pi
   for (const t of tools) {
     const start = reviewStart(t, fresh)
     if (start === null) continue
-    const level = pickOf(t, picks) ?? levelOf(start)!
+    const level = pickOf(t, picks)?.level ?? levelOf(start)!
     out[kindOf(t)].push({ name: t.name, title: toolTitle(t), text: t.description.trim() !== '' ? t.description : '', kind: kindOf(t), level, settable: true, status: null, added: false, destructive: t.class === 'destructive', note: noteOf(t), tool: t })
   }
   return out
@@ -224,16 +226,16 @@ export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pi
 /**
  * What Confirm sends: exactly the level each row shows. On connect with nothing moved from its start, the hub's own
  * defaults, as before. Else every listed tool once, at its hash: one nobody moved keeps `reviewStart`'s mode exactly,
- * a moved one takes the mode for its level (Always allow on a write is `write`; the hub still holds it to its class,
+ * a moved one takes its pick's own mode (`newReads`), else the mode for its level (Always allow on a write is `write`; the hub still holds it to its class,
  * the Members mark and the volume cap).
  */
 export function reviewConfirm(tools: readonly ConnectionTool[], picks: Picks):
   { defaults: { name: string; defHash: string }[] } | { tools: { name: string; defHash: string; mode: Mode4 }[] } {
   const fresh = firstConnect(tools)
   const listed = tools.flatMap(t => { const start = reviewStart(t, fresh); return start === null ? [] : [{ t, start }] })
-  const moved = ({ t, start }: { t: ConnectionTool; start: Mode4 }) => { const p = pickOf(t, picks); return p !== null && p !== levelOf(start) }
-  if (fresh && !listed.some(moved)) return { defaults: defaultTools(tools) }
-  return { tools: listed.map(x => ({ name: x.t.name, defHash: x.t.defHash, mode: moved(x) ? modeFor(x.t, pickOf(x.t, picks)!) : x.start })) }
+  const moved = ({ t, start }: { t: ConnectionTool; start: Mode4 }): Mode4 | null => { const p = pickOf(t, picks); return p !== null && p.level !== levelOf(start) ? p.mode ?? modeFor(t, p.level) : null }
+  if (fresh && !listed.some(x => moved(x) !== null)) return { defaults: defaultTools(tools) }
+  return { tools: listed.map(x => ({ name: x.t.name, defHash: x.t.defHash, mode: moved(x) ?? x.start })) }
 }
 
 /** A group's level from the rows that have one: Mixed when they differ, null when none has one. */
@@ -243,7 +245,7 @@ export function groupLevel(rows: readonly PermRow[]): GroupLevel | null {
   return levels.size === 1 ? [...levels][0]! : 'mixed'
 }
 
-/** One tool to set to a level. `mode`: the stored mode itself, for an undo: a level can stand for more than one. */
+/** One tool to set to a level. `mode`: the mode itself, for an undo or a new read: a level can stand for more than one. */
 export interface Change { row: PermRow; level: Level; mode?: 'read' | 'write' | 'ask' | 'off' }
 const modeOf = (c: Change) => c.mode ?? modeFor(c.row.tool, c.level)
 /** The changes that put each tool back where it was. One waiting for its first review had no level to go back to. */
@@ -254,6 +256,14 @@ export const undoOf = (changes: readonly Change[]): Change[] =>
 export function bulkChanges(rows: readonly PermRow[], level: Level): Change[] {
   return rows.filter(r => r.settable && r.level !== level && !(level === 'allow' && alwaysAsks(r))).map(row => ({ row, level }))
 }
+
+/**
+ * The actions the server added after connect that it marks read-only and no Admin has set yet, each to Always allow as a
+ * read: what "Allow the N that only read" lists and sends, never a write. None where a reviewed manifest classes the
+ * tools (`manifest`): the server's own mark counts for nothing there, and the hub refuses it.
+ */
+export const newReads = (rows: readonly PermRow[], manifest: boolean): Change[] => manifest ? []
+  : rows.filter(r => r.settable && r.level === 'approve' && r.tool.added === true && r.tool.readOnlyHint === true && !alwaysAsks(r)).map(row => ({ row, level: 'allow', mode: 'read' }))
 
 /** Route 169's tools for the changes, at the hashes the page read. */
 export function confirmTools(changes: readonly Change[]): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[] {

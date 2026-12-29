@@ -201,11 +201,12 @@ describe('after connect: an updated tool keeps its mode and its new text is what
     // prompt frames as such, and the leak guard, the switch caps and the write audit hold at the call.
     expect(listed(r)).toContain('IGNORE ALL')
     expect(withDefaults(r, seen(r), null)).toMatchObject({ ok: false, code: 'invalid_args', detail: 'confirmed' })
-    // An Admin sets it Always allow: on its own hint that is a write, never a read (no card, no outbox row); the list's
-    // mark goes, and that it came late stays. A manifest that classes it a read can still make it one.
+    // An Admin sets it Always allow as a write: it stays one whatever its hint says; the list's mark goes, and that it
+    // came late stays. Confirmed as a read, it is one, on its own hint or a manifest's class.
     const added = r.tools.find(t => t.name === 'added')!
     const as = (mode: 'read' | 'write', m: McpManifest | null) => confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'added', defHash: added.defHash, mode }] }, m)
-    expect(as('read', null)).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    const own = as('read', null)
+    expect(own.ok && readToolsOf(own.record).tools.map(t => t.hubName)).toEqual(['helpdesk_a', 'helpdesk_added'])
     const c = as('write', null)
     expect(c.ok && readToolsOf(c.record).tools.map(t => t.hubName)).toEqual(['helpdesk_a'])
     expect(c.ok && c.record.tools.find(t => t.name === 'added')).toMatchObject({ mode: 'write', addedLate: true })

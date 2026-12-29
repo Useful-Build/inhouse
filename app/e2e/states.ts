@@ -549,6 +549,17 @@ export const STATES: UiState[] = [
     },
   })),
   page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', '"Update a ticket" changed', true),
+  // The question behind "Allow the one that only reads", over the note it sits beside.
+  {
+    name: 'act-tool-larkdesk-new-reads', scenario: 'Normal', hash: '#/tools/mcp:larkdesk', ready: '"Update a ticket" changed', a11y: true,
+    act: async page => {
+      await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
+      await toTop(page)
+      await page.getByRole('button', { name: 'Allow the one that only reads', exact: true }).click()
+      await expect(page.getByRole('dialog', { name: 'Always allow "List ticket tags"?', exact: true })).toBeVisible()
+      await pointerAway(page)
+    },
+  },
   page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline isn't connected yet", true),
   // Connected, with its tools left out of the agent's list (too many to check at once): the one notice and Choose actions.
   page_('act-tool-tidewell', 'Normal', '#/tools/mcp:tidewell', "Inhouse isn't using Tidewell yet", true),

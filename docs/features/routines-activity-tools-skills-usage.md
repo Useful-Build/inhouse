@@ -875,7 +875,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             Always allow, every other class Ask first; so a sign-in again that asks more scopes, such as Slack's
             private search, brings its tools as connect would), while one the manifest doesn't name, or any on a server
             with no manifest, is set to Ask first and listed for that alone (never as a read), marked `added` until
-            an Admin confirms it. A tool still marked `added` that a reviewed manifest names (a list added it before the
+            an Admin confirms it. In a review, "Allow the N that only read" allows the ones the server marks read-only,
+            as on the Permissions tab, and leaves the new writes beside them in Changes asking. A tool still marked `added` that a reviewed manifest names (a list added it before the
             review counted) takes the manifest's start at the next list, and the turn-start sync asks for that list, so
             a reviewed read such as Slack's search stops asking with nobody on the Tools page; a level an Admin set
             stays. A review after connect (one the server added, or a tool an older rule left `changed`) is
@@ -1327,7 +1328,8 @@ only)
             a Member reads On or Off, `[data-access-word]`), the search `[data-permission-search]`, then the groups
             (above them, when the server added actions after it was connected and no admin has set them yet, one line
             `[data-added-note]`: "N actions are new since <name> was connected. Inhouse asks first, even to read, until an
-            admin changes them."; not while searching)
+            admin changes them."; not while searching; beside it, for an Admin, "Allow the N that only read"
+            `[data-allow-new-reads]` when some of them are marked read-only by the server)
             `[data-permission-group=read|write]` "Reads N" and "Changes N" with their level `data-level` and, for an
             Admin, a three-way switch (a radio group: Always allow, Ask first, Block) named "Permission for all reads"
             or "Permission for all changes" ("matching" for "all" while a search is on); a group past 7 rows shows its
@@ -1527,6 +1529,11 @@ withdrawn in both views, its bell waiting notices follow, and its "members can u
             "No actions match "<words>""; while searching a group counts "N of M" and its switch sets only the
             matching ones, and says so to a screen reader. Past 60 rows
             a group's rows skip layout and paint while off screen (`content-visibility: auto`).
+            "Allow the N that only read" asks once, naming each action (`[data-new-read]`), and saves exactly those to
+            Always allow in one confirm with one Activity line; they then sit under Reads. It covers only actions the
+            server added after connecting, marks read-only and no admin has set: never a write, one that always asks
+            (spends, or changes many items at once), or any on a server a reviewed manifest classes, and the hub refuses
+            those too. One whose mark later turns goes back to Ask first.
   Covered:  e2e/real/tool-permissions-ui.spec.ts (the Permissions tab on a live tool: an Admin sets one tool and the
             group turns Mixed, sets a group, Always allow on the writes asks first, each read back from route 168; a Member reads
             the levels with no switch and route 169 refuses them; axe and screenshots in light and dark),
@@ -1545,6 +1552,10 @@ withdrawn in both views, its bell waiting notices follow, and its "members can u
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
             src/screens/tools/page/Permissions.spends.test.ts (a tool that spends, and one that
             changes many items at once: its line, its switch, a group's Always allow),
+            src/screens/tools/page/McpToolPage.steps.test.ts and src/screens/tools/connect/ConnectTool.test.ts ("the new
+            actions that only read": the question's names, one save, a Member, a reviewed server, the review),
+            hub/connections/new-reads.test.ts (what the hub takes and refuses, a mark that turns), e2e/states.ts
+            (act-tool-larkdesk-new-reads),
             hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its switch and Mixed over
@@ -1702,7 +1713,7 @@ Tools: connected by address (Stage 1 M4; the server side)
             never used until the connect's confirm sets it `read`, `write`, `ask` or `off` by name, hash and generation
             (route 169, `ifRev`); a tool the server adds after connect takes Ask first at once (`ask`, marked
             `added` on route 168 and in the sync's read): it is listed to the agent, every use waits for an approval
-            whatever its read-only hint says, one Activity line says the tool offered it, and no policy revision is
+            whatever its read-only hint says until an Admin allows it, one Activity line says the tool offered it, and no policy revision is
             spent (a call or an approved write under way isn't stopped); a tool whose definition changes keeps its mode
             and stays callable with the new definition (its confirm moves to the new hash in the same generation and
             policy revision, so a call or an approved write under way isn't stopped; decision 0033 as amended 2026-12-10,

@@ -11,7 +11,8 @@
 // - Defaults apply on connect only (`withDefaults` refuses once any tool was confirmed). A tool that appears later
 //   takes the start its reviewed manifest names it with (`manifestStart`), as it would have on connect; one the
 //   manifest doesn't name, or any on a server no review classed, takes Needs approval whatever it says of itself
-//   (snapshot.ts `nextTools`).
+//   (snapshot.ts `nextTools`), until an Admin confirms it: on a server no review classed, as a read when the server
+//   marks it one (`classOn`).
 import type { ToolClass, ToolStart } from '../index/contract'
 import { alwaysAsks, hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -77,11 +78,13 @@ export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolReco
 
 /**
  * A tool's class on its record, what the page shows and the confirm's floor holds to. A tool the server added after
- * connect (`added`, then `addedLate`) is a write whatever its hint says: the hint is the server's word alone, and only a
- * reviewed manifest classes it a read. A built connector's read mark is our own code's, so it counts there.
+ * connect (`added`, then `addedLate`) is a write whatever its hint says: the hint is the server's word alone, and no one
+ * here has taken it. A reviewed manifest classes it a read, and so does an Admin: on a server no review classed, their
+ * confirm may set one the server marks read-only to `read` (snapshot.ts `confirmed`), and it is a read while it stays
+ * there. A built connector's read mark is our own code's, so it counts there.
  */
-export const classOn = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint' | 'added' | 'addedLate'>): ToolClass =>
-  classOf(manifest, r.binding.transport !== 'connector' && (t.added === true || t.addedLate === true) ? { name: t.name, readOnlyHint: null } : t)
+export const classOn = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'mode' | 'readOnlyHint' | 'added' | 'addedLate'>): ToolClass =>
+  classOf(manifest, r.binding.transport !== 'connector' && (t.added === true || t.addedLate === true) && t.mode !== 'read' ? { name: t.name, readOnlyHint: null } : t)
 
 const START: Readonly<Record<ToolClass, ToolStart>> = { read: 'read', send: 'ask', write: 'ask', destructive: 'ask' }
 

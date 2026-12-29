@@ -3,7 +3,8 @@
 // (`ChangeReview`): what it says now, then Use the new version or Block it. More than one gets the list (`ToolReview`), in
 // the Permissions tab's groups and rows, each at where Confirm would leave it untouched (levels.ts `reviewStart`: what was
 // confirmed at this definition, else Ask first) until the Admin picks another level, one action or a whole group at a time;
-// Confirm applies exactly what the rows show. A row says why it is back (an action the server added, or one whose text
+// Confirm applies exactly what the rows show. New actions that only read can be allowed together by name, so nobody has to
+// allow the new writes beside them in Changes to get there. A row says why it is back (an action the server added, or one whose text
 // changed). An action the hub left out is named under them with why, and actions past what a connection holds are counted.
 // Each row opens to the exact text the agent reads. Confirm sits in a footer that stays in view.
 import { useId, useState } from 'react'
@@ -16,7 +17,7 @@ import { Foot } from './ConnectDialog'
 import { rejectedTools, startTally } from './flow'
 import { notStoredText, refusalText } from './words'
 import { readableText, toolTitle } from '../../../../shared/tool-text'
-import { PermissionGroup, WritesConfirm } from '../page/Permissions'
+import { AllowNewReads, PermissionGroup, WritesConfirm } from '../page/Permissions'
 import { BULK, SPENDS, reviewGroups, reviewStart, turnsOnWrites } from '../page/levels'
 import type { Change, Level, Picks } from '../page/levels'
 
@@ -94,6 +95,7 @@ export function ToolReview({ name, tools, notStored, manifest, picks, onPick, ta
           <p className="mt-0.5 text-sm text-pretty text-muted-foreground">
             {manifest ? '' : `${name} describes its own actions. `}Choose when Inhouse can use each one. You can change it later on its page.
           </p>
+          <AllowNewReads rows={rows} manifest={manifest} name={name} busy={busy} className="mt-3" onAllow={onPick} />
         </div>
         {read.length > 0 && <PermissionGroup flush kind="read" rows={read} admin busy={busy} onPick={pick} />}
         {write.length > 0 && <PermissionGroup flush kind="write" rows={write} admin busy={busy} onPick={pick} />}

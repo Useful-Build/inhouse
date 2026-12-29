@@ -10,7 +10,7 @@
 //   under this binding) a tool the server adds takes its reviewed manifest's start when the manifest names it
 //   (defaults.ts `manifestStart`: a read On, others Needs approval, as on connect, so a sign-in again that asks more
 //   scopes brings their tools as connect would). Any other takes Needs approval at once (`ask`, marked `added`): it is
-//   listed to the agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it.
+//   listed to the agent and every use waits for an approval, whatever its read-only hint says, until an Admin confirms it.
 //   An `added` tool the manifest names (added before its review did, or before a list read the review) takes the
 //   manifest's start at the next list: no Admin set it, so there is no one's word to keep.
 //   A confirmed tool the server updates (a new description or schema, so a new hash) keeps its mode and stays callable
@@ -720,9 +720,10 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
     // One that spends or changes many records always asks: it can't be set to Always allow, and a read held from before the review isn't kept.
     if ((t.mode === 'write' || t.mode === 'read') && alwaysAsks(manifest, t.name)) return { ok: false, code: 'invalid_args', detail: spendOf(manifest, t.name) !== null ? 'spends' : 'bulk' }
-    // The same floor from the tool's class (defaults.ts `classOn`: a manifest's word, else the server's own read-only
+    // The same floor from the tool's class (defaults.ts `classOf`: a manifest's word, else the server's own read-only
     // hint), whatever the transport; a read already held at this hash (confirmed before this floor) is kept, not granted.
-    if (t.mode === 'read' && !(held.mode === 'read' && held.confirmedHash === t.defHash) && classOn(r, manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
+    // For a tool added after connect too: this confirm is the Admin's word that its hint counts, which no list gives it.
+    if (t.mode === 'read' && !(held.mode === 'read' && held.confirmedHash === t.defHash) && classOf(manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
   }
   const tools = r.tools.map((t): ConnectionToolRecord => {
     const a = asked.get(t.name)

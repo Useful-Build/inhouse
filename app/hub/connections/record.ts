@@ -131,8 +131,8 @@ const ToolSchema = z.strictObject({
   added: z.literal(true).optional(),
   /**
    * The server added it after connect (it was `added`), and an Admin has confirmed it since: unlike `added`, a confirm
-   * keeps this. Its read-only hint is the server's word alone, so it never classes the tool a read (defaults.ts
-   * `classOn`); only a reviewed manifest can.
+   * keeps this. Its read-only hint is the server's word alone, so it classes the tool a read only while an Admin's
+   * confirm holds it at `read` (defaults.ts `classOn`); else only a reviewed manifest can.
    */
   addedLate: z.literal(true).optional(),
   /** The `policyRev` its mode or confirm last changed at, other than from Ask each time to On (`withRevs`). Absent: taken as the record's `policyRev`. */
