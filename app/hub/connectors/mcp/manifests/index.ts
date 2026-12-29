@@ -78,6 +78,12 @@ export function hiddenTools(m: McpManifest | null, policies: readonly string[]):
 export const spendOf = (m: McpManifest | null, tool: string): ToolSpend | null =>
   m !== null && m.spends !== undefined && Object.hasOwn(m.spends, tool) ? m.spends[tool]! : null
 
+/** Whether the review says the tool changes many records in one call. */
+export const isBulk = (m: McpManifest | null, tool: string): boolean => m?.bulk?.includes(tool) === true
+
+/** Whether the tool always asks, whatever level it is given: it spends, or it changes many records at once. */
+export const alwaysAsks = (m: McpManifest | null, tool: string): boolean => spendOf(m, tool) !== null || isBulk(m, tool)
+
 /** What the review says of each kind of call a tool takes, or null. */
 export const callsOf = (m: McpManifest | null, tool: string): NamedCalls | null =>
   m !== null && m.calls !== undefined && Object.hasOwn(m.calls, tool) ? m.calls[tool]! : null
@@ -93,16 +99,16 @@ export function scopesOf(m: McpManifest | null, policies: readonly string[]): st
 }
 
 /**
- * The tool links among an answer's whole-value addresses (result-urls.ts): the first `TOOL_LINKS_MAX` that keep the
+ * The tool links among an answer's whole-value addresses (result-urls.ts): the first `max` that keep the
  * link rule on one of the manifest's `linkHosts`. A server with no manifest, or one that names no host, has none. The
  * endpoint's own host is never one, whatever an entry covers: a `*.` entry for tenants' subdomains would otherwise take
  * in the server that hands out sign-in consent. A `mediaHosts` address is never one either: it is a signed storage link,
  * which the product saves as a file and never shows.
  */
-export function toolLinksOf(m: McpManifest | null, urls: readonly string[]): string[] {
+export function toolLinksOf(m: McpManifest | null, urls: readonly string[], max?: number): string[] {
   if (m === null || m.linkHosts === undefined || urls.length === 0) return []
   const never = [new URL(m.endpoint).hostname, ...(m.mediaHosts ?? [])]
-  return toolLinkKeys(urls.filter(u => !URL.canParse(u) || !never.includes(new URL(u).hostname)), m.linkHosts)
+  return toolLinkKeys(urls.filter(u => !URL.canParse(u) || !never.includes(new URL(u).hostname)), m.linkHosts, max)
 }
 
 /** True when the reviewed manifest pins OAuth workspace or scopes, so an API key cannot bypass them. */

@@ -786,3 +786,16 @@ Sample data rules
   Expected: no 24-hour time, UK spelling, old dates or the words sample, demo or mock in text a person reads; no persona
             name from the old build
   Covered:  e2e/sample-data.spec.ts, e2e/no-persona.spec.ts
+
+Long lists: a first page, then more
+  Path:     Routines (team, Deleted), a routine's Last runs, All tasks, Activity, Approvals (Answered), Library (every
+            place), Results (Fixes to look at, the records sheet), Usage's breakdown, Memory
+  Selector: the button under the list (`[data-show-more]`): "Show 10 more", "Show all 34" or "Load more"
+  Expected: a list shows its first 10 (Deleted routines: 5); "Show 10 more" adds ten, "Show all N" the rest once fewer
+            than 20 are hidden, and no button with nothing hidden; focus moves to the first newly shown item; a new
+            search, filter, tab, place, sort or month starts again from the first page. All tasks and Library still
+            search, count and Select all over the whole list, the button naming the count ("Select all 36") when some rows are hidden. Activity reads the server's next 100 lines on "Load more"
+            once everything read is shown; a refresh keeps the pages already read.
+  Covered:  src/ui/show-more.test.ts, src/screens/Routines.test.ts (Deleted), src/agent/http/client.test.ts (Activity's
+            next page), src/screens/chat/ChatList.paging.test.ts (Select all past the first page), e2e/long-lists.spec.ts
+  Gaps:     the bell's list, the audit log (it has its own "Load more") and the waiting requests on Approvals show whole

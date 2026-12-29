@@ -9,6 +9,7 @@ import { atRest } from './states.js'
 import { frontCard, ringCards } from './support/today-ring.js'
 import { TIME_ZONE_IDS } from '../shared/contract/settings-table.ts'
 import { draftRows } from './support/approvals.js'
+import { showAll } from './support/show-all.js'
 
 async function start(fx: Fx, hash = '#/today') {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -259,6 +260,7 @@ test('Chats: See all lists every chat, search filters by title, picking one open
   await side(page).getByRole('button', { name: 'See all' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
   const main = page.locator('main')
+  await showAll(main, main.locator('[data-chat-row]'))
   for (const t of ['Full catalog margin review', 'Stuck orders over 3 days', 'Why did refunds jump?', "What to feature in Friday's email", 'Amazon payout gap', 'Weekly numbers, Nov 7 to 13', 'Ridge 30L reorder quantity', 'Meta Ads on low-stock products', 'Kestrel delivery times', 'Wholesale and gift tags', 'Winter restock plan across stores', 'Multi-channel ad spend audit', 'Competitor bottle pricing']) {
     await expect(main.getByRole('button', { name: new RegExp(t.replace(/[?']/g, '.')) })).toBeVisible()
   }
@@ -299,7 +301,7 @@ test('Tools and Skills: search filters the lists; the tool page links to the ven
   await page.goto('/?demo#/skills')
   const skills = page.getByRole('searchbox', { name: 'Search skills' })
   await skills.fill('reorder')
-  await expect(page.getByRole('heading', { level: 2, name: /^Built in/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: /^Store and data/ })).toBeVisible()
   await shot(page, 'skills-search')
   await skills.fill('qqq')
   await expect(page.getByText('Nothing matches "qqq"')).toBeVisible()
@@ -355,6 +357,7 @@ test('Facts agree across screens: PO-1187, the waiting count and the stuck-order
   await page.goto('/?demo#/today')
   await expect(ringCards(page).filter({ hasText: 'PO-1187 from Kestrel is 6 days late' })).toContainText('$5,100')
   await page.goto('/?demo#/library')
+  await showAll(page, page.getByRole('list', { name: 'Files' }).getByRole('listitem'))
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: 'PO-1187-kestrel-summit-fleece.pdf' }).first().click()
   const viewer = page.getByRole('dialog', { name: 'File: PO-1187-kestrel-summit-fleece.pdf' })
   await expect(viewer).toContainText('$5,100')
@@ -372,7 +375,7 @@ test('Activity: every time sits on one line', async ({ page, fx }) => {
   await start(fx, '#/activity')
   // "10:12 AM" is the widest time.
   const times = page.locator('[data-activity-time]')
-  await expect(times.first()).toBeVisible()
+  await showAll(page, times)
   await expect(page.locator('main')).toContainText('10:12 AM')
   const lines = await times.evaluateAll(els => els.map(e => ({ t: e.textContent, lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)) })))
   expect(lines.filter(l => l.lines !== 1), 'times that wrap').toEqual([])

@@ -1,6 +1,5 @@
 // Each chat question's last read in this tab, whole, so a card drawn again (a chat opened again, a far row back in view)
-// starts from it and never shows its loading line twice. Loaded with the cards, not with Today: the thread's fold
-// (card-fold.ts, which also keeps each action's card) never needs it.
+// starts from it and never shows its loading line twice. Apart from the actions' cards, which card-fold.ts keeps itself.
 import type { Question } from '../../agent/types'
 import { useUi } from '../../state/store'
 

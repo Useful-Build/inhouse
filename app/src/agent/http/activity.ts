@@ -26,3 +26,14 @@ export function splitActivity(lines: readonly ActivityLine[], nowMs: number, d: 
   for (const l of lines) (daysBefore(l.at, nowMs, d) <= 0 ? today : earlier).push(l)
   return { today, earlier }
 }
+
+/**
+ * What the held lines become on a read of the first page. A refresh keeps the older pages already read, when the newest
+ * page still joins them; else the list starts over. A line has no id: its moment, its words and who did it name it.
+ */
+export function firstActivityPage(held: readonly ActivityLine[], page: ActivityPage, refresh: boolean): { activity: ActivityLine[]; activityNext?: string | null } {
+  const nameOf = (l: ActivityLine) => `${l.at.ms}|${l.actorId}|${l.text}`
+  const last = page.items.at(-1)
+  const joins = refresh && last ? held.findIndex(l => nameOf(l) === nameOf(last)) : -1
+  return joins < 0 ? { activity: page.items, activityNext: page.nextCursor } : { activity: [...page.items, ...held.slice(joins + 1)] }
+}

@@ -2,6 +2,7 @@
 import { withdrawReplaced } from '../../outbox/replaced.ts'
 import { DELIVER_KIND, deliverTaskId } from './asks.ts'
 import { sweepBy } from './authority.ts'
+import { owe } from './called-off.ts'
 import { QUEUE_MAX_BRAND, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, refuse } from './core-shared.ts'
 import type { Extra } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
@@ -67,14 +68,17 @@ export abstract class AgentCoreAdmit extends AgentCoreState {
     return turns.slice(Math.max(0, asks.lastIndexOf(true, i)), next < 0 ? undefined : next).map(t => t.turn_id)
   }
 
-  /** Takes back the cards still waiting of the question this send replaces (outbox/replaced.ts), and has the chat's cards read again. Answers whether there were any. */
+  /** Takes back the cards still waiting of the question this send replaces (outbox/replaced.ts), has the chat's cards read again, and owes the chat's next turn a word of each (asks.ts `owedLine`). Answers whether there were any. */
   protected async withdrawReplacedCards(t: SubmitTurn, turnId: string): Promise<Refusal | { tookBack: boolean }> {
     const turnIds = this.replacedTurns(t.chatId, t.by.memberId, turnId)
     if (turnIds === null) return refuse('not_found')
     const asked = this.sql.exec<{ action_id: string }>('SELECT DISTINCT action_id FROM ask_parts WHERE turn_id IN (SELECT value FROM json_each(?))', JSON.stringify(turnIds)).toArray().map(r => r.action_id)
     const now = this.d.now()
     const gone = await withdrawReplaced(this.d.db, { chatId: t.chatId, memberId: t.by.memberId, turnIds, asked }, { nowMs: now, requestId: t.requestId ?? t.input.clientTurnKey })
-    for (const id of gone) this.d.scheduler.schedule({ id: deliverTaskId(id), kind: DELIVER_KIND, dueAtMs: now })
+    for (const id of gone) {
+      owe(this.sql, t.chatId, id, now)
+      this.d.scheduler.schedule({ id: deliverTaskId(id), kind: DELIVER_KIND, dueAtMs: now })
+    }
     return { tookBack: gone.length > 0 }
   }
 }

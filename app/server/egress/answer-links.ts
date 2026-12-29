@@ -3,7 +3,8 @@
 // never repeats one from a record, file or message. That rule only guides the agent: this check is the guard for chat
 // answers. Every web address in an answer's text goes through the fetch leak check's own `taint.checkUrl`
 // (egress/taint.ts) before the answer is stored, and one that carries a token the brand's tools, files or messages
-// returned in the last 7 days is replaced with "[link removed]". It runs in the `/events/` route, on each pushed batch
+// returned in the last 7 days is replaced with "[link removed]". So is one that came out of a record the agent read in this
+// chat, whatever it carries (record-links.ts; `AnswerCheck.leaks` is both checks). It runs in the `/events/` route, on each pushed batch
 // before the BrandAgent ingests it, so the stored events, the chat, the D1 copy and everything read from them only ever
 // hold the cleaned text. A run's structured output (a routine's result, `finished.structuredOutput`, which Today's cards
 // and a routine's summary are made from) comes in the same batch and is cleaned the same way: every string in it, at
@@ -42,8 +43,7 @@
 // assistant text block passed on carries the `LINKS_CHECKED` mark.
 //
 // Not covered (FEATURE_MAP.md S-26): a link inside a file the agent makes (the file skills' rule is prompt only), an
-// address with no scheme and no `www.`, a token-free address copied from a record (the prompt forbids it; the chat shows
-// it as text unless its host is on the brand's web list), and an email address or a `mailto:` link (the chat never opens
+// address with no scheme and no `www.`, and an email address or a `mailto:` link (the chat never opens
 // one, and a customer's email in an answer is the answer). The SDK's own transcript (the session store, `/store/`) keeps
 // the answer as the agent wrote it: only the SDK reads it, to resume the chat, and nothing shows or posts it; an address
 // the agent repeats from it in a later answer is checked there.
@@ -65,7 +65,7 @@ export const CHECKS_MAX = 128
 /** The most checks in flight at once (each is a D1 read). */
 export const CHECKS_AT_ONCE = 8
 
-/** Whether an address leaks: the leak check's `checkUrl`, on the address and on the spelling the answer used for it (`written`). */
+/** Whether an address must go: the leak check's `checkUrl`, on the address and on the spelling the answer used for it (`written`), or a record's own address (record-links.ts). */
 export type CheckAddress = (url: URL, written: string) => Promise<boolean>
 
 export interface AnswerCheck {

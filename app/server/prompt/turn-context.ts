@@ -14,6 +14,8 @@
 // - The Slack line: the task is a thread in Slack, so who reads the answer and where a yes is given. Inhouse's own words,
 //   by what the server knows of the thread; which tools are there is settled before the prompt, never by this line.
 // - The restart line: the chat's session began again, so the person sees messages the agent doesn't.
+// - The stopped line: an action's result carries its own task on, while the session still holds another request the person
+//   has stopped since. Said at the turn's start and not in the note, as that Stop can land while the note waits its turn.
 // The saved notes (server/mcp/tools/memory/notes.ts) go before these lines: they hold people's own words, so Inhouse's
 // facts stay the last thing in the prompt.
 // Orchestrator text: a change is a new prompt version with eval results.
@@ -68,6 +70,9 @@ export function restartLine(chatId: string, shared: boolean): string {
   return "[Inhouse: this chat was restarted. The person still sees its earlier messages and you don't. If they refer to one, " +
     (shared ? 'ask them to say it again.]' : `read this chat with history_read (chat_id: ${chatId}) and check approval_list before you act on it.]`)
 }
+
+/** For the turn that brings an action's result, when something else asked for in its chat was stopped (called-off.ts `stoppedBeside`). */
+export const STOPPED_BESIDE_LINE = '[Inhouse: something else asked for in this chat was stopped. Carry on only with the task this result belongs to, and leave what was stopped alone unless the person asked for it again since.]'
 
 /** Why a file wasn't kept, in the words the agent reads. */
 const REASON: Readonly<Record<FileRefusalReason, string>> = {

@@ -13,6 +13,9 @@ import { iconOf } from './page/icon-src'
 import { CARD_TILE, OnlyYou, cardLine } from './page/McpRow'
 import { BusyLabel } from './page/BusyLabel'
 import type { NeedsRow, OfferedRow } from './list'
+import { isReview } from './page/states'
+import type { Who } from './page/view'
+import { useCardMenu } from './use-card-menu'
 
 interface Shared {
   /** Its own details; a catalog tool by address has none until it is started. */
@@ -29,25 +32,36 @@ const tileOf = (row: { key: string; name: string }, d: ToolDetail | undefined) =
   d?.connection ? <ToolMark name={row.name} logo={d.connection.logo} icon={iconOf(d.connection)} className={CARD_TILE} /> : <LogoTile k={row.key} className={CARD_TILE} />
 const dialogSoon = intent(() => preloadPage('connect'))
 
-export function NeedsCard({ row, detail, onOpen, onAction, busy, mine, tap, checking }: Shared & { row: NeedsRow; onOpen: (() => void) | undefined; checking: boolean }) {
+export function NeedsCard({ row, detail, onOpen, onAction, busy, mine, tap, checking, who }: Shared & { row: NeedsRow; onOpen: (() => void) | undefined; checking: boolean; who: Who }) {
+  const connection = detail?.connection
+  // A connect left unfinished can be dropped from here. One that has worked is removed on its page.
+  const unfinished = who === 'admin' && !row.connected && connection !== undefined
+  const { menu, busy: removing, question } = useCardMenu({
+    toolKey: row.key, name: row.name,
+    rights: { pause: false, resume: false, disconnect: false, remove: unfinished ? { id: connection.id, signsOut: connection.path !== 'none' && isReview(connection.state) } : null },
+  })
   return (
-    <PluginCard
-      cardHooks={{ 'data-needs': row.key, 'data-tool-row': true, ...(row.kind === 'mcp' ? { 'data-mcp-row': row.key } : {}), ...(row.connected ? {} : { 'data-not-connected': row.key }) }}
-      hooks={{ 'data-row-main': true }}
-      tile={tileOf(row, detail)}
-      name={row.name}
-      tag={detail?.connection?.personal === true && <OnlyYou />}
-      line={checking ? 'Checking its actions' : <span data-row-status>{row.line}</span>}
-      warn={!checking}
-      onOpen={onOpen}
-      end={row.action !== null && (
-        <span className={CARD_END}>
-          <Button variant="outline" disabled={busy} {...(row.action.does === 'resume' ? dialogSoon : {})} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>
-            <BusyLabel busy={mine} idle={row.action.label} doing={row.action.label} />
-          </Button>
-        </span>
-      )}
-    />
+    <>
+      <PluginCard
+        cardHooks={{ 'data-needs': row.key, 'data-tool-row': true, ...(row.kind === 'mcp' ? { 'data-mcp-row': row.key } : {}), ...(row.connected ? {} : { 'data-not-connected': row.key }) }}
+        hooks={{ 'data-row-main': true }}
+        tile={tileOf(row, detail)}
+        name={row.name}
+        tag={detail?.connection?.personal === true && <OnlyYou />}
+        line={checking ? 'Checking its actions' : <span data-row-status>{row.line}</span>}
+        warn={!checking}
+        onOpen={onOpen}
+        end={row.action !== null && (
+          <span className={CARD_END}>
+            <Button variant="outline" disabled={busy || removing !== null} {...(row.action.does === 'resume' ? dialogSoon : {})} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>
+              <BusyLabel busy={mine} idle={row.action.label} doing={row.action.label} />
+            </Button>
+            {menu}
+          </span>
+        )}
+      />
+      {question}
+    </>
   )
 }
 

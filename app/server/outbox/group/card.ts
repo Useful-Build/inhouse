@@ -4,6 +4,7 @@ import type { ActionCard, ActionStep, ActionStepState } from '../../../shared/co
 import { alreadyText, NOW_READS_TEXT, nowReads, nowReadsStepsText, orderNamesOf, partDoneText, stepNotRunText } from '../words.ts'
 import type { OrderNames } from '../words.ts'
 import type { LapseReason } from '../sql.ts'
+import type { StoredCard } from '../card.ts'
 import type { StepRow } from './read.ts'
 
 /** A step's state on its card. */
@@ -53,6 +54,11 @@ function stepOf(row: StepRow, card: ActionCard): ActionStep {
 const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
 /** "4 changes in Shopify (Store A) and Slack". */
 export const stepsTitle = (n: number, labels: readonly string[]): string => `${n} changes in ${listed([...new Set(labels)])}`
+/** The title a card was stored under, a whole fix's (`steps`) too. */
+export function storedTitle(row: Pick<StepRow, 'card_json'>, steps: readonly Pick<StepRow, 'card_json'>[] | null): string {
+  const cards = (steps ?? [row]).map(s => JSON.parse(s.card_json) as StoredCard)
+  return steps === null ? cards[0]!.title : stepsTitle(steps.length, cards.map(c => c.label))
+}
 
 /** What came of the whole fix, once anything did: "3 of 5 steps are done. 1 failed. 1 didn’t run." A step known to be partly done is said as that, seen or not. */
 export function stepsResult(items: readonly Pick<ActionStep, 'state' | 'partDone'>[]): string | undefined {
@@ -74,7 +80,7 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   const count = (state: ActionStepState) => items.filter(s => s.state === state).length
   const counts = { done: count('done'), failed: count('failed'), unclear: count('needs_check'), notRun: count('not_run') }
   // What only a single action says of itself isn't true of the group: each step says its own.
-  const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, reviewed: _v, plain: _p, says: _s, levelTool: _l, movesMoney: _m, like: _k, ...rest } = own
+  const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, reviewed: _v, plain: _p, says: _s, levelTool: _l, movesMoney: _m, billedToRun: _br, like: _k, ...rest } = own
   const result = stepsResult(items)
   // Its bulk step was stopped with one still on its way: the card says so until that one ends.
   const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? (rows.some(nowReads) ? nowReadsStepsText(rows.every(nowReads)) : own.lapsed)

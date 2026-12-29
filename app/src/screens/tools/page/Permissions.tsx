@@ -24,7 +24,7 @@ import { ActionGroup, ActionRow, RowFacts } from './ActionRows'
 import { inputNames, saysMore } from './inputs'
 import { LevelSwitch, LevelText } from './LevelSwitch'
 import type { LevelNotes } from './LevelSwitch'
-import { SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, blocksWrites, bulkChanges, confirmTools, folds, groupLevel, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, undoOf, unchangedToast, unreadToast, withLevels } from './levels'
+import { ALWAYS_ASK_GROUP_NOTE, BULK, BULK_NOTE, SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, alwaysAsks, blocksWrites, bulkChanges, confirmTools, folds, groupLevel, isBulk, matching, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, undoOf, unchangedToast, unreadToast, withLevels } from './levels'
 import type { Change, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
@@ -34,8 +34,12 @@ export const LAZY_PAST = 60
 /** Past this many actions the tab has a search: fewer are read at a glance. */
 export const SEARCH_PAST = 20
 const NO_WORDS: readonly string[] = []
-const NEVER_ALLOW: LevelNotes = { allow: { tip: SPENDS_NOTE, off: true } }
-const SOME_SPEND: LevelNotes = { allow: { tip: SPENDS_GROUP_NOTE } }
+/** Why these actions hold Always allow back, or, when only some of them do, that those keep asking. */
+function allowNotes(rows: readonly PermRow[]): LevelNotes | undefined {
+  if (!rows.some(alwaysAsks)) return undefined
+  if (rows.every(alwaysAsks)) return { allow: { tip: rows.some(spends) ? SPENDS_NOTE : BULK_NOTE, off: true } }
+  return { allow: { tip: rows.some(isBulk) ? ALWAYS_ASK_GROUP_NOTE : SPENDS_GROUP_NOTE } }
+}
 
 /** Reads one tool whole (route 168 for that tool): what a row opens when the page's list came without input schemas. */
 export type ReadTool = (name: string) => Promise<ConnectionTool | null>
@@ -104,13 +108,13 @@ const Row = memo(function Row({ row, admin, busy, flush, lazy, words, onPick, on
       title={words.length > 0 ? <Marked text={row.title} words={words} /> : row.title}
       tag={row.status ?? (row.added ? 'New' : null)}
       text={<ToolDescription text={row.text} of={row.title} mark={words} />}
-      warn={[...(row.destructive ? [{ hook: 'data-destructive', text: 'Can delete things' } as const] : []), ...(spends(row) ? [{ hook: 'data-spends', text: SPENDS } as const] : [])]}
+      warn={[...(row.destructive ? [{ hook: 'data-destructive', text: 'Can delete things' } as const] : []), ...(spends(row) ? [{ hook: 'data-spends', text: SPENDS } as const] : []), ...(isBulk(row) ? [{ hook: 'data-bulk', text: BULK } as const] : [])]}
       note={row.note}
       end={row.level === null
         // Still waiting for its first review, or for another look: an Admin's way in stands where the switch would.
         ? onReview !== undefined && <Button variant="outline" data-review-tool aria-label={`Review ${row.title}`} onClick={onReview}>Review</Button>
         : admin && row.settable
-          ? <LevelSwitch value={row.level} label={`Permission for ${row.title}`} busy={busy} onPick={l => onPick(row, l)} notes={spends(row) ? NEVER_ALLOW : undefined} />
+          ? <LevelSwitch value={row.level} label={`Permission for ${row.title}`} busy={busy} onPick={l => onPick(row, l)} notes={allowNotes([row])} />
           : <LevelText level={row.level} />}
       what={`details for ${row.title}`}
       detail={<Detail tool={row.tool} {...(readTool !== undefined ? { read: readTool } : {})} />} />
@@ -143,7 +147,7 @@ export function PermissionGroup({ kind, rows, total = rows.length, words = NO_WO
   return (
     <ActionGroup kind={kind} flush={flush} busy={busy} level={groupLevel(rows)} count={searching ? `${rows.length} of ${total}` : String(rows.length)}
       onPick={admin && rows.some(r => r.settable) ? l => onPick(bulkChanges(rows, l)) : undefined}
-      notes={!rows.some(spends) ? undefined : rows.every(spends) ? NEVER_ALLOW : SOME_SPEND}
+      notes={allowNotes(rows)}
       scope={searching ? searchScope(kind, rows.length, total) : undefined}
       fold={folds(rows) ? { total: rows.length, all, toggle: () => setAll(a => !a) } : undefined}>
       {shown.map(r => <Row key={r.name} row={r} admin={admin} busy={busy} flush={flush} lazy={lazy} words={words} onPick={pickRow} {...(readTool !== undefined ? { readTool } : {})} {...(offersReview(r, admin) && onReview !== undefined ? { onReview } : {})} />)}

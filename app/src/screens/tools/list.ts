@@ -210,7 +210,7 @@ const cardsIn = (list: ToolList, view: View): Card[] => {
 export const countOf = (list: ToolList, view: View, category: CategoryPick): number =>
   cardsIn(list, view).filter(c => category === 'all' || c.row.category === category).length
 
-/** A section this long shows its first few and a way to the rest. */
+/** A section this long can be folded to its first few. */
 const FOLD_OVER = 6
 const FOLD_TO = 4
 
@@ -219,26 +219,25 @@ export interface Section {
   /** How many it holds, folded ones included. */
   count: number
   cards: Card[]
-  /** Long enough to fold: whether it's open now. Null when it never folds. */
+  /** Long enough to fold: whether it's open now, as it is until someone folds it. Null when it never folds. */
   open: boolean | null
 }
 
 /**
- * The page's sections: with every category, what needs a person first, then one per category (one for what works, in the
- * Connected view); with one category picked, only that. A search or a picked category never hides part of its answer.
+ * The page's sections, in either view: with every category, what needs a person first, then one per category; with one
+ * category picked, only that. A search or a picked category never hides part of its answer.
  */
-export function sectionsOf(list: ToolList, now: { who: Who; view: View; category: CategoryPick; searching: boolean; opened: readonly string[] }): Section[] {
+export function sectionsOf(list: ToolList, now: { who: Who; view: View; category: CategoryPick; searching: boolean; folded: readonly string[] }): Section[] {
   const cards = cardsIn(list, now.view)
   const flat = now.category === 'all'
   const groups: [string, Card[]][] = []
   const rest = flat ? cards.filter(c => c.at !== 'needs') : cards
   // In the order they're ranked, not connected ones first.
   if (flat) groups.push([now.who === 'admin' ? 'Needs you' : 'Need an admin', list.needs.filter(r => now.view === 'all' || r.connected).map(row => ({ at: 'needs', row }))])
-  if (flat && now.view === 'connected') groups.push(['Working', rest])
-  else for (const c of TOOL_CATEGORIES) if (flat || c === now.category) groups.push([CATEGORY_TITLE[c], rest.filter(x => x.row.category === c)])
+  for (const c of TOOL_CATEGORIES) if (flat || c === now.category) groups.push([CATEGORY_TITLE[c], rest.filter(x => x.row.category === c)])
   return groups.filter(([, cs]) => cs.length > 0).map(([title, cs]) => {
     const folds = flat && !now.searching && cs.length > FOLD_OVER
-    const open = now.opened.includes(title)
+    const open = !now.folded.includes(title)
     return { title, count: cs.length, cards: folds && !open ? cs.slice(0, FOLD_TO) : cs, open: folds ? open : null }
   })
 }

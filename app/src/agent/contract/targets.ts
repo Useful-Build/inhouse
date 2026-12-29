@@ -98,7 +98,7 @@ export interface ContractTarget {
      * `failSaves` can fail them. True on the mock only: on a server they happen server-side, and the real target adds its own case.
      */
     agentWritesSaveInClient: boolean
-    /** True when a list can have a next page (the server pages the audit log and members); false on the mock, which returns every list whole: `more` is false and `loadMore` does nothing. */
+    /** True when a list can have a next page (the server pages the audit log, members, tasks and Activity); false on the mock, which returns every list whole: `more` is false and `loadMore` does nothing. */
     pagesLists: boolean
     /** True on the demo: its Admin may do everything (`me().can` all true). A product target's Admin has what the server's access rows give an Admin. */
     adminCanDoEverything: boolean

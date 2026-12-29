@@ -2,6 +2,7 @@
 // file's own link (Back closes it, a link opens it), names that show whole in the list at 390, 768 and 1440 (one line
 // each in the gallery, whole in a tooltip), dark previews, and the first-day and loading states. Screenshots go to the report.
 import { expect, fxFor, test, type Theme } from './support/fx.js'
+import { showAll } from './support/show-all.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { phoneOn } from './support/frozen-390.js'
@@ -11,6 +12,7 @@ async function start(page: Page, hash = '#/library', width = 1440, scenario = 'N
   await fxFor(page, undefined).seed({ scenario, theme })
   await page.goto('/?demo' + hash)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  if (scenario === 'Normal') await showAll(page, items(page))
 }
 
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
@@ -58,6 +60,7 @@ test('Search with no results offers Clear, and every count follows the search', 
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await expect(box(page)).toHaveValue('')
   await expect(page.getByText(/No files match/)).toHaveCount(0)
+  await showAll(page, items(page))
   await expect(items(page)).toHaveCount(total)
   expect(await num(place(page, 'All files'))).toBe(total)
 })
@@ -170,6 +173,7 @@ test('The viewer\'s link to a chat, Routines or an approval leaves no dead histo
   // Routines: the same two steps.
   await page.goForward()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await showAll(page, items(page))
   await items(page).filter({ hasText: 'weekly-ops-report-week-46.pdf' }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Open Routines' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Routines')
@@ -364,6 +368,7 @@ test('Dark: a page or picture keeps its colours a step dimmer, the sheets the ap
   await fx.setTheme('light')
   await page.reload()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await showAll(page, items(page))
   expect(await filter()).toMatch(/brightness\(1\)|none/)
   const light = await sheet()
   expect(light.ground, 'a white sheet').toBeGreaterThan(0.95)

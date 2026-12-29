@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { openStores } from '../db/stores.ts'
 import { ctx, personPrincipal } from '../db/test-support.ts'
 import { SkillPageSchema } from '../../shared/contract/skill.ts'
+import { SKILL_CATEGORIES } from '../../shared/skill-category.ts'
 import { listSkills, readSkill } from './skills.ts'
 
 const stores = openStores(env)
@@ -31,6 +32,10 @@ describe('route 79', () => {
       ['design-taste', 0, 'Inhouse'],
       ['visual-design', 0, 'Inhouse'],
     ])
+  })
+  it('files every built-in under a category of the Skills page', async () => {
+    const { body } = await get('/api/skills')
+    for (const s of body as { n: string; category?: string }[]) expect(SKILL_CATEGORIES, s.n).toContain(s.category)
   })
   it("sends each one's date, the same date its page sends (U-07, U-08)", async () => {
     const { body } = await get('/api/skills')

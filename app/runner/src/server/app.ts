@@ -87,7 +87,7 @@ type LiveRun = {
   lists: RunLists
 }
 
-export type RootDeps = {
+export type RootDeps = Pick<Parameters<typeof createKeptTable>[0], 'diskLow'> & {
   users: SessionUsers
   spawnSession: SpawnSession
   proxyPort: number
@@ -267,7 +267,7 @@ export function createRoot(deps: RootDeps): Root {
       deps.log({ type: 'session_user_release_failed', runId, error: safeError(e) })
     }
   }
-  const kept = createKeptTable({ timers, log: deps.log, max: deps.keepMax, idleMs: deps.keepIdleMs, release: keptRelease, chatBusy: (chatId) => chats.has(chatId), freeBytes: () => deps.memory().availableBytes })
+  const kept = createKeptTable({ timers, log: deps.log, max: deps.keepMax, idleMs: deps.keepIdleMs, release: keptRelease, chatBusy: (chatId) => chats.has(chatId), freeBytes: () => deps.memory().availableBytes, diskLow: deps.diskLow })
 
   const spares = createSpares({
     on: deps.sessionPrestart === true,

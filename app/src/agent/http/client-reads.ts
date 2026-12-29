@@ -9,7 +9,7 @@ import type { Problem } from '../../../shared/contract/problem'
 import type { SetAsideRecord } from '../../../shared/contract/state'
 import type { TodayAside } from '../../../shared/contract/today'
 import { readChats } from './chats'
-import { ACTIVITY_PAGE, readActivityPage, splitActivity } from './activity'
+import { ACTIVITY_PAGE, firstActivityPage, readActivityPage, splitActivity } from './activity'
 import { readNotifications } from './bell'
 import { PLACES, readLibrary, reconcileSides } from './library'
 import { readTeam } from './team'
@@ -47,7 +47,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected readonly now: () => number
   protected s: Slices = {
     me: null, members: [], audit: [], auditNext: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
-    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, todayScene: EMPTY_DATA.todayScene, todayCheck: EMPTY_DATA.todayCheck, todayFixes: EMPTY_DATA.todayFixes, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
+    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], activityNext: null, notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, todayScene: EMPTY_DATA.todayScene, todayCheck: EMPTY_DATA.todayCheck, todayFixes: EMPTY_DATA.todayFixes, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
   }
   protected readonly socket: ChatSocket
   /** Whether the server can be reached (reach.ts). */
@@ -66,7 +66,7 @@ export class HttpAgentReads extends HttpAgentBase {
   /** The Library's page is on screen (`showLibrary`). */
   protected libraryShown = false
   /** The next page on its way, by list. */
-  private paging = new Map<'audit' | 'members' | 'chats', Promise<void>>()
+  private paging = new Map<'audit' | 'members' | 'chats' | 'activity', Promise<void>>()
   /**
    * The last value the server confirmed for a record: what a refused write goes back to. `setting:<key>`, `member:<id>`
    * and `photo:<id>` for the signed-in person's photo (it is on `me` and on their row, and the client may hold no
@@ -155,7 +155,7 @@ export class HttpAgentReads extends HttpAgentBase {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.split === split && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.split === split && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'activityNext', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build(now)
     this.dataCache.set(this.s, { data, split })
     this.lastBuilt = { s: this.s, data, split }
@@ -185,7 +185,7 @@ export class HttpAgentReads extends HttpAgentBase {
       defaultModel: this.s.served?.default ?? '',
       chat: { chats: this.s.chats.map(c => ({ id: c.id, title: c.title, at: c.at, openedAt: c.openedAt, turns: [] })),  },
       library: { places: PLACES },
-      more: { audit: this.s.auditNext !== null, members: false, chats: this.s.chatsNext !== null },
+      more: { audit: this.s.auditNext !== null, members: false, chats: this.s.chatsNext !== null, activity: this.s.activityNext !== null },
       resources: this.s.res,
     }
   }
@@ -470,7 +470,7 @@ export class HttpAgentReads extends HttpAgentBase {
   private async loadActivity(refresh = false) {
     try {
       const page = await readActivityPage(this.http, { limit: ACTIVITY_PAGE })
-      this.patch({ activity: page.items, res: { ...this.s.res, activity: { status: 'ready' } } })
+      this.patch({ ...firstActivityPage(this.s.activity, page, refresh), res: { ...this.s.res, activity: { status: 'ready' } } })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Activity')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('activity', { status: 'ready' })
@@ -655,17 +655,17 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /** The next page of a list. A call while one is on its way for the same list waits for that one. */
-  loadMore = (list: 'audit' | 'members' | 'chats'): Promise<void> => {
+  loadMore = (list: 'audit' | 'members' | 'chats' | 'activity'): Promise<void> => {
     const running = this.paging.get(list)
     if (running) return running
     const p = this.nextPage(list).finally(() => { this.paging.delete(list) })
     this.paging.set(list, p)
     return p
   }
-  private async nextPage(list: 'audit' | 'members' | 'chats'): Promise<void> {
+  private async nextPage(list: 'audit' | 'members' | 'chats' | 'activity'): Promise<void> {
     // The team is always read whole (`readTeam`).
     if (list === 'members') return
-    const cursor = list === 'audit' ? this.s.auditNext : this.s.chatsNext
+    const cursor = { audit: this.s.auditNext, chats: this.s.chatsNext, activity: this.s.activityNext }[list]
     if (cursor === null) return
     if (list === 'chats') {
       try {
@@ -676,6 +676,14 @@ export class HttpAgentReads extends HttpAgentBase {
         if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
         throw e
       }
+      return
+    }
+    if (list === 'activity') {
+      try {
+        const page = await readActivityPage(this.http, { cursor, limit: ACTIVITY_PAGE })
+        // The cursor is a keyset: the next page never repeats a held line.
+        this.patch({ activity: [...this.s.activity, ...page.items], activityNext: page.nextCursor })
+      } catch (e) { throw this.fail(e) }
       return
     }
     try {

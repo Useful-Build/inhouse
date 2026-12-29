@@ -31,13 +31,16 @@ Routines: the list (Wave 4)
             "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
             until the server has a later run (the pressed one's end, or a scheduled one), then that run's; the next run shows only while it's on; the page
             lists the deleted routines in their own section under the others, however they were deleted, each with
-            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the client
+            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the
+            section shows the 5 latest with the rest behind Show more, lists a deleted built-in check however long ago and team routines of the last 30 days (50 at
+            most; the rows stay, so their runs and Activity lines still read) and says "Deleted routines can be restored
+            for 30 days." (with a built-in check listed it says checks can be restored at any time, as its delete confirm does); the client
             reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
             no app it read). A vendor outage after a call stays green.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
-            src/screens/Routines.test.ts (the Deleted section and Restore),
+            src/screens/Routines.test.ts (the Deleted section and Restore), server/routines/store.test.ts (the 30 days, built-in ones always),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
             ("routes 52 and 86: ..."), e2e/page-details.spec.ts
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
@@ -473,10 +476,10 @@ Tools: list and pages
             only, the demo's too) beside the title; the switch "Show connectors" (All N, Connected N); "Check for updates"
             (its own entry below); the menu "All categories" (`[data-category-menu]`, `menuitemradio`, each with its count);
             sections, each a region with an h2 "<title> N" and cards in two columns (`[data-tool-row]`): "Needs you" ("Need an
-            admin" for a Member), then "Store and shipping", "Money", "Customers", "Marketing" and "Team and files"; "Show all,
-            <title>" and "Show less, <title>" on a long one. A card that needs someone is `[data-needs=<key>]` with its line
+            admin" for a Member), then "Store and shipping", "Money", "Customers", "Marketing" and "Team and files"; "Show less,
+            <title>" and "Show all, <title>" on a long one. A card that needs someone is `[data-needs=<key>]` with its line
             `[data-row-status]` and an Admin's one button, "<what>, <name>" by accessible name (an unfinished one is also
-            `[data-not-connected=<key>]`). A connected card's menu is "More for <name>". A tool offered
+            `[data-not-connected=<key>]`). A connected card's menu, and an Admin's on an unfinished one, is "More for <name>". A tool offered
             (`[data-not-connected=<key>]`) ends in "+", "Connect, <name>", or in "On request" or when it goes live. Slack's
             card is `[data-channel-row]`
   Expected: a card shows the logo, the name and one line on what the tool is for, cut with an ellipsis and with no full stop;
@@ -488,7 +491,8 @@ Tools: list and pages
             the check: Pause or Resume access, Disconnect and Remove, each only where the tool's own page offers it
             (`src/screens/tools/use-card-menu.tsx`, the page's own `useControls`), with the page's words, toasts and questions.
             Slack's card has no menu: its controls are on its page. No card has Remove outside that menu; an unfinished
-            connect is removed on its page.
+            connect by address has the menu always in view beside its button, with Remove alone (and on its page), and one under
+            Needs you that has worked is removed on its page.
             Needs you comes first and holds what waits for a person: what stopped working (a lost sign-in or key, a
             built-in tool's ended login), then a connect left unfinished, then a check or a choice
             (`src/screens/tools/list.ts`). Whether a card is there, and what its button does, is its page's own rule
@@ -496,9 +500,12 @@ Tools: list and pages
             button. Every other card is in its category's section, connected ones first, then what an Admin connects from here,
             then what Inhouse support sets up. The category comes from the catalog (`category` in `shared/catalog.ts` and
             `server/api/tools-catalog.ts`, sent by route C); a tool with none, a custom address among them, is under Team and
-            files, as Slack is. A section of more than six shows four until it's opened. A picked category shows its section
+            files, as Slack is. Every section starts open; one of more than six has Show less, which folds it to four. A picked category shows its section
             alone, what needs a person in it included, and never folds; nor does a search. The Connected view keeps only what
-            has worked, Needs you among it and the rest under "Working". The switch and the menu count the whole list, a
+            has worked, Needs you among it (not there with nothing in it), in the same category sections. A connect left unfinished at a server the
+            catalog has closed (Xero, Canva, Intercom, Square) isn't sent by route C (`closedUnfinished`), so it's in no
+            section and no count; one that has ever connected stays listed, and an Admin's remove by id (route 171) still
+            clears an unlisted one. The switch and the menu count the whole list, a
             search doesn't change them. While the custom tools couldn't be read no count is shown,
             and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). Each stored state
             is in exactly one place: a connection by address waiting for its sign-in says "The sign-in isn't finished", one
@@ -549,7 +556,7 @@ Tools: list and pages
   Covered:  e2e/tools-list.spec.ts (the sections, their order and counts, folding, the Connected view, a category, a card's menu, the words on who connects a tool; descriptions match the search),
             src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
-            an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, a long section, a card's menu; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
+            an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, the Connected view's categories, a long section, a card's menu, Remove on an unfinished card; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
             e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
@@ -599,16 +606,17 @@ Tools: what Shopify's reads tell the agent
             `productId` it gives that product's variants 50 at a time. `inventory_levels_get` gives stock by location
             with the product, variant, inventory item and location ids a change needs, the product's status and
             `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
-            failed (null when nothing has shipped). Every read of orders, refunds and returns, and `code_run`, says that
+            failed (null when nothing has shipped), and `owed`, what is still unpaid of the order's `total` (below 0
+            when the store owes the customer). Every read of orders, refunds and returns, and `code_run`, says that
             only the last 60 days of orders can be read (the access has no `read_all_orders`): an older period is unread,
             not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units)
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
-            `late-deliveries`)
-  Gaps:     the store check's prompt doesn't name `productId`, `available` or `shippedAt` yet, nor tell it to leave out
-            test orders; the recorded fixture
+            `late-deliveries`, `long-order`, `late-orders-old`)
+  Gaps:     what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
+            order's total; the recorded fixture
             predates the new fields, so its orders show no shipment
 
 Tools: Shopify's page lists each tool (route 152)
@@ -1075,7 +1083,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
             or at the vendor's other address for the same server (`alsoAt`: Intercom's EU and SSE ones) is refused at the
             Address step before any request (`not_approved`: "This connector isn't available in Inhouse yet." with "It's on
-            our list for later. You can connect any other tool now.") and at a sign-in's start for a connection prepared
+            our list for later. You can connect any other tool now.") and at a sign-in's start or a first key for a connection prepared
             before. A list that fails once signed in (`list_unreadable`, `server_refused`, `version_unsupported`) says
             what to try there, never to check the address. A 2025 server that refuses the 2026-07-28 probe with
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
@@ -1407,13 +1415,15 @@ only)
             and a tool an Admin marked as only reading counts as Always allow; Ask first is `ask`; Block is `off`. A
             tool our reviewed manifest says spends money or the connection's credits (`spends`: Higgsfield's generate,
             edit,
-            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency and general write;
+            training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency, analytics and general write;
             PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create
             order) can't be Always allow: its row says "Spends money or credits"
             (`[data-spends]`, to a Member too), its switch holds Always allow back and says why in its tooltip, a
             group's Always
             allow sets the others and says so (held back when every tool in it spends), the
-            hub refuses the level, and one set earlier reads and works as Ask first. The group is the tool's class (a
+            hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
+            records in one call (`bulk`: Klaviyo's `bulk_*` changes, its list membership and its tag tools) is held the same way: "Changes many items at once"
+            (`[data-bulk]`). The group is the tool's class (a
             reviewed manifest's, else the server's `readOnlyHint`), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read
             confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read
@@ -1529,8 +1539,8 @@ withdrawn in both views, its bell waiting notices follow, and its "members can u
             and an Admin, a Permissions row's Review on a tool nobody has reviewed (to the connect dialog's review), a
             quiet
             connected tool, a Member's tool being connected, an Admin's connect dialog to Connected and "Open"),
-            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends: its line, its switch, a group's
-            Always allow),
+            src/screens/tools/page/Permissions.spends.test.ts (a tool that spends, and one that
+            changes many items at once: its line, its switch, a group's Always allow),
             hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its switch and Mixed over
@@ -2022,18 +2032,20 @@ Plugins: Memory
 
 Skills: list
   Path:     Plugins -> Skills (`#/skills`)
-  Selector: the switch "Show skills" (All N, By your team N, Built in N), "Search skills", "Create in a task", cards in two
-            columns under "By your team N" and "Built in N" (the name `[data-skill-open]` opens the skill), a private skill's
-            tag (`data-sharing-tag`), "Use <name>" and "More for <name>" (Edit in a task, Delete skill) on a card, the ideas'
+  Selector: "Search skills", "Create in a task", cards in two columns under "Made by your team N", "Documents and files N",
+            "Writing and design N", "Store and data N" and "Inhouse N" (the name `[data-skill-open]` opens the skill), a built-in
+            skill's "Built in" (`data-built-in`), a private skill's tag (`data-sharing-tag`), "Use <name>" and "More for <name>" (Edit in a task, Delete skill) on a card, the ideas'
             "+" ("Create, <name>") under the title the brand's data gives them ("Ideas for Shopify brands", else "Ideas for you")
-  Expected: a private brand skill says who uses it beside its name: "Only you" on
+  Expected: the team's own skills come first, then the built-in ones by what they're for: route 79 sends each one's `category`
+            from `shared/skill-category.ts` (a new built-in fails a test until it's filed there). A section with nothing in it
+            isn't there. A private brand skill says who uses it beside its name: "Only you" on
             your own, "Only <first name>" on another person's (an admin sees those; a member never sees
-            another person's private skill), never "Just me"; one the whole team uses, and Inhouse's built-in ones, say nothing.
+            another person's private skill), never "Just me"; one the whole team uses says nothing, and Inhouse's say "Built in".
             A skill whose data names tools shows their logos (the demo's; the product's list names none). Under the pointer,
             with focus inside or on a touch screen, a card shows what its page offers this person: Use (not on another
             person's private skill), Edit in a task (your own, not shared) and Delete skill, which asks first. A search with
             no match offers Create in a task with the words searched for. Search filters the
-            cards, ideas too; the switch's counts stay the whole list's. Create in a task opens a new task holding `Create a skill that ` (the
+            cards, ideas too, and each section counts what it found. Create in a task opens a new task holding `Create a skill that ` (the
             agent's Skill Creator makes it with the person and saves it with `skill_save`, private to them until they
             share it); who made a skill is on its page ("Made by <name>", or "a former member" once the maker's personal
             data is deleted); a suggestion's "+" (shown to anyone who can chat) opens a new chat holding
@@ -2061,12 +2073,13 @@ Skills: list
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts (First day: an idea's Create opens the chat with the
             create-skill ask), e2e/sample-data.spec.ts, e2e/ui-round-3.spec.ts, e2e/api/skills.spec.ts,
             e2e/api/brand-skills.spec.ts, src/agent/http/skills.test.ts, e2e/ship/memory-skills.spec.ts (S6, S7, S9,
-            S10), src/screens/skill-sharing.test.ts, src/screens/skills-list.test.ts (what a card offers, Delete), e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
+            S10), src/screens/skill-sharing.test.ts, src/screens/skills-list.test.ts (what a card offers, Delete, the sections), server/api/skills.test.ts (each built-in's category), e2e/stage2-ui-demo.spec.ts, e2e/stage2-ui-demo-phone.spec.ts,
             server/skills/built-in.test.ts, build-support/skills.test.ts, build-support/about-inhouse-skill.test.ts,
             the eval sets' own tests (evals/{skill-triggers,skill-scanner,brand-writing,about-inhouse}/)
   Gaps:     no paid run yet of the skill trigger (its design-taste and visual-design prompts included), skill-scanner, how-do-I or brand-writing evals; a brand's own skill
             saved as `brand-writing` before the name was ours stays listed and can be deleted, but no longer loads in a
-            task, and its card opens our skill's page, so its text can't be read there
+            task, and its card opens our skill's page, so its text can't be read there; a team's skill can't be filed
+            under a category: saving one drops its frontmatter, and nothing else keeps one
 
 Skills: a skill's page
   Path:     Plugins -> Skills -> a skill (`#/skills/<slug>`, a link the app keeps, one per skill: Inhouse's built-in skills keep

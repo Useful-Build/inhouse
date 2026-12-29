@@ -36,7 +36,7 @@ import { regenerateAction } from './store-regenerate'
 import { sendOrder, shownIds, takingOut } from './store-sends'
 import { swapDrafts } from './store-drafts'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, toolsScope, openRun, shownPanel } from './store-types'
-export type { Page, MemoryOf, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, ToastTier, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft, AttachedCard } from './store-types'
+export type { Page, MemoryOf, Pop, Ambient, ActivityFilter, UsageTab, ChatEntry, Toast, ToastTier, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft, AttachedCard } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
 export { useLibraryFiles, useDeletedFiles, useAgentState, useAgentData, useCtx } from './store-hooks'
@@ -94,7 +94,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** One writer for a chat's additions: `extras`/`hidden` when it is open, else its stash entry (see `stashed`). */
   const updateChat = (chatId: string, fn: (c: ChatAdds) => ChatAdds) => set(s => withAdds(s, chatId, fn(chatAddsOf(s, chatId))))
   /** Adds a message, or replaces the one with its id where it stands (a stable id never doubles a message). */
-  const addTo = (chatId: string, m: ChatMessage) => updateChat(chatId, c => ({ ...c, extras: upsert(c.extras, m) }))
+  const addTo = (chatId: string, m: ChatMessage, under?: string | null) => updateChat(chatId, c => ({ ...c, extras: upsert(c.extras, m, under) }))
   /** Rewrites the messages chat `chatId` holds that the agent doesn't have (`queued`). */
   const editQueue = (chatId: string, fn: (list: QueuedMsg[]) => QueuedMsg[]) => set(s => {
     const list = fn(own(s.queued, chatId) ?? [])
@@ -215,7 +215,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const prev = own(get().views, cid) ?? emptyView()
     const next = lib().reduce(prev, f.event, f.at, f.runId)
     if (next === prev) return
-    for (const m of next.messages) if (!prev.messages.includes(m) && !adoptLocal(cid, m) && !ids.isTakenBack(m.id)) addTo(cid, m)
+    for (const m of next.messages) if (!prev.messages.includes(m) && !adoptLocal(cid, m) && !ids.isTakenBack(m.id)) addTo(cid, m, next.turns[turnOfId(m.id) ?? '']?.endedUnder)
     const done = f.event.type === 'run.finished'
     const ev = f.event
     // A file the view didn't have (the view keeps each file once, so a frame seen again changes nothing above).

@@ -117,6 +117,19 @@ describe('the kept session process', () => {
     expect(spawned).toBe(before + 1)
   })
 
+  it('on a full disk it is not taken: it ends, its user is released, and the start gets a new one', async () => {
+    let low = false
+    const root = await keepRoot({ diskLow: () => low })
+    const t = await firstTurn(root)
+    low = true
+    const events = await postRun(root, t.next())
+    expect(answeredBy(events).pid).not.toBe(t.by.pid)
+    expect(endedWhy(root)).toEqual(['disk_low'])
+    expect(root.users.released[0]).toBe(t.first.chatId)
+    expect(root.users.allocated.filter((c) => c === t.first.chatId)).toHaveLength(2)
+    expect(events.at(-1)?.type).toBe('finished')
+  })
+
   it('another chat never takes it: its own user and process, and the kept one stays', async () => {
     const root = await keepRoot()
     const a = await firstTurn(root)

@@ -68,6 +68,5 @@ test('opened cold (a reload on the chat), its waiting approval is in every frame
   await expect.poll(() => page.evaluate(() => (window as unknown as { cardFrames: Frame[] }).cardFrames.length), { timeout: 15_000 }).toBe(240)
   const frames = await page.evaluate(() => (window as unknown as { cardFrames: Frame[] }).cardFrames)
   expectCardThroughout(frames)
-  // A question still open is read by its card on a cold open (the page carries only settled ones), and says "Loading the
-  // question." only once that is slow (src/screens/chat/ChatQuestion.test.ts), so a slow runner may show it here.
+  expect(frames.filter(f => f.loadingQuestion).length, 'frames with "Loading the question."').toBe(0)
 })

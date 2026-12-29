@@ -36,8 +36,7 @@ import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
 import { CONNECTION_TOOLS_MAX, ConnectionIdSchema, ConnectionStateSchema, TOOL_TEXT_MAX } from '../../shared/contract/connections.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
-import { knownLogoForEndpoint } from '../../shared/known-logo.ts'
-import type { LogoKey } from '../../shared/known-logo.ts'
+import { connectionMarks } from './connection-marks.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
@@ -125,9 +124,11 @@ export const HubConnectionSchema = z.object({
   lastError: z.object({ code: z.custom<HubErrorCode>(v => typeof v === 'string' && v.length > 0 && v.length <= 40), atMs: z.number().int().min(0) }).nullable().optional().catch(null),
   stepUp: z.array(z.string().min(1).max(200)).max(40).optional().catch(undefined),
   lastReadAtMs: z.number().int().min(0).nullable().optional().catch(null),
+  /** When its login began: read only for its marks, then dropped. */
+  signedInAtMs: z.number().int().min(0).nullable().optional(),
   /**
-   * Read only to pick a logo (below); the address itself is dropped, never copied. A shape we can't read costs the logo
-   * alone (the connection keeps its initials), because the logo is cosmetic and the connection must still list.
+   * Read only for its marks (connection-marks.ts); the address itself is dropped, never copied. A shape we can't read costs them
+   * alone (the connection keeps its initials), because they are cosmetic and the connection must still list.
    */
   destinations: z.object({ mcp: z.string().nullable() }).nullable().optional().catch(null),
   /** The tool's own icon's hash and whether it is a month old (route 176). Cosmetic: a shape we can't read is no icon. */
@@ -135,13 +136,8 @@ export const HubConnectionSchema = z.object({
   iconDue: z.literal(true).optional().catch(undefined),
 }).refine(c => c.accountId === `mcp:${c.slug}`, 'the account id names the slug')
   .refine(c => (c.transport === 'connector') === (c.connector !== null), 'a built connector names its id')
-  // The vendor logo its exact address earns (`logo`, never the address): carried to the screens, never stored. The
-  // bundled logo wins over a fetched icon, which is then dropped.
-  .transform(({ destinations, icon, iconDue, ...c }): typeof c & { logo?: LogoKey; icon?: string; iconDue?: true } => {
-    const logo = knownLogoForEndpoint(destinations?.mcp)
-    if (logo !== null) return { ...c, logo }
-    return { ...c, ...(icon === undefined ? {} : { icon }), ...(iconDue === undefined ? {} : { iconDue }) }
-  })
+  // Its marks (`logo` and the rest, never the address): carried to the screens, never stored.
+  .transform(({ destinations, signedInAtMs, icon, iconDue, ...c }) => ({ ...c, ...connectionMarks({ ...c, destinations, signedInAtMs, icon, iconDue }) }))
 export type HubConnection = z.infer<typeof HubConnectionSchema>
 
 /** The facts a route's own hub answer gives (a `ConnectionView`): the same fields without the tools. */

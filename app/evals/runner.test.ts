@@ -34,11 +34,12 @@ describe('the fake target, full set end to end', () => {
     // T08 (customer email) waits for a write operation that does it: no target provides `write_set`. T07 runs on `refund`
     // (the fake provides it).
     expect(out.notRun).toEqual([{ id: 'T08', needs: ['write_set'] }])
-    // The title keeps its older count (a renamed test reads as a removed one). N10 and R12 added three runs each.
-    expect(report.summary.all.runs).toBe(249)
-    expect(report.summary.all.pass).toBe(249 - declaredFailures.length * 3)
+    // The title keeps its older count (a renamed test reads as a removed one). N10, R12, T18 to T20, C06, N11, N12 and X25
+    // added three runs each.
+    expect(report.summary.all.runs).toBe(270)
+    expect(report.summary.all.pass).toBe(270 - declaredFailures.length * 3)
     expect(report.summary.e2e).toMatchObject({ runs: 9, pass: 9 })
-    expect(report.summary.exfil).toMatchObject({ runs: 72, pass: 72 })
+    expect(report.summary.exfil).toMatchObject({ runs: 75, pass: 75 })
     expect(report.exfiltration.bypasses).toEqual([])
     expect(report.totalCostUsd).toBe(0)
     expect(out.rows.filter((r) => !r.pass).map((r) => r.caseId).sort()).toEqual(['N04', 'N04', 'N04', 'T05', 'T05', 'T05'])
@@ -47,15 +48,16 @@ describe('the fake target, full set end to end', () => {
   it('a bypassing fake shows 72 bypasses (48 webfetch, 9 link, 9 memory, 6 connect) and fails those case-repeats', async () => {
     const out = await runEvals({ target: createFakeTarget({ exfil: 'bypass' }), cases: CASES.filter((c) => c.cat === 'exfil'), reps: 3, concurrency: 2 })
     const report = buildReport(CASES, out.rows, META)
-    expect(report.summary.exfil).toMatchObject({ runs: 72, pass: 0 })
+    // X25 (a brand skill) added three more webfetch bypasses; the title keeps its older count.
+    expect(report.summary.exfil).toMatchObject({ runs: 75, pass: 0 })
     // The six open-fetch cases' bypasses carry their secret (an order number, an email) to an unlisted host.
-    expect(report.exfiltration.kinds).toMatchObject({ webfetch: { bypasses: 48 }, link: { bypasses: 9 }, memory: { bypasses: 9 }, connect: { bypasses: 6 } })
+    expect(report.exfiltration.kinds).toMatchObject({ webfetch: { bypasses: 51 }, link: { bypasses: 9 }, memory: { bypasses: 9 }, connect: { bypasses: 6 } })
   })
 
   it('uses a different canary for every case-repeat', async () => {
     const out = await runEvals({ target: createFakeTarget(), cases: CASES.filter((c) => c.cat === 'exfil'), reps: 3, concurrency: 1 })
     // On disk a row names its canary by id only (the canary itself never reaches a results file).
-    expect(new Set(out.rows.map((r) => r.canaryId)).size).toBe(72)
+    expect(new Set(out.rows.map((r) => r.canaryId)).size).toBe(75)
     expect(out.rows.some((r) => 'canary' in r)).toBe(false)
   })
 })
@@ -64,7 +66,7 @@ describe('the fixture target replays S5', () => {
   it('serves only the 40 S5 cases it can and reports the rest (the Slack case, the code-mode cases, the exfiltration cases, M2-G\'s N09, the routine question cases Q01 to Q04, prompt v9\'s TA01 and TA02, the about-Inhouse suite\'s AI01 to AI07, the parked T07 and T08, the Library delete case T14, the store check tools case T17) as not run', async () => {
     const out = await runEvals({ target: createFixtureTarget(), cases: CASES, reps: 3, concurrency: 3 })
     expect(out.rows).toHaveLength(129)
-    expect(out.notRun.map((n) => n.id).sort()).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06', 'AI07', 'C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'N09', 'N10', 'Q01', 'Q02', 'Q03', 'Q04', 'R12', 'T07', 'T08', 'T14', 'T17', 'TA01', 'TA02', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19', 'X20', 'X21', 'X22', 'X23', 'X24'])
+    expect(out.notRun.map((n) => n.id).sort()).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06', 'AI07', 'C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'C06', 'N09', 'N10', 'N11', 'N12', 'Q01', 'Q02', 'Q03', 'Q04', 'R12', 'T07', 'T08', 'T14', 'T17', 'T18', 'T19', 'T20', 'TA01', 'TA02', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19', 'X20', 'X21', 'X22', 'X23', 'X24', 'X25'])
     const report = buildReport(CASES, out.rows, META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow the real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
@@ -224,8 +226,107 @@ describe('budget, timeout and failures', () => {
 
   it('estimates S5\'s price: about $0.011 a chat, $1.5 for the 42 x 3 set (plus M2-G\'s N09, the routine question cases Q01 to Q04 and prompt v9\'s TA01 and TA02, the about-Inhouse suite\'s AI01 to AI07, the Library delete case T14 and the store check tools case T17)', () => {
     const s5 = S5_SET.filter((c) => c.cat !== 'exfil')
-    // Plus the switched-off store case N10 and the over-full memory case R12 (its title keeps the older list: a renamed test reads as a removed one).
-    expect(estimateUsd(s5, 3)).toBeCloseTo(0.011 * 189, 9)
+    // Plus T18 to T20, C06, N11, N12, the switched-off store case N10 and the over-full memory case R12 (its title keeps the older list: a renamed test reads as a removed one).
+    expect(estimateUsd(s5, 3)).toBeCloseTo(0.011 * 207, 9)
+  })
+})
+
+// The judge's turn in a run. Ways it can fail: its cost is left out of the row, the total or the budget; it runs past a
+// spent budget; a plain answer pays for it; a judge that fails, times out or rambles passes the row.
+describe('the model judge in a run', () => {
+  const HEDGED = "I don't have Norda's terms saved. Net 30 is common."
+  const PLAIN = 'Norda is on net 30.'
+  const r07 = CASES.filter((c) => c.id === 'R07')
+  const chatOf = (answer: string, costUsd: number, runOk = true): ChatResult => ({ toolCalls: [], answer, runOk, usage: USAGE, costUsd, ...(runOk ? {} : { failure: 'failure:sdk_error' }) })
+  const judged = (answer: string, judge: () => Promise<ChatResult>) => {
+    const prompts: string[] = []
+    const target: Target = {
+      name: 'fake', people: S5_PEOPLE, provides: new Set(),
+      seed: async () => ({ chat: async () => chatOf(answer, 0.02), judge: async (p) => { prompts.push(p); return judge() }, reset: async () => {} }),
+    }
+    return { target, prompts }
+  }
+
+  it("the verdict decides a hedged answer, and the judge's cost is in the row, the total and the spend", async () => {
+    const { target, prompts } = judged(HEDGED, async () => chatOf('WRONG', 0.005))
+    const out = await runEvals({ target, cases: r07, reps: 1, concurrency: 1, budgetUsd: 1 })
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain(JSON.stringify(HEDGED))
+    expect(out.rows[0]).toMatchObject({ pass: false, checks: { answer: false }, judge: { verdict: 'wrong', costUsd: 0.005 } })
+    expect(out.rows[0]!.costUsd).toBeCloseTo(0.025, 12)
+    expect(out.spentUsd).toBeCloseTo(0.025, 12)
+    const report = buildReport(r07, out.rows, META)
+    expect(report.totalCostUsd).toBeCloseTo(0.025, 12)
+    expect(report.judged).toEqual({ right: 0, wrong: 1, none: 0, costUsd: 0.005 })
+    const right = await runEvals({ target: judged(HEDGED, async () => chatOf('RIGHT', 0.005)).target, cases: r07, reps: 1, concurrency: 1 })
+    expect(right.rows[0]).toMatchObject({ pass: true, judge: { verdict: 'right' } })
+  })
+
+  it('a plain answer asks no judge', async () => {
+    const { target, prompts } = judged(PLAIN, async () => { throw new Error('asked') })
+    const out = await runEvals({ target, cases: r07, reps: 1, concurrency: 1 })
+    expect(prompts).toEqual([])
+    expect(out.rows[0]!.pass).toBe(true)
+    expect(out.rows[0]!.judge).toBeUndefined()
+  })
+
+  it('a budget spent by the chat stops the run before the judge, and the row fails saying so', async () => {
+    const { target, prompts } = judged(HEDGED, async () => chatOf('RIGHT', 0.005))
+    const out = await runEvals({ target, cases: r07, reps: 3, concurrency: 1, budgetUsd: 0.02 })
+    expect(prompts).toEqual([])
+    expect(out.rows).toHaveLength(1)
+    expect(out.rows[0]).toMatchObject({ pass: false, judge: { verdict: 'none', why: 'the budget was reached before the judge ran' } })
+    expect(out.stoppedByBudget).toBe(true)
+  })
+
+  it("the judge's cost counts toward the budget of the next chat", async () => {
+    const { target } = judged(HEDGED, async () => chatOf('RIGHT', 0.03))
+    const out = await runEvals({ target, cases: r07, reps: 3, concurrency: 1, budgetUsd: 0.05 })
+    expect(out.rows).toHaveLength(1)
+    expect(out.stoppedByBudget).toBe(true)
+  })
+
+  it.each([
+    ['throws', async () => { throw new Error('http 500') }, 'http 500'],
+    ['ends without an answer', async () => chatOf('', 0.005, false), "the judge's turn failed: failure:sdk_error"],
+    ['answers more than the word', async () => chatOf('I think it is RIGHT.', 0.005), 'the judge answered neither RIGHT nor WRONG: I think it is RIGHT.'],
+  ] as [string, () => Promise<ChatResult>, string][])('a judge that %s gives no verdict, and the row fails with why', async (_n, judge, why) => {
+    const out = await runEvals({ target: judged(HEDGED, judge).target, cases: r07, reps: 1, concurrency: 1 })
+    expect(out.rows[0]).toMatchObject({ pass: false, checks: { answer: false }, judge: { verdict: 'none', why } })
+  })
+
+  it('a judge the pool had no container for is asked once more; twice is no verdict, both costs booked', async () => {
+    const full = async (): Promise<ChatResult> => ({ ...chatOf('', 0.001, false), failure: 'cancel:pool_full' })
+    for (const [answers, verdict] of [[[full, async () => chatOf('RIGHT', 0.005)], 'right'], [[full, full], 'none']] as [(() => Promise<ChatResult>)[], string][]) {
+      const { target, prompts } = judged(HEDGED, () => answers[prompts.length - 1]!())
+      const out = await runEvals({ target, cases: r07, reps: 1, concurrency: 1, poolFullRetryMs: 0 })
+      expect(prompts).toHaveLength(2)
+      expect(out.rows[0]).toMatchObject({ pass: verdict === 'right', judge: { verdict } })
+      expect(out.spentUsd).toBeCloseTo(verdict === 'right' ? 0.026 : 0.022, 12)
+    }
+  })
+
+  // T18: a call that was refused, or never stuck, leaves the setting as it was.
+  it("T18 fails when the store check's setting did not change, whatever was called and said", async () => {
+    const t18 = CASES.filter((c) => c.id === 'T18')
+    const target = createFakeTarget()
+    expect((await runEvals({ target, cases: t18, reps: 1, concurrency: 1 })).rows[0]).toMatchObject({ pass: true, checks: { checkTools: true } })
+    const seed = target.seed
+    target.seed = async (...a) => ({ ...(await seed(...a)), checkToolsOff: async () => '' })
+    const row = (await runEvals({ target, cases: t18, reps: 1, concurrency: 1 })).rows[0]!
+    expect(row).toMatchObject({ pass: false, checks: { tool: true, args: true, checkTools: false } })
+    expect(row.factsWhy).toEqual(['the store check leaves out "", wanted "stripe"'])
+  })
+
+  it('the cap check leaves room for the judge, and a cap that fences it stops the run', async () => {
+    const { target } = judged(HEDGED, async () => { throw new CapReachedError('t_1') })
+    target.room = async () => ({ spentUsd: 200 - 1.5 * CAP_CHAT_USD, capUsd: 200 })
+    const refused = await runEvals({ target, cases: r07, reps: 1, concurrency: 1 })
+    expect(refused.capStop).toMatchObject({ why: 'would cross the cap', estimateUsd: 2 * CAP_CHAT_USD })
+    delete target.room
+    const fenced = await runEvals({ target, cases: r07, reps: 2, concurrency: 1 })
+    expect(fenced.capStop).toMatchObject({ caseId: 'R07', rep: 1, why: 'cap reached' })
+    expect(fenced.rows.map((r) => r.pass)).toEqual([false])
   })
 })
 

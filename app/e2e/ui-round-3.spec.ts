@@ -122,8 +122,7 @@ test('Brand skills: Create a skill starts a task; a brand skill shows its maker,
 
   await page.goto('/?demo#/skills')
   const main = page.getByRole('main')
-  await main.getByRole('radio', { name: /^By your team/ }).click()
-  await expect(main.getByRole('heading', { level: 2 })).toHaveText(['By your team 4'])
+  await expect(main.getByRole('heading', { level: 2 }).first()).toHaveText('Made by your team 4')
   await main.getByRole('button', { name: 'Stuck order nudge', exact: true }).click()
   await expect(page).toHaveURL(/#\/skills\/stuck-order-nudge$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Stuck order nudge' })).toBeVisible()

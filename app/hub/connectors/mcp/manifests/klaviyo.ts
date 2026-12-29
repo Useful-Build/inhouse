@@ -7,6 +7,9 @@
 // customers or the public (a campaign sent or scheduled, a preview email, a published form, a customer agent's reply) and
 // feedback to Klaviyo, which it marks read-only; `destructive` for each delete, a merge of profiles and a profile's
 // deletion; every other change a `write`. A tool the page doesn't name asks (connections/defaults.ts).
+// The page's `bulk_*` tools (read again 2026-12-28) each create, change or delete many records in one call, so they always ask.
+// So do the list and tag tools that take many: Klaviyo's API adds or removes a list of profiles, campaigns, flows, lists or
+// segments per call (https://developers.klaviyo.com/en/reference, its OpenAPI spec of 2026-10-15).
 import { classes, type McpManifest } from './types'
 
 export const KLAVIYO_MANIFEST: McpManifest = {
@@ -115,4 +118,12 @@ export const KLAVIYO_MANIFEST: McpManifest = {
       'delete_data_source', 'bulk_delete_object_records',
     ],
   }),
+  bulk: [
+    'bulk_create_catalog_items', 'bulk_update_catalog_items', 'bulk_delete_catalog_items', 'bulk_create_catalog_variants',
+    'bulk_update_catalog_variants', 'bulk_delete_catalog_variants', 'bulk_create_events', 'bulk_import_profiles',
+    'bulk_suppress_profiles', 'bulk_unsuppress_profiles', 'bulk_create_coupon_codes', 'bulk_create_data_source_records',
+    'bulk_delete_object_records',
+    'add_profiles_to_list', 'remove_profiles_from_list', 'tag_campaigns', 'tag_flows', 'tag_lists', 'tag_segments',
+    'remove_tag_from_campaigns', 'remove_tag_from_flows', 'remove_tag_from_lists', 'remove_tag_from_segments',
+  ],
 }

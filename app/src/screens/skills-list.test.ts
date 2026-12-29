@@ -3,6 +3,7 @@
 //  - a card's menu offers an edit or a delete its page doesn't (a built-in skill, a shared one, another person's), or Use
 //    is offered on a skill only its maker may use;
 //  - Delete doesn't ask first, or the skill stays; Use or Edit starts a task on another skill;
+//  - a skill is in no section or in two, or a built-in one doesn't say it's built in;
 //  - a search with no match offers a new skill without the words searched for.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -19,7 +20,7 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 
 const { agent, demo } = await import('../agent')
 const { useUi } = await import('../state/store')
-const { Skills } = await import('./Skills')
+const { Skills, skillSections } = await import('./Skills')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -31,7 +32,7 @@ const newChat = vi.fn()
 const real = useUi.getState().newChat
 beforeEach(async () => {
   store.clear(); demo!.reset(); newChat.mockClear()
-  useUi.setState({ page: 'skills', skillTab: 'all', phone: false, toasts: [], newChat })
+  useUi.setState({ page: 'skills', phone: false, toasts: [], newChat })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(Skills))))
 })
@@ -87,4 +88,19 @@ test('a search with no match offers to make that skill, with the words searched 
   expect(host.textContent).toContain('Nothing matches "gift wrap"')
   await click([...host.querySelectorAll('button')].filter(b => b.textContent?.endsWith('Create in a task')).at(-1)!)
   expect(newChat).toHaveBeenLastCalledWith('Create a skill that gift wrap')
+})
+
+const headings = () => [...host.querySelectorAll('section[aria-label] h2')].map(h => h.textContent)
+
+test('skills are grouped by what they are for, the team\'s own first, and only a built-in one says "Built in"', async () => {
+  expect(headings()).toEqual(['Made by your team 4', 'Store and data 6', 'Inhouse 2', 'Ideas for Shopify brands 4'])
+  const cards = [...host.querySelectorAll('section[aria-label]')].slice(0, 3).map(s => [s.querySelectorAll('[data-skill-open]').length, s.querySelectorAll('[data-built-in]').length])
+  expect(cards).toEqual([[4, 0], [6, 6], [2, 2]])
+  expect(host.querySelector('[role=radiogroup][aria-label="Show skills"]')).toBeNull()
+})
+
+test("a team's skill is always with the team, a built-in one with no category is with Inhouse's own, and an empty section isn't there", () => {
+  const skill = (n: string, extra: object) => ({ n, d: '', icon: 'info', need: 0 as const, by: 'Inhouse', used: '', ...extra })
+  const sections = skillSections([skill('pdf', { category: 'documents' }), skill('ours', { mine: true }), skill('odd', {}), skill('filed', { mine: true, category: 'writing' })])
+  expect(sections.map(g => [g.title, g.skills.map(s => s.n)])).toEqual([['Made by your team', ['ours', 'filed']], ['Documents and files', ['pdf']], ['Inhouse', ['odd']]])
 })

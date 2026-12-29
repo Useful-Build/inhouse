@@ -1,5 +1,5 @@
-// A Library file's `kind` and type badge from its stored content type: a literal table. The chat files' type list
-// has no audio or video, so `media` stays empty; a type outside the table is `other` with a plain badge.
+// A Library file's `kind` and type badge from its stored content type: a literal table. `media` is the videos a connected
+// tool made and the Library plays; a type outside the table is `other` with a plain badge.
 import type { LibraryKind } from '../../shared/contract/library.ts'
 
 export const KINDS: Readonly<Record<string, { kind: LibraryKind; type: string }>> = {
@@ -18,6 +18,8 @@ export const KINDS: Readonly<Record<string, { kind: LibraryKind; type: string }>
   // An SVG shows as a picture (from the preview route, never the download); an HTML page in the viewer's sandbox.
   'text/html': { kind: 'documents', type: 'HTML' },
   'image/svg+xml': { kind: 'images', type: 'SVG' },
+  'video/mp4': { kind: 'media', type: 'MP4' },
+  'video/webm': { kind: 'media', type: 'WEBM' },
 }
 
 export const kindOf = (contentType: string): { kind: LibraryKind; type: string } => KINDS[contentType] ?? { kind: 'other', type: 'FILE' }

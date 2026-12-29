@@ -9,7 +9,8 @@
 //  6. the withdrawn card starts a turn of its own, or the chat isn't told it changed;
 //  7. a list was answered in part since, so what's left of it waits on a card of its own: that one keeps this question's
 //     item approvable, or goes with a question that has nothing on it;
-//  8. the cards are gone and the question that replaces them is refused, for what came up while they were taken back.
+//  8. the cards are gone and the question that replaces them is refused, for what came up while they were taken back;
+//  9. the agent isn't told its card is gone and speaks of it as waiting, or is told again at every turn.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ASKER, fresh, outbox, requestCtx, rowOf, world } from '../../outbox/test-support.ts'
 import { note, port, rowsOf, tag } from '../../outbox/group/test-support.ts'
@@ -113,6 +114,35 @@ describe('the earlier question\'s cards (failures 1 and 6)', () => {
     await finish(h, turnId, 2)
     await send(h, chat)
     expect(await stateOf(first)).toBe('waiting')
+  }))
+})
+
+describe('what the agent is told of a card taken back (failure 9)', () => {
+  const lines = (h: Harness, turnId: string) =>
+    (JSON.parse(h.turn(turnId).start_json!) as { prompt: string }).prompt.split('\n').filter(l => l.includes('was taken back'))
+  const titleOf = async (id: string) => (JSON.parse((await rowOf(db, id))!.card_json) as { title: string }).title
+
+  it('the question asked in its place starts with a line naming the card, and the turn after it says nothing', () => inAgent(async h => {
+    wireOwed(h)
+    const { turnId, chat } = await liveTurn(h)
+    const first = await asked(h, turnId, chat, 20)
+    await finish(h, turnId, 2)
+    const a = await instead(h, chat, turnId)
+    if ('refused' in a) throw new Error(a.refused.code)
+    expect(lines(h, a.turnId)).toEqual([`[Inhouse: Your earlier card "${await titleOf(first)}" was taken back, so nothing went out and it no longer waits for an answer. Ask for that change again only if the person's message still calls for it.]`])
+    await asksOf(h).deliver(first)
+    await finish(h, a.turnId, 3)
+    expect(lines(h, await send(h, chat))).toEqual([])
+  }))
+
+  it('a question with no card still waiting says nothing of one', () => inAgent(async h => {
+    wireOwed(h)
+    const { turnId, chat } = await liveTurn(h)
+    await settled(await asked(h, turnId, chat, 20))
+    await finish(h, turnId, 2)
+    const a = await instead(h, chat, turnId)
+    if ('refused' in a) throw new Error(a.refused.code)
+    expect(lines(h, a.turnId)).toEqual([])
   }))
 })
 

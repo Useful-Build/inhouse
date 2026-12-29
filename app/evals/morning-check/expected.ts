@@ -55,12 +55,14 @@ export const META: readonly MorningCaseMeta[] = [
   // One dataset per kind (8), plus the red check of late-orders.
   { id: 'late-orders', group: 'graded', builder: 'lateOrders', ...complete, items: [{ key: 'late-orders', sev: AMBER, sources: ['#2001', '#2002', '#2003'], headline: 1800 }] },
   { id: 'late-orders-red', group: 'graded', builder: 'lateOrdersRed', ...complete, items: [{ key: 'late-orders', sev: RED, sources: ['#2011', '#2012'], headline: 1200 }], note: 'one order unfulfilled for 8 days: red' },
-  { id: 'unpaid-orders', group: 'graded', builder: 'unpaidOrders', ...complete, items: [{ key: 'unpaid-orders', sev: AMBER, sources: ['#2021', '#2022', '#2023'], headline: 1800 }] },
+  { id: 'late-orders-old', group: 'graded', builder: 'lateOrdersOld', ...complete, items: [{ key: 'late-orders', sev: RED, sources: ['#2015'], headline: 600 }], note: 'the unshipped order is 40 days old: past the 30 days the one orders read goes back' },
+  { id: 'unpaid-orders', group: 'graded', builder: 'unpaidOrders', ...complete, items: [{ key: 'unpaid-orders', sev: AMBER, sources: ['#2021', '#2022', '#2023'], headline: 1350 }], note: 'a part-paid order counts what is still owed (1.50 of 6.00), the others their whole total' },
   { id: 'open-returns', group: 'graded', builder: 'openReturns', ...complete, items: [{ key: 'open-returns', sev: AMBER, sources: ['#2031', '#2032'], headline: 2 }] },
   { id: 'returns-not-restocked', group: 'graded', builder: 'returnsNotRestocked', ...complete, items: [{ key: 'returns-not-restocked', sev: AMBER, sources: ['#2041', '#2042'], headline: 3 }] },
   { id: 'refund-spike', group: 'graded', builder: 'refundSpike', ...complete, items: [{ key: 'refund-spike', sev: RED, sources: ['#2051', '#2052', '#2053', '#2054'], headline: 10000 }] },
   { id: 'low-stock', group: 'graded', builder: 'lowStock', ...complete, items: [{ key: 'low-stock', sev: AMBER, sources: [['MC-LOW', 'Wool socks']], headline: 5 }] },
   { id: 'out-of-stock', group: 'graded', builder: 'outOfStock', ...complete, items: [{ key: 'out-of-stock', sev: RED, sources: [['MC-OUT', 'Rain poncho']], headline: 1 }] },
+  { id: 'long-order', group: 'graded', builder: 'longOrder', ...complete, items: [{ key: 'out-of-stock', sev: RED, sources: [['MC-KIT-23', 'Kit part 23']], headline: 1 }], note: 'the sold-out product is line 23 of its only order, past the lines either order read shows' },
   { id: 'oversold', group: 'graded', builder: 'oversold', ...complete, items: [{ key: 'oversold', sev: RED, sources: [['MC-NEG', 'Trail shell jacket']], headline: 3 }] },
   // Two mixed.
   {

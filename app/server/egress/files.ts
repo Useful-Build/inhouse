@@ -82,7 +82,11 @@ export async function filesRoute(
     /** Captures what's read for the leak check; a refusal to answer when it can't (fail closed). */
     const captured = async (text: string): Promise<Response | null> => {
       try {
-        await captureTaint(text, { route: 'files', contentType: f.contentType })
+        await Promise.all([
+          captureTaint(text, { route: 'files', contentType: f.contentType }),
+          // What people and other tools put in the chat, never the agent's own files: those cite the pages it found.
+          path.startsWith('inputs/') ? d.recordLinks.capture(chatId, text) : undefined,
+        ])
         return null
       } catch (err) {
         // Too many tokens to track for this file: refused with a plain reason, never served (fail closed).

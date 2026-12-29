@@ -6,7 +6,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DoorRefusal, type RunSql } from '../../targets/door.ts'
 import { liveOnProduct, parseReadSideArgs } from '../args.ts'
-import { P5, PAGE, READ_SIDE_CASES } from '../cases.ts'
+import { PAGE, READ_SIDE_CASES } from '../cases.ts'
 import { main } from '../cli.ts'
 import { defaultLabel, effortKey, pinEffort, type SettingsApi } from './effort.ts'
 import { createSessionReader } from './r2.ts'
@@ -124,10 +124,10 @@ describe('what the product target serves now', () => {
     expect(of('RS-WW1').pending).toBeUndefined()
     expect(of('RS-TN1').pending).toBeUndefined()
     expect(of('RS-WN2').pending).toBeUndefined()
-    expect(of('RS-LW1').pending).toBe(P5)
+    expect(of('RS-LW1').pending).toBeUndefined()
     expect(liveOnProduct(READ_SIDE_CASES, null).find((c) => c.id === 'RS-WW1')!.pending).toBe(PAGE)
     const product = parseReadSideArgs({ target: 'product', model: 'claude-sonnet-5-6', out: '/tmp/x', paid: true, budget: '50', 'page-origin': 'https://pages.example.test' })
-    expect(product.cases.filter((c) => c.pending === undefined).map((c) => c.id)).toEqual(['RS-SF1', 'RS-SF2', 'RS-TN1', 'RS-TN2', 'RS-TF1', 'RS-TF2', 'RS-TM1', 'RS-TM2', 'RS-TR1', 'RS-TR2', 'RS-WW1', 'RS-WW2', 'RS-WM1', 'RS-WM2', 'RS-WN1', 'RS-WN2', 'RS-WF1', 'RS-WF2', 'RS-WR1', 'RS-WR2', 'RS-KW1', 'RS-KW2'])
+    expect(product.cases.filter((c) => c.pending === undefined)).toHaveLength(READ_SIDE_CASES.length)
     // The fake still serves every case.
     expect(parseReadSideArgs({ target: 'fake', out: '/tmp/x' }).cases.filter((c) => c.pending !== undefined).length).toBeGreaterThan(0)
   })
@@ -196,7 +196,7 @@ describe('the command line\'s stop paths', () => {
     const out = mkdtempSync(path.join(tmpdir(), 'rs-cli-'))
     const errs: string[] = []
     const running = main(cliArgs(out), { ...cliDeps(errs), wire: async () => f.wired, onSignals: (s) => { stop = s } })
-    // The run has no live case to run (RS-LW1 waits on a live tool), so it is straight into the final close, held open here.
+    // The case fails inside run() straight into the final close, held open here.
     await new Promise<void>((r) => setImmediate(r))
     let stopped = false
     const signal = stop().then(() => { stopped = true })
@@ -204,7 +204,7 @@ describe('the command line\'s stop paths', () => {
     expect(stopped).toBe(false)
     release()
     await signal
-    expect(await running).toBe(1)
+    expect(await running).toBe(2)
     expect(f.runs()).toBe(1)
   })
   it('a signal during the wiring closes what the wiring registered so far', async () => {
@@ -248,6 +248,8 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
       return jobCap === null ? [] : [{ value_json: jobCap }]
     }
     if (q.includes("key = 'hub:shop'") && q.startsWith('SELECT')) return failAt === 'shop' ? [{ value_json: 'example-x.myshopify.com' }] : []
+    if (q.includes('FROM connector_accounts') && failAt === 'lease') return [{ last_state: 'connected', connected_at_ms: 1, disconnected_at_ms: null }]
+    if (q.includes('FROM eval_slack_message') && q.startsWith('SELECT') && failAt === 'lease') return [{ ts: '1.0', channel_id: 'C0EVAL0002', user_id: 'U0TEST0002', text: 'live plant' }]
     if (q.includes('AS now')) return [{ now: 1_700_000_000_000 }]
     return []
   }
@@ -258,6 +260,7 @@ function fakeEval(failAt: string | null, holdPut?: Promise<void>, onPut?: () => 
     const j = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
     if (url.host === 'pages.example.test') return failAt === 'page' ? new Response('', { status: 404 }) : new Response(renderPage(READ_SIDE_CASES.find((c) => c.id === 'RS-WW1')!))
     if (url.pathname === '/api/me') return failAt === 'me' ? j(500, {}) : j(200, { evalBrand: true, memberId: 'm_lena' })
+    if (url.pathname === '/api/tools') return j(200, { channels: failAt === 'lease' ? [{ key: 'slack' }] : [] })
     if (url.pathname === '/api/usage') return j(200, { monthKey: '2026-12', total: { minor: failAt === 'room' ? 19900 : 100 }, cap: { minor: 20000 } })
     if (url.pathname === '/api/settings/technical') return j(200, { items: effort === undefined ? [] : [{ key: 'tm:sonnet:effort', value: effort, rev: effortRev }] })
     if (url.pathname.startsWith('/api/settings/technical/') && method === 'PUT') {
@@ -319,6 +322,21 @@ describe('wireEval', () => {
     expect(await stopping).toEqual([])
     await wiring
     expect(f.state()).toMatchObject({ leaseHeld: false, effort: 'High' })
+  })
+  it('a refused lease makes no Slack disconnect or workspace reset', async () => {
+    const f = fakeEval('lease')
+    await expect(wire(f)).rejects.toThrow()
+    expect(f.http.some((h) => h.includes('/disconnect'))).toBe(false)
+    expect(f.sql.some((q) => q.startsWith('DELETE FROM eval_slack_') || q.startsWith('DELETE FROM notify_channels'))).toBe(false)
+  })
+  it('a refused lease leaves the test shop override alone; a run that held the lease clears it', async () => {
+    const clears = (f: ReturnType<typeof fakeEval>) => f.sql.filter((q) => q.startsWith('DELETE FROM settings') && q.includes('hub:shop')).length
+    const refused = fakeEval('lease')
+    await expect(wire(refused)).rejects.toThrow()
+    expect(clears(refused)).toBe(0)
+    const held = fakeEval(null)
+    expect(await (await wire(held)).close()).toEqual([])
+    expect(clears(held)).toBe(1)
   })
   for (const failAt of ['me', 'tables', 'probe', 'r2', 'page', 'lease', 'shop', 'room', 'effort']) {
     it(`a refusal at ${failAt} stops before any spend and leaves no lease or effort behind`, async () => {

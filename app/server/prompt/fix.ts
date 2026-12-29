@@ -10,8 +10,8 @@ import type { PinnedRule } from '../today/rules.ts'
 import type { Restock } from '../today/stopped.ts'
 import { JOB_NOTE_PREFIX } from './job.ts'
 
-/** A hold keeps an order where it is: the customer still waits, so it's no one's idea of fixed. */
-const ON_HOLD = "An order you put on hold is on hold and not shipped: never call it fixed or done."
+/** A hold keeps what hasn't shipped where it is: the customer still waits for it, so it's no one's idea of fixed. */
+const ON_HOLD = "An order you put on hold still waits: never call it fixed or done. Part of it may have shipped before the hold: when the records show that, say so, and never call the whole order unshipped."
 
 /** The card said the stop went out, so the task never offers it a second time. */
 const STOP_SENT = "Inhouse's own record says the stop for everything this card lists already went out. Check in the store that it still holds. If it does, never propose it again: propose only what is left, such as a stock count and a hold or a tag on the orders already taken. "

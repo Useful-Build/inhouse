@@ -142,7 +142,7 @@ export async function listRoutines(c: HandlerContext): Promise<Response> {
   if (!viewer) return apiError('forbidden')
   const tz = await zoneOf(c)
   if (tz instanceof Response) return tz
-  const { live, deleted } = await storesOf(c).routines.list()
+  const { live, deleted } = await storesOf(c).routines.list(c.nowMs)
   return apiJson(RoutinesListSchema.parse({
     routines: live.map(r => routineDef(r, tz, viewer, c.nowMs)),
     deleted: deleted.map(r => routineDef(r, tz, viewer, c.nowMs)),

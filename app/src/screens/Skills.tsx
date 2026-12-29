@@ -5,15 +5,15 @@ import { firstName, listNames, stageLocked } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
-import type { SkillTab } from '../state/store'
 import type { BrandSkillVisibility, SkillDef } from '../agent'
 import { LOGO_KEYS } from '../../shared/logo-keys'
+import { SKILL_CATEGORIES, SKILL_CATEGORY_TITLE } from '../../shared/skill-category'
 import { ENGINE_SKILL_LINE } from '../../shared/protocol/skill-page'
 import { useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconTile, LogoTile, PluginPage, PageHeader, Segmented, Switch } from '../ui'
-import { AddButton, CardMenu, Count, NothingHere, OnlyTag, PluginCard, PluginSection, SEARCH } from './plugin-card'
+import { Button, Icon, IconTile, LogoTile, PluginPage, PageHeader, Switch } from '../ui'
+import { AddButton, CardMenu, NothingHere, OnlyTag, PluginCard, PluginSection, SEARCH } from './plugin-card'
 import type { CardAction } from './plugin-card'
 import { useSkillDelete } from './skill-delete'
 import { underTitle } from './skill-doc'
@@ -29,8 +29,16 @@ import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { toolName } from '../shell/tool-route'
 
-const SHOW: Record<SkillTab, string> = { all: 'All', mine: 'By your team', team: 'Built in' }
-const SHOWS = Object.keys(SHOW) as SkillTab[]
+/**
+ * The list's sections: what the team made, then the built-in skills by what they're for. A built-in one with no category (an
+ * older server's answer) is with Inhouse's own, so none is left out. An empty section isn't shown.
+ */
+export function skillSections(skills: readonly SkillDef[]): { title: string; skills: SkillDef[] }[] {
+  return [
+    { title: 'Made by your team', skills: skills.filter(s => s.mine) },
+    ...SKILL_CATEGORIES.map(c => ({ title: SKILL_CATEGORY_TITLE[c], skills: skills.filter(s => !s.mine && (s.category ?? 'inhouse') === c) })),
+  ].filter(g => g.skills.length > 0)
+}
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
 /** What a brand skill's "Edit in a task" starts with. */
@@ -72,7 +80,7 @@ function SkillCard({ s, nameOf, onOpen }: { s: SkillDef; nameOf: (k: string) => 
     <>
       <PluginCard locked={locked} name={s.n} hooks={{ 'data-skill-open': true }} onOpen={onOpen}
         tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone={locked ? 'locked' : s.need === 2 && ctx.S === 2 ? 'brand' : 'outline'} className={cn(locked || (s.need === 2 && ctx.S === 2) ? 'rounded-plugin-tile' : TILE)} />}
-        tag={sharing !== undefined && sharing !== 'team' && <OnlyTag data-sharing-tag={sharing}>{sharingLabel(s)}</OnlyTag>}
+        tag={!s.mine ? <span data-built-in className="flex-none text-xs whitespace-nowrap text-muted-foreground">Built in</span> : sharing !== undefined && sharing !== 'team' && <OnlyTag data-sharing-tag={sharing}>{sharingLabel(s)}</OnlyTag>}
         line={keepUnitsTogether(s.d)} lines={2}
         status={logos.length > 0 && <SkillTools keys={logos} nameOf={nameOf} />}
         actions={(use || items.length > 0) && <>
@@ -88,8 +96,6 @@ export function Skills() {
   const ctx = useCtx()
   const { agent: st, data } = ctx
   const gate = gateOf(data, 'skills')
-  const tab = useUi(s => s.skillTab)
-  const patch = useUi(s => s.patch)
   const newChat = useUi(s => s.newChat)
   const openSkill = useUi(s => s.openSkill)
   const phone = useUi(s => s.phone)
@@ -102,11 +108,8 @@ export function Skills() {
   const needle = query.trim().toLowerCase()
   const hit = (name: string, desc: string) => !needle || `${name} ${desc}`.toLowerCase().includes(needle)
   const slugs = skillSlugs(data, st)
-  const every = st.skillsExtra.concat(data.skills)
-  const of: Record<SkillTab, SkillDef[]> = { all: every, mine: every.filter(s => s.mine), team: every.filter(s => !s.mine) }
-  const sections = (['mine', 'team'] as const).filter(k => tab === 'all' || tab === k)
-    .map(k => ({ title: SHOW[k], skills: of[k].filter(s => hit(s.n, s.d)) })).filter(g => g.skills.length > 0)
-  const suggestions = tab === 'all' ? data.skillSuggestions.filter(s => hit(s.n, s.d)) : []
+  const sections = skillSections(st.skillsExtra.concat(data.skills).filter(s => hit(s.n, s.d)))
+  const suggestions = data.skillSuggestions.filter(s => hit(s.n, s.d))
   const toolName = (k: string) => data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k
   // The agent's Skill Creator makes it with the person in a new task, and saves it for them.
   const create = (variant: 'primary' | 'outline', start = '') => (
@@ -119,31 +122,25 @@ export function Skills() {
         <SearchBox size="plugin" value={query} onChange={setQuery} placeholder="Search skills" label="Search skills" className={SEARCH} />
         {create('primary')}
       </>} />
-      <div className="mt-7 flex min-h-9 items-center">
-        <Segmented label="Show skills" value={tab} onChange={v => patch({ skillTab: v })}
-          options={SHOWS.map(k => [k, <>{SHOW[k]}{gate.state === 'ready' && <Count n={of[k].length} />}</>])} />
-      </div>
-      <div key={tab} className="animate-in duration-240 fade-in-0 motion-reduce:animate-none">
-        <ListGate {...gate} what="your skills">
-          {sections.length === 0 && !(needle && suggestions.length > 0) && (
-            <NothingHere title={needle ? `Nothing matches "${query.trim()}"` : 'No skills here yet'} text="Describe the job in a task and Inhouse writes the skill.">{create('outline', query.trim())}</NothingHere>
-          )}
-        </ListGate>
-        {sections.map(g => (
-          <PluginSection key={g.title} title={g.title} count={g.skills.length}>
-            {g.skills.map(s => <SkillCard key={listKey(s.n)} s={s} nameOf={toolName} onOpen={() => openSkill(slugs.get(s)!)} />)}
-          </PluginSection>
-        ))}
-        {suggestions.length > 0 && (
-          <PluginSection title={data.skillSuggestionsTitle ?? 'Ideas for you'} count={suggestions.length}>
-            {suggestions.map(s => (
-              // An idea is made like any other skill: the Skill Creator, in a new task, with its description as the ask.
-              <PluginCard key={suggestKey(s.n)} live name={s.n} line={keepUnitsTogether(s.d)} lines={2} tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" className={TILE} />}
-                end={<AddButton cover label={`Create, ${s.n}`} tip="Create" className={cn(phone && 'min-h-11 min-w-11')} onClick={() => newChat(`${CREATE_SKILL_PROMPT}${s.d.charAt(0).toLowerCase()}${s.d.slice(1)}`)} />} />
-            ))}
-          </PluginSection>
+      <ListGate {...gate} what="your skills">
+        {sections.length === 0 && !(needle && suggestions.length > 0) && (
+          <NothingHere title={needle ? `Nothing matches "${query.trim()}"` : 'No skills here yet'} text="Describe the job in a task and Inhouse writes the skill.">{create('outline', query.trim())}</NothingHere>
         )}
-      </div>
+      </ListGate>
+      {sections.map(g => (
+        <PluginSection key={g.title} title={g.title} count={g.skills.length}>
+          {g.skills.map(s => <SkillCard key={listKey(s.n)} s={s} nameOf={toolName} onOpen={() => openSkill(slugs.get(s)!)} />)}
+        </PluginSection>
+      ))}
+      {suggestions.length > 0 && (
+        <PluginSection title={data.skillSuggestionsTitle ?? 'Ideas for you'} count={suggestions.length}>
+          {suggestions.map(s => (
+            // An idea is made like any other skill: the Skill Creator, in a new task, with its description as the ask.
+            <PluginCard key={suggestKey(s.n)} live name={s.n} line={keepUnitsTogether(s.d)} lines={2} tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone="outline" className={TILE} />}
+              end={<AddButton cover label={`Create, ${s.n}`} tip="Create" className={cn(phone && 'min-h-11 min-w-11')} onClick={() => newChat(`${CREATE_SKILL_PROMPT}${s.d.charAt(0).toLowerCase()}${s.d.slice(1)}`)} />} />
+          ))}
+        </PluginSection>
+      )}
     </PluginPage>
   )
 }

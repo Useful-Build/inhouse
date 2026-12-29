@@ -13,7 +13,7 @@
 //   manifest doesn't name, or any on a server no review classed, takes Needs approval whatever it says of itself
 //   (snapshot.ts `nextTools`).
 import type { ToolClass, ToolStart } from '../index/contract'
-import { hiddenTools, loadManifests, manifestFor, spendOf } from '../connectors/mcp/manifests/index'
+import { alwaysAsks, hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import type { ObjectOpContext } from './hooks'
 import type { ConnectionRecord, ConnectionToolRecord } from './record'
@@ -34,28 +34,28 @@ export function shownOf<R extends Pick<ConnectionRecord, 'tools'>>(r: R, hidden:
 }
 
 /**
- * The record with each tool that spends on Needs approval, whatever level it was given before the review named it
- * (manifests/types.ts `spends`). A projection like `shownOf`, so no stored level has to be rewritten.
+ * The record with each tool that always asks (manifests/types.ts `spends` and `bulk`) on Needs approval, whatever level
+ * it was given before the review named it. A projection like `shownOf`, so no stored level has to be rewritten.
  */
-export const spendsAsk = <R extends Pick<ConnectionRecord, 'tools'>>(r: R, manifest: McpManifest | null): R =>
-  manifest?.spends === undefined ? r : { ...r, tools: r.tools.map(t => ((t.mode === 'write' || t.mode === 'read') && spendOf(manifest, t.name) !== null ? { ...t, mode: 'ask' as const } : t)) }
+export const alwaysAsk = <R extends Pick<ConnectionRecord, 'tools'>>(r: R, manifest: McpManifest | null): R =>
+  manifest === null ? r : { ...r, tools: r.tools.map(t => ((t.mode === 'write' || t.mode === 'read') && alwaysAsks(manifest, t.name) ? { ...t, mode: 'ask' as const } : t)) }
 
 /**
  * The record as every send, recheck and drift check judges it (call.ts, write-call.ts): the levels the lists show
- * (`spendsAsk`), never the stored ones, so a tool shown as asking is also sent as one. Synchronous, for a last check with
+ * (`alwaysAsk`), never the stored ones, so a tool shown as asking is also sent as one. Synchronous, for a last check with
  * no await before its send.
  */
 export const judgedAs = (r: ConnectionRecord | null, manifests: readonly McpManifest[]): ConnectionRecord | null =>
-  r === null ? null : spendsAsk(r, manifestOf(r, manifests))
+  r === null ? null : alwaysAsk(r, manifestOf(r, manifests))
 
-/** The record now, less the tools its manifest hides under the policies on now (`shownOf`), each tool that spends asking (`spendsAsk`); null with no record. */
+/** The record now, less the tools its manifest hides under the policies on now (`shownOf`), each tool that always asks asking (`alwaysAsk`); null with no record. */
 export async function shownNow(ctx: Pick<ObjectOpContext, 'read' | 'policies'>): Promise<ConnectionRecord | null> {
   const manifests = await loadManifests()
   const policies = (await ctx.policies?.()) ?? []
   const r = ctx.read()
   if (!r) return null
   const manifest = manifestOf(r, manifests)
-  return spendsAsk(shownOf(r, hiddenTools(manifest, policies)), manifest)
+  return alwaysAsk(shownOf(r, hiddenTools(manifest, policies)), manifest)
 }
 
 /**
@@ -71,8 +71,8 @@ export const classedBy = (manifest: McpManifest | null): McpManifest | null =>
 export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): ToolClass {
   const classed = classedBy(manifest)
   const cls = classed !== null ? (Object.hasOwn(classed.tools, t.name) ? classed.tools[t.name]! : 'write') : t.readOnlyHint === true ? 'read' : 'write'
-  // A tool that spends is never a read, whatever its hint says; a send or a destructive one keeps its class.
-  return cls === 'read' && spendOf(manifest, t.name) !== null ? 'write' : cls
+  // A tool that always asks is never a read, whatever its hint says; a send or a destructive one keeps its class.
+  return cls === 'read' && alwaysAsks(manifest, t.name) ? 'write' : cls
 }
 
 /**

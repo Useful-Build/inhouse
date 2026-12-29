@@ -38,6 +38,8 @@ export interface TurnInfo {
   asker?: string
   /** The picker's model the turn runs on, known from `turn.started`: the model marker can show before the answer's first part. */
   model?: string
+  /** The thread's last message when the turn ended (null: none): where a card of a turn with no line of its own goes. */
+  endedUnder?: string | null
 }
 /** One live step emitted while a turn is running. */
 export interface LiveStep { id: string; label: string; tool?: string; /** A built-in connector's key (U-13): the row's logo. */ app?: string; /** Its call failed or was refused (`step.failed`). */ failed?: boolean; /** Its change went out (`step.ran`). */ ran?: boolean }
@@ -271,7 +273,11 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
     case 'part': {
       // Real output of the live turn: the status line goes (its step is over), until a later step brings it back.
       const live = v.live === ev.turnId
-      return { ...v, ...(ev.part.type === 'question' ? { asker: ev.turnId } : {}), messages: upsert(v.messages, { id: ev.messageId, role: 'agent', part: ev.part, trace: ev.turnId, model: ev.model, at: ev.at }), ...(live ? { thinking: null, writing: true } : {}) }
+      const message: ChatMessage = { id: ev.messageId, role: 'agent', part: ev.part, trace: ev.turnId, model: ev.model, at: ev.at }
+      // A card can come after its turn's end. A turn that said nothing still holds its place in the stored thread, so its
+      // card goes where the thread ended then, not under whatever was said since.
+      const messages = upsert(v.messages, message, v.turns[ev.turnId]?.endedUnder)
+      return { ...v, ...(ev.part.type === 'question' ? { asker: ev.turnId } : {}), messages, ...(live ? { thinking: null, writing: true } : {}) }
     }
     case 'step': {
       if (v.live !== ev.turnId) return v
@@ -349,7 +355,7 @@ function step(v: ChatView, ev: ChatEvent, at: Instant, runId: string): ChatView 
       }
       if (end !== null) messages = upsert(messages, end)
       return nextStarting({
-        ...over(v, ev, at.ms, { state, ...(ev.reason ? { failure: ev.reason } : {}) }), messages, pendingEnd,
+        ...over(v, ev, at.ms, { state, endedUnder: messages.at(-1)?.id ?? null, ...(ev.reason ? { failure: ev.reason } : {}) }), messages, pendingEnd,
         // A held message taken out of the queue never ran: the chat still waits for the answer.
         waiting: ev.waits === true || (t.state === 'queued' && v.waiting),
       })

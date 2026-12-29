@@ -324,7 +324,7 @@ export async function handleWebFetch(request: Request, d: WebDeps): Promise<Resp
  * The brand's `t:webfetch`, as stored (its JSON value is the newline-separated text), or null when never set or reset
  * (a stored JSON `null`). A row of another JSON type (a boolean, say) throws: it's broken, never "never set" (the caller refuses as `settings`).
  */
-async function storedHostList(db: D1Database): Promise<string | null> {
+export async function storedHostList(db: D1Database): Promise<string | null> {
   const row = await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:webfetch'").first<{ value_json: string }>()
   if (!row) return null
   const v = JSON.parse(row.value_json) as unknown

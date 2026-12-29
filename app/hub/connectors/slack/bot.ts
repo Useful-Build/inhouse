@@ -61,6 +61,9 @@ const ASKS = {
   linkFinish: z.object({ code: z.string().min(1).max(512), nonce: opaque }),
 } satisfies { [K in SlackBotDo]: z.ZodType }
 
+/** Slack's own cap on a button's value. */
+const BUTTON_VALUE_MAX = 2000
+
 export type BotDeps = { env: SlackBotEnv; upstream: Upstream; nowMs: () => number }
 type Ctx = { config: Config; upstream: Upstream; nowMs: () => number; call(method: WebMethod, params: Record<string, string | undefined>): Promise<HubResult<Record<string, unknown>>> }
 
@@ -69,6 +72,11 @@ const refusedOutcome = (o: Exclude<WebOutcome, { kind: 'ok' }>): HubResult<never
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
+/** What a message's buttons stand for, so the product can tell which of its own messages this is. */
+const buttonValues = (blocks: unknown): string[] => (Array.isArray(blocks) ? blocks.filter(isObject) : [])
+  .flatMap(b => (b.type === 'actions' && Array.isArray(b.elements) ? b.elements.filter(isObject) : []))
+  .flatMap(e => { const v = str(e.value); return v === null || v.length > BUTTON_VALUE_MAX ? [] : [v] })
+  .slice(0, 10)
 
 /** One call as the bot. `not_configured` until the brand's app has all of its values, so half a setup never half works. */
 export async function slackBot<K extends SlackBotDo>(deps: BotDeps, call: { do: K } & SlackBotAsks[K]): Promise<HubResult<SlackBotAnswers[K]>> {
@@ -167,7 +175,7 @@ const DO: Do = {
   async thread(c, a) {
     // Slack gives a thread's earliest messages first, so its last ones are at the end of its last page. A thread with
     // more pages than we read is answered `cut`: what we hold stops short of `beforeTs`.
-    const messages = new Map<string, { userId: string | null; text: string; ts: string; files?: string[] }>()
+    const messages = new Map<string, SlackBotAnswers['thread']['messages'][number]>()
     let cursor: string | undefined
     for (let page = 0; page < THREAD_PAGES_MAX; page++) {
       const r = await c.call('conversations.replies', { channel: a.channelId, ts: a.threadTs, latest: a.beforeTs, limit: String(THREAD_PAGE), cursor })
@@ -176,7 +184,8 @@ const DO: Do = {
       for (const m of r.value.messages.filter(isObject)) {
         const at = str(m.ts)
         const files = Array.isArray(m.files) ? m.files.filter(isObject).flatMap(f => { const name = str(f.name) ?? str(f.title); return name === null ? [] : [name.slice(0, 255)] }).slice(0, 20) : []
-        if (at !== null && Number(at) < Number(a.beforeTs)) messages.set(at, { userId: str(m.user), text: typeof m.text === 'string' ? m.text : '', ts: at, ...(files.length > 0 ? { files } : {}) })
+        const values = buttonValues(m.blocks)
+        if (at !== null && Number(at) < Number(a.beforeTs)) messages.set(at, { userId: str(m.user), text: typeof m.text === 'string' ? m.text : '', ts: at, ...(files.length > 0 ? { files } : {}), ...(values.length > 0 ? { values } : {}) })
       }
       cursor = (isObject(r.value.response_metadata) ? str(r.value.response_metadata.next_cursor) : null) ?? undefined
       if (cursor === undefined) break

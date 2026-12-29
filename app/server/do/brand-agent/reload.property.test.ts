@@ -210,6 +210,8 @@ const FIXED: Move[][] = [
   [SEND, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'in the turn' }, { do: 'answer' }, { do: 'ask', card: 'after it' }, { do: 'reload' }, { do: 'answer' }],
   // A message stopped right after the turn before it ended, while that turn's runner still held the place, left the thread.
   [SEND, { do: 'wait', ms: 120_000 }, { do: 'wait', ms: 120_000 }, SEND, { do: 'stop', late: false }],
+  // A question's card from a turn that said nothing stood under the lines said after its turn ended.
+  [SEND, { do: 'server turn', source: 'check_back' }, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'after it' }, { do: 'propose' }],
 ]
 
 describe('a reload shows the same chat a person watched live', () => {

@@ -18,7 +18,7 @@ import type { ChatKey, ChatRecord } from '../db/chats.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import type { Actor } from '../do/brand-agent/ports.ts'
 import { actorOf } from './runs.ts'
-import { settledQuestion } from '../questions/flow.ts'
+import { openPageQuestion, settledQuestion } from '../questions/flow.ts'
 import { toQuestion } from '../questions/types.ts'
 
 /** A chat's history comes 50 messages a page (as the demo engine pages it). */
@@ -125,7 +125,7 @@ export const getChat: Handler = async c => {
 
 /**
  * The cards a page's messages ask for, as the caller sees them (`ChatPageCardsSchema`), read in parallel: an action they
- * may not see and a question still open are left out, as their own routes (121, 140 `?settled=`) leave them. None for a
+ * may not see and a question asked of someone else are left out, as their own routes (121, 140) leave them. None for a
  * caller who isn't a brand person (no card route answers one).
  */
 async function pageCards(c: HandlerContext, messages: readonly StoredMessage[]): Promise<ChatPageCards | null> {
@@ -140,14 +140,17 @@ async function pageCards(c: HandlerContext, messages: readonly StoredMessage[]):
   }
   const viewer = { memberId: p.memberId, role: p.role }
   const stores = storesOf(c)
-  const [rows, settled] = await Promise.all([
+  const [rows, settled, open] = await Promise.all([
     Promise.all([...asks].map(id => stores.outbox.get(viewer, id))),
     Promise.all([...questions].map(id => settledQuestion(stores.questions, viewer, id))),
+    Promise.all([...questions].map(id => openPageQuestion(stores.questions, viewer, id))),
   ])
+  const openSeen = open.filter(q => q !== null)
   const seen = rows.filter(r => r !== null)
   return {
     actions: seen.length === 0 ? [] : await stores.outbox.cards(viewer, seen, c.nowMs),
     settledQuestions: settled.filter(q => q !== null).map(toQuestion),
+    ...(openSeen.length === 0 ? {} : { openQuestions: openSeen.map(toQuestion) }),
   }
 }
 

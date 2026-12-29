@@ -277,6 +277,9 @@ const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 const REF_REFUND_ID = /^refund \d+ on /
 const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|product) \d+\)$| \(holds? \d+(?:, \d+)*(?: and \d+ more)?\)$/
 
+/** A Slack post's message time, which only the machine reads ("#general (1712000000.000100)"). */
+const REF_SLACK_TIME = /^(#.+) \(\d+\.\d+\)$/
+
 /**
  * A sent row's words: "Sent." and the hub's short ref of what it did, with each order named as the shop names it
  * ("order #1042: VIP"), never by Shopify's internal numbers. The stored ref keeps them as the audit text.
@@ -289,7 +292,7 @@ export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES
   // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").
   const cut = ref.indexOf(': ')
   const [head, tail] = cut < 0 ? [ref, ''] : [ref.slice(0, cut), ref.slice(cut)]
-  const words = head.replace(REF_REFUND_ID, 'refund on ').replace(REF_STOCK_IDS, '')
+  const words = head.replace(REF_SLACK_TIME, '$1').replace(REF_REFUND_ID, 'refund on ').replace(REF_STOCK_IDS, '')
     .replace(REF_ORDERS, (_, _word: string, list: string) => orderWords(list.split(', '), names, true))
   return `${SENT_TEXT} ${words}${tail}`
 }

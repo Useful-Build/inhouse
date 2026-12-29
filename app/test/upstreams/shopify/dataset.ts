@@ -30,6 +30,8 @@ export type OrderNode = {
   displayFulfillmentStatus: string
   returnStatus: string
   currentTotalPriceSet: MoneyBag
+  /** What the customer still owes. Optional: a missing one follows from the payment status (server.ts), except on a part-paid order. */
+  totalOutstandingSet?: MoneyBag
   totalRefundedSet: MoneyBag
   /**
    * The figure reads' fields (Today build 2). Optional: the live recording predates them, so a dataset without them
@@ -136,6 +138,7 @@ const order = obj({
   displayFulfillmentStatus: str,
   returnStatus: str,
   currentTotalPriceSet: money,
+  totalOutstandingSet: money,
   totalRefundedSet: money,
   totalPriceSet: money,
   test: bool,
@@ -165,7 +168,7 @@ const order = obj({
     }),
   ),
   fulfillments: list(obj({ createdAt: instant, status: str })),
-}, ['totalPriceSet', 'test', 'closedAt', 'fulfillments'])
+}, ['totalOutstandingSet', 'totalPriceSet', 'test', 'closedAt', 'fulfillments'])
 const product = obj({
   id: gid,
   title: str,

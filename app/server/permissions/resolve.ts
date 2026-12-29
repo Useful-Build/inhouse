@@ -45,6 +45,7 @@ export const resolve: ResolveFn = async (f, p, asCard = false) => {
   let toolMode: 'write' | 'ask' | undefined
   let toolReads = false
   let toolReviewed = false
+  let toolBulk = false
   if (entry.connector === 'mcp') {
     const { connection: named, tool } = typeof args === 'object' && args !== null ? (args as { connection?: unknown; tool?: unknown }) : {}
     const c = f.connections.find(x => x.accountId === named)
@@ -52,11 +53,12 @@ export const resolve: ResolveFn = async (f, p, asCard = false) => {
     accountId = c.accountId
     accountGen = c.generation
     // The tool's mode now (the hub's word): On or Ask each time. A tool it doesn't list is refused by the entry's scope.
-    // A call that spends always asks: no level, and no switch, stands for a person's OK of a price.
+    // A call that spends, or changes many records at once, always asks: no level, and no switch, stands for a person's OK.
     const t = c.writeTools.find(x => x.name === tool)
-    toolMode = t !== undefined && callSpends(t, (args as { arguments: Record<string, unknown> }).arguments) ? 'ask' : t?.mode
+    toolMode = t !== undefined && (t.bulk === true || callSpends(t, (args as { arguments: Record<string, unknown> }).arguments)) ? 'ask' : t?.mode
     toolReads = t?.reads === true
     toolReviewed = t?.reviewed === true
+    toolBulk = t?.bulk === true
     // Before the scope, the card and the hash: what the person approves is the call that runs. Parsed again, so the
     // switch can't take the arguments past a cap the hub would refuse after the approval.
     if (t !== undefined && (toolMode === 'ask' || asCard)) {
@@ -103,5 +105,6 @@ export const resolve: ResolveFn = async (f, p, asCard = false) => {
     ...(toolMode !== undefined ? { toolMode } : {}),
     ...(toolReads ? { toolReads: true as const } : {}),
     ...(toolReviewed ? { toolReviewed: true as const } : {}),
+    ...(toolBulk ? { toolBulk: true as const } : {}),
   }
 }

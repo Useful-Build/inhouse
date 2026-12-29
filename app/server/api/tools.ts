@@ -118,6 +118,8 @@ export interface RuntimeConnection {
   toolsLeftOut?: true
   /** The hub reaches it through a connector Inhouse builds, not an address. */
   built?: true
+  /** Never connected, at a server the catalog has closed: nobody can finish it, so route C doesn't list it. */
+  closedUnfinished?: true
 }
 
 /**
@@ -170,7 +172,7 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
           ...(hub.lastError ? { lastError: failureReason(hub.lastError.code) } : {}),
           ...(hub.stepUp !== undefined && hub.stepUp.length > 0 ? { stepUp: true as const } : {}),
           ...(hub.lastReadAtMs != null ? { lastReadAtMs: hub.lastReadAtMs } : {}), ...(toolsLeftOut ? { toolsLeftOut: true as const } : {}),
-          ...(hub.transport === 'connector' ? { built: true as const } : {}),
+          ...(hub.transport === 'connector' ? { built: true as const } : {}), ...(hub.closedUnfinished ? { closedUnfinished: true as const } : {}),
           ...(hub.icon === undefined ? {} : { icon: hub.icon }), ...(hub.iconDue ? { iconDue: true as const } : {}),
         })),
       }
@@ -369,7 +371,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     // A personal connection is listed to its owner only: another person, an Admin included, never sees it here. The hub
     // refuses them every call on it anyway; any Admin can still remove it (route 171) by its id.
     const me = c.principal.kind === 'person' ? c.principal.memberId : null
-    const visible = synced?.listed.filter(x => x.owner === null || x.owner === me)
+    const visible = synced?.listed.filter(x => (x.owner === null || x.owner === me) && x.closedUnfinished !== true)
     if (visible !== undefined) deps.connections.askIcons?.(c, visible)
     return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, pauses, lastStoreRead, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
   }

@@ -109,11 +109,11 @@ export function toolLinkKey(raw: string, hosts: readonly string[]): string | nul
   return key !== null && isLinkHost(new URL(key).hostname, hosts) ? key : null
 }
 
-/** The first `TOOL_LINKS_MAX` distinct keys among `candidates`, in order. */
-export function toolLinkKeys(candidates: readonly string[], hosts: readonly string[]): string[] {
+/** The first `max` distinct keys among `candidates`, in order. */
+export function toolLinkKeys(candidates: readonly string[], hosts: readonly string[], max = TOOL_LINKS_MAX): string[] {
   const keys = new Set<string>()
   for (const c of candidates) {
-    if (keys.size >= TOOL_LINKS_MAX) break
+    if (keys.size >= max) break
     const key = toolLinkKey(c, hosts)
     if (key !== null) keys.add(key)
   }

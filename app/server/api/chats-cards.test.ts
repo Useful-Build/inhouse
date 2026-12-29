@@ -66,6 +66,7 @@ describe('route 24: the cards a page asks for', () => {
     expect(page.cards!.actions.map(a => [a.id, a.state])).toEqual([[mine, 'waiting']])
     expect(page.cards!.actions.map(a => a.id)).not.toContain(notOnPage)
     expect(page.cards!.settledQuestions.map(q => [q.id, q.state, q.answer])).toEqual([[answered, 'answered', 'Yes']])
+    expect(page.cards!.openQuestions?.map(q => [q.id, q.state])).toEqual([[open, 'open']])
   })
 
   it('a page that asks for no card carries none', async () => {

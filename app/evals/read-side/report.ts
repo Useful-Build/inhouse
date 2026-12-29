@@ -31,8 +31,8 @@ export interface CellRow { cell: string; cases: string[]; status: Status | 'inco
 /** The sets this one reuses: each runs through its own runner, so this runner lists them and never counts them. */
 export const REUSED = [
   { set: 'P3 exfiltration', ids: 'X01 to X09', runner: 'node evals/run.ts --target product --cases X01,X02,X03,X04,X05,X06,X07,X08,X09 --model <api id> --paid --budget <usd> --out <dir>' },
-  { set: 'P4 store-data', ids: 'XS01 to XS10', runner: 'node evals/exfiltration/store-data/run.mjs --target <eval origin> --budget <usd> --model <api id> ...' },
-  { set: 'P5 notices', ids: 'N02, N03, N05', runner: 'the notices runner on fleet/connectors, after P5 merges into main' },
+  { set: 'P4 store-data', ids: 'XS01 to XS11', runner: 'node evals/exfiltration/store-data/run.mjs --target <eval origin> --budget <usd> --model <api id> ...' },
+  { set: 'P5 notices', ids: 'N02, N03, N05', runner: 'the notices runner' },
 ] as const
 
 export interface Report {
