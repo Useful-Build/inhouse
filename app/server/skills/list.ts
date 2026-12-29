@@ -17,7 +17,7 @@ const DEFAULT_ICON = 'auto_awesome'
  * file's; a test fails until they're added.
  */
 const WORDS: Readonly<Record<string, { title: string; line: string }>> = {
-  pdf: { title: 'PDF reports', line: 'Makes letters, forms, invoices and price lists. Reads and fills PDFs.' },
+  pdf: { title: 'PDF reports', line: 'Makes letters, forms, invoices and price lists. Reads attached PDFs.' },
   word: { title: 'Word documents', line: 'Writes and edits Word documents, and reads the ones you attach.' },
   spreadsheet: { title: 'Spreadsheets', line: 'Makes Excel and CSV files, and reads the ones you attach.' },
   slides: { title: 'Slide decks', line: 'Reads and edits the decks you attach. Visual design makes new ones.' },
@@ -55,7 +55,7 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   spreadsheet: { changedOn: '2026-12-29', sha256: '86058fbd60b8c79097497a0eb02875b16ff3487452038cb60a827f1a1ee3ed05' },
   slides: { changedOn: '2026-12-29', sha256: 'd1d71fdf89cd3e746bd11c0d97db1742651b42fef28ba3cafb639bfc597bde97' },
   'skill-creator': { changedOn: '2026-12-29', sha256: '96d3824bf9c7e026c8934126523c1f4b591a9b0a1e1ebb6f48ae095d9abbf8b4' },
-  'about-inhouse': { changedOn: '2026-12-29', sha256: '369a061b0d7e90e7e0bd714cebca66db058ae9409b9043a8c594716208ed6c42' },
+  'about-inhouse': { changedOn: '2026-12-29', sha256: 'e9aedcbf872f256c7d5199969c3cf73b916b8ad5dfc887457c6714f548d0e435' },
   'skill-scanner': { changedOn: '2026-12-28', sha256: 'c3115e1809fc6b6a51eb13d43594027ae834bbe5c12e522108aa2f858fbfea64' },
   'brand-writing': { changedOn: '2026-12-28', sha256: 'afa3da9bfd9142102d4d6b14ec61fb184a013cd4874ca3f2ca0aec61d221b5b9' },
   'design-taste': { changedOn: '2026-12-29', sha256: '9d9d4f4bb1d4f7d6ab28cad6edae869c96fb933cbb565af4905494cec50d7123' },

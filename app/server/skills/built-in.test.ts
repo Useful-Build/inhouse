@@ -42,7 +42,7 @@ describe('the PDF and Slide decks cards, now new decks and number reports go to 
   const asks = (name: string) => card(name).examples!
 
   it('PDF reports offers plain documents, never a report with numbers', () => {
-    expect(card('pdf').line).toBe('Makes letters, forms, invoices and price lists. Reads and fills PDFs.')
+    expect(card('pdf').line).toBe('Makes letters, forms, invoices and price lists. Reads attached PDFs.')
     for (const ask of asks('pdf')) expect(ask).not.toMatch(/sales|report|one-pager|one-page|best-selling/i)
   })
   it('Slide decks only asks about a deck that is attached', () => {

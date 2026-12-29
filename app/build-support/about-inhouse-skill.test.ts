@@ -142,8 +142,17 @@ describe('about-inhouse: images and what always asks', () => {
     expect(images).toContain('on by default; Admins can turn it off')
     expect(images).toContain(`${IMAGES_PER_DAY} pictures a day`)
   })
-  it('says spending money or changing many items at once asks first at any level', () => {
-    expect(section('Approvals')).toContain('Spending money or changing many items at once always asks first, at any level.')
+  it('says pictures need no OK but count toward the spending limit', () => {
+    expect(section('Where things are')).toContain('No OK needed; they count toward spending limits.')
+  })
+  it('gives what always asks as the exception to Always allow, after it', () => {
+    const approvals = section('Approvals')
+    const exception = approvals.indexOf('But refunds')
+    expect(exception).toBeGreaterThan(approvals.indexOf('can choose Always allow'))
+    expect(approvals.slice(exception)).toMatch(/store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK\./)
+  })
+  it('limits the rule for connected tools to the reviewed ones', () => {
+    expect(section('Other tools')).toContain('Reviewed spending or bulk actions still ask; an unreviewed tool on Always allow can charge unasked.')
   })
 })
 

@@ -11,7 +11,7 @@ import { open, signInAs } from '../support/clients/real.js'
 import { settleAnimations } from '../support/settle-animations.js'
 
 /** The line written for people (WORDS in server/skills/list.ts). */
-const PDF_LINE = 'Makes letters, forms, invoices and price lists. Reads and fills PDFs.'
+const PDF_LINE = 'Makes letters, forms, invoices and price lists. Reads attached PDFs.'
 const ARTICLE = 'article[aria-labelledby="skill-instructions"]'
 const RAIL = 'aside[aria-label="About this skill"]'
 const EXAMPLES = ['Make a printable price list of our products as a PDF.', 'Make a PDF invoice for a wholesale order.', 'Write a letter to a supplier as a PDF.']
