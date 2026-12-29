@@ -1,25 +1,50 @@
 // The app's page isolates itself (Document-Isolation-Policy, public/_headers) so dictation's model can use threads. The
 // frames, workers and downloads in it have their own specs, which run under the same header. This holds the two things
 // they can't: the page really is isolated, and a worker file cached before the header existed still loads.
-import { expect, fxFor, test } from './support/fx.js'
+import { createServer, request } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { expect, test } from './support/fx.js'
 
 test('the page is isolated', async ({ page }) => {
   await page.goto('/?demo#/today')
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true)
 })
 
-test('a spreadsheet still draws with a worker file a returning person has cached from before', async ({ page }) => {
-  let served = 0
-  await page.route(/\/assets\/xlsx\.worker/, async route => {
-    const response = await route.fetch()
-    const headers = response.headers()
-    delete headers['document-isolation-policy']
-    headers['content-security-policy'] = headers['content-security-policy']!.replace(" 'wasm-unsafe-eval'", '')
-    served++
-    await route.fulfill({ response, headers })
+test('a spreadsheet still draws with the worker file a returning person has cached from before', async ({ page, baseURL }) => {
+  // The site as it was before the header, then as it is now, at one address, so the browser's own cache carries over.
+  // (A route can't stand in: Playwright turns the cache off for it, and never sees a worker's own script.)
+  let before = true
+  let workers = 0
+  const site = createServer((req, res) => {
+    if (/\/assets\/xlsx\.worker/.test(req.url!)) workers++
+    const up = request(new URL(req.url!, baseURL), { method: req.method, headers: { ...req.headers, host: new URL(baseURL!).host } }, from => {
+      const headers = { ...from.headers }
+      if (before) {
+        delete headers['document-isolation-policy']
+        headers['content-security-policy'] = String(headers['content-security-policy'] ?? '').replace(" 'wasm-unsafe-eval'", '')
+      }
+      res.writeHead(from.statusCode!, headers)
+      from.pipe(res)
+    })
+    up.on('error', () => { res.destroy() })
+    req.pipe(up)
   })
-  await fxFor(page, undefined).seed({})
-  await page.goto('/?demo#/library')
-  await expect(page.locator('[data-file]').filter({ hasText: 'monday-reorder-list.xlsx' }).locator('[data-sheet="drawn"] th').first()).toHaveText('Product')
-  expect(served).toBeGreaterThan(0)
+  await new Promise<void>(ready => { site.listen(0, '127.0.0.1', ready) })
+  try {
+    const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}/?demo#/library`
+    const sheet = page.locator('[data-file]').filter({ hasText: 'monday-reorder-list.xlsx' }).locator('[data-sheet="drawn"] th').first()
+    await page.goto(address)
+    await expect(sheet).toHaveText('Product')
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(false)
+    expect(workers).toBe(1)
+    before = false
+    await page.goto('about:blank')
+    await page.goto(address)
+    await expect(sheet).toHaveText('Product')
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(true)
+    expect(workers, 'the second visit used the cached file').toBe(1)
+  } finally {
+    site.closeAllConnections()
+    site.close()
+  }
 })

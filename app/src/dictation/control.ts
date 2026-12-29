@@ -343,7 +343,12 @@ export class DictationControl {
     const wasUp = this.panel !== null
     const isUp = row?.kind === 'setup'
     const from = box?.offsetHeight ?? 0
-    if (box && row === null) fadeRow(box)
+    if (box && row === null) {
+      fadeRow(box)
+      // A focused button that's taken away sends no blur, and the box would stay open for a focus that's gone.
+      const pressed = document.activeElement
+      if (pressed instanceof HTMLElement && pressed.closest('[data-dictation-row]')) pressed.blur()
+    }
     flushSync(() => this.set({ row }))
     if (!box) return
     if (!this.host.flex()) morphBox(box, from)
@@ -355,7 +360,6 @@ export class DictationControl {
   notNow(): void {
     this.closePanel()
     if (asker === this) asker = null
-    this.host.field()?.blur()
   }
 
   /** "Download and start", and "Try again". The browser asks for the microphone now, so nothing interrupts the start later. */

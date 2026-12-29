@@ -85,7 +85,8 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
         return
       case 'downloaded':
         set({ state: 'open', share: 1 })
-        load().then(() => set({ state: 'ready' }), () => { if (status.state === 'open') set({ state: 'failed' }) })
+        // Cancelled while it loaded: the answer isn't theirs any more.
+        void load().then(() => 'ready' as const, () => 'failed' as const).then(state => { if (status.state === 'open') set({ state }) })
         return
       case 'stopped':
         set(message.reason === 'removed' ? { state: 'none', share: 0 } : { state: message.reason === 'space' ? 'full' : message.reason === 'paused' ? 'offline' : 'failed' })

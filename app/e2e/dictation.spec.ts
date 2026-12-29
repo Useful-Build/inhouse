@@ -146,7 +146,7 @@ test('Dictate records in the pill, which opens on Finish, before the text lands'
 })
 
 test('Silence says so, first beside the trace and then in the pill, which never opens', async ({ page }) => {
-  await openToday(page, { silent: true, finishMs: 900 })
+  await openToday(page, { silent: true, finishMs: 2500 })
   await atRest(page)
   await watchQuiet(page)
   await dictate(page)

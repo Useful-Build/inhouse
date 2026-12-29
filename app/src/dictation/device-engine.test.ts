@@ -71,6 +71,16 @@ describe('the download', () => {
     t.worker().say({ type: 'stopped', reason: 'removed' })
     expect(t.engine.status()).toMatchObject({ state: 'none', share: 0 })
   })
+  it('stays cancelled when the model finishes loading after Cancel', async () => {
+    const t = setUp()
+    t.engine.download()
+    t.worker().say({ type: 'downloaded' })
+    t.engine.cancelDownload()
+    t.worker().say({ type: 'stopped', reason: 'removed' })
+    t.worker().say({ type: 'loaded' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(t.engine.status().state).toBe('none')
+  })
   it('carries on at once when the connection came back while it was stopping', () => {
     const t = setUp()
     t.engine.download()
