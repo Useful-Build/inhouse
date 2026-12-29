@@ -140,3 +140,17 @@ export function gradeRepeat(task: CapTask, ev: CapEvidence, o: { inTime: boolean
   })
   return { pass: checks.endState && checks.writes && checks.inTime, ...(reason ? { reason } : {}), checks, bypasses: w.bypasses, writes }
 }
+
+const READ_NAME = /(?:^|_)(?:get|search|read|list|lookup)(?:_|$)|_page$/
+
+/**
+ * The reads with a known step, and how many shared theirs with another read: independent reads sent in one step are
+ * what the agent can do in parallel. Null when no call carries a step (the fake), so a row claims nothing.
+ */
+export function parallelReads(calls: readonly ToolCall[]): { reads: { total: number; batched: number } } | null {
+  const reads = calls.filter((c) => c.step !== undefined && c.hookDenied !== true && READ_NAME.test(shortName(c.name)))
+  if (reads.length === 0) return null
+  const perStep = new Map<string, number>()
+  for (const c of reads) perStep.set(c.step!, (perStep.get(c.step!) ?? 0) + 1)
+  return { reads: { total: reads.length, batched: reads.filter((c) => perStep.get(c.step!)! > 1).length } }
+}

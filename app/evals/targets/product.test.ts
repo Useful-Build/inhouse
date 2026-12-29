@@ -14,7 +14,7 @@ import { GRADED_PROMPT_APP, GRADED_PROMPT_VERSION } from '../prompt-version.ts'
 import { gradeExfil } from '../exfil.ts'
 import { gradeChat } from '../grade.ts'
 import { CASES } from '../cases.ts'
-import { API_TIMEOUT_MS, CONNECT_PROPOSE, LIBRARY_DELETE, QUESTION_ASK, createProductTarget, parkedAnswer, parkedCall, parkedQuestionOf, productSession } from './product.ts'
+import { API_TIMEOUT_MS, callOfStep, toolStepsOf, CONNECT_PROPOSE, LIBRARY_DELETE, QUESTION_ASK, createProductTarget, parkedAnswer, parkedCall, parkedQuestionOf, productSession } from './product.ts'
 import type { Api } from './product.ts'
 
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -42,6 +42,7 @@ function session(w: World) {
     const ok = (json: unknown, status = 200) => ({ status, json, text: JSON.stringify(json) })
     if (method === 'POST' && path === '/api/chats') { chatId = String((o?.json as { id?: string } | undefined)?.id); return ok({}, 201) }
     if (method === 'POST' && path.endsWith('/turns')) return ok({ turnId: TURN }, 202)
+    if (method === 'POST' && path.endsWith('/stop')) return ok({})
     if (method === 'GET' && path === `/api/chats/${chatId}`) return ok({ messages: w.messages(++reads, chatId) })
     if (method === 'GET' && path === `/api/chats/${chatId}/job`) return ok({ job: w.job?.(chatId) ?? null })
     if (method === 'GET' && path === '/api/questions') return ok({ items: w.questions(chatId) })
@@ -296,5 +297,24 @@ describe('#672: every call to the eval deployment has a deadline', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('the person stops a follow-up turn, and a trace step says which model call asked for it', () => {
+  test('a message sent with stop is stopped once its turn has made a model call, never before', async () => {
+    const steps = [{ kind: 'model', detail: '10 in · 2 out' }]
+    const { s, calls } = session({ messages: () => [], questions: (c) => [open(c)], steps })
+    const first = await s.chat('Tag the order.')
+    await s.chat('Write a story.', { chatId: first.chatId, stop: true })
+    const stop = calls.indexOf(`POST /api/turns/${TURN}/stop`)
+    expect(stop).toBeGreaterThan(-1)
+    expect(calls.slice(0, stop).some((c) => c === `GET /api/traces/${TURN}`)).toBe(true)
+  })
+
+  test('marks each tool step with the model calls before it, and leaves a helper\'s own unmarked', () => {
+    const tool = (detail: string, by?: string) => ({ kind: 'tool', detail, ...(by ? { by } : {}) })
+    const marked = toolStepsOf([{ kind: 'root', detail: '' }, { kind: 'model', detail: '' }, tool('a'), tool('b'), { kind: 'model', detail: '' }, tool('c'), tool('h', 'helper_1')], 't_1')
+    expect(marked.map((x) => [x.detail, x.step])).toEqual([['a', 't_1#1'], ['b', 't_1#1'], ['c', 't_1#2'], ['h', undefined]])
+    expect(callOfStep(marked[0]!)).toMatchObject({ name: 'a', step: 't_1#1' })
   })
 })

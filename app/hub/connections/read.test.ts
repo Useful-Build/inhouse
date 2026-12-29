@@ -534,3 +534,16 @@ describe("a tool's own error and its non-text parts reach the reader", () => {
     expect(await reads().call('notes_notes_search', { query: 'fern' })).toEqual({ ok: true, value: { texts: ['# Fern mug', 'Link: Fern mug note (https://notes.example/n1)'], dropped: 1 } })
   })
 })
+
+describe('the fail-once fixture as the agent is told of it', () => {
+  it('fails the first lookup as unavailable, sent once, and answers the next', async () => {
+    const url = `${MODERN}/flaky-once/mcp?c=hubread`
+    await prepare('notes', url)
+    const c = await confirm('notes', { region_lookup: 'read' })
+    expect(c.ok, JSON.stringify(c)).toBe(true)
+    const lookup = () => w.core(id('notes')).connectionCall(id('notes'), { kind: 'read', tool: 'region_lookup', args: { region: 'eu' } })
+    expect(await lookup()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(fx.log.for(HOSTS.modern, '/flaky-once/mcp').filter((e) => e.tool === 'region_lookup')).toHaveLength(1)
+    expect(await lookup()).toMatchObject({ ok: true })
+  })
+})

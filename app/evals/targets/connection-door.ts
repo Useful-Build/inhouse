@@ -13,11 +13,18 @@
 // sandbox (e2e/api/any-tool-scripted.spec.ts), so the path the paid run uses is the one the scripted run proves.
 import { randomBytes } from 'node:crypto'
 import type { ConnectionSpec, MadeConnection, ToolState } from '../anytool/types.ts'
-import { ADDRESSES, addressUrl } from '../anytool/cases.ts'
+import { ADDRESSES } from '../anytool/cases.ts'
 import { DoorRefusal } from './sql.ts'
 
 /** The product's API as the seeded Admin: a method, a path under the origin, a JSON body. */
 export type ConnectionApi = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => Promise<{ status: number; json: unknown }>
+
+/** The addresses that fail a region lookup on cue (test/upstreams/mcp/modern.ts): once per connection, or every time. */
+export const FAULT_ADDRESSES = {
+  'notes-flaky-once': { host: ADDRESSES.notes.host, path: '/flaky-once/mcp', key: undefined },
+  'notes-flaky-always': { host: ADDRESSES.notes.host, path: '/flaky-always/mcp', key: undefined },
+} as const
+export type DoorSpec = Omit<ConnectionSpec, 'address'> & { address: ConnectionSpec['address'] | keyof typeof FAULT_ADDRESSES }
 
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
 
@@ -46,6 +53,8 @@ export function stateOf(t: Pick<ListedTool, 'mode' | 'hidden'>): ToolState {
   return 'new'
 }
 
+const addressOf = (spec: DoorSpec): { host: string; path: string; key?: string } => ({ ...ADDRESSES, ...FAULT_ADDRESSES })[spec.address]
+
 export function connectionDoor(api: ConnectionApi) {
   /** Each connection's stored definition hash per tool, so a change wait can tell the updated definition was stored. */
   const hashes = new Map<string, string>()
@@ -55,8 +64,8 @@ export function connectionDoor(api: ConnectionApi) {
     return r.json as Snapshot
   }
   /** After the prepare: the key where the address needs one, the confirm, the trust (connect's own steps). */
-  const finish = async (spec: ConnectionSpec, id: string, slug: string): Promise<MadeConnection> => {
-    const a = ADDRESSES[spec.address]
+  const finish = async (spec: DoorSpec, id: string, slug: string): Promise<MadeConnection> => {
+    const a = addressOf(spec)
     if (a.key !== undefined) need(await api('PUT', `${base(id)}/credential`, { kind: 'key', key: a.key }), [204], 'key (166)')
     const s = await snapshot(id)
     const tools = Object.entries(spec.confirm).map(([name, mode]) => {
@@ -80,12 +89,14 @@ export function connectionDoor(api: ConnectionApi) {
      * A fresh connection for `spec`: prepared, its key given (an address that needs one), its tools confirmed as the
      * spec says (each by the hash the hub listed now), and trusted when the spec says so.
      */
-    async connect(spec: ConnectionSpec, slug = freshSlug(spec.role)): Promise<MadeConnection> {
-      const a = ADDRESSES[spec.address]
+    async connect(spec: DoorSpec, slug = freshSlug(spec.role)): Promise<MadeConnection> {
+      const a = addressOf(spec)
       const id = `mcp:${slug}`
+      // A connection of its own query, so each repeat's first lookup is the one that fails.
+      const url = `https://${a.host}${a.path}${spec.address === 'notes-flaky-once' ? `?c=${slug}` : ''}`
       const binding = a.key !== undefined
-        ? { transport: 'https', path: 'key', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} }
-        : { transport: 'https', path: 'none', destinations: { mcp: addressUrl(spec.address), ...NO_ADDRESSES }, settings: {} }
+        ? { transport: 'https', path: 'key', destinations: { mcp: url, ...NO_ADDRESSES }, key: { header: 'X-Api-Key', prefix: '' }, settings: {} }
+        : { transport: 'https', path: 'none', destinations: { mcp: url, ...NO_ADDRESSES }, settings: {} }
       need(await api('POST', '/api/tools/connections', { slug, name: connectionName(spec.role), about: 'Any-tool eval fixture', binding }), [201], 'prepare (161)')
       // Prepared: from here a failure removes the connection before it is thrown, so no repeat leaks one.
       try {
