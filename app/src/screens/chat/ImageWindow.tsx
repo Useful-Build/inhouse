@@ -30,7 +30,7 @@ export type LargeMedia = {
 
 /** The app's own glyphs in the lightbox's buttons. */
 const ICONS = {
-  iconZoomIn: () => <Icon name="composer_plus" />, iconZoomOut: () => <Icon name="viewer_minus" />, iconClose: () => <Icon name="close_x" />,
+  iconZoomIn: () => <Icon name="composer_plus" />, iconZoomOut: () => <Icon name="minus" />, iconClose: () => <Icon name="close_x" />,
   iconPrev: () => <Icon name="chevron_left" />, iconNext: () => <Icon name="chevron_right" />,
 }
 /** One item has nothing to page to. */

@@ -33,7 +33,7 @@ test("the counter and every button sit on a ground of their own, with the app's 
   await act(async () => { root.render(createElement(TooltipProvider, null, createElement(ImageWindow, { items, index: 0, onClose: () => {} }))) })
   const button = (name: string) => document.querySelector<HTMLButtonElement>(`.media-viewer button[aria-label="${name}"]`)!
   expect(['Zoom in', 'Zoom out', 'Download one.png', 'Close'].map(n => button(n).querySelector('[data-icon]')?.getAttribute('data-icon')))
-    .toEqual(['composer_plus', 'viewer_minus', 'download_tray', 'close_x'])
+    .toEqual(['composer_plus', 'minus', 'download_tray', 'close_x'])
   const counter = [...document.querySelectorAll('.media-viewer span')].find(s => s.textContent === '1 of 2')!
   const ground = (el: Element) => getComputedStyle(el).getPropertyValue('--ground').trim()
   expect([counter, button('Download one.png'), button('Close'), button('Next')].map(ground)).toEqual(Array(4).fill('popover'))
