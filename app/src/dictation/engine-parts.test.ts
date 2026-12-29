@@ -13,7 +13,7 @@ const tables: MelTables = { window: Float32Array.from({ length: 400 }, (_, i) =>
 for (let m = 0; m < MELS; m++) tables.mel[m * BINS + m * 2] = 1
 
 describe('the log-mel picture', () => {
-  test.prop([fc.array(fc.float({ min: -1, max: 1, noNaN: true }), { minLength: 3 * HOP, maxLength: 5 * HOP })], { numRuns: 5 })('matches the same steps done the slow way', samples => {
+  test.prop([fc.array(fc.float({ min: -1, max: 1, noNaN: true }), { minLength: 3 * HOP, maxLength: 5 * HOP })])('matches the same steps done the slow way', samples => {
     const audio = Float32Array.from(samples)
     const { data, frames } = logMel(audio, tables, 0)
     expect(frames).toBe(Math.floor(audio.length / HOP))

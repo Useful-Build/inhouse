@@ -85,8 +85,6 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 66 */ { method: 'POST', pattern: '/api/library/restore', class: 'baseline', allow: ['member', 'admin'] },
   // S-20: an HTML or SVG file's preview, the same people as the download (row 64).
   /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', class: 'baseline', allow: ['member', 'admin'] },
-  // Dictation: a person's own clip to text. Personal (their own use), people only; services have none.
-  /* 173 */ { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
   // Dictation's speech model: an app file, the same for everyone, for signed-in people only.
   /* 195 */ { method: 'GET', pattern: '/api/dictation/model/:file', class: 'baseline', allow: ['member', 'admin'] },
   // A saved deck's PDF preview: the same people as the deck's download (row 41).

@@ -20,7 +20,6 @@ import { openSocket } from './api/socket.ts'
 import { getPause, pauseAgent, resumeAgent } from './api/pause.ts'
 import { listModels } from './api/models.ts'
 import { getFile, getFilePreview, listChatFiles, uploadAttachment } from './api/attachments.ts'
-import { transcribeDictation } from './api/dictation.ts'
 import { getDictationModelFile } from './api/dictation-model.ts'
 import { getUsage } from './usage/api.ts'
 import { forgetBrandMemory, forgetPersonalMemory, listMemory } from './api/memory.ts'
@@ -238,8 +237,6 @@ export const routes: readonly Route[] = [
   /* 66 */ { method: 'POST', pattern: '/api/library/restore', handler: restoreLibraryFiles, changes: ['library'] },
   // S-20: an HTML or SVG file's preview (a sandboxed page, a picture).
   /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', handler: previewLibraryFile },
-  // Dictation: a clip of the member's voice to text.
-  /* 173 */ { method: 'POST', pattern: '/api/dictation', handler: transcribeDictation, changes: [] },
   // The speech model dictation runs in the browser, one file at a time.
   /* 195 */ { method: 'GET', pattern: '/api/dictation/model/:file', handler: getDictationModelFile },
   /* 174 */ { method: 'GET', pattern: '/api/files/:fileId/preview', handler: getFilePreview },

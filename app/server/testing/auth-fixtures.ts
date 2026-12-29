@@ -149,8 +149,6 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/library/restore', class: 'baseline', allow: ['member', 'admin'] },
   // Row 172: an HTML or SVG file's preview, the same people as the download.
   { method: 'GET', pattern: '/api/library/:id/preview', class: 'baseline', allow: ['member', 'admin'] },
-  // Row 173: dictation, a person's own use.
-  { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
   // Row 195: dictation's speech model, every signed-in person.
   { method: 'GET', pattern: '/api/dictation/model/:file', class: 'baseline', allow: ['member', 'admin'] },
   // Row 174: a saved deck's PDF preview, the same people as its download.

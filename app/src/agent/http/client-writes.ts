@@ -544,8 +544,7 @@ export class HttpAgentWrites extends HttpAgentReads {
     }
   }
 
-  /** Route 173; ./dictation loads on first use. */
-  dictate = async (wav: Blob, signal?: AbortSignal): Promise<string> => { const m = await import('./dictation'); return (await this.plain(() => m.postDictation(this.http, wav, signal))).text }
+  dictation = async () => (await import('../../dictation/device-engine')).makeDeviceEngine()
   uploadsFiles = (): boolean => true
   /** Route 39, after the chat's own save (`createChat`) has answered: the route is a 404 for a chat the server doesn't have yet. */
   uploadFile = async (chatId: string, file: File, signal?: AbortSignal): Promise<{ fileId: string; name: string }> => {

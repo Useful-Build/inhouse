@@ -1096,8 +1096,9 @@ Today: the composer that opens
             item), unless the person is already in the field, which keeps it (src/components/Composer.menu-focus.test.ts).
             At rest files show in the field's slot as one compact chip (`2 files ×`, or the name
             when one; error tone for rejected) whose × removes all and stays at rest; a rejected chip's × (Dismiss)
-            clears only the rejected files, so accepted files show again with their own ×. Dictate shows `Recording 0:12` then
-            `Transcribing…` there, and when the transcript lands the box opens with the words and the caret at the end. A
+            clears only the rejected files, so accepted files show again with their own ×. Dictating
+            keeps the pill, with its hint in that slot; on Finish the box opens if a voice was heard, before the text lands ("Chat:
+            Dictate" in chats.md). The box also opens for dictation's setup panel, and closes with it. A
             dictation error at rest shows in the slot with Dismiss, without focusing the field. Arrival is at rest: a
             focus request or attached card from before the composer mounted doesn't replay, so Today comes back as the
             collapsed pill (open, not focused, with draft words or an unsent Ask Inhouse card and its question and facts,
@@ -1125,8 +1126,8 @@ Today: the composer that opens
             keyboard staying at rest under a MutationObserver; a 900px window's placeholder and tools label clear of the
             model; a long paste growing the field to the same 8-line cap and the composer to one 720px width on Today, a
             blank New Task and a started chat at 1280 and 1440; deleting a long draft while focused shrinking Today's and
-            New Task's box back to 110px; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate with its rest chip, recording,
-            transcribing, transcript and error all staying at rest under a MutationObserver),
+            New Task's box back to 110px; the chip and its send; reduced motion), e2e/dictation.spec.ts (Dictate recording at rest, opening
+            on Finish, and silence or an error staying at rest under a MutationObserver),
             e2e/today-ring.spec.ts (the unsent Ask Inhouse card returning through Approvals, removing its chip after
             visiting a task leaving the card to do, and its send handling the card), src/components/Composer.test.ts
             (focus requests don't replay on mount, requests while mounted focus, a store reset doesn't, draft words and a

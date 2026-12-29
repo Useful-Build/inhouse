@@ -1,0 +1,126 @@
+/* Dictation in the composer. It loads with the first press of the mic (ui.tsx), so none of it is in the page's first
+ * load. Composer.tsx says what's going on with data attributes on its box, and the parts it already has are hidden and
+ * restyled from here. Sizes and times are the approved prototype's. Everything moves on the composer's own morph curve,
+ * except what fades. */
+[data-composer] { --dictation-turn: .24s; --dictation-quick: .15s; }
+
+/* ---------- the field, while the layer draws its words ---------- */
+.dictation-view { position: absolute; padding: 0 4px; overflow: hidden; pointer-events: none; font-size: var(--text-md); color: var(--foreground); }
+.dictation-view[data-scrolled] { mask-image: var(--app-composer-fade); }
+[data-composer-flex] .dictation-view { line-height: 22px; }
+[data-composer-flex="open"] .dictation-view { padding: 4px; }
+[data-composer]:not([data-composer-flex]) .dictation-view { inset: 0; padding: var(--app-composer-input-pad-y) 0; }
+.dictation-ink { position: relative; white-space: pre-wrap; overflow-wrap: break-word; }
+[data-composer-flex="rest"] .dictation-ink { white-space: nowrap; }
+[data-composer][data-layered] textarea { color: transparent; caret-color: transparent; }
+[data-composer][data-layered]:not([data-composer-flex]) textarea { transition: height .24s var(--app-composer-ease); }
+[data-composer][data-layered] textarea::selection { background: transparent; color: transparent; }
+[data-composer] textarea::placeholder { transition: opacity .12s; }
+[data-composer]:is([data-dictation], [data-dictation-slot]) textarea::placeholder { opacity: 0; }
+
+.dictation-word { display: inline-block; }
+.dictation-selected, .dictation-ghost { background: var(--brand-tint); border-radius: 3px; box-shadow: 0 0 0 2px var(--brand-tint); }
+.dictation-ghost { position: absolute; white-space: nowrap; }
+.dictation-cue { margin-left: 9px; color: var(--muted-foreground); }
+
+/* The caret: closed it's one 18px bar, open it's seven (field-layer.ts draws their height, place and strength). */
+.dictation-head { position: relative; display: inline-block; height: 18px; vertical-align: -4px; }
+.dictation-head[data-open="true"] { margin-inline: 1px; }
+.dictation-head i { position: absolute; bottom: 50%; left: 0; width: 2px; border-radius: 1px; background: var(--brand); translate: 0 50%; }
+.dictation-head[data-landed] i { background: var(--foreground); transition: background-color .16s linear; }
+.dictation-head[data-waiting] i:first-child { animation: dictation-breathe 1.2s ease infinite; }
+@keyframes dictation-breathe { 50% { opacity: .35; } }
+@keyframes dictation-in { from { opacity: 0; } }
+
+/* ---------- what it says: in the resting pill's own line, or beside the tools ---------- */
+.dictation-slot { position: absolute; right: 98px; bottom: 16px; left: 56px; display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px; font-size: var(--text-sm); white-space: nowrap; color: var(--muted-foreground); }
+.dictation-slot[data-kind="hint"] { right: 160px; }
+/* Past the open caret: 32px of trace, and 10px between them. */
+.dictation-slot[data-traced] { padding-left: 46px; }
+.dictation-slot[data-kind="hint"]:not([data-traced]) { padding-left: 16px; }
+.dictation-slot[data-kind="error"] { color: var(--destructive-text); }
+.dictation-slot > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dictation-foot { display: flex; align-items: center; height: 32px; font-size: var(--text-sm); white-space: nowrap; color: var(--muted-foreground); pointer-events: none; }
+[data-composer-flex] .dictation-foot { position: absolute; bottom: 11px; left: 60px; }
+[data-composer]:not([data-composer-flex]) .dictation-foot { position: absolute; top: 1px; left: 46px; }
+.dictation-timer { position: absolute; display: flex; align-items: center; height: 34px; font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--foreground-2); pointer-events: none; }
+.dictation-timer[data-last] { font-weight: 600; color: var(--foreground); }
+[data-composer-flex="rest"] .dictation-timer { right: 98px; bottom: 10px; }
+[data-composer-flex="open"] .dictation-timer { right: 100px; bottom: 11px; }
+[data-composer]:not([data-composer-flex]) .dictation-timer { inset-block: 0; right: 8px; height: auto; }
+
+/* Out of sight is out of reach too. */
+.dictation-slot, .dictation-foot, .dictation-timer { opacity: 0; visibility: hidden; transition: opacity .12s, visibility 0s .12s; }
+.dictation-foot { transition-duration: var(--dictation-quick), 0s; transition-delay: 0s, var(--dictation-quick); }
+.dictation-slot[data-on], .dictation-foot[data-on] { opacity: 1; visibility: visible; transition: opacity .12s .1s, visibility 0s; }
+.dictation-foot[data-on] { transition: opacity var(--dictation-quick), visibility 0s; }
+[data-composer-flex="rest"] .dictation-foot { opacity: 0; visibility: hidden; }
+[data-composer][data-dictation="recording"] .dictation-timer { opacity: 1; visibility: visible; transition: opacity .12s .09s, visibility 0s .09s; }
+.dictation-words { animation: dictation-in .12s ease; }
+/* The model and the timer share a place, and so do the tools and the line beside them: one goes, then the other comes. */
+[data-composer]:is([data-dictation="recording"], [data-dictation-slot="problem"]) [data-composer-model],
+[data-composer][data-dictation-foot] [data-composer-tools] { opacity: 0; visibility: hidden; transition: opacity .12s, visibility 0s .12s; }
+
+/* ---------- the mic, which is Finish while they talk ---------- */
+[data-composer-mic]::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--brand); opacity: 0; transform: scale(.9); transition: opacity var(--dictation-quick), transform var(--dictation-turn) var(--app-composer-ease); }
+[data-dictation="recording"] [data-composer-mic]::before { opacity: 1; transform: none; }
+[data-dictation="recording"] [data-composer-mic]:active::before { transform: scale(.95); }
+[data-composer-mic][data-armed] { background: var(--brand-tint); color: var(--brand-text); }
+.dictation-face { position: relative; display: grid; place-items: center; }
+.dictation-face > * { grid-area: 1 / 1; transition: opacity var(--dictation-quick), scale var(--dictation-turn) var(--app-composer-ease); }
+.dictation-face > :last-child { color: var(--primary-foreground); opacity: 0; scale: .8; }
+[data-dictation="recording"] .dictation-face > :first-child { opacity: 0; scale: .8; }
+[data-dictation="recording"] .dictation-face > :last-child { opacity: 1; scale: 1; }
+.dictation-ring { position: absolute; inset: 0; rotate: -90deg; opacity: 0; transition: opacity .25s; }
+.dictation-ring[data-kind] { opacity: 1; }
+.dictation-ring circle { fill: none; stroke: var(--fill-hover); stroke-width: 2; }
+.dictation-ring circle + circle { stroke: var(--brand); stroke-linecap: round; transition: stroke var(--dictation-quick); }
+.dictation-ring[data-kind="waiting"] circle + circle { stroke: var(--faint); }
+.dictation-ring[data-kind="stopped"] circle + circle { stroke: var(--destructive); }
+.dictation-ring[data-kind="last"] circle { stroke: color-mix(in srgb, var(--primary-foreground) 28%, transparent); }
+.dictation-ring[data-kind="last"] circle + circle { stroke: var(--primary-foreground); }
+/* The plus turns into a cross: the same two strokes. */
+[data-composer-attach] > * { transition: rotate var(--dictation-turn) var(--app-composer-ease); }
+[data-dictation="recording"] [data-composer-attach] > * { rotate: 45deg; }
+
+/* ---------- the row over the field: what went wrong, or setting dictation up ---------- */
+.dictation-row { box-sizing: border-box; width: auto; min-height: 44px; margin: 0 -4px 8px; padding: 8px 8px 8px 14px; gap: 12px; border-radius: var(--radius-xl); background: var(--accent); font-size: var(--text-sm); font-weight: 400; color: var(--foreground); cursor: default; animation: dictation-in .25s ease; }
+.dark .dictation-row { background: var(--fill); }
+[data-composer]:not([data-composer-flex]) .dictation-row { margin: 0 0 8px -8px; border-radius: var(--radius-lg); }
+.dictation-row > span:not(.dictation-error) { flex: 1; min-width: 0; }
+.dictation-error { flex: none; color: var(--destructive); }
+[data-composer] .dictation-setup { gap: 16px; height: 64px; min-height: 0; margin: 0 4px 8px; padding: 4px 0; border-radius: 0; background: none; }
+[data-composer]:not([data-composer-flex]) .dictation-setup { margin: 0 8px 8px 0; }
+.dictation-setup > div:nth-child(2) { flex: 1; min-width: 0; }
+.dictation-setup b { display: flex; align-items: center; gap: 6px; font-size: var(--text-md); line-height: 21px; font-weight: var(--font-weight-strong); letter-spacing: -.005em; white-space: nowrap; animation: dictation-in .15s ease; }
+.dictation-setup p { margin: 1px 0 0; overflow: hidden; font-size: var(--text-sm); line-height: 19px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground-3); animation: dictation-in .15s ease; }
+.dictation-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.dictation-actions > button { height: 34px; padding: 0 16px; border-radius: 999px; font-size: var(--text-sm); font-weight: var(--font-weight-strong); animation: dictation-in .15s ease; }
+[data-composer] .dictation-actions > [data-look="ghost"] { color: var(--foreground-3); }
+[data-composer] .dictation-actions > [data-look="ghost"]:hover { background: var(--accent); color: var(--foreground); }
+[data-composer] .dictation-actions > [data-look="soft"] { background: var(--fill); color: var(--foreground-2); }
+[data-composer] .dictation-actions > [data-look="soft"]:hover { background: var(--fill-hover); }
+/* A row that has gone fades where it stood, while the box closes over it. */
+.dictation-leaving { position: absolute; z-index: 1; margin: 0 !important; pointer-events: none; animation: none; }
+
+/* The mic itself, filling up. It's the bar's mic, lifted into the panel (mic-flight.ts). */
+.dictation-disc { position: relative; flex: none; width: 56px; height: 56px; overflow: hidden; border-radius: 999px; background: var(--fill); color: var(--foreground-3); }
+.dictation-disc > span, .dictation-water > span { position: absolute; inset: 0; display: grid; place-items: center; }
+.dictation-water { position: absolute; inset: 0; background: var(--brand); color: var(--primary-foreground); clip-path: inset(100% 0 0 0); transition: background-color .25s; }
+.dictation-disc[data-still] .dictation-water { background: var(--faint); }
+.dictation-disc > .dictation-check { color: var(--primary-foreground); opacity: 0; }
+.dictation-disc[data-full] { animation: dictation-ready .42s .18s ease-in-out; }
+@keyframes dictation-ready { 40% { transform: scale(1.07); } }
+.dictation-disc[data-becoming="check"] > .dictation-check { animation: dictation-check .18s .24s ease both; }
+.dictation-disc[data-becoming="check"] .dictation-water > span { animation: dictation-in .18s .2s ease reverse both; }
+@keyframes dictation-check { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: none; } }
+.dictation-flight { position: absolute; z-index: 2; width: 56px; height: 56px; pointer-events: none; }
+.dictation-flight .dictation-disc { animation: none; }
+[data-composer]:is([data-mic-flying], [data-dictation-setup]) [data-composer-mic] { opacity: 0; pointer-events: none; transition-property: left, right, bottom; }
+[data-composer][data-mic-flying] .dictation-row .dictation-disc { opacity: 0; animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-composer] { --dictation-turn: 0s; }
+  .dictation-head[data-waiting] i:first-child, .dictation-disc[data-full] { animation: none; }
+  [data-composer][data-layered]:not([data-composer-flex]) textarea { transition: none; }
+}
