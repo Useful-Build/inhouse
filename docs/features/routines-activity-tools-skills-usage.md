@@ -1329,7 +1329,8 @@ only)
             (above them, when the server added actions after it was connected and no admin has set them yet, one line
             `[data-added-note]`: "N actions are new since <name> was connected. Inhouse asks first, even to read, until an
             admin changes them."; not while searching; beside it, for an Admin, "Allow the N that only read"
-            `[data-allow-new-reads]` when some of them are marked read-only by the server)
+            `[data-allow-new-reads]` when some of them are marked read-only by the server; for an Admin the line also counts
+            the ones already set to Ask first: "N actions only read but ask first. <name> added them after it was connected.")
             `[data-permission-group=read|write]` "Reads N" and "Changes N" with their level `data-level` and, for an
             Admin, a three-way switch (a radio group: Always allow, Ask first, Block) named "Permission for all reads"
             or "Permission for all changes" ("matching" for "all" while a search is on); a group past 7 rows shows its
@@ -1439,7 +1440,7 @@ only)
             row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
             every tool it can set that isn't at the level yet, through the same per-tool checks as one tool); Always
-            allow on a write asks first ("Always allow <title>?" or "Always allow N actions?", "Inhouse uses it in <name>
+            allow on a write asks first ("Always allow <title>?", or for more than one "Always allow N actions that can change things and M actions that only read?" with each named, the ones that can change things first, `[data-named-action]`; "Inhouse uses it in <name>
             without asking first. After 10 uses in one reply, or 100 in a day, it asks again."), and so does Block on a
             change ("Block "<title>"?": "Inhouse stops doing this and nothing waiting for approval goes out."; a read is
             blocked at once); the rows show the new level at once while it saves, and go back to
@@ -1529,11 +1530,12 @@ withdrawn in both views, its bell waiting notices follow, and its "members can u
             "No actions match "<words>""; while searching a group counts "N of M" and its switch sets only the
             matching ones, and says so to a screen reader. Past 60 rows
             a group's rows skip layout and paint while off screen (`content-visibility: auto`).
-            "Allow the N that only read" asks once, naming each action (`[data-new-read]`), and saves exactly those to
+            "Allow the N that only read" asks once, naming each action (`[data-named-action]`), and saves exactly those to
             Always allow in one confirm with one Activity line; they then sit under Reads. It covers only actions the
-            server added after connecting, marks read-only and no admin has set: never a write, one that always asks
-            (spends, or changes many items at once), or any on a server a reviewed manifest classes, and the hub refuses
-            those too. One whose mark later turns goes back to Ask first.
+            server added after connecting and marks read-only that are at Ask first, a new one or one an admin set or left
+            there: never a write, one our review says always asks (spends, or changes many items at once), or any on a
+            server a reviewed manifest classes, and the hub refuses those too. One whose mark later turns goes back to
+            Ask first; if it turns while a review is open, Confirm is refused once and the actions are read again.
   Covered:  e2e/real/tool-permissions-ui.spec.ts (the Permissions tab on a live tool: an Admin sets one tool and the
             group turns Mixed, sets a group, Always allow on the writes asks first, each read back from route 168; a Member reads
             the levels with no switch and route 169 refuses them; axe and screenshots in light and dark),
@@ -1555,7 +1557,7 @@ withdrawn in both views, its bell waiting notices follow, and its "members can u
             src/screens/tools/page/McpToolPage.steps.test.ts and src/screens/tools/connect/ConnectTool.test.ts ("the new
             actions that only read": the question's names, one save, a Member, a reviewed server, the review),
             hub/connections/new-reads.test.ts (what the hub takes and refuses, a mark that turns), e2e/states.ts
-            (act-tool-larkdesk-new-reads),
+            (act-tool-larkdesk-new-reads, pop-allow-changes),
             hub/connections/spends.test.ts (the hub refuses the level, an earlier one asks again, a send without an OK is refused),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
             groups, one tool, a group, Always allow's question, a long group's Show all with its switch and Mixed over

@@ -193,7 +193,8 @@ export function reviewStart(t: ConnectionTool, fresh: boolean): Mode4 | null {
 
 const pickOf = (t: ConnectionTool, picks: Picks): Picked | null => {
   const p = picks[t.name]
-  return p !== undefined && p.defHash === t.defHash ? p : null
+  // A read picked on the server's mark goes with the mark, which the hash doesn't hold: the hub would refuse the whole list.
+  return p !== undefined && p.defHash === t.defHash && !(p.mode === 'read' && t.readOnlyHint !== true) ? p : null
 }
 
 /** The picks after a change (one row or a group's switch). */
@@ -258,12 +259,15 @@ export function bulkChanges(rows: readonly PermRow[], level: Level): Change[] {
 }
 
 /**
- * The actions the server added after connect that it marks read-only and no Admin has set yet, each to Always allow as a
- * read: what "Allow the N that only read" lists and sends, never a write. None where a reviewed manifest classes the
- * tools (`manifest`): the server's own mark counts for nothing there, and the hub refuses it.
+ * Whether the server added the action after connect and marks it read-only: still `added`, or set by an Admin since and
+ * classed a write in spite of its mark, which only the hub's rule for a late tool does. Never where a reviewed manifest
+ * classes the tools (`manifest`): the server's own mark counts for nothing there, and the hub refuses it as a read.
  */
-export const newReads = (rows: readonly PermRow[], manifest: boolean): Change[] => manifest ? []
-  : rows.filter(r => r.settable && r.level === 'approve' && r.tool.added === true && r.tool.readOnlyHint === true && !alwaysAsks(r)).map(row => ({ row, level: 'allow', mode: 'read' }))
+export const lateRead = ({ tool: t }: Pick<PermRow, 'tool'>, manifest: boolean): boolean =>
+  !manifest && t.hidden === null && t.readOnlyHint === true && !alwaysAsks({ tool: t }) && (t.added === true || t.class !== 'read')
+/** The late reads at Ask first, each to Always allow as a read: what "Allow the N that only read" lists and sends, never a write. */
+export const newReads = (rows: readonly PermRow[], manifest: boolean): Change[] =>
+  rows.filter(r => r.settable && r.level === 'approve' && lateRead(r, manifest)).map(row => ({ row, level: 'allow', mode: 'read' }))
 
 /** Route 169's tools for the changes, at the hashes the page read. */
 export function confirmTools(changes: readonly Change[]): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[] {
@@ -306,6 +310,13 @@ export function addedLine(rows: readonly Pick<PermRow, 'added'>[], name: string)
   const n = rows.filter(r => r.added).length
   if (n === 0) return null
   return `${n === 1 ? '1 action is' : `${n} actions are`} new since ${name} was connected. Inhouse asks first, even to read, until an admin changes ${n === 1 ? 'it' : 'them'}.`
+}
+
+/** Why the button stands there for late reads an Admin has set to Ask first, or left there in a review. Null when there are none. */
+export function askingReadsLine(reads: readonly { row: Pick<PermRow, 'added'> }[], name: string): string | null {
+  const n = reads.filter(c => !c.row.added).length
+  if (n === 0) return null
+  return n === 1 ? `1 action only reads but asks first. ${name} added it after it was connected.` : `${n} actions only read but ask first. ${name} added them after it was connected.`
 }
 
 /** The toast once every change is saved. Changes to different levels are an undo of a group that was Mixed. */

@@ -102,7 +102,7 @@ function byCode(e: AgentError, at: Where): string {
       ? "We couldn't set that up. Check the name, then try again."
       : at === 'prepare'
         ? "We couldn't set that up. Check the name and the address, then try again."
-        : "That isn't allowed. Check it and try again."
+        : at === 'confirm' ? "One of its actions can't be set that way now. They've been read again, so check them and confirm once more." : "That isn't allowed. Check it and try again."
     case 'unavailable': return READS.has(at) ? NOT_REACHED : e.message
     default: return e.message // offline, unavailable, rate limited, signed out, unknown: the client's own fixed words
   }

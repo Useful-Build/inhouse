@@ -560,6 +560,22 @@ export const STATES: UiState[] = [
       await pointerAway(page)
     },
   },
+  // The question behind the Changes switch: it names each action it lets run.
+  {
+    name: 'pop-allow-changes', scenario: 'Normal', hash: '#/tools', ready: 'Store and shipping', a11y: true,
+    act: async page => {
+      await page.getByRole('button', { name: 'Add by address', exact: true }).click()
+      await page.getByRole('textbox', { name: 'Address', exact: true }).fill('https://openmere.example/mcp')
+      await page.getByRole('button', { name: 'Continue', exact: true }).click()
+      await page.getByRole('button', { name: 'Connect Openmere', exact: true }).click()
+      await page.getByRole('button', { name: 'Open Openmere', exact: true }).click()
+      await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
+      await toTop(page)
+      await page.getByRole('radiogroup', { name: 'Permission for all changes', exact: true }).getByRole('radio', { name: 'Always allow', exact: true }).click()
+      await expect(page.getByRole('dialog', { name: /^Always allow \d+ actions that can change things\?$/ })).toBeVisible()
+      await pointerAway(page)
+    },
+  },
   page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline isn't connected yet", true),
   // Connected, with its tools left out of the agent's list (too many to check at once): the one notice and Choose actions.
   page_('act-tool-tidewell', 'Normal', '#/tools/mcp:tidewell', "Inhouse isn't using Tidewell yet", true),

@@ -576,7 +576,7 @@ describe('searching Permissions', () => {
     await openTab('Permissions')
     await press('Allow the 2 that only read')
     expect(question()!.querySelector('h2')!.textContent).toBe('Always allow 2 actions that only read?')
-    expect([...question()!.querySelectorAll('[data-new-read]')].map(e => e.textContent)).toEqual(['List issues', 'Get issue'])
+    expect([...question()!.querySelectorAll('[data-named-action]')].map(e => e.textContent)).toEqual(['List issues', 'Get issue'])
     await answer('Cancel')
     expect(fake.confirmTools).not.toHaveBeenCalled()
     await press('Allow the 2 that only read')
@@ -591,6 +591,35 @@ describe('searching Permissions', () => {
     expect([...group('read')!.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['list_teams', 'list_issues', 'get_issue'])
     expect(host.querySelector('[data-allow-new-reads]')).toBeNull()
     expect(host.querySelector('[data-added-note]')?.textContent).toContain('3 actions are new')
+  })
+  test('late reads an Admin left or set back at Ask first are offered again, beside why; one on Block or Always allow is not', async () => {
+    const s = renamed()
+    // No longer marked new: a review was confirmed as it stood, or the Reads were set back to Ask first.
+    const set = (name: string) => (name === 'list_teams' ? {} : { added: false, ...(name === 'get_issue' ? { mode: 'off' as const } : {}) })
+    const tools = s.tools.map(t => ({ ...t, ...set(t.name) }))
+    fake.tools.mockResolvedValue({ ...s, tools: [...tools, tool('get_team', { mode: 'write', class: 'write' }), tool('get_user', { mode: 'ask' })] })
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    expect(host.querySelector('[data-added-note]')?.textContent).toBe('1 action only reads but asks first. Kestrel Desk added it after it was connected.')
+    await press('Allow the one that only reads')
+    await answer('Always allow')
+    expect(fake.confirmTools.mock.calls.map(c => c[1].tools)).toEqual([[{ name: 'list_issues', defHash: hash(51), mode: 'read' }]])
+    unmount(); ({ host, root } = mount())
+    fake.me = { name: 'Max', can: MEMBER }
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    expect(host.querySelector('[data-added-note]')).toBeNull()
+  })
+  test('Always allow on all changes names the actions that can change things first, then the ones the server says only read', async () => {
+    fake.tools.mockResolvedValue(renamed())
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    await setLevel('Permission for all changes', 'Always allow')
+    expect(question()!.querySelector('h2')!.textContent).toBe('Always allow 2 actions that can change things and 2 actions that only read?')
+    expect([...question()!.querySelectorAll('[role="list"]')].map(l => [l.getAttribute('aria-label'), [...l.querySelectorAll('[role="listitem"]')].map(i => i.textContent)])).toEqual([
+      ['Can change things', ['Save issue', 'Sync issues']], ['Kestrel Desk says these only read', ['List issues', 'Get issue']],
+    ])
+    expect(fake.confirmTools).not.toHaveBeenCalled()
   })
   test('nothing offers to allow the new reads to a Member, or where a review classed the actions', async () => {
     fake.tools.mockResolvedValue({ ...renamed(), manifest: true })

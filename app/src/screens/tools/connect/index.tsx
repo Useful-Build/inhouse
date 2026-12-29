@@ -516,9 +516,9 @@ export function ConnectTool() {
       }
     } catch (e) {
       if (!alive.current) return
-      // A changed list or revision: the page reads the tools again, so the next Confirm is on what is there now.
+      // A changed list or revision, or a level an action no longer takes: the page reads the tools again, so the next Confirm is on what is there now.
       // If it can't be read again, the read's own failure is what shows (with its retry), not a claim that it was.
-      if (e instanceof AgentError && e.code === 'conflict') {
+      if (e instanceof AgentError && (e.code === 'conflict' || e.code === 'invalid')) {
         // The list on screen is stale: drop it, so a read that fails leaves the retry button, not a list the next Confirm would conflict on again.
         setSnap(null)
         if (!(await loadTools(conn, 'review'))) return

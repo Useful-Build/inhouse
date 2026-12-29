@@ -445,7 +445,7 @@ describe('the Permissions tab', () => {
     await show({ state: 'live' })
     await openTab('Permissions')
     await setLevel('Permission for all changes', 'Always allow')
-    expect(document.body.textContent).toContain('Always allow 2 actions?')
+    expect(document.body.textContent).toContain('Always allow 2 actions that can change things?')
     fake.tools.mockResolvedValue(snapshot(tools().tools.map(t => (t.name === 'send_reply' || t.name === 'close_ticket' ? { ...t, mode: 'write' as const } : t))))
     await inWindow('Always allow')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [

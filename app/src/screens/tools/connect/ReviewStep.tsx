@@ -102,7 +102,7 @@ export function ToolReview({ name, tools, notStored, manifest, picks, onPick, ta
         <LeftOut tools={rejectedTools(tools)} notStored={notStored} />
         <Footer tally={startTally(count('allow'), count('approve'), count('blocked'))} takenAtMs={takenAtMs} busy={busy} disabled={total === 0} onConfirm={onConfirm} />
       </div>
-      {asking !== null && <WritesConfirm changes={asking} name={name} onCancel={() => setAsking(null)} onConfirm={() => { onPick(asking); setAsking(null) }} />}
+      {asking !== null && <WritesConfirm changes={asking} manifest={manifest} name={name} onCancel={() => setAsking(null)} onConfirm={() => { onPick(asking); setAsking(null) }} />}
     </div>
   )
 }

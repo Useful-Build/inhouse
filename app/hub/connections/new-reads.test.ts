@@ -105,6 +105,8 @@ describe('new actions the server marks read-only, allowed by an Admin', () => {
     const now = allowed(await renamed(), ['list_issues'])
     const back = confirmed(now, { generation: now.generation, ifRev: now.policyRev, tools: [{ name: 'list_issues', defHash: now.tools[1]!.defHash, mode: 'ask' }] }, null)
     if (!back.ok) throw new Error(back.detail)
+    // How the page knows it from here, with the list's own mark gone: a write by class, read-only by its server's mark.
+    expect(toolsOf(back.record, null).tools.find(t => t.name === 'list_issues')).toMatchObject({ class: 'write', readOnlyHint: true, added: false })
     expect(modes(allowed(back.record, ['list_issues']))).toMatchObject({ list_issues: 'read' })
   })
 })

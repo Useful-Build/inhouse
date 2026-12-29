@@ -25,7 +25,7 @@ import { ActionGroup, ActionRow, RowFacts } from './ActionRows'
 import { inputNames, saysMore } from './inputs'
 import { LevelSwitch, LevelText } from './LevelSwitch'
 import type { LevelNotes } from './LevelSwitch'
-import { ALWAYS_ASK_GROUP_NOTE, BULK, BULK_NOTE, SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, addedLine, alwaysAsks, blocksWrites, bulkChanges, confirmTools, folds, groupLevel, isBulk, matching, newReads, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, undoOf, unchangedToast, unreadToast, withLevels } from './levels'
+import { ALWAYS_ASK_GROUP_NOTE, BULK, BULK_NOTE, SPENDS, SPENDS_GROUP_NOTE, SPENDS_NOTE, UNREAD_LINE, addedLine, alwaysAsks, askingReadsLine, blocksWrites, bulkChanges, confirmTools, folds, groupLevel, isBulk, lateRead, matching, newReads, offersReview, permissionGroups, savedToast, searchScope, searchWords, shownRows, spends, turnsOnWrites, unchanged, undoOf, unchangedToast, unreadToast, withLevels } from './levels'
 import type { Change, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
@@ -156,20 +156,45 @@ export function PermissionGroup({ kind, rows, total = rows.length, words = NO_WO
   )
 }
 
-/** The question before a change lets a write run without a card, the same on the tab and on connect. */
-export function WritesConfirm({ changes, name, onCancel, onConfirm }: { changes: readonly Change[]; name: string; onCancel: () => void; onConfirm: () => void }) {
+/** The actions a question is about, by name, under a heading each when there is more than one kind. Spans: a question's text is a paragraph, which holds no list element. */
+function Named({ kinds }: { kinds: readonly { label: string; changes: readonly Change[] }[] }) {
+  const shown = kinds.filter(k => k.changes.length > 0)
+  return (
+    <span role="group" aria-label="The actions" tabIndex={0} className="mt-3.5 block max-h-60 overflow-y-auto rounded-lg border border-border px-3.5 py-2 text-foreground">
+      {shown.map((k, i) => (
+        <span key={k.label} className={cn('block', i > 0 && 'mt-2')}>
+          {shown.length > 1 && <span aria-hidden="true" className="block py-1 text-sm text-muted-foreground">{k.label}</span>}
+          <span role="list" aria-label={k.label} className="block">
+            {k.changes.map(c => <span key={c.row.name} role="listitem" data-named-action={c.row.name} className="block py-1 wrap-anywhere">{c.row.title}</span>)}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * The question before a change lets a write run without a card, the same on the tab and on connect. For more than one it
+ * names each action, the ones that can change things first and apart from those the server says only read: one switch
+ * sets both, so its yes has to be to both.
+ */
+export function WritesConfirm({ changes, manifest, name, onCancel, onConfirm }: { changes: readonly Change[]; manifest: boolean; name: string; onCancel: () => void; onConfirm: () => void }) {
   const writes = turnsOnWrites(changes)
   const one = writes.length === 1
-  const title = `Always allow ${one ? `"${writes[0]!.row.title}"` : `${writes.length} actions`}?`
+  const reads = writes.filter(c => lateRead(c.row, manifest))
+  const alters = writes.filter(c => !lateRead(c.row, manifest))
+  const count = (n: number, what: string) => (n === 0 ? [] : [`${n} ${n === 1 ? 'action' : 'actions'} that ${what}`])
+  const title = `Always allow ${one ? `"${writes[0]!.row.title}"` : [...count(alters.length, 'can change things'), ...count(reads.length, reads.length === 1 ? 'only reads' : 'only read')].join(' and ')}?`
   return (
     <Confirm label={title} title={title} action="Always allow" tone="primary" onCancel={onCancel} onConfirm={onConfirm}>
       Inhouse uses {one ? 'it' : 'them'} in {name} without asking first. After 10 uses in one reply, or 100 in a day, it asks again.
+      {!one && <Named kinds={[{ label: 'Can change things', changes: alters }, { label: `${name} says these only read`, changes: reads }]} />}
     </Confirm>
   )
 }
 
 /**
- * "Allow the N that only read": the new actions the server marks read-only (levels.ts `newReads`), named in one question
+ * "Allow the N that only read": the late actions the server marks read-only (levels.ts `newReads`), named in one question
  * and allowed together, the same on the tab and in a review. What the question names is exactly what `onAllow` gets.
  * Nothing shows when there are none.
  */
@@ -186,12 +211,7 @@ export function AllowNewReads({ rows, manifest, name, busy, className, onAllow }
       {asking !== null && (
         <Confirm label={title} title={title} action="Always allow" tone="primary" onCancel={() => setAsking(null)} onConfirm={() => { setAsking(null); onAllow(asking) }}>
           {name} says {one ? 'it only reads' : 'they only read'}. Inhouse uses {one ? 'it' : 'them'} without asking first. Every other action stays as it is.
-          {!one && (
-            // Spans: the question's text is a paragraph, which holds no list element.
-            <span role="list" aria-label="Actions that only read" tabIndex={0} className="mt-3.5 block max-h-60 overflow-y-auto rounded-lg border border-border px-3.5 py-2 text-foreground">
-              {asking.map(c => <span key={c.row.name} role="listitem" data-new-read={c.row.name} className="block py-1 wrap-anywhere">{c.row.title}</span>)}
-            </span>
-          )}
+          {!one && <Named kinds={[{ label: 'Actions that only read', changes: asking }]} />}
         </Confirm>
       )}
     </>
@@ -338,7 +358,9 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
   const shown = searching ? found : groups
   const usable = found.read.length + found.write.length
   const matches = usable + found.notUsed.length
-  const added = useMemo(() => addedLine([...groups.read, ...groups.write], name), [groups, name])
+  const rows = useMemo(() => [...groups.read, ...groups.write], [groups])
+  // Why actions still ask: to anyone for the new ones, and to an Admin for the ones that only read, who can allow them.
+  const lateLine = [addedLine(rows, name), admin ? askingReadsLine(newReads(rows, snap.manifest), name) : null].filter(l => l !== null).join(' ')
   return (
     <div data-permissions aria-busy={busy || undefined} className="flex flex-col gap-8.5">
       {empty && <p className="text-base text-pretty text-muted-foreground">{name} offers no actions we can list.</p>}
@@ -358,10 +380,10 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
       {searching && matches === 0 && (
         <p role="status" data-permission-empty className="py-7 text-center text-base text-pretty text-muted-foreground">No actions match "{query.trim()}"</p>
       )}
-      {added !== null && !searching && (
+      {lateLine !== '' && !searching && (
         <div className="-mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-2.5 px-0.5">
-          <p data-added-note className="min-w-0 flex-1 basis-60 text-sm text-pretty text-muted-foreground">{added}</p>
-          {admin && <AllowNewReads rows={[...groups.read, ...groups.write]} manifest={snap.manifest} name={name} busy={busy} onAllow={pick} />}
+          <p data-added-note className="min-w-0 flex-1 basis-60 text-sm text-pretty text-muted-foreground">{lateLine}</p>
+          {admin && <AllowNewReads rows={rows} manifest={snap.manifest} name={name} busy={busy} onAllow={pick} />}
         </div>
       )}
       {shown.read.length > 0 && <PermissionGroup kind="read" rows={shown.read} total={groups.read.length} words={searching ? words : NO_WORDS} admin={admin} busy={busy} onPick={pick} onReview={onReview} readTool={readTool} />}
@@ -371,7 +393,7 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead, on
       {/* Actions the server listed past what one connection holds: counted, so the list never reads as all of them. */}
       {(snap.notStored ?? 0) > 0 && <p data-not-stored className="text-sm text-pretty text-muted-foreground">{notStoredText(snap.notStored ?? 0)}</p>}
       {asking !== null && (turnsOnWrites(asking).length > 0
-        ? <WritesConfirm changes={asking} name={name} onCancel={() => setAsking(null)} onConfirm={() => { void save(asking) }} />
+        ? <WritesConfirm changes={asking} manifest={snap.manifest} name={name} onCancel={() => setAsking(null)} onConfirm={() => { void save(asking) }} />
         : <BlockConfirm changes={asking} onCancel={() => setAsking(null)} onConfirm={() => { void save(asking) }} />)}
     </div>
   )

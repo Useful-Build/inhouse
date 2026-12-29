@@ -833,7 +833,7 @@ describe('the review after connect', () => {
     expect(levelSwitch('Permission for all changes').getAttribute('data-level')).toBe('approve')
     await pickLevel('Permission for all changes', 'Always allow')
     // The tab's own question, with the caps the hub holds it to; nothing changes until it's answered.
-    expect(document.body.textContent).toContain('Always allow 2 actions?')
+    expect(document.body.textContent).toContain('Always allow 2 actions that can change things?')
     expect(document.body.textContent).toContain('After 10 uses in one reply, or 100 in a day, it asks again')
     expect(text()).toContain('2 always allowed, 2 ask first, 0 blocked')
     const yes = [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Always allow')!
@@ -1344,7 +1344,7 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     await press('Allow the 2 that only read')
-    expect([...page().querySelectorAll('[data-new-read]')].map(e => e.textContent)).toEqual(['List issues', 'Get issue'])
+    expect([...page().querySelectorAll('[data-named-action]')].map(e => e.textContent)).toEqual(['List issues', 'Get issue'])
     // The rows' switches carry the same words, so the question's own button.
     const yes = [...page().querySelectorAll<HTMLButtonElement>('[role="dialog"][aria-label="Always allow 2 actions that only read?"] button')].find(b => label(b) === 'Always allow')!
     await act(async () => { yes.click() })
@@ -1354,6 +1354,24 @@ describe('a connection that is already there', () => {
     expect(fake.confirmTools.mock.calls.map(c => c[1].tools)).toEqual([[
       { name: 'list_issues', defHash: hash(11), mode: 'read' }, { name: 'get_issue', defHash: hash(9), mode: 'read' }, { name: 'save_issue', defHash: hash(10), mode: 'ask' },
     ]])
+  })
+  test('a mark that turns while the review is open: the refusal reads the actions again, that one goes back to asking, and the next Confirm saves', async () => {
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    const late = (name: string, readOnlyHint: boolean) => tool(name, { readOnlyHint, class: 'write', mode: 'ask', added: true, confirmedHash: hash(name.length), defHash: hash(name.length) })
+    fake.tools.mockResolvedValueOnce(snapshot([late('list_issues', true), late('get_issue', true)]))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    await press('Allow the 2 that only read')
+    const yes = [...page().querySelectorAll<HTMLButtonElement>('[role="dialog"][aria-label="Always allow 2 actions that only read?"] button')].find(b => label(b) === 'Always allow')!
+    await act(async () => { yes.click() })
+    // The same definition, so the same hash: only its mark turned.
+    fake.tools.mockResolvedValue(snapshot([late('list_issues', true), late('get_issue', false)]))
+    fake.confirmTools.mockRejectedValueOnce(new AgentError('invalid', 'x')).mockResolvedValue({ rev: 4 })
+    await press('Confirm and connect')
+    expect(notice()?.textContent).toContain("One of its actions can't be set that way now.")
+    expect([...page().querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['list_issues', 'allow'], ['get_issue', 'approve']])
+    await press('Confirm and connect')
+    expect(fake.confirmTools.mock.calls.at(-1)![1].tools.map((t: { name: string; mode: string }) => [t.name, t.mode])).toEqual([['list_issues', 'read'], ['get_issue', 'ask']])
   })
   test('a changed tool that sorts past the fifth row still shows above Show all, first in its group, with its note', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
