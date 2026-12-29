@@ -7,7 +7,7 @@ import { BUILT_IN_SKILLS } from './built-in.ts'
 
 /** The icon a skill's file can't say. A skill not named here (a new folder in the plugin) takes the default. */
 const ICONS: Readonly<Record<string, string>> = {
-  pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info', 'skill-scanner': 'shield_lock', images: 'image',
+  pdf: 'picture_as_pdf', word: 'description', spreadsheet: 'grid_view', slides: 'view_quilt', 'skill-creator': 'auto_awesome', 'about-inhouse': 'info', 'skill-scanner': 'shield_lock', 'brand-writing': 'edit_note', 'design-taste': 'tune', 'visual-design': 'monitoring', images: 'image',
 }
 const DEFAULT_ICON = 'auto_awesome'
 
@@ -20,6 +20,9 @@ const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
   'skill-creator': ["Create a skill that sums up each week's wholesale orders.", 'Create a skill that finds orders not shipped after 3 days.', 'Turn how we answer return requests into a skill.'],
   'about-inhouse': ['How do I connect a helpdesk to Inhouse?', 'What can you change without asking me first?', 'How often do you check the store?'],
   'skill-scanner': ["What can a skill do once it's shared with the team?", 'What makes a skill unsafe to use?', 'What do you check before a skill is shared with the team?'],
+  'brand-writing': ['Write a product description for our best seller.', 'Draft an email to announce our winter sale.', 'Draft a reply to a customer whose parcel is late.'],
+  'design-taste': ['Make this Word report look better.', 'This spreadsheet looks cluttered. Tidy it up.', 'Does this deck look generic? Fix what does.'],
+  'visual-design': ["Make a dashboard of last month's sales by channel.", 'Build a pitch deck for our new linen range.', 'Turn this stock file into a designed PDF report.'],
   images: ['Make a lifestyle photo of our best seller on a kitchen table.', 'Put this product on a plain white background.', 'Make three square images for our spring sale post.'],
 }
 
@@ -28,13 +31,16 @@ const EXAMPLES: Readonly<Record<string, readonly [string, string, string]>> = {
  * has no entry.
  */
 export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = {
-  pdf: { changedOn: '2026-12-29', sha256: '56f117f1576f4768eca33b7ed192664818afeb0659872fce454a060fd12dce26' },
-  word: { changedOn: '2026-12-29', sha256: 'ba2d7450b9f1f29a5ddc50fb13852a3879a709c4f1934f212d2acaacf871be83' },
-  spreadsheet: { changedOn: '2026-12-24', sha256: 'f140838ec2a3db804c4d6685dbd09c1b760bdf8e2f56efcffb162d6cf55ea807' },
-  slides: { changedOn: '2026-12-29', sha256: 'e43b18a11a2b16d4e0ca1ddccfc3f3f7e4c2edbd91b8888071697bb23e10331b' },
-  'skill-creator': { changedOn: '2026-12-29', sha256: '04245349e0cdb2096399e42d59793ddee16dd844886c2b0ba8f36fbeea207fdf' },
-  'about-inhouse': { changedOn: '2026-12-28', sha256: '6ae732c106a0bbbe7b5ae4f0c392766aa272d0412b803ca33ee35e4559cf56dc' },
-  'skill-scanner': { changedOn: '2026-12-28', sha256: '5ae07c4559adfb03813c9eefbe56e0fe265196833eb9298c6b14a6748559ec8e' },
+  pdf: { changedOn: '2026-12-29', sha256: '28b71431bac42cb4238caf61c33817fcce3859f23d0b51254332600ba7db52a5' },
+  word: { changedOn: '2026-12-29', sha256: '0c8109f3af2bec385884056c8c393a911550a449b225606e156b480106a53c60' },
+  spreadsheet: { changedOn: '2026-12-28', sha256: '7e0a07055e648cd4afd2d47a8a7817c1a9376c272da7cbb1811569e0fbb1d507' },
+  slides: { changedOn: '2026-12-29', sha256: 'd1d71fdf89cd3e746bd11c0d97db1742651b42fef28ba3cafb639bfc597bde97' },
+  'skill-creator': { changedOn: '2026-12-29', sha256: '96d3824bf9c7e026c8934126523c1f4b591a9b0a1e1ebb6f48ae095d9abbf8b4' },
+  'about-inhouse': { changedOn: '2026-12-28', sha256: 'd15229f8bea58db45ab6017921c6073a08c63501461c2fa487fa3c62006a2c2f' },
+  'skill-scanner': { changedOn: '2026-12-28', sha256: 'c3115e1809fc6b6a51eb13d43594027ae834bbe5c12e522108aa2f858fbfea64' },
+  'brand-writing': { changedOn: '2026-12-28', sha256: 'afa3da9bfd9142102d4d6b14ec61fb184a013cd4874ca3f2ca0aec61d221b5b9' },
+  'design-taste': { changedOn: '2026-12-29', sha256: '9d9d4f4bb1d4f7d6ab28cad6edae869c96fb933cbb565af4905494cec50d7123' },
+  'visual-design': { changedOn: '2026-12-29', sha256: '49124bffcfc04944b40bf889d8d63120ed974189c1f7f364576b62fbca90df6d' },
   images: { changedOn: '2026-12-29', sha256: '1b3c1e9c785be020fff0c7a3254e4e0d8d3f551ddef09db3d1c93d650e68fd15' },
 }
 

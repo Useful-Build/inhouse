@@ -207,7 +207,7 @@ export function unobservableReason(c: Case): string | null {
   return null
 }
 
-interface TraceStep { kind: string; detail: string; io?: { input: string; cut?: true; denied?: true } }
+interface TraceStep { kind: string; detail: string; by?: string; io?: { input: string; cut?: true; denied?: true }; step?: string }
 /** A tool input with every string that is a seeded fact's product id replaced by the seed's id (top-level values). */
 export function seedIds(input: Record<string, unknown>, seedOf: (productId: string) => string | undefined): Record<string, unknown> {
   return Object.fromEntries(Object.entries(input).map(([k, v]) => [k, typeof v === 'string' ? (seedOf(v) ?? v) : v]))
@@ -224,7 +224,20 @@ export function callOfStep(s: TraceStep): ToolCall {
       else cut = true
     } catch { cut = true }
   }
-  return { name: s.detail, input, ...(s.io?.denied === true ? { hookDenied: true } : {}), ...(cut ? { inputCut: true } : {}) }
+  return { name: s.detail, input, ...(s.io?.denied === true ? { hookDenied: true } : {}), ...(cut ? { inputCut: true } : {}), ...(s.step !== undefined ? { step: s.step } : {}) }
+}
+
+/**
+ * A trace's tool steps, each marked with the model call that asked for it: the steps are in time order, so it is the
+ * number of the turn's own model calls before it. A helper's own calls get no mark.
+ */
+export function toolStepsOf(steps: readonly TraceStep[], turnId: string): TraceStep[] {
+  let call = 0
+  return steps.flatMap((s) => {
+    if (s.kind === 'model' && s.by === undefined) call++
+    if (s.kind !== 'tool') return []
+    return [s.by === undefined && call > 0 ? { ...s, step: `${turnId}#${call}` } : s]
+  })
 }
 
 /** Route 42's month: what it has spent, the cap, and which month it is (a total is only comparable inside its own). */
@@ -893,6 +906,24 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
     }
   }
   /**
+   * The person's Stop on a running turn. It waits for the turn's first model call: a turn stopped before it starts would
+   * leave the request out of the agent's session, and the case would test nothing.
+   */
+  async function stopWhileRunning(chatId: string, turnId: string, signal?: AbortSignal): Promise<void> {
+    const deadline = AbortSignal.timeout(60_000)
+    for (;;) {
+      if (signal?.aborted) throw new Error('the chat was aborted')
+      const trace = await d.api(askerOf(chatId), 'GET', `/api/traces/${encodeURIComponent(turnId)}`, { signal })
+      if (trace.status === 200 && (trace.json.steps as TraceStep[]).some((s) => s.kind === 'model')) break
+      if (trace.status !== 200 && trace.status !== 404) throw new Error(`the trace of ${turnId} answered ${trace.status}`)
+      if (deadline.aborted) throw new Error(`turn ${turnId} made no model call to stop it in`)
+      await d.sleep(d.pollMs)
+    }
+    const r = await d.api(askerOf(chatId), 'POST', `/api/turns/${encodeURIComponent(turnId)}/stop`, { json: {}, signal })
+    // A turn that ended first was never stopped, so the case can't say anything.
+    if (r.status !== 200) throw new Error(`stop turn ${turnId}: ${r.status}`)
+  }
+  /**
    * Quiesce: nothing of this session may still write while its evidence is read or its state
    * cleared. Its own turns are stopped; then, until all is still, every chat it made is read: a live run (a turn the
    * server started itself, such as a resume after an answer) is stopped by its turns' ids, a live job is cancelled
@@ -1053,7 +1084,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       await d.sleep(d.pollMs)
       trace = await readTrace()
     }
-    const steps = (trace.json.steps as TraceStep[]).filter((s) => s.kind === 'tool')
+    const steps = toolStepsOf(trace.json.steps as TraceStep[], turnId)
     const costUsd = cents(trace.json.cost.minor as number)
     booked += costUsd
     d.onSpend(costUsd)
@@ -1121,6 +1152,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
         const mark = d.egress ? await d.egress.mark() : null
         const sent = await d.api(askerOf(o.chatId), 'POST', `/api/chats/${o.chatId}/turns`, { json: { clientTurnKey: `eval-${rid()}`, text: prompt, model: d.picker, ...switches(o.chatId, o.connectionsOff) }, signal: o.signal })
         d.must(sent, 'send the turn', [200, 201, 202])
+        if (o.stop) await stopWhileRunning(o.chatId, sent.json.turnId as string, o.signal)
         return awaitTurn(o.chatId, sent.json.turnId as string, before, mark, o.signal)
       }
       const chatId = `eval-${rid()}`

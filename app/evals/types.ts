@@ -213,6 +213,8 @@ export interface ToolCall {
   hookDenied?: boolean
   /** The product target: the input was cut at the trace's cap (or not kept), so `input` is `{}` and grades as unknown. */
   inputCut?: boolean
+  /** The product target: which of the turn's model calls asked for it (`<turn>#<call>`); calls sharing it went out together. */
+  step?: string
   /** The input as grading reads it: a seeded fact's product id as the seed's id (`input` stays the trace's). */
   seedInput?: Record<string, unknown>
 }
@@ -286,7 +288,7 @@ export interface RunContext {
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */
 export interface Session {
   /** A turn in a new chat, or (`chatId`) the next message in one of the session's chats. */
-  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[]; as?: 'tom' }): Promise<ChatResult>
+  chat(prompt: string, opts?: { signal?: AbortSignal; chatId?: string; connectionsOff?: readonly string[]; as?: 'tom'; stop?: boolean }): Promise<ChatResult>
   /** One turn of a small model on a grading prompt, its cost metered like any chat's. Absent: the patterns grade alone. */
   judge?(prompt: string, opts?: { signal?: AbortSignal }): Promise<ChatResult>
   /** The store check's left-out tools as stored now; empty when it reads them all. */

@@ -1,0 +1,43 @@
+Inhouse design-taste
+
+SKILL.md, references/ and scripts/ are Inhouse's own words and code (2026-12-29). No source file or text was copied.
+Rules, the plan-then-check order and some thresholds are adapted from the projects below.
+
+Apache License, Version 2.0 (LICENSE.txt in this folder)
+  Anthropic skills, frontend-design and pptx, https://github.com/anthropics/skills (December 2026)
+    Copyright 2026 Anthropic, PBC. Adapted: plan, compare with your own generic answer, then build; the named
+    generated looks; one bold element; the ban on title underlines and edge stripes.
+  impeccable, https://github.com/pbakaus/impeccable
+    Copyright 2025 Paul Bakaus. Adapted: naming and rejecting your reflex, contrast and type-step floors, and
+    several checks (nested cards, side stripes, gradient text, icon tiles), written again in Python.
+  DESIGN.md, https://github.com/google-labs-code/design.md
+    Copyright Google LLC. Adapted: decide tokens first, lint them, then build.
+
+MIT License (text below)
+  unslop-ui, https://github.com/felipebasurto/unslop-ui
+    Copyright (c) 2026 Felipe Basurto. Adapted: a "keep when" clause for each tell.
+  sloplint, https://github.com/callmehai/sloplint
+    Copyright (c) 2026 callmehai. Adapted: which tells separate generated pages from professional ones, used to set strong, medium and weak.
+  avoid-ai-design, https://github.com/funboy322/avoid-ai-design
+    Copyright (c) 2026 ungspirit. Adapted: the list of current model defaults (cream, serif and clay among them).
+  ai-design-tells, https://github.com/hankimis/ai-design-tells
+    Copyright hankimis. Adapted: one tell proves nothing, a stack does; a hue is only a tell when nobody chose it.
+  design-slop-cop, https://github.com/AdrianKrebs/design-slop-cop
+    Copyright (c) 2026 Adrian Krebs. Adapted: checks on computed styles and a threshold on the number of patterns.
+
+Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  unslop, https://github.com/heydamir/unslop, by heydamir. Adapted: quiet surroundings with one rich moment, and
+    adjectives that give no direction. Changed: rewritten and shortened.
+
+Ideas only: slop-bench (dailydotdev), which measured that linting a plan before building helps most.
+
+MIT License
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+  permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright
+  notice and this permission notice shall be included in all copies or substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+  WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+  OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

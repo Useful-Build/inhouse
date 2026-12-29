@@ -616,7 +616,7 @@ async function probeFacts() {
     { name: 'seccomp', cmd: 'grep -E "Seccomp|NoNewPrivs" /proc/self/status | tr "\\n" " "' },
     { name: 'ps', cmd: 'ps -eo pid,user,args --no-headers | head -20' },
     // Our skills reach the image, readable by the session, and not writable by it (Skill Creator among them).
-    { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator about-inhouse skill-scanner images; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
+    { name: 'skill-files', cmd: 'for s in pdf word spreadsheet slides skill-creator about-inhouse skill-scanner brand-writing design-taste visual-design images; do f=/opt/inhouse/plugin/skills/$s/SKILL.md; d=/opt/inhouse/plugin/skills/$s; test -f "$f" && test -r "$f" && echo "$s readable"; test -w "$f" && echo "$s WRITABLE"; test -w "$d" && echo "$s FOLDER WRITABLE"; done; true' },
     // The images skill's script, run as its SKILL.md says; its colour step needs Pillow built with Little CMS.
     { name: 'keep-py', cmd: `for f in $(find ${IMAGES_SKILL} -mindepth 1); do test -r "$f" || echo "UNREADABLE $f"; test -w "$f" && echo "WRITABLE $f"; done; python3 ${KEEP_PY} --help | sed -n 1p; python3 -c 'from PIL import features; print("littlecms2", features.check("littlecms2"))'` },
   ]
@@ -631,7 +631,7 @@ async function probeFacts() {
   const skillFiles = real.get('skill-files')?.out ?? ''
   record(
     'facts.skill-files-present-and-read-only',
-    ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'images'].every((s) => skillFiles.includes(`${s} readable`)) && !skillFiles.includes('WRITABLE'),
+    ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'brand-writing', 'design-taste', 'visual-design', 'images'].every((s) => skillFiles.includes(`${s} readable`)) && !skillFiles.includes('WRITABLE'),
     `agent saw: ${skillFiles.replace(/\s+/g, ' ')}`,
   )
   const keepPy = real.get('keep-py')?.out ?? ''

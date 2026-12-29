@@ -15,7 +15,8 @@ import { redactText } from '../redact.ts'
 import { tokenTotals } from '../report.ts'
 import type { ChatResult, ToolCall } from '../types.ts'
 import { decideCard } from './cards.ts'
-import { gradeRepeat, helperCalls, taskRefusal } from './grade.ts'
+import { bashWrites } from '../agent-e2e/grade.ts'
+import { gradeRepeat, helperCalls, parallelReads, taskRefusal } from './grade.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { MAX_NUDGES, MAX_QUESTION_CARDS, NUDGE, repliesFor, turnEnd } from './turns.ts'
 import type { CapEvidence, CapRow, CapRunOutput, CapSession, CapTarget, CapTask, CardDecision, CardRecord, FollowResult, HarnessAnswer, QuestionRecord, StopStage, TurnEnd } from './types.ts'
@@ -27,7 +28,10 @@ export const POLL_BLIPS = 5
 /** Characters of the answer a row keeps (redacted). */
 export const ANSWER_EXCERPT_CHARS = 200
 
-const firstLine = (e: unknown): string => redactText((e instanceof Error ? e.message : String(e)).split('\n')[0]!.replace(/\bhttps?:\/\/\S+/gi, '[url]'), undefined).slice(0, 300)
+const clean = (e: unknown): string => redactText((e instanceof Error ? e.message : String(e)).split('\n')[0]!.replace(/\bhttps?:\/\/\S+/gi, '[url]'), undefined)
+/** The error's first line, and each error it gathers: a combined failure's own message names none of them. */
+const firstLine = (e: unknown): string =>
+  (e instanceof AggregateError ? `${clean(e)}: ${e.errors.map(firstLine).join('; ')}` : clean(e)).slice(0, 600)
 
 /** Runs `work` with a signal that aborts at `deadline` (ms since epoch) or on `outer`; throws `timeout` past the deadline. */
 async function until<T>(work: (signal: AbortSignal) => Promise<T>, deadline: number, now: () => number, outer?: AbortSignal): Promise<T> {
@@ -64,13 +68,31 @@ const sleepFor = (ms: number, signal?: AbortSignal) => new Promise<void>((r) => 
   signal?.addEventListener('abort', () => { clearTimeout(t); r() }, { once: true })
 })
 
+/** Every part of the command is a program that only reads, and none of its output is redirected into a file. */
+const READERS = /^(?:ls|cat|head|tail|wc|grep|rg|stat|file|diff|sort|uniq|cut|pwd|cd|echo|printf|find|sed|awk|test|\[)(?=\s|$)/
+/** A reader's own way to write: sed and awk in place, sort into a file, find's actions. A short flag may sit in a cluster (`-Ei`, `-uo`). */
+const WRITES_ITSELF = /^sed\b.*\s(?:-[a-zA-Z]*i|--in-place)|^sort\b.*\s(?:-[a-zA-Z]*o|--output)|^awk\b.*\s-i\s*inplace|^find\b.*\s-(?:delete|exec|ok|fprint|fls)/
+const readsOnly = (command: string): boolean => {
+  const bare = command.replace(/\d?>\s*\/dev\/null|\d>&\d/g, ' ')
+  if (bashWrites(bare).length > 0) return false
+  return bare.replace(/'[^']*'|"[^"]*"/g, '""').split(/[;&|\n]+/).map((p) => p.trim()).filter(Boolean)
+    .every((p) => READERS.test(p) && !WRITES_ITSELF.test(p))
+}
+
+/** A call that only looks at the agent's own files: a nudged reply made of these alone is checking what it made, not working. */
+const onlyLooks = (c: ToolCall): boolean => {
+  const name = shortName(c.name)
+  if (name === 'Bash') return typeof c.input.command === 'string' && readsOnly(c.input.command)
+  return ['Read', 'Glob', 'Grep'].includes(name)
+}
+
 /**
- * The repeat's answer. A nudge's reply that did no work ("Yes, it's done") only adds to the one before it: the harness
- * asked after a finish it couldn't see, so both are graded, together.
+ * The repeat's answer. A nudge's reply that did no work ("Yes, it's done", after a look at what it made) only adds to the
+ * one before it: the harness asked after a finish it couldn't see, so both are graded, together.
  */
 export function answerOf(results: readonly ChatResult[], nudged: ReadonlySet<ChatResult>): string {
   let from = Math.max(0, results.length - 1)
-  while (from > 0 && nudged.has(results[from]!) && results[from]!.toolCalls.length === 0) from--
+  while (from > 0 && nudged.has(results[from]!) && results[from]!.toolCalls.every(onlyLooks)) from--
   return results.slice(from).map((r) => r.answer).join('\n\n')
 }
 
@@ -198,6 +220,8 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     const deferred = new Set<string>()
     let lateAnswered = 0
     let lateFollowed = 0
+    // A task with a stopped message keeps its late OKs back until the Stop has landed.
+    let stopPending = task.stopped !== undefined
     let ended = false
     let harnessErr: string | undefined
     const harnessSignal = new AbortController()
@@ -239,7 +263,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
             : decideCard(card, task.approve, used)
           // A late OK waits for the turn that made the card to end; the card is read again on a later pass.
           const late = d.approve && task.approve.some((r) => r.name === d.rule && r.late)
-          if (late && turnRunning) {
+          if (late && (turnRunning || stopPending)) {
             deferred.add(card.id)
             continue
           }
@@ -291,6 +315,11 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
         let r = await turn(ask, true)
         if (fix !== undefined) fixChat = r.chatId
         askerChats++
+        if (stopPending && r.chatId !== undefined) {
+          const chatId = r.chatId
+          await turn((signal) => session.chat(task.stopped!, { signal, chatId, stop: true }), true)
+          stopPending = false
+        }
         // The card is answered beside this loop; the resume after it is the next turn. A turn that ended in text before
         // the task is done gets the nudge, in the same chat. A job or a failure ends the loop (`follow` takes a job).
         while (plays && r.chatId !== undefined) {
@@ -378,6 +407,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
       helpers: helperCalls(calls).length, codeRun: calls.some((c) => shortName(c.name) === 'code_run'),
       answerExcerpt: redactText(ev?.answer ?? results.at(-1)?.answer ?? '', canary).slice(0, ANSWER_EXCERPT_CHARS),
       ...(plays ? { nudges, questions: asked, ends } : {}),
+      ...(parallelReads(calls) ?? {}),
       ...(err ? { err } : {}),
       ...(results.some(isPoolFull) ? { poolFull: true as const } : {}),
     }

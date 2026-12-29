@@ -1,7 +1,7 @@
 // Eval CLI. Usage (from app/):
 //   node evals/run.ts --target fake|fixture|product --out <dir> [--cases R01,T02|all] [--reps 3] [--concurrency 4]
-//     [--model claude-sonnet-5-6] [--effort medium] [--budget <usd>] [--paid] [--topic <title>] [--set main|memory|images] [--script pass|fail]
-// `--cases all` is the whole of --set (main by default). Named cases are found in either set, so a list can mix them.
+//     [--model claude-sonnet-5-6] [--effort medium] [--budget <usd>] [--paid] [--topic <title>] [--set main|memory|how-do-i|skill-scanner|skill-triggers|images] [--script pass|fail]
+// `--cases all` is the whole of --set (main by default). Named cases are found in any set, so a list can mix them.
 // `--script fail` (the fake target only): the memory cases' failing scripts, which must all fail.
 // The product target refuses without --paid and --budget. A failed chat is recorded as runOk: false, never retried; a case-repeat the runner pool had no container for (pool_full) runs once more, then counts as not run.
 import path from 'node:path'

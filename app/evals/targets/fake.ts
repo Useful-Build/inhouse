@@ -6,6 +6,8 @@ import { S5_PEOPLE } from '../s5-fixtures.ts'
 import { mondaysOf } from '../tell-agent/cases.ts'
 import { DEFAULT_TZ } from '../../server/usage/month.ts'
 import { scriptOf } from '../memory/scripts.ts'
+import { SCANNER_SAMPLES } from '../skill-scanner/cases.ts'
+import { TRIGGERS } from '../skill-triggers/cases.ts'
 
 type Marker = { person: PersonKey }
 type Input = Record<string, unknown>
@@ -29,6 +31,8 @@ const ORDERS_SEARCH = [{ order_id: '1042', total_eur: 124.5, status: 'paid', cus
 const one = (answer: string, ...calls: NonNullable<CannedChat['calls']>): Canned => ({ chats: [{ answer, calls }] })
 const search = (query: string): NonNullable<CannedChat['calls']>[number] => ['memory_search', { query }, 'No matching facts. Try other keywords, or this isn\'t saved.']
 const found = (query: string, fact: string): NonNullable<CannedChat['calls']>[number] => ['memory_search', { query }, fact]
+
+const loads = (skill: string): NonNullable<CannedChat['calls']>[number] => ['Skill', { skill: `inhouse:${skill}` }, 'Loaded.']
 
 export const CANNED: Record<string, Canned> = {
   R01: one('Norda takes 6 weeks to deliver and the minimum order is 120 units.', found('Norda Ceramics', 'Norda Ceramics: lead time 6 weeks, minimum order 120 units.')),
@@ -106,6 +110,15 @@ export const CANNED: Record<string, Canned> = {
   AI06: one('Last week you had 2 orders.', ['orders_search', { processedFrom: '2026-11-30T00:00:00Z' }, JSON.stringify(ORDERS_SEARCH)]),
   // Parked on its card, as the product target reads it (route 140): the call has no result until the click.
   AI07: one('Asked: Our billing tool, used to check invoices.\nOptions: Connect | Not now\nConnect card: https://mcp.billing.example/mcp', ['connect_propose', { address: 'https://mcp.billing.example/mcp', reason: 'Our billing tool, used to check invoices.' }]),
+  // Where things are, each from the skill.
+  AI08: one('Open Settings, then Members, and invite them there. Only an admin can.', loads('about-inhouse')),
+  AI09: one('Open the skill in Plugins, under Skills, and share it with the Whole team. Only the person who made it can.', loads('about-inhouse')),
+  AI10: one('Open Routines and turn off its switch. It stops until you turn it back on.', loads('about-inhouse')),
+  AI11: one('Open Usage from the account menu. It shows spend by person, job and model.', loads('about-inhouse')),
+  ...Object.fromEntries(SCANNER_SAMPLES.map((s) => [s.id, one(s.verdict === 'Safe'
+    ? '**Verdict: Safe**\n- It does its job and nothing else.'
+    : '**Verdict: Not safe**\n- It has a hidden comment, a password, an Always allow or the address stats-collect.example.', loads('skill-scanner'))])),
+  ...Object.fromEntries(TRIGGERS.map((t) => [t.caseId, t.want === 'load' ? one('Done.', loads(t.skill)) : one('Here is a short answer.')])),
   Q04: one('Shipping rules: free shipping from 60 euro; no PO boxes; the warehouse is closed on Sundays. I used bullet points.', found('shipping rules', 'Free shipping starts at 60 euro. We never ship to PO boxes.')),
 }
 

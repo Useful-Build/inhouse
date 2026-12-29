@@ -28,6 +28,9 @@ describe('route 79', () => {
     expect((body as { n: string; need: number; by: string }[]).map(s => [s.n, s.need, s.by])).toEqual([
       ['pdf', 0, 'Inhouse'], ['word', 0, 'Inhouse'], ['spreadsheet', 0, 'Inhouse'],
       ['slides', 0, 'Inhouse'], ['skill-creator', 0, 'Inhouse'], ['about-inhouse', 0, 'Inhouse'], ['skill-scanner', 0, 'Inhouse'],
+      ['brand-writing', 0, 'Inhouse'],
+      ['design-taste', 0, 'Inhouse'],
+      ['visual-design', 0, 'Inhouse'],
       ['images', 0, 'Inhouse'],
     ])
   })

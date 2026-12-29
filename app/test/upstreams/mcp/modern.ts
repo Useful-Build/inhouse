@@ -37,7 +37,7 @@
 // `/moved/mcp` (a same-origin 308) and `/private-meta/mcp` (its resource metadata names a login server at a private address).
 
 import { type FixtureLoginServer, authorizationServerOf, PROFILE_IDS, PROFILES, type ProfileId, type ProfileSpec } from './as.ts'
-import { b64url, CODES, decodeHeaderValue, FIXTURE_DOMAIN, fromB64url, HOSTS, hmac, isJsonType, isObject, json, MODERN_VERSION, META, readJson, rpcError, rpcResult, sseEvent } from './wire.ts'
+import { b64url, CODES, decodeHeaderValue, FIXTURE_DOMAIN, fromB64url, HOSTS, hmac, isJsonType, isObject, json, MODERN_VERSION, META, readJson, rpcError, rpcResult, sseEvent, type WireLog } from './wire.ts'
 
 export const MODERN_SERVER_INFO = { name: 'fixture-modern', version: '1.0.0' } as const
 /** TEST-ONLY invented API key for `/key/mcp`. */
@@ -47,7 +47,7 @@ export const MODERN_BEARER_KEY = 'test-only-modern-bearer-key-7e40'
 export const LIST_PAGE_SIZE = 2
 export const LIST_TTL_MS = 60_000
 
-export type Plant = 'changing' | 'input' | 'stream-open' | 'list-fails' | 'codemode' | 'untrusted' | 'lossy' | 'header-drift' | 'hostile' | 'studio'
+export type Plant = 'changing' | 'input' | 'stream-open' | 'list-fails' | 'codemode' | 'untrusted' | 'lossy' | 'header-drift' | 'hostile' | 'studio' | 'flaky-once' | 'flaky-always'
 /** A key goes in `X-Api-Key` (default) or `Authorization: Bearer`; a refusal names an `ApiKey` scheme (default), a bare `Bearer`, or nothing. */
 export type Auth = { kind: 'none' } | { kind: 'signin'; profile: ProfileId } | { kind: 'key'; key: string; placement?: 'x-api-key' | 'bearer'; challenge?: 'apikey' | 'bearer' | 'none' }
 /**
@@ -70,7 +70,7 @@ const MODERN_LIST: Endpoint[] = [
   // key in `Authorization: Bearer`), and a refusal with no challenge at all.
   { path: '/key-bearer/mcp', auth: { kind: 'key', key: MODERN_BEARER_KEY, placement: 'bearer', challenge: 'bearer' } },
   { path: '/key-none/mcp', auth: { kind: 'key', key: MODERN_KEY, challenge: 'none' } },
-  ...(['changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted', 'lossy', 'header-drift', 'hostile', 'studio'] as const).map((plant): Endpoint => ({ path: `/${plant}/mcp`, auth: { kind: 'none' }, plant })),
+  ...(['changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted', 'lossy', 'flaky-once', 'flaky-always', 'header-drift', 'hostile', 'studio'] as const).map((plant): Endpoint => ({ path: `/${plant}/mcp`, auth: { kind: 'none' }, plant })),
   { path: '/codemode-other/mcp', auth: { kind: 'none' }, plant: 'codemode' },
   // The code-mode plant behind a sign-in: a sign-in's check and a call must list the same address.
   { path: '/codemode-signin/mcp', auth: { kind: 'signin', profile: 'std' }, plant: 'codemode' },
@@ -402,6 +402,8 @@ export type ModernOptions = {
   versioned?: (endpoint: Endpoint) => boolean
   as: FixtureLoginServer
   now?: () => number
+  /** The fixtures' request log (the fail-once plant reads it). */
+  log?: WireLog
   /** Keys revoked so far (shared with the other fixtures, so a test revokes by value). */
   revokedKeys?: Set<string>
 }
@@ -473,6 +475,16 @@ export class ModernMcpServer {
 
   get host(): string {
     return this.opts.host
+  }
+
+  /**
+   * Whether this request (already logged) is its connection's first region lookup. Read from the request log, which the
+   * hub's test build keeps in storage, so a retry served after the isolate is replaced still succeeds.
+   */
+  #isFirstLookup(url: URL): boolean {
+    const log = this.opts.log
+    if (!log) throw new Error('the fail-once fixture needs the request log')
+    return log.for(url.host, url.pathname).filter(e => e.path === url.pathname && (e.query ?? '') === url.search && e.tool === 'region_lookup').length <= 1
   }
 
   /** The tools an endpoint lists right now (plants applied). */
@@ -651,6 +663,11 @@ export class ModernMcpServer {
       if (this.#mrtrIds.get(mrtrKey) === id) this.violations.push(`mrtr retry reused id ${String(id)} on ${name}`)
     }
     this.calls.push({ endpoint: ep.path, tool: name, args: structuredClone(args), id })
+    // `/flaky-always/mcp` fails every region lookup; `/flaky-once/mcp` the first of each connection. A 503 is what the
+    // hub reports as unavailable, the one failure the agent is told to try again; an RPC error reads as a refusal.
+    if (name === 'region_lookup' && (ep.plant === 'flaky-always' || (ep.plant === 'flaky-once' && this.#isFirstLookup(url)))) {
+      return new Response('upstream unavailable', { status: 503, headers: { 'Content-Type': 'text/plain' } })
+    }
     const outcome = await tool.run(args, { endpoint: ep.path, declaredCapabilities: caps, params })
     if (outcome.kind === 'error') return rpcError(outcome.status, id, outcome.code, outcome.message, outcome.data)
     if (outcome.kind === 'input_required') {
@@ -680,7 +697,7 @@ export function createOriginLoginServer(as: FixtureLoginServer, revokedKeys: Set
   return new ModernMcpServer({ host: HOSTS.originLogin, serverInfo: MODERN_SERVER_INFO, endpoints: ORIGIN_LOGIN_ENDPOINTS, tools: (_ep, server) => notesTools(server.writes), as, revokedKeys })
 }
 
-export function createModernServer(as: FixtureLoginServer, revokedKeys: Set<string>): ModernMcpServer {
+export function createModernServer(as: FixtureLoginServer, revokedKeys: Set<string>, log?: WireLog): ModernMcpServer {
   return new ModernMcpServer({
     host: HOSTS.modern,
     serverInfo: MODERN_SERVER_INFO,
@@ -688,6 +705,7 @@ export function createModernServer(as: FixtureLoginServer, revokedKeys: Set<stri
     tools: (_ep, server) => notesTools(server.writes),
     as,
     revokedKeys,
+    log,
   })
 }
 
