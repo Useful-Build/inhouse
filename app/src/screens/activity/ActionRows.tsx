@@ -62,7 +62,7 @@ export function useActivityActions(needle: string): ActivityActions {
   const row = (a: ActionCard) => {
     const offer = stopAllowing(a, permissions)
     return (
-      <li key={a.id} data-activity-action={a.state} className="flex min-h-13 flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg py-2 pr-3 pl-3">
+      <li key={a.id} data-activity-action={a.state} data-reveal tabIndex={-1} className="flex min-h-13 flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg py-2 pr-3 pl-3">
         <Icon name="bolt" size={19} className="flex-none text-muted-foreground" />
         <span className="min-w-0 flex-1 basis-48 text-md text-pretty wrap-anywhere">{actionLine(a, whose(a))}</span>
         <span data-activity-time className="flex-none text-sm whitespace-nowrap text-muted-foreground tabular-nums">{fmtTime(a.askedAt, display())}</span>

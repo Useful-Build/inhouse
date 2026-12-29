@@ -30,6 +30,7 @@ import { RoutineRun, RunFilePreview } from './RoutineRun'
 import { backToRoutine, closeRoutine, openRun } from './routine-route'
 import { manages, onlyMakerLine, personLabel, personalSheetLine, rowOf, runRows, scheduleChip, toolsOf } from './routine-lines'
 import type { Actions, Item, RunRow } from './routine-lines'
+import { ShowMore, useReveal } from '../ui/show-more'
 
 
 /** How it works, in plain words: one line under the schedule. Empty for a routine this stage doesn't have yet. */
@@ -94,6 +95,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
   const setPreview = (file: TurnFile | null) => setPreviewed(file === null || chatId === null ? null : { chatId, file })
   const history = useRunHistory(r.id, ctx.agent.routineRuns.filter(x => x.routine === r.id).length, attempt, ctx.S)
   const rows = Array.isArray(history) ? runRows(history, nowOf()) : null
+  const runsList = useReveal<RunRow, HTMLDivElement>(rows ?? [], { resetKey: r.id })
   const how = howOf(r, ctx.S, locked)
   const me = userName(ctx)
   const personal = personalSheetLine(r, me)
@@ -208,14 +210,17 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
                     <Skeleton aria-hidden="true" className="h-3.5 w-2/5 animate-none rounded-sm" />
                   </div>
                 ) : rows.length === 0 ? <p className="mt-2 text-sm text-foreground-3">Not run yet.</p> : (
+                  <div ref={runsList.box}>
                   <ul aria-label="Last runs" className="m-0 list-none p-0">
-                    {rows.map((l, i) => (
+                    {runsList.shown.map((l, i) => (
                       <RunLine key={l.key} l={l} first={i === 0} name={r.name} open={quietOpen === l.key} trace={stepsOf(l)}
                         onOpen={l.chatId ? () => openRun(r.id, l.chatId!) : undefined}
                         onToggle={l.folded ? () => setQuietOpen(o => (o === l.key ? null : l.key)) : undefined}
                         onSteps={steps} />
                     ))}
                   </ul>
+                  <ShowMore of={runsList} />
+                  </div>
                 )}
 
                 {r.by && (
@@ -307,14 +312,14 @@ function RunLine({ l, first, name, open, trace, onOpen, onToggle, onSteps }: {
   )
   const press = 'flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 -mx-2 -my-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent'
   return (
-    <li data-run-line data-run-kind={l.kind} className={cn('py-3', !first && 'border-t border-divider')}>
+    <li data-run-line data-run-kind={l.kind} data-reveal={onToggle || onOpen ? undefined : true} tabIndex={onToggle || onOpen ? undefined : -1} className={cn('py-3', !first && 'border-t border-divider')}>
       <div className="flex items-center gap-3">
         {onToggle ? (
-          <button type="button" data-run-fold aria-expanded={open} onClick={onToggle} className={press}>
+          <button type="button" data-run-fold data-reveal aria-expanded={open} onClick={onToggle} className={press}>
             {body}<Icon name="expand_more" size={18} className={cn('flex-none text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
           </button>
         ) : onOpen ? (
-          <button type="button" data-run-open onClick={onOpen} className={press}>
+          <button type="button" data-run-open data-reveal onClick={onOpen} className={press}>
             {body}<Icon name="chevron_right" size={18} className="flex-none text-muted-foreground" />
           </button>
         ) : body}

@@ -1934,7 +1934,7 @@ Chat: See all and management
   Expected: search filters by title over every task: the page reads the tasks past the first 50 when it opens, shows a quiet
             row under the list while it does, and "Couldn't load your older tasks." with Retry when a page fails, so "No
             tasks match" is only said once every task is read; rename, pin, copy link, delete with Undo, bulk delete
-            (Select all takes every task, however many); demo open-chat bar offers
+            (Select all takes every task, however many, and reads "Select all 200" while some aren't showing); demo open-chat bar offers
             Export (hidden in product); a reload keeps changes until Reset demo. "Task pinned", "Task unpinned" and
             "Deleted N tasks" show once the server has taken the change: a refused one shows only the refusal, and N (with
             its Undo) counts only what was deleted

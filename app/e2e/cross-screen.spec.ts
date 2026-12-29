@@ -1,6 +1,7 @@
 // Chats keep what was added and new chats stay listed, saved settings reach
 // other screens, focus returns, chat URLs, and the Library's selection, Undo, Escape, counts and data check.
 import { expect, fxFor, test } from './support/fx.js'
+import { showAll } from './support/show-all.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { askFromToday as askAndOpen } from './support/today-ask.js'
@@ -216,7 +217,7 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
   const tabs = page.getByRole('radiogroup', { name: 'File type' })
   const bar = page.getByRole('toolbar', { name: 'Selected files' })
   // The Library loads on first visit (its own chunk): count once its cards are in.
-  await expect(cards.first()).toBeVisible()
+  await showAll(page, cards)
   const total = await cards.count()
   await page.getByRole('button', { name: 'Select', exact: true }).click()
   await cards.nth(0).click()
@@ -234,6 +235,7 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
   await page.getByRole('searchbox', { name: 'Search library' }).fill('csv')
   await expect(bar).toContainText('Select files')
   await page.getByRole('searchbox', { name: 'Search library' }).fill('')
+  await showAll(page, cards)
 
   // Escape: the delete question first, then Select mode.
   await cards.nth(0).click()
@@ -269,7 +271,10 @@ test('Library: a pick clears when the tab, place or search changes; two deletes 
     const n = Number((await t.innerText()).replace(/\D/g, ''))
     await t.click()
     if (n === 0) await expect(page.getByText(/No files match/)).toBeVisible()
-    else await expect(cards).toHaveCount(n)
+    else {
+      await showAll(page, cards)
+      await expect(cards).toHaveCount(n)
+    }
   }
 })
 

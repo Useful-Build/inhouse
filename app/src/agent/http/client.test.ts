@@ -1218,7 +1218,7 @@ describe('paging', () => {
     const slow: typeof fetch = async (i, init) => { if (String(i).includes('cursor=abc')) await gate; return s.fetch(i, init) }
     const agent = new HttpAgent({ fetch: slow })
     await agent.whenLoaded()
-    expect(agent.read().more).toEqual({ audit: true, members: false, chats: false })
+    expect(agent.read().more).toEqual({ audit: true, members: false, chats: false, activity: false })
     const first = agent.loadMore('audit')
     const second = agent.loadMore('audit')
     release!()
@@ -1229,6 +1229,25 @@ describe('paging', () => {
     await agent.loadMore('audit')
     await agent.loadMore('members')
     expect(s.calls.filter(c => c.path.includes('cursor'))).toHaveLength(1)
+  })
+})
+
+describe('Activity past the first page', () => {
+  const entry = (n: number) => ({ at: { ms: 1_000_000 + n, iso: new Date(1_000_000 + n).toISOString() }, kind: 'read' as const, text: `Line ${n}`, who: 'Dana', why: '', result: '', by: { text: '', times: {} } })
+  const texts = (a: HttpAgent) => [...a.read().activity.today, ...a.read().activity.earlier].map(l => l.text)
+
+  test('loadMore appends the next page, and a refresh keeps the pages already read', async () => {
+    let newest = { items: [entry(4), entry(3)], nextCursor: 'abc' as string | null }
+    const s = server({ ...reads(), 'GET /api/activity?limit=100': { body: newest }, 'GET /api/activity?limit=100&cursor=abc': { body: { items: [entry(2), entry(1)], nextCursor: null } } })
+    const agent = new HttpAgent({ fetch: s.fetch })
+    await agent.whenLoaded()
+    await agent.retry('activity')
+    expect(agent.read().more.activity).toBe(true)
+    await agent.loadMore('activity')
+    expect(texts(agent)).toEqual(['Line 4', 'Line 3', 'Line 2', 'Line 1'])
+    expect(agent.read().more.activity).toBe(false)
+    await agent.retry('activity')
+    expect(texts(agent)).toEqual(['Line 4', 'Line 3', 'Line 2', 'Line 1'])
   })
 })
 

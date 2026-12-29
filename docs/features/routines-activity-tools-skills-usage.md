@@ -31,13 +31,16 @@ Routines: the list (Wave 4)
             "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
             until the server has a later run (the pressed one's end, or a scheduled one), then that run's; the next run shows only while it's on; the page
             lists the deleted routines in their own section under the others, however they were deleted, each with
-            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the client
+            Restore (route 56) for its maker or an Admin, else who can restore it; no section with none deleted; the
+            section shows the 5 latest with the rest behind Show more, lists a deleted built-in check however long ago and team routines of the last 30 days (50 at
+            most; the rows stay, so their runs and Activity lines still read) and says "Deleted routines can be restored
+            for 30 days." (with a built-in check listed it says checks can be restored at any time, as its delete confirm does); the client
             reads routes 52, 53 and 86 with unknown keys dropped, so a tab open across a deploy keeps the page.
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
             no app it read). A vendor outage after a call stays green.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
-            src/screens/Routines.test.ts (the Deleted section and Restore),
+            src/screens/Routines.test.ts (the Deleted section and Restore), server/routines/store.test.ts (the 30 days, built-in ones always),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
             ("routes 52 and 86: ..."), e2e/page-details.spec.ts
   Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older

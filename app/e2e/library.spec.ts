@@ -1,6 +1,7 @@
 // Library: sidebar slot, tabs and counts, places, search, the gallery and list views, each card's preview, the viewer
 // and its link back, Select, Delete and Undo.
 import { expect, fxFor, test } from './support/fx.js'
+import { showAll } from './support/show-all.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 
@@ -8,6 +9,7 @@ async function start(page: Page, hash = '#/library') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
   await page.goto('/?demo' + hash)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(hash === '#/library' ? 'All files' : /things need you today/)
+  if (hash === '#/library') await showAll(page, cards(page))
 }
 
 const TABS = ['All', 'Images', 'Documents', 'Code', 'Audio and video', 'Other']
@@ -63,14 +65,17 @@ test('Tabs filter the files and their counts match what shows', async ({ page })
     sum += n
     await tab(page, t).click()
     await expect(tab(page, t)).toHaveAttribute('aria-checked', 'true')
+    await showAll(page, cards(page))
     await expect(cards(page)).toHaveCount(n)
   }
   expect(sum).toBe(total)
   await tab(page, 'Images').click()
+  await showAll(page, cards(page))
   await expect(cards(page).filter({ hasText: 'trail-shell-jacket-olive' })).toHaveCount(1)
   await shot(page, 'library-images')
   await expect(cards(page).filter({ hasText: 'weekly-ops-report' })).toHaveCount(0)
   await tab(page, 'Audio and video').click()
+  await showAll(page, cards(page))
   await expect(cards(page).filter({ hasText: 'kestrel-call-nov-3.m4a' })).toHaveCount(1)
   await expect(cards(page).filter({ hasText: 'packing-bench-walkthrough.mp4' })).toHaveCount(1)
 })
@@ -88,6 +93,7 @@ test('Places filter the files, the title follows and the counts add up', async (
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(n)
     await expect(btn).toHaveAttribute('aria-pressed', 'true')
     expect(await countOf(page, 'All')).toBe(c)
+    await showAll(page, cards(page))
     await expect(cards(page)).toHaveCount(c)
   }
   expect(sum).toBe(all)
@@ -214,7 +220,7 @@ test('Each gallery card previews its file: Markdown typeset, a table, coloured J
 
 test('Opening a file shows the viewer, and its link goes back to the chat, routine or approval', async ({ page }) => {
   await start(page)
-  const open = async (name: string) => { await cards(page).filter({ hasText: name }).first().click(); return page.getByRole('dialog', { name: `File: ${name}` }) }
+  const open = async (name: string) => { await showAll(page, cards(page)); await cards(page).filter({ hasText: name }).first().click(); return page.getByRole('dialog', { name: `File: ${name}` }) }
   const close = async (v: ReturnType<Page['getByRole']>) => { await v.getByRole('button', { name: 'Close' }).click(); await expect(v).toHaveCount(0) }
 
   // A chat file: details, then the link to the chat.
@@ -270,7 +276,7 @@ test('Opening a file shows the viewer, and its link goes back to the chat, routi
 
 test('The viewer plays a video and a recording, and enlarges a picture or a video in the media viewer over it', async ({ page }) => {
   await start(page)
-  const open = async (name: string) => { await cards(page).filter({ hasText: name }).first().click(); return page.getByRole('dialog', { name: `File: ${name}` }) }
+  const open = async (name: string) => { await showAll(page, cards(page)); await cards(page).filter({ hasText: name }).first().click(); return page.getByRole('dialog', { name: `File: ${name}` }) }
   // While the media viewer is open the file window under it is out of the accessibility tree: found by its attributes.
   const under = (name: string) => page.locator(`[role="dialog"][aria-label="File: ${name}"]`)
 
@@ -379,11 +385,13 @@ test('Select, Delete (asks first) and Undo, and the delete survives a reload', a
   await page.getByRole('dialog', { name: 'Delete files' }).getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(page.getByText('Deleted 1 file').first()).toBeVisible()
   await page.reload()
+  await showAll(page, cards(page))
   await expect(cards(page)).toHaveCount(total - 1)
   await page.getByRole('button', { name: /Demo switches/ }).click()
   await page.getByRole('button', { name: 'Reset demo' }).click()
   await page.getByRole('button', { name: 'Close demo switches' }).click()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
+  await showAll(page, cards(page))
   await expect(cards(page)).toHaveCount(total)
 })
 

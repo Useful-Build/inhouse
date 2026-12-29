@@ -2,6 +2,7 @@
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { showAll } from './support/show-all.js'
 
 async function start(page: Page, hash = '#/today') {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -130,6 +131,7 @@ test('Scrolling at 1440: the settings menu, the Library places panel and the sid
   const places = page.getByRole('complementary', { name: 'Places' })
   const all = places.getByRole('button', { name: /All files/ })
   const title = page.getByRole('heading', { level: 1, name: 'All files' })
+  await showAll(page, page.getByRole('list', { name: 'Files' }).getByRole('listitem'))
   const files = page.getByRole('list', { name: 'Files' }).locator('xpath=..')
   const [allBefore, titleBefore] = [await box(all), await box(title)]
   expect(await files.evaluate(el => el.scrollHeight > el.clientHeight + 200)).toBe(true)
