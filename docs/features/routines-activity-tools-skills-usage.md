@@ -430,11 +430,13 @@ Activity: log
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
             Today. The demo logs rule additions and removals; in the demo only, Undo on a dismissal also removes the rule
             made with it during this visit.
-            Which day is today follows the brand's time zone (the device's for a zone the browser doesn't know), also
+            Which day is today follows the brand's time zone, the same one times are shown in (unset: the server's
+            default, America/New_York; the device's for a zone the browser doesn't know), also
             for lines read again unchanged after midnight.
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
             server/activity/render.test.ts, server/api/activity-bell.test.ts, server/stock/check.test.ts (a Today
             set-aside line names its card's kind, and never a rewritten title), src/agent/http/client-reads.test.ts (lines move off today after the brand's midnight or a zone change),
+            src/agent/http/activity.test.ts (no brand zone, a viewer in another zone),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline)
