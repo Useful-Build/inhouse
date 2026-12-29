@@ -105,9 +105,12 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   fanChunk.load, setsChunk.load,
   // The pictures and videos under an answer (screens/chat/OutputMedia.tsx), so an opened task draws them with its words.
   mediaChunk.load,
-  // What the bell and the account row open to with the phone's drawer, and the cards an answer carries, so none waits for its code.
-  menuPanels.load, madeCode.load,
+  // The cards an answer carries, so one that arrives live never waits for its code.
+  madeCode.load,
 ]
+// What the bell, the account row and the phone's Menu button open to: asked for now, beside the first render and not at idle, so a
+// person who clicks straight away, or goes offline, still gets them. A failed read ahead is let go: the click loads it again (overlays/Menus.tsx).
+menuPanels.load().catch(() => {})
 const libraryChunk = chunk(() => import('./screens/Library'))
 const resultsChunk = chunk(() => import('./screens/Results'))
 const settingsChunk = chunk(() => import('./screens/Settings'))

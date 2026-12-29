@@ -1,5 +1,5 @@
 // What the bell and the account row open to, and the phone's sidebar drawer. A person sees them only after a click, so they
-// load outside Today's first load (scripts/check-bundle.mjs): at idle (App.tsx), or on the first click (Menus.tsx, which holds the triggers).
+// load outside Today's first load (scripts/check-bundle.mjs): as the app starts (App.tsx), or on the first click (Menus.tsx, which holds the triggers).
 import { Fragment, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../agent'
 import type { ReactNode } from 'react'

@@ -15,7 +15,7 @@ import type { PickCard } from '../../shared/contract/picks'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { lazyRoute, useChunk } from '@/lib/lazy-route'
-import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
+import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useAgentData, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
@@ -31,7 +31,7 @@ import { fanChunk } from './chat/fan-chunk'
 import { FanSlots } from './chat/fan-slots'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart } from './chat/Parts'
-import { MadeCardPart } from './chat/made-part'
+import { MadeCardPart, useSampleWaits } from './chat/made-part'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus, stepLater } from './chat/step-data'
 import { answerText, askedAgain, isRule, rowNotesOf, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
@@ -85,7 +85,11 @@ export function Chats() {
   // for it (a portal keeps it in this tree), so the split runs the window's full height; the thread here narrows with it.
   const panel = useUi(shownPanel)
   const slot = useContext(PanelSlot)
+  const data = useAgentData()
+  const openId = useUi(s => openChatKey(s, data))
+  const waits = useSampleWaits(data.chat.chats.find(c => c.id === openId)?.turns)
   if (chatList) return <Suspense fallback={<FramePage page="chats" chatList fresh={false} />}><ChatList /></Suspense>
+  if (waits) return <FramePage page="chats" chatList={false} fresh={false} />
   return (
     <div className="flex min-h-0 flex-1">
       <Thread />
