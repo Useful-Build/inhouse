@@ -51,13 +51,16 @@ export const statusWord = (on: boolean, paused: boolean): 'On' | 'Off' | 'Paused
 
 /**
  * The tools a routine uses, for its row's logos and count: a built-in check's connected ones, else its last run's. The
- * check's sheet draws its folded "Reads" line from the same list, so the two can't show different tools.
+ * check's sheet draws its folded "Reads" line from the same list, so the two can't show different tools. Slack is the one
+ * tool a check can read with no problem kinds and no switch, so only its last run says whether it does.
  */
 export const toolsOf = (ctx: Ctx, r: RoutineDef): { keys: string[]; names: string[]; logos: string[] } => {
   const keys: string[] = []
   const names: string[] = []
   const logos: string[] = []
-  for (const key of r.builtIn ? morningReadTools(ctx) : r.last?.tools ?? []) {
+  const last = r.last?.tools ?? []
+  const isSlack = (key: string) => key === 'slack' || ctx.data.tools.details[key]?.connection?.logo === 'slack'
+  for (const key of r.builtIn ? [...morningReadTools(ctx), ...last.filter(isSlack).slice(0, 1)] : last) {
     const d = ctx.data.tools.details[key]
     const name = key === 'slack' ? 'Slack' : d?.name
     if (name === undefined) continue

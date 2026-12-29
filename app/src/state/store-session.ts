@@ -12,6 +12,7 @@ import { LOCAL, demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
 import { forgetChatSnapshot } from './chat-snapshot'
 import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
+import { CREW_KEY } from '../screens/chat/crew-key'
 import { forgetUnread } from './unread'
 
 // ---------- memory ----------
@@ -236,6 +237,8 @@ export function writeSession(mine: SavedSession): void {
 export function forgetSession(): void {
   base = null
   localStorage.removeItem(SESSION_KEY)
+  // The helpers' kept colours name the tools the person connected.
+  sessionStorage.removeItem(CREW_KEY)
 }
 
 /**

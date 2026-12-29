@@ -1191,6 +1191,9 @@
 @utility picked-muted { --muted-foreground: var(--app-picked-muted); }
 /* PR 6: a file preview (picture, page, poster) in dark steps down so it doesn't glare. */
 @utility preview-dim { filter: brightness(var(--app-preview-dim)); }
+/* Klaviyo's mark is a black flag, and the notch in its right edge is all that tells it from a black block: the next tile
+   in an overlapping stack sits beside it, not over it. */
+[data-logo="klaviyo"] + [data-logo] { margin-left: 0; }
 /* A toast arrives on a computer: 8px up into its place while it fades in; with reduced motion it only fades. */
 @utility toast-in {
   animation: ih-toast-in 180ms var(--app-side-ease) both;

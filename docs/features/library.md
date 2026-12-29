@@ -30,7 +30,8 @@ Library: gallery cards
             a coloured type tag on the tile (the chat file cards' colours, `typeTone`; plain on a photo); each format's
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
             "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
-            written), CSV a table (header and first rows) with
+            written), CSV a table (header and first rows, columns sized to their
+            headers and only as many as fit with them whole) with
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, (in the product the list comes without the files' text:
@@ -56,7 +57,7 @@ Library: gallery cards
             draws dark with light text, a page, PDF, slide or picture its own colours a step dimmer (`preview-dim`);
             hover lifts the sheet (not with reduced motion) and shows the menu in the tile's corner; Select mode rings
             the tile and shows a check; a keyboard focus ring on the tile
-  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts,
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts, src/screens/library/csv-card.test.ts,
             server/files/small-picture.test.ts (one transform a picture, every case that draws the original, who gets a
             copy and when it goes), ops/coverage/chat-watch-connectors/small-pictures.test.ts (a copy goes with its
             original in every data job), src/screens/library/Previews.test.ts (a card falls back to the original; an HTML card asks for its page once, through its frame, a list

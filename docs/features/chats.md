@@ -364,7 +364,9 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             first step called (`crewOf` in `crew.ts`, finding a tool aside): Shopify store; Stripe money; Klaviyo,
             Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks
             reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. A connected
-            tool's helper has no colour (grey) until the tools are read, after a reload. It thinks
+            tool's helper keeps its colour through a reload, from the first frame: a Shopify or Slack call says so itself,
+            and a tool connected by address has the colour this tab last saw it earn (`inhouse.ui.crew`, gone at sign-out);
+            in a tab that never drew that tool's helper it's grey until the tools are read. It thinks
             before its first step, then works; done and stopped play once when they happen in view, then hold, and only
             hold when drawn later. No logo, ring or glow. Motion is CSS only; with reduced motion each state keeps its
             still pose and nothing rolls or fades up.
@@ -416,7 +418,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             unchanged; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older or after sleep never widens it, a browser clock corrected in either direction moves it, throws before any frame),
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
             character and its state through a helper's life, step counts and plain-text failure reasons, Try again and a draft, the opened steps, the folded
-            characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none),
+            characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none), src/screens/chat/crew-reload.test.ts (the faces' colours before the tools are read),
             e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
             row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),
             e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish, light and dark)

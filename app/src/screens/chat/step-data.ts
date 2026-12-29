@@ -51,6 +51,12 @@ export function toolOfCall(data: AgentData, call: string): string | null {
   return id === undefined ? null : [id, `mcp:${id}`].find(k => Object.hasOwn(data.tools.details, k)) ?? null
 }
 
+/** The id a hub call names (`books` in `mcp__apps__books_charges_list`), whether or not the tools are read. Null for a script (`code`, which no connection can take) and any other call. */
+export function connectionOfCall(call: string): string | null {
+  const id = HUB_CALL.exec(call)?.[2]
+  return id === undefined || id === 'code' ? null : id
+}
+
 /** How the status line's dots move while a step runs (WorkDots.tsx). */
 export type StepMove = 'reading' | 'working' | 'searching' | 'writing'
 

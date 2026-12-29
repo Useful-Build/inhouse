@@ -9,7 +9,7 @@ import { fmtCount, fmtMediaLength } from '../../lib/format'
 import { typeIcon, typeTone } from '../../lib/file-meta'
 import { prettyJson } from '../chat/panel/json'
 import { PANEL_READ_DEADLINE_MS } from '../chat/panel/limits'
-import { cardLines, csvHead, isNumberCell, jsonTokens, mdBlocks } from './card-text'
+import { cardLines, columnWidths, csvHead, isNumberCell, jsonTokens, mdBlocks } from './card-text'
 import { display } from '../../state/display'
 import { Icon, InhouseMark } from '../../ui'
 import { PAGE_SANDBOX } from '../../../shared/files/safe-markup'
@@ -242,16 +242,19 @@ export function MarkdownFace({ text }: { text: string }) {
   )
 }
 
-/** A table's first rows: the header on a soft row, numbers lined up on the right. */
+/** A table's first rows: the header on a soft row, numbers lined up on the right. Only the columns whose headers fit whole. */
 export function TableFace({ head, rows, pill }: { head: string[]; rows: string[][]; pill?: string }) {
-  const numeric = head.map((_, c) => rows.some(r => (r[c] ?? '') !== '') && rows.every(r => (r[c] ?? '') === '' || isNumberCell(r[c] ?? '')))
+  const widths = useMemo(() => columnWidths(head, rows), [head, rows])
+  const shown = head.slice(0, widths.length)
+  const numeric = shown.map((_, c) => rows.some(r => (r[c] ?? '') !== '') && rows.every(r => (r[c] ?? '') === '' || isNumberCell(r[c] ?? '')))
   const cell = (c: number) => cn('truncate border-b border-paper-rule px-[3.2cqw] py-[2.7cqw]', numeric[c] ? 'text-right tabular-nums' : 'text-left')
   return (
     <>
       <Paper>
         <table className="w-full table-fixed border-collapse text-[4.4cqw] leading-none">
-          <thead><tr>{head.map((h, c) => <th key={c} className={cn(cell(c), 'bg-paper-head font-semibold')}>{h}</th>)}</tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}>{head.map((_, c) => <td key={c} className={cn(cell(c), 'text-muted-foreground')}>{r[c] ?? ''}</td>)}</tr>)}</tbody>
+          <colgroup>{widths.map((w, c) => <col key={c} style={{ width: `${w}%` }} />)}</colgroup>
+          <thead><tr>{shown.map((h, c) => <th key={c} className={cn(cell(c), 'bg-paper-head font-semibold')}>{h}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}>{shown.map((_, c) => <td key={c} className={cn(cell(c), 'text-muted-foreground')}>{r[c] ?? ''}</td>)}</tr>)}</tbody>
         </table>
       </Paper>
       {pill && <TilePill>{pill}</TilePill>}
