@@ -22,6 +22,8 @@ export function whenWritten(share: number): number {
 }
 
 export interface WordBox { left: number; right: number; top: number }
+/** How long a caret takes from one line's end to the next one's start, in shares of the whole time. */
+const JUMP = 1e-4
 /** The caret at one moment: `offset` of the whole time, on `line`, at `x`. */
 export interface CaretPoint { offset: number; line: number; x: number }
 export interface WritePath {
@@ -49,7 +51,8 @@ export function writePath(words: readonly WordBox[]): WritePath {
   let length = 0
   for (const line of lines) { length += line.to - line.from; ends.push(length) }
   const total = Math.max(1, length)
-  const points: CaretPoint[] = Array.from({ length: SAMPLES + 1 }, (_, i) => {
+  const breaks = ends.slice(0, -1).map(end => whenWritten(end / total))
+  const samples: CaretPoint[] = Array.from({ length: SAMPLES + 1 }, (_, i) => {
     const offset = i / SAMPLES
     const done = length * written(offset)
     let line = 0
@@ -57,10 +60,11 @@ export function writePath(words: readonly WordBox[]): WritePath {
     return { offset, line, x: lines[line]!.to - (ends[line]! - done) }
   })
   // At a line break the caret jumps: two moments, one right after the other. It never cuts across the words.
-  for (let line = 0; line < lines.length - 1; line++) {
-    const offset = whenWritten(ends[line]! / total)
-    points.push({ offset, line, x: lines[line]!.to }, { offset: Math.min(1, offset + 1e-4), line: line + 1, x: lines[line + 1]!.from })
-  }
+  // A sample taken during a jump, or a rounding error before it, is already on the next line and would send it back.
+  const points = samples.filter(p => !breaks.some(at => Math.abs(p.offset - at) <= JUMP))
+  breaks.forEach((offset, line) => {
+    points.push({ offset, line, x: lines[line]!.to }, { offset: Math.min(1, offset + JUMP), line: line + 1, x: lines[line + 1]!.from })
+  })
   points.sort((a, b) => a.offset - b.offset || a.line - b.line || a.x - b.x)
   return { ms: clamp(160 + length / 6, 160, 420), tops: lines.map(l => l.top), points, lineOf }
 }

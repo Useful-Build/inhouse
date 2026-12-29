@@ -29,7 +29,8 @@ describe('writing the text in', () => {
       })
     }
   })
-  test.prop([words])('it goes forward only, starts at the first word and ends with everything showing', ([widths, from, width]) => {
+  // The example samples the caret in the middle of a jump between lines.
+  test.prop([words], { examples: [[[[59, 116, 42, 117, 35, 117, 119, 6, 49], 177, 682]]] })('it goes forward only, starts at the first word and ends with everything showing', ([widths, from, width]) => {
     const boxes = layOut(widths, from, width)
     const path = writePath(boxes)
     path.points.reduce((a, b) => {
