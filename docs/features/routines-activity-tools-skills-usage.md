@@ -152,7 +152,8 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             before; the Routines row's logos and count leave out the tools switched off now, and Today's "read your
             tools" lines the tools the shown run left out (a switch flipped since changes the next run, not the words
             about the last one), and both count what the check reads: the built-in store plus each brand-wide connection by
-            address whose vendor the check has kinds for and that has worked, a vendor once (a person's own
+            address whose vendor the check has kinds for and that has worked, a vendor once, and on the row and the
+            sheet's folded line Slack when the check's last run read it (it has no switch, so no row in the list; a person's own
             connection, one with no check kinds, a paused one and one that isn't answering are never listed); a tool switched
             off is never one that "needs reconnecting" and is not in "of your N tools"; a stopped check's "Not
             read" row and its ring's total leave out the tools that run left out (`stoppedMeta.offTools`) and a person's own connection (the tool it failed on, and one
@@ -178,7 +179,8 @@ Routines: the tools the store check reads (#2159, Wasim's decision of 2026-12-17
             server's check goes by; `settings-table.ts` pins the switchable ones to it), so a connected built-in tool
             with none, like the demo's Amazon, Xero and Meta Ads, is on the Tools page for tasks and never in the
             row, the folded line, the list, Today's lines or a run's report
-  Covered:  e2e/page-details.spec.ts (the section opens folded with Last runs in view, opens from the keyboard and
+  Covered:  src/screens/routine-tools.test.ts (the row's tools against the last run's, each with a logo),
+            e2e/page-details.spec.ts (the section opens folded with Last runs in view, opens from the keyboard and
             names its region, its logos are the row's, the opened list has a row for each of them and none for Amazon, Xero
             or Meta Ads, an Admin switches Gorgias off and the folded line says "1 off"
             and drops that logo, the row behind stops counting it, it stays off and opens folded after a reload, a

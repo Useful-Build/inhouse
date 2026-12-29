@@ -305,7 +305,7 @@ const LOGO_SIZE = { meta: 12, xs: 12, sm: 14, pick: 13, stack: 16, reads: 14, ro
  */
 export function LogoTile({ k, size, round, className }: { k: string; className?: string } & Omit<VariantProps<typeof logoTileVariants>, 'tone'>) {
   return (
-    <span className={cn(logoTileVariants({ size, round }), className)}>
+    <span data-logo={k} className={cn(logoTileVariants({ size, round }), className)}>
       {/* A round tile's glyph is 2px smaller, so its corners keep about 3px from the circle. */}
       <Logo k={k} size={LOGO_SIZE[size ?? 'lg'] - (round ? 2 : 0)} />
     </span>

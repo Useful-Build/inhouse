@@ -618,6 +618,24 @@ describe('the saved session is the signed-in member\'s', () => {
     expect(storage.get(KEY)).not.toContain('first member')
   })
 
+  test("the helpers' kept colours go when another member signs in, also after a sign-out in another tab; the same member keeps theirs", async () => {
+    const CREW = 'inhouse.ui.crew'
+    const kept = JSON.stringify({ member: 'm_Before', kinds: { books: 'money' } })
+    const page = await load('m_Before')
+    page.store.useUi.setState({ todayDraft: 'saved' })
+    page.leave()
+    sessionStorage.setItem(CREW, kept)
+    await load('m_Before')
+    expect(sessionStorage.getItem(CREW)).toBe(kept)
+    await load('m_After')
+    expect(sessionStorage.getItem(CREW)).toBeNull()
+    // Another tab signed out: the shared session is gone, so nothing there names the member before, and this tab's copy stayed.
+    storage.delete(KEY)
+    sessionStorage.setItem(CREW, kept)
+    await load('m_After')
+    expect(sessionStorage.getItem(CREW)).toBeNull()
+  })
+
   test('the same member keeps their session', async () => {
     const page = await load('m_Same')
     page.store.useUi.setState({ todayDraft: 'mine' })

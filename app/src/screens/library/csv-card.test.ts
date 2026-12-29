@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+// A CSV card's columns. Ways it can fail: a header or a number is cut while a column that doesn't fit is still drawn; the widths don't
+// fill the sheet; the sizes the widths are worked out from aren't the ones the table is drawn at; or a file with one very
+// long header shows a single column, or none.
+import { fc, test as prop } from '@fast-check/vitest'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, test } from 'vitest'
+import { CsvFace } from './Previews'
+import { TABLE_PAD, TABLE_TEXT, columnWidths, isNumberCell } from './card-text'
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+/** Header widths in ems, read from the app's Geist file at weight 600. */
+const MEASURED: Record<string, number> = { date: 2.22, day: 1.77, orders: 3.19, sales_total: 5.47, cancelled: 4.74, '$18,420': 3.89, '0.03333333333333333': 11.78, quantity: 4.09, SKU: 2.04, Order: 2.79, summary: 4.49 }
+const fits = (header: string, width: number) => 2 * TABLE_PAD + TABLE_TEXT * MEASURED[header]! <= width
+
+function drawn(text: string) {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  act(() => root.render(createElement(CsvFace, { text, cut: false })))
+  const out = {
+    heads: [...host.querySelectorAll('th')].map(e => e.textContent!), cells: host.querySelectorAll('tbody tr:first-child td').length,
+    widths: [...host.querySelectorAll('col')].map(c => parseFloat(c.style.width)), table: host.querySelector('table')!.className, th: host.querySelector('th')!.className,
+  }
+  act(() => root.unmount())
+  return out
+}
+
+test('every header a card shows fits whole, and a column with no room is left out', () => {
+  const d = drawn('date,day,orders,sales_total,cancelled\n2026-12-21,Monday,5,438.00,1\n2026-12-24,Thursday,8,765.50,0\n')
+  expect(d.heads).toEqual(['date', 'day', 'orders', 'sales_total'])
+  expect(d.cells).toBe(d.heads.length)
+  d.heads.forEach((h, i) => expect(fits(h, d.widths[i]!), h).toBe(true))
+  expect(d.widths.reduce((a, b) => a + b, 0)).toBeCloseTo(100)
+  expect(d.table).toContain(`${TABLE_TEXT}cqw`)
+  expect(d.th).toContain(`${TABLE_PAD}cqw`)
+  expect(drawn('SKU,quantity,Order,summary\nA1,2,3,ok\n').heads).toEqual(['SKU', 'quantity', 'Order', 'summary'])
+})
+
+test('a number is never cut: its column takes the room it needs, before words and later columns', () => {
+  const d = drawn('Settlement,Paid,Expected,Gap\nOct 30 to Nov 12,"$18,420","$19,660","-$1,240"\n')
+  expect(d.heads).toEqual(['Settlement', 'Paid', 'Expected'])
+  expect(fits('$18,420', d.widths[1]!)).toBe(true)
+  // An unrounded spreadsheet value: whole beside a short column, else its column is left out.
+  const long = '0.03333333333333333'
+  const short = columnWidths(['SKU', 'Rate'], [['A1', long]])
+  expect(short).toHaveLength(2)
+  expect(fits(long, short[1]!)).toBe(true)
+  expect(columnWidths(['A header long enough to need the room', 'Rate'], [['A1', long]])).toHaveLength(1)
+  expect(columnWidths(['Id'], [['1'.repeat(80)]])).toEqual([100])
+})
+
+prop.prop([fc.array(fc.string({ maxLength: 60 }), { minLength: 1, maxLength: 6 }), fc.array(fc.array(fc.string({ maxLength: 60 }), { maxLength: 6 }), { maxLength: 4 })])(
+  'whatever the headers and cells, the columns fill the sheet, and two show when there are two and no number', (head, rows) => {
+    const w = columnWidths(head, rows)
+    expect(w.length).toBeGreaterThanOrEqual(rows.some(r => r.some(isNumberCell)) ? 1 : Math.min(2, head.length))
+    expect(w.every(x => x > 0)).toBe(true)
+    expect(w.reduce((a, b) => a + b, 0)).toBeCloseTo(100)
+  },
+)

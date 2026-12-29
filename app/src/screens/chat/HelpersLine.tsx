@@ -3,13 +3,14 @@
 // once the answer starts (Steps.tsx, read straight from the loaded chunk). The line: the working dots, one sentence, the
 // task clock and a chevron, over a row per helper (HelperRows.tsx), open until the person closes it. Like helpers.ts it
 // imports only what the lazy chat parts already share: the task clock and the kept toggle come in from the status line.
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import type { StepsSummary } from '../../../shared/contract/trace'
+import { firstTool } from '../../../shared/steps-summary'
 import { useCtx } from '../../state/store'
 import { Icon } from '../../ui'
 import { TraceLine, TraceTitle } from '../../ui/agent'
-import { crewOf } from './crew'
+import { crewOf, keepCrew } from './crew'
 import { HelperFace } from './HelperFace'
 import { HelperRows, crewFace } from './HelperRows'
 import { helpersAsked, helpersCounted, helpersOf, helpersSettled, isWorking, stoppedTurn } from './helpers'
@@ -58,7 +59,10 @@ export function HelpersLine({ frames, state, writing, clock, closed, onToggle, c
  */
 export function CrewStack({ frames, counted, stopped }: { frames: readonly HelperFrame[]; counted: StepsSummary['helpers']; stopped: boolean }) {
   const ctx = useCtx()
-  const faces = frames.length > 0 ? helpersOf(frames).map(h => crewFace(ctx.data, h))
+  const helpers = helpersOf(frames)
+  const calls = helpers.length > 0 ? helpers.map(h => firstTool(h.steps.map(s => s.tool))) : counted?.crew?.map(c => c.tool) ?? []
+  useEffect(() => keepCrew(ctx.data, calls))
+  const faces = frames.length > 0 ? helpers.map(h => crewFace(ctx.data, h))
     : counted?.crew !== undefined ? counted.crew.map(c => ({ kind: crewOf(ctx.data, c.tool), state: c.end === 'done' ? 'done' : 'stopped' } as const))
     : Array.from({ length: counted?.count ?? 0 }, (_, i) => ({ kind: 'home', state: stopped || i >= counted!.count - counted!.failed ? 'stopped' : 'done' } as const))
   return (

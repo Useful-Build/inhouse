@@ -19,7 +19,7 @@ describe('crewOf', () => {
     expect(crewOf(crew, tool)).toBe(kind)
   })
   test('a connected tool has no colour until the tools are read; one of the agent’s own does', () => {
-    const loading = { tools: { details: {} }, resources: { tools: { status: 'loading' } } } as unknown as AgentData
+    const loading = { meta: { currentUser: { id: 'm_A' } }, tools: { details: {} }, resources: { tools: { status: 'loading' } } } as unknown as AgentData
     expect(crewOf(loading, 'mcp__apps__books_charges_list')).toBeUndefined()
     expect(crewOf(loading, 'Read')).toBe('read')
     expect(crewOf(loading, 'mcp__inhouse__memory_search')).toBe('home')
