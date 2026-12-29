@@ -197,6 +197,9 @@ export class AgentCoreIngest extends AgentCoreStart {
       return a
     })
   }
+  giveUpModelCall(turnId: string, callId: string): void {
+    this.gate.giveUp(turnId, callId)
+  }
   modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
     return this.gate.room(turnId, worstMicro)
   }

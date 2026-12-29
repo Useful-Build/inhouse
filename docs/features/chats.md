@@ -619,12 +619,15 @@ Chat: pictures the agent makes
             "riviera-prints-7c1e40-3" again." as the person's message: the picture's own name, which the agent was given
             too, so it's the right one among several calls (with "a different description" for one the model refused); no Retry where image
             making isn't set up, nor Edit or Retry in a task from Slack. A Stop leaves only the pictures that came. A
-            reload shows the same places, pictures and reasons
+            reload shows the same places, pictures and reasons. Pictures whose price doesn't fit what's left of a spending
+            limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
+            which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
             src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            the bytes kept as they came), server/model/image-models.test.ts (prices and request shapes)
+            the bytes kept as they came), server/model/image-models.test.ts (prices and request shapes),
+            server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
   Gaps:     no test asks a live model for a picture (it costs money)
 
 Chat: a saved file's card

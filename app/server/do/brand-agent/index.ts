@@ -307,6 +307,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   async admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
     return this.core.admitModelCall(turnId, callId, worst)
   }
+  async giveUpModelCall(turnId: string, callId: string): Promise<void> {
+    this.core.giveUpModelCall(turnId, callId)
+  }
   /** The most a lone call may hold now, asked before admission (S-45, gate.ts `room`); null: no clamp. */
   async modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
     return this.core.modelRoom(turnId, worstMicro)

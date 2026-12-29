@@ -37,6 +37,7 @@ export const RemoveBackgroundInputSchema = z.strictObject({
 
 export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Inhouse agent. Tell the person, and carry on without one.'
 const NOTHING = 'No picture was made'
+const LESS = 'Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those.'
 const sizeWords = (s: PixelSize | null) => (s === null ? 'a size that can\'t be read' : `${s.width}x${s.height}`)
 const ids = (l: readonly string[]) => l.map(id => `"${id}"`).join(', ')
 
@@ -51,7 +52,10 @@ function refusedWords(r: ImagesRefused, count: number): ToolResult {
     case 'mask_size': return refusal(r.refused, `${NOTHING}: the mask is ${sizeWords(r.mask)} and the first reference ${sizeWords(r.picture)}. Make the mask exactly the first reference's size.`)
     case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${IMAGES_PER_DAY} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
     case 'answer_full': return refusal(r.refused, `${NOTHING}: this answer already holds as many files as one answer can. Finish it, and make the rest in your next one.`)
-    case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's spending limit. Tell the person; an Admin can raise it in Settings.`)
+    case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's monthly spending limit. ${LESS} An Admin can raise the limit in Settings.`)
+    case 'answer_limit': return refusal(r.refused, `${NOTHING}: it would pass the spending limit for one answer. ${LESS} The rest can be made in your next answer.`)
+    case 'job_limit': return refusal(r.refused, `${NOTHING}: it would pass this background job's spending limit. ${LESS} An Admin can raise the per-job limit in Settings.`)
+    case 'money_held': return refusal(r.refused, `${NOTHING}: other work that's still running holds the rest of the spending limit. ${LESS} Some of it may be free again once that work ends.`)
     case 'busy': return refusal(r.refused, `${NOTHING}: several calls of this answer are running. Try once more; if it fails again, tell the person.`)
     case 'stopped': return refusal(r.refused, `${NOTHING}: the task was stopped.`)
   }

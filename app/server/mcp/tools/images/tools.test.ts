@@ -113,7 +113,10 @@ describe('what the agent reads', () => {
   it.each([
     [{ refused: 'day_limit', left: 0 }, /200 pictures a day, and today's are used up\. More can be made after midnight, Berlin time/],
     [{ refused: 'day_limit', left: 1 }, /and 1 is left today, not 3/],
-    [{ refused: 'spending_limit' }, /spending limit\. Tell the person; an Admin can raise it/],
+    [{ refused: 'spending_limit' }, /would pass the brand's monthly spending limit\. Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those\. An Admin can raise the limit in Settings\.$/],
+    [{ refused: 'answer_limit' }, /would pass the spending limit for one answer\. Fewer, smaller or cheaper/],
+    [{ refused: 'job_limit' }, /would pass this background job's spending limit\. Fewer, smaller or cheaper .*per-job limit/],
+    [{ refused: 'money_held' }, /other work that's still running holds the rest of the spending limit\. Fewer, smaller or cheaper/],
     [{ refused: 'busy' }, /Try once more/],
     [{ refused: 'answer_full' }, /as many files as one answer can/],
     [{ refused: 'reference_not_found', fileIds: ['f_1', 'f_2'] }, /"f_1", "f_2" aren't files in the Library, attached to this chat or in outputs\//],

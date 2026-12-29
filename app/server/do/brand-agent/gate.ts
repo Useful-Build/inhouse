@@ -17,6 +17,9 @@
 // - `need = tally + Σ worst of deciding, granted and inflight − ledgerHold`; `need ≤ 0` grants without a ledger call.
 //   A refused extend sends the call back to wait while a sibling is `granted`/`inflight`; with nothing in flight, the
 //   call is refused and the turn fenced (`cap_reached`, `turn_budget`, or `budget_busy` for `held`).
+// - A tool's own paid call (`tool`: pictures) goes through all of this as a counted call does, but its refusal goes to the
+//   tool alone and never fences the turn: the agent reads why and can ask for less. Its caller waits a shorter time than
+//   the gate's bound and says when it stops (`giveUp`), since a waiter at the head holds up every later call.
 // - A grant runs only after the egress confirms it (the first renew, M2); unconfirmed for 10 s it's freed at 0. Each
 //   `inflight` call holds its own 60 s lease; an expired lease cuts it at its admitted worst case (8.3's cut-stream
 //   rule; at its running tally if that's higher, as the egress prices a cut). A release or renew for a closed row
@@ -87,6 +90,8 @@ interface CallRow {
   state: 'waiting' | 'deciding' | 'granted' | 'inflight' | 'done' | 'cut' | 'freed'
   money_wait: number; arrived_at_ms: number; granted_at_ms: number | null; lease_until_ms: number | null
   usage_json: string | null; micro: number | null; loose: number
+  /** 1: a tool's own call, whose refusal doesn't end the turn. */
+  tool: number
   /** A ride (see the rules above): `out` while its extend is out, then `held` or `refused`. */
   ride: 'out' | 'held' | 'refused' | null
 }
@@ -114,7 +119,7 @@ export interface GateDeps {
   now: () => number
   /** Whether the turn takes new model calls now (running, not fenced, not interrupted). */
   admits(turnId: string): boolean
-  /** An extend refused with nothing of the turn in flight: the BrandAgent fences the turn with this failure. */
+  /** A model call's extend refused with nothing of the turn in flight: the BrandAgent fences the turn with this failure. */
   refuseTurn(turnId: string, reason: TurnFailure): void
   /**
    * The turn's settle was answered (`settled` or, for a turn that made no call, `released`): its money is closed. `micro`
@@ -218,13 +223,23 @@ export class ModelGate {
     const now = this.d.now()
     const n = this.sql.exec<{ n: number | null }>('SELECT MAX(n) AS n FROM model_calls WHERE turn_id = ?', turnId).one().n ?? 0
     this.sql.exec(
-      `INSERT INTO model_calls (turn_id, call_id, n, model, input_tokens, max_tokens, modifiers_json, worst_micro, state, arrived_at_ms, loose)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?)`,
-      turnId, callId, n + 1, worst.model, worst.inputTokens, worst.maxTokens, JSON.stringify(worst.modifiers), worst.micro, now, loose ? 1 : 0)
+      `INSERT INTO model_calls (turn_id, call_id, n, model, input_tokens, max_tokens, modifiers_json, worst_micro, state, arrived_at_ms, loose, tool)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?)`,
+      turnId, callId, n + 1, worst.model, worst.inputTokens, worst.maxTokens, JSON.stringify(worst.modifiers), worst.micro, now, loose ? 1 : 0, worst.tool === true ? 1 : 0)
     const answer = new Promise<LooseAdmitAnswer>(resolve => this.waiters.set(`${turnId} ${callId}`, resolve))
     this.arm(turnId)
     void this.pump(turnId)
     return answer
+  }
+
+  /** The caller stopped waiting: its call is freed at 0, whether it still waits, is being decided or was just granted. */
+  giveUp(turnId: string, callId: string): void {
+    const c = this.call(turnId, callId)
+    if (c?.state === 'granted') return this.close(c, 'freed', 0, null)
+    if (c?.state !== 'waiting' && c?.state !== 'deciding') return
+    this.reject(c)
+    this.arm(turnId)
+    void this.pump(turnId)
   }
 
   /**
@@ -700,11 +715,12 @@ export class ModelGate {
           this.sql.exec("UPDATE model_calls SET state = 'waiting', money_wait = ? WHERE turn_id = ? AND call_id = ?", closing ? 0 : 1, turnId, c.call_id)
           return
         }
-        // Nothing of the turn runs: the call is refused (400) and the turn ends with the reason.
+        // Nothing of the turn runs: the call is refused, and a model call's refusal (400) ends the turn with the reason.
         const reason = refusalOf(a.refused)
         this.sql.exec("UPDATE model_calls SET state = 'freed', micro = 0, closed_at_ms = ? WHERE turn_id = ? AND call_id = ?", this.d.now(), turnId, c.call_id)
         this.answer(turnId, c.call_id, { refused: reason })
-        this.d.refuseTurn(turnId, reason)
+        if (c.tool === 1) this.arm(turnId)
+        else this.d.refuseTurn(turnId, reason)
         return
       }
       case 'close':

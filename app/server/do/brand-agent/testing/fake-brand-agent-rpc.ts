@@ -81,6 +81,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
     this.log('admitModelCall', turnId, callId, worst)
     return typeof this.admitAnswer === 'function' ? this.admitAnswer(turnId, callId, worst) : this.admitAnswer
   }
+  async giveUpModelCall(turnId: string, callId: string) { this.log('giveUpModelCall', turnId, callId) }
   /** What `modelRoom` answers: null (no clamp) unless a test sets a room. */
   modelRoomAnswer: number | null | ((turnId: string, worstMicro: number) => Promise<number | null>) = null
   async modelRoom(turnId: string, worstMicro: number) {
