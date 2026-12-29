@@ -510,7 +510,7 @@ Tools: list and pages
             has worked, Needs you among it (not there with nothing in it), in the same category sections. A connect left unfinished at a server the
             catalog has closed (Xero, Canva, Intercom, Square) isn't sent by route C (`closedUnfinished`), so it's in no
             section and no count; one that has ever connected stays listed, and an Admin's remove by id (route 171) still
-            clears an unlisted one. The switch and the menu count the whole list, a
+            clears an unlisted one, as does a new connect at the 20-connection cap (`hub/connections/evict.ts`), so none keeps a slot. The switch and the menu count the whole list, a
             search doesn't change them. While the custom tools couldn't be read no count is shown,
             and neither "Nothing connected here yet" nor "Nothing matches" (the load error is the message). Each stored state
             is in exactly one place: a connection by address waiting for its sign-in says "The sign-in isn't finished", one
@@ -560,6 +560,7 @@ Tools: list and pages
             clips a name or what's wrong at 1440 and 1100 px, where an unfinished card's button stays beside its name
   Covered:  e2e/tools-list.spec.ts (the sections, their order and counts, folding, the Connected view, a category, a card's menu, the words on who connects a tool; descriptions match the search),
             src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
+            hub/connections/evict.test.ts (at the cap, unfinished connects at closed servers make room, nothing else does),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
             an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, the Connected view's categories, a long section, a card's menu, Remove on an unfinished card; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
