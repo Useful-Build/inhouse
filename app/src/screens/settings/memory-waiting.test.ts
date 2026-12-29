@@ -225,7 +225,7 @@ it('changing a line opens a task with its words; with learning off nothing about
   expect(names(lines()[0])).toEqual([`Forget: ${text}`])
 })
 
-it('a rule approved past the first fifteen shows, and lights up', async () => {
+it('a rule approved past the first ten shows, and lights up', async () => {
   const line = (i: number): MemoryLine => ({ key: `mem_${i}`, text: `Rule ${i}`, source: 'Priya told your Inhouse agent in a task', at: { ...at, ms: at.ms - i * 1000 }, rev: 2, scope: 'brand' })
   const memory = { team: [{ group: 'Team', lines: Array.from({ length: 20 }, (_, i) => line(i)) }], personal: [] }
   vi.spyOn(agent, 'reviewMemory').mockResolvedValue()

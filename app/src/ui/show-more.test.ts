@@ -48,7 +48,7 @@ test('the words say what a press does', () => {
   expect(nextReveal(30, 49, true)).toEqual({ to: 49, label: 'Show 19 more' })
 })
 
-test('fifteen at first, fifteen more on a press, then all, focus on the first new one each time', async () => {
+test('ten at first, ten more on a press, then all, focus on the first new one each time', async () => {
   await draw(49)
   expect(items()).toBe(15)
   await press()
