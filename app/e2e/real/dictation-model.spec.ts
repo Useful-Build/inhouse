@@ -78,5 +78,18 @@ test.describe('the model itself', () => {
     await expect(timer(page)).toHaveText('0:05', { timeout: 10_000 })
     await page.keyboard.press('Enter')
     await expect(field(page)).toHaveValue(/refund order 10442/i, { timeout: 20_000 })
+
+    // Cancelled while the text is on its way: the draft stays, and nothing goes wrong behind it.
+    const errors: Error[] = []
+    page.on('pageerror', e => { errors.push(e) })
+    await field(page).fill('Draft I keep')
+    await mic(page).click()
+    await expect(timer(page)).toHaveText('0:03', { timeout: 10_000 })
+    await page.keyboard.press('Enter')
+    await expect(composer(page)).toHaveAttribute('data-dictation', 'finishing')
+    await page.keyboard.press('Escape')
+    await expect(composer(page)).not.toHaveAttribute('data-dictation')
+    await expect(field(page)).toHaveValue('Draft I keep')
+    expect(errors).toEqual([])
   })
 })

@@ -79,13 +79,17 @@ export async function capture(onPiece: (audio: Float32Array<ArrayBuffer>) => voi
         }
       }
     }
+    let closed = false
     const close = () => {
+      if (closed) return
+      closed = true
       node.port.onmessage = null
       closeMicrophone(stream)
       void context?.close()
     }
     for (const track of stream.getTracks()) track.onended = onEnd
-    await context.resume()
+    // Not waited for: until this returns, nobody could turn the microphone off.
+    context.resume().catch((e: unknown) => { if (!closed) { console.error(e); onEnd() } })
     return {
       level: () => level,
       async stop() {

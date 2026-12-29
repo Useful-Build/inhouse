@@ -34,7 +34,9 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
   let worker: WorkerLike | null = null
   let status: ModelStatus = { state: 'none', share: 0, left: '' }
   const listeners = new Set<() => void>()
-  let checked: { promise: Promise<void>; done: () => void } | null = null
+  let checked: Promise<void> | null = null
+  /** The question to the worker that `checked` waits for, until it's answered. */
+  let asked: { done: () => void; failed: (e: Error) => void } | null = null
   let loaded: { promise: Promise<void>; done: () => void; failed: (e: Error) => void } | null = null
   const texts = new Map<number, { done: (text: string) => void; failed: (e: Error) => void }>()
   let nextId = 0
@@ -61,7 +63,10 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
     loaded = null
     for (const waiting of texts.values()) waiting.failed(error)
     texts.clear()
-    checked?.done()
+    if (asked) {
+      asked.failed(error)
+      asked = checked = null
+    }
     if (status.state === 'down' || status.state === 'open') set({ state: 'failed' })
   }
   const measure = (bytes: number) => {
@@ -77,8 +82,10 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
     switch (message.type) {
       case 'checked':
         set({ state: message.ready ? 'ready' : 'none', share: message.bytes / DICTATION_MODEL_BYTES })
-        checked?.done()
+        asked?.done()
+        asked = null
         return
+      case 'check-failed': end(new Error(message.error)); return
       case 'bytes':
         measure(message.bytes)
         set({ share: message.bytes / DICTATION_MODEL_BYTES, left: timeLeft(DICTATION_MODEL_BYTES - message.bytes, rate) })
@@ -143,12 +150,10 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
     canRun: () => typeof WebAssembly === 'object' && typeof AudioWorkletNode === 'function' && typeof navigator.storage?.getDirectory === 'function' && 'locks' in navigator,
     ready() {
       if (!checked) {
-        let done!: () => void
-        const promise = new Promise<void>(resolve => { done = resolve })
-        checked = { promise, done }
+        checked = new Promise<void>((done, failed) => { asked = { done, failed } })
         post({ type: 'check' })
       }
-      return checked.promise
+      return checked
     },
     status: () => status,
     subscribe(changed) { listeners.add(changed); return () => { listeners.delete(changed) } },

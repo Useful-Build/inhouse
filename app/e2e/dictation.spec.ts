@@ -212,6 +212,18 @@ test('A blocked microphone says so and leaves the field alone', async ({ page })
   await expect(composer(page).getByRole('alert')).toHaveCount(0)
 })
 
+test('When the microphone fails to open, the next press tries again', async ({ page }) => {
+  await openToday(page)
+  await page.evaluate(() => {
+    const devices = navigator.mediaDevices
+    const open = devices.getUserMedia.bind(devices)
+    devices.getUserMedia = () => { devices.getUserMedia = open; return Promise.reject(new DOMException('', 'NotReadableError')) }
+  })
+  await mic(page).click()
+  await expect(composer(page).getByRole('alert')).toContainText('in use by another app')
+  await dictate(page)
+})
+
 test('Going to another page turns the microphone off', async ({ page }) => {
   await openToday(page)
   await dictate(page)
@@ -274,6 +286,7 @@ test('One press sets it up and they are talking: nothing to press at the end', a
   expect(await microphoneOn(page)).toBe(false)
   await expect(panel(page)).toContainText('Ready')
   await expect(timer(page)).toBeVisible()
+  await expect(page.locator('[data-toast]')).toHaveCount(0)
   await expect(panel(page)).toHaveCount(0)
   await expect(composer(page).getByText('Start talking', { exact: true })).toBeVisible()
   await heard(page)
@@ -319,6 +332,19 @@ test('Leaving while it downloads stops it from starting by itself, and a toast s
   await dictate(page)
 })
 
+test('Opening another task while it downloads leaves the panel and the microphone behind', async ({ page }) => {
+  await openToday(page, { model: 'none' })
+  const tasks = page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-open]')
+  await tasks.nth(0).click()
+  await expect(composer(page)).toBeVisible()
+  await start(page)
+  await tasks.nth(1).click()
+  await expect(panel(page)).toHaveCount(0)
+  await expect(mic(page)).toHaveAttribute('data-armed')
+  await expect(timer(page)).toBeHidden()
+  expect(await microphoneOn(page)).toBe(false)
+})
+
 test('A press outside closes the panel, the mic shows the download, and pressing it opens the panel again', async ({ page }) => {
   await openToday(page, { model: 'none', downloadMs: 6000 })
   await start(page)
@@ -354,7 +380,8 @@ test('A lost connection pauses the download, and it carries on by itself from wh
   await context.setOffline(false)
   await expect(panel(page)).toHaveAttribute('data-step', 'down')
   expect(await share()).toBeGreaterThanOrEqual(paused)
-  await expect(timer(page)).toBeVisible()
+  // The rest of the download, then "Ready".
+  await expect(timer(page)).toBeVisible({ timeout: 15_000 })
 })
 
 test('A download the server cut short says how much is saved, and Try again carries on from there', async ({ page }) => {

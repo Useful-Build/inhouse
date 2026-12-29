@@ -90,6 +90,20 @@ describe('the download', () => {
     t.worker().say({ type: 'stopped', reason: 'paused' })
     expect(t.engine.status().state).toBe('offline')
   })
+  it.each([
+    ['it cannot read this computer', (w: FakeWorker) => w.say({ type: 'check-failed', error: 'no storage' })],
+    ['it dies before it answers', (w: FakeWorker) => w.onerror?.({ message: 'no storage' } as ErrorEvent)],
+  ])('says so when %s, and the next press asks a new worker', async (_, goWrong) => {
+    const t = setUp()
+    const first = t.engine.ready()
+    goWrong(t.worker())
+    await expect(first).rejects.toThrow('no storage')
+    const second = t.engine.ready()
+    expect(t.workers).toHaveLength(2)
+    t.worker().say({ type: 'checked', ready: true, bytes: DICTATION_MODEL_BYTES })
+    await second
+    expect(t.engine.status().state).toBe('ready')
+  })
   it('a worker that dies stops the download, and trying again starts a new one', () => {
     const t = setUp()
     t.engine.download()

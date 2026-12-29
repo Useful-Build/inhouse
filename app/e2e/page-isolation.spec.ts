@@ -1,7 +1,7 @@
 // The app's page isolates itself (Document-Isolation-Policy, public/_headers) so dictation's model can use threads. The
 // frames, workers and downloads in it have their own specs, which run under the same header. This holds the two things
 // they can't: the page really is isolated, and a worker file cached before the header existed still loads.
-import { createServer, request } from 'node:http'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test } from './support/fx.js'
 
@@ -17,17 +17,16 @@ test('a spreadsheet still draws with the worker file a returning person has cach
   let workers = 0
   const site = createServer((req, res) => {
     if (/\/assets\/xlsx\.worker/.test(req.url!)) workers++
-    const up = request(new URL(req.url!, baseURL), { method: req.method, headers: { ...req.headers, host: new URL(baseURL!).host } }, from => {
-      const headers = { ...from.headers }
+    page.request.get(new URL(req.url!, baseURL).href).then(async from => {
+      const headers = from.headers()
+      // The body comes unpacked and whole.
+      for (const name of ['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive']) delete headers[name]
       if (before) {
         delete headers['document-isolation-policy']
-        headers['content-security-policy'] = String(headers['content-security-policy'] ?? '').replace(" 'wasm-unsafe-eval'", '')
+        if (headers['content-security-policy']) headers['content-security-policy'] = headers['content-security-policy'].replace(" 'wasm-unsafe-eval'", '')
       }
-      res.writeHead(from.statusCode!, headers)
-      from.pipe(res)
-    })
-    up.on('error', () => { res.destroy() })
-    req.pipe(up)
+      res.writeHead(from.status(), headers).end(await from.body())
+    }).catch((e: unknown) => { console.error(e); res.destroy() })
   })
   await new Promise<void>(ready => { site.listen(0, '127.0.0.1', ready) })
   try {

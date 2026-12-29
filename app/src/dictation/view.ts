@@ -1,6 +1,9 @@
 // What the composer draws of a dictation. The composer itself loads this file; everything that changes it
 // (control.ts) loads on the first press of the mic.
 
+/** The parts or the worker didn't come up. */
+export const COULD_NOT_START = "Couldn't start recording. Check your connection and try again."
+
 /** `asking`: the browser's microphone question is open. `finishing`: the text is on its way. */
 export type DictationPhase = 'idle' | 'asking' | 'recording' | 'finishing'
 /** The setup panel's steps. */

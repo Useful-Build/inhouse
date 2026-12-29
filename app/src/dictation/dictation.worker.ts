@@ -23,6 +23,7 @@ export type ToWorker =
 
 export type FromWorker =
   | { type: 'checked'; ready: boolean; bytes: number }
+  | { type: 'check-failed'; error: string }
   | { type: 'bytes'; bytes: number }
   | { type: 'downloaded' }
   | { type: 'stopped'; reason: 'space' | 'server' | 'paused' | 'removed' }
@@ -37,6 +38,16 @@ const THREADS = 4
 const LOCK = 'inhouse-dictation-model'
 
 let going: AbortController | null = null
+
+/** Deletes what's here, unless another tab is downloading into it. */
+async function drop(): Promise<void> {
+  try {
+    await navigator.locks.request(LOCK, { ifAvailable: true }, async lock => { if (lock) await removeVersions(null) })
+  } catch (e) {
+    console.error(e) // The files stay, and the next setup carries on from them.
+  }
+  say({ type: 'stopped', reason: 'removed' })
+}
 
 async function bring(): Promise<void> {
   if (going) return
@@ -58,8 +69,8 @@ async function bring(): Promise<void> {
     say({ type: 'downloaded' })
   } catch (e) {
     if (controller.signal.aborted) {
-      if (controller.signal.reason === 'remove') await removeVersions(null)
-      say({ type: 'stopped', reason: controller.signal.reason === 'remove' ? 'removed' : 'paused' })
+      if (controller.signal.reason === 'remove') await drop()
+      else say({ type: 'stopped', reason: 'paused' })
     } else if (e instanceof DownloadStopped) say({ type: 'stopped', reason: e.reason })
     // fetch rejects with a TypeError when the connection is lost. The page carries on once it's back.
     else if (e instanceof TypeError && !navigator.onLine) say({ type: 'stopped', reason: 'paused' })
@@ -99,18 +110,19 @@ let queue: Promise<void> = Promise.resolve()
 
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   switch (data.type) {
-    case 'check': {
-      const folder = await openFolder(DICTATION_MODEL_VERSION)
-      say({ type: 'checked', ready: await filesReady(DICTATION_MODEL_FILES, folder), bytes: await bytesHere(DICTATION_MODEL_FILES, folder) })
+    case 'check':
+      try {
+        const folder = await openFolder(DICTATION_MODEL_VERSION)
+        say({ type: 'checked', ready: await filesReady(DICTATION_MODEL_FILES, folder), bytes: await bytesHere(DICTATION_MODEL_FILES, folder) })
+      } catch (e) {
+        say({ type: 'check-failed', error: String(e) })
+      }
       return
-    }
     case 'download': return bring()
     case 'pause': going?.abort('pause'); return
     case 'remove':
       if (going) { going.abort('remove'); return }
-      await removeVersions(null)
-      say({ type: 'stopped', reason: 'removed' })
-      return
+      return drop()
     case 'load':
       try {
         await (model ??= load())

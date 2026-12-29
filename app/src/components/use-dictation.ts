@@ -2,7 +2,7 @@
 // first press of the mic, so the page's first load carries only this.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { DictationControl } from '../dictation/control'
-import { IDLE_VIEW, type DictationHost } from '../dictation/view'
+import { COULD_NOT_START, IDLE_VIEW, type DictationHost } from '../dictation/view'
 import { chunk } from '../lib/lazy-route'
 import { useUi } from '../state/store'
 
@@ -42,7 +42,7 @@ export function useDictation(host: DictationHost) {
         await parts.load()
       } catch (e) {
         console.error(e)
-        useUi.getState().showToast("Couldn't start recording. Check your connection and try again.", { icon: 'error' })
+        useUi.getState().showToast(COULD_NOT_START, { icon: 'error' })
         return
       } finally {
         loading.current = false
@@ -51,6 +51,9 @@ export function useDictation(host: DictationHost) {
     }
     await made.current?.press()
   }
+  // A chat's composer stays on the page from one task to the next.
+  const scope = host.scope()
+  useEffect(() => { made.current?.moved() }, [scope])
   const view = useSyncExternalStore(control?.subscribe ?? nothing, control?.view ?? idle)
   return { ui: control && parts.get(), control, view, press }
 }

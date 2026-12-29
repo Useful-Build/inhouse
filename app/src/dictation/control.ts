@@ -8,7 +8,7 @@ import { FieldLayer } from './field-layer'
 import { fadeRow, flyMic, morphBox } from './mic-flight'
 import { closeMicrophone, COULD_NOT, microphonePermission, microphoneProblem, openMicrophone } from './microphone'
 import { ALMOST_MS, CAP_MS, fitText, hintFor, LAST_MS, NO_SEND_MS, NOBODY_MS, READY_WAITING, startsByItself, timerFor, VOICE } from './rules'
-import { IDLE_VIEW, type DictationHost, type DictationView, type Problem, type SetupStep } from './view'
+import { COULD_NOT_START, IDLE_VIEW, type DictationHost, type DictationView, type Problem, type SetupStep } from './view'
 
 const NOTHING_HEARD = "Didn't hear anything. Try again, a little closer to the microphone."
 const CANNOT_RUN = "This browser can't run dictation. Use a current Chrome or Edge."
@@ -35,8 +35,10 @@ function theEngine(): Promise<DictationEngine> {
       const { state } = e.status()
       const finished = state === 'ready' && was === 'open'
       was = state
+      // Read first: the composer that asked lets go of it as it hears.
+      const nobody = asker === null
       for (const control of controls) control.modelChanged(finished && control === asker)
-      if (finished && asker === null) useUi.getState().showToast('Dictation is ready')
+      if (finished && nobody) useUi.getState().showToast('Dictation is ready')
     })
     return e
   }).catch((e: unknown) => { engine = null; throw e })
@@ -114,8 +116,9 @@ export class DictationControl {
     try {
       this.engine = await theEngine()
       if (this.engine.canRun()) await this.engine.ready()
-    } catch {
-      if (turn === this.turn) this.problem({ text: COULD_NOT, plain: false })
+    } catch (e) {
+      console.error(e)
+      if (turn === this.turn) this.problem({ text: COULD_NOT_START, plain: false })
       return
     }
     if (turn !== this.turn) return
@@ -443,6 +446,11 @@ export class DictationControl {
   /** A press outside Today's box closes the panel. The download carries on, shown on the mic. */
   private readonly pressedOutside = (e: PointerEvent): void => {
     if (this.host.flex() && !this.host.box()?.contains(e.target as Node)) this.leave()
+  }
+  /** The composer shows another conversation now. Nothing they asked for in the last one opens a microphone in this one. */
+  moved(): void {
+    if (this.now.phase === 'asking') this.cancel()
+    this.leave()
   }
   /** They turned to something else while the panel was up. */
   leave(): void {
