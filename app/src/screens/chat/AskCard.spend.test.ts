@@ -103,6 +103,12 @@ describe('a spend\'s card', () => {
     expect(host.textContent).not.toMatch(/credit|price/i)
   })
 
+  test('one the service bills for running says so, and never that it moves money', async () => {
+    await show(card(undefined, { movesMoney: true, billedToRun: true, title: 'Analytics in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines: ['query: "SELECT 1"'] }))
+    expect(caption()).toBe('This tool can cost money each time it runs, so it always asks first.')
+    expect(host.textContent).not.toMatch(/credit|move|no amount/i)
+  })
+
   test("a Stripe refund reads as one: its title, the money, and no wrapper before a name", async () => {
     const lines = ['stripe_api_operation_id: "PostRefunds"', 'parameters.payment_intent: "pi_1"', 'parameters.amount: "$1.00 if the charge is in USD (sent as 100)"', 'parameters.metadata.order: "1042"']
     await show(card(undefined, { movesMoney: true, reviewed: true, title: 'Refund in Stripe', tool: { accountId: 'mcp:stripe', label: 'Stripe' }, lines }))

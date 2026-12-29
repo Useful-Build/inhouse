@@ -22,8 +22,12 @@
 
 /** How deep a JSON string inside a JSON string is unwrapped: the leak check's own depth (shared/taint/tokens.ts). */
 const MAX_NESTED_JSON = 4
-/** The most addresses one answer gives: the first ones count, so a flood can't make the walk's output unbounded. */
-export const RESULT_URLS_MAX = 256
+/**
+ * The most addresses one answer gives: the first ones count, so a flood can't make the walk's output unbounded. More than
+ * an answer the agent reads whole can hold (registry.ts `MAX_RESULT_BYTES`, at 16 bytes for the shortest), so no link it
+ * reads is missed for coming late.
+ */
+export const RESULT_URLS_MAX = 8192
 
 /** How many of the last keys on the way to an address are kept: enough for any reviewed path (manifests/types.ts `mediaFields`). */
 export const PATH_KEYS = 4

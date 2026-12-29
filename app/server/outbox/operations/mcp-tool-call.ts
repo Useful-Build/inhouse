@@ -39,6 +39,8 @@ export const MCP_CARD = {
   /** "Create catalog variants in Klaviyo"; "Use klaviyo_x9 in Klaviyo" when the name can't be said as words. */
   title: (tool: Pick<ConnectionWriteToolFacts, 'name' | 'hubName'>, connection: string) =>
     plainTitle(tool.name, connection) ?? `Use ${tool.hubName} in ${connection}`,
+  /** A bulk call's title, with how many records it holds: "Bulk create events in Klaviyo (25 records)". */
+  counted: (title: string, records: number) => `${title} (${records.toLocaleString('en-US')} ${records === 1 ? 'record' : 'records'})`,
   /** A call with no arguments says so in plain words, so the card never looks cut. */
   noArguments: 'This tool takes no inputs.',
 } as const
@@ -97,11 +99,44 @@ export function writeToolOf(f: Pick<ResolveFacts, 'connections'>, a: Pick<McpCal
 /**
  * Every argument as one line, `name: value`, in the arguments' own order (shared/mcp-args-guard.ts `cardLines`, whose
  * size the caps bound too). Nothing is cut or stripped; the caps (`MCP_ARGS_CAPS`) bound the card instead, and the card
- * folds a long value behind "Show all" (unreviewed.ts).
+ * folds a long value behind "Show all" (unreviewed.ts). `wrapper`: the argument whose name is left off its inputs' lines.
  */
-export function argumentLines(args: Record<string, unknown>): string[] {
-  const out = cardLines(args)
+export function argumentLines(args: Record<string, unknown>, wrapper?: string): string[] {
+  const out = cardLines(args, wrapper)
   return out.length === 0 ? [MCP_CARD.noArguments] : out
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+/** Where a record's own links and pictures sit in Klaviyo's documented shapes: never more records to change. */
+const BESIDE_RECORDS: ReadonlySet<string> = new Set(['relationships', 'images'])
+
+/** Whether a string is JSON the call packed: what it holds isn't read here, so nothing beside or around it is a sure count. */
+const isPacked = (v: unknown): boolean => typeof v === 'string' && /^\s*[[{]/.test(v)
+
+/** Whether a record holds a list, so counting it as one could say fewer than the call changes (events under a profile). */
+function holdsList(record: unknown): boolean {
+  if (Array.isArray(record)) return record.length > 0
+  if (isPacked(record)) return true
+  return isObject(record) && Object.entries(record).some(([k, v]) => !BESIDE_RECORDS.has(k) && holdsList(v))
+}
+
+/**
+ * How many records a bulk call holds, or null when that isn't plain: a wrong number is worse than none. It is the length
+ * of the call's one list, wherever wrappers put it, and only while no record holds a list of its own. A list under
+ * `relationships` (the lists that imported profiles join) counts only when it is the one there is. Records sent as a JSON string aren't read, so they give none.
+ */
+export function recordsIn(args: Record<string, unknown>): number | null {
+  const own: unknown[][] = []
+  const related: unknown[][] = []
+  const stack = [{ v: args as unknown, aside: false }]
+  while (stack.length > 0) {
+    const { v, aside } = stack.pop()!
+    if (isPacked(v)) return null
+    if (Array.isArray(v)) { if (v.length > 0) (aside ? related : own).push(v) }
+    else if (isObject(v)) for (const [k, x] of Object.entries(v)) stack.push({ v: x, aside: aside || k === 'relationships' })
+  }
+  const lists = own.length > 0 ? own : related
+  return lists.length === 1 && !lists[0]!.some(holdsList) ? lists[0]!.length : null
 }
 
 const named = (f: ResolveFacts, a: McpCallArgs) => {
@@ -114,14 +149,17 @@ const named = (f: ResolveFacts, a: McpCallArgs) => {
 /**
  * The card's title and lines. For a tool whose review says what each kind of call does, the title is the review's words for
  * the one this call names (our words, picked by the argument, which itself never shows there) and an amount it knows the unit
- * of reads as money beside the number that is sent. The arguments that go out are never touched.
+ * of reads as money beside the number that is sent. A bulk tool's title says how many records the call holds. The
+ * arguments that go out are never touched.
  */
 function wordsOf(f: ResolveFacts, a: McpCallArgs): { title: string; lines: string[] } {
   const { c, t } = named(f, a)
   const does = t.calls && callDoes(t.calls, a.arguments)
+  const title = does === undefined ? MCP_CARD.title(t, c.label) : `${does} in ${c.label}`
+  const records = t.bulk === true ? recordsIn(a.arguments) : null
   return {
-    title: does === undefined ? MCP_CARD.title(t, c.label) : `${does} in ${c.label}`,
-    lines: argumentLines(t.calls ? withMoneyWords(t.calls, a.arguments) : a.arguments),
+    title: records === null ? title : MCP_CARD.counted(title, records),
+    lines: argumentLines(t.calls ? withMoneyWords(t.calls, a.arguments) : a.arguments, t.calls?.inside),
   }
 }
 

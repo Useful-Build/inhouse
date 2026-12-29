@@ -240,6 +240,8 @@ export const ConnectionToolSchema = z.object({
   added: z.boolean().optional(),
   /** It spends the brand's balance at the service, so it always asks: Always allow is refused. Absent: the review doesn't say so. */
   spends: z.literal(true).optional(),
+  /** It changes many records in one call, so it always asks: Always allow is refused. Absent: the review doesn't say so. */
+  bulk: z.literal(true).optional(),
 })
 export type ConnectionTool = z.infer<typeof ConnectionToolSchema>
 export const ConnectionToolsAnswerSchema = z.object({

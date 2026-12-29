@@ -665,7 +665,7 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             quote is out of date"), and a card that ended keeps what it said then. Every value is plain text, cut to a length, with no link or markup. Which tools spend
             is our reviewed manifest's word, plus any call that carries what reads as a quote's id (on a tool the manifest
             doesn't name the caption says "This may spend credits."). A tool the review says moves real money (`money`:
-            Stripe's send money, transfer money, convert currency and general write, PayPal's pay order, check out cart, refund
+            Stripe's send money, transfer money, convert currency, analytics (billed by use) and general write, PayPal's pay order, check out cart, refund
             and accept a claim, Loop's process a return, ShipBob's create order, Higgsfield's Meta ads writes, billing purchase and trial renewal) always asks too, with every
             input on the card, up to 40 (past that, Show more says how many), those named as amounts before the others,
             each by its whole name in plain words ("Transfer amount", "Recipient email"), or as the tool wrote it when it isn't
@@ -673,7 +673,12 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             says what each kind of call does, the title says it (Stripe's general write: "Refund in Stripe", "Create a price in Stripe"), and an amount it
             knows is in minor units reads as money beside the number sent: "$24.90 (sent as 2490)"; a refund, whose charge decides the currency,
             says "$1.00 if the charge is in USD (sent as 100)", or "1.00 if the currency has cents (sent as 100)" when the call
-            names no currency (a Stripe refund often doesn't). Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
+            names no currency (a Stripe refund often doesn't). The argument such a tool puts its inputs in is left off their
+            names on every surface, Slack too, unless an input would then read like another. A tool our review says changes
+            many records in one call (Klaviyo's `bulk_*`, its list membership and its tag tools) always asks, never offers "Always allow this tool", and its title says
+            how many: "Bulk create events in Klaviyo (25 records)" (no count when it could be wrong: no list, two that could be it, or records that hold lists of their own, as events
+            grouped by profile do). One the service bills for running (Stripe's analytics) says "This tool can cost money each
+            time it runs, so it always asks first." Any other amount, and a currency we don't know, stays as sent; no Price row, no word of
             credits and the caption "This tool can move real money, so it always asks first.", or, when no input says how much
             (PayPal's pay order sends an order id alone), "This tool can move real money, and this card shows no amount.
             Ask about it if you're not sure." A read that carries one (the agent's, a helper's or a
@@ -686,7 +691,7 @@ Approvals and chat: a call that spends a connected tool's credits (the demo's Hi
             src/screens/chat/spend-words.test.ts, shared/spend.test.ts, server/egress/spend-quote.test.ts (what counts as a
             quote; the read that keeps it), server/do/brand-agent/quotes.test.ts (the id, connection, chat, person, one use),
             server/outbox/spend.test.ts (known, unknown, stale, another person's; no Always allow),
-            server/outbox/operations/mcp-tool-call.test.ts (a refund's title and money, every case where the unit isn't known),
+            server/outbox/operations/mcp-tool-call.test.ts (a refund's title and money, every case where the unit isn't known; the wrapper left out; a bulk call's count),
             hub/connections/spends.test.ts, src/agent/mock-actions.test.ts
   Gaps:     no real-build spec for the priced card yet (unit and server tests only)
 

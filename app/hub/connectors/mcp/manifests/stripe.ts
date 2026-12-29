@@ -9,7 +9,7 @@
 // (seen on house, 2026-12-14), and by its name and answer it only lists the accounts the sign-in reaches.
 // `stripe_api_write` takes every POST, PATCH, PUT and DELETE (refunds, voids, cancels and deletes among them).
 // `stripe_analytics` is a write: it runs the Queries API, which Stripe prices by use from 2027-02-01
-// (https://docs.stripe.com/data/analyze-with-ai). Money sent out is `send`, as is feedback to Stripe. A tool the
+// (https://docs.stripe.com/data/analyze-with-ai), so each run is billed and it always asks. Money sent out is `send`, as is feedback to Stripe. A tool the
 // table doesn't name asks (connections/defaults.ts).
 //
 // Which tools move real money (the same table, read again 2026-12-22): `send_money` pays a recipient, `transfer_money`
@@ -36,7 +36,7 @@ export const STRIPE_MANIFEST: McpManifest = {
     send: ['send_money', 'send_stripe_feedback'],
     destructive: ['stripe_api_write'],
   }),
-  spends: money('send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'),
+  spends: { ...money('send_money', 'transfer_money', 'convert_currency', 'stripe_api_write'), stripe_analytics: { makes: 'other', money: true, billed: true } },
   calls: {
     stripe_api_write: {
       by: 'stripe_api_operation_id',
