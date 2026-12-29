@@ -127,12 +127,12 @@ describe('listing (failure 5)', () => {
 })
 
 describe('the card of what is proposed for the team (failure 6)', () => {
-  async function cardsOf(name: string, args: Record<string, unknown>, fail = false) {
+  async function cardsOf(name: string, args: Record<string, unknown>, fail = false, as = { memberId: A, chatId: 'c_tools' }) {
     const cards: { turnId: string; rule: ProposedRule }[] = []
     const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } }) }),
-      { memberId: A, chatId: 'c_tools', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' },
+      { ...as, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' },
       { db, now: () => 1_800_000_000_000, ruleCard: async (scope, rule) => { if (fail) throw new Error('unreachable'); cards.push({ turnId: scope.turnId, rule }) } })
-    return { cards, result: ((await res.json()) as { result: { structuredContent: { fact: { memory_id: string } }; isError?: true } }).result }
+    return { cards, result: ((await res.json()) as { result: { content: { text: string }[]; structuredContent: { fact: { memory_id: string } }; isError?: true } }).result }
   }
   const turnId = 't_AAAAAAAAAAAAAAAAAAAAAA'
 
@@ -162,6 +162,25 @@ describe('the card of what is proposed for the team (failure 6)', () => {
     const { cards, result } = await cardsOf('memory_save', { scope: 'person', text: 'Ann likes no cards' })
     const memory_id = result.structuredContent.fact.memory_id
     expect([cards, (await cardsOf('memory_update', { memory_id, text: 'Ann likes few cards' })).cards, (await cardsOf('memory_forget', { memory_id })).cards]).toEqual([[], [], []])
+  })
+  it('an admin is pointed at the card in front of them, and at the page where no card shows: it failed, or the task is in Slack', async () => {
+    const CARD = 'Its card with the Approve button is in this task. Tell the person: "You can approve it on the card here."'
+    const PAGE = 'Tell the person: "You can approve it here: [Plugins > Memory](#/memory)."'
+    const said = async (name: string, args: Record<string, unknown>, fail = false, chatId = 'c_tools') => (await cardsOf(name, args, fail, { memberId: ADMIN, chatId })).result.content[0]!.text
+    const { result } = await cardsOf('memory_save', { scope: 'brand', text: 'Gift notes are handwritten' }, false, { memberId: ADMIN, chatId: 'c_tools' })
+    const memory_id = result.structuredContent.fact.memory_id
+    expect(result.content[0]!.text).toContain(CARD)
+    expect(await said('memory_save', { scope: 'brand', text: 'Gift notes are handwritten' })).toContain(CARD)
+    expect(await said('memory_update', { memory_id, text: 'Gift notes are typed' })).toContain(CARD)
+    await memoryStore({ db }).setBrandApproved({ id: memory_id, approved: true, ifRev: 2 }, { actorId: ADMIN, requestId: 'r-page', nowMs: 1_800_000_000_000 })
+    expect(await said('memory_forget', { memory_id })).toContain(CARD)
+    expect(await said('memory_save', { scope: 'brand', text: 'Gift wrap is free' }, true)).toContain(PAGE)
+    await db.batch([
+      db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('c_dm', ?, 'A direct message', 1, 1)").bind(ADMIN),
+      db.prepare("INSERT INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES ('c_dm', 'D0MEMORY01', '1.1', '1.1', 0, 1)"),
+    ])
+    expect(await said('memory_save', { scope: 'brand', text: 'Gift bags are blue' }, false, 'c_dm')).toContain(PAGE)
+    expect((await cardsOf('memory_save', { scope: 'brand', text: 'Gift tags are red' })).result.content[0]!.text).toContain('An admin approves it in [Plugins > Memory](#/memory).')
   })
   it("a card that can't be sent leaves the proposal made", async () => {
     const { result } = await cardsOf('memory_save', { scope: 'brand', text: 'The hop may fail' }, true)

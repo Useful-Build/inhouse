@@ -124,6 +124,16 @@ describe('visibility (failure 1): what the Library lists, to a member, an admin 
     expect([...routine.values()].every(f => f.yours === false)).toBe(true)
   })
 
+  it('a video a tool made is found as a video, by name, type and kind, and is refused as one a chat can\'t hold', async () => {
+    const id = await output(await newChat(OTHER), 'vidtest launch.mp4', 'not read', 'video/mp4', { atMs: 21 })
+    const web = await output(await newChat(OTHER), 'vidtest teaser.webm', 'not read', 'video/webm', { atMs: 22 })
+    expect((await found(MEMBER, { query: 'vidtest' })).map(f => [f.file_id, f.type, f.kind])).toEqual([[web, 'WEBM', 'media'], [id, 'MP4', 'media']])
+    expect((await found(MEMBER, { query: 'vidtest', type: 'MP4' })).map(f => f.file_id)).toEqual([id])
+    expect((await found(MEMBER, { query: 'vidtest', kind: 'media' })).map(f => f.file_id)).toEqual([web, id])
+    const got = await call('library_get', { file_id: id }, scope(MEMBER, await newChat(MEMBER)))
+    expect(got.structuredContent?.error).toBe('type_not_allowed')
+  })
+
   it('an unknown id and a malformed one are refused the same way as a hidden one', async () => {
     const chat = await newChat(MEMBER)
     expect((await call('library_get', { file_id: newFileId() }, scope(MEMBER, chat))).structuredContent?.error).toBe('not_found')

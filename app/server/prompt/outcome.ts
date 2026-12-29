@@ -35,3 +35,10 @@ export function outcome(state: ActionState, result: string | null, toolError: bo
     case 'sending': return 'was approved and is being sent'
   }
 }
+
+/** Words for a line of a turn (turn-context.ts). It holds no square bracket or line break: a card's title holds words the agent chose, and could otherwise end its line and open another. */
+export const inLine = (words: string): string => words.replace(/\s+/g, ' ').replaceAll('[', '(').replaceAll(']', ')')
+
+/** A card the person's question, asked again, took back: the agent's session still holds it as waiting. */
+export const takenBackWords = (title: string): string => inLine(
+  `Your earlier card "${title}" was taken back, so nothing went out and it no longer waits for an answer. Ask for that change again only if the person's message still calls for it.`)
