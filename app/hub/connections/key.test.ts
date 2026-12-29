@@ -319,6 +319,16 @@ describe('a replacement is saved only after its own check', () => {
     expect(raw(x)).toMatchObject({ state: 'live', generation: 3 })
   })
 
+  it('a first key for a server the catalog has closed since is refused `not_approved`: nothing leaves, nothing written', async () => {
+    const x = world()
+    await prepKey(x, { binding: keyBinding('https://mcp.intercom.com/mcp') })
+    const before = raw(x)
+    const r = await setKey(x, HELPDESK_KEY)
+    expect(r.ok ? '' : (r.error as { message: string }).message).toContain('not_approved')
+    expect(x.seen).toEqual([])
+    expect(raw(x)).toEqual(before)
+  })
+
   it('a paused connection takes no key: `paused`, and not one request leaves', async () => {
     const x = world()
     await prepKey(x)

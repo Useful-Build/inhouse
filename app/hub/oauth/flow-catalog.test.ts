@@ -13,7 +13,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { parseKeyRing } from '../crypto/keyring'
 import { MODERN } from '../testing/fixtures/kit'
 import { storedClients } from './flow'
-import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, signIn, signinDestinations, start, started, storeApp, world, type World } from './testing/flow-kit'
+import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, removeViaGateway, signIn, signinDestinations, start, started, storeApp, world, type World } from './testing/flow-kit'
 
 guardConsole()
 
@@ -30,6 +30,18 @@ describe('the catalog\'s sign-in edges (Stripe, Airtable, Canva)', () => {
     expect(refusedWith(await start(w, id))).toBe('not_approved')
     expect(sent).toEqual([])
     expect(raw(w, id)).toEqual(before)
+  })
+
+  it('that connection can still be removed, with nothing sent to the closed server', async () => {
+    const { w } = world()
+    const id = await prep(w, 'xero', signinDestinations('cimd-away-noreg', { mcp: 'https://mcp.xero.com/mcp', registration: null }))
+    const sent: string[] = []
+    w.upstream = async req => {
+      sent.push(req.url)
+      return new Response(null, { status: 500 })
+    }
+    expect(await removeViaGateway(w, id)).toMatchObject({ ok: true, value: { revoked: true } })
+    expect(sent).toEqual([])
   })
 
   it('an issuer with a path: its metadata is read at the path-inserted address, and the sign-in completes', async () => {

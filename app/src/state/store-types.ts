@@ -13,7 +13,6 @@ export type Pop = null | 'notif' | 'me' | 'help' | 'rules'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
 export type ActivityFilter = 'all' | 'change'
 export type UsageTab = 'person' | 'job' | 'model' | 'tool'
-export type SkillTab = 'all' | 'team' | 'mine'
 /** A skill's name as it shows in its page's link: "Morning check" is "morning-check". */
 export const skillSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'skill'
 /**
@@ -254,7 +253,6 @@ export interface UiState {
   usageMonth: number
   /** The month or week Results shows; null: this month. */
   resultsPeriod: string | null
-  skillTab: SkillTab
 
   // ---------- conversation ----------
   /** Thumbs up or down on an answer, by the id of the turn's first answer message (stable while it streams). Kept for the session, cleared by Reset demo. */

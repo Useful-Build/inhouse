@@ -98,7 +98,7 @@ export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'a
   editing: null, todayDraft: '', todayAbout: null, chatDraft: '', atts: [], draftLostFiles: false, modelSel: null, toolOff: {},
   chatId: null, chatList: false, fresh: false, extras: [], hidden: {}, stash: {}, started: [], replyTo: null,
   runs: {}, views: {}, history: {}, queued: {}, editMsg: null, libraryView: 'gallery',
-  actFilter: 'all', usageTab: 'person', usageMonth: 0, resultsPeriod: null, skillTab: 'all',
+  actFilter: 'all', usageTab: 'person', usageMonth: 0, resultsPeriod: null,
   drafts: {}, composerFocus: 0, modelMenuAsk: 0, removingTool: null,
   feedback: {}, questionSteps: {},
   setMenu: false,

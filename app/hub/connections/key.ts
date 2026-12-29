@@ -59,6 +59,7 @@ import { stateAfter, type ListRead } from './snapshot'
 import { refuse } from './refusal'
 import type { GuardedSend } from './send'
 import { endpointWithSettings } from './settings'
+import { closedEntryFor } from '../../shared/catalog'
 import { settledAnswer } from '../../shared/rpc-answer'
 
 /** The op route 166 runs as, inside the connection's own object (hooks.ts `objectOps`). */
@@ -183,6 +184,9 @@ async function sealingRing(ctx: ObjectOpContext): Promise<HubResult<KeyRing>> {
 async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, key: string): Promise<Saved> {
   const b = r0.binding
   if (b.path !== 'key') return err('invalid_args', 'path')
+  // As a sign-in's start refuses it (oauth/flow.ts): a first key for a server closed to Inhouse since it was prepared. A
+  // connection that already worked may still replace its key.
+  if (r0.state === 'waiting_key' && b.destinations !== null && closedEntryFor(b.destinations.mcp) !== null) return refuse('not_approved')
   // Nothing leaves a paused connection (a check is a request to the server).
   if (r0.paused) return err('paused')
   const fence = { generation: r0.generation, policyRev: r0.policyRev, state: r0.state }
