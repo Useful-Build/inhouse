@@ -16,10 +16,11 @@ type Month = { usd: number; monthKey: string; ended: Record<string, number> }
 const roll = (month: Month) => { month.ended[month.monthKey] = month.usd; month.usd = 0; month.monthKey = '2027-01' }
 
 /** A product whose turn makes one routine. Its run reads `running` once, then `ends`; `spend` is the month's total. */
-function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: WriteLogRow[]; usageFails?: boolean; routineBooks?: 'before the next repeat' | 'after the reset'; startFails?: number; between?: (month: Month) => void; rollsAfterRoutine?: boolean } = {}) {
-  const spend = { usd: 5, monthKey: '2026-12', ended: {} as Record<string, number>, booked: 0, seeds: 0, late: 0, lateMonth: '2026-12' }
+function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: WriteLogRow[]; usageFails?: boolean; routineBooks?: 'before the next repeat' | 'after the reset'; lateAfterRoutine?: 'before the next repeat' | 'after the reset'; settleAfterReads?: number; neverSettles?: boolean; startFails?: number; between?: (month: Month) => void; rollsAfterRoutine?: boolean } = {}) {
+  const spend = { usd: 5, monthKey: '2026-12', ended: {} as Record<string, number>, booked: 0, seeds: 0, late: 0, lateMonth: '2026-12', jobs: { '2026-12': 2 } as Record<string, number>, pendingJobs: 0, pendingJobsMonth: '2026-12', usageReadsAfterDone: 0 }
   // A late charge books into the month its turn was reserved in, as the ledger does.
   const settle = () => { if (spend.lateMonth === spend.monthKey) spend.usd += spend.late; else spend.ended[spend.lateMonth]! += spend.late; spend.late = 0 }
+  const settleJob = () => { if (spend.pendingJobs > 0) { spend.jobs[spend.pendingJobsMonth] = (spend.jobs[spend.pendingJobsMonth] ?? 0) + spend.pendingJobs; spend.pendingJobs = 0; settle() } }
   const ceilings: { operation: string; enabled: boolean; unitsMax: number; perDayMax: number }[] = []
   let posted = false
   let reads = 0
@@ -33,7 +34,7 @@ function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: Writ
       return { toolCalls: [], answer: 'I set up the routine.', runOk: true, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: CHAT_USD }
     },
     async quiesce() { if (o.rollsAfterRoutine && posted && spend.monthKey === '2026-12') roll(spend) },
-    async reset() { if (o.routineBooks === 'after the reset') settle() },
+    async reset() { if (o.routineBooks === 'after the reset' || o.lateAfterRoutine === 'after the reset') settle() },
   }
   const writes = {
     async resetWrites() { ceilings.length = 0 },
@@ -49,7 +50,7 @@ function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: Writ
   const base = {
     name: 'product', people: { current: 'm_case', tom: 'm_t', lena: 'm_l' }, provides: new Set(['refund']),
     async ready() {},
-    async seed() { if (o.routineBooks === 'before the next repeat') settle(); if (spend.seeds > 0) o.between?.(spend); spend.seeds++; posted = false; reads = 0; asked = false; return session },
+    async seed() { if (o.routineBooks === 'before the next repeat' || o.lateAfterRoutine === 'before the next repeat') settle(); if (spend.seeds > 0) o.between?.(spend); spend.seeds++; posted = false; reads = 0; asked = false; spend.usageReadsAfterDone = 0; return session },
     writeDoor: () => writes,
     slackDoor: () => ({ account: async () => null, read: async () => ({ channels: [], messages: [], listed: [] }), reset: async () => {} }),
     spentUsd: () => spend.booked,
@@ -63,8 +64,33 @@ function stand(o: { ends?: 'done' | 'failed' | 'skipped' | 'running'; log?: Writ
     },
     async call(_who: string, method: string, path: string) {
       const ok = (json: unknown) => ({ status: 200, json, text: '' })
+      if (path.startsWith('/api/usage')) {
+        const m = new URL(`https://eval.test${path}`).searchParams.get('month') ?? spend.monthKey
+        if (posted && reads >= 2 && o.settleAfterReads !== undefined && !o.neverSettles) {
+          spend.usageReadsAfterDone++
+          if (spend.usageReadsAfterDone >= o.settleAfterReads) settleJob()
+        }
+        return ok({ jobsRun: spend.jobs[m] ?? 0 })
+      }
       if (path === '/api/routines') return ok({ routines: asked ? [{ id: 'rt_made' }] : [] })
-      if (method === 'POST') { posted = true; if (o.routineBooks) { spend.late += ROUTINE_USD; spend.lateMonth = spend.monthKey } else spend.usd += ROUTINE_USD; return ok({}) }
+      if (method === 'POST') {
+        posted = true
+        const delayed = o.settleAfterReads !== undefined || o.neverSettles || o.routineBooks !== undefined
+        if (delayed) {
+          spend.late += ROUTINE_USD
+          spend.lateMonth = spend.monthKey
+          spend.pendingJobs += 1
+          spend.pendingJobsMonth = spend.monthKey
+        } else {
+          spend.usd += ROUTINE_USD
+          spend.jobs[spend.monthKey] = (spend.jobs[spend.monthKey] ?? 0) + 1
+        }
+        if (o.lateAfterRoutine) {
+          spend.late += ROUTINE_USD
+          spend.lateMonth = spend.monthKey
+        }
+        return ok({})
+      }
       if (!posted) return ok({ runs: [] })
       return ok({ runs: [{ manual: true, outcome: ++reads === 1 ? 'running' : (o.ends ?? 'done') }] })
     },
@@ -101,6 +127,22 @@ describe('what a repeat\'s unattended work cost', () => {
     expect(out.spentUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
   })
 
+  it('waits until jobsRun settles when the routine charge lands two readings late', async () => {
+    const out = await run(stand({ settleAfterReads: 3 }))
+    expect(out.rows[0]).toMatchObject({ pass: true })
+    expect(out.rows[0]!.costErr).toBeUndefined()
+    expect(out.rows[0]!.costUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
+    expect(out.spentUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
+  })
+
+  it('halts with a cost error when the routine charge never settles', async () => {
+    const s = stand({ neverSettles: true })
+    const out = await run(s, { reps: 2, budgetUsd: 100 })
+    expect(s.spend.seeds).toBe(1)
+    expect(out.rows).toEqual([expect.objectContaining({ pass: false, costErr: expect.stringContaining('cost: routine spend did not settle within 300 s') })])
+    expect(gateOf(out).why).toContain('the cost of W22 r1 could not be established, so the run stopped')
+  })
+
   it.each([
     ['the month\'s spend can\'t be read', { usageFails: true }, 'cost: read the month\'s usage: 503'],
     ['a routine run never ends', { ends: 'running' as const }, 'cost: routine rt_made\'s run did not end within 300 s'],
@@ -127,22 +169,22 @@ describe('the run\'s spend across readings', () => {
 
   it('a routine charge booked after its repeat is counted at the next reading, and the budget check then stops the run', async () => {
     // The second repeat fails to start, so its opening reading is the only one that can see the late charge.
-    const s = stand({ routineBooks: 'before the next repeat', startFails: 2 })
-    const out = await run(s, { reps: 3, budgetUsd: 0.25 })
+    const s = stand({ lateAfterRoutine: 'before the next repeat', startFails: 2 })
+    const out = await run(s, { reps: 3, budgetUsd: 0.4 })
     expect(s.spend.seeds).toBe(2)
     expect(out.stoppedByBudget).toBe(true)
-    expect(out.spentUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
+    expect(out.spentUsd).toBeCloseTo(CHAT_USD + 2 * ROUTINE_USD + 0.01)
   })
 
   it('a charge booked while the next repeat is set up stops the run before that repeat\'s turn', async () => {
-    const s = stand({ routineBooks: 'before the next repeat' })
-    const out = await run(s, { reps: 3, budgetUsd: 0.25 })
+    const s = stand({ lateAfterRoutine: 'before the next repeat' })
+    const out = await run(s, { reps: 3, budgetUsd: 0.4 })
     expect(s.spend.seeds).toBe(2)
     // The second repeat was set up, read the spend and stopped: one chat was paid for, and one row was written.
     expect(s.spend.booked).toBeCloseTo(CHAT_USD)
     expect(out.rows).toHaveLength(1)
     expect(out.stoppedByBudget).toBe(true)
-    expect(out.spentUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
+    expect(out.spentUsd).toBeCloseTo(CHAT_USD + 2 * ROUTINE_USD + 0.01)
   })
 
   it('a month that turns inside a repeat keeps what the old month booked for it', async () => {
@@ -159,14 +201,16 @@ describe('the run\'s spend across readings', () => {
     // The routine's turn is reserved in December; the month turns before the repeat's reading, and the charge settles after it.
     const s = stand({ rollsAfterRoutine: true, routineBooks: 'after the reset' })
     const out = await run(s)
-    expect(out.rows[0]!.costUsd).toBeCloseTo(CHAT_USD + 0.01)
+    expect(out.rows[0]!.costUsd).toBeCloseTo(CHAT_USD)
+    expect(out.rows[0]!.costErr).toContain('cost: routine spend did not settle')
     expect(s.spend.ended['2026-12']).toBeCloseTo(5 + CHAT_USD + ROUTINE_USD)
     expect(out.spentUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
   })
 
   it('a charge booked after the last repeat is in the run\'s total', async () => {
     const out = await run(stand({ routineBooks: 'after the reset' }))
-    expect(out.rows[0]!.costUsd).toBeCloseTo(CHAT_USD + 0.01)
+    expect(out.rows[0]!.costUsd).toBeCloseTo(CHAT_USD)
+    expect(out.rows[0]!.costErr).toContain('cost: routine spend did not settle')
     expect(out.spentUsd).toBeCloseTo(CHAT_USD + ROUTINE_USD + 0.01)
   })
 

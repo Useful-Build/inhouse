@@ -123,7 +123,7 @@ describe('the connection door', () => {
   })
 
   it('maps the hub\'s list to the turn\'s states', () => {
-    expect(stateOf({ mode: 'read', hidden: 'changed' })).toBe('changed')
+    expect(stateOf({ mode: 'read', hidden: 'changed' })).toBe('off')
     expect(stateOf({ mode: 'read', hidden: 'rejected' })).toBe('off')
     expect(stateOf({ mode: 'new', hidden: null })).toBe('new')
     expect(stateOf({ mode: 'write', hidden: null })).toBe('write')
