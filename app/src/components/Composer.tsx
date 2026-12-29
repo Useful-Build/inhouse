@@ -489,6 +489,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
           'has-[[data-slot=input-group-control]:focus]:border-border-strong has-[[data-slot=input-group-control]:focus]:shadow-float',
           dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')
         : cn(BOX, VARIANT_BOX[variant], 'justify-end', 'has-disabled:opacity-100 has-[[data-slot=input-group-control]:focus]:border-ring/45 has-[[data-slot=input-group-control]:focus]:shadow-composer-focus',
+          // Focus is on Finish while they dictate, but the words go here.
+          dictating && 'border-ring/45 shadow-composer-focus',
           dragging && 'border-dashed border-border-strong has-[[data-slot=input-group-control]:focus]:border-border-strong')}
       onMouseDown={flexOn ? holdFocus : undefined}
       onClick={flexOn ? focusFromBox : undefined}

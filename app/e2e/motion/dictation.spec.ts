@@ -45,6 +45,8 @@ const watch = (page: Page) => page.evaluate(() => {
 })
 const seen = (page: Page) => page.evaluate(() => (window as unknown as { frames: Frame[] }).frames)
 
+const away = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
+
 /** One trip: the frames with the mic in the air, one mic only, always moving on, from near `from` to exactly `to`. */
 function trip(frames: Frame[], up: boolean) {
   const flying = frames.filter(f => f.flight !== null)
@@ -56,7 +58,9 @@ function trip(frames: Frame[], up: boolean) {
     expect(sign * (b.flight!.size - a.flight!.size), 'nor does its size').toBeGreaterThanOrEqual(-0.5)
     return b
   })
-  return { first: flying[0]!.flight!, last: flying.at(-1)!.flight!, after: frames[frames.indexOf(flying.at(-1)!) + 1]! }
+  // It's slowing down as it lands, so what's left after the last frame in the air is no more than that frame's own step.
+  const [before, last] = [flying.at(-2)!.flight!, flying.at(-1)!.flight!]
+  return { last, near: 2 + away(before, last), after: frames[frames.indexOf(flying.at(-1)!) + 1]! }
 }
 
 test('the mic lifts into the panel, drops back as Finish, and is listening when it lands', async ({ page }, info) => {
@@ -69,7 +73,7 @@ test('the mic lifts into the panel, drops back as Finish, and is listening when 
   const rising = await seen(page)
   const up = trip(rising, true)
   expect(up.last.size).toBeGreaterThan(55)
-  expect(Math.hypot(up.after.disc!.x - up.last.x, up.after.disc!.y - up.last.y), 'px between the last frame in the air and the disc').toBeLessThan(2)
+  expect(away(up.after.disc!, up.last), 'px between the last frame in the air and the disc').toBeLessThan(up.near)
 
   await composer(page).getByRole('button', { name: 'Download and start' }).click()
   await expect(timer(page)).toBeVisible()
@@ -77,7 +81,7 @@ test('the mic lifts into the panel, drops back as Finish, and is listening when 
   await atRest(page)
   const all = await seen(page)
   const down = trip(all.slice(rising.length), false)
-  expect(Math.hypot(down.after.bar!.x - down.last.x, down.after.bar!.y - down.last.y), 'px between the last frame in the air and the button').toBeLessThan(2)
+  expect(away(down.after.bar!, down.last), 'px between the last frame in the air and the button').toBeLessThan(down.near)
   expect(down.after.recording, 'recording as it lands').toBe(true)
   await expect(mic(page)).toHaveAccessibleName('Finish')
   await page.screenshot({ path: info.outputPath('dictation-landed.png') })
@@ -140,10 +144,29 @@ const PICTURES: Record<string, Picture> = {
   'setup-offline': { script: slow, go: async page => { await partly(page); await page.context().setOffline(true); await expect(panel(page)).toHaveAttribute('data-step', 'offline') } },
   'setup-stopped': { script: { model: 'none', stopAt: { share: 0.42, as: 'failed' } }, go: async page => { await start(page); await expect(panel(page)).toHaveAttribute('data-step', 'failed') } },
   'setup-no-space': { script: { model: 'none', stopAt: { share: 0.02, as: 'full' } }, go: async page => { await start(page); await expect(panel(page)).toHaveAttribute('data-step', 'full') } },
+  'setup-almost-ready': { script: { model: 'none', downloadMs: 500, loadMs: 8000 }, go: async page => { await start(page); await expect(panel(page)).toHaveAttribute('data-step', 'open') } },
   'setup-ready': { script: { model: 'none', downloadMs: 500 }, go: async page => { await start(page); await expect(panel(page)).toHaveAttribute('data-step', 'go') } },
   'setup-listening': { script: { model: 'none', downloadMs: 500, silent: true }, go: async page => { await start(page); await dictateByItself(page) } },
   'mic-ring': { script: slow, go: async page => { await partly(page); await page.locator('h1').click(); await expect(panel(page)).toHaveCount(0) } },
   'mic-ready': { script: { model: 'none', downloadMs: 1500 }, go: async page => { await start(page); await page.keyboard.type('Refund'); await expect(foot(page)).toContainText('Dictation is ready') } },
+  'mic-ready-closed': { script: { model: 'none', downloadMs: 1500 }, go: async page => {
+    await start(page)
+    await page.locator('h1').click()
+    await expect(mic(page)).toHaveAttribute('data-armed')
+    await expect(page.locator('[data-toast]')).toHaveCount(0)
+  } },
+  'before-setup': { script: slow, go: async () => {} },
+  'cannot-run': { script: { model: 'none', canRun: false }, go: async page => { await mic(page).click(); await expect(slot(page).getByRole('alert')).toBeVisible() } },
+  'stopped-at-a-minute': { clock: true, go: async page => { await dictate(page); await page.clock.runFor(60_500); await page.clock.runFor(1500); await expect(foot(page)).toHaveText('Stopped at one minute') } },
+  'reduced-motion': { go: async page => { await page.emulateMedia({ reducedMotion: 'reduce' }); await dictate(page); await heard(page) } },
+  'task-finishing': { script: { finishMs: 6000 }, go: async page => { await task(page, DRAFT, 18, 18); await dictate(page); await heard(page); await page.keyboard.press('Enter'); await expect(foot(page)).toHaveText('Almost there') } },
+  'task-landed': { script: { text: 'For the Merino Wool Beanie in navy.' }, go: async page => { await task(page, DRAFT, 18, 18); await dictate(page); await heard(page); await page.keyboard.press('Enter'); await expect(field(page)).toHaveValue(/in navy and tell/); await expect(composer(page)).not.toHaveAttribute('data-layered') } },
+  'task-microphone-in-use': { go: async page => {
+    await task(page, DRAFT, 18, 18)
+    await page.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotReadableError')) })
+    await mic(page).click()
+    await expect(composer(page).getByRole('alert')).toBeVisible()
+  } },
   'task-mid-draft': { go: async page => { await task(page, DRAFT, 18, 18); await dictate(page); await heard(page) } },
   'task-selection': { go: async page => { await task(page, DRAFT, 50, 58); await dictate(page); await heard(page) } },
   'task-setup': { script: slow, go: async page => { await task(page, '', 0, 0); await partly(page) } },
@@ -167,6 +190,8 @@ for (const theme of THEMES) {
       await openToday(page, state.script, theme)
       await atRest(page)
       await state.go(page)
+      // Off the buttons, so none is drawn as hovered.
+      await page.mouse.move(0, 0)
       if (!state.clock && name !== 'setup-ready') await atRest(page)
       await picture(page, info, `dictation-${theme}-${name}`)
     })

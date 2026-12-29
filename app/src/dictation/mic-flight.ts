@@ -23,7 +23,8 @@ export function flyMic(box: HTMLElement, o: { up: boolean; flex: boolean; open: 
     ? { right: (o.open ? 50 : 48) + 18, bottom: (o.open ? 10 : 9) + 18 }
     : { right: edge.right - 1 - at.right + at.width / 2, bottom: edge.bottom - 1 - at.bottom + at.height / 2 }
   const field = box.querySelector<HTMLElement>('textarea')!
-  const overField = o.flex ? 52 + field.offsetHeight : edge.bottom - 1 - field.getBoundingClientRect().top
+  // The height the field is on its way to: in a box that's opening it's still short.
+  const overField = o.flex ? 52 + (parseFloat(field.style.height) || field.offsetHeight) : edge.bottom - 1 - field.getBoundingClientRect().top
   const inPanel = { right: box.clientWidth - DISC_RIGHT - DISC / 2, bottom: overField + DISC_BOTTOM + DISC / 2 }
   const flight = document.createElement('div')
   flight.className = 'dictation-flight'

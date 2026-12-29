@@ -152,7 +152,9 @@ function Disc({ control, step, percent }: { control: DictationControl; step: Set
       last = at
       const loading = now.current === 'open'
       const goal = loading || now.current === 'go' ? FULL : control.view().share * DOWNLOADED
-      level += (goal - level) * (1 - Math.exp(-ms / (loading ? LOADING_MS : FULL_MS)))
+      // No room for it: nothing is kept, so the mic is empty.
+      if (now.current === 'full') level = 0
+      else level += (goal - level) * (1 - Math.exp(-ms / (loading ? LOADING_MS : FULL_MS)))
       swell += ((now.current === 'down' ? 1 : loading ? 0.6 : 0) - swell) * (1 - Math.exp(-ms / SWELL_MS))
       const line = waterLine(level, calm() ? 0 : swell, at / 1000)
       const box = disc.current?.closest('[data-composer]')

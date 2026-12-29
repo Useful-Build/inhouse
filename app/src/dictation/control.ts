@@ -365,18 +365,20 @@ export class DictationControl {
   /** "Download and start", and "Try again". The browser asks for the microphone now, so nothing interrupts the start later. */
   async getModel(): Promise<void> {
     const turn = ++this.turn
+    // From the press: whatever they type after it, even while the browser asks, means they've moved on.
+    this.set({ waiting: true })
     this.host.field()?.focus({ preventScroll: true })
     if ((await microphonePermission()) !== 'granted' && turn === this.turn) this.setUp('permission')
     try {
       closeMicrophone(await openMicrophone())
     } catch (e) {
       if (turn !== this.turn) return
+      this.set({ waiting: false })
       this.closePanel()
       this.problem({ text: microphoneProblem(e), plain: false })
       return
     }
     if (turn !== this.turn) return
-    this.set({ waiting: true })
     this.engine!.download()
   }
 

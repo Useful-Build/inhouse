@@ -39,6 +39,18 @@ export async function openToday(page: Page, script: DictationScript = {}, theme:
 export const microphoneOn = (page: Page) =>
   page.evaluate(() => (window as unknown as { micStreams: MediaStream[] }).micStreams.some(s => s.getTracks().some(t => t.readyState === 'live')))
 
+/** Leaves the browser's microphone question open until `allowMicrophone`. */
+export const holdMicrophone = (page: Page) => page.evaluate(() => {
+  const devices = navigator.mediaDevices
+  const open = devices.getUserMedia.bind(devices)
+  const w = window as unknown as { asked: number; allow: () => void }
+  w.asked = 0
+  const answer = new Promise<void>(done => { w.allow = done })
+  devices.getUserMedia = async constraints => { w.asked++; await answer; return open(constraints) }
+})
+export const allowMicrophone = (page: Page) => page.evaluate(() => { (window as unknown as { allow: () => void }).allow() })
+export const timesAsked = (page: Page) => page.evaluate(() => (window as unknown as { asked: number }).asked)
+
 /** Presses the mic and waits until it's recording. */
 export async function dictate(page: Page) {
   await mic(page).click()

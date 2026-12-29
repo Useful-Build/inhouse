@@ -10,6 +10,8 @@ export interface DictationScript {
   model?: 'ready' | 'none'
   /** How long the download takes. */
   downloadMs?: number
+  /** How long the model takes to load after that. */
+  loadMs?: number
   /** How long the text takes after Finish. */
   finishMs?: number
   /** What was said. Null fails. */
@@ -51,7 +53,7 @@ export function makeScriptedEngine(script: DictationScript = window.__dictation 
       else {
         clearInterval(timer)
         set({ state: 'open', share: 1 })
-        setTimeout(() => { if (status.state === 'open') set({ state: 'ready' }) }, LOAD_MS)
+        setTimeout(() => { if (status.state === 'open') set({ state: 'ready' }) }, script.loadMs ?? LOAD_MS)
       }
     }, TICK_MS)
   }

@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
 import { DEMO_DICTATION } from '../src/agent/demo-dictation.js'
 import { expectQuietRest, seenQuietFlex, watchQuiet } from './support/composer.js'
-import { composer, dictate, FAKE_MICROPHONE, field, foot, heard, mic, microphoneOn, openToday, panel, slot, timer } from './support/dictation.js'
+import { allowMicrophone, composer, dictate, FAKE_MICROPHONE, field, foot, heard, holdMicrophone, mic, microphoneOn, openToday, panel, slot, timer, timesAsked } from './support/dictation.js'
 
 test.use(FAKE_MICROPHONE)
 
@@ -223,25 +223,17 @@ test('Going to another page turns the microphone off', async ({ page }) => {
 
 test('A second press or leaving while the browser asks leaves no microphone on', async ({ page }) => {
   await openToday(page)
-  // The browser's question, open until the test answers it.
-  await page.evaluate(() => {
-    const devices = navigator.mediaDevices
-    const open = devices.getUserMedia.bind(devices)
-    const w = window as unknown as { asked: number; allow: () => void }
-    w.asked = 0
-    const answer = new Promise<void>(done => { w.allow = done })
-    devices.getUserMedia = async constraints => { w.asked++; await answer; return open(constraints) }
-  })
+  await holdMicrophone(page)
   await mic(page).click()
   await expect(composer(page)).toHaveAttribute('data-dictation', 'asking')
   await mic(page).click()
   await page.goto('/?demo#/routines')
   await expect(composer(page)).toHaveCount(0)
-  await page.evaluate(() => { (window as unknown as { allow: () => void }).allow() })
+  await allowMicrophone(page)
   // The stream did open, after they had gone, and was closed again.
   await expect.poll(() => page.evaluate(() => (window as unknown as { micStreams: MediaStream[] }).micStreams.length)).toBe(1)
   await expect.poll(() => microphoneOn(page)).toBe(false)
-  expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(1)
+  expect(await timesAsked(page)).toBe(1)
 })
 
 test('It works in a started task, and with reduced motion', async ({ page }) => {
@@ -300,6 +292,20 @@ test('Typing while it downloads stops it from starting by itself', async ({ page
   await expect(mic(page)).toHaveAttribute('data-armed')
   await expect(timer(page)).toBeHidden()
   expect(await microphoneOn(page)).toBe(false)
+  await expect(field(page)).toHaveValue('Refund')
+})
+
+test('Typing while the browser asks for the microphone counts too', async ({ page }) => {
+  await openToday(page, { model: 'none' })
+  await holdMicrophone(page)
+  await ask(page)
+  await button(page, 'Download and start').click()
+  await expect.poll(() => timesAsked(page)).toBe(1)
+  await page.keyboard.type('Refund')
+  await allowMicrophone(page)
+  await expect(panel(page)).toContainText('Keep typing')
+  await expect(foot(page)).toHaveText('Dictation is ready. Press the mic to talk')
+  await expect(timer(page)).toBeHidden()
   await expect(field(page)).toHaveValue('Refund')
 })
 
