@@ -165,7 +165,8 @@ export function Memory() {
   const teams = kept(data.memory.team.flatMap(g => g.lines))
   const own = kept(data.memory.personal)
   const lines = team ? teams : own
-  const paged = useReveal(lines, { resetKey: of })
+  // A rule is placed by when it was proposed, so one approved just now can be past the first page.
+  const paged = useReveal(lines, { resetKey: of, through: lines.findIndex(l => l.key === fresh) })
   const segment = (icon: string, label: string, n: number): ReactNode => (
     <span className="inline-flex items-center gap-1.5"><Icon name={icon} size={16} />{label}{gate.state === 'ready' && <span className="font-normal text-muted-foreground tabular-nums">{n}</span>}</span>
   )

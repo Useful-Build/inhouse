@@ -8,12 +8,12 @@ import { display } from '../state/display'
 
 export const REVEAL_PAGE = 10
 
-/** What the button does next: how many the list shows after it, and its words. */
-export function nextReveal(count: number, total: number): { to: number; label: string } | null {
+/** What the button does next: how many the list shows after it, and its words. `more`: the server holds more than `total`. */
+export function nextReveal(count: number, total: number, more = false): { to: number; label: string } | null {
   const hidden = total - count
   if (hidden <= 0) return null
   return hidden < 2 * REVEAL_PAGE
-    ? { to: total, label: `Show all ${fmtCount(total, display())}` }
+    ? { to: total, label: more ? `Show ${fmtCount(hidden, display())} more` : `Show all ${fmtCount(total, display())}` }
     : { to: count + REVEAL_PAGE, label: `Show ${REVEAL_PAGE} more` }
 }
 
@@ -26,42 +26,55 @@ export interface Reveal<T, E extends HTMLElement> {
   box: React.RefObject<E | null>
   /** Null when there's nothing more to show or read. */
   button: { label: string; busy: boolean; press: () => void } | null
+  /** The last read from the server added nothing to this list. */
+  missed: boolean
 }
 
 /**
  * The first page of `items`. Each item's focusable element carries `data-reveal`, so focus lands on the first newly shown
- * one. A change of `resetKey` (a search, a filter) starts from the first page again.
+ * one. A change of `resetKey` (a search, a filter) starts from the first page again. The item at `through`, when there is
+ * one, shows even if it's past the page, and stays shown.
  */
-export function useReveal<T, E extends HTMLElement = HTMLDivElement>(items: readonly T[], { resetKey = '', first = REVEAL_PAGE, load }: {
+export function useReveal<T, E extends HTMLElement = HTMLDivElement>(items: readonly T[], { resetKey = '', first = REVEAL_PAGE, through = -1, load }: {
   resetKey?: string
   first?: number
+  through?: number
   /** Reads the server's next page; given only while there is one. */
   load?: () => Promise<void>
 } = {}): Reveal<T, E> {
   const [state, setState] = useState({ key: resetKey, count: first })
   const [busy, setBusy] = useState(false)
-  if (state.key !== resetKey) setState({ key: resetKey, count: first })
-  const count = state.key === resetKey ? state.count : first
+  /** How many items there were when a read added none. */
+  const [missedAt, setMissedAt] = useState<number | null>(null)
+  const count = Math.max(state.key === resetKey ? state.count : first, through + 1)
+  if (state.key !== resetKey) setMissedAt(null)
+  if (state.key !== resetKey || state.count !== count) setState({ key: resetKey, count })
   const box = useRef<E>(null)
-  const focusAt = useRef<number | null>(null)
-  // A page read from the server arrives after the press, so the target is waited for, not assumed.
+  const focusAt = useRef<{ index: number; key: string } | null>(null)
+  // A page read from the server arrives after the press, so the target is waited for, not assumed. It's given up when
+  // the search changes or the read ends without it, or focus would jump there later, out of the search box.
   useLayoutEffect(() => {
-    if (focusAt.current === null) return
-    const el = box.current?.querySelectorAll<HTMLElement>('[data-reveal]')[focusAt.current]
-    if (!el) return
+    const target = focusAt.current
+    if (target === null) return
+    if (target.key === resetKey) {
+      const el = box.current?.querySelectorAll<HTMLElement>('[data-reveal]')[target.index]
+      if (el) el.focus()
+      else if (busy) return
+      else setMissedAt(items.length)
+    }
     focusAt.current = null
-    el.focus()
   })
-  const next = nextReveal(count, items.length)
+  const next = nextReveal(count, items.length, load !== undefined)
   const press = () => {
     if (next) {
-      focusAt.current = count
+      focusAt.current = { index: count, key: resetKey }
       // "Show all" stays all: a row that returns (an Undo) must not hide the last one again.
       setState({ key: resetKey, count: next.to === items.length ? Infinity : next.to })
       return
     }
     if (!load || busy) return
-    focusAt.current = items.length
+    focusAt.current = { index: items.length, key: resetKey }
+    setMissedAt(null)
     setState({ key: resetKey, count: items.length + REVEAL_PAGE })
     setBusy(true)
     load().catch((e: unknown) => {
@@ -73,15 +86,17 @@ export function useReveal<T, E extends HTMLElement = HTMLDivElement>(items: read
     shown: items.slice(0, count),
     box,
     button: next ? { label: next.label, busy: false, press } : load ? { label: 'Load more', busy, press } : null,
+    missed: missedAt === items.length,
   }
 }
 
-export function ShowMore({ of, className }: { of: { button: Reveal<unknown, HTMLElement>['button'] }; className?: string }) {
+export function ShowMore({ of, className }: { of: Pick<Reveal<unknown, HTMLElement>, 'button' | 'missed'>; className?: string }) {
   const b = of.button
-  if (!b) return null
+  if (!b && !of.missed) return null
   return (
-    <div className={cn('mt-2 flex justify-center', className)}>
-      <Button variant="outline" size="sm" data-show-more disabled={b.busy} onClick={b.press}>{b.label}</Button>
+    <div className={cn('mt-2 flex flex-col items-center gap-1.5', className)}>
+      {of.missed && <p role="status" className="m-0 text-sm text-muted-foreground">No more matches in these lines</p>}
+      {b && <Button variant="outline" size="sm" data-show-more disabled={b.busy} onClick={b.press}>{b.label}</Button>}
     </div>
   )
 }

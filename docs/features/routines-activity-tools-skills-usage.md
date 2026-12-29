@@ -428,13 +428,17 @@ Activity: log
             Today. The demo logs rule additions and removals; in the demo only, Undo on a dismissal also removes the rule
             made with it during this visit.
             Which day is today follows the brand's time zone (the device's for a zone the browser doesn't know), also
-            for lines read again unchanged after midnight.
+            for lines read again unchanged after midnight. While the server has more lines, actions older than the last
+            line read wait for them, so "Load more" only adds below and focus lands on the first new row; a press that
+            adds nothing says "No more matches in these lines", and never takes focus later. With more on the server
+            the button says "Show N more", not "Show all N".
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
             server/activity/render.test.ts, server/api/activity-bell.test.ts, server/stock/check.test.ts (a Today
             set-aside line names its card's kind, and never a rewritten title), src/agent/http/client-reads.test.ts (lines move off today after the brand's midnight or a zone change),
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
-            src/screens/activity/action-rows.test.ts (the timeline)
+            src/screens/activity/action-rows.test.ts (the timeline), src/screens/Activity.load-more.test.ts,
+            src/ui/show-more.test.ts (Load more's focus and note)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
@@ -1988,7 +1992,7 @@ Plugins: Memory
             when at its right ("Sam, Nov 9", "From a routine, Nov 8", "You, Nov 9" on Only you; no weekday). The pencil and the
             bin take that place when a line is pointed at or holds the keyboard, always on a touch screen. The pencil opens a new task holding "Change what you remember
             from ..." and the words; Add in a task opens one holding "Remember for the team that " or "Remember that I ".
-            Memory is read again when the page opens or changes between Team and Only you. Loading shows quiet rows, a
+            A rule just approved here shows and flashes even past the first ten. Memory is read again when the page opens or changes between Team and Only you. Loading shows quiet rows, a
             failed read says so with Retry, and an empty list says so. An old address is replaced by the new one, with no
             "page doesn't exist" and nothing left for Back to land on.
             Only you: Forget works for everyone; the switch says what off means, and off, the page offers no way to add or
@@ -2023,7 +2027,7 @@ Plugins: Memory
             src/App.memory-route.test.ts (the old addresses, Back), src/screens/settings/menu-search.test.ts,
             src/agent/http/socket-client.test.ts (Undo after the forget's own live notice has read the list again),
             src/agent/http/answers-in-any-order.property.test.ts (a forgotten line stays away while its forget is saved),
-            src/screens/settings/memory-waiting.test.ts, src/screens/memory/words.test.ts (the marked words),
+            src/screens/settings/memory-waiting.test.ts (also an approved rule past the first ten), src/screens/memory/words.test.ts (the marked words),
             src/screens/settings/settings-page.test.ts (Forget's toast), server/api/memory-approvals.test.ts, server/mcp/tools/memory/personal-data.test.ts,
             server/mcp/tools/memory/pending.test.ts (the proposal, that no run of tool calls changes a rule, who reads what, the bells),
             server/mcp/tools/memory/toggles.test.ts, server/egress/approved-links.test.ts (the link to this page),

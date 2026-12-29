@@ -56,9 +56,13 @@ export function Activity() {
   const now = nowOf(), d0 = display()
   const dayName = (r: ActivityRow) => (r.day === 'Today' ? r.day : fmtDayGroup(r.at, now, d0) === 'Yesterday' ? 'Yesterday' : r.day)
   const actionDay = (a: ActionCard) => { const n = daysBefore(a.askedAt, now, d0); return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : fmtWeekday(a.askedAt, d0) }
+  // Lines not read yet belong above any action older than the last one read, so those actions wait for them: Load more
+  // then only ever adds below what's shown.
+  const { today, earlier } = ctx.data.activity
+  const readFrom = ctx.data.more.activity ? Math.min(...[...today, ...earlier].map(l => l.at.ms)) : -Infinity
   const days = timeline([
     ...groupByDay(rows).flatMap(d => d.rows.map(line => ({ day: dayName(d.rows[0]), entry: { at: line.at.ms, line } }))),
-    ...(actions.rows ?? []).map(action => ({ day: actionDay(action), entry: { at: action.askedAt.ms, action } })),
+    ...(actions.rows ?? []).filter(a => a.askedAt.ms >= readFrom).map(action => ({ day: actionDay(action), entry: { at: action.askedAt.ms, action } })),
   ])
   // The page counts lines and actions together, newest first, across its days.
   const loadOlder = ctx.data.more.activity ? () => agent.loadMore('activity') : undefined
