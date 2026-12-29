@@ -12,7 +12,7 @@ import { LOCAL, demoTime, initialUi, msgId } from './store-helpers'
 import { forgetSignedIn } from '../shell/start-screen'
 import { forgetChatSnapshot } from './chat-snapshot'
 import { FIGURE_SIZES_KEY } from '../screens/chat/markdown/figure-cache'
-import { CREW_KEY } from '../screens/chat/crew-key'
+import { CREW_KEY, dropOtherCrew } from '../screens/chat/crew-key'
 import { forgetUnread } from './unread'
 
 // ---------- memory ----------
@@ -273,6 +273,7 @@ export function claimSession(member: string): boolean {
     if (memberOf(stored) !== member) localStorage.removeItem(SESSION_KEY)
     base = NOTHING
   }
+  dropOtherCrew(member)
   owner = member
   return other
 }

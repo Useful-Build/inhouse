@@ -7,13 +7,13 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test } from 'vitest'
 import { CsvFace } from './Previews'
-import { TABLE_PAD, TABLE_TEXT, columnWidths } from './card-text'
+import { TABLE_PAD, TABLE_TEXT, columnWidths, isNumberCell } from './card-text'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 /** Header widths in ems, read from the app's Geist file at weight 600. */
-const MEASURED: Record<string, number> = { date: 2.22, day: 1.77, orders: 3.19, sales_total: 5.47, cancelled: 4.74, '$18,420': 3.89, quantity: 4.09, SKU: 2.04, Order: 2.79, summary: 4.49 }
+const MEASURED: Record<string, number> = { date: 2.22, day: 1.77, orders: 3.19, sales_total: 5.47, cancelled: 4.74, '$18,420': 3.89, '0.03333333333333333': 11.78, quantity: 4.09, SKU: 2.04, Order: 2.79, summary: 4.49 }
 const fits = (header: string, width: number) => 2 * TABLE_PAD + TABLE_TEXT * MEASURED[header]! <= width
 
 function drawn(text: string) {
@@ -43,12 +43,19 @@ test('a number is never cut: its column takes the room it needs, before words an
   const d = drawn('Settlement,Paid,Expected,Gap\nOct 30 to Nov 12,"$18,420","$19,660","-$1,240"\n')
   expect(d.heads).toEqual(['Settlement', 'Paid', 'Expected'])
   expect(fits('$18,420', d.widths[1]!)).toBe(true)
+  // An unrounded spreadsheet value: whole beside a short column, else its column is left out.
+  const long = '0.03333333333333333'
+  const short = columnWidths(['SKU', 'Rate'], [['A1', long]])
+  expect(short).toHaveLength(2)
+  expect(fits(long, short[1]!)).toBe(true)
+  expect(columnWidths(['A header long enough to need the room', 'Rate'], [['A1', long]])).toHaveLength(1)
+  expect(columnWidths(['Id'], [['1'.repeat(80)]])).toEqual([100])
 })
 
 prop.prop([fc.array(fc.string({ maxLength: 60 }), { minLength: 1, maxLength: 6 }), fc.array(fc.array(fc.string({ maxLength: 60 }), { maxLength: 6 }), { maxLength: 4 })])(
-  'whatever the headers and cells, the columns fill the sheet and two show when there are two', (head, rows) => {
+  'whatever the headers and cells, the columns fill the sheet, and two show when there are two and no number', (head, rows) => {
     const w = columnWidths(head, rows)
-    expect(w.length).toBeGreaterThanOrEqual(Math.min(2, head.length))
+    expect(w.length).toBeGreaterThanOrEqual(rows.some(r => r.some(isNumberCell)) ? 1 : Math.min(2, head.length))
     expect(w.every(x => x > 0)).toBe(true)
     expect(w.reduce((a, b) => a + b, 0)).toBeCloseTo(100)
   },

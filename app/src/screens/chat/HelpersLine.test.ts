@@ -12,7 +12,7 @@ const ui = vi.hoisted(() => ({ phone: false, chatDraft: '', set: vi.fn() }))
 vi.mock('../../state/store', () => {
   const state = () => ({ phone: ui.phone, chatDraft: ui.chatDraft, setComposerText: ui.set })
   const useUi = Object.assign((pick: (s: ReturnType<typeof state>) => unknown) => pick(state()), { getState: state })
-  return { useUi, useCtx: () => ({ data: { tools: { details: { shopify: { name: 'Shopify' }, klaviyo: { name: 'Klaviyo' } } }, resources: { tools: { status: 'ready' } } } }) }
+  return { useUi, useCtx: () => ({ data: { meta: { currentUser: { id: 'm_A' } }, tools: { details: { shopify: { name: 'Shopify' }, klaviyo: { name: 'Klaviyo' } } }, resources: { tools: { status: 'ready' } } } }) }
 })
 const { HelpersLine, CrewStack } = await import('./HelpersLine')
 const { frames: clock } = await import('../../state/frame-clock')

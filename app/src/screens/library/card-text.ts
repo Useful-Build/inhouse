@@ -79,26 +79,28 @@ export function csvHead(text: string, cut: boolean, keep: number, columns: numbe
 /** A table card's sizes, in hundredths of its sheet's width: the text, and a cell's padding on each side. */
 export const TABLE_TEXT = 4.4
 export const TABLE_PAD = 3.2
-/** The widest a column asks to be: a header longer than this is cut, so at least two columns always show. */
+/** The widest a column asks to be for its words: a header longer than this is cut, so two columns of words always show. */
 const COLUMN_MAX = 48
 
 /** At least the width of a text in Geist semibold, in ems: narrow, wide and other letters, digits and capitals, and 1 for any other script. */
 const ems = (text: string): number => [...text].reduce((w, c) =>
   w + (/[fijlrt1I|.,:;'!()[\] -]/.test(c) ? 0.43 : /[mwMW@%]|[^ -~]/.test(c) ? 1 : /[A-Z]/.test(c) ? 0.77 : /[\d$&]/.test(c) ? 0.69 : 0.63), 0)
-const columnFor = (text: string): number => Math.min(COLUMN_MAX, 2 * TABLE_PAD + TABLE_TEXT * ems(text))
+const whole = (text: string): number => 2 * TABLE_PAD + TABLE_TEXT * ems(text)
+const columnFor = (text: string): number => Math.min(COLUMN_MAX, whole(text))
 
 /**
  * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers
  * and numbers whole (a cut number reads as another one). The room left goes to the columns whose words need more, then to all of them evenly.
+ * The first column always shows, so only a number wider than the whole sheet is cut.
  */
 export function columnWidths(head: readonly string[], rows: readonly (readonly string[])[]): number[] {
   const need: number[] = []
   let left = 100
   for (const [c, h] of head.entries()) {
-    const w = Math.max(columnFor(h), ...rows.map(r => (isNumberCell(r[c] ?? '') ? columnFor(r[c]!) : 0)))
-    if (w > left) break
-    need.push(w)
-    left -= w
+    const w = Math.max(columnFor(h), ...rows.map(r => (isNumberCell(r[c] ?? '') ? whole(r[c]!) : 0)))
+    if (c > 0 && w > left) break
+    need.push(Math.min(w, left))
+    left -= need[c]!
   }
   const want = need.map((w, c) => Math.max(0, ...rows.map(r => columnFor(r[c] ?? '') - w)))
   const wanted = want.reduce((a, b) => a + b, 0)

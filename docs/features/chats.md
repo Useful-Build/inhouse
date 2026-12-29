@@ -365,7 +365,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             Gorgias, Slack and Gmail messages; ShipBob and Loop shipping; Notion, files, the Library and past tasks
             reading; the web; a command, a script and Triple Whale numbers; anything else the Inhouse helper. A connected
             tool's helper keeps its colour through a reload, from the first frame: a Shopify or Slack call says so itself,
-            and a tool connected by address has the colour this tab last saw it earn (`inhouse.ui.crew`, gone at sign-out);
+            and a tool connected by address has the colour this tab last saw it earn (`inhouse.ui.crew`, kept with the member's id, gone at sign-out and never another member's);
             in a tab that never drew that tool's helper it's grey until the tools are read. It thinks
             before its first step, then works; done and stopped play once when they happen in view, then hold, and only
             hold when drawn later. No logo, ring or glow. Motion is CSS only; with reduced motion each state keeps its

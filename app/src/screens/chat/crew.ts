@@ -2,7 +2,7 @@
 // only the helper rows need it.
 import type { AgentData } from '../../agent/types'
 import { stepOf } from '../../../shared/step-label'
-import { CREW_KEY } from './crew-key'
+import { CREW_KEY, savedCrew } from './crew-key'
 import { connectionOfCall, toolLogo, toolOfCall } from './step-data'
 
 /** A helper's job, which picks its character's colour (HelperFace.tsx). `home` is the Inhouse helper. */
@@ -34,23 +34,16 @@ export function crewOf(data: AgentData, call: string | undefined): CrewKind | un
   const id = connectionOfCall(call)
   // Not read yet, or not readable: the colour kept, else none while they load, as a guess would change under the person's eyes.
   if (id !== null && toolOfCall(data, call) === null && data.resources.tools.status !== 'ready') {
-    return keptCrew().get(id) ?? (data.resources.tools.status === 'loading' ? undefined : 'home')
+    return keptCrew(data).get(id) ?? (data.resources.tools.status === 'loading' ? undefined : 'home')
   }
   return CREW.get(toolLogo(data, toolOfCall(data, call)) ?? '') ?? 'home'
 }
 
 const KINDS: ReadonlySet<unknown> = new Set<CrewKind>(['store', 'money', 'talk', 'ship', 'read', 'web', 'math', 'home'])
 
-/** The colours the connections' helpers had once the tools were read, by the id in their calls. This tab's alone: a reload keeps it. */
-function keptCrew(): Map<string, CrewKind> {
-  try {
-    const raw: unknown = JSON.parse(sessionStorage.getItem(CREW_KEY) ?? '{}')
-    return new Map(Object.entries(raw ?? {}).filter((e): e is [string, CrewKind] => KINDS.has(e[1])))
-  } catch (e) {
-    console.warn("Inhouse: could not read the helpers' kept colours.", e)
-    return new Map()
-  }
-}
+/** The colours this member's connections had once the tools were read, by the id in their calls. This tab's alone: a reload keeps it. */
+const keptCrew = (data: AgentData): Map<string, CrewKind> =>
+  new Map(Object.entries(savedCrew(data.meta.currentUser.id)).filter((e): e is [string, CrewKind] => KINDS.has(e[1])))
 
 /** Keeps the colours of the connections these calls went to, for the next reload. Nothing until the tools are read: only a colour that was right is kept. */
 export function keepCrew(data: AgentData, calls: readonly (string | undefined)[]): void {
@@ -60,8 +53,8 @@ export function keepCrew(data: AgentData, calls: readonly (string | undefined)[]
     return id === null ? [] : [[id, crewOf(data, call)!] as const]
   })
   if (now.length === 0) return
-  const kept = keptCrew()
+  const kept = keptCrew(data)
   if (now.every(([id, kind]) => kept.get(id) === kind)) return
-  try { sessionStorage.setItem(CREW_KEY, JSON.stringify(Object.fromEntries([...kept, ...now]))) }
+  try { sessionStorage.setItem(CREW_KEY, JSON.stringify({ member: data.meta.currentUser.id, kinds: Object.fromEntries([...kept, ...now]) })) }
   catch (e) { console.warn("Inhouse: could not keep the helpers' colours.", e) }
 }
