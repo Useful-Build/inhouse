@@ -1114,6 +1114,7 @@ Today: the composer that opens
             couldn't load, a restored card leaves its question as a plain draft; once it loads, the card attaches again if the
             question is unchanged. The page hears
             `onOpen` in the same commit as the box's change (a layout effect), so the lift and the morph start together,
+            a close by a press elsewhere waiting for the release and its click for both, so the cards ease one way,
             and the ring fit settles on the page's final layout (frame less header, dock padding and the composer's
             target height) instead of reading mid-morph sizes; a send opens the task it starts. The phone
             keeps its box (decision 0031)
@@ -1135,7 +1136,8 @@ Today: the composer that opens
             src/state/session.property.test.ts (the attached Today card saved and restored,
             malformed dropped), e2e/real/composer-tools-ui.spec.ts, e2e/problem-panel.spec.ts,
             e2e/motion/today-composer.spec.ts (frame-by-frame open and close at 1440 x 900 and 1280 x 800: the front card
-            and switch move one way only, with no single-frame step over 6px)
+            and switch move one way only, with no single-frame step over 6px), src/screens/today/today-composer-close.test.ts (a press
+            elsewhere closes the box and the page together, after its release)
   Gaps:     the board draws its own icons; the composer uses the app's Material glyphs at the board's sizes, and the chip's
             mark is `link` (the board's open-in-new glyph isn't in the app's icon font). The page makes room while the box is
             open: "Today: the ring of cards"

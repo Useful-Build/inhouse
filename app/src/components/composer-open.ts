@@ -1,5 +1,6 @@
 // When the opening composer (Today and a blank New Task on a computer) is open, and how tall its box is then. Composer.tsx
 // draws it; the numbers are the approved board's (ComposerFlex).
+import { useEffect, useState } from 'react'
 
 /** What can hold the composer open. */
 export type OpenHolds = {
@@ -17,7 +18,7 @@ export type OpenHolds = {
   wasOpen: boolean
   /** Focus is in the composer or one of its menus, not on the field: a quiet hold. */
   focused: boolean
-  /** Something else is going on in it: a menu open, or dictation. A quiet hold. */
+  /** Something else is going on in it: a menu open, dictation, or a press that hasn't been released. A quiet hold. */
   busy: boolean
 }
 
@@ -29,6 +30,33 @@ export type OpenHolds = {
 export function composerOpen(h: OpenHolds): boolean {
   return h.held || h.fieldFocused || h.draft.trim() !== '' || h.about || h.dragging
     || (h.wasOpen && (h.focused || h.busy))
+}
+
+/**
+ * Whether the pointer is pressed, until the click its release makes has landed. A press elsewhere takes focus from the
+ * field: closing then would move what's being pressed out from under the pointer, and the box and the page have to
+ * close in the same frame, or the page overshoots and drifts back.
+ */
+export function usePressed(on: boolean): boolean {
+  const [pressed, setPressed] = useState(false)
+  useEffect(() => {
+    if (!on) return
+    let timer: number | undefined
+    // The primary button only: a right click's release can go to the system's menu and never arrive.
+    const press = (e: PointerEvent) => { if (e.button === 0) { window.clearTimeout(timer); setPressed(true) } }
+    const release = () => { window.clearTimeout(timer); timer = window.setTimeout(() => setPressed(false)) }
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    return () => {
+      window.clearTimeout(timer)
+      setPressed(false)
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+    }
+  }, [on])
+  return pressed
 }
 
 /** The pill at rest. */

@@ -30,7 +30,7 @@ import { ToolTile } from './ToolTile'
 import { chunk } from '../lib/lazy-route'
 import type { QuestionControl } from '../screens/chat/ComposerQuestion'
 import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers'
-import { composerHeight, composerOpen, fieldContentHeight, FIELD_GROWTH_MAX, flexRoom, OPEN_FIELD_HEIGHT, OPEN_FOOT } from './composer-open'
+import { composerHeight, composerOpen, fieldContentHeight, FIELD_GROWTH_MAX, flexRoom, OPEN_FIELD_HEIGHT, OPEN_FOOT, usePressed } from './composer-open'
 import { attentionLabel, toolsNeedingAttention } from './tools-attention'
 import { ToolsAttention } from './ToolsAttention'
 
@@ -242,8 +242,8 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const listed = offPick ? [offPick, ...modes] : modes
   const sel = activeMode(data, ctx.agent.settings, modelSel)?.id ?? ''
   const modelLabel = modes.find(m => m.id === sel)?.label ?? ''
-  const wasOpen = useRef(false)
-  const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pop !== null || closingPop || dictation.phase !== 'idle' })
+  const wasOpen = useRef(false), pressed = usePressed(flexOn)
+  const open = fx !== undefined && composerOpen({ held: fx.open === true, fieldFocused, draft, about: !!about, dragging, wasOpen: wasOpen.current, focused, busy: pressed || pop !== null || closingPop || dictation.phase !== 'idle' })
   useLayoutEffect(() => { wasOpen.current = open }, [open])
   // Measured again when the model button comes in (once the models are read) and when its label changes width.
   useLayoutEffect(() => {
