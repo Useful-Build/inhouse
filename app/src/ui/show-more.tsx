@@ -102,7 +102,7 @@ export function ShowMore({ of, className }: { of: Pick<Reveal<unknown, HTMLEleme
       {/* Mounted before its words arrive, or a screen reader may not announce them. */}
       {of.missed !== null && <p role="status" className={of.missed ? 'm-0 text-sm text-muted-foreground' : 'sr-only'}>{of.missed ? 'No more matches in these lines' : ''}</p>}
       {/* Not `disabled` while it reads: the browser would drop its focus. A second press does nothing. */}
-      {b && <Button variant="outline" size="sm" data-show-more aria-disabled={b.busy || undefined} onClick={b.press}>{b.label}</Button>}
+      {b && <Button variant="outline" size="sm" data-show-more aria-disabled={b.busy || undefined} onClick={e => { e.currentTarget.focus(); b.press() }}>{b.label}</Button>}
     </div>
   )
 }

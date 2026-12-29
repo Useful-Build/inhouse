@@ -46,10 +46,10 @@ test('actions older than the last line read wait, so Load more only adds below a
   const rows = () => [...document.querySelectorAll<HTMLElement>('[data-reveal]')]
   const button = () => document.querySelector<HTMLButtonElement>('[data-show-more]')!
   expect(button().textContent).toBe('Show 2 more')
-  await act(async () => { button().focus(); button().click() })
+  await act(async () => { button().click() })
   expect(rows()).toHaveLength(12)
   expect(button().textContent).toBe('Load more')
-  await act(async () => { button().focus(); button().click() })
+  await act(async () => { button().click() })
   expect(rows()).toHaveLength(18)
   expect(document.activeElement).toBe(rows()[12])
   expect(rows()[12]!.textContent).toContain('Line 12')

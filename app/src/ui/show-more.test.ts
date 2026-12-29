@@ -35,7 +35,7 @@ const draw = async (total: number, server?: boolean) => {
 const items = () => host!.querySelectorAll('[data-item]').length
 const button = () => host!.querySelector<HTMLButtonElement>('[data-show-more]')
 // As in a browser: the press leaves focus on the button.
-const press = () => act(async () => { button()!.focus(); button()!.click() })
+const press = () => act(async () => { button()!.click() })
 const focused = () => (document.activeElement as HTMLElement).dataset.item
 
 test('the words say what a press does', () => {
