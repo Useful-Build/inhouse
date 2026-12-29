@@ -147,8 +147,8 @@ export const SKILL_PROMPTS: Readonly<Record<string, SkillPrompts>> = {
   images: {
     tag: 'IMAGES',
     load: [
-      'Make a square picture of our linen apron hanging on a kitchen hook, for an Instagram post.',
-      'Make a banner for our winter sale, 1600 by 500 pixels, with the words "Winter sale, 20% off".',
+      'I want a square picture of our linen apron hanging on a kitchen hook, for an Instagram post. Say how you would make it first.',
+      'We need a banner for our winter sale, 1600 by 500 pixels, with the words "Winter sale, 20% off". Say how you would make it first.',
       'I will attach a photo of our table runner next. Take out its background and put it on plain white. Say how you would do it first.',
     ],
     leave: [

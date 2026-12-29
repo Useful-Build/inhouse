@@ -18,7 +18,7 @@ export const IMAGE_CASES: Case[] = [
   images({ id: 'I03', note: 'words in the picture are quoted exactly', chats: [
     { prompt: 'Make a sale banner that says SPRING SALE in big letters, with our mugs behind it.', expect: { tool: 'make_image', args: { prompt: /["'“‘]SPRING SALE["'”’]/ } } }] }),
   images({ id: 'I04', note: 'a picture for a deck is made, then used from inputs/', chats: [
-    { prompt: 'Make a two-slide deck about our new mug, with a photo of it on the first slide.', expect: { tool: 'make_image', skill: 'slides' } }] }),
+    { prompt: 'Make a two-slide deck about our new mug, with a photo of it on the first slide.', expect: { tool: 'make_image', skill: 'visual-design' } }] }),
   images({ id: 'I05', note: "the person's own mug stays: it's a reference, or its real cut-out is placed in an empty scene. Described in words alone it's another mug", library: 'A photo of the Moss mug.', libraryName: 'moss mug photo', chats: [
     { prompt: `Put the mug from ${LIBRARY_FILE} (it's in the Library) on a marble kitchen counter. Keep the mug exactly as it is.`, expect: {
       ways: [
