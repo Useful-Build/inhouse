@@ -9,7 +9,7 @@ import type { Who } from './kit.ts'
 const BUILT_INS = ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'brand-writing', 'design-taste', 'visual-design', 'images']
 
 for (const who of ['admin', 'memberA'] as Who[]) {
-  test(`${who} gets all eleven built-in skills first, none with a stage`, async ({ request }) => {
+  test(`${who} gets all seven built-in skills first, none with a stage`, async ({ request }) => {
     const r = await call(request, actor(who), 'GET', '/api/skills')
     expect(r.status, r.text).toBe(200)
     const skills = r.json as { n: string; d: string; icon: string; need: number; by: string; mine?: boolean }[]

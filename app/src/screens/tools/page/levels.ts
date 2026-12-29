@@ -288,6 +288,16 @@ export function listOf(words: readonly string[]): string {
   return `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 }
 
+/**
+ * Why actions ask first when their server added them after it was connected (often because it renamed them): nobody here
+ * has set them yet, and its own word that one only reads doesn't count. Null when there are none.
+ */
+export function addedLine(rows: readonly Pick<PermRow, 'added'>[], name: string): string | null {
+  const n = rows.filter(r => r.added).length
+  if (n === 0) return null
+  return `${n === 1 ? '1 action is' : `${n} actions are`} new since ${name} was connected. Inhouse asks first, even to read, until an admin changes ${n === 1 ? 'it' : 'them'}.`
+}
+
 /** The toast once every change is saved. Changes to different levels are an undo of a group that was Mixed. */
 export function savedToast(changes: readonly Change[]): string {
   if (changes.some(c => c.level !== changes[0]!.level)) return `${changes.length} actions are back to what they were.`

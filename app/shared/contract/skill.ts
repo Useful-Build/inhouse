@@ -16,6 +16,11 @@ export type SkillReference = z.infer<typeof SkillReferenceSchema>
 
 export const SkillDefSchema = z.object({
   n: z.string(), d: z.string(), icon: z.string(), need: StageIndexSchema, by: z.string(), used: z.string(), mine: z.boolean().optional(),
+  /**
+   * One of ours: its name and its line as people read them. `n` stays its id (links, Use, the runner) and `d` the line the
+   * agent reads. A brand skill has neither: its maker wrote both.
+   */
+  title: z.string().optional(), line: z.string().optional(),
   /** Which section of the Skills page a built-in skill is in. A brand skill has none: it's with the team's. */
   category: z.enum(SKILL_CATEGORIES).optional(),
   // The skill's page. Each is optional: without them the page shows its header and side rail only.

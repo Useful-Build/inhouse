@@ -3,6 +3,7 @@
 // connector's page isn't leaving: it sits over that page, and closing it is back there.
 import { useSyncExternalStore } from 'react'
 import { skillBySlug, useCtx, useUi } from '../state/store'
+import { skillTitle } from './skill-words'
 
 interface Step { page: 'app' | 'skill'; key: string }
 let trail: readonly Step[] = []
@@ -45,7 +46,7 @@ export function useOpenedFrom(): { name: string; open: () => void } | null {
   const { openTool, openSkill } = useUi.getState()
   if (from.page === 'skill') {
     const skill = skillBySlug(data, agent, from.key)
-    return skill === undefined ? null : { name: skill.n, open: () => openSkill(from.key) }
+    return skill === undefined ? null : { name: skillTitle(skill), open: () => openSkill(from.key) }
   }
   const name = Object.hasOwn(data.tools.details, from.key) ? data.tools.details[from.key]!.name : data.tools.channels.find(c => c.key === from.key)?.name
   return name === undefined ? null : { name, open: () => openTool(from.key) }

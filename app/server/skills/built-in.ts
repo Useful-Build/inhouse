@@ -1,5 +1,5 @@
-// Our skills, read from the files they ship as (U-08, U-09): the Skills page shows each one's own words and nothing we
-// wrote about it. The Worker bundle carries every `runner/image/plugin/skills/<name>/SKILL.md` and every
+// Our skills, read from the files they ship as: a skill's page shows its instructions as written, and list.ts adds the title and line people read. We
+// write nothing else about it. The Worker bundle carries every `runner/image/plugin/skills/<name>/SKILL.md` and every
 // `references/**/*.md` beside it (a Vite glob), so a new folder in the plugin shows up on the page with no code change here.
 /// <reference types="vite/client" />
 // (build-support/skills.test.ts, in the node project, imports this file: that project has no Vite types of its own.)

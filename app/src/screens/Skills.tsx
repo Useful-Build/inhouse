@@ -17,6 +17,7 @@ import { AddButton, CardMenu, NothingHere, OnlyTag, PluginCard, PluginSection, S
 import type { CardAction } from './plugin-card'
 import { useSkillDelete } from './skill-delete'
 import { underTitle } from './skill-doc'
+import { skillLine, skillTitle } from './skill-words'
 import { PluginBack, PluginsHeader } from './view-header'
 import { Confirm, SearchBox } from '../ui/fields'
 import { DetailColumns, DetailFacts, DetailSection, PANEL, RailIcon, RailList, RailRow, TryAsking } from '../ui/detail'
@@ -78,14 +79,14 @@ function SkillCard({ s, nameOf, onOpen }: { s: SkillDef; nameOf: (k: string) => 
   const use = !locked && mayUse(s)
   return (
     <>
-      <PluginCard locked={locked} name={s.n} hooks={{ 'data-skill-open': true }} onOpen={onOpen}
+      <PluginCard locked={locked} name={skillTitle(s)} hooks={{ 'data-skill-open': true }} onOpen={onOpen}
         tile={<IconTile icon={s.icon} iconSize={22} size="xl" tone={locked ? 'locked' : s.need === 2 && ctx.S === 2 ? 'brand' : 'outline'} className={cn(locked || (s.need === 2 && ctx.S === 2) ? 'rounded-plugin-tile' : TILE)} />}
         tag={!s.mine ? <span data-built-in className="flex-none text-xs whitespace-nowrap text-muted-foreground">Built in</span> : sharing !== undefined && sharing !== 'team' && <OnlyTag data-sharing-tag={sharing}>{sharingLabel(s)}</OnlyTag>}
-        line={keepUnitsTogether(s.d)} lines={2}
+        line={keepUnitsTogether(skillLine(s))} lines={2}
         status={logos.length > 0 && <SkillTools keys={logos} nameOf={nameOf} />}
         actions={(use || items.length > 0) && <>
-          {use && <Button variant="outline" aria-label={`Use ${s.n}`} onClick={() => newChat(skillPrompt(s.n))}>Use</Button>}
-          {items.length > 0 && <CardMenu name={s.n} items={items} busy={busy} />}
+          {use && <Button variant="outline" aria-label={`Use ${skillTitle(s)}`} onClick={() => newChat(skillPrompt(s.n))}>Use</Button>}
+          {items.length > 0 && <CardMenu name={skillTitle(s)} items={items} busy={busy} />}
         </>} />
       {question}
     </>
@@ -108,7 +109,8 @@ export function Skills() {
   const needle = query.trim().toLowerCase()
   const hit = (name: string, desc: string) => !needle || `${name} ${desc}`.toLowerCase().includes(needle)
   const slugs = skillSlugs(data, st)
-  const sections = skillSections(st.skillsExtra.concat(data.skills).filter(s => hit(s.n, s.d)))
+  // The description the agent reads counts too: it names the file types (docx, xlsx) the plain line leaves out.
+  const sections = skillSections(st.skillsExtra.concat(data.skills).filter(s => hit(`${skillTitle(s)} ${s.n}`, `${skillLine(s)} ${s.d}`)))
   const suggestions = data.skillSuggestions.filter(s => hit(s.n, s.d))
   const toolName = (k: string) => data.tools.details[k]?.name ?? data.tools.catalog.find(c => c.k === k)?.name ?? k
   // The agent's Skill Creator makes it with the person in a new task, and saves it for them.
@@ -307,13 +309,13 @@ export function SkillPage() {
   return (
     <PluginPage>
       <PluginBack to="skills" />
-      <PageHeader size="plugin" className="mt-8" title={s.n}
+      <PageHeader size="plugin" className="mt-8" title={skillTitle(s)}
         leading={(
           <span aria-hidden="true" className={cn('flex size-16 flex-none items-center justify-center rounded-plugin-card bg-card shadow-plugin-ring', locked && 'text-foreground-3')}>
             <Icon name={s.icon} size={30} />
           </span>
         )}
-        description={keepUnitsTogether(s.d)}
+        description={keepUnitsTogether(skillLine(s))}
         actions={!locked && <>
           {canChange && (
             <Button variant="ghost" size="lg" data-skill-delete aria-label="Delete skill"

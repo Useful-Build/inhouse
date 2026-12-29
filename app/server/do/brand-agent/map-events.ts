@@ -11,6 +11,7 @@ import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
 import { GENERIC_LABEL, TOOL_INPUTS_LABEL } from '../../../shared/step-words.ts'
 import { TEAM_RULE_LABEL } from '../../../shared/step-later.ts'
+import { GATEWAY_SPEND_LIMIT_MESSAGE } from '../../egress/http.ts'
 import { isSchemaAsk } from '../../egress/listed-writes.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
 import { KINDS, MARKER_SOURCE, marker } from '../../trace/scrub-marker.ts'
@@ -468,6 +469,12 @@ function labelOf(block: Record<string, unknown>, name: string, label: string): s
   return label === GENERIC_LABEL && name.startsWith(ACTIONS_TOOL_PREFIX) && isRecord(block.input) && isSchemaAsk(block.input) ? TOOL_INPUTS_LABEL : label
 }
 
+/**
+ * The engine writes an API error into the chat as a text of its own, behind "API Error: <status>". Our spending limit is
+ * a whole sentence for the person, so it shows alone; every other error keeps the engine's words.
+ */
+const ENGINE_SPEND_LIMIT = `API Error: 400 ${GATEWAY_SPEND_LIMIT_MESSAGE}`
+
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
   if (truncated || message.type !== 'assistant') return []
@@ -483,7 +490,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
     if (block.type === 'text' && typeof block.text === 'string' && block.text !== '' && !subagent) {
       const checked = block[LINKS_CHECKED] === true
       const toolLinks = checked ? stampedToolLinks(block[TOOL_LINKS]) : []
-      out.push({ kind: 'text', text: block.text, ...(checked ? { linksChecked: true as const } : {}), ...(toolLinks.length > 0 ? { toolLinks } : {}) })
+      out.push({ kind: 'text', text: block.text === ENGINE_SPEND_LIMIT ? GATEWAY_SPEND_LIMIT_MESSAGE : block.text, ...(checked ? { linksChecked: true as const } : {}), ...(toolLinks.length > 0 ? { toolLinks } : {}) })
     }
     // The SDK's own `StructuredOutput` tool carries the run's answer (up to 256 KiB in this message), never a work row
     // or a trace step (PR 5, ask C): the value is kept once, from the terminal event, capped at 64 KiB.

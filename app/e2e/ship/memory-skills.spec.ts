@@ -322,8 +322,8 @@ test("S5: An Admin's own team fact waits for an Approve like anyone's, on a page
 test('S6: The Skills page lists PDF, Word, Spreadsheet, Slides, Skill Creator and About Inhouse with no stage tags', async ({ context, page }) => {
   await openAs(context, page, 'dana', '#/skills')
   await expect(page.getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
-  // The product lists ours by the skill's own name (`GET /api/skills`).
-  for (const name of ['pdf', 'word', 'spreadsheet', 'slides', 'skill-creator', 'about-inhouse', 'skill-scanner', 'brand-writing', 'design-taste', 'visual-design', 'images']) {
+  // The product lists ours by the title people read (`GET /api/skills`).
+  for (const name of ['PDF reports', 'Word documents', 'Spreadsheets', 'Slide decks', 'Skill creator', 'About Inhouse', 'Skill scanner', 'Brand writing', 'Design polish', 'Visual design', 'Images']) {
     const open = page.getByRole('button', { name, exact: true })
     await expect(open, `${name} is listed`).toBeVisible()
     // The deepest row element holding the name's button is the name line: a locked skill has its stage tag there.
@@ -388,7 +388,7 @@ test('S10: The maker deletes a skill and it is gone; another Member can\'t see o
     // A new skill is the maker's alone until it's shared: another Member doesn't see it, and the server
     // answers their delete as if it weren't there.
     const leo = await pageFor(browser, 'leo', '#/skills')
-    await expect(main(leo).getByRole('button', { name: 'pdf', exact: true })).toBeVisible()
+    await expect(main(leo).getByRole('button', { name: 'PDF reports', exact: true })).toBeVisible()
     await expect(main(leo).getByRole('button', { name: SKILL, exact: true })).toHaveCount(0)
     const theirs = (await api(page, 'GET', '/api/skills')).json as { n: string; id: string; rev: number }[]
     const made = theirs.find(s => s.n === SKILL)

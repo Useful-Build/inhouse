@@ -6,6 +6,7 @@
 import { ACTION_WORDS } from '../../egress/actions.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { capUtf8 } from '../../../shared/cap-utf8.ts'
+import { GATEWAY_SPEND_LIMIT_MESSAGE } from '../../egress/http.ts'
 import { TOOL_ERROR_MAX_BYTES, TOOL_ERROR_SCAN_BYTES, helperName, helperReason, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { HELPER_NAME_MAX_CHARS, HELPER_SUMMARY_MAX_CHARS } from '../../../shared/contract/runs.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
@@ -52,6 +53,11 @@ describe('mapSdkMessage (failure 3)', () => {
       { kind: 'step', label: 'Checking what it remembers', tool: 'mcp__inhouse__memory_search', toolUseId: 'tu' },
       { kind: 'step', label: 'Using one of your tools', tool: 'Mystery', toolUseId: 'tu2' },
     ])
+  })
+  it("our spending limit shows as our own sentence, without the engine's prefix; every other error keeps its words", () => {
+    const said = (text: string) => mapSdkMessage({ type: 'assistant', parent_tool_use_id: null, error: 'invalid_request', message: { content: [{ type: 'text', text }] } }, false)
+    expect(said(`API Error: 400 ${GATEWAY_SPEND_LIMIT_MESSAGE}`)).toEqual([{ kind: 'text', text: GATEWAY_SPEND_LIMIT_MESSAGE }])
+    for (const other of ['API Error: 400 This task is too long for the model to read.', 'API Error: 529 Overloaded', `He said: API Error: 400 ${GATEWAY_SPEND_LIMIT_MESSAGE}`]) expect(said(other)).toEqual([{ kind: 'text', text: other }])
   })
   it("a save for the whole team says it proposes a rule, one for the person that it saves a memory", () => {
     const label = (input: unknown) => mapSdkMessage({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name: 'mcp__inhouse__memory_save', input }] } }, false)

@@ -12,22 +12,22 @@ const pg = await qa.open("__TARGET__/#/tools");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const ORIGIN = new URL("__TARGET__").origin;
 const main = pg.getByRole("main");
-// The lists have loaded once a section heading shows ("Needs you N", "Connected N" or "Not connected N").
-const listed = main.getByRole("heading", { level: 2, name: /^(Needs you|Not connected|Connected) \d/ }).first();
-// The vendor's rows in the Connected section only: the grid right after the "Connected N" heading's
-// header (plugin-card.tsx, PluginSection). Read in the page, as Aside's locators take no relative xpath.
-const connectedCount = () => main.evaluate((m, v) => {
-  const h = [...m.querySelectorAll("h2")].find((x) => /^Connected/.test(x.textContent.trim()));
-  const grid = h?.parentElement?.parentElement?.nextElementSibling;
-  return grid ? [...grid.querySelectorAll("button")].map((b) => b.textContent.replace(/\s+/g, " ").trim())
-    .filter((t) => t.startsWith(v) && !/Finish connecting|Needs review|Being connected|Waiting on an admin|Not connected/.test(t)).length : 0;
-}, VENDOR);
+// The lists have loaded once a section heading shows ("Needs you N", or a category's, as "Marketing N").
+const listed = main.getByRole("heading", { level: 2, name: /^(Needs you|Store and shipping|Money|Customers|Marketing|Team and files) ?\d/ }).first();
+// The vendor's cards, wherever they are in the list, each with how it stands: a card's name is its button, and one with
+// no page yet is named by its "+". A long section folds, so each is opened first.
+const cards = async () => {
+  const folded = main.getByRole("button", { name: /^Show all, / });
+  for (let i = 0; i < 6 && (await folded.count()); i++) await qa.click(folded.first(), "Show all");
+  return main.evaluate((m, v) => [...m.querySelectorAll("[data-tool-row]")]
+    .filter((c) => c.querySelector("[data-card-open]")?.textContent.trim() === v || [...c.querySelectorAll("button")].some((b) => b.getAttribute("aria-label") === `Connect, ${v}`))
+    .map((c) => (c.querySelector('[role=img][aria-label="Connected"]') ? "connected" : c.hasAttribute("data-needs") ? "needs you" : c.hasAttribute("data-not-connected") ? "offered" : "other")), VENDOR);
+};
+const countOf = async (how) => (await cards()).filter((c) => c === how).length;
 // A first connect sends the default levels by itself, so the next thing after consent is this heading.
 const done = pg.getByRole("heading", { name: `${VENDOR} is connected`, exact: true });
 const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to )/ });
 const v = VENDOR.replace(".", "\\.");
-// A vendor's card has one button by its name.
-const entries = main.getByRole("button", { name: new RegExp(`^${v}`) });
 const onInhouse = () => new URL(pg.url()).origin === ORIGIN;
 
 let already = false;
@@ -35,17 +35,17 @@ await qa.step(`Start ${VENDOR}'s connect`, async () => {
   await qa.check(`${VENDOR} has a known address`, async () => typeof ADDRESS === "string");
   await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Connectors" }), "Tools", { timeout: 6000 });
   await qa.waitFor(listed, "The tools lists", { timeout: 6000 });
-  already = (await connectedCount()) > 0;
+  already = (await countOf("connected")) > 0;
   if (already) {
     await qa.check(`SKIPPED: ${VENDOR} is already connected, so the connect wasn't exercised (disconnect it on house first)`, async () => false);
   } else {
-    const resume = main.getByRole("button", { name: new RegExp(`^(Continue|Review tools|Try again|Connect), ${v}$`) }).first();
+    const resume = main.getByRole("button", { name: new RegExp(`^(Continue|Finish|Sign in|Sign in again|Add key|Try again|Connect), ${v}$`) }).first();
     if (await resume.count()) await qa.click(resume, await resume.getAttribute("aria-label"));
     else {
       qa.note(`no entry for ${VENDOR}: connecting from its address`);
       await qa.click(main.getByRole("button", { name: "Add by address" }), "Add by address");
       await qa.fill(pg.getByRole("textbox", { name: "Address" }), ADDRESS, { label: "Address" });
-      await qa.click(pg.getByRole("button", { name: /^Check (the )?address/ }), "Check the address");
+      await qa.click(pg.getByRole("button", { name: /^(Continue|Check (the )?address)$/ }), "Check the address");
     }
   }
 });
@@ -64,30 +64,30 @@ if (!already) {
       await qa.waitFor(allow, "The vendor's consent button", { timeout: 8000 });
       await qa.click(allow, "Allow");
     }
-    // Back on Inhouse it may land on the connect dialog, on Tools with the entry now "Needs review", or
+    // Back on Inhouse it may land on the connect dialog, on Tools with the entry now to finish, or
     // on the tools-read error. The page navigates under the wait, so each look is retried (capped at 20 s).
-    const failed = pg.getByText("We couldn't read the tools");
-    const review = main.getByRole("button", { name: `Review tools, ${VENDOR}`, exact: true });
+    const failed = pg.getByText("We couldn't read its actions");
+    const review = main.getByRole("button", { name: `Finish, ${VENDOR}`, exact: true });
     let reason = "";
     for (const end = Date.now() + 20000; Date.now() < end;) {
       try {
         if (await done.isVisible()) break;
         if (await failed.isVisible()) { reason = ((await pg.getByText(/^Reason /).first().innerText().catch(() => "")) || "no reason shown").replace(/\s+/g, " "); break; }
-        if (onInhouse() && (await review.isVisible())) await qa.click(review, "Review tools");
+        if (onInhouse() && (await review.isVisible())) await qa.click(review, "Finish");
       } catch (e) {
         if (!/context|navigat|detached/i.test(String(e))) throw e;
       }
       await qa.hold(500);
     }
-    if (reason) qa.note(`Inhouse couldn't read ${VENDOR}'s tools: ${reason}`);
-    if (reason || !(await done.isVisible())) throw new Error(reason ? `Inhouse couldn't read ${VENDOR}'s tools (${reason})` : `"${VENDOR} is connected" never showed within 20 s`);
+    if (reason) qa.note(`Inhouse couldn't read ${VENDOR}'s actions: ${reason}`);
+    if (reason || !(await done.isVisible())) throw new Error(reason ? `Inhouse couldn't read ${VENDOR}'s actions (${reason})` : `"${VENDOR} is connected" never showed within 20 s`);
   });
 
   await qa.step(`${VENDOR} is connected: Overview and Permissions`, async () => {
     const text = await pg.getByRole("dialog").innerText();
     await qa.check("No version_unsupported", async () => !/version_unsupported/i.test(text));
-    await qa.check("The connect page says what it can use", async () => new RegExp(`Your Inhouse agent can use \\d+ ${v} tools?`).test(text));
-    await qa.click(pg.getByRole("button", { name: "Review each tool" }), "Review each tool");
+    await qa.check("The connect page says it can be used", async () => /Inhouse can use it from your next task/.test(text));
+    await qa.click(pg.getByRole("button", { name: `Open ${VENDOR}`, exact: true }), `Open ${VENDOR}`);
     const tabs = pg.getByRole("tablist", { name: VENDOR });
     await qa.waitFor(tabs, `${VENDOR}'s page`, { timeout: 6000 });
     await qa.click(tabs.getByRole("tab", { name: "Permissions" }), "Permissions");
@@ -97,20 +97,20 @@ if (!already) {
   await qa.step(`One ${VENDOR} entry is left`, async () => {
     await pg.goto("__TARGET__/#/tools");
     await qa.waitFor(listed, "The tools lists", { timeout: 6000 });
-    await qa.check(`${VENDOR} is under Connected`, async () => (await connectedCount()) === 1);
-    const remove = main.getByRole("button", { name: `Remove, ${VENDOR}`, exact: true });
-    const extras = await remove.count();
-    if ((await entries.count()) > 1 && extras) {
+    await qa.check(`${VENDOR} is connected`, async () => (await countOf("connected")) === 1);
+    // An unfinished one is removed on its own page, opened by its card's name.
+    if ((await countOf("needs you")) > 0) {
       qa.note(`removing an extra unfinished ${VENDOR} entry`);
-      await qa.click(remove.first(), "Remove the extra entry");
+      await qa.click(main.locator("[data-needs]").getByRole("button", { name: VENDOR, exact: true }).first(), `The unfinished ${VENDOR}`);
+      await qa.click(main.getByRole("button", { name: `Remove ${VENDOR}`, exact: true }), "Remove the extra entry");
       const dialog = pg.getByRole("dialog", { name: `Remove ${VENDOR}`, exact: true });
       await qa.waitFor(dialog, "Remove asks first", { timeout: 5000 });
       await qa.click(dialog.getByRole("button", { name: "Remove", exact: true }), "Remove");
       await qa.waitFor(dialog, "The dialog closes", { state: "hidden", timeout: 5000 });
-      // The dialog closes before the removal finishes (Tools.tsx remove), so wait until one fewer
-      // Remove button is left (the last one is gone) before counting.
-      await qa.waitFor(remove.nth(extras - 1), "The extra entry is gone", { state: "detached", timeout: 10000 });
+      // The page stays until the removal answers, then goes back to the list.
+      await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Connectors" }), "Back on Connectors", { timeout: 15000 });
+      await qa.waitFor(listed, "The tools lists", { timeout: 6000 });
     }
-    await qa.check(`Exactly one ${VENDOR} entry, and it's connected`, async () => (await entries.count()) === 1 && (await connectedCount()) === 1);
+    await qa.check(`Exactly one ${VENDOR} entry, and it's connected`, async () => (await cards()).length === 1 && (await countOf("connected")) === 1);
   });
 }

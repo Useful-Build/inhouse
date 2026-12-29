@@ -4,14 +4,14 @@
 //     or reads route 84 twice, or re-reads the list on the way in;
 //  2. the page lays out twice: the side rail moves sideways when the instructions arrive, or the instructions' card isn't there
 //     until they do;
-//  3. a word on the page isn't the skill's: a hand-written description, a made-up summary, a second "Made by";
-import { readFileSync } from 'node:fs'
+//  3. a word on the page isn't the skill's: the description written for the agent, a made-up summary, a second "Made by";
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
+import { settleAnimations } from '../support/settle-animations.js'
 
-const skillFile = (name: string) => readFileSync(new URL(`../../runner/image/plugin/skills/${name}/SKILL.md`, import.meta.url), 'utf8')
-const descriptionOf = (name: string) => /^description: (.*)$/m.exec(skillFile(name))![1]!
+/** The line written for people (WORDS in server/skills/list.ts). */
+const PDF_LINE = 'Makes PDF reports and one-pagers, and reads the PDFs you attach.'
 const ARTICLE = 'article[aria-labelledby="skill-instructions"]'
 const RAIL = 'aside[aria-label="About this skill"]'
 const EXAMPLES = ["Turn last week's sales into a one-page PDF.", 'Make a printable price list of our products as a PDF.', "Make a one-page PDF of this month's best-selling products."]
@@ -60,13 +60,15 @@ test("Opening a skill: the instructions appear once and stay, the page reads rou
     if (path === '/api/skills/pdf') reads.page++
   })
   await open(page, 'admin', '#/skills')
-  const row = page.getByRole('main').getByRole('button', { name: 'pdf', exact: true })
+  const row = page.getByRole('main').getByRole('button', { name: 'PDF reports', exact: true })
   await expect(row).toBeVisible()
+  await settleAnimations(page)
+  await page.screenshot({ path: test.info().outputPath('skills-built-in.png') })
   const listReadsBefore = reads.list
   await page.evaluate(() => (window as unknown as { skillWatch: Watched }).skillWatch.reset())
 
   await row.click()
-  await expect(page.getByRole('heading', { level: 1, name: 'pdf', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'PDF reports', exact: true })).toBeVisible()
   // The layout is whole from the first paint: the instructions' card and the rail.
   await expect(page.getByRole('heading', { name: 'Instructions' })).toBeVisible()
   await expect(page.locator(RAIL)).toBeVisible()
@@ -82,8 +84,8 @@ test("Opening a skill: the instructions appear once and stay, the page reads rou
   await page.getByRole('main').getByRole('button', { name: 'Skills', exact: true }).click()
   await expect(row).toBeVisible()
   await page.evaluate(() => (window as unknown as { skillWatch: Watched }).skillWatch.reset())
-  await page.getByRole('main').getByRole('button', { name: 'word', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'word', exact: true })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'Word documents', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Word documents', exact: true })).toBeVisible()
   await expect(page.locator(ARTICLE)).toContainText('python-docx')
   const second = await watched(page)
   expect(second.removed).toBe(0)
@@ -96,15 +98,17 @@ test("A skill's page says only the skill's own words and the page's fixed labels
   await open(page, 'admin', '#/skills/pdf')
   await expect(page.locator(ARTICLE)).toContainText('reportlab')
   await expect(page.getByRole('button', { name: EXAMPLES[0] })).toBeVisible()
+  await settleAnimations(page)
+  await page.screenshot({ path: test.info().outputPath('skill-page-built-in.png') })
   const words = await ownWords(page)
   const allowed: (string | RegExp)[] = [
-    'Skills', 'pdf', descriptionOf('pdf'), 'Use', 'Try asking', ...EXAMPLES, 'Instructions',
+    'Skills', 'PDF reports', PDF_LINE, 'Use', 'Try asking', ...EXAMPLES, 'Instructions',
     'About', 'Made by', 'Inhouse', 'Who can change it', 'Changed', /^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$|^Today$/,
   ]
   const stray = words.filter(w => !allowed.some(a => (typeof a === 'string' ? a === w : a.test(w))))
   expect(stray, 'text on the page that is not the skill\'s own words or a fixed label').toEqual([])
-  // The list line is the file's description, word for word.
-  expect(words).toContain(descriptionOf('pdf'))
+  // The line written for people, never the one the agent reads.
+  expect(words).toContain(PDF_LINE)
   // "Made by" is said once: in the side rail, not again under the title.
   expect(words.filter(w => /made by|by inhouse/i.test(w))).toEqual(['Made by'])
 })
@@ -128,7 +132,7 @@ test("a skill's references wait for its instructions, and an opened reference st
     await route.fulfill({ status: res.status(), contentType: 'application/json', body: JSON.stringify({ ...read, body: long, references: refs }) })
   })
   await open(page, 'admin', '#/skills/pdf')
-  await expect(page.getByRole('heading', { level: 1, name: 'pdf', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'PDF reports', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Pages', exact: true })).toHaveCount(0)
   const ref = page.getByRole('button', { name: 'Seasonal demand', exact: true })
   await expect(ref).toHaveCount(0)
