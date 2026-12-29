@@ -114,7 +114,7 @@ describe('P4 lines (wave-4 PR0)', () => {
   it('routine lines take a routine id (rt_ or a system id), never its name or instruction (failure 6)', () => {
     for (const routineId of [rt, 'routine-morning-check']) expect(ok({ action: 'routine.deleted', routineId }), routineId).toBe(true)
     for (const routineId of [...texts, 'rt_short', 'Routine-morning-check', 'routine-', `rt_${'A'.repeat(23)}`, '']) {
-      for (const action of ['routine.deleted', 'routine.restored']) expect(ok({ action, routineId }), `${action} ${routineId}`).toBe(false)
+      for (const action of ['routine.deleted', 'routine.restored', 'routine.purged']) expect(ok({ action, routineId }), `${action} ${routineId}`).toBe(false)
     }
     expect(ok({ action: 'routine.created', routineId: rt, need: 0, name: 'Morning check' })).toBe(false)
     expect(ok({ action: 'routine.updated', routineId: rt, changed: ['instruction'], instruction: 'Check refunds' })).toBe(false)

@@ -89,12 +89,13 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 173 */ { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
   // A saved deck's PDF preview: the same people as the deck's download (row 41).
   /* 174 */ { method: 'GET', pattern: '/api/files/:fileId/preview', class: 'baseline', allow: ['member', 'admin'] },
-  // P4 W2 (p4-w2.md section 9, OC 5): the Routines page is everyone's. Who may switch, delete or restore is the handler's.
+  // P4 W2 (p4-w2.md section 9, OC 5): the Routines page is everyone's. Who may switch, delete, restore or remove for good is the handler's.
   /* 52 */ { method: 'GET', pattern: '/api/routines', class: 'baseline', allow: ['member', 'admin'] },
   /* 53 */ { method: 'PUT', pattern: '/api/routines/:id/enabled', class: 'baseline', allow: ['member', 'admin'] },
   /* 54 */ { method: 'POST', pattern: '/api/routines/:id/run', class: 'baseline', allow: ['member', 'admin'] },
   /* 55 */ { method: 'POST', pattern: '/api/routines/:id/delete', class: 'baseline', allow: ['member', 'admin'] },
   /* 56 */ { method: 'POST', pattern: '/api/routines/:id/restore', class: 'baseline', allow: ['member', 'admin'] },
+  /* 194 */ { method: 'POST', pattern: '/api/routines/:id/purge', class: 'baseline', allow: ['member', 'admin'] },
   // P5 W1 (p5-w1.md section 9): Admins only. Route B is a GET the AS redirects the browser to, on the app's host (the
   // hub's one return address): it needs the Access session like any route (401 before routing without one; a top-level
   // redirect carries it), so no open row. Its CSRF guard is the state's member binding at the hub.

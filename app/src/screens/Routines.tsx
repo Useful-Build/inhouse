@@ -23,8 +23,8 @@ import type { Actions, Item } from './routine-lines'
 import { closeRoutine, dropRoutineEntry, openRoutine, settleRoutineEntry, useRoutineRoute } from './routine-route'
 import { doesWord, lastOf, listWords, manages, onlyMakerLine, personalNote, rowOf, scheduleChip, statusWord, toolsOf } from './routine-lines'
 
-/** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const DELETED_SHOWN = 5
+/** The schedule chip's clock: where a later trigger (a tool's event) will sit, so its tooltip says what it means now. */
 const TRIGGER_TIP = 'Runs on a schedule. Later it can also run when a tool sends an event.'
 /** A built-in check stays restorable; a team routine is listed for 30 days. */
 const restoreWords = (gone: readonly RoutineDef[]) => !gone.some(r => r.builtIn) ? 'Deleted routines can be restored for 30 days.'
@@ -47,6 +47,7 @@ export function Routines() {
   // A link the app didn't write (typed, or Today's report link) gets the list and the routine under it, so Back walks them.
   useEffect(() => { settleRoutineEntry() }, [route?.id, route?.chatId])
   const [deleting, setDeleting] = useState<Item | null>(null)
+  const [purging, setPurging] = useState<RoutineDef | null>(null)
   const all: RoutineDef[] = [
     ...data.routines,
     ...st.routinesExtra.map(r => ({ need: 1 as const, rev: 1, by: userName(ctx), ...r, what: `Created in a task: "${r.what}"` })),
@@ -57,8 +58,8 @@ export function Routines() {
     const key = `r:${r.id}`
     return { r, id: r.id, locked, key, on: !locked && (st.toggles[key] ?? true) }
   })
-  // Listed until restored: a delete asked for in a task shows no Undo, and the toast's lasts seconds.
-  const gone = [...all, ...(data.deletedRoutines ?? []).filter(r => !all.some(x => x.id === r.id))].filter(r => st.routinesDeleted[r.id])
+  // Listed until restored or removed for good: a delete asked for in a task shows no Undo, and the toast's lasts seconds.
+  const gone = [...all, ...(data.deletedRoutines ?? []).filter(r => !all.some(x => x.id === r.id))].filter(r => st.routinesDeleted[r.id] && !st.routinesPurged[r.id])
   const gate = gateOf(data, 'routines')
   const open = route ? list.find(it => it.id === route.id) ?? null : null
   // A link to a routine that isn't here (deleted, or never was) lands on the list, and says so.
@@ -103,6 +104,13 @@ export function Routines() {
     // A refusal (the routine limit, someone else changed it) has the agent's own notice.
     agent.restoreRoutine(r.id).then(() => showToast(`Restored ${r.name}`, { icon: 'check' }), (e: unknown) => console.warn('Inhouse: the routine was not restored.', e))
   }
+  const confirmPurge = () => {
+    if (!purging) return
+    const { id, name } = purging
+    setPurging(null)
+    // A refusal has the agent's own notice.
+    agent.purgeRoutine(id).then(() => showToast(`Removed ${name}`, { icon: 'delete' }), (e: unknown) => console.warn('Inhouse: the routine was not removed.', e))
+  }
   const row = (it: Item) => <RoutineRow key={it.id} it={it} ctx={ctx} phone={phone} paused={paused} actions={actions} current={open?.id === it.id} />
 
   return (
@@ -140,6 +148,8 @@ export function Routines() {
                 {r.canManage === false
                   ? <span className="text-sm text-muted-foreground">{r.builtIn ? 'Only an admin can restore it.' : onlyMakerLine(r.by, 'restore')}</span>
                   : <Button variant="outline" size="sm" data-reveal aria-label={`Restore ${r.name}`} className={cn(phone && TAP)} onClick={() => restore(r)}>Restore</Button>}
+                {/* A built-in check has none: nothing but its Restore brings one back. */}
+                {r.canManage !== false && !r.builtIn && <DeletedMenu name={r.name} phone={phone} onRemove={() => setPurging(r)} />}
               </li>
             ))}
           </ul>
@@ -151,6 +161,11 @@ export function Routines() {
       {deleting && (
         <Confirm label="Delete routine" title={`Delete ${deleting.r.name}?`} action="Delete" onCancel={() => setDeleting(null)} onConfirm={confirmDelete}>
           It stops running for everyone on the team. You can restore it from this page{deleting.r.builtIn ? ' at any time' : ' for 30 days'}.
+        </Confirm>
+      )}
+      {purging && (
+        <Confirm label="Remove routine" title={`Remove ${purging.name} for good?`} action="Remove" onCancel={() => setPurging(null)} onConfirm={confirmPurge}>
+          Its past runs stay in Activity.
         </Confirm>
       )}
     </Page>
@@ -228,6 +243,21 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
         </div>
       )}
     </li>
+  )
+}
+
+function DeletedMenu({ name, phone, onRemove }: { name: string; phone: boolean; onRemove: () => void }) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <IconButton icon="more_horiz" label={`Actions for ${name}`} tip={false} size={18} className={cn(phone && TAP)} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" collisionPadding={16} aria-label="Deleted routine actions" aria-labelledby={undefined} className="border-input">
+        <MenuItem variant="destructive" onSelect={onRemove}>
+          <Icon name="delete" size={18} />Remove now
+        </MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

@@ -26,6 +26,7 @@ export const WATCH_EXEMPT: Readonly<Record<string, string>> = {
   runRoutine: "not optimistic by design: `routineRuns` gets the run only from the server's answer, so 'shows at once' can't hold; and on a build without containers the run can't end",
   deleteRoutine: "the shared 'a routine made in a chat carries a rev' case follows a deleted routine in `getSnapshot().routinesExtra`, which the real client never fills (it keeps deleted routines in `routinesGone`); the real client's delete is covered by watch.live.test.ts",
   restoreRoutine: "the shared case deletes `routines[0]` and then restores `routines[0]` again, a routine the mock still lists but the real client has moved to `routinesGone`; the real client's restore is covered by watch.live.test.ts",
+  purgeRoutine: "as restoreRoutine, and no reset could bring the seed's routine back; the real client's is covered by http/routines.test.ts and e2e/api/routines.spec.ts",
 }
 
 /** Served only on the multi-config build with containers (`E2E_WATCH_BUILD=1`): a Today card to set aside comes from a morning check run. */
@@ -50,6 +51,7 @@ export function watchRoute(method: string, args: unknown[]): { verbs: string[]; 
     case 'runRoutine': return { verbs: ['POST'], path: `/api/routines/${enc(args[0])}/run` }
     case 'deleteRoutine': return { verbs: ['POST'], path: `/api/routines/${enc(args[0])}/delete` }
     case 'restoreRoutine': return { verbs: ['POST'], path: `/api/routines/${enc(args[0])}/restore` }
+    case 'purgeRoutine': return { verbs: ['POST'], path: `/api/routines/${enc(args[0])}/purge` }
     case 'setToggle': {
       const key = String(args[0])
       return key.startsWith('r:') ? { verbs: ['PUT'], path: `/api/routines/${enc(key.slice(2))}/enabled` } : null

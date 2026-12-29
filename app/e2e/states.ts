@@ -334,6 +334,22 @@ export const STATES: UiState[] = [
     },
   },
   {
+    // A deleted routine's own "···" menu, with Remove now, beside its Restore.
+    name: 'act-routine-remove', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    act: async page => {
+      const main = page.locator('main')
+      const row = main.getByRole('listitem').filter({ hasText: 'Made by' }).first()
+      const name = (await row.locator('[data-routine-open]').textContent())!
+      await row.getByRole('button', { name: /^Actions for / }).click()
+      await page.getByRole('menuitem', { name: 'Delete' }).click()
+      await page.getByRole('dialog', { name: 'Delete routine' }).getByRole('button', { name: 'Delete', exact: true }).click()
+      const gone = main.locator('[data-deleted-routine]').filter({ hasText: name })
+      await gone.scrollIntoViewIfNeeded()
+      await gone.getByRole('button', { name: `Actions for ${name}` }).click()
+      await expect(page.getByRole('menuitem', { name: 'Remove now' })).toBeVisible()
+    },
+  },
+  {
     // The built-in check's sheet as it opens: "Reads" folded to one line (the read tools' logos and "1 off"), Last runs in view.
     name: 'act-routine-reads', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
     settings: { 't:check_off': 'gorgias' },

@@ -517,7 +517,7 @@ export class HttpAgentReads extends HttpAgentBase {
     try {
       const list = await this.fresh('routines', () => readRoutines(this.http), false)
       if (list === null) return
-      this.commit(this.withRoutines(this.s, list.routines, list.deleted, list.enabled))
+      this.commit(this.withRoutines(this.s, list.routines, list.deleted, list.enabled, list.purged))
       this.setStatus('routines', { status: 'ready' })
     } catch (e) {
       if (refresh) return this.afterRefreshFailed(e, 'Routines')
@@ -782,15 +782,19 @@ export class HttpAgentReads extends HttpAgentBase {
   /**
    * The list as the server said it: the routines, the deleted ones, each one's switch (`r:<id>`) and `routinesDeleted`. A
    * routine with a write still on its way keeps what's on screen for it (its switch, its deleted mark): the write's own
-   * answer settles it, never a read that left before it.
+   * answer settles it, never a read that left before it. One removed for good stays so whatever a read says (it never comes
+   * back), and reads as deleted.
    */
-  private withRoutines(s: Slices, live: RoutineDef[], gone: RoutineDef[], enabled: Record<string, boolean>): Slices {
+  private withRoutines(s: Slices, live: RoutineDef[], gone: RoutineDef[], enabled: Record<string, boolean>, purged: string[]): Slices {
     const busy = (id: string) => this.depthOf(`r:${id}`) > 0 || this.depthOf(`routine:${id}`) > 0
     const toggles = Object.fromEntries(Object.entries(s.state.toggles).filter(([key]) => !key.startsWith('r:') || busy(key.slice(2))))
     for (const [id, on] of Object.entries(enabled)) if (!busy(id)) toggles[`r:${id}`] = on
     const routinesDeleted: Record<string, true> = {}
     for (const r of gone) if (!busy(r.id)) routinesDeleted[r.id] = true
     for (const [id, v] of Object.entries(s.state.routinesDeleted)) if (busy(id) && v) routinesDeleted[id] = true
-    return { ...s, routines: live, routinesGone: gone, state: { ...s.state, toggles, routinesDeleted } }
+    const routinesPurged = { ...s.state.routinesPurged }
+    for (const id of purged) routinesPurged[id] = true
+    for (const id of Object.keys(routinesPurged)) routinesDeleted[id] = true
+    return { ...s, routines: live, routinesGone: gone, state: { ...s.state, toggles, routinesDeleted, routinesPurged } }
   }
 }

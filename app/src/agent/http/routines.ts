@@ -1,4 +1,4 @@
-// The Routines page over HTTP (routes 52 to 56, 86 and 175): the list, a routine's switch, Run now, delete and restore,
+// The Routines page over HTTP (routes 52 to 56, 86, 175 and 194): the list, a routine's switch, Run now, delete, restore and remove for good,
 // one routine's recent runs and one run's chat. Plain
 // request builders (no zod here: the entry's size budget); the transport parses every answer through the shared schema,
 // and the client (client.ts) makes the writes optimistic. A routine's switch is the `r:<id>` toggle (`setToggle`).
@@ -23,8 +23,8 @@ export const newRunKey = (): string => crypto.randomUUID().replaceAll('-', '')
 export const postRoutineRun = (http: Transport, k: Contract, id: string, clientKey: string): Promise<RoutineRun> =>
   http.call({ method: 'POST', path: path(id, 'run'), schema: 'routineRun', json: k.BODIES.routineRun.parse({ clientKey }) })
 
-/** Routes 55 and 56: delete or restore, against the routine's `rev`. Answers the routine and its switch. */
-export const postRoutineRev = (http: Transport, k: Contract, id: string, what: 'delete' | 'restore', ifRev: number): Promise<RoutineState> =>
+/** Routes 55, 56 and 194: delete, restore or remove for good, against the routine's `rev`. Answers the routine and its switch. */
+export const postRoutineRev = (http: Transport, k: Contract, id: string, what: 'delete' | 'restore' | 'purge', ifRev: number): Promise<RoutineState> =>
   http.call({ method: 'POST', path: path(id, what), schema: 'routineState', json: k.BODIES.routineRev.parse({ ifRev }) })
 
 /** Route 86: one routine's own recent runs, newest first. */

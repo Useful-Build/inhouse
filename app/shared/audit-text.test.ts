@@ -84,6 +84,7 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
     expect(auditText({ action: 'routine.enabled', routineId: rt, on: false }, names)).toEqual({ what: 'turned a routine off', detail: '' })
     expect(auditText({ action: 'routine.deleted', routineId: rt }, names)).toEqual({ what: 'deleted a routine', detail: '' })
     expect(auditText({ action: 'routine.restored', routineId: rt }, names)).toEqual({ what: 'brought back a routine', detail: '' })
+    expect(auditText({ action: 'routine.purged', routineId: rt }, names)).toEqual({ what: 'removed a deleted routine for good', detail: '' })
     expect(auditText({ action: 'routine.run_now', routineId: rt, slotKey: `now|${rt}|ck_12345678` }, names)).toEqual({ what: 'ran a routine now', detail: '' })
   })
   it('says what happened in the Library, with the type and size of an upload', () => {
@@ -105,7 +106,7 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
     expect(auditText(sample['today.rule_removed'], names)).toEqual({ what: 'removed a rule from the store check', detail: 'Low stock' })
   })
   it('never shows an id', () => {
-    for (const action of ['routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.run_now', 'library.uploaded', 'library.deleted', 'library.restored', 'today.set_aside'] as const) {
+    for (const action of ['routine.created', 'routine.updated', 'routine.enabled', 'routine.deleted', 'routine.restored', 'routine.purged', 'routine.run_now', 'library.uploaded', 'library.deleted', 'library.restored', 'today.set_aside'] as const) {
       const t = auditText(sample[action], names)
       expect(`${t.what} ${t.detail}`, action).not.toMatch(/rt_|f_A|p_A|now\|/)
     }

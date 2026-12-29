@@ -82,6 +82,8 @@ export const AgentStateSchema = z.object({
   setAside: z.record(z.string(), SetAsideRecordSchema),
   /** Routines a person deleted, by the routine's `id`. */
   routinesDeleted: flags,
+  /** Deleted routines a person removed for good, by the routine's `id` (each is in `routinesDeleted` too): listed nowhere, never restored. */
+  routinesPurged: flags,
   /** Routines a person ran with Run now, newest first. */
   routineRuns: z.array(RoutineRunSchema),
   // ---------- managing chats ----------

@@ -90,3 +90,46 @@ test('a built-in check says it stays restorable, in the delete confirm and under
   expect(host.textContent).toContain('Built-in checks can be restored at any time.')
   expect(host.textContent).not.toContain('30 days')
 })
+
+/** Opens a deleted routine's "···" menu; null when it has none. */
+const menuOf = async (name: string) => {
+  const b = host.querySelector<HTMLButtonElement>(`button[aria-label="Actions for ${name}"]`)
+  if (!b) return null
+  await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  return document.querySelector<HTMLElement>('[role="menu"]')
+}
+const press = (box: ParentNode, words: string) => act(async () => { [...box.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].find(b => b.textContent!.endsWith(words))!.click() })
+
+test('Remove now asks first, and only then takes the deleted routine off the page for good', async () => {
+  const r = aTeamRoutine()
+  await agent.deleteRoutine(r.id)
+  await open()
+  const purge = vi.spyOn(agent, 'purgeRoutine')
+  await press((await menuOf(r.name))!, 'Remove now')
+  const question = () => document.querySelector<HTMLElement>('[role="dialog"]')
+  expect(question()!.textContent).toContain(`Remove ${r.name} for good?Its past runs stay in Activity.`)
+  await press(question()!, 'Cancel')
+  expect(purge).not.toHaveBeenCalled()
+  expect(deleted()).toEqual([r.id])
+
+  await press((await menuOf(r.name))!, 'Remove now')
+  await press(question()!, 'Remove')
+  expect(purge).toHaveBeenCalledWith(r.id)
+  expect(deleted()).toEqual([])
+  expect(listed()).not.toContain(r.id)
+  await expect(agent.restoreRoutine(r.id)).rejects.toMatchObject({ code: 'not_found' })
+})
+
+test('a deleted built-in check, or one this person may not manage, has no Remove now', async () => {
+  const check = agent.read().routines.find(x => x.builtIn)!
+  const theirs = { ...aTeamRoutine(), id: 'rt_a', name: 'Payouts', canManage: false }
+  const from = agent.read(), snap = agent.getSnapshot()
+  const data = { ...from, deletedRoutines: [theirs] }
+  const state = { ...snap, routinesDeleted: { [check.id]: true as const, rt_a: true as const } }
+  vi.spyOn(agent, 'read').mockReturnValue(data)
+  vi.spyOn(agent, 'getSnapshot').mockReturnValue(state)
+  await open()
+  expect(deleted().sort()).toEqual([check.id, 'rt_a'].sort())
+  expect(await menuOf(check.name)).toBeNull()
+  expect(await menuOf('Payouts')).toBeNull()
+})
