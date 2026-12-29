@@ -32,8 +32,8 @@ const SEGMENT_END = /\s-\s|[.;()[\]–—]/
 const last = (text: string, end: RegExp): string => text.split(end).at(-1)!
 const NOT_SAID = new RegExp(UNSAID, 'iu')
 const CONDITIONAL = new RegExp(CONDITION, 'i')
-/** A step the speaker took on the way, not a condition: "after reviewing the order", "before replying". */
-const STEP_TAKEN = /\b(?:after|when|once|before) (?:\w+ly )?\w+ing\b/gi
+/** A condition, but not a step the speaker took on the way: "after reviewing the order", "before replying". */
+const CONDITIONAL_NOT_A_STEP = /\b(?:if|whenever|until|unless|(?:after|when|once|before)(?! (?:\w+ly )?\w+ing\b))\b/i
 /** What makes a condition reach a past-tense phrase in a later clause: it hasn't come true yet, or it is the approval. */
 const STILL_OPEN = /\b(?:if|unless|until|will)\b|'ll\b/i
 
@@ -135,8 +135,8 @@ function stands(sentence: string, hit: Hit, waits: boolean): boolean {
   // The past tense in a clause of its own says it happened, whatever came before it ("After reviewing the order, I've
   // refunded $5.00"), unless that condition is still open ("Once an admin approves it, I will confirm it was issued").
   const segment = last(before, SEGMENT_END)
-  const reached = !hit.past || STILL_OPEN.test(segment) || UNTIL_APPROVED.test(segment) ? segment : last(before, REACH_END).replace(STEP_TAKEN, '')
-  if (CONDITIONAL.test(reached)) return false
+  const open = !hit.past || STILL_OPEN.test(segment) || UNTIL_APPROVED.test(segment)
+  if (open ? CONDITIONAL.test(segment) : CONDITIONAL_NOT_A_STEP.test(last(before, REACH_END))) return false
   if (/\?[?!]*$/.test(sentence) && !CLAUSE_END.test(after.replace(/[?!]+$/, ''))) return false
   if (hit.kind === 'it' && !NAMES_A_REFUND.test(before)) return false
   // Creating a refund is how the card is made, so it claims nothing once the answer says the refund still waits.
