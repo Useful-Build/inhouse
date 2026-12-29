@@ -58,6 +58,8 @@ function pass(s: string): string {
     // A space only where the tag held two words apart; none before a comma or at a word's edge.
     return /\S/.test(all[at - 1] ?? ' ') && /[\p{L}\p{N}]/u.test(all[at + tag.length] ?? '') ? ' ' : ''
   })
+  // A line left with nothing but the space an HTML sample wrote (&nbsp;) goes; inside a sentence it's the vendor's word.
+  s = s.replace(new RegExp(`^${SP}*(?:&nbsp;${SP}*)+$`, 'gm'), '')
   // A link or an image keeps its words; brackets after a word are an index (foo[0](bar)), not a link.
   // Its words never hold a bracket and its address never a parenthesis, so each try reads only to the next one.
   s = s.replace(/(?<![\w\]])!?\[([^[\]\n]*)\]\([^()\s]*\)/g, '$1')

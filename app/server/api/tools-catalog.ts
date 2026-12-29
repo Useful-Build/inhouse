@@ -28,7 +28,7 @@ export interface CatalogEntry {
 export const TOOL_CATALOG: readonly CatalogEntry[] = [
   {
     key: 'shopify', accountId: 'shopify:store', name: 'Shopify', desc: 'Orders, products, inventory, refunds and returns', category: 'store', site: 'shopify.com', need: 0,
-    ex: ['Which products will run out before Black Friday?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
+    ex: ['Which products will run out in the next two weeks?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
     read: 'Orders, products, inventory, refunds and returns',
     draft: 'Tag orders, create draft orders, adjust stock and refund orders, each needing approval',
     run: 'Tag orders, create draft orders and add stock with Always allow, within the limits set in Settings > Actions and limits',

@@ -26,7 +26,8 @@ export function NoticeCard({ notice, host, flush }: { notice: Notice; host: stri
           : <span className="flex size-8.5 flex-none items-center justify-center rounded-lg bg-warning-tint text-warning-text"><Icon name="error" size={18} /></span>}
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-medium text-pretty">{notice.title}</h3>
-          <p className="mt-0.5 text-sm text-pretty text-foreground-2">{notice.text}</p>
+          {/* A calm notice's own title says what its sentence does. */}
+          {notice.calm !== true && <p className="mt-0.5 text-sm text-pretty text-foreground-2">{notice.text}</p>}
           {notice.advice && <p className="mt-1 text-sm text-pretty text-muted-foreground">{notice.advice}</p>}
         </div>
       </div>

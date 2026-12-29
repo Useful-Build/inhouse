@@ -28,6 +28,7 @@ import { forgetChatSnapshot } from './state/chat-snapshot'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
 import { closeConnect, useConnectOver } from './screens/plugin-trail'
+import { skillTitle } from './screens/skill-words'
 import { parseConnectReturn, parseSlackArrival } from './screens/tools/connect-return'
 import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } from './screens/tools/connect/pending'
 import { SLACK_KEY, toolName, toolRoute } from './shell/tool-route'
@@ -547,7 +548,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   // The tab's title names the page ("Usage · Inhouse"), a tool or a settings page by its own name.
   // Settings pages read "<Page> · Settings · Inhouse". A layout effect runs before RouteFocus's effect, so the title is
   // already the new page's when its h1 takes focus.
-  const label = screenPage === 'app' ? toolName(tools, appKey) ?? 'Connectors' : page === 'connect' ? 'Add a connector' : page === 'skill' ? skill?.n ?? 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
+  const label = screenPage === 'app' ? toolName(tools, appKey) ?? 'Connectors' : page === 'connect' ? 'Add a connector' : page === 'skill' ? skill !== undefined ? skillTitle(skill) : 'Skills' : page === 'settings' ? (phone && setMenu ? 'Settings' : `${settingsLabel(settingsTabs.includes(setTab) ? setTab : SETTINGS_DEFAULT)} · Settings`) : PAGE_LABEL[page]
   useLayoutEffect(() => { document.title = `${label} · Inhouse` }, [label])
   const focusKey = PAGE_SLUG[screenPage] + (screenPage === 'app' ? (toolKnown ? `/${appKey}` : '') : page === 'skill' ? (skill ? `/${skillKey}` : '') : page === 'settings' && phone && setMenu ? '/menu' : '')
 

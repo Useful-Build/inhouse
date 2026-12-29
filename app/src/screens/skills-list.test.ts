@@ -81,6 +81,31 @@ test('Delete skill asks first; Cancel keeps it, and once confirmed it leaves the
   expect(agent.read().skills.some(s => s.n === name)).toBe(false)
 })
 
+const search = (words: string) => act(async () => {
+  const input = host.querySelector<HTMLInputElement>('input')!
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, words)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+})
+
+test("a skill with a title shows it and its line, is found by either name, and Use still names its id", async () => {
+  const data = agent.read()
+  const pdf = { n: 'pdf', d: 'Written for the agent with the skill_save tool.', title: 'PDF reports', line: 'Makes PDF reports.', icon: 'info', need: 0 as const, by: 'Inhouse', used: '' }
+  const read = vi.spyOn(agent, 'read').mockReturnValue({ ...data, skills: [...data.skills, pdf] })
+  try {
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await act(async () => root.render(createElement(TooltipProvider, null, createElement(Skills))))
+    for (const words of ['pdf rep', 'PDF']) {
+      await search(words)
+      expect([...host.querySelectorAll('[data-skill-open]')].map(b => b.textContent), words).toEqual(['PDF reports'])
+    }
+    expect(host.textContent).toContain('Makes PDF reports.')
+    expect(host.textContent).not.toContain('skill_save')
+    await click(labelled('Use PDF reports')!)
+    expect(newChat).toHaveBeenLastCalledWith('Use the "pdf" skill: ')
+  } finally { read.mockRestore() }
+})
+
 test('a search with no match offers to make that skill, with the words searched for', async () => {
   const input = host.querySelector<HTMLInputElement>('input')!
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'gift wrap'); input.dispatchEvent(new Event('input', { bubbles: true })) })

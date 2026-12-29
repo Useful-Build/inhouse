@@ -136,7 +136,7 @@ const errorItems = (v: unknown): Pick<UpstreamError['foreign'], 'errors'> =>
     : {}
 
 /** What the person reads then: no wait or retry helps, only our raising the limit does. */
-const GATEWAY_SPEND_LIMIT_MESSAGE = `The service's spending limit is reached, so your Inhouse agent can't answer right now. ${SUPPORT_LINE}`
+export const GATEWAY_SPEND_LIMIT_MESSAGE = `The service's spending limit is reached, so your Inhouse agent can't answer right now. ${SUPPORT_LINE}`
 
 export interface UpstreamError {
   response: Response

@@ -56,6 +56,16 @@ describe('the built-in list', () => {
       }
     }
   })
+  it('gives each a title and one plain line for its page, beside the id and the description the agent reads', () => {
+    for (const s of SKILLS) {
+      expect(s.title, `${s.n} has no title: add it to WORDS in server/skills/list.ts`).toMatch(/^[A-Z][A-Za-z ]{2,29}$/)
+      expect(s.line, `${s.n} has no line: add it to WORDS in server/skills/list.ts`).toMatch(/^[A-Z].{10,69}\.$/)
+      // Written for people: no tool, file ending or library name, and no dash.
+      expect(s.line, s.n).not.toMatch(/_|—|–|\(|python|openpyxl|\bload\b/i)
+      expect(s.title, s.n).not.toBe(s.n)
+    }
+    expect(new Set(SKILLS.map(s => s.title)).size).toBe(SKILLS.length)
+  })
   it('sends a date for each, the one the page reads again, so a list refresh never looks like a change', () => {
     for (const s of SKILLS) expect(s.updatedAt?.ms, s.n).toBe(ourSkillPage(s.n)!.changedAtMs)
   })
