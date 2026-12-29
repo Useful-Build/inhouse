@@ -3,8 +3,7 @@ import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Avatar, Button, CountBadge, Icon, IconButton, InhouseMark, NavItem } from '../ui'
-import { keepForToast } from '../ui/dialogs'
-import { AccountMenu, Notifications } from '../overlays/Menus'
+import { AccountMenu, Notifications, usePanels } from '../overlays/Menus'
 import { useAsksCount, useWaiting, useWaitingChats } from './asks-count'
 import { useUnread } from '../state/unread'
 import { agent, demo } from '../agent'
@@ -12,13 +11,14 @@ import { dropOtherMembersSnapshot, paintedChats, saveChatSnapshot, SNAPSHOT_MAX 
 import { ChatRow, ChatRowsLoading } from '../ui/chat'
 import { intent } from '../lib/intent'
 import { preloadPage } from './page-chunks'
-import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { itemOf, mac, SHORTCUTS, SIDEBAR } from './nav'
 import type { NavDef } from './nav'
 import { TAP } from '../ui/fields'
 
 // The account row while its menu is open: it holds its hover look (open is hover, never selected).
 const OPEN_ROW = 'data-[state=open]:bg-side-hover data-[state=open]:text-foreground'
+
+const closeDrawer = () => useUi.getState().patch({ sideOpen: false })
 
 /** The notifications bell, beside Search: its pop-up opens from it, and its count badge sits on its corner. */
 function Bell({ rail, className }: { rail?: boolean; className?: string }) {
@@ -58,6 +58,8 @@ export function Sidebar() {
   const started = useUi(s => s.started)
   const phone = useUi(s => s.phone)
   const sideOpen = useUi(s => s.sideOpen)
+  // Only the phone's drawer opens with `sideOpen`.
+  const panels = usePanels(phone && sideOpen, 'the menu', closeDrawer)
   const runs = useUi(s => s.runs)
   const views = useUi(s => s.views)
   // The icon rail is desktop only: the phone drawer always shows the full sidebar.
@@ -87,8 +89,6 @@ export function Sidebar() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [measure, rail])
-  // The phone drawer opens with focus on itself, so no row shows a focus ring until someone tabs.
-  const drawer = useRef<HTMLDivElement>(null)
   // The rail and the full sidebar are different trees, so the collapse button is a new element after a click on it:
   // focus moves to the new one. The shortcut doesn't move focus.
   const refocusToggle = useRef(false)
@@ -278,17 +278,5 @@ export function Sidebar() {
 
   // On a desktop it is the split's first pane (shell/split.tsx), which sizes it and holds the handle on its edge.
   if (!phone) return aside
-  return (
-    <Sheet open={sideOpen} onOpenChange={open => patch({ sideOpen: open })}>
-      <SheetContent ref={drawer} side="left" showCloseButton={false} aria-describedby={undefined}
-        onPointerDownOutside={keepForToast} onInteractOutside={keepForToast}
-        onOpenAutoFocus={e => { e.preventDefault(); drawer.current?.focus() }}
-        // Escape while renaming a chat cancels the rename only.
-        onEscapeKeyDown={e => { if (e.target instanceof Element && e.target.closest('[data-chat-rename]')) e.preventDefault() }}
-        className="w-auto max-w-none gap-0 border-0 bg-transparent shadow-none sm:max-w-none">
-        <SheetTitle className="sr-only">Sidebar</SheetTitle>
-        {aside}
-      </SheetContent>
-    </Sheet>
-  )
+  return panels && <panels.Drawer open={sideOpen}>{aside}</panels.Drawer>
 }

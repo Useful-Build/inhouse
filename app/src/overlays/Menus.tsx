@@ -1,5 +1,5 @@
-// The bell's pop-up and the account menu: their triggers, which the sidebar draws at once. What they open to is in
-// MenuPanels.tsx, outside Today's first load.
+// The bell's pop-up and the account menu: their triggers, which the sidebar draws at once. What they open to, and the
+// phone's drawer, is in MenuPanels.tsx, outside Today's first load.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useUi } from '../state/store'
@@ -8,11 +8,13 @@ import { Popover, PopoverTrigger } from '@/components/ui/popover'
 import { PHONE_QUERY } from '../components/Composer'
 import { menuPanels } from './menu-panels'
 
+const closePop = () => useUi.getState().patch({ pop: null })
+
 /**
  * The panels' code, once it is in. Loaded already (the idle prefetch), it is there in the render that opens the menu. A
- * load that fails closes the menu and says so, and the next open tries again.
+ * load that fails closes the menu (`close`) and says so, and the next open tries again.
  */
-function usePanels(open: boolean, what: string) {
+export function usePanels(open: boolean, what: string, close: () => void) {
   const [panels, setPanels] = useState(menuPanels.get)
   const now = panels ?? menuPanels.get()
   const wanted = open && now === undefined
@@ -22,11 +24,11 @@ function usePanels(open: boolean, what: string) {
     menuPanels.load().then(m => { if (here) setPanels(m) }, (e: unknown) => {
       console.warn(`Inhouse: could not load ${what}.`, e)
       if (!here) return
-      useUi.getState().patch({ pop: null })
+      close()
       useUi.getState().showToast(`Couldn't open ${what}. Reload and try again.`, { icon: 'info', tier: 'stays', key: 'menu-error' })
     })
     return () => { here = false }
-  }, [wanted, what])
+  }, [wanted, what, close])
   return now
 }
 
@@ -37,7 +39,7 @@ function usePanels(open: boolean, what: string) {
 export function Notifications({ side = 'bottom', children }: { side?: 'bottom' | 'right'; children: ReactNode }) {
   const pop = useUi(s => s.pop)
   const patch = useUi(s => s.patch)
-  const panels = usePanels(pop === 'notif', 'notifications')
+  const panels = usePanels(pop === 'notif', 'notifications', closePop)
   return (
     <Popover open={pop === 'notif'} onOpenChange={o => patch({ pop: o ? 'notif' : null })}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
@@ -51,7 +53,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   const pop = useUi(s => s.pop)
   const patch = useUi(s => s.patch)
   const openPop = useUi(s => s.openPop)
-  const panels = usePanels(pop === 'me', 'the account menu')
+  const panels = usePanels(pop === 'me', 'the account menu', closePop)
   // The pop only clears if it is still 'me': an item may have opened another one (Help) already.
   // Where the menu opened: an item that moves to another page leaves focus there (the page focuses its heading).
   const openedOn = useRef('')

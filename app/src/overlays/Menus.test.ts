@@ -124,6 +124,20 @@ describe("the panels' code", () => {
     expect(document.body.textContent).toContain(words)
   })
 
+  test("the phone's drawer: one tap opens it when the code comes later", async () => {
+    const { Sidebar } = await import('../shell/Sidebar')
+    const { TooltipProvider } = await import('@/components/ui/tooltip')
+    const code = notLoaded()
+    useUi.setState({ phone: true })
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    await act(async () => root!.render(createElement(TooltipProvider, null, createElement(Sidebar))))
+    expect(code.load).not.toHaveBeenCalled()
+    await act(async () => useUi.setState({ sideOpen: true }))
+    await act(async () => code.answer().ok())
+    expect(document.body.querySelector('[role="dialog"] #sidebar')).not.toBeNull()
+    act(() => useUi.setState({ sideOpen: false, phone: false }))
+  })
+
   test('one already in shows in the same render as the open', async () => {
     await show(AccountMenu)
     act(() => useUi.setState({ pop: 'me' }))

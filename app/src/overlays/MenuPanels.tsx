@@ -1,7 +1,8 @@
-// What the bell and the account row open to. A person sees either only after a click, so they load outside Today's first
-// load (scripts/check-bundle.mjs): at idle (App.tsx), or on the first click (Menus.tsx, which holds the triggers).
+// What the bell and the account row open to, and the phone's sidebar drawer. A person sees them only after a click, so they
+// load outside Today's first load (scripts/check-bundle.mjs): at idle (App.tsx), or on the first click (Menus.tsx, which holds the triggers).
 import { Fragment, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../agent'
+import type { ReactNode } from 'react'
 import type { AgentNotification } from '../agent'
 import { TEAM_SETTINGS_TAB } from '../screens/settings/menu'
 import { useAgentData, useAgentState, useUi } from '../state/store'
@@ -14,6 +15,8 @@ import { DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator } from '@
 import { PopoverContent } from '@/components/ui/popover'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
+import { keepForToast } from '../ui/dialogs'
 import { cn } from '@/lib/utils'
 import { signOutAction } from './account'
 import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact'
@@ -200,5 +203,25 @@ export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event
       <DropdownMenuSeparator className="mx-1.5" />
       <p data-support-line className="px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">{SUPPORT_NAME} · {SUPPORT_EMAIL}</p>
     </DropdownMenuContent>
+  )
+}
+
+/** The phone's sidebar drawer around the sidebar itself (`children`, shell/Sidebar.tsx). */
+export function Drawer({ open, children }: { open: boolean; children: ReactNode }) {
+  const patch = useUi(s => s.patch)
+  // It opens with focus on itself, so no row shows a focus ring until someone tabs.
+  const drawer = useRef<HTMLDivElement>(null)
+  return (
+    <Sheet open={open} onOpenChange={o => patch({ sideOpen: o })}>
+      <SheetContent ref={drawer} side="left" showCloseButton={false} aria-describedby={undefined}
+        onPointerDownOutside={keepForToast} onInteractOutside={keepForToast}
+        onOpenAutoFocus={e => { e.preventDefault(); drawer.current?.focus() }}
+        // Escape while renaming a chat cancels the rename only.
+        onEscapeKeyDown={e => { if (e.target instanceof Element && e.target.closest('[data-chat-rename]')) e.preventDefault() }}
+        className="w-auto max-w-none gap-0 border-0 bg-transparent shadow-none sm:max-w-none">
+        <SheetTitle className="sr-only">Sidebar</SheetTitle>
+        {children}
+      </SheetContent>
+    </Sheet>
   )
 }

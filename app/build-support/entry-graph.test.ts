@@ -109,9 +109,9 @@ describe("what stays out of Today's first load", () => {
     expect(readFileSync(join(APP, 'src/App.tsx'), 'utf8')).toMatch(/^\s*listsChunk\.load,$/m)
   })
 
-  it('what the bell and the account row open to, and the cards an answer carries, load on demand: only their loaders are in the entry', () => {
+  it('what the bell and the account row open to, the phone drawer, and the cards an answer carries, load on demand: only their loaders are in the entry', () => {
     for (const f of ['src/overlays/Menus.tsx', 'src/overlays/menu-panels.ts', 'src/screens/chat/made-part.tsx', 'src/screens/chat/card-code.ts']) expect(files).toContain(f)
-    for (const f of ['src/overlays/MenuPanels.tsx', 'src/screens/chat/MadeCards.tsx', 'src/screens/chat/RoutinePart.tsx', 'src/ui/agent/confirmation.tsx', 'src/components/ui/item.tsx']) expect(files).not.toContain(f)
+    for (const f of ['src/overlays/MenuPanels.tsx', 'src/ui/sheet.tsx', 'src/components/ui/sheet.tsx', 'src/screens/chat/MadeCards.tsx', 'src/screens/chat/RoutinePart.tsx', 'src/ui/agent/confirmation.tsx', 'src/components/ui/item.tsx']) expect(files).not.toContain(f)
     // And the idle prefetch loads both, so a first open or a first card never waits (App.tsx).
     const prefetch = /const PREFETCH\b[^\n]*\n([\s\S]*?)\n\]/.exec(readFileSync(join(APP, 'src/App.tsx'), 'utf8'))?.[1]
     for (const load of ['menuPanels.load', 'madeCode.load']) expect(prefetch).toContain(load)

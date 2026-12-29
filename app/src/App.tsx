@@ -105,7 +105,7 @@ const PREFETCH: (() => Promise<unknown>)[] = [
   fanChunk.load, setsChunk.load,
   // The pictures and videos under an answer (screens/chat/OutputMedia.tsx), so an opened task draws them with its words.
   mediaChunk.load,
-  // What the bell and the account row open to, and the cards an answer carries, so neither waits for its code.
+  // What the bell and the account row open to with the phone's drawer, and the cards an answer carries, so none waits for its code.
   menuPanels.load, madeCode.load,
 ]
 const libraryChunk = chunk(() => import('./screens/Library'))
