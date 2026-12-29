@@ -37,9 +37,10 @@ RUN pip install --no-deps --require-hashes --only-binary=:all: --no-cache-dir --
 # headless Impress to PDF conversion needs are kept: no Writer, no Calc, no Base, no Java bridge. This stage's files never
 # reach the image: the install below reads them through a bind mount.
 # To bump: take the new release's x86-64 deb tarball from downloadarchive.documentfoundation.org/libreoffice/old/, check
-# its .asc with `gpg --verify` against the key above, upload it unchanged as the asset of a release tagged
-# runner-libreoffice-<version> (not marked latest), put its sha256 and that asset's URL here, the folder name in
-# convert.ts (SOFFICE) and below, and let CI's runner job build and run the deck-preview probe.
+# its .asc with `gpg --verify` against the key above, upload it unchanged as the asset of a pre-release tagged
+# runner-libreoffice-<version> (`gh release create --prerelease --latest=false`), put its sha256 and that asset's URL
+# here and in test/image/libreoffice.test.ts, the folder name in convert.ts (SOFFICE), image/probes/run.ts and below,
+# and let CI's runner job build and run the deck-preview probe.
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS libreoffice
 ADD --checksum=sha256:e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf \
     https://github.com/Useful-Build/inhouse/releases/download/runner-libreoffice-26.8.3.1/LibreOffice_26.8.3.1_Linux_x86-64_deb.tar.gz /tmp/lo.tgz
