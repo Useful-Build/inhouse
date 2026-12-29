@@ -87,6 +87,9 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
     const el = frame.current
     const middle = el?.querySelector<HTMLElement>('[data-today-middle]')
     if (!el || !middle) return
+    // Whether the last fit keeps the middle at its end.
+    let holdsEnd = false
+    const toEnd = () => { middle.scrollTop = middle.scrollHeight - middle.clientHeight }
     const measure = () => {
       if (!composing && pinned.current) {
         pinned.current = false
@@ -189,20 +192,22 @@ export function useTodayFit(shown: string, composing: boolean, gate: boolean) {
         else el.style.removeProperty('--today-fit-room')
       }
       // A long draft can grow the composer past what even the floor needs: keep the front card's actions in view above
-      // it. Only a resize or the end of the fit's own motion runs this, so a scroll back up while composing stays until
+      // it. Only a resize or the end of the fit's own motion does this, so a scroll back up while composing stays until
       // the next line grows the box.
+      holdsEnd = pin
       if (pin) {
         pinned.current = true
-        middle.scrollTop = middle.scrollHeight - middle.clientHeight
+        toEnd()
       }
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(middle)
     // The lift's translate and the ring's margin can still be moving the content's end after the box's last resize,
-    // and neither resizes the box, so a pin taken mid-way would stop short of the end.
+    // and neither resizes the box, so a pin taken mid-way would stop short of the end. Only the scroll moves here:
+    // fitting again would nudge the lift and start the motion over, without end.
     const settledMotion = (e: Event) => {
-      if (e.target instanceof Element && e.target.matches('[data-today-lift], [data-today-ring]')) measure()
+      if (holdsEnd && e.target instanceof Element && e.target.matches('[data-today-lift], [data-today-ring]')) toEnd()
     }
     middle.addEventListener('transitionend', settledMotion)
     return () => {
