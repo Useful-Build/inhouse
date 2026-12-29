@@ -34,7 +34,8 @@ const draw = async (total: number, server?: boolean) => {
 }
 const items = () => host!.querySelectorAll('[data-item]').length
 const button = () => host!.querySelector<HTMLButtonElement>('[data-show-more]')
-const press = () => act(async () => button()!.click())
+// As in a browser: the press leaves focus on the button.
+const press = () => act(async () => { button()!.focus(); button()!.click() })
 const focused = () => (document.activeElement as HTMLElement).dataset.item
 
 test('the words say what a press does', () => {
@@ -72,6 +73,7 @@ test('a new search starts from the first page', async () => {
 })
 
 test('the server is read only once everything held shows, and its new items take the focus', async () => {
+  load.mockClear()
   load.mockImplementation(async () => { grow(25) })
   await draw(15, true)
   expect(button()!.textContent).toBe('Show 5 more')
@@ -83,7 +85,7 @@ test('the server is read only once everything held shows, and its new items take
   expect([items(), focused()]).toEqual([25, '15'])
 })
 
-const note = () => host!.querySelector('[role=status]')?.textContent
+const note = () => host!.querySelector('[role=status]')?.textContent || undefined
 
 test('a read that adds nothing says so, and rows that arrive later leave focus where it is', async () => {
   load.mockImplementation(async () => {})
@@ -110,4 +112,34 @@ test('a search changed while a read is out drops its focus target', async () => 
   expect(document.activeElement).toBe(box)
   expect(note()).toBeUndefined()
   box.remove()
+})
+
+test('someone who moved to another box while a read was out keeps their place', async () => {
+  let done!: () => void
+  load.mockImplementation(() => new Promise<void>(r => { done = r }))
+  await draw(5, true)
+  await press()
+  const box = document.body.appendChild(document.createElement('input'))
+  box.focus()
+  await act(async () => { grow(9); done() })
+  expect(items()).toBe(9)
+  expect(document.activeElement).toBe(box)
+  box.remove()
+})
+
+test('the button stays focusable while it reads, and the note has its status element from the start', async () => {
+  load.mockClear()
+  let done!: () => void
+  load.mockImplementation(() => new Promise<void>(r => { done = r }))
+  await draw(5, true)
+  const status = host!.querySelector('[role=status]')
+  expect(status?.textContent).toBe('')
+  await press()
+  expect([button()!.disabled, button()!.getAttribute('aria-disabled')]).toEqual([false, 'true'])
+  await press()
+  expect(load).toHaveBeenCalledTimes(1)
+  await act(async () => done())
+  expect(document.activeElement).toBe(button())
+  expect(host!.querySelector('[role=status]')).toBe(status)
+  expect(status!.textContent).toBe('No more matches in these lines')
 })

@@ -77,8 +77,11 @@ export function Activity() {
   const reading = actions.rows === null
   const gate = gateOf(ctx.data, 'activity')
   const state = gate.state === 'ready' && reading ? 'loading' : gate.state
-  // "Nothing here" only when neither the lines nor the actions show anything.
-  const empty = filter === 'all' ? 'Nothing yet. Lines show here once your Inhouse agent starts working.' : 'Nothing has been changed yet.'
+  // "Nothing here" only when neither the lines nor the actions show anything. While the server has more, held actions or
+  // unread lines may still match, so the words cover only what was read.
+  const readSoFar = loadOlder ? ' in the lines read so far' : ''
+  const empty = filter === 'all' ? 'Nothing yet. Lines show here once your Inhouse agent starts working.'
+    : loadOlder ? `No changes${readSoFar}.` : 'Nothing has been changed yet.'
 
   return (
     <Page>
@@ -90,7 +93,7 @@ export function Activity() {
       </div>
       <ListGate {...gate} state={state} what="Activity">
         {days.length === 0 && (needle
-          ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}".</EmptyState>
+          ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}"{readSoFar}.</EmptyState>
           : <EmptyState className="mt-6">{empty}</EmptyState>)}
       </ListGate>
       {drafts.state === 'error' && <LoadError what="today's drafts" error={drafts.error} onRetry={drafts.onRetry} />}

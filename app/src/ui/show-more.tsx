@@ -26,8 +26,8 @@ export interface Reveal<T, E extends HTMLElement> {
   box: React.RefObject<E | null>
   /** Null when there's nothing more to show or read. */
   button: { label: string; busy: boolean; press: () => void } | null
-  /** The last read from the server added nothing to this list. */
-  missed: boolean
+  /** Whether the last read from the server added nothing to this list; null for a list that has never had more there. */
+  missed: boolean | null
 }
 
 /**
@@ -49,6 +49,8 @@ export function useReveal<T, E extends HTMLElement = HTMLDivElement>(items: read
   const count = Math.max(state.key === resetKey ? state.count : first, through + 1)
   if (state.key !== resetKey) setMissedAt(null)
   if (state.key !== resetKey || state.count !== count) setState({ key: resetKey, count })
+  const [served, setServed] = useState(load !== undefined)
+  if (load && !served) setServed(true)
   const box = useRef<E>(null)
   const focusAt = useRef<{ index: number; key: string } | null>(null)
   // A page read from the server arrives after the press, so the target is waited for, not assumed. It's given up when
@@ -58,7 +60,9 @@ export function useReveal<T, E extends HTMLElement = HTMLDivElement>(items: read
     if (target === null) return
     if (target.key === resetKey) {
       const el = box.current?.querySelectorAll<HTMLElement>('[data-reveal]')[target.index]
-      if (el) el.focus()
+      // A read takes a while: someone who has moved on since pressing keeps their place.
+      const at = document.activeElement
+      if (el) { if (at === document.body || at?.hasAttribute('data-show-more')) el.focus() }
       else if (busy) return
       else setMissedAt(items.length)
     }
@@ -86,17 +90,19 @@ export function useReveal<T, E extends HTMLElement = HTMLDivElement>(items: read
     shown: items.slice(0, count),
     box,
     button: next ? { label: next.label, busy: false, press } : load ? { label: 'Load more', busy, press } : null,
-    missed: missedAt === items.length,
+    missed: served ? missedAt === items.length : null,
   }
 }
 
 export function ShowMore({ of, className }: { of: Pick<Reveal<unknown, HTMLElement>, 'button' | 'missed'>; className?: string }) {
   const b = of.button
-  if (!b && !of.missed) return null
+  if (!b && of.missed === null) return null
   return (
     <div className={cn('mt-2 flex flex-col items-center gap-1.5', className)}>
-      {of.missed && <p role="status" className="m-0 text-sm text-muted-foreground">No more matches in these lines</p>}
-      {b && <Button variant="outline" size="sm" data-show-more disabled={b.busy} onClick={b.press}>{b.label}</Button>}
+      {/* Mounted before its words arrive, or a screen reader may not announce them. */}
+      {of.missed !== null && <p role="status" className={of.missed ? 'm-0 text-sm text-muted-foreground' : 'sr-only'}>{of.missed ? 'No more matches in these lines' : ''}</p>}
+      {/* Not `disabled` while it reads: the browser would drop its focus. A second press does nothing. */}
+      {b && <Button variant="outline" size="sm" data-show-more aria-disabled={b.busy || undefined} onClick={b.press}>{b.label}</Button>}
     </div>
   )
 }

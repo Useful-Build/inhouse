@@ -3,7 +3,7 @@
 // shown, so the next page's lines sort above it and focus lands past the first of them.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { ActivityLine, AgentData } from '../agent/types'
 
 const store = new Map<string, string>()
@@ -17,13 +17,15 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 
 const { agent } = await import('../agent')
 const { Activity } = await import('./Activity')
+const { useUi } = await import('../state/store')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const root = createRoot(document.body.appendChild(document.createElement('div')))
-afterEach(() => { act(() => root.unmount()); vi.restoreAllMocks() })
+let root: ReturnType<typeof createRoot>
+beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement('div'))) })
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.restoreAllMocks() })
 
 test('actions older than the last line read wait, so Load more only adds below and focuses its first line', async () => {
   const base = agent.read()
@@ -44,12 +46,29 @@ test('actions older than the last line read wait, so Load more only adds below a
   const rows = () => [...document.querySelectorAll<HTMLElement>('[data-reveal]')]
   const button = () => document.querySelector<HTMLButtonElement>('[data-show-more]')!
   expect(button().textContent).toBe('Show 2 more')
-  await act(async () => button().click())
+  await act(async () => { button().focus(); button().click() })
   expect(rows()).toHaveLength(12)
   expect(button().textContent).toBe('Load more')
-  await act(async () => button().click())
+  await act(async () => { button().focus(); button().click() })
   expect(rows()).toHaveLength(18)
   expect(document.activeElement).toBe(rows()[12])
   expect(rows()[12]!.textContent).toContain('Line 12')
   expect(document.querySelectorAll('[data-activity-action]')).toHaveLength(3)
+})
+
+test('while the server has more, an empty filter or search says it covers only the lines read', async () => {
+  const base = agent.read()
+  const ms = Date.UTC(2026, 10, 20, 12)
+  const read: ActivityLine = { kind: 'read', at: { iso: new Date(ms).toISOString(), ms }, who: 'Dana', text: 'Line', why: '', result: '', by: { text: '', times: {} } }
+  vi.spyOn(agent, 'actions').mockResolvedValue([])
+  vi.spyOn(agent, 'read').mockReturnValue({ ...base, problems: [], activity: { today: [], earlier: [read] }, more: { ...base.more, activity: true } })
+  useUi.setState({ actFilter: 'change' })
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(Activity))))
+  expect(document.body.textContent).toContain('No changes in the lines read so far.')
+  const box = document.querySelector<HTMLInputElement>('input[aria-label="Search activity"]')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'refund')
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(document.body.textContent).toContain('No lines match "refund" in the lines read so far.')
 })

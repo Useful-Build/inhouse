@@ -430,7 +430,8 @@ Activity: log
             Which day is today follows the brand's time zone (the device's for a zone the browser doesn't know), also
             for lines read again unchanged after midnight. While the server has more lines, actions older than the last
             line read wait for them, so "Load more" only adds below and focus lands on the first new row; a press that
-            adds nothing says "No more matches in these lines", and never takes focus later. With more on the server
+            adds nothing says "No more matches in these lines", and never takes focus later, nor from someone who moved on while it
+            read. The empty Changes and search words end "in the lines read so far" then. With more on the server
             the button says "Show N more", not "Show all N".
   Covered:  src/agent/mock.routine-runs.test.ts (the morning check line, for an Admin and a Member),
             server/activity/render.test.ts, server/api/activity-bell.test.ts, server/stock/check.test.ts (a Today
