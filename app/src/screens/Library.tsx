@@ -305,7 +305,7 @@ export function Library() {
             options={TABS.map(([k, t]) => [k, <>{t}{!loading && <> <span className="font-book text-muted-foreground tabular-nums">{count(k)}</span></>}</>] as [Tab, ReactNode])} />
         )}
 
-        <div data-files-scroll className={phone ? undefined : '-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1 pb-24'}>
+        <div ref={paged.box} data-files-scroll className={phone ? undefined : '-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1 pb-24'}>
         {loading ? (
           <div role="status" aria-busy="true" className="mt-4">
             <span className="sr-only">Loading files</span>
@@ -352,7 +352,7 @@ export function Library() {
             </EmptyState>
             {(q.trim() || tab !== 'all') && <Button variant="outline" className={cn(phone && TAP_ROW)} onClick={() => { search(''); pickTab('all') }}>Clear</Button>}
           </div>
-        ) : (<div ref={paged.box}>{shownView === 'list' ? (
+        ) : (<>{shownView === 'list' ? (
           <div ref={list} tabIndex={-1} role="list" aria-label="Files" className="@container mt-4 rounded-2xl border border-border bg-card px-2 py-1">
             {/* The columns need room: in a narrow list (the container, not the window) each row is a name over its details. */}
             <div className="hidden items-center gap-1 border-b border-divider @2xl:flex">
@@ -369,7 +369,7 @@ export function Library() {
           <CardGrid ref={list} tabIndex={-1} role="list" aria-label="Files" size="sm" className={cn('mt-4 p-1', GALLERY_GAPS)}>
             {paged.shown.map(f => <GalleryCard key={f.id} file={f} selecting={selecting} gone={inDeleted} on={!!picked[f.id]} onClick={onClickOf(f)} menu={menuFor(f)} />)}
           </CardGrid>
-        )}<ShowMore of={paged} /></div>)}
+        )}<ShowMore of={paged} /></>)}
         </div>
       </section>
 
