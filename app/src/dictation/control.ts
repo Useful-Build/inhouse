@@ -254,7 +254,8 @@ export class DictationControl {
     field?.focus({ preventScroll: true })
     // An insert into a read-only field does nothing, and the field is read-only until this has rendered.
     flushSync(() => this.set({ phase: 'idle', slot: null, foot: this.capped ? 'Stopped at one minute' : null, said: `${this.capped ? 'Stopped at one minute. ' : ''}Text added.` }))
-    if (field) {
+    // A dialog that holds focus (search opened as the text came) keeps it: the text goes to the draft below, never into the dialog.
+    if (field && document.activeElement === field) {
       field.setSelectionRange(start, end)
       this.landing = true
       // An edit of the browser's own is the only kind its Undo takes back. The composer hears of it as typing.

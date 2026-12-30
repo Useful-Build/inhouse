@@ -106,6 +106,20 @@ test('the text lands as one edit of the field, its space included, and is still 
   expect([document.activeElement === field, field.selectionStart, field.selectionEnd]).toEqual([true, 10, 10])
 })
 
+test('text that lands while a dialog holds focus goes to the draft, never into the dialog', async () => {
+  const search = document.createElement('textarea')
+  search.value = 'my search'
+  document.body.append(search)
+  await dictate()
+  press('Enter')
+  // As a dialog's focus trap does: focus that leaves it is taken back.
+  field.addEventListener('focus', () => { search.focus() })
+  search.focus()
+  env.answers[0]!('and these.')
+  await settled()
+  expect([env.inserted, search.value, draft, field.value]).toEqual([[], 'my search', 'Draft I keep and these.', 'Draft I keep and these.'])
+})
+
 test('text longer than the field takes lands whole', async () => {
   field.maxLength = 15
   await dictate()
