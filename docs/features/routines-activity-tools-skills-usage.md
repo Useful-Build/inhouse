@@ -1111,7 +1111,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
             handshake, as the spec and the SDK read it. A probe refused 401 or 403 gets the 2025 handshake too, once:
             only a refused handshake (or one a server that takes no `initialize` turns away) counts as a refused
-            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in. A read's handshake
+            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in. A call to a server
+            whose last list found it on the 2025 protocol skips the probe; if the server refuses that handshake, the same
+            call probes once and the record is corrected. A read's handshake
             (and a stale list's refresh before a call) that a server never answers, or answers 5xx, before any
             `tools/call` left starts once more on a new connection: the first attempt's requests get 8 s of the 20 s
             handshake deadline and the second the other 12 s, so a hung first contact costs about 8 s, not a failed read
@@ -1145,6 +1147,8 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             odd tool never fails a list), hub/connectors/mcp/sdk.probe-auth.test.ts and hub/connections/key.test.ts (a
             probe refused 401 or 403 takes the 2025 handshake and the key stays; a refused handshake still ends it),
             hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason),
+            hub/connections/recorded-era.test.ts (a cold call on the recorded protocol sends no probe; a stale one never
+            breaks a call and is corrected),
             hub/connectors/mcp/sdk.handshake.test.ts and hub/connections/first-call.test.ts (a hung or 5xx handshake on a
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
@@ -2088,7 +2092,8 @@ Skills: list
             before its with/without eval, Design polish (`design-taste`), which styles a Word file, spreadsheet, plain PDF or attached deck,
             and Visual design, which builds new dashboards, pages, emails, decks and reports with numbers, so Slides now
             reads or edits an attached deck and PDF makes plain documents; both shipped after a with/without eval,
-            app/evals/results/2026-12-29-design-skills.md), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
+            app/evals/results/2026-12-29-design-skills.md; Visual design now also takes the person's own photos,
+            attached or in the Library, before it makes or draws a picture, which no eval has run on yet), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
             shows up with no code change), each with a title and one plain line written for people (`WORDS` in
             `server/skills/list.ts`, sent as `title` and `line`; the file's name stays the id in links, Use and the runner, and
             its `description` is the agent's; search finds a skill by its title, id, line or that description, so "docx" works) and three short example requests
