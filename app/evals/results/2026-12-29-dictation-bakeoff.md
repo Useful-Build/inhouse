@@ -35,6 +35,11 @@ The wrappers take one working folder `$S` laid out as `scripts/` (the Python and
 (Python 3.12: `moonshine-voice`, `soundfile`, `jiwer`, `whisper-normalizer`) and `.venv-hf` (`transformers[torch,audio]>=5.27`,
 `onnx-asr[cpu,hub]`). `out/keyterms.json` is `productNames()` from `evals/dictation/ab.ts`, written once.
 
+Run the Whisper step and the scoring against a checkout of `134e824e8^` as `<app dir>`: the on-device build removed
+`server/dictation/transcribe.ts`, `shared/dictation/wav.ts` and `evals/dictation/ab.ts`, which they import. In `proxy/`,
+rename `proxy-worker.js` to `worker.js` (its config's `main`) and fill in `account_id`. Make `clips/aura/` before step 1, and
+set `PLAYWRIGHT_MJS=<app dir>/node_modules/playwright/index.mjs` for `drive.mjs`, since it no longer sits inside the app.
+
 1. `python fetch_real.py $S/clips/real` (the 120 real clips), then `run_whisper.sh $S` (makes the Aura clips and runs Whisper; needs
    a Cloudflare sign-in for `wrangler dev --remote`).
 2. `run_moonshine.sh $S`, `run_moonshine_pad.sh $S`, `run_hf.sh $S`, and `hf_run.py cohere-2-nano-cpu ...` for the CPU row.
@@ -71,7 +76,7 @@ no dropped first words, so those weren't the cause. On the e-commerce set it did
 only 56.4% of the store's names and numbers.
 
 **Nano** gets SKUs and money right every time. Half its 10 misses are "oh" for zero inside a spoken id ("two oh nine
-three one"); the rest are product names, a dropped `#` and "Cancel" heard as "Pencil". Reading that "oh" as zero, a rule now in `cleanDictation`, takes it to 95.5% exact and 1.4% WER on the e-commerce
+three one"), and one of those also hears "Cancel" as "Pencil"; the other five are four product names and a dropped `#`. Reading that "oh" as zero, a rule now in `cleanDictation`, takes it to 95.5% exact and 1.4% WER on the e-commerce
 set, level with Whisper given the product names. (`raw/ecom-summary.txt` was scored before that rule; `score_ecom.ts`
 at this commit prints 95.5% and 1.4% for Nano.) It has no live words and no product-name hints.
 

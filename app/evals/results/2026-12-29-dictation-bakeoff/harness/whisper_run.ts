@@ -40,13 +40,12 @@ async function whisper(wav: Uint8Array, prompt?: string) {
   return { text: r.text, ms: Math.round(performance.now() - t), seconds: r.seconds }
 }
 const rows: any[] = []
-// Warm the proxy and the model once so the first timed call doesn't pay the cold start.
-const firstWav = join(CLIPS, 'aura', `luna-${PHRASES[0].id}.wav`)
 let i = 0
 for (const voice of VOICES) for (const p of PHRASES) {
   const file = join(CLIPS, 'aura', `${voice}-${p.id}.wav`)
   if (!existsSync(file)) { const mp3 = await speak(p.speak, voice); const tmp = file.replace(/\.wav$/, '.mp3'); writeFileSync(tmp, mp3); writeFileSync(file, toRouteWav(tmp)); spawnSync('rm', [tmp]) }
   const wav = new Uint8Array(readFileSync(file))
+  // Warm the proxy and the model once so the first timed call doesn't pay the cold start.
   if (i === 0) await whisper(wav)
   const order = i++ % 2 === 0 ? ['route', 'prompt'] : ['prompt', 'route']
   const res: any = {}
