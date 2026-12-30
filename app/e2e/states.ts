@@ -162,8 +162,8 @@ export const STATES: UiState[] = [
   // A 450-change batch card in its chat, and its full list.
   page_('act-chat-batch', 'Normal', '#/chats/vip-tags', 'and 448 more', true),
   // Stage 1 PR 2 (demo long jobs, helpers and web steps).
-  page_('act-chat-job-running', 'Normal', '#/chats/catalog-audit', 'Working on a long job', true),
-  // The job card and the chat's messages are read apart, so both wait for the card and the last message.
+  // The job card and the chat's messages are read apart, so each job state waits for the card and the last message.
+  { ...page_('act-chat-job-running', 'Normal', '#/chats/catalog-audit', 'Working on a long job', true), alsoReady: 'Moving through bottles, packs and accessories next' },
   { ...page_('act-chat-job-finished', 'Normal', '#/chats/seasonal-restock', 'Ran for 18 min.', true), alsoReady: 'All 9 low-cover SKUs are checked' },
   { ...page_('act-chat-job-budget', 'Normal', '#/chats/ad-spend-audit', 'It reached the most one job may spend', true), alsoReady: 'Finished Meta Ads prospecting cohorts' },
   page_('act-chat-web', 'Normal', '#/chats/competitor-prices', 'Cairn Insulated Bottle sits right in the middle', true),
