@@ -66,13 +66,13 @@ it('$0.50 left: ten large pictures are refused in a sentence, the turn goes on, 
 
   const cheap = await t.make({ prompt: 'Riviera print' })
   expect(cheap.isError).toBeUndefined()
-  expect(cheap.content[0]!.text).toContain('Made 1 picture with Muse Image 2.0')
-  expect(t.asked).toEqual(['meta/muse-image-2'])
+  expect(cheap.content[0]!.text).toContain('Made 1 picture with FLUX 3.1')
+  expect(t.asked).toEqual(['black-forest-labs/flux-3-1-image'])
   h.push(t.turnId, ev.text('Here is one.'), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
   await settle()
   expect(h.turn(t.turnId)).toMatchObject({ outcome: 'done' })
-  // The one picture's cent, and nothing for the ten.
-  expect(h.usage.booked.get(t.turnId)).toBe(10_000)
+  // The one picture's 1.5 cents, as its answer names no cost, and nothing for the ten.
+  expect(h.usage.booked.get(t.turnId)).toBe(15_000)
 }))
 
 it("a batch waiting for money behind a running step stops waiting at its own limit, and the turn's next step goes ahead", () => inAgent(async h => {

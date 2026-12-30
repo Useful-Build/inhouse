@@ -24,7 +24,7 @@ import type { PixelSize } from '../images/size.ts'
 
 export const IMAGE_MODEL_IDS = ['meta/muse-image-2.0', 'black-forest-labs/flux-3.1-image', 'openai/gpt-image-2.6-flare', 'google/nano-banana-3'] as const
 export type ImageModelId = (typeof IMAGE_MODEL_IDS)[number]
-export const DEFAULT_IMAGE_MODEL: ImageModelId = 'meta/muse-image-2.0'
+export const DEFAULT_IMAGE_MODEL: ImageModelId = 'black-forest-labs/flux-3.1-image'
 
 /** The shapes a picture can be asked in; each model takes some of them. */
 export const IMAGE_ASPECTS = ['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '3:1', '4:1', '1:4'] as const
@@ -136,14 +136,14 @@ const worstOf = (rates: TokenRates, prompt: string, references: number, eachRefe
 export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'meta/muse-image-2.0': {
     id: 'meta/muse-image-2.0', name: 'Muse Image 2.0',
-    best: 'the default, about 1 cent a picture: everyday product scenes and photoreal shots',
+    best: 'a second look at a scene FLUX got wrong, also about 1 cent a picture, and the shapes FLUX lacks (3:1, 4:1, 1:4); it makes a whole `count` in one request, where the others send one for each picture',
     maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true,
     worstMicro: () => 10_000,
     body: (ask, n) => request('meta/muse-image-2', ask.references, { prompt: ask.prompt, n, aspect_ratio: aspectOf(ask, IMAGE_ASPECTS), output_format: 'jpeg' }),
   },
   'black-forest-labs/flux-3.1-image': {
     id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1',
-    best: 'the one with a `mask`, which locks the product as it is in the photo (1.5 to 11 cents by the photo\'s size), and a second look for editorial or film-style photography (about 1.5 cents)',
+    best: 'the default, about 1 cent a picture: everyday product scenes, photoreal shots and editorial or film-style photography; and the one with a `mask`, which locks the product as it is in the photo (1.5 to 11 cents by the photo\'s size)',
     maxReferences: 10, maxWithMask: 9, aspects: FLUX_ASPECTS, takes: ['mask'], keepsShape: true, several: false,
     worstMicro: ask => fluxTier(ask.first).micro,
     body: ask => request('black-forest-labs/flux-3-1-image', ask.references, {

@@ -31,12 +31,12 @@ function door(result: ImagesMade | ImagesRefused = { made: [made(1)], failed: []
 }
 
 describe('the call', () => {
-  it('a prompt alone is one picture from Muse', async () => {
+  it('a prompt alone is one picture from FLUX', async () => {
     const d = door()
     await d.call({ prompt: '  A mug on slate ' })
     expect(d.asks).toHaveLength(1)
     expect(d.asks[0]!.scope).toBe(SCOPE)
-    expect(d.asks[0]!.ask).toMatchObject({ prompt: 'A mug on slate', count: 1, references: [], model: { id: 'meta/muse-image-2.0' } })
+    expect(d.asks[0]!.ask).toMatchObject({ prompt: 'A mug on slate', count: 1, references: [], model: { id: FLUX } })
   })
   it('every option reaches the model that has it', async () => {
     const d = door()
@@ -48,13 +48,13 @@ describe('the call', () => {
     expect(d.asks[2]!.ask).toMatchObject({ references: [REF, 'outputs/crop.png'], mask: 'outputs/masks/bottle.png' })
   })
   it.each([
-    [{ quality: 'high' }, /meta\/muse-image-2\.0 has no quality, only openai\/gpt-image-2\.6-flare does/],
+    [{ quality: 'high' }, /black-forest-labs\/flux-3\.1-image has no quality, only openai\/gpt-image-2\.6-flare does/],
     [{ background: 'transparent' }, /has no background, only openai\/gpt-image-2\.6-flare and google\/nano-banana-3 do/],
     [{ model: 'black-forest-labs/flux-3.1-image', resolution: '2K' }, /has no resolution, only google\/nano-banana-3 does/],
     [{ model: 'openai/gpt-image-2.6-flare', aspect: '16:9' }, /makes 1:1, 3:2, 2:3, not 16:9/],
     [{ references: Array(11).fill(REF) }, /takes up to 10 references, not 11/],
     [{ model: 'google/nano-banana-3', references: Array(15).fill(REF) }, /takes up to 14 references, not 15/],
-    [{ references: [REF], mask: 'outputs/mask.png' }, /meta\/muse-image-2\.0 has no mask, only black-forest-labs\/flux-3\.1-image does/],
+    [{ model: 'meta/muse-image-2.0', references: [REF], mask: 'outputs/mask.png' }, /meta\/muse-image-2\.0 has no mask, only black-forest-labs\/flux-3\.1-image does/],
     [{ model: FLUX, mask: 'outputs/mask.png' }, /Pass that picture as the first of the references/],
     [{ model: FLUX, references: [REF], mask: 'outputs/mask.png', aspect: '1:1' }, /Leave aspect out/],
     [{ model: FLUX, references: Array(10).fill(REF), mask: 'outputs/mask.png' }, /takes up to 9 references with a mask, not 10/],
@@ -86,11 +86,11 @@ describe('what the agent reads', () => {
     const r = await door({ made: [made(1), made(2)], failed: [] }).call({ prompt: 'p', count: 2 })
     expect(r.isError).toBeUndefined()
     expect(dataOf(r)).toEqual({
-      model: 'meta/muse-image-2.0',
+      model: FLUX,
       images: [1, 2].map(n => ({ file_id: `f_${n}`, name: `mug-abc123-${n}.jpg`, path: `inputs/mug-abc123-${n}.jpg`, type: 'JPG', bytes: 204_800, size: '200 KB' })),
     })
     expect(r.content.every(c => c.type === 'text')).toBe(true)
-    expect(r.content[0]!.text).toContain('Made 2 pictures with Muse Image 2.0.')
+    expect(r.content[0]!.text).toContain('Made 2 pictures with FLUX 3.1.')
     expect(r.content[0]!.text).toContain('- inputs/mug-abc123-1.jpg (file_id: f_1, JPG, 200 KB)')
     expect(JSON.stringify(r)).not.toMatch(/base64|https:/)
   })

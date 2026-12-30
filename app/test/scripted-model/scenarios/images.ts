@@ -21,13 +21,13 @@ export const IMAGE_SCENARIOS: Record<string, Scenario> = {
     turns: [
       { content: [{ type: 'tool_use', id: ID.draw, name: 'Bash', input: { command: `echo ${DOT} | base64 -d > outputs/sketch.png`, description: 'Draw a sketch' } }], expect: isMainLoop },
       {
-        content: [{ type: 'tool_use', id: ID.make, name: 'mcp__inhouse__make_image', input: { prompt: 'The mug of @Image1 on a linen cloth', count: 2, references: ['outputs/sketch.png'], aspect: '4:5' } }],
+        content: [{ type: 'tool_use', id: ID.make, name: 'mcp__inhouse__make_image', input: { prompt: 'The mug of image 1 on a linen cloth', count: 2, references: ['outputs/sketch.png'], aspect: '4:5' } }],
         expect: resultIs(ID.draw, false),
       },
       {
         content: [],
         contentFor: r => [{ type: 'tool_use', id: ID.cut, name: 'mcp__inhouse__remove_background', input: { images: [firstMade(r)] } }],
-        expect: resultIs(ID.make, false, 'Made 2 pictures with Muse Image 2.0.'),
+        expect: resultIs(ID.make, false, 'Made 2 pictures with FLUX 3.1.'),
       },
       {
         content: [{ type: 'tool_use', id: ID.look, name: 'Bash', input: { command: 'ls inputs/*.png | wc -l', description: 'Look at the pictures' } }],

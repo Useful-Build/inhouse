@@ -13,7 +13,7 @@ Good at instructions and text, and it can draw on a transparent background. Abou
 ## Settings
 
 - **References:** up to 16, but send only what the picture needs: each one costs. For a scene of many real products, use Nano Banana. List them by number and job: "Image 1: the product. Image 2: the background. Image 3: the typeface only."
-- **`aspect`:** only 1:1 (1024x1024), 3:2 (1536x1024) and 2:3 (1024x1536). For another shape, compose inside one of these and crop with `keep.py resize`, or use Muse. An edit comes back square unless you set `aspect`, so it's the wrong model for editing a photo of any other shape.
+- **`aspect`:** only 1:1 (1024x1024), 3:2 (1536x1024) and 2:3 (1024x1536). For another shape, compose inside one of these and crop with `keep.py resize`, or use FLUX. An edit comes back square unless you set `aspect`, so it's the wrong model for editing a photo of any other shape.
 - **`quality`:** `low` to try a layout, `medium` for a finished picture, `high` for small text. If the layout is right and only the small print is rough, raise the quality and leave the prompt alone.
 - **`background: transparent`:** set it *and* ask for one isolated subject with a clean edge. Repeat it in every later edit. Then run `keep.py facts`: a file can carry a transparency channel and still be solid.
 

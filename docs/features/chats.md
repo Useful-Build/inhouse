@@ -616,7 +616,7 @@ Chat: pictures the agent makes
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
             first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
             Edit (on hover, focus or touch) and Download; no file card repeats a picture. The viewer adds the place in
-            the set ("2 of 3"), the shape and the model that made it ("4:5 · Muse Image 2.0") and "Use as reference";
+            the set ("2 of 3"), the shape and the model that made it ("4:5 · FLUX 3.1") and "Use as reference";
             that and Edit attach the picture to the person's next message and put the caret in the box. A picture that
             doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
             busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try the image
@@ -630,7 +630,7 @@ Chat: pictures the agent makes
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
             and cut-out is made through OpenRouter, with the key stored on the brand's AI Gateway, and booked at what
-            OpenRouter says it billed. An edit with no shape asked for takes the shape nearest to its first picture's that the
+            OpenRouter says it billed. FLUX 3.1 makes them unless the agent picks another model for the job. An edit with no shape asked for takes the shape nearest to its first picture's that the
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,

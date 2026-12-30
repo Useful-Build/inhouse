@@ -48,12 +48,12 @@ keep.py restore inputs/cut-out-….png inputs/<result>.png outputs/final.png -> 
 
 ## 3. Pick the model, shape and count
 
-Start with Muse. Switch for a reason in this table, not for variety. Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
+Start with FLUX. Switch for a reason in this table, not for variety. Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
 
 | `model` | Pick it when | A picture costs about |
 |---|---|---|
-| `meta/muse-image-2.0` ([muse.md](references/muse.md)) | Everything else: product scenes, social, ads with a short headline, heroes, banners, sets | 1 cent |
-| `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | With a `mask`: the product must not change. Without: a film or editorial look when Muse's tries all look like adverts | 1.5 cents. With a mask, 1.5 to 11 by the photo's size |
+| `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | Everything else: product scenes, social, ads with a short headline, film or editorial looks, sets. With a `mask`: the product must not change | 1 cent. With a mask, 1.5 to 11 by the photo's size |
+| `meta/muse-image-2.0` ([muse.md](references/muse.md)) | A second look when FLUX's tries miss. A full-width hero or a strip up to 4:1, larger than FLUX makes (if Muse fails, Nano Banana at `2K`) | 1 cent |
 | `openai/gpt-image-2.6-flare` ([gpt.md](references/gpt.md)) | Several lines of text or small text, a made object (not the product) on a transparent background | 2 cents at `low`, 4 at `medium`, 5 at `high`, and up to 5 more for each reference |
 | `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone, many products in one scene, 2K or 4K | 4 cents at `1K`, 6 at `2K`, 12 at `4K` |
 
@@ -65,7 +65,7 @@ Start with Muse. Switch for a reason in this table, not for variety. Each file i
 |---|---|
 | Several options of one scene they described | One call, `count` as asked |
 | An open brief with no scene, or "some ideas" | 2 or 3 calls, each a different place, angle or moment |
-| A product in a generated scene, on Muse, and no number asked | `count: 3`. Use the one where the product is most accurate, not the prettiest |
+| A product in a generated scene, on FLUX or Muse, and no number asked | `count: 3`. Use the one where the product is most accurate, not the prettiest |
 | An edit, a masked scene, an empty scene for `place`, anything on a dear run (section 6) | 1 |
 | A set | 1 first. Get it right, then the rest (Sets in [references/uses.md](references/uses.md)) |
 
@@ -85,7 +85,7 @@ Settle these, in whatever order the model likes, and skip any that don't matter.
 
 > **Weak:** Stunning premium lifestyle photo of our hand wash, professional lighting, luxury feel, 8k.
 >
-> **Better (Muse):** The amber bottle from @Image1 stands on the chipped rim of a white enamel sink by a back door, its base in a thin ring of water. A pair of muddy gardening gloves hangs over the tap beside it. Flat grey daylight comes through the open door on the right and leaves a soft shadow to the left. Eye level with the label, which faces the camera and reads "ULLANBY" and "Hand Wash". The bottle is 17 cm tall, about as high as the tap.
+> **Better (FLUX):** The amber bottle from image 1 stands on the chipped rim of a white enamel sink by a back door, its base in a thin ring of water. A pair of muddy gardening gloves hangs over the tap beside it. Flat grey daylight comes through the open door on the right and leaves a soft shadow to the left. Eye level with the label, which faces the camera and reads "ULLANBY" and "Hand Wash". The bottle is 17 cm tall, about as high as the tap.
 
 **References.** Their order in `references` sets their numbers: `@Image1` on Muse, `image 1` on the others. Give each one job, and say what not to take: "Use image 2 only for its light and colours, not its objects." Put the real product photo in every call, with a straight-on label close-up if there is one. Never let a generated picture be the only source for the product: each copy drifts further.
 
@@ -128,10 +128,10 @@ A round is one call and one look. **Never go more than 2 edits from the original
 
 | | Cheap run | Dear run |
 |---|---|---|
-| Which | Muse, FLUX without a mask, GPT Image at `low` with no references | Anything at 4 cents or more a picture: Nano Banana, GPT Image at `medium` or `high` or with references, most FLUX masks |
+| Which | FLUX without a mask, Muse, GPT Image at `low` with no references | Anything at 4 cents or more a picture: Nano Banana, GPT Image at `medium` or `high` or with references, most FLUX masks |
 | Each round | Up to 3 tries | 1 picture |
 | Stop after | 3 rounds | 2 rounds |
-| First | | Prove the prompt cheaply: `1K`, `low`, or the same scene on Muse. Then pay for `2K`, `4K` or `high` once |
+| First | | Prove the prompt cheaply: `1K`, `low`, or the same scene on FLUX. Then pay for `2K`, `4K` or `high` once |
 
 At the stop, deliver the best one with its fault named, and say what would fix it (a better photo, another angle, a designer). Details and the last checks before you hand over: [references/checking.md](references/checking.md).
 
