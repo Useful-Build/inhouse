@@ -15,7 +15,7 @@ import type {
   ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, ListWriteToolsResult,
   ListToolsRequest,
 } from '../index/contract'
-import { CONNECTION_CAPS, SYNC_JOB } from '../index/contract'
+import { SYNC_JOB } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import {
@@ -113,37 +113,32 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
     if (binding.path === 'key' && requiresSignIn(manifestFor(binding.destinations.mcp, await loadManifests()))) return err('invalid_args', 'key_not_allowed')
   }
   const accountId = `mcp:${slug}`
-  // A soft check first, so a full brand writes nothing; the index's own transaction is the hard one.
-  const listed = await settledAnswer(deps.index().indexList())
-  if (!listed.ok) return listed
-  const full = (entries: IndexEntry[]) => entries.length >= CONNECTION_CAPS.perBrand && !entries.some(e => e.accountId === accountId)
-  if (full(listed.value)) {
-    const evicted = await evictClosed(deps, scope)
-    if (!evicted.ok) return evicted
-    // Read again, not counted down: an overlapping prepare may have made the room.
-    const now = await settledAnswer(deps.index().indexList())
-    if (!now.ok) return now
-    if (full(now.value)) return err('invalid_args', 'connections_cap')
-  }
   const object = deps.object(accountId)
   const prepared = await settledAnswer(object.prepareConnection({ accountId, slug, binding, memberId: actor.memberId, ...(personal === true ? { personal: true } : {}), ...(rebind !== undefined ? { rebind } : {}) }))
   if (!prepared.ok) return prepared
   const generation = prepared.value.view.generation
-  const added = await settledAnswer(deps.index().indexAdd({ accountId, slug, generation }))
-  if (!added.ok) return added
-  if (added.value === 'cap') {
-    // Never listed, never credentialed: abandoned, so the slug may be prepared again later (its generation continues).
-    // Then, as a remove does (tombstone, then unlist), any entry another prepare's stale branch added for this
-    // generation is taken out, up to it: the tombstone is at generation + 1 and a newer live record starts past that, so
-    // no live listed record's entry can go.
-    const abandoned = await settledAnswer(object.abandonConnection(accountId, generation))
-    if (!abandoned.ok) return abandoned
-    if (abandoned.value.abandoned) {
-      const unlisted = await settledAnswer(deps.index().indexRemove(accountId, generation))
-      if (!unlisted.ok) return unlisted
+  // The index's own transaction is the cap's one check, so a brand with room never waits for a read of the list first.
+  const add = () => settledAnswer(deps.index().indexAdd({ accountId, slug, generation }))
+  let added = await add()
+  if (added.ok && added.value === 'cap') {
+    // Added again, not counted down: an overlapping prepare may have made the room, or taken it.
+    const evicted = await evictClosed(deps, scope)
+    added = evicted.ok ? await add() : evicted
+    if (!added.ok || added.value === 'cap') {
+      // Not marked listed, never credentialed: abandoned, so the slug may be prepared again later (its generation continues).
+      // Then, as a remove does (tombstone, then unlist), any entry another prepare's stale branch added for this
+      // generation is taken out, up to it: the tombstone is at generation + 1 and a newer live record starts past that, so
+      // no live listed record's entry can go.
+      const abandoned = await settledAnswer(object.abandonConnection(accountId, generation))
+      if (!abandoned.ok) return abandoned
+      if (abandoned.value.abandoned) {
+        const unlisted = await settledAnswer(deps.index().indexRemove(accountId, generation))
+        if (!unlisted.ok) return unlisted
+      }
+      return added.ok ? err('invalid_args', 'connections_cap') : added
     }
-    return err('invalid_args', 'connections_cap')
   }
+  if (!added.ok) return added
   // THE INVARIANT (index.ts): every live record marked `listed` has an index entry at least the generation that first
   // marked it listed (a disconnect or a credential change moves the record on and keeps it listed, while the entry stays
   // at the older generation), and the index never loses a live record's entry. Two rules hold it:

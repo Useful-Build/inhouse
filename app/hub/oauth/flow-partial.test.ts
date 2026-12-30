@@ -2,11 +2,11 @@
 // (the login server found at the endpoint's origin, no `resource` sent), or resource metadata that appears after a
 // binding confirmed none. And at one whose addresses aren't one login server's. Over real connection objects and the
 // fixture login server, in plain Node; what was sent is read from the fixtures' request log and the login server's logs.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
-import { firstAdmin } from '../connections/testing/kit'
+import { deferred, firstAdmin } from '../connections/testing/kit'
 import { fixtures, MODERN } from '../testing/fixtures/kit'
-import { authorize, codeOf, complete, guardConsole, prep, raw, refusedWith, signIn, signinDestinations, start, started, world } from './testing/flow-kit'
+import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, signIn, signinDestinations, start, started, world } from './testing/flow-kit'
 
 guardConsole()
 
@@ -41,6 +41,46 @@ describe('a server the challenge doesn\'t describe in full', () => {
     // Confirmed as "no resource metadata" (the origin's document alone), at an endpoint whose challenge names some.
     const id = await prep(w, 'flipped', signinDestinations('std', { metadata: [`${MODERN}/.well-known/oauth-authorization-server`] }))
     expect(refusedWith(await start(w, id))).toBe('signin_changed')
+  })
+})
+
+describe('the resource metadata is read beside the challenge', () => {
+  const RESOURCE = '/.well-known/oauth-protected-resource/as/std/mcp'
+  const LOGIN = '/.well-known/oauth-authorization-server'
+
+  it('it is asked before the challenge answers, the login server only after both, and each once', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'beside', signinDestinations('std'))
+    const challenge = deferred()
+    const sent: string[] = []
+    w.upstream = async req => {
+      const { pathname } = new URL(req.url)
+      sent.push(pathname)
+      if (pathname === '/as/std/mcp') await challenge.promise
+      return fx.fetch(req)
+    }
+    const starting = start(w, id)
+    try {
+      await vi.waitFor(() => expect([...sent].sort()).toEqual([RESOURCE, '/as/std/mcp']))
+    } finally {
+      challenge.resolve()
+    }
+    started(await starting)
+    expect(sent.filter(p => p === RESOURCE)).toHaveLength(1)
+    expect(sent.filter(p => p.startsWith(LOGIN))).toHaveLength(1)
+  })
+
+  it('both failing answers the endpoint\'s own failure, and nothing more is asked', async () => {
+    const { w } = world()
+    const id = await prep(w, 'bothdown', signinDestinations('std'))
+    const sent: string[] = []
+    w.upstream = async req => {
+      sent.push(new URL(req.url).pathname)
+      if (req.url === ENDPOINT('std')) throw new Error('down')
+      return Response.json({ resource: ENDPOINT('std'), pad: 'x'.repeat(70_000) })
+    }
+    expect(refusedWith(await start(w, id))).toBe('unreachable')
+    expect(sent.sort()).toEqual([RESOURCE, '/as/std/mcp'])
   })
 })
 
