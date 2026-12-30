@@ -80,6 +80,16 @@ test('a link to the Images group scrolls to it and focuses its title, once', asy
   expect(seen).toHaveLength(1)
 })
 
+test('Enter opens what is called what was typed, before a page that only mentions it; a line of the change history is no setting', async () => {
+  // General comes first in the menu, and its time zone only mentions daily limits.
+  await search('limit')
+  const pages = [...host.querySelectorAll<HTMLElement>('[data-nav-row]:not([data-setting-hit])')].map(r => r.textContent)
+  expect(pages[0]).toContain('General')
+  expect(pages.join()).not.toContain('Change history')
+  await press('Enter')
+  expect(useUi.getState().setTab).toBe('team-spend')
+})
+
 test('Enter does nothing in an empty box, with no match or while composing', async () => {
   useUi.setState({ setTab: 'team-audit' })
   await press('Enter')

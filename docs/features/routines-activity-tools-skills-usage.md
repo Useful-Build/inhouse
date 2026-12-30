@@ -1968,8 +1968,8 @@ Tools: Slack (Inhouse in Slack, and your own link to it)
             another Admin's shows the latest and says so, a refused channel says why by name. Not set up: our team sets it
             up, with no switch. On while Slack refuses the app or can't be reached: a row says so with Try again, and only
             the switch works. A change in another tab or by another Admin shows by itself. The Connection column also
-            has the day, the way to the connection's own page and its website, and "Sent to <channel>" lists what that
-            connection sends. All of it shows once the settings have been read or failed, so nothing is pushed down.
+            has the day, the way to the connection's own page and its website. Where Inhouse posts is in settings.md
+            ("Settings: Notifications, and where Inhouse posts in Slack"). All of it shows once the settings have been read or failed, so nothing is pushed down.
             The demo does it all on invented channels:
             it starts on with #ops picked and the person linked, and linking finishes on the page; a scenario with no Slack
             reads "Not set up"; it starts again with a reload

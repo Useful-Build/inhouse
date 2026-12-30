@@ -18,7 +18,8 @@ export function searchSettings(menu: readonly SettingsSection[], needle: string,
   for (const { id, label } of menu.flatMap(s => s.pages)) {
     const page = pageOf(id)
     const rows = page.sections.flatMap(s => [...(s.action ? [s.action] : []), ...s.rows])
-      .filter(r => `${r.title} ${r.also ?? ''} ${r.desc} ${r.keywords ?? ''}`.toLowerCase().includes(needle)).map(r => r.title)
+      // A line of the change history is no setting.
+      .filter(r => r.who === undefined && `${r.title} ${r.also ?? ''} ${r.desc} ${r.keywords ?? ''}`.toLowerCase().includes(needle)).map(r => r.title)
     const own = `${label} ${page.title} ${page.lead ?? ''} ${page.keywords ?? ''} ${page.sections.map(s => s.label).join(' ')}`.toLowerCase().includes(needle)
     if (own || rows.length > 0) hits.set(id, [...new Set(rows)].slice(0, HITS_MAX))
   }
@@ -50,15 +51,19 @@ export function SettingsMenu({ menu, brand, tab, phone, query, setQuery, found, 
   /** Opens a page, at one of its settings when a search found it. */
   onPick: (tab: string, setting?: string) => void
 }) {
-  // From the search box: Down goes into the rows, Enter opens the first match. Not while an input method is composing, whose keys these are.
+  // From the search box: Down goes into the rows, Enter opens the best match. Not while an input method is composing, whose keys these are.
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       e.currentTarget.closest('nav')?.querySelector<HTMLElement>('[data-nav-row]')?.focus()
     } else if (e.key === 'Enter' && found) {
-      const first = menu.flatMap(s => s.pages).find(p => found.has(p.id))
-      if (first) onPick(first.id, found.get(first.id)![0])
+      // What is called what they typed comes before what only mentions it.
+      const named = (words: string) => words.toLowerCase().includes(query.trim().toLowerCase())
+      const pages = menu.flatMap(s => s.pages).filter(p => found.has(p.id))
+      const hit = (p: SettingsPage) => found.get(p.id)!.find(named)
+      const best = pages.find(p => named(p.label) || hit(p) !== undefined) ?? pages[0]
+      if (best) onPick(best.id, named(best.label) ? undefined : hit(best) ?? found.get(best.id)![0])
     }
   }
   const item = ({ id, icon, label }: SettingsPage) => (

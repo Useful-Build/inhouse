@@ -1,5 +1,5 @@
 // Slack's own page: a person links their own Slack account, an Admin turns Inhouse in Slack on and picks its channels, where Inhouse
-// posts (a Member reads both), and how it works. Beside them, how it stands and what the separate Slack connection sends, when there is one.
+// posts (a Member reads both), and how it works. Beside them, how it stands.
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { SLACK_NOT_SET_UP } from '../../../../shared/contract/error-codes'
@@ -157,7 +157,7 @@ function AddChannel({ slack, picker, busy, tap }: { slack: SlackTeammate; picker
   )
 }
 
-/** How it stands, then the separate Slack connection: the way to its own page, and where its notices go. */
+/** How it stands, and the way to the separate Slack connection's own page. */
 function Rail({ slack, channel, connection }: { slack: SlackTeammate | null; channel?: ToolChannel; connection?: { key: string; name: string } }) {
   const openTool = useUi(s => s.openTool)
   const facts: DetailFact[] = []
@@ -165,14 +165,5 @@ function Rail({ slack, channel, connection }: { slack: SlackTeammate | null; cha
   if (channel) facts.push({ label: 'Since', value: fmtDay(channel.since, display()) })
   if (connection) facts.push({ label: 'Connection', value: <FactLink onClick={() => openTool(connection.key)}>{connection.name}</FactLink> })
   if (channel) facts.push({ label: 'Website', value: <a href={`https://${channel.site}`} target="_blank" rel="noopener noreferrer" className="hover:underline hover:underline-offset-3">{channel.site}</a> })
-  return (
-    <>
-      {facts.length > 0 && <DetailSection title="Connection" gap="facts"><DetailFacts facts={facts} /></DetailSection>}
-      {channel?.sends !== undefined && channel.sends.length > 0 && (
-        <DetailSection title={channel.channel ? `Sent to ${channel.channel}` : 'What it sends'} gap="none">
-          <ul className="m-0 list-none p-0 text-sm leading-normal text-pretty text-muted-foreground">{channel.sends.map(x => <li key={x} className="mt-1">{x}</li>)}</ul>
-        </DetailSection>
-      )}
-    </>
-  )
+  return facts.length > 0 && <DetailSection title="Connection" gap="facts"><DetailFacts facts={facts} /></DetailSection>
 }

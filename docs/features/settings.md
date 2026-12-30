@@ -16,7 +16,8 @@ Settings: menu
             `team-agent` opens General, `team-ceiling` opens Shopify's page on Permissions, a memory id opens Memory
             under Plugins; an id that never was lands on Account with "That page doesn't exist." Search filters pages and
             rows (a page's matching rows show under it; a row opens its page and lights up there) and says so when
-            nothing matches; from the search box Down moves to the first row and Enter opens the first match (nothing
+            nothing matches; from the search box Down moves to the first row and Enter opens the best match, one named
+            what was typed before one that only mentions it (nothing
             while the box is empty)
   Covered:  e2e/settings-side-by-side.spec.ts, e2e/sample-data.spec.ts, e2e/navigation.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/real/settings-lock.spec.ts, e2e/real/product-settings.spec.ts,

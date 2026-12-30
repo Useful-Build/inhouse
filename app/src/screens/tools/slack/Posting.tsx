@@ -49,7 +49,7 @@ export function Posting({ manage }: { manage: boolean }) {
     <DetailSection title="Where Inhouse posts" action={manage && <Button variant="link" size="sm" className="h-auto px-0" onClick={() => openSettings('team-slack')}>Alerts and morning summary</Button>}>
       <div data-slack-posting className={PANEL}>
         {actions.rows.length > 0 && (
-          <ul className="m-0 list-none border-b border-border p-0">
+          <ul className="m-0 list-none p-0">
             {actions.rows.map(r => (
               <ActionRow key={r.operation} hooks={{ 'data-ability': r.operation }} title={r.title} text={r.enabled ? limitParts(r)[0] : 'Off. Nothing is posted.'} what={`limits for ${r.title}`}
                 end={<Switch on={r.enabled} label={r.title} disabled={actions.busy} onChange={() => { if (r.enabled) setTurningOff(r); else void actions.turn(r, true) }} />}
