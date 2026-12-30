@@ -871,8 +871,8 @@ Lists while read, after a failed read (U-03, U-04, U-05)
             (Send waits; models already known, as in the demo's Loading scenario, send as usual), and says "Couldn't load
             your models." with Retry when they can't be read; the sidebar says "Couldn't load your tasks." with Retry; no
             page says the spending limit is reached before the usage is read; a settings page shows the counts and
-            choices of its lists (members, saved lines, skills, models, this month's spend, the audit log's "No changes
-            yet") once they're read, and Slack notifications keeps its own page while the tools are; Activity
+            choices of its lists (members, saved lines, skills, models, this month's spend, the change history's "No changes
+            yet") once they're read, and Notifications keeps its own page while the tools are; Activity
             says when today's drafts couldn't load; a link to a skill or a file keeps its address while the list can't
             be read, and Retry opens it; a stored chat, and a
             chat the address names that the list doesn't hold (yet), shows a quiet loading state in the thread's rhythm (a

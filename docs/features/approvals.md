@@ -85,7 +85,7 @@ Approvals: a card in its Slack thread (product)
             one keeps its buttons until someone presses one.
 
 Approvals: Slack posts follow the post card (demo)
-  Path:     Approvals -> the payout or the stuck order -> Approve and post; Settings > Slack notifications; Pause
+  Path:     Approvals -> the payout or the stuck order -> Approve and post; Slack's page > Where Inhouse posts; Pause
   Selector: the window's and the card's "Approve and post" (no Edit), the lapse
             words under a draft
   Expected: a Slack post is the product's `slack.channel.post` card ("Post to #ops-alerts in Slack"): text only, no
