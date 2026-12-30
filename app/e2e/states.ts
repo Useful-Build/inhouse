@@ -17,6 +17,8 @@ export type UiState = {
   hash: string
   /** Text that shows once the state is ready. */
   ready: string
+  /** A second text waited for too, where the page has another part that loads on its own. */
+  alsoReady?: string
   /** Runs before the page opens (a held request, for a loading state). */
   before?: (page: Page) => Promise<void>
   /** Opens a pop-up after the page loads. */
@@ -161,8 +163,9 @@ export const STATES: UiState[] = [
   page_('act-chat-batch', 'Normal', '#/chats/vip-tags', 'and 448 more', true),
   // Stage 1 PR 2 (demo long jobs, helpers and web steps).
   page_('act-chat-job-running', 'Normal', '#/chats/catalog-audit', 'Working on a long job', true),
-  page_('act-chat-job-finished', 'Normal', '#/chats/seasonal-restock', 'Ran for 18 min.', true),
-  page_('act-chat-job-budget', 'Normal', '#/chats/ad-spend-audit', 'It reached the most one job may spend', true),
+  // The job card and the chat's messages are read apart, so both wait for the card and the last message.
+  { ...page_('act-chat-job-finished', 'Normal', '#/chats/seasonal-restock', 'Ran for 18 min.', true), alsoReady: 'All 9 low-cover SKUs are checked' },
+  { ...page_('act-chat-job-budget', 'Normal', '#/chats/ad-spend-audit', 'It reached the most one job may spend', true), alsoReady: 'Finished Meta Ads prospecting cohorts' },
   page_('act-chat-web', 'Normal', '#/chats/competitor-prices', 'Cairn Insulated Bottle sits right in the middle', true),
   {
     name: 'pop-batch-sheet', scenario: 'Normal', hash: '#/chats/vip-tags', ready: 'and 448 more', a11y: true,
@@ -614,6 +617,7 @@ export async function openState(page: Page, s: UiState, theme: Theme) {
   if (s.before) await s.before(page)
   await client.open(s.hash)
   await expect(page.getByText(s.ready, { exact: false }).first()).toBeVisible()
+  if (s.alsoReady) await expect(page.getByText(s.alsoReady, { exact: false }).first()).toBeVisible()
   await approvalsCounted(page, s.scenario)
   await pointerAway(page)
   if (s.act) await s.act(page)
