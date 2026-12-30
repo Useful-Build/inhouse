@@ -90,17 +90,17 @@ export function gatewayUpstream(env: GatewayEnv, fetcher: typeof fetch = fetch):
   }
 }
 
-/** One image request upstream (server/model/image-models.ts makes `body`, which names OpenRouter's model). */
-export type ImageUpstream = (body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta }) => Promise<Response>
+/** One image request upstream (server/model/image-models.ts makes `body`, which names OpenRouter's model). `timeoutMs`: how long the gateway waits for its answer. */
+export type ImageUpstream = (body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta; timeoutMs: number }) => Promise<Response>
 
-/** How long one image request may take, held here and at the gateway. */
+/** How long one image request may take, held here and at the gateway, unless its model says otherwise (`requestMs`). */
 export const IMAGE_CALL_MS = 60_000
 
 /** The image models, through the same gateway. */
 export function imageUpstream(env: GatewayEnv, fetcher: typeof fetch = fetch): ImageUpstream {
-  return async (body, init) => {
+  return async (body, { timeoutMs, ...init }) => {
     const { base, token } = await gatewayFor(env, 'openrouter')
-    const headers = new Headers({ 'content-type': 'application/json', 'cf-aig-request-timeout': String(IMAGE_CALL_MS) })
+    const headers = new Headers({ 'content-type': 'application/json', 'cf-aig-request-timeout': String(timeoutMs) })
     return fetcher(gatewayRequest(base, '/v1/images', { body: JSON.stringify(body), headers, ...init }, token))
   }
 }

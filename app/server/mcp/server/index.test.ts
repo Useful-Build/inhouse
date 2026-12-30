@@ -136,7 +136,7 @@ describe("make_image in the list, as the brand's Admins set it", () => {
   it('names only the models that are on, with their default; no other tool changes', async () => {
     const [usual, own] = [await listed(async () => NO_IMAGE_CHOICES), await listed(async () => imageChoices({ 'im:default': 'nano', 'im:flux:on': 'off' }))]
     const image = own.find(t => t.name === 'make_image')!
-    expect(image.inputSchema.properties.model).toMatchObject({ default: 'google/nano-banana-3', enum: ['openai/gpt-image-2.6-flare', 'google/nano-banana-3', 'meta/muse-image-2.0'] })
+    expect(image.inputSchema.properties.model).toMatchObject({ default: 'google/nano-banana-3', enum: ['openai/gpt-image-2.6-flare', 'openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.5-sunburst', 'google/nano-banana-3', 'meta/muse-image-2.0'] })
     expect(image.description).toContain('Models, Nano Banana unless')
     expect(own.filter(t => t !== image)).toEqual(usual.filter(t => t.name !== 'make_image'))
   })

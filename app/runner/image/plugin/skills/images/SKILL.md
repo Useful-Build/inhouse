@@ -54,7 +54,9 @@ Start with the tool's default, which is FLUX unless an Admin picked another. A m
 |---|---|---|
 | `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | Everything else: product scenes, social, ads with a short headline, film or editorial looks, sets. With a `mask`: the product must not change | 1 cent. With a mask, 1.5 to 11 by the photo's size |
 | `meta/muse-image-2.0` ([muse.md](references/muse.md)) | A second look when FLUX's tries miss, and 3:1. Second choice for a full-width hero, larger than FLUX makes | 1 cent |
-| `openai/gpt-image-2.6-flare` ([gpt.md](references/gpt.md)) | Several lines of text or small text, a made object (not the product) on a transparent background | 2 cents at `low`, 4 at `medium`, 5 at `high`, and up to 5 more for each reference |
+| `openai/gpt-image-2.6-flare` ([gpt.md](references/gpt.md)) | Everyday text: a few lines or small text. A made object (not the product) on a transparent background | 2 cents at `low`, 4 at `medium`, 5 at `high`, 9 at `xhigh`, 21 at `max`, and up to 5 more for each reference |
+| `openai/gpt-image-2.6-sunburst` ([gpt.md](references/gpt.md)) | The best quality, where cost matters less: a picture full of text, a top-end hero of 1536 px or under. Slow | The same as Flare |
+| `openai/gpt-image-2.5-sunburst` ([gpt.md](references/gpt.md)) | The same jobs, as a second look when 2.6 Sunburst's tries miss, or a cheaper try at `low` or `medium` | Under 1 cent at `low`, 1 at `medium`, then the same |
 | `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone, many products in one scene, a full-width hero (at `2K`), a 4:1 or 1:4 strip, 2K or 4K | 4 cents at `1K`, 6 at `2K`, 12 at `4K` |
 
 **Shape.** Set `aspect` in the call, not only in words. Leave it out only for an edit: the picture then takes the shape nearest to its first reference's that the model makes (with no references, a square). GPT Image makes only 1:1, 3:2 and 2:3, and returns a square even from an edit unless you set one. No model takes exact pixels: for those, `keep.py resize`. Make one picture per shape: a phone hero is a new picture, not a crop of the wide one.
@@ -69,7 +71,7 @@ Start with the tool's default, which is FLUX unless an Admin picked another. A m
 | An edit, a masked scene, an empty scene for `place`, anything on a dear run (section 6) | 1 |
 | A set | 1 first. Get it right, then the rest (Sets in [references/uses.md](references/uses.md)) |
 
-The person sees every picture you make, and a call takes up to a minute or two. The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
+The person sees every picture you make, and a call takes up to a minute or two (up to 4 minutes on Sunburst at `xhigh` or `max`, 5 pictures a call at most). The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
 
 ## 4. Write the prompt
 
@@ -128,7 +130,7 @@ A round is one call and one look. **Never go more than 2 edits from the original
 
 | | Cheap run | Dear run |
 |---|---|---|
-| Which | FLUX without a mask, Muse, GPT Image at `low` with no references | Anything at 4 cents or more a picture: Nano Banana, GPT Image at `medium` or `high` or with references, most FLUX masks |
+| Which | FLUX without a mask, Muse, any GPT Image at `low` with no references, GPT Image 2.5 Sunburst at `medium` with none | Anything at 4 cents or more a picture: Nano Banana, GPT Image 2.6 at `medium` or up, any GPT Image at `high` or up or with references, most FLUX masks |
 | Each round | Up to 3 tries | 1 picture |
 | Stop after | 3 rounds | 2 rounds |
 | First | | Prove the prompt cheaply: `1K`, `low`, or the same scene on FLUX. Then pay once for the finished one, with `quality` and `resolution` left out unless it needs more than the Admin's choice |

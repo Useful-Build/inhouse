@@ -356,7 +356,7 @@ describe('reads', () => {
       const read = await json(getBrandSettings({ ...c, env: bindings as unknown as Parameters<typeof getBrandSettings>[0]['env'] }))
       expect(read.body.imagesReady, JSON.stringify(bindings)).toBe(ready)
       expect(runs).toBe(0)
-      const made = imageUpstream(bindings, send)({}, { signal: new AbortController().signal, meta: { turnId: 't_1' } })
+      const made = imageUpstream(bindings, send)({}, { signal: new AbortController().signal, meta: { turnId: 't_1' }, timeoutMs: 60_000 })
       if (ready) await expect(made).resolves.toBeInstanceOf(Response)
       else await expect(made).rejects.toBeInstanceOf(PreSendError)
       expect(runs).toBe(ready ? 1 : 0)

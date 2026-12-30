@@ -18,7 +18,7 @@ const signal = new AbortController().signal
 
 describe('the call to the gateway', () => {
   const AI = { gateway: (id: string) => ({ getUrl: async (provider: string) => `https://gateway.example.test/v1/acct/${id}/${provider}` }) }
-  const init = { signal, meta: { turnId: 't_1', requestId: 'req-9' } }
+  const init = { signal, meta: { turnId: 't_1', requestId: 'req-9' }, timeoutMs: 60_000 }
   it('goes through the house gateway once, uncached, for 60 seconds at most, its payload never logged, named by its turn', async () => {
     const calls: Request[] = []
     const up = imageUpstream({ AI, AI_GATEWAY_ID: 'gw-test', AI_GATEWAY_TOKEN: 'gw-token-test' }, (async (r: Request) => (calls.push(r), new Response('{}'))) as typeof fetch)
@@ -33,6 +33,9 @@ describe('the call to the gateway', () => {
       'cf-aig-max-attempts': '1', 'cf-aig-request-timeout': '60000', 'cf-aig-metadata': '{"turn_id":"t_1","request_id":"req-9"}',
     })
     expect(await sent.json()).toEqual(body)
+    // A slow quality is given longer there too, or the gateway would cut it.
+    await up(body, { ...init, timeoutMs: 240_000 })
+    expect(calls[1]!.headers.get('cf-aig-request-timeout')).toBe('240000')
   })
   it('with no binding or no gateway it fails before anything is sent', async () => {
     const all = { AI, AI_GATEWAY_ID: 'gw', AI_GATEWAY_TOKEN: 't' }
@@ -63,24 +66,27 @@ describe("the Admin's switch", () => {
     }
   })
   it('what an Admin chooses reaches the next call as it is stored; a Member changes none of it, and only what a key can hold is taken', async () => {
-    const chosen = { 'im:default': 'nano', 'im:flux:on': 'off', 'im:gpt:quality': 'high', 'im:nano:quality': '4K', 'im:day': '50' }
+    const chosen = { 'im:default': 'nano', 'im:flux:on': 'off', 'im:gpt:quality': 'high', 'im:sunburst:quality': 'max', 'im:sunburst25:quality': 'xhigh', 'im:nano:quality': '4K', 'im:day': '50' }
     for (const [key, value] of Object.entries(chosen)) {
       expect((await sets('member', value, key)).status, key).toBe(403)
       expect((await sets('admin', 'something else', key)).status, key).toBe(400)
     }
     expect(await imageSettings(db)).toEqual(NO_IMAGE_CHOICES)
     for (const [key, value] of Object.entries(chosen)) expect((await sets('admin', value, key)).status, key).toBe(200)
-    expect(await imageSettings(db)).toEqual({ on: ['gpt', 'nano', 'muse'], default: 'nano', quality: 'high', resolution: '4K', perDay: 50 })
+    expect(await imageSettings(db)).toEqual({ on: ['gpt', 'sunburst', 'sunburst25', 'nano', 'muse'], default: 'nano', quality: { gpt: 'high', sunburst: 'max', sunburst25: 'xhigh' }, resolution: '4K', perDay: 50 })
     // The default turned off, by someone else at the same moment: the first that's on makes the pictures.
     expect((await sets('admin', 'off', 'im:nano:on')).status).toBe(200)
-    expect(await imageSettings(db)).toMatchObject({ on: ['gpt', 'muse'], default: 'gpt' })
+    expect(await imageSettings(db)).toMatchObject({ on: ['gpt', 'sunburst', 'sunburst25', 'muse'], default: 'gpt' })
     for (const key of Object.keys(chosen)) expect((await sets('admin', null, key)).status, key).toBe(200)
     expect((await sets('admin', null, 'im:nano:on')).status).toBe(200)
     expect(await imageSettings(db)).toEqual(NO_IMAGE_CHOICES)
   })
   it('a default that is off with no replacement saved falls to FLUX, never to Muse first', () => {
-    for (const k of ['gpt', 'nano', 'muse']) expect(imageChoices({ 'im:default': k, [`im:${k}:on`]: 'off' }).default, k).toBe('flux')
+    for (const k of ['gpt', 'sunburst', 'sunburst25', 'nano', 'muse']) expect(imageChoices({ 'im:default': k, [`im:${k}:on`]: 'off' }).default, k).toBe('flux')
     expect(imageChoices({ 'im:flux:on': 'off' }).default).toBe('gpt')
+  })
+  it("a quality saved before there were more still reads the same, and is that model's alone", () => {
+    for (const saved of ['low', 'medium', 'high'] as const) expect(imageChoices({ 'im:gpt:quality': saved }).quality).toEqual({ gpt: saved, sunburst: 'low', sunburst25: 'low' })
   })
   it('a stored value this version does not know counts as none', () => {
     expect(imageChoices({ 'im:default': 'gone', 'im:gpt:quality': 'ultra', 'im:nano:quality': 4, 'im:day': '999', 'im:muse:on': true })).toEqual(NO_IMAGE_CHOICES)

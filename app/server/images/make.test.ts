@@ -26,13 +26,15 @@ import { libraryStore } from '../files/store.ts'
 import { IMAGE_MODELS } from '../model/image-models.ts'
 import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { dayFrom } from './day.ts'
-import { IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, type ImageDeps, type ImagesAsk } from './make.ts'
+import { INHOUSE_CALL_MS } from '../../runner/src/session/mcp-servers.ts'
+import { ADMIT_MS, DOWNLOAD_MS, IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, WORK_MS, type ImageDeps, type ImagesAsk } from './make.ts'
 
 const db = env.DB
 const files = fileStore({ db, bucket: env.FILES })
 const MUSE = IMAGE_MODELS['meta/muse-image-2.0']
 const FLUX = IMAGE_MODELS['black-forest-labs/flux-3.1-image']
 const GPT = IMAGE_MODELS['openai/gpt-image-2.6-flare']
+const SUNBURST = IMAGE_MODELS['openai/gpt-image-2.6-sunburst']
 const NANO = IMAGE_MODELS['google/nano-banana-3']
 const NOW = Date.UTC(2026, 11, 29, 12)
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -54,7 +56,7 @@ const picture = () => png([tEXt('n', String(++n))])
 interface World {
   d: ImageDeps
   rpc: FakeEgressRpc
-  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown }[]
+  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown; timeoutMs: number }[]
   fetched: string[]
   recorded: string[]
   renew: (() => void)[]
@@ -170,6 +172,21 @@ describe('a call that works (failures 1 and 5)', () => {
     madeOf(await makeImages(run(), ask({ model: GPT, count: 2, quality: 'high', prompt: 'mug' }), w.d))
     expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ model: 'openai/gpt-image-2.6-flare', micro: 2 * 52_695 })
     expect(booked(w)).toEqual([[2 * 21_200, false]])
+  })
+  it('a Max picture is held at the most OpenAI charges for one, and has the minutes it needs, here and at the gateway', async () => {
+    const w = world(async () => answered([await picture()], 0.210735))
+    madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 5, quality: 'max', prompt: 'mug' }), w.d))
+    expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ model: 'openai/gpt-image-2.6-sunburst', micro: 5 * 210_735 })
+    expect(booked(w)).toEqual([[5 * 210_735, false]])
+    expect(w.sent.map(s => s.timeoutMs)).toEqual(Array(5).fill(240_000))
+    expect(w.timers.filter(t => t.ms === 240_000)).toHaveLength(5)
+  })
+  it('more slow pictures than one call has time for are refused before any is paid for, and the same number at a quick quality is made', async () => {
+    const w = world(flux)
+    expect(await makeImages(run(), ask({ model: SUNBURST, count: 6, quality: 'max' }), w.d)).toEqual({ refused: 'too_slow', most: 5 })
+    expect([w.sent, w.rpc.calls, await rows()]).toEqual([[], [], []])
+    expect(madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 6, quality: 'medium' }), w.d)).made).toHaveLength(6)
+    expect(ADMIT_MS + WORK_MS + DOWNLOAD_MS).toBeLessThan(INHOUSE_CALL_MS)
   })
   it('one whose answer gives no usage is booked at what was held for it, never less', async () => {
     const w = world(flux)

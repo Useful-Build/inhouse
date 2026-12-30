@@ -631,6 +631,7 @@ Chat: pictures the agent makes
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
             and cut-out is made through OpenRouter, with the key stored on the brand's AI Gateway, and booked at what
             OpenRouter says it billed. The brand's default model makes them (FLUX 3.1 until an Admin picks another) unless the agent picks one that suits the job better;
+            a GPT Image picture may take 2 minutes at Extra high or Max, and 4 on Sunburst, which makes at most 5 a call at those two (fewer with large photos): more are refused before any is paid for;
             on FLUX, a photo over 16.7 megapixels or under 256 pixels on a side is refused before it's paid for, and the agent makes a copy that fits. An edit with no shape asked for takes the shape nearest to its first picture's that the
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
@@ -639,7 +640,7 @@ Chat: pictures the agent makes
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
             what each OpenRouter error reads as, the bytes kept as they came), server/egress/images.test.ts (the request to the gateway), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, and which file
+  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
             type Nano Banana returns (it's named .png), are only known from its docs
 
 Chat: a saved file's card

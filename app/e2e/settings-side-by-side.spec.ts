@@ -155,6 +155,10 @@ test('The image models keep their default, quality, switches and daily limit, an
   await main(page).getByRole('combobox', { name: /^Quality for GPT Image 2\.6 Flare:/ }).click()
   await page.getByRole('option', { name: 'High', exact: true }).click()
   await expect(image('GPT Image 2.6 Flare')).toContainText('about $0.05')
+  await main(page).getByRole('combobox', { name: /^Quality for GPT Image 2\.6 Sunburst:/ }).click()
+  await page.getByRole('option', { name: 'Max', exact: true }).click()
+  await expect(image('GPT Image 2.6 Sunburst')).toContainText('about $0.21')
+  await expect(image('GPT Image 2.6 Flare')).toContainText('about $0.05')
   await main(page).getByRole('combobox', { name: /^Images a day:/ }).click()
   await page.getByRole('option', { name: '50', exact: true }).click()
 
@@ -167,6 +171,7 @@ test('The image models keep their default, quality, switches and daily limit, an
   await expect(isDefault('FLUX 3.1')).toBeChecked()
   await expect(main(page).getByRole('switch', { name: 'GPT Image 2.6 Flare', exact: true })).not.toBeChecked()
   await expect(isDefault('GPT Image 2.6 Flare')).toHaveCount(0)
+  await expect(main(page).getByRole('combobox', { name: 'Quality for GPT Image 2.6 Sunburst: Max', exact: true })).toBeVisible()
   await expect(main(page).getByRole('combobox', { name: 'Images a day: 50', exact: true })).toBeVisible()
   await noSidewaysScroll(page)
 })

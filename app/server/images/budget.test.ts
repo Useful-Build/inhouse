@@ -95,3 +95,16 @@ it("a batch waiting for money behind a running step stops waiting at its own lim
   expect(next).toEqual({ granted: true })
   expect(h.turn(t.turnId)).toMatchObject({ state: 'live', fenced: 0 })
 }))
+
+it('$0.50 left: three Max pictures are refused with none paid for, and two, held at their whole price, are made', () => inAgent(async h => {
+  const t = await tightTurn(h, 'chat-tight-3')
+  const max = { prompt: 'Riviera print', model: 'openai/gpt-image-2.6-sunburst', quality: 'max' }
+  expect(await t.make({ ...max, count: 3 })).toMatchObject({ isError: true, structuredContent: { error: 'spending_limit' } })
+  expect(t.asked).toEqual([])
+  expect((await t.make({ ...max, count: 2 })).isError).toBeUndefined()
+  expect(t.asked).toEqual(['openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.6-sunburst'])
+  h.push(t.turnId, ev.text('Here are two.'), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+  await settle()
+  // $0.21072 each at OpenAI's price, and the prompt's 13 bytes at $5 a million.
+  expect(h.usage.booked.get(t.turnId)).toBe(2 * 210_785)
+}))

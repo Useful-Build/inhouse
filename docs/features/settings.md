@@ -39,7 +39,7 @@ Settings: dropdowns and fields
 Settings: Image Models
   Path:     Settings -> Models -> Image Models
   Selector: the switch "Make images" on the section's title; the table of models (`data-model`: a round choice "Make <name>
-            the default", name, maker, what it's for, price per image, "Quality for <name>" on GPT Image and Nano Banana,
+            the default", name, maker, what it's for, price per image, "Quality for <name>" on the three GPT Image models (Low, Medium, High, Extra high or Max) and Nano Banana (its size),
             a switch); the dropdown "Images a day" (200, 100 or 50) and the row "Background removal"
   Expected: a brand setting (`t:images`), on unless an Admin turns it off; a Member reads it as text and the server refuses
             their write (403). Off, `make_image` and `remove_background` refuse from the next call and say an Admin
@@ -47,7 +47,7 @@ Settings: Image Models
             picks, cut-outs included, and each one counts toward the monthly spending limit; the row says how many were made
             today (route 9's `imagesToday`). Every choice is a brand setting (`im:default`, `im:<model>:on`,
             `im:<model>:quality`, `im:day`), an Admin's, that the server reads at each call: the default makes a picture
-            whose call names no model (FLUX 3.1 until an Admin picks another), the quality is what a call that names none gets, and a model that's off is refused
+            whose call names no model (FLUX 3.1 until an Admin picks another), each model's quality is its own and is what a call that names none gets, and a model that's off is refused
             with the ones that are on. What the agent reads of `make_image` lists only those (`tools/list`), and is word for
             word the usual list for a brand that chose nothing. Turning the default off asks which model takes over; the last
             one on can't go off. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a

@@ -45,9 +45,9 @@ const AT_ONCE_HEAVY = 3
 /** The same for large pictures to cut out: each one's bytes are held with its cut-out's. */
 const CUTOUTS_AT_ONCE_HEAVY = 2
 const HEAVY_REFERENCES_BYTES = 4 * 1024 * 1024
-/** The gate's answer, all the requests, then one download: together under the 3 minutes the agent waits for a tool. */
+/** The gate's answer, all the requests, then one download: together under what the agent waits for (`INHOUSE_CALL_MS`, runner/src/session/mcp-servers.ts). */
 export const ADMIT_MS = 20_000
-export const WORK_MS = 130_000
+export const WORK_MS = 250_000
 export const DOWNLOAD_MS = 20_000
 /** The call's lease at the gate is 60 seconds. */
 const RENEW_EVERY_MS = 20_000
@@ -73,6 +73,8 @@ export type ImagesRefused =
   /** `fileIds`: each of these alone; absent: all of them together. */
   | { refused: 'references_too_large'; fileIds?: string[] }
   | { refused: 'mask_type' }
+  /** More pictures than can all be made in time at this quality; `most` can. */
+  | { refused: 'too_slow'; most: number }
   /** The mask isn't the size of the first reference; null for a size that can't be read. */
   | { refused: 'mask_size'; mask: PixelSize | null; picture: PixelSize | null }
   | { refused: 'day_limit'; perDay: number; left: number }
@@ -238,6 +240,8 @@ interface Work {
   large: boolean
   /** Requests out at once. */
   lanes: number
+  /** How long each may take. */
+  callMs: number
   /** One request makes all of them. */
   several: boolean
   /** All are of one prompt: once it's refused, it isn't sent again. */
@@ -282,6 +286,11 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   const rest = first === null ? asked : { ...asked, first }
   const sent: ImageAsk = mask === undefined ? { ...rest, references: data } : { ...rest, references: data.slice(0, -1), mask: data.at(-1)! }
   const large = (ask.resolution ?? '1K') !== '1K' || mask !== undefined
+  const lanes = large || total > HEAVY_REFERENCES_BYTES ? AT_ONCE_HEAVY : AT_ONCE
+  const callMs = model.requestMs?.[ask.quality ?? 'low'] ?? IMAGE_CALL_MS
+  // One still out when the time is up is paid for and lost, so a call that may not finish isn't started.
+  const most = model.several ? count : Math.floor(WORK_MS / callMs) * lanes
+  if (count > most) return { refused: 'too_slow', most }
   const ending = endingOf(model.body(sent, 1))
   const mark = newMark()
   const [w, h] = (ask.aspect ?? '1:1').split(':').map(Number) as [number, number]
@@ -289,7 +298,7 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   return produce(run, {
     shape: kept ?? { width: w, height: h }, model: model.id, price: model.worstMicro({ ...asked, references: ask.references.length, ...(mask === undefined || first === null ? {} : { first }) }),
     names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1, ending)),
-    large, lanes: large || total > HEAVY_REFERENCES_BYTES ? AT_ONCE_HEAVY : AT_ONCE, several: model.several, onePrompt: true,
+    large, lanes, callMs, several: model.several, onePrompt: true,
     body: async these => model.body(sent, these.length),
   }, d)
 }
@@ -314,7 +323,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   return produce(run, {
     shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, price: CUTOUT_MODEL.micro,
     names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')), inputs: refs,
-    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, several: false, onePrompt: false,
+    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, callMs: IMAGE_CALL_MS, several: false, onePrompt: false,
     body: async ([i]) => {
       const f = found[i!]!
       const bytes = await bytesOfFound(f)
@@ -437,10 +446,10 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
       let sent = false
       try {
         const input = await work.body(these.map(p => places.indexOf(p)))
-        const signal = AbortSignal.any([ending, d.timeout(IMAGE_CALL_MS)])
+        const signal = AbortSignal.any([ending, d.timeout(work.callMs)])
         spent += cost
         sent = true
-        const res = await d.upstream(input, { signal, meta })
+        const res = await d.upstream(input, { signal, meta, timeoutMs: work.callMs })
         const body = res.body === null ? new Uint8Array() : await readCapped(new Response(endsWith(signal, res.body)) as unknown as Request, ANSWER_MAX_BYTES)
         const text = body === null ? '' : new TextDecoder().decode(body)
         const answer = parsed(text)

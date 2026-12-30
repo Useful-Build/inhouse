@@ -1,20 +1,28 @@
-# GPT Image 2.6 Flare (`openai/gpt-image-2.6-flare`)
+# GPT Image: Flare and Sunburst
 
-Good at instructions and text, and it can draw on a transparent background. About 2 cents at `low`, 4 at `medium` and 5 at `high`. Each reference can add up to 5 cents, which makes it the dearest model to send photos to.
+Good at instructions and text, and they can draw on a transparent background. Three models, written for in the same way:
+
+| `model` | Use it for | Cents at `low`, `medium`, `high`, `xhigh`, `max` | Speed |
+|---|---|---|---|
+| `openai/gpt-image-2.6-flare` | Your usual pick here: everyday text, made objects on transparent | 2, 4, 5, 9, 21 | Seconds, up to about a minute at `max` |
+| `openai/gpt-image-2.6-sunburst` | The best quality: dense text, fine detail, a top-end hero, when it's worth the cost and the wait | 2, 4, 5, 9, 21 | About a minute at `high`, 2 to 4 minutes at `max` |
+| `openai/gpt-image-2.5-sunburst` | The same jobs: another look, or a cheap try of the layout | 0.6, 1.3, 5, 9, 21 | As 2.6 Sunburst |
+
+Each reference can add up to 5 cents, which makes these the dearest models to send photos to.
 
 ## How to write for it
 
 - **Say what it is and what it's for, then the picture.** For anything with several parts, use short labelled sections (Scene, Product, Text, Layout, Constraints). For a simple picture, plain sentences.
 - **Say "a real photograph"** when you want one.
-- **Exclusions work here.** "No extra text, no other logos, no props." This is the only one of the four whose maker recommends a list like that.
+- **Exclusions work here.** "No extra text, no other logos, no props." These are the only models here whose maker recommends a list like that.
 - **Text:** quote it, place it, describe the letters, say "exactly once". Spell an unusual name letter by letter: "ULLANBY (U-L-L-A-N-B-Y)".
 - **Layouts** want a specification, not a mood: how many, where, how large next to each other.
 
 ## Settings
 
 - **References:** up to 16, but send only what the picture needs: each one costs. For a scene of many real products, use Nano Banana. List them by number and job: "Image 1: the product. Image 2: the background. Image 3: the typeface only."
-- **`aspect`:** only 1:1 (1024x1024), 3:2 (1536x1024) and 2:3 (1024x1536). For another shape, compose inside one of these and crop with `keep.py resize`, or use FLUX. An edit comes back square unless you set `aspect`, so it's the wrong model for editing a photo of any other shape.
-- **`quality`:** leave it out for a finished picture: it's then made at the quality an Admin chose. Name one for a reason: `low` to try a layout, `high` for small text. If the layout is right and only the small print is rough, raise the quality and leave the prompt alone.
+- **`aspect`:** only 1:1 (1024x1024), 3:2 (1536x1024) and 2:3 (1024x1536). For another shape, compose inside one of these and crop with `keep.py resize`, or use FLUX. An edit comes back square unless you set `aspect`, so these are the wrong models for editing a photo of any other shape.
+- **`quality`:** leave it out for a finished picture: it's then made at the quality an Admin chose for that model. Name one for a reason: `low` to try a layout, `high` for small text, `xhigh` or `max` on Sunburst for one finished picture that has to be the best. Never explore at those two: a call makes at most 5 on Sunburst, and each is slow and dear. If the layout is right and only the small print is rough, raise the quality and leave the prompt alone.
 - **`background: transparent`:** set it *and* ask for one isolated subject with a clean edge. Repeat it in every later edit. Then run `keep.py facts`: a file can carry a transparency channel and still be solid.
 
 ## Weak spots
@@ -22,7 +30,7 @@ Good at instructions and text, and it can draw on a transparent background. Abou
 - **It redraws real products.** In a hard test of about 5,700 requests it kept the product right about a third of the time. An older version once kept every word while making a bottle wider, so check the shape, not only the text. To cut a real product out, use `remove_background`, which keeps the real pixels.
 - Recurring characters and brand elements drift between pictures.
 - It can move things you didn't mention. In an edit, list what stays: shape, label, layout, light, angle, colours, nearby objects.
-- A complex prompt at `high` can take a couple of minutes.
+- Sunburst is slow: two rounds at `max` can take 8 minutes. Say so before you start if the person is waiting.
 
 ## Three worked examples
 

@@ -206,7 +206,7 @@ describe('runSession', () => {
     h.deliver({ type: 'run', config: config({ systemPrompt: 'You answer for the brand.' }) })
     await h.done
     const { options } = q.calls[0]!
-    expect(options.mcpServers).toEqual({ inhouse: { type: 'http', url: 'http://127.0.0.1:8081/mcp/' }, apps: { type: 'http', url: 'http://127.0.0.1:8081/hub/' } })
+    expect(options.mcpServers).toEqual({ inhouse: { type: 'http', url: 'http://127.0.0.1:8081/mcp/', timeout: 300_000 }, apps: { type: 'http', url: 'http://127.0.0.1:8081/hub/' } })
     expect(options.systemPrompt).toEqual({ type: 'custom', prompt: 'You answer for the brand.', snapshot: false })
   })
 
