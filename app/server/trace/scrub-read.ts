@@ -213,3 +213,63 @@ export function regionReader(text: string, levels: Levels, boundary: string, tes
     return region.ok
   }
 }
+
+/** Matches are looked for from `from`, and start before `until`. */
+export interface Stretch {
+  from: number
+  until: number
+}
+
+// What a hit may read past the end of its line: an auth scheme to the token on the next (`AUTH_NEXT_LINE`), a quoted
+// auth parameter left open (`resumesAt`). A key block may too, and is followed to its END line.
+const SCHEME_LAST = /(?:bearer|token)[ \t]*\r?$/i
+const BLOCK_EDGE = /-----(BEGIN|END)/g
+
+/**
+ * The furthest a quoted parameter left open on the line `words`, which ends at `end`, may take `lineEnd`: it goes on
+ * past the break by the quote's own length, over a blank line where the quote is escaped. Any quote after an `=` counts,
+ * whatever stands between: `lineEnd` passes over what is encoded deeper than the field it reads.
+ */
+function resumesAt(words: string, end: number): number {
+  const sign = words.indexOf('=')
+  if (sign === -1) return end
+  let quote = 0
+  // An escape run is read from its start only, or a long one is reread from every backslash.
+  for (const m of words.slice(sign).matchAll(/(?<!\\)\\*["']/g)) quote = Math.max(quote, m[0].length)
+  return end + quote
+}
+
+/**
+ * Where a scan has to look to find every hit that runs into one of `values` (in order and apart), as a scan of the whole
+ * text would: up to the value, from the nearest line before it that no hit runs into. Read line by line, once.
+ */
+export function stretchesBefore(text: string, levels: Levels, values: readonly { start: number; end: number }[]): Stretch[] {
+  const out: Stretch[] = []
+  // Where the reading of this line starts, and of the line that opened a key block not closed yet.
+  let from = 0
+  let block = Infinity
+  // How far a parameter left open on a line before reads.
+  let resumed = 0
+  let v = 0
+  for (let line = 0; v < values.length && line <= text.length; ) {
+    let end = text.indexOf('\n', line)
+    while (end !== -1 && levelAt(levels, end) > 0) end = text.indexOf('\n', end + 1)
+    if (end === -1) end = text.length
+    const words = text.slice(line, end)
+    const edges = [...words.matchAll(BLOCK_EDGE)]
+    for (; v < values.length && values[v]!.start <= end; v++) {
+      const start = Math.min(from, block)
+      const last = out.at(-1)
+      if (last !== undefined && start <= last.until) last.until = values[v]!.start
+      else out.push({ from: start, until: values[v]!.start })
+    }
+    // A block with no END line ends at the next one's BEGIN at the latest (`truncatedPemEnd`), so past this line only the
+    // last one counts.
+    if (edges.length > 0) block = edges.at(-1)![1] === 'BEGIN' ? from : Infinity
+    const crossed = v > 0 && values[v - 1]!.end > end
+    resumed = Math.max(resumed, resumesAt(words, end))
+    if (!crossed && resumed <= end && !SCHEME_LAST.test(words)) from = end + 1
+    line = end + 1
+  }
+  return out
+}

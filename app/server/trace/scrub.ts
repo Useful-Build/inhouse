@@ -37,7 +37,8 @@ import type { Kind } from './scrub-marker.ts'
 import { credentialKind, isCodeOrState, JSON_BOUNDARY, jsonHasOAuth, normalizedName, oauthContext, ordinaryValue, QUERY_BOUNDARY, queryHasOAuth, softName, softSecret } from './scrub-names.ts'
 import type { SoftName } from './scrub-names.ts'
 import { escapeRe, JWT_HERE, source } from './scrub-patterns.ts'
-import { AUTH_NEXT_LINE, AUTH_SCHEME, AUTH_STATUS, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, cookieEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, readsCode, regionReader, stringEnd, truncatedPemEnd } from './scrub-read.ts'
+import { AUTH_NEXT_LINE, AUTH_SCHEME, AUTH_STATUS, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, cookieEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, readsCode, regionReader, stretchesBefore, stringEnd, truncatedPemEnd } from './scrub-read.ts'
+import type { Stretch } from './scrub-read.ts'
 
 /** Nested values deeper than this are replaced by a marker rather than walked. */
 const MAX_DEPTH = 64
@@ -160,7 +161,13 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
       AUTH_STATUS.lastIndex = start
       const status = AUTH_STATUS.test(text)
       const shaped = next !== undefined && !status && (next.length >= 12 || credentialShaped(next, name))
-      if (next !== undefined && (shaped || next.startsWith(MARKER_START) || contexts.hitAt(AUTH_WORD.lastIndex))) credential = AUTH_WORD.lastIndex
+      // A hit may start later in the word too (`ok Cookie<known value>`), or right after it, as a known value may start
+      // with what ends one: its marker makes the word a credential on the next scrub. A word not shaped like one is short.
+      // `mysql -p<password>` is a hit from the first word on, its marker in the next.
+      const at = AUTH_WORD.lastIndex
+      const holdsHit = (length: number): boolean =>
+        Array.from({ length: length + 1 }, (_, i) => at + i).some((i) => contexts.hitAt(i)) || (next!.startsWith('-p') && contexts.hitAt(start))
+      if (next !== undefined && (shaped || next.startsWith(MARKER_START) || holdsHit(next.length))) credential = at
       AUTH_WORD_ONLY.lastIndex = start
       if (word === null && AUTH_WORD_ONLY.test(text) && contexts.hitAt(AUTH_WORD_ONLY.lastIndex)) credential = AUTH_WORD_ONLY.lastIndex
     }
@@ -237,10 +244,13 @@ function read(text: string, levels: Levels, m: RegExpExecArray, contexts: Contex
   return readName(text, levels, m, contexts)
 }
 
+/** How far the known values in `text` reach (`needleReach`); null with none in it. */
+const knownReach = (text: string, scanner: Scanner): Int32Array | null =>
+  scanner.index !== null && text.search(scanner.needles!) !== -1 ? needleReach(text, scanner.index, scanner.needles!) : null
+
 // Where a hit really ends: past a known value it stops inside (a truncated key read to a quote in one), whose tail no
 // scrub would take again. Every occurrence, overlapping ones too, is found in one pass over the text.
-function knownEnds(text: string, scanner: Scanner): { endOf: (end: number) => number; isKnownEnd: (end: number) => boolean } {
-  const reach = scanner.index !== null && text.search(scanner.needles!) !== -1 ? needleReach(text, scanner.index) : null
+function knownEnds(reach: Int32Array | null): { endOf: (end: number) => number; isKnownEnd: (end: number) => boolean } {
   return {
     endOf: (end) => {
       while (reach !== null && end > 0 && reach[end - 1]! > end) end = reach[end - 1]!
@@ -260,8 +270,10 @@ const TAIL = 256
 const OVERRUN_REACH = 256
 const SEP_CHAR = ' \t+'
 const CLOSE_CHAR = '"\'\\]'
-const NAME_CHAR = /[A-Za-z0-9_.-]/
-const SCHEME_CHAR = /[A-Za-z0-9+.-]/
+// Looked up by code: a dense text asks this for hundreds of thousands of characters, too many for a pattern each.
+const charTable = (char: RegExp): boolean[] => Array.from({ length: 128 }, (_, c) => char.test(String.fromCharCode(c)))
+const NAME_CHAR = charTable(/[A-Za-z0-9_.-]/)
+const SCHEME_CHAR = charTable(/[A-Za-z0-9+.-]/)
 
 /**
  * A match that starts inside the hit at `start..end` and reads past its end: the hit ran over the start of something
@@ -279,9 +291,9 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
   let q = back(end, SEP_CHAR, 8)
   if (q > start && (text[q - 1] === ':' || text[q - 1] === '=')) q = back(back(back(q - 1, SEP_CHAR, 8), CLOSE_CHAR, 1), '\\', 3)
   else q = end
-  const runStart = (from: number, char: RegExp): number => {
+  const runStart = (from: number, char: readonly boolean[]): number => {
     let p = from
-    while (p > start && from - p < 64 && char.test(text[p - 1]!)) p--
+    while (p > start && from - p < 64 && char[text.charCodeAt(p - 1)] === true) p--
     while (p < from && !/[A-Za-z-]/.test(text[p]!)) p++
     return p
   }
@@ -344,8 +356,11 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
   return best
 }
 
-/** The hits in `text` from `from`, of matches that start before `until` (a value may run on past it). */
-function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edgeAtStart = false, until = Infinity, markedAt: (i: number) => boolean = () => false): Hit[] {
+/**
+ * The hits in `text` from `from`, of matches that start before `until` (a value may run on past it). With `stretches`,
+ * those of matches that start in one of them, in order. `inBlocks`: also those that end inside a key block's own hit.
+ */
+function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edgeAtStart = false, until = Infinity, markedAt: (i: number) => boolean = () => false, stretches: readonly Stretch[] = [], reach = knownReach(text, scanner), inBlocks = false): Hit[] {
   const hits: Hit[] = []
   const longest = scanner.cutNeedles[0]?.needle.length ?? 0
   // Whether a hit starts at `i`, or a marker stands there. Without `names`, a name's match doesn't count: reading one may
@@ -365,8 +380,11 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
     json: regionReader(text, levels, JSON_BOUNDARY, jsonHasOAuth),
     hitAt: (i) => hitAt(i, true),
   }
-  const { endOf, isKnownEnd } = knownEnds(text, scanner)
+  const { endOf, isKnownEnd } = knownEnds(reach)
   let pos = from
+  let stretch = 0
+  let stretchFrom = from
+  if (stretches.length > 0) until = 0
   let afterHit = edgeAtStart ? from : -1
   // The main pattern's next match from `pos`, kept while `pos` has not passed it: the same match is next from anywhere
   // before it, so the word tails below cost no second scan.
@@ -417,7 +435,13 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
       m = next()
       if (m === null) break
     }
+    // On to the stretch the match is in or before; one found inside the last hit (`overrun`) may start in the next.
+    while (m.index >= until && stretch < stretches.length) ({ from: stretchFrom, until } = stretches[stretch++]!)
     if (m.index >= until) break
+    if (m.index < stretchFrom) {
+      pos = Math.max(pos, stretchFrom)
+      continue
+    }
     const found = read(text, levels, m, contexts)
     if (found === undefined) {
       pos = m.index + 1
@@ -460,11 +484,14 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
     if (found.hit !== undefined) hits.push({ ...found.hit, end: hitEnd })
     // A block with no END line is read wide, over what follows its key; that is read too, as the text it is: a name in
     // it whose value runs on past where the block stops (by at most `TAIL`, so blocks in a row cost no more than
-    // that each). It holds no other block's start, so this goes one level deep.
-    if (m.groups!.pem !== undefined && m.groups!.pemEnd === undefined && found.hit !== undefined && until === Infinity) {
+    // that each). It holds no other block's start, so this goes one level deep. What ends inside the block is hidden with
+    // it, so unless `inBlocks` asks for it, only where a hit can run past its end is read again.
+    if (m.groups!.pem !== undefined && m.groups!.pemEnd === undefined && found.hit !== undefined && (until === Infinity || stretches.length > 0)) {
       const body = text.indexOf('-----', m.index + 10) + 5
       const to = Math.min(text.length, found.hit.end + TAIL)
-      for (const h of scanHits(text.slice(body, to), levels?.subarray(body, to) ?? null, scanner, 0, false, found.hit.end - body, (i) => markedAt(body + i))) {
+      const [within, withinLevels, blockEnd] = [text.slice(body, to), levels?.subarray(body, to) ?? null, found.hit.end - body]
+      const last = inBlocks ? [] : stretchesBefore(within, withinLevels, [{ start: blockEnd, end: blockEnd }])
+      for (const h of scanHits(within, withinLevels, scanner, 0, false, blockEnd, (i) => markedAt(body + i), last)) {
         hits.push({ start: body + h.start, end: body + h.end, kind: h.kind })
       }
     }
@@ -483,20 +510,22 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
  * Every known value in the text, with the rest of the word it ends in, whatever hit it falls in or across: a hit's
  * reading never leaves a part of one (the separator a name took, `...token: "` then a value starting with `"`).
  */
-function knownWords(text: string, scanner: Scanner): Hit[] {
-  if (scanner.index === null || text.search(scanner.needles!) === -1) return []
-  return knownWordSpans(text, needleReach(text, scanner.index)).map((s) => ({ ...s, kind: 'known' }))
-}
+const knownWords = (text: string, reach: Int32Array | null): Hit[] =>
+  reach === null ? [] : knownWordSpans(text, reach).map((s) => ({ ...s, kind: 'known' }))
 
 /**
  * The hits in `text`, read in its decoded view and mapped back, a known value cut short at its end included. `marked`:
  * where a marker will stand that the scan doesn't see, read as a marker by every rule that asks what follows a word.
+ * `values`: only the hits that may run into one of these spans, in order and apart, are asked for, inside a key block too.
  */
-function textHits(text: string, scanner: Scanner, marked: readonly number[]): Hit[] {
+function textHits(text: string, scanner: Scanner, marked: readonly number[], values?: readonly Hit[]): Hit[] {
   const { views, layers, levels } = decodedLayers(text)
   const view = views.at(-1)!
   const markedInView = new Set(marked.map((p) => inLastLayer(layers, 0, p)))
-  let hits = [...scanHits(view, levels, scanner, 0, false, Infinity, (i) => markedInView.has(i)), ...knownWords(view, scanner)]
+  const inView = values?.map((v) => ({ start: inLastLayer(layers, 0, v.start), end: inLastLayer(layers, 0, v.end) }))
+  const reach = knownReach(view, scanner)
+  const stretches = inView === undefined ? [] : stretchesBefore(view, levels, inView)
+  let hits = [...scanHits(view, levels, scanner, 0, false, Infinity, (i) => markedInView.has(i), stretches, reach, values !== undefined), ...knownWords(view, reach)]
   // A value cut short is looked for in every layer: one holding `%XX` reads shorter once decoded with the text around
   // it (`Ab%41%42` is `AbAB`), so 8 of its own characters can read as fewer in the last.
   let cut = -1
@@ -536,9 +565,9 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
     if (pre[k]!.start < end) continue
     const start = pre[k]!.start === 0 ? 0 : written.lastIndexOf('\n', pre[k]!.start - 1) + 1
     end = written.indexOf('\n', pre[k]!.end) + 1 || written.length
-    for (const h of textHits(written.slice(start, end), scanner, [])) raw.push({ start: h.start + start, end: h.end + start, kind: h.kind })
+    for (const h of textHits(written.slice(start, end), scanner, [], [])) raw.push({ start: h.start + start, end: h.end + start, kind: h.kind })
   }
-  if (written.includes('\n')) for (const h of textHits(written, scanner, [])) raw.push(h)
+  if (written.includes('\n')) for (const h of textHits(written, scanner, [], pre)) raw.push(h)
   // Both in order, each value found once: `pre` is in order and apart.
   const heads: Hit[] = []
   const marked: number[] = []
@@ -556,7 +585,7 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
   }
   // A match's word tail may hold the start of another value (`p%C3%A4...-secret` then `pässwörd-secret`), which the
   // matching, resuming past it, misses: every one goes too, overlapping ones included.
-  return merged([...inWritten(pre, textHits(render(written, pre), scanner, marked)), ...heads, ...knownWords(written, scanner)])
+  return merged([...inWritten(pre, textHits(render(written, pre), scanner, marked)), ...heads, ...knownWords(written, knownReach(written, scanner))])
 }
 
 /**
