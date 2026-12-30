@@ -10,7 +10,7 @@ Take the yes or no checks from what usually breaks: the **words** (which, spelle
 2. **Compare the detail that matters** at one height. A full picture gets shrunk when you open it, so small print is only checkable in a crop: `keep.py side PHOTO PICTURE $TMPDIR/side.png --a .3 .4 .7 .7 --b .5 .5 .8 .75` (each box is left, top, right, bottom as fractions).
 3. **Count parts one at a time**, saying where each is: "button 1 at the collar, button 2...".
 4. **Sweep the edges and the background** for what nobody asked for: extra objects, half letters, a second product, a hand with the wrong fingers.
-5. **Measure what eyes can't tell.** `keep.py facts` for real transparency, pure white and how full the frame is. `keep.py kept` after every masked edit.
+5. **Measure what eyes can't tell.** `keep.py facts` for real transparency, pure white and how full the frame is. `keep.py restore` after every masked edit of a photo, or the same `place` again after one of a plain ground.
 
 You'll miss things: in one test a strong vision model (GPT-4o) caught about half of the faults in edited pictures. When the label or the shape matters, say in your answer what the person should compare.
 

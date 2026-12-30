@@ -141,8 +141,8 @@ describe('remove_background', () => {
     const d = door({ made: [made(1), made(2)], failed: [] })
     const r = await d.cut({ images: [REF, 'outputs/shot.jpg'] })
     expect(d.cuts).toEqual([[REF, 'outputs/shot.jpg']])
-    expect(dataOf(r)).toMatchObject({ model: 'bria/rmbg-3.0', images: [{ path: 'inputs/mug-abc123-1.jpg' }, {}] })
-    expect(r.content[0]!.text).toContain('Cut out 2 pictures with RMBG 3.0.')
+    expect(dataOf(r)).toMatchObject({ model: 'recraft/remove-background', images: [{ path: 'inputs/mug-abc123-1.jpg' }, {}] })
+    expect(r.content[0]!.text).toContain('Cut out 2 pictures with Recraft Remove Background.')
     for (const bad of [{ images: [] }, { images: Array(11).fill(REF) }, { images: [REF], prompt: 'p' }, {}]) expect(RemoveBackgroundInputSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
   })
   it('a cut-out that failed says which picture it was of', async () => {

@@ -1,6 +1,6 @@
 # FLUX 3.1 (`black-forest-labs/flux-3.1-image`)
 
-The mask model: the only one of the four that keeps part of a picture pixel for pixel. Without a mask, its maker supports film and camera names in a prompt, so it's the one to try for a film or editorial look. About 1.5 cents a picture, and 1.5 to 11 with a mask, by the photo's size.
+The mask model: the only one of the four that keeps part of a picture as it is. Without a mask, its maker supports film and camera names in a prompt, so it's the one to try for a film or editorial look. About 1.5 cents a picture, and 1.5 to 11 with a mask, by the photo's size.
 
 ## How to write for it
 
@@ -15,9 +15,9 @@ The mask model: the only one of the four that keeps part of a picture pixel for 
 ## Settings
 
 - **References:** up to 10, or 9 with a mask, called "image 1", "image 2", always in the same words. **Put the base picture first**: it sets the frame, and a mask is for it.
-- **`mask`:** a black and white PNG the size of image 1. Black is kept, white is painted. Make it with `keep.py` ([product.md](product.md)), pass its `outputs/` path and leave `aspect` out. The result comes back as a PNG at image 1's own size.
+- **`mask`:** a black and white PNG the size of image 1. Black is kept, white is painted. Make it with `keep.py` ([product.md](product.md)), pass its `outputs/` path and leave `aspect` out. The result comes back as a PNG in image 1's framing, at the nearest size FLUX makes, not at image 1's exact pixels.
 - **`aspect`:** 1:1, 5:4, 4:5, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16, 2:1, 1:2, 21:9. Nothing wider than 21:9. Without a mask a picture is about 1 megapixel, so it suits a post or a slide, not a full-width hero.
-- **Edits without a mask:** leave `aspect` out to keep image 1's shape. Three parts: the target (only one thing should fit the description), what it becomes, what stays.
+- **Edits without a mask:** leave `aspect` out for the shape nearest to image 1's. Three parts: the target (only one thing should fit the description), what it becomes, what stays.
 - It takes no `quality`, `resolution` or `background`.
 
 ## Weak spots

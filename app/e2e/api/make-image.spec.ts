@@ -21,7 +21,7 @@ test('a turn makes two pictures from its own sketch and cuts one out, each saved
   expect(page.status, page.text).toBe(200)
   const files = page.json.files as { name: string; image?: { n: number; model: string; width: number; height: number } }[]
   expect(files.filter(f => f.image).map(f => [f.image!.n, f.image!.model, f.image!.width / f.image!.height])).toEqual([
-    [expect.any(Number), 'Muse Image 2.0', expect.closeTo(0.8, 1)], [expect.any(Number), 'Muse Image 2.0', expect.closeTo(0.8, 1)], [1, 'RMBG 3.0', 1],
+    [expect.any(Number), 'Muse Image 2.0', expect.closeTo(0.8, 1)], [expect.any(Number), 'Muse Image 2.0', expect.closeTo(0.8, 1)], [1, 'Recraft Remove Background', 1],
   ])
   // The sketch was only for the tool.
   expect(files.filter(f => !f.image)).toEqual([])

@@ -16,19 +16,31 @@ import { imagesSwitch } from './index.ts'
 const signal = new AbortController().signal
 
 describe('the call to the gateway', () => {
+  const AI = { gateway: (id: string) => ({ getUrl: async (provider: string) => `https://gateway.example.test/v1/acct/${id}/${provider}` }) }
+  const init = { signal, meta: { turnId: 't_1', requestId: 'req-9' } }
   it('goes through the house gateway once, uncached, for 60 seconds at most, its payload never logged, named by its turn', async () => {
-    const calls: unknown[][] = []
-    const up = imageUpstream({ AI_GATEWAY_ID: 'gw-test', AI: { run: async (...a) => (calls.push(a), new Response('{}')) } })
-    await up('meta/muse-image-2.0', { prompt: 'a mug', n: 1 }, { signal, meta: { turnId: 't_1', requestId: 'req-9' } })
-    expect(calls).toEqual([['meta/muse-image-2.0', { prompt: 'a mug', n: 1 }, {
-      gateway: { id: 'gw-test', skipCache: true, requestTimeoutMs: 60_000, retries: { maxAttempts: 1 }, metadata: { turn_id: 't_1', request_id: 'req-9' } },
-      extraHeaders: { 'cf-aig-collect-log-payload': 'false' }, returnRawResponse: true, signal,
-    }]])
+    const calls: Request[] = []
+    const up = imageUpstream({ AI, AI_GATEWAY_ID: 'gw-test', AI_GATEWAY_TOKEN: 'gw-token-test' }, (async (r: Request) => (calls.push(r), new Response('{}'))) as typeof fetch)
+    const body = { model: 'meta/muse-image-2', prompt: 'a mug', n: 1 }
+    await up(body, init)
+    expect(calls).toHaveLength(1)
+    const sent = calls[0]!
+    expect([sent.method, sent.url, sent.redirect]).toEqual(['POST', 'https://gateway.example.test/v1/acct/gw-test/openrouter/v1/images', 'manual'])
+    // The whole list: no `authorization`, so the gateway adds the stored OpenRouter key.
+    expect(Object.fromEntries(sent.headers)).toEqual({
+      'content-type': 'application/json', 'cf-aig-authorization': 'Bearer gw-token-test', 'cf-aig-collect-log-payload': 'false', 'cf-aig-skip-cache': 'true',
+      'cf-aig-max-attempts': '1', 'cf-aig-request-timeout': '60000', 'cf-aig-metadata': '{"turn_id":"t_1","request_id":"req-9"}',
+    })
+    expect(await sent.json()).toEqual(body)
   })
   it('with no binding or no gateway it fails before anything is sent', async () => {
-    for (const e of [{ AI_GATEWAY_ID: 'gw' }, { AI: { run: async () => new Response() }, AI_GATEWAY_ID: '' }]) {
-      await expect(imageUpstream(e)('m', {}, { signal, meta: { turnId: 't_1' } })).rejects.toBeInstanceOf(PreSendError)
+    const all = { AI, AI_GATEWAY_ID: 'gw', AI_GATEWAY_TOKEN: 't' }
+    const lost = { gateway: () => ({ getUrl: async () => { throw new Error('no such gateway') } }) }
+    let sent = 0
+    for (const e of [{ ...all, AI: undefined }, { ...all, AI_GATEWAY_ID: '' }, { ...all, AI_GATEWAY_TOKEN: '' }, { ...all, AI: lost }]) {
+      await expect(imageUpstream(e, (async () => (sent++, new Response())) as typeof fetch)({}, init)).rejects.toBeInstanceOf(PreSendError)
     }
+    expect(sent).toBe(0)
   })
 })
 
