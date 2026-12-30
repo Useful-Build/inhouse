@@ -46,25 +46,18 @@ keep.py restore inputs/cut-out-….png inputs/<result>.png outputs/final.png -> 
 
 **The label's size decides the risk.** Label large and readable: ways 1 to 3. If you generate, pull the camera back so the small print is naturally too small to read, and check the brand name. **Stay near an angle the photos show:** a model invents what it can't see, so never let it show a back, an ingredients panel or an inside that nobody photographed.
 
-## 3. Pick the model, quality, shape and count
+## 3. Pick the model, shape and count
 
-**Which model and which quality.** Start with the tool's default, which is FLUX unless an Admin picked another. A model missing from the tool's `model` list is switched off here: use one that's there. Switch for a reason in this table, not for variety.
+Start with the tool's default, which is FLUX unless an Admin picked another. A model missing from the tool's `model` list is switched off here: use one that's there. Switch for a reason in this table, not for variety. Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
 
-| `model` | Best at | Cents a picture | Pay for more when |
-|---|---|---|---|
-| `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | Everything else: product scenes, social, ads with a short headline, film or editorial looks, sets. With a `mask`: the product must not change | 1. With a mask, 1.5 to 11 by the photo's size | It has no quality to set |
-| `meta/muse-image-2.0` ([muse.md](references/muse.md)) | A second look when FLUX's tries miss, and 3:1. Second choice for a full-width hero, larger than FLUX makes | 1 | It has no quality to set |
-| `openai/gpt-image-2.6-flare` ([gpt.md](references/gpt.md)) | Everyday text: a few lines or small text. A made object (not the product) on a transparent background | `low` 2, `medium` 4, `high` 5, `xhigh` 9, `max` 21 | `high` for small text. Past that, use Sunburst |
-| `openai/gpt-image-2.6-sunburst` ([gpt.md](references/gpt.md)) | The best quality, where cost matters less: a picture full of text, a top-end hero up to 1536 px wide. Slow | The same as Flare | `xhigh` or `max` for the finished hero, a postcard-size print or dense small text |
-| `openai/gpt-image-2.5-sunburst` ([gpt.md](references/gpt.md)) | The same jobs: a second look when 2.6 Sunburst's tries miss, or a cheaper try | `low` 0.6, `medium` 1.3, then the same | As 2.6 Sunburst |
-| `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone, many products in one scene, a full-width hero, a 4:1 or 1:4 strip | `1K` 4, `2K` 6, `4K` 12 | `2K` for a full-width hero, `4K` for a large print |
-
-- **Name no model or no quality and the call gets the Admin's choice** (`low` and `1K` until they change it). That's right for most pictures.
-- **Start cheap.** Drafts, social posts and several variations: `low` or `medium`, or `1K`. Go up only when the job needs it or the person asks for the best, and then for the one picture you'll deliver, not for the tries.
-- A higher quality sharpens detail and text. It doesn't fix a weak idea or a wrong product: change the prompt or the method for those.
-- Each reference adds up to 5 cents on the GPT Image models.
-
-Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
+| `model` | Pick it when | A picture costs about |
+|---|---|---|
+| `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | Everything else: product scenes, social, ads with a short headline, film or editorial looks, sets. With a `mask`: the product must not change | 1 cent. With a mask, 1.5 to 11 by the photo's size |
+| `meta/muse-image-2.0` ([muse.md](references/muse.md)) | A second look when FLUX's tries miss, and 3:1. Second choice for a full-width hero, larger than FLUX makes | 1 cent |
+| `openai/gpt-image-2.6-flare` ([gpt.md](references/gpt.md)) | Everyday text: a few lines or small text. A made object (not the product) on a transparent background | 2 cents at `low`, 4 at `medium`, 5 at `high`, 9 at `xhigh`, 21 at `max`, and up to 5 more for each reference |
+| `openai/gpt-image-2.6-sunburst` ([gpt.md](references/gpt.md)) | The best quality, where cost matters less: a picture full of text, a top-end hero of 1536 px or under. Slow | The same as Flare |
+| `openai/gpt-image-2.5-sunburst` ([gpt.md](references/gpt.md)) | The same jobs, as a second look when 2.6 Sunburst's tries miss, or a cheaper try at `low` or `medium` | Under 1 cent at `low`, 1 at `medium`, then the same |
+| `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone, many products in one scene, a full-width hero (at `2K`), a 4:1 or 1:4 strip, 2K or 4K | 4 cents at `1K`, 6 at `2K`, 12 at `4K` |
 
 **Shape.** Set `aspect` in the call, not only in words. Leave it out only for an edit: the picture then takes the shape nearest to its first reference's that the model makes (with no references, a square). GPT Image makes only 1:1, 3:2 and 2:3, and returns a square even from an edit unless you set one. No model takes exact pixels: for those, `keep.py resize`. Make one picture per shape: a phone hero is a new picture, not a crop of the wide one.
 
