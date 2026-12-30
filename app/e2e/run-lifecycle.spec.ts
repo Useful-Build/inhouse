@@ -116,7 +116,7 @@ test('Runs: ask from Today, go to the Library mid-answer, and the chat has the f
 test('Runs: deleting a chat that answers in the background stops it, and Undo brings it back with the stopped note', async ({ fx, page }) => {
   // All tasks first, while the clock runs. Its code loads on the first visit, and React draws a page that has just
   // loaded after a timer of its own: behind a held clock that timer never fires, and the list would stay a skeleton.
-  await start(page, fx, '#/chats')
+  await start(page, fx, '#/chats/all')
   await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
   await openSide(page, REFUNDS)
   await expect(page.getByRole('banner')).toContainText(REFUNDS)
