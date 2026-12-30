@@ -56,7 +56,7 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
 
 ## 2. Cloudflare Access: one sign-in application
 
-One host, one sign-in application (plus the path-specific Bypass apps for Shopify's and Slack's requests and the OAuth client file), one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
+One host, one sign-in application (plus the path-specific Bypass apps for Shopify's and Slack's requests, the OAuth client file and the diagram frame script `/diagram-frame.js`), one sign-in (decision [0032](decisions/0032-one-door-two-roles.md)). The brand's
 people and our own people all sign in there. Ours are ordinary Admins, so their emails are in this application's
 policy and each has an Admin invite. There is no second sign-in application and no second host.
 
