@@ -8,10 +8,10 @@ import { AgentError } from '../agent'
 import type { AgentErrorCode, LibraryFile, LibraryKind, LibraryPlace } from '../agent'
 import type { LibraryView } from '../state/store'
 import { useAgentData, useDeletedFiles, useLibraryFiles, useUi } from '../state/store'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { Button, CardGrid, EmptyState, Icon, IconButton, MenuItem, NavItem, PageHeader, Segmented, SelectionBar } from '../ui'
+import { Button, CardGrid, EmptyState, Icon, IconButton, MenuContent, MenuItem, NavItem, PageHeader, Segmented, SelectionBar } from '../ui'
 import { Confirm, SearchBox, TAP, TAP_ROW } from '../ui/fields'
 import { Select } from '../ui/select-field'
 import { ListGate } from '../ui/list-state'
@@ -460,7 +460,7 @@ function FileMenu({ file, phone, onOpen, onDownload, onSource, onDelete }: {
         <IconButton icon="more_horiz" label={`Actions for ${file.name}`} tip={false} size={18}
           className={cn('bg-card shadow-xs hover:bg-accent data-[state=open]:opacity-100', phone ? TAP : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100')} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={16} aria-label="File actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
+      <MenuContent align="end" collisionPadding={16} aria-label="File actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
         {items.map(([icon, t, go]) => (
           <MenuItem key={t} onSelect={go}>
             <Icon name={icon} size={18} />{t}
@@ -472,7 +472,7 @@ function FileMenu({ file, phone, onOpen, onDownload, onSource, onDelete }: {
             <Icon name="delete" size={18} />Delete
           </MenuItem>
         </>}
-      </DropdownMenuContent>
+      </MenuContent>
     </DropdownMenu>
   )
 }

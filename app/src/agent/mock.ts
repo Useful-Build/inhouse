@@ -151,9 +151,9 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     const before = was.find(c => c.alerts)?.channelId ?? null
     const summaryBefore = was.find(c => c.summary)?.channelId ?? null
     const list = await m.save(input)
-    // Moving the alerts mark gives the brand's standing permission to the channel it lands on (an admin's mark only), and takes it from the one it left.
+    // Moving the alerts mark gives the brand's standing permission to the channel it lands on (an admin's mark only), and takes it from the one it left; `post` turns it off and on again.
     const marked = list.channels.find(c => c.alerts)
-    if ((marked?.channelId ?? null) !== before) { (await this.demoActions()).markAlerts(marked?.name ?? null); this.persistActions() }
+    if ((marked?.channelId ?? null) !== before || input.post !== undefined) { (await this.demoActions()).markAlerts(input.post === false ? null : marked?.name ?? null); this.persistActions() }
     const summary = list.channels.find(c => c.summary)
     if ((summary?.channelId ?? null) !== summaryBefore) { (await this.demoActions()).markSummary(summary?.name ?? null); this.persistActions() }
     // The demo's Slack cards and permissions follow the list.

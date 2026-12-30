@@ -62,7 +62,7 @@ export interface Row {
   icon?: string
   /** A `text` row's kind of value: checked when the field loses focus, and not saved while it is wrong. */
   type?: FieldType
-  /** A `select` row saved some way other than one setting (a member's role is its own call): runs instead of `setSetting(key, value)`. Its promise, when it has one, says when it was saved. */
+  /** A `select` or `toggle` row (`on` or `off`) saved some way other than one setting (a member's role is its own call): runs instead of `setSetting(key, value)`. Its promise, when it has one, says when it was saved. */
   save?: (value: string) => Promise<unknown> | void
   /** The question to ask before saving this value (a `select`) or before the click (a `button`), or null to go straight ahead. */
   confirm?: (value: string) => Question | null
@@ -229,6 +229,8 @@ export interface NotifyView {
   setAlerts: (channelId: string | null) => Promise<boolean>
   /** Marks the morning summary's channel, listing it first when it isn't. */
   setSummary: (channelId: string | null) => Promise<boolean>
+  /** Whether Inhouse may also post in the alerts channel without asking. */
+  setPost: (on: boolean) => Promise<boolean>
   retry: () => void
 }
 
@@ -247,7 +249,7 @@ const channelsOf = (nv: NotifyView): { id: string; name: string }[] => {
  * while posting is off there's no limit to show yet.
  */
 export function alertsDisclosure(channel: string, posting: NotifyPosting): string {
-  return `Everyone in ${channel} can read them. ${posting.on ? `Inhouse can also post there without asking, up to ${posting.perDay} messages a day.` : 'Inhouse can also post there without asking once posting to Slack is turned on.'} You can take that back in Auto-approvals.`
+  return `Everyone in ${channel} can read them. ${posting.on ? `Inhouse can also post there without asking, up to ${posting.perDay} messages a day. You can turn that off right after.` : 'Inhouse can also post there without asking once posting to Slack is turned on.'}`
 }
 
 const SUMMARY = 'What needs your team today, once a day after the first store check.'
@@ -290,10 +292,11 @@ function notifyPage(env: Env): Page {
     save: v => nv.setAlerts(v === 'Off' ? null : idOf(v)),
     confirm: v => (v === 'Off' ? null : { title: `Send alerts to ${v}?`, text: alertsDisclosure(v, posting), action: 'Send alerts there', gives: true }),
   }]
-  if (alerts?.permission) {
-    rows.push(R('Post there without asking', `On. Inhouse can also send its own messages to #${alerts.name}, up to ${alerts.permission.perDay} a day.`, 'button', 'See auto-approvals', { onClick: () => open.settings('you-permissions'), keywords: 'auto-approval permission' }))
-  } else if (alerts && posting.on) {
-    rows.push(R('Post there without asking', `Off. Inhouse asks before it sends its own messages to #${alerts.name}.`, 'value', 'Asks first', { keywords: 'auto-approval permission' }))
+  if (alerts && posting.on) {
+    rows.push({
+      ...R('Post there without asking', alerts.permission ? `Inhouse can also send its own messages to #${alerts.name}, up to ${alerts.permission.perDay} a day.` : `Inhouse asks before it sends its own messages to #${alerts.name}, unless someone chose Always allow.`, 'toggle'),
+      key: 'nc:post', def: !!alerts.permission, can: 'editBrandSettings', busy: nv.busy, keywords: 'auto-approval permission', save: v => nv.setPost(v === 'on'),
+    })
   }
   rows.push({
     // With posting off a pick would give nothing, now or later, so only turning it off is offered.

@@ -56,7 +56,7 @@ export async function availableNotifyChannels(c: NotifyRouteCtx): Promise<Respon
 }
 
 /**
- * Route H, `PUT /api/notify/channels`: `{ channelIds, alertsChannelId?, summaryChannelId?, ifRev }`. Each ADDED channel is checked at Slack
+ * Route H, `PUT /api/notify/channels`: `{ channelIds, alertsChannelId?, summaryChannelId?, post?, ifRev }`. Each ADDED channel is checked at Slack
  * and its name read (kept ones keep theirs: every post re-checks the channel); a refused channel answers `conflict` with its reason and the channel id; a lowercase name two
  * channels would share answers `conflict` `name_taken`; a stale `ifRev` answers `conflict` with the current list (no reason).
  */
@@ -107,7 +107,7 @@ export async function putNotifyChannels(c: NotifyRouteCtx): Promise<Response> {
     if (names.has(key)) return apiError('conflict', { reason: 'name_taken', current: { channelId: ch.channelId } })
     names.set(key, ch.channelId)
   }
-  // Moving the alerts mark, or the morning summary's, gives the brand's grant, which takes the Slack account's generation. The hub owns
+  // Moving the alerts mark, or the morning summary's, or turning posting on (`post`) gives the brand's grant, which takes the Slack account's generation. The hub owns
   // the sign-in, so its connection date is copied in first (the same sync every write request runs: M2-D's
   // `hubAccountFacts`); else the grant would take the product's own clock and the first post's sync would revoke it as
   // `account_reconnected` before its first use. A hub that can't be read leaves the row as it is (logged), and the
@@ -119,14 +119,16 @@ export async function putNotifyChannels(c: NotifyRouteCtx): Promise<Response> {
   const summaryNow = current.channels.find(ch => ch.summary)?.channelId ?? null
   const summaryNext = body.ok.summaryChannelId ?? null
   let slackAccountId: string | null = null
-  if (((alertsNext !== null && alertsNext !== alertsNow) || (summaryNext !== null && summaryNext !== summaryNow)) && c.env.HUB_CONNECT) {
+  if ((body.ok.post === true || (alertsNext !== null && alertsNext !== alertsNow) || (summaryNext !== null && summaryNext !== summaryNow)) && c.env.HUB_CONNECT) {
     const facts = await hubAccountFacts({
       connect: c.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>, accounts: storesOf(c).connectors,
       nowMs: c.nowMs, requestId: c.requestId, log: entry => console.log(entry),
     })
     slackAccountId = facts.find(f => f.connector === 'slack')?.accountId ?? null
   }
-  const saved = await store.save({ channels: checked, alertsChannelId: body.ok.alertsChannelId ?? null, summaryChannelId: body.ok.summaryChannelId, ifRev: body.ok.ifRev, slackAccountId }, writer(c))
+  // Asked for by name, so it isn't left out quietly as a mark's grant is.
+  if (body.ok.post === true && slackAccountId === null) return apiError('unavailable', { reason: 'slack_not_connected' })
+  const saved = await store.save({ channels: checked, alertsChannelId: body.ok.alertsChannelId ?? null, summaryChannelId: body.ok.summaryChannelId, post: body.ok.post, ifRev: body.ok.ifRev, slackAccountId }, writer(c))
   if ('conflict' in saved) return apiError('conflict', { current: saved.conflict })
   return apiJson(saved.ok)
 }

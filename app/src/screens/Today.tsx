@@ -26,11 +26,11 @@ import { cardClicks, leaveList, rulesGone, setCardAside, takeRuleBack, undoable,
 import type { AttachedCard } from '../state/store-types'
 import { mac } from '../shell/nav'
 import { useWaiting } from '../shell/asks-count'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { escapeClosesMenuOnly } from '../ui/dialogs'
-import { Button, Icon, IconButton, LogoTile, MenuItem } from '../ui'
+import { Button, Icon, IconButton, LogoTile, MenuContent, MenuItem } from '../ui'
 import { TAP } from '../ui/fields'
 import { ListGate } from '../ui/list-state'
 import { isUrgent } from '../ui/severity'
@@ -599,7 +599,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
                   <DropdownMenuTrigger asChild>
                     <IconButton icon="more_horiz" label={`More actions for ${p.title}`} tip={false} size={18} variant="ghost" box="icon-sm" className={cn('relative z-raised -my-1.5 -mr-1', TAP)} />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" collisionPadding={16} aria-label="Card actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
+                  <MenuContent align="end" collisionPadding={16} aria-label="Card actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
                     // Escape closes only this menu, not every overlay (App's window listener hears it after Radix).
                     onEscapeKeyDown={escapeClosesMenuOnly}>
                     <MenuItem onSelect={() => setAside(p.id, 'snoozed')}>
@@ -608,7 +608,7 @@ function FindingCards({ findings }: { findings: Problem[] }) {
                     <MenuItem onSelect={() => p.leaveOut ? askWhy(p.id) : setAside(p.id, 'dismissed')}>
                       <Icon name="do_not_disturb_on" size={18} /><span className="flex-1">Not a problem</span>
                     </MenuItem>
-                  </DropdownMenuContent>
+                  </MenuContent>
                 </DropdownMenu>
               </div>
               <button type="button" onClick={() => openProblem(p.id, ids)}

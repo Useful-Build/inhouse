@@ -11,9 +11,9 @@ import { display, nowOf } from '../state/display'
 import { cn } from '@/lib/utils'
 import { REST_MS } from '@/lib/intent'
 import { Input } from '@/components/ui/input'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
-import { Icon, IconButton, MenuItem } from './index'
+import { Icon, IconButton, MenuContent, MenuItem } from './index'
 import { NO_CLOSE_MOTION } from './motion'
 import { PromptBento } from './PromptBento'
 import { ROW_MARK_WORDS, edgeLightDelay, rowMark } from './chat-row-state'
@@ -61,7 +61,7 @@ export function ChatMenu({ chat, onRename, onExport, focusAfter, box = 'icon', c
       <DropdownMenuTrigger asChild>
         {children ?? <IconButton icon="more_horiz" label="Task actions" tip={false} size={18} box={box} className={className} />}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={children ? 'start' : 'end'} collisionPadding={16} aria-label="Task actions" aria-labelledby={undefined}
+      <MenuContent align={children ? 'start' : 'end'} collisionPadding={16} aria-label="Task actions" aria-labelledby={undefined}
         // Rename closes the menu with no fade: a menu still fading out takes the next press on its trigger as a click
         // outside and closes the menu that press just opened, so a quick Rename, Escape, "···" opened nothing.
         className={cn('w-menu-message max-w-screen-gutter border-input', renaming && NO_CLOSE_MOTION)}
@@ -80,7 +80,7 @@ export function ChatMenu({ chat, onRename, onExport, focusAfter, box = 'icon', c
             </MenuItem>
           </Fragment>
         ))}
-      </DropdownMenuContent>
+      </MenuContent>
     </DropdownMenu>
   )
 }
