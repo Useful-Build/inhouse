@@ -33,6 +33,23 @@ test('the file types fit without scrolling and All files needs no tooltip on a n
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveAttribute('data-state', 'closed')
 })
 
+test('a type the Library holds none of leaves the row, which then fits one line on a narrow desktop', async ({ page }) => {
+  await start(page, '#/library', 1100)
+  const types = page.getByRole('radiogroup', { name: 'File type' })
+  await tab(page, 'Other').click()
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  await page.getByRole('button', { name: 'Select all' }).click()
+  await page.getByRole('button', { name: /Delete$/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  // The picked type stays until another is picked.
+  await expect(tab(page, 'Other')).toBeVisible()
+  await tab(page, 'All').click()
+  await expect(types.getByRole('radio')).toHaveCount(5)
+  await expect(types.getByRole('radio', { name: /^Other/ })).toHaveCount(0)
+  const tops = await types.getByRole('radio').evaluateAll(els => els.map(e => e.getBoundingClientRect().top))
+  expect(new Set(tops).size, 'lines in the type row').toBe(1)
+})
+
 test('Search with no results offers Clear, and every count follows the search', async ({ page }) => {
   await start(page)
   const total = await num(tab(page, 'All'))

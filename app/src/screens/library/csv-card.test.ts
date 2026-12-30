@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A CSV card's columns. Ways it can fail: a header or a number is cut while a column that doesn't fit is still drawn; the widths don't
+// A CSV card's columns. Ways it can fail: a header, a number, a date or a day is cut while a column that doesn't fit is still drawn; the widths don't
 // fill the sheet; the sizes the widths are worked out from aren't the ones the table is drawn at; or a file with one very
 // long header shows a single column, or none.
 import { fc, test as prop } from '@fast-check/vitest'
@@ -7,7 +7,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test } from 'vitest'
 import { CsvFace } from './Previews'
-import { TABLE_PAD, TABLE_TEXT, columnWidths, isNumberCell } from './card-text'
+import { TABLE_PAD, TABLE_TEXT, columnWidths, isDateOrDay, isNumberCell } from './card-text'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -30,7 +30,8 @@ function drawn(text: string) {
 
 test('every header a card shows fits whole, and a column with no room is left out', () => {
   const d = drawn('date,day,orders,sales_total,cancelled\n2026-12-21,Monday,5,438.00,1\n2026-12-24,Thursday,8,765.50,0\n')
-  expect(d.heads).toEqual(['date', 'day', 'orders', 'sales_total'])
+  // Whole dates and days leave no room for the fourth column.
+  expect(d.heads).toEqual(['date', 'day', 'orders'])
   expect(d.cells).toBe(d.heads.length)
   d.heads.forEach((h, i) => expect(fits(h, d.widths[i]!), h).toBe(true))
   expect(d.widths.reduce((a, b) => a + b, 0)).toBeCloseTo(100)
@@ -50,6 +51,29 @@ test('a number is never cut: its column takes the room it needs, before words an
   expect(fits(long, short[1]!)).toBe(true)
   expect(columnWidths(['A header long enough to need the room', 'Rate'], [['A1', long]])).toHaveLength(1)
   expect(columnWidths(['Id'], [['1'.repeat(80)]])).toEqual([100])
+})
+
+test('a short date or day is never cut beside a long header', () => {
+  const head = ['date', 'day', 'orders', 'order_total_usd']
+  const rows = [['2026-12-21', 'Monday', '5', '438.00'], ['2026-12-23', 'Wednesday', '8', '765.50']]
+  const w = columnWidths(head, rows)
+  expect(w.length).toBeGreaterThanOrEqual(3)
+  // Widths in ems of the longest values, read from the app's Geist file.
+  expect(w[0]).toBeGreaterThanOrEqual(2 * TABLE_PAD + TABLE_TEXT * 5.9)
+  expect(w[1]).toBeGreaterThanOrEqual(2 * TABLE_PAD + TABLE_TEXT * 5.4)
+})
+
+test('order ids and product names may be cut, so the money column stays', () => {
+  const d = drawn('Order,Product,Units,Fee charged\n114-2231,Ridge 30L Pack,4,$96.30\n114-2247,Trail Shell Jacket,3,$72.20\n')
+  expect(d.heads).toEqual(['Order', 'Product', 'Units', 'Fee charged'])
+})
+
+test('dates are told in the forms spreadsheets write them, and a version or a fraction is not one', () => {
+  for (const s of ['2026-12-21', '12/21/2026', '12/21/26', '1/5/2026', '21.12.2026', 'Nov 15', 'Monday']) expect(isDateOrDay(s), s).toBe(true)
+  for (const s of ['1.2.10', '10.12.100', '12.21', '1/2', '12/21.2026', '12/21/202', 'v12/21/2026', '114-2231']) expect(isDateOrDay(s), s).toBe(false)
+  const w = columnWidths(['date', 'day', 'orders', 'order_total_usd'], [['12/21/2026', 'Monday', '5', '438.00']])
+  // The date's width in ems, read from the app's Geist file.
+  expect(w[0]).toBeGreaterThanOrEqual(2 * TABLE_PAD + TABLE_TEXT * 5.9)
 })
 
 prop.prop([fc.array(fc.string({ maxLength: 60 }), { minLength: 1, maxLength: 6 }), fc.array(fc.array(fc.string({ maxLength: 60 }), { maxLength: 6 }), { maxLength: 4 })])(

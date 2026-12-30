@@ -87,17 +87,25 @@ const ems = (text: string): number => [...text].reduce((w, c) =>
   w + (/[fijlrt1I|.,:;'!()[\] -]/.test(c) ? 0.43 : /[mwMW@%]|[^ -~]/.test(c) ? 1 : /[A-Z]/.test(c) ? 0.77 : /[\d$&]/.test(c) ? 0.69 : 0.63), 0)
 const whole = (text: string): number => 2 * TABLE_PAD + TABLE_TEXT * ems(text)
 const columnFor = (text: string): number => Math.min(COLUMN_MAX, whole(text))
+const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
+const WEEKDAY = '(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?'
+// Slashes take a two-digit year; dots need four, or a version like 1.2.10 would read as a date.
+const DATE_OR_DAY = new RegExp(String.raw`^(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/(?:\d{2}|\d{4})|\d{1,2}\.\d{1,2}\.\d{4}|${WEEKDAY}|${MONTH}(?: \d{1,2}(?:, \d{4})?)?)$`, 'i')
+/** Whether a cell is a date (ISO, slashed, dotted or by month name) or a weekday or month name. */
+export const isDateOrDay = (s: string): boolean => DATE_OR_DAY.test(s.trim())
+/** A cut number reads as another one, and a cut date or day says nothing, so their columns are never narrower. Other words may be cut. */
+const floorFor = (cell: string): number => (isNumberCell(cell) || isDateOrDay(cell) ? whole(cell) : 0)
 
 /**
- * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers
- * and numbers whole (a cut number reads as another one). The room left goes to the columns whose words need more, then to all of them evenly.
+ * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers,
+ * numbers, dates and day or month names whole. The room left goes to the columns whose words need more, then to all of them evenly.
  * The first column always shows, so only a number wider than the whole sheet is cut.
  */
 export function columnWidths(head: readonly string[], rows: readonly (readonly string[])[]): number[] {
   const need: number[] = []
   let left = 100
   for (const [c, h] of head.entries()) {
-    const w = Math.max(columnFor(h), ...rows.map(r => (isNumberCell(r[c] ?? '') ? whole(r[c]!) : 0)))
+    const w = Math.max(columnFor(h), ...rows.map(r => floorFor(r[c] ?? '')))
     if (c > 0 && w > left) break
     need.push(Math.min(w, left))
     left -= need[c]!
