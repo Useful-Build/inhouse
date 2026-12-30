@@ -87,7 +87,8 @@ describe('at the cap, connects nobody can finish make room', () => {
     const before = await listedIds(w)
     expect(await prep(w, 'onemore')).toMatchObject(CAP)
     expect(await listedIds(w)).toEqual(before)
-    expect(w.raw('mcp:onemore')).toBeUndefined()
+    // What it wrote is given up: no live record, nothing held, and the slug is free.
+    expect(w.raw('mcp:onemore')).toMatchObject({ removed: true, reason: 'abandoned' })
   })
 })
 

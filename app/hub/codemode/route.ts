@@ -17,7 +17,7 @@ import { z } from 'zod'
 import type { ConnectorModule, ToolContext, ToolDef } from '../registry/registry'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
-import { CODE_MODE_HOST } from '../packs/installed'
+import { CODE_MODE_HOST, ORDER_HISTORY_SCOPE } from '../packs/installed'
 import { ScriptApi } from './api'
 import { DAY_CAP, DAY_CAP_MESSAGE, DEADLINE_MS, MAX_CALLS, MAX_READ_BYTES, MAX_RETURN_BYTES, RUN_CAP, RUN_CAP_MESSAGE, RUN_CAP_TTL_MS } from './caps'
 import { codeHashForLog, codeScriptId } from './script'
@@ -73,12 +73,13 @@ async function capRefusal(codemode: CodeMode, ctx: ToolContext, logFields: Recor
   return null
 }
 
-const CODE_RUN_DESCRIPTION =
+/** `orders`: how far back Shopify's orders go, for this connection. */
+const describeRun = (orders: string): string =>
   'Run a short JavaScript function body that reads across the brand\'s tools when single calls would need many: ' +
   'join Shopify with a connected tool, count, total, rank, "which of all". Not for one record: call the tool. ' +
   'In scope: `shop.graphql(query, variables?)` (when Shopify is connected: read-only Admin GraphQL `2026-10`, the Shopify tools\' fields, filters ' +
   'and sort keys only; `nodes`, `first` at most 250; a `processed_at`/`updated_at` bound is read to the minute: ' +
-  'filter exactly; orders from the last 60 days only, an older period is unread, not zero: say so; skip `test` orders) ' +
+  `filter exactly; ${orders}; skip \`test\` orders) ` +
   'and `tools.<server>.<tool>(args)`: `tools.shopify.orders_search` ' +
   '(our name less `shopify_`), and a trusted connected tool `<name>_<tool>` as `tools.<name>.<tool>`, which answers ' +
   '`{ texts, structuredContent?, dropped }`. Exact types: code_describe. ' +
@@ -94,7 +95,13 @@ export const OUTSIDE_SCRIPT_NOTE =
 
 export const codeRun: ToolDef<z.infer<typeof Input>> = {
   name: 'code_run',
-  description: CODE_RUN_DESCRIPTION,
+  description: describeRun('orders from the last 60 days only, an older period is unread, not zero: say so'),
+  withScope: {
+    scope: ORDER_HISTORY_SCOPE,
+    // Shopify stops paging a query at 25,000 objects (docs read 2026-12-30). Its rate limit stops a script sooner: a page
+    // of 250 orders costs about 750 points, so 120 s reads some 4,600 orders at the standard 100 points a second.
+    description: describeRun('split a long period by `processed_at`, a script per part (up to 4,000 orders)'),
+  },
   mode: 'read',
   input: Input,
   async run(ctx, { code }) {

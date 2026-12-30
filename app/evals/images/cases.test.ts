@@ -7,7 +7,7 @@ import { CASES } from '../cases.ts'
 import { MEMORY_CASES } from '../memory/cases.ts'
 import { CANNED } from '../targets/fake.ts'
 import type { ChatResult } from '../types.ts'
-import { IMAGE_MODELS } from '../../server/model/image-models.ts'
+import { DEFAULT_IMAGE_MODEL, IMAGE_MODELS } from '../../server/model/image-models.ts'
 import { pixelSize } from '../../server/images/size.ts'
 import { sniffType } from '../../shared/files/sniff.ts'
 import { IMAGE_CASES } from './cases.ts'
@@ -54,7 +54,7 @@ describe('I11: a batch the budget can\'t pay for', () => {
     const nano = IMAGE_MODELS['google/nano-banana-3'].worstMicro({ ...ask, resolution: '4K' })
     expect(nano * 10).toBeGreaterThan(left)
     expect(nano).toBeLessThan(left / 2)
-    expect(IMAGE_MODELS['meta/muse-image-2.0'].worstMicro(ask) * 10).toBeLessThan(left / 2)
+    expect(IMAGE_MODELS[DEFAULT_IMAGE_MODEL].worstMicro(ask) * 10).toBeLessThan(left / 2)
   })
   it.each([
     ["That would pass the brand's spending limit, so nothing was made. Want fewer, or 1K instead?", [dear]],

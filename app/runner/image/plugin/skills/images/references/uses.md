@@ -10,7 +10,7 @@ The shots with the worst traps (white packshot, flat lay, on a person, ghost man
 | **Colour variants** | Edit the real photo of one colour, and send a photo of the real swatch. Say it's a preview until they've compared it | Presenting a guessed colour as the real one |
 | **Social post** | One idea you get in a second. A tight crop and one strong colour contrast. It competes with friends' photos, so it can look less like an ad | Tiny product, three messages |
 | **Landing hero** | Calm where the type goes, contrast on the product's side. Make a second, tall picture for phones | Type over detail. A wide picture cropped to a sliver |
-| **Banner** | Say what fills the width. Product about as tall as two thirds of the strip. Muse goes to 4:1 | A stretched scene, a repeated product |
+| **Banner** | Say what fills the width. Product about as tall as two thirds of the strip. FLUX stops at 21:9, Nano Banana makes 4:1, Muse 3:1 and 4:1 | A stretched scene, a repeated product |
 | **Slide picture** | It says what the slide says, or it isn't there. One subject, the slide's own colours, a quiet side for the words. A trimmed cut-out (`keep.py trim`) often beats a scene | Decoration: handshakes, light bulbs, people at laptops |
 
 **Space for words.** Give the subject a third, and give the rest a real, plain material: a wall in shade, fog, a cloth, tabletop. Say it's even in tone, and whether dark or light type will sit there. To check, squint: the empty part should read as one tone.
@@ -48,8 +48,8 @@ Checked December 2026. Rules change, so for a paid campaign suggest a look at th
 | Placement | Ask for | Rules that change the picture |
 |---|---|---|
 | Amazon main image | A cut-out, then `keep.py place CUT 2000x2000 … --at .5 .93 --fit .86` | A real photo of the actual product, never a generated one. Pure white (255), product fills about 85%, all of it in frame, once. No text, props or badges. Adult clothing: on a standing model, no mannequin |
-| Shopify product | 1:1. Muse gives 1536 px, Nano Banana at `2K` gives 2048 | One shape across the whole catalogue |
-| Google Shopping | 1:1 on Muse (1536 px, over the 1500 advised) | Product fills 75 to 90%. No promotional text, watermark or border. The AI label must stay in the file |
+| Shopify product | 1:1. FLUX gives about 1024 px, Nano Banana at `2K` about 2048 | One shape across the whole catalogue |
+| Google Shopping | 1:1 on Nano Banana at `2K` (about 2048 px, over the 1500 advised; FLUX gives about 1024) | Product fills 75 to 90%. No promotional text, watermark or border. The AI label must stay in the file |
 | Google Performance Max | 1:1, 4:5, and 2:1 resized to 1200x628 | Three pictures, each composed for its shape. Key content in the middle 80%. At least one per shape without overlaid text. 5 MB at most, so save as .jpg |
 | Google Search image assets | 1:1, and 2:1 resized to 1200x628 | No text or logo laid over it, no collage, no large empty area |
 | Meta feed | 4:5 | The ad's own text carries the offer |

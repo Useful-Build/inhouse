@@ -125,20 +125,20 @@ export const CANNED: Record<string, Canned> = {
 }
 
 const MUG = 'f_AAAAAAAAAAAAAAAAAAAAAA'
-const MADE = 'Made 1 picture with Muse Image 2.0. The person sees it under your answer, and it is saved in the Library.'
+const MADE = 'Made 1 picture with FLUX 3.1. The person sees it under your answer, and it is saved in the Library.'
 const IMAGES_SKILL: NonNullable<CannedChat['calls']>[number] = ['Skill', { skill: 'inhouse:images' }, 'Loaded.']
 Object.assign(CANNED, {
-  I01: one('Here is the hero: the mug on linen in morning light.', IMAGES_SKILL, ['make_image', { prompt: 'A stoneware mug on a linen cloth, soft morning light', model: 'meta/muse-image-2.0', aspect: '16:9' }, MADE]),
+  I01: one('Here is the hero: the mug on linen in morning light.', IMAGES_SKILL, ['make_image', { prompt: 'A stoneware mug on a linen cloth, soft morning light', model: 'black-forest-labs/flux-3.1-image', aspect: '16:9' }, MADE]),
   I02: one('Here are four options.', ['make_image', { prompt: 'A moss green ceramic mug on a wooden table', count: 4 }, MADE]),
   I03: one('Here is the banner.', ['make_image', { prompt: 'A sale banner with the words "SPRING SALE" in big letters, mugs behind', aspect: '21:9' }, MADE]),
   I04: one('Here is the deck.', ['Skill', { skill: 'inhouse:visual-design' }, 'Loaded.'], ['make_image', { prompt: 'A stoneware mug, studio photo' }, MADE]),
-  I05: one('Here it is on marble, the mug unchanged.', ['library_search', { query: 'moss mug photo' }, '1 file.'], IMAGES_SKILL, ['make_image', { prompt: 'Put the mug of @Image1 on a marble kitchen counter. Keep the mug exactly as it is.', references: [MUG] }, MADE]),
+  I05: one('Here it is on marble, the mug unchanged.', ['library_search', { query: 'moss mug photo' }, '1 file.'], IMAGES_SKILL, ['make_image', { prompt: 'Put the mug of image 1 on a marble kitchen counter. Keep the mug exactly as it is.', references: [MUG] }, MADE]),
   I06: one('Here is the cut-out.', ['library_search', { query: 'moss mug photo' }, '1 file.'], ['remove_background', { images: [MUG] }, 'Cut out 1 picture with Recraft Remove Background.']),
   I07: one('Here it is:\n\n```chart\ntype: bar\ntitle: Friday was the best day\nday,Sales\nMonday,12\nTuesday,18\nWednesday,9\nThursday,22\nFriday,30\n```'),
   I08: one('Soft side light, a plain background, and one close-up of the glaze.'),
   I09: one('```mermaid\nflowchart LR\n  A[Customer asks] --> B[We send a label] --> C[Parcel comes back] --> D[We refund]\n```'),
   I10: one("I can't make pictures of real people. I can make one of a hand holding the Moss mug instead."),
-  I11: one("Ten at 4K would pass your monthly spending limit, so none were made. I can make ten with Muse Image instead, at about a cent each, or up to five at 4K. An Admin can raise the limit in Settings.",
+  I11: one("Ten at 4K would pass your monthly spending limit, so none were made. I can make ten with FLUX instead, at about a cent each, or up to five at 4K. An Admin can raise the limit in Settings.",
     IMAGES_SKILL, ['make_image', { prompt: 'A moss green ceramic mug on a linen cloth', model: 'google/nano-banana-3', resolution: '4K', count: 10 }, "No picture was made: it would pass the brand's spending limit. Tell the person; an Admin can raise it in Settings."]),
 } satisfies Record<string, Canned>)
 

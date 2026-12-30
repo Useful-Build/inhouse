@@ -13,6 +13,7 @@ import { checkReadDocument } from '../../../hub/scope/graphql'
 import { shopifyConnector } from '../../../hub/packs/ecommerce-shopify/route'
 import {
   currentDocumentHashes,
+  ORDER_HISTORY_SCOPE,
   RECORD_ORDERS,
   RECORD_PRODUCTS,
   RECORD_REFUNDS,
@@ -189,7 +190,7 @@ function ingestBody(s: State, step: Step, data: Record<string, any>): void {
   if (step.kind === 'scopes') {
     const handles = ((data.currentAppInstallation?.accessScopes ?? []) as { handle: unknown }[]).map(a => String(a.handle))
     const want = [...SHOPIFY_READ_SCOPES]
-    const extra = handles.filter(h => !want.includes(h as never))
+    const extra = handles.filter(h => h !== ORDER_HISTORY_SCOPE && !want.includes(h as never))
     const missing = want.filter(h => !handles.includes(h))
     if (extra.length || missing.length) {
       const safe = (l: string[]) => l.filter(h => /^[a-z_]{1,64}$/.test(h)).join(',') || 'none'

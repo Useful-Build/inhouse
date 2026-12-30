@@ -13,7 +13,7 @@ import { getConnection, listConnections, prepareConnection, removeConnection } f
 import { INDEX_OBJECT } from './index'
 import { isStoredConnection, type StoredConnection } from './record'
 import { writeTool } from './write'
-import { binding, ConnWorld, deferred, firstAdmin, OPEN, server } from './testing/kit'
+import { binding, ConnWorld, deferred, firstAdmin, KEYED, OPEN, server } from './testing/kit'
 import { signinDestinations } from '../oauth/testing/flow-kit'
 
 const world = () => new ConnWorld(createMcpFixtures().fetch)
@@ -223,7 +223,7 @@ describe('prepare, list, remove', () => {
     for (let i = 0; i < CONNECTION_CAPS.perBrand; i++) expect((await prep(w, `tool${i}`)).ok).toBe(true)
     expect(await prep(w, 'onemore')).toMatchObject({ ok: false, error: { message: 'invalid arguments: connections_cap' } })
     expect((await listedIds(w)).length).toBe(CONNECTION_CAPS.perBrand)
-    expect(w.raw('mcp:onemore')).toBeUndefined()
+    expect(w.raw('mcp:onemore')).toMatchObject({ removed: true, reason: 'abandoned' })
   })
 
   it('a listed connection whose object is broken or throws is named unreadable; one holding no record is gone; the list still answers', async () => {
@@ -471,6 +471,34 @@ describe('Neon round 1, #1: a prepare the cap refused never abandons a record an
   })
 })
 
+describe('the calls a prepare makes', () => {
+  it('a new connection with room waits for three: the record, the index, the mark', async () => {
+    const w = world()
+    expect((await prep(w, 'helpdesk')).ok).toBe(true)
+    expect(w.calls).toEqual(['mcp:helpdesk.prepareConnection', `${INDEX_OBJECT}.indexAdd`, 'mcp:helpdesk.markListed'])
+  })
+
+  it('an index that answers the add with an error leaves the slug free: another binding may take it', async () => {
+    const w = world()
+    w.around = async (_a, method, call) => (method === 'indexAdd' ? ({ ok: false, error: { code: 'rate_limited', message: 'rate limited' } } as never) : call())
+    expect(await prep(w, 'helpdesk')).toMatchObject({ ok: false, error: { code: 'rate_limited' } })
+    w.around = (_a, _m, call) => call()
+    expect(await prep(w, 'helpdesk', binding(KEYED, { path: 'key' }))).toMatchObject({ ok: true, value: { generation: 3 } })
+    expect(await listedIds(w)).toEqual(['mcp:helpdesk'])
+  })
+
+  it('at the cap, a failed read of the list leaves the slug free: another binding may take it', async () => {
+    const w = world()
+    for (let i = 0; i < CONNECTION_CAPS.perBrand; i++) expect((await prep(w, `tool${i}`)).ok).toBe(true)
+    w.around = async (_a, method, call) => (method === 'indexList' ? ({ ok: false, error: { code: 'rate_limited', message: 'rate limited' } } as never) : call())
+    expect(await prep(w, 'onemore')).toMatchObject({ ok: false, error: { code: 'rate_limited' } })
+    expect(w.raw('mcp:onemore')).toMatchObject({ removed: true, reason: 'abandoned' })
+    w.around = (_a, _m, call) => call()
+    expect(await remove(w, 'tool0')).toMatchObject({ ok: true })
+    expect(await prep(w, 'onemore', binding(KEYED, { path: 'key' }))).toMatchObject({ ok: true, value: { generation: 3 } })
+  })
+})
+
 describe('removing a slug never prepared (Fable round 1, low)', () => {
   it('writes nothing, burns nothing: the slug can be prepared after', async () => {
     const w = world()
@@ -691,7 +719,7 @@ describe('Neon re-check of c63bac0c: an abandoned slug keeps no entry', () => {
       }
       return call()
     }
-    // foo passes the soft check at 19 and writes gen 1; slot 20 fills before its index write, so the cap refuses it,
+    // foo writes gen 1 at 19 listed; slot 20 fills before its index write, so the cap refuses it,
     // and it stops before its abandon.
     const p = prep(w, 'foo')
     await atIndex.promise

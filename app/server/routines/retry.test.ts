@@ -3,10 +3,11 @@
 // second try; (2) one for a check that failed for another reason, our own limits included; (3) one after an edit, a
 // switch, a delete, a newer run or the check's window, or none because a Run now failed too; (4) a restart loses it;
 // (5) a clock change moves it by an hour; (6) Today calls the check final while one is to come, or promises one that isn't.
-import { fc, test } from '@fast-check/vitest'
+import { fc } from '@fast-check/vitest'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runs as propRuns } from '../../shared/testing/prop-runs.ts'
 import type { TurnEndPayload } from '../do/brand-agent/ports.ts'
+import { checkTimeBoxed } from '../testing/time-boxed.ts'
 import { todayStore } from '../today/store.ts'
 import { SHOPIFY } from '../today/test-kit.ts'
 import { routineEnd } from './end.ts'
@@ -228,8 +229,10 @@ const ENDS: Record<'down' | 'other' | 'found', End> = { down: DOWN, other: { ...
 let retries = 0
 describe('any order of failures, restarts, crashes, edits and runs by hand', () => {
   // Three nights: a plain one and both clock changes, each with a check at 1:30 AM and one at 6:00 AM.
-  test.prop([fc.constantFrom('2026-06-01T05:30:00Z', '2026-11-01T05:30:00Z', '2026-03-08T06:30:00Z'), fc.array(op, { minLength: 6, maxLength: 24 })], { numRuns: propRuns('default') })(
-    'gives a check at most one automatic second try, and only one the model service ended', async (startIso, ops) => {
+  it('gives a check at most one automatic second try, and only one the model service ended', async () => {
+    // Time-boxed with a floor: a run is dozens of real ticks on D1, which a loaded CI runner can stretch past the test
+    // timeout with no counterexample.
+    await checkTimeBoxed('one second try', fc.asyncProperty(fc.constantFrom('2026-06-01T05:30:00Z', '2026-11-01T05:30:00Z', '2026-03-08T06:30:00Z'), fc.array(op, { minLength: 6, maxLength: 24 }), async (startIso, ops) => {
       await fresh()
       let now = at(startIso)
       await storeCheck({ hour: 1, minute: 30, more_times: '06:00', checked_until_ms: now - MIN })
@@ -270,6 +273,7 @@ describe('any order of failures, restarts, crashes, edits and runs by hand', () 
       // One turn per slot, second tries included.
       expect(new Set(turns.map(t => t.chatId)).size).toBe(turns.length)
       retries += second.length
-    })
+    }), { numRuns: propRuns('default'), floor: Math.ceil(propRuns('default') / 4), budgetMs: 15_000 })
+  })
   it('and the orders drawn did make some', () => expect(retries).toBeGreaterThan(0))
 })

@@ -57,7 +57,7 @@ test('Chat: asked to delete a Library file, the agent lists it on a card and Del
   await page.clock.runFor(30_000)
   const done = `Done. I deleted ${FILE} from the Library.`
   await expect(page.getByText(done)).toBeVisible()
-  const step = await foldedStep(page, done, 'You chose to delete this file. Your Inhouse agent says in this task if it worked.')
+  const step = await foldedStep(page, done, 'You chose to delete this file.')
   await step.screenshot({ path: test.info().outputPath('library-delete-folded.png') })
   await expect(await inLibrary(page)).toHaveCount(0)
 })

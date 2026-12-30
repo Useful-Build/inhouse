@@ -28,6 +28,8 @@ export interface Listening {
 export interface DictationEngine {
   /** Whether this browser can run it at all. */
   canRun(): boolean
+  /** Whether the model gets one thread here, which makes the text take about three times as long. */
+  slow(): boolean
   /** Asks this computer whether the model is here. Settles before the first press is answered. */
   ready(): Promise<void>
   status(): ModelStatus

@@ -1,5 +1,5 @@
 // The image models as Settings > Models names them, and what an Admin chose for them there. The screen and the
-// server read the choices with the same function, so what's shown is what's enforced (the demo's pictures are drawn ahead, so they stay Muse's). Names and prices are facts to read,
+// server read the choices with the same function, so what's shown is what's enforced (the demo's pictures are drawn ahead, so they always say Muse). Names and prices are facts to read,
 // apart from the server's own list (server/model/image-models.ts, whose test compares the two), so the screen carries none
 // of the request code.
 import { IMAGE_MODEL_KEYS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS, IMAGES_A_DAY, type ImageModelKey } from './contract/settings-table.ts'
@@ -17,8 +17,7 @@ export interface ImageModelFact {
 }
 
 export const IMAGE_MODEL_FACTS: readonly ImageModelFact[] = [
-  { key: 'muse', id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', maker: 'Meta', use: 'Everyday product scenes and photos.', price: '$0.01' },
-  { key: 'flux', id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', maker: 'Black Forest Labs', use: 'Edits that keep your product exactly as it is.', price: 'from $0.015' },
+  { key: 'flux', id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', maker: 'Black Forest Labs', use: 'Everyday product scenes, and edits that keep your product as it is.', price: 'from $0.015' },
   {
     key: 'gpt', id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', maker: 'OpenAI', use: 'Lots of text, or a see-through background.', price: 'about $0.02',
     qualities: [{ value: 'low', label: 'Low', price: 'about $0.02' }, { value: 'medium', label: 'Medium', price: 'about $0.04' }, { value: 'high', label: 'High', price: 'about $0.05' }],
@@ -27,9 +26,10 @@ export const IMAGE_MODEL_FACTS: readonly ImageModelFact[] = [
     key: 'nano', id: 'google/nano-banana-3', name: 'Nano Banana 3', maker: 'Google', use: 'Hard edits and scenes with many products.', price: 'about $0.04',
     qualities: [{ value: '1K', label: '1K', price: 'about $0.04' }, { value: '2K', label: '2K', price: 'about $0.06' }, { value: '4K', label: '4K', price: 'about $0.12' }],
   },
+  { key: 'muse', id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', maker: 'Meta', use: 'Everyday product scenes and photos.', price: '$0.01' },
 ]
 /** The default of a brand that chose none. */
-const FIRST_DEFAULT: ImageModelKey = 'muse'
+const FIRST_DEFAULT: ImageModelKey = 'flux'
 
 export const CUTOUT_FACTS = { name: 'Recraft', price: '$0.01' } as const
 
@@ -50,7 +50,7 @@ export interface ImageChoices {
 
 const oneOf = <T extends string>(values: readonly T[], saved: unknown): T => values.find(v => v === saved) ?? values[0]!
 
-/** What the brand's saved settings come to. Anything unset or unknown is as it was before there was a choice; a default that's off gives way to the first model that's on. */
+/** What the brand's saved settings come to. Anything unset or unknown gets the usual value; a default that's off gives way to the first model that's on. */
 export function imageChoices(saved: Readonly<Record<string, unknown>>): ImageChoices {
   const on = IMAGE_MODEL_KEYS.filter(k => saved[imageOnKey(k)] !== 'off')
   const picked = IMAGE_MODEL_KEYS.find(k => k === saved['im:default']) ?? FIRST_DEFAULT

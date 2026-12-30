@@ -129,6 +129,7 @@ const PICTURES: Record<string, Picture> = {
   'pill-no-sound': { script: { silent: true }, go: async page => { await dictate(page); await expect(slot(page)).toContainText('No sound yet') } },
   'pill-last-seconds': { clock: true, go: async page => { await dictate(page); await page.clock.runFor(54_000); await expect(timer(page)).toContainText('left') } },
   'almost-there': { script: { finishMs: 6000 }, go: async page => { await dictate(page); await heard(page); await page.keyboard.press('Enter'); await expect(foot(page)).toHaveText('Almost there') } },
+  'slower-here': { script: { slow: true, finishMs: 6000 }, go: async page => { await dictate(page); await heard(page); await page.keyboard.press('Enter'); await expect(foot(page)).toHaveText('Dictation is slower in this browser') } },
   landed: { go: async page => { await dictate(page); await page.keyboard.press('Enter'); await expect(field(page)).not.toHaveValue(''); await expect(composer(page)).not.toHaveAttribute('data-layered') } },
   'nothing-heard': { script: { silent: true, finishMs: 50 }, go: async page => { await dictate(page); await page.keyboard.press('Enter'); await expect(slot(page)).toContainText("Didn't hear") } },
   'could-not-finish': { script: { text: null, finishMs: 50 }, go: async page => { await dictate(page); await heard(page); await page.keyboard.press('Enter'); await expect(composer(page).getByRole('alert')).toBeVisible() } },

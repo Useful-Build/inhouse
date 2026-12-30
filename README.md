@@ -28,7 +28,7 @@ It's built for ecommerce first, with connectors such as Shopify, ShipBob, Slack 
 
 ### Connected to the company's tools
 
-![Plugins: connected tools with when each was last read, and more to connect.](docs/images/readme/plugins-light.png)
+![Plugins: connectors grouped by what they are for, what needs you on top, and what a check for updates found.](docs/images/readme/plugins-light.png)
 
 ### Light and dark
 

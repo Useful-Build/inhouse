@@ -76,9 +76,9 @@ export type ListCaptureOutcome = {
 }
 
 /**
- * Captures each connection's part of a list (its entries and raw descriptions as JSON) under that connection's account, skipping a part the
- * memo already holds. A part past the capture's token limit is left out; any other failure throws (the caller fails
- * the answer closed).
+ * Captures each connection's part of a list (its entries and raw descriptions as JSON) under that connection's account,
+ * skipping a part the memo already holds. The parts are captured side by side, and the list waits for all of them. A
+ * part past the capture's token limit is left out; any other failure throws (the caller fails the answer closed).
  */
 export async function captureListParts(
   entries: readonly ListEntry[], captureTaint: CaptureTaint, memo: ListCaptureMemo | undefined, now: () => number,
@@ -93,32 +93,35 @@ export async function captureListParts(
   const dropped = new Set<string | null>()
   const leftOut: ListCaptureOutcome['leftOut'] = []
   const fit: string[] = []
-  let tokens = 0
-  let storeMs = 0
-  let memoHit = true
+  const toCapture: { accountId: string | null; text: string; key: string; tools: number }[] = []
   for (const [accountId, part] of parts) {
     const text = JSON.stringify({ tools: part.map(e => e.entry), descriptions: part.map(e => e.description) })
     const key = JSON.stringify([accountId, await sha256Hex(text)])
     // A part the memo serves fit when it was captured, so it fits now: it clears a mark an overflow in between left.
-    if (memo?.has(key, now())) {
+    if (!memo?.has(key, now())) toCapture.push({ accountId, text, key, tools: part.length })
+    else if (accountId !== null) fit.push(accountId)
+  }
+  // Side by side: a new isolate captures every part, and one after another a person's first turn waits on each in turn.
+  // All of them settle before a failure is thrown, so no write is still running when the failed answer goes back.
+  const since = now()
+  const settled = await Promise.allSettled(toCapture.map(async ({ accountId, text, key }) => {
+    const n = await captureTaint(text, { route: 'hub', tool: null, ...(accountId !== null ? { accountId } : {}) })
+    memo?.add(key, now())
+    return typeof n === 'number' ? n : 0
+  }))
+  const storeMs = Math.max(0, now() - since)
+  let tokens = 0
+  for (const [i, { accountId, tools }] of toCapture.entries()) {
+    const got = settled[i]!
+    if (got.status === 'fulfilled') {
+      tokens += got.value
       if (accountId !== null) fit.push(accountId)
-      continue
-    }
-    memoHit = false
-    const since = now()
-    try {
-      const n = await captureTaint(text, { route: 'hub', tool: null, ...(accountId !== null ? { accountId } : {}) })
-      if (typeof n === 'number') tokens += n
-      memo?.add(key, now())
-      if (accountId !== null) fit.push(accountId)
-    } catch (err) {
-      if (!(err instanceof TaintOverflowError)) throw err
+    } else {
+      if (!(got.reason instanceof TaintOverflowError)) throw got.reason
       dropped.add(accountId)
-      leftOut.push({ accountId, tools: part.length })
-    } finally {
-      storeMs += Math.max(0, now() - since)
+      leftOut.push({ accountId, tools })
     }
   }
   const kept = entries.filter(e => !dropped.has(e.accountId ?? null)).map(e => e.entry)
-  return { kept, leftOut, fit, tokens, memoHit, storeMs }
+  return { kept, leftOut, fit, tokens, memoHit: toCapture.length === 0, storeMs }
 }

@@ -70,13 +70,17 @@ describe("the Admin's switch", () => {
     }
     expect(await imageSettings(db)).toEqual(NO_IMAGE_CHOICES)
     for (const [key, value] of Object.entries(chosen)) expect((await sets('admin', value, key)).status, key).toBe(200)
-    expect(await imageSettings(db)).toEqual({ on: ['muse', 'gpt', 'nano'], default: 'nano', quality: 'high', resolution: '4K', perDay: 50 })
+    expect(await imageSettings(db)).toEqual({ on: ['gpt', 'nano', 'muse'], default: 'nano', quality: 'high', resolution: '4K', perDay: 50 })
     // The default turned off, by someone else at the same moment: the first that's on makes the pictures.
     expect((await sets('admin', 'off', 'im:nano:on')).status).toBe(200)
-    expect(await imageSettings(db)).toMatchObject({ on: ['muse', 'gpt'], default: 'muse' })
+    expect(await imageSettings(db)).toMatchObject({ on: ['gpt', 'muse'], default: 'gpt' })
     for (const key of Object.keys(chosen)) expect((await sets('admin', null, key)).status, key).toBe(200)
     expect((await sets('admin', null, 'im:nano:on')).status).toBe(200)
     expect(await imageSettings(db)).toEqual(NO_IMAGE_CHOICES)
+  })
+  it('a default that is off with no replacement saved falls to FLUX, never to Muse first', () => {
+    for (const k of ['gpt', 'nano', 'muse']) expect(imageChoices({ 'im:default': k, [`im:${k}:on`]: 'off' }).default, k).toBe('flux')
+    expect(imageChoices({ 'im:flux:on': 'off' }).default).toBe('gpt')
   })
   it('a stored value this version does not know counts as none', () => {
     expect(imageChoices({ 'im:default': 'gone', 'im:gpt:quality': 'ultra', 'im:nano:quality': 4, 'im:day': '999', 'im:muse:on': true })).toEqual(NO_IMAGE_CHOICES)

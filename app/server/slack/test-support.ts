@@ -35,6 +35,8 @@ export class FakeAgent {
   /** When each answer handed on was given, and how many hand-overs fail first. */
   answeredAt: number[] = []
   unreachable = 0
+  /** The task was stopped since the answer was written: its wait is given up when the answer comes. */
+  stopped = false
   /** The tasks an answer asked for, and the cards it said changed. */
   poked: unknown[] = []
   changed: string[] = []
@@ -63,6 +65,7 @@ export class FakeAgent {
     this.answeredAt.push(answeredAtMs)
     if (this.unreachable-- > 0) throw new Error('the object could not be reached')
     delete this.waiting[chatId]
+    if (this.stopped) return { refused: { code: 'not_found' } }
     this.resumed.push(questionId)
     return { runId: 'r_x', turnId: 't_x', messageId: 't_x.u', position: 'starting' }
   }

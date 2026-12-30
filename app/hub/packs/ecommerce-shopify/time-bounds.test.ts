@@ -250,3 +250,17 @@ describe('figures_sales_page: a range off the minute', () => {
     expect(await call('figures_sales_page', monrovia, dataClient(data))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
   })
 })
+
+describe('a long period', () => {
+  it('a quarter and a year page through whole, each order once', async () => {
+    const START = Date.parse('2025-01-01T00:00:00Z')
+    const DAY = 86_400_000
+    // Two orders a day for 400 days, the second pair of each week at one instant.
+    const orders = Array.from({ length: 800 }, (_, n) => order(n, iso(START + Math.floor(n / 2) * DAY + (n % 14 === 3 ? 0 : (n % 2) * 3_600_000))))
+    const client = clientOver(store(orders))
+    for (const [from, to] of [[START + 90 * DAY, START + 181 * DAY], [START, START + 365 * DAY]] as const) {
+      const want = inWindow(orders, from, to).map(o => o.id)
+      expect(await allOrderIds(client, { processedFrom: iso(from), processedTo: iso(to) }, 20)).toEqual(want)
+    }
+  })
+})

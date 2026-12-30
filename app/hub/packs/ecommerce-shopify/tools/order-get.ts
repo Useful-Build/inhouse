@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, ORDER_GET } from '../documents'
+import { CAPS, LIMITS, ORDER_GET, ORDER_HISTORY_SCOPE } from '../documents'
 import { buildQuery } from '../search'
 import { cap, capNullable, enumValue, fail, instant, money, nullableInstant, runQuery, within, zHasNext, zId, zInt, zMoneyBag, type Cut } from '../shape'
 import { mapOrderCore, orderCore } from './orders-search'
@@ -122,14 +122,18 @@ function map(d: Data, name: string) {
 
 export const variablesFor = (i: Input): Record<string, unknown> => ({ query: buildQuery([{ kind: 'eq', field: 'name', value: i.name }]) })
 
+/** `missing`: when a name finds no order. */
+const describe = (missing: string): string =>
+  `Get one order by its name as shown in results (for example #1001): id, statuses, total, owed (still unpaid of that total; below 0 the store owes the customer), processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to ${L.lines} lines (sku, title, current and ` +
+  `unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first ${L.refunds} refunds (date, note, amount, up to ${L.refundLines} refunded lines with sku, quantity ` +
+  `and restock type) and up to ${L.returns} returns (name, status, date, up to ${L.returnLines} lines with sku, quantity, unprocessed ` +
+  'quantity and reason). moreRefunds: true means the order has refunds these tools can\'t show. Returns order: null ' +
+  `${missing} Customer names, emails, phones and addresses are never available.`
+
 export const orderGet: ToolDef<Input> = {
   name: 'order_get',
-  description:
-    `Get one order by its name as shown in results (for example #1001): id, statuses, total, owed (still unpaid of that total; below 0 the store owes the customer), processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to ${L.lines} lines (sku, title, current and ` +
-    `unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first ${L.refunds} refunds (date, note, amount, up to ${L.refundLines} refunded lines with sku, quantity ` +
-    `and restock type) and up to ${L.returns} returns (name, status, date, up to ${L.returnLines} lines with sku, quantity, unprocessed ` +
-    'quantity and reason). moreRefunds: true means the order has refunds these tools can\'t show. Returns order: null ' +
-    'when no order from the last 60 days has that name: an older order can\'t be read, so never say it doesn\'t exist. Customer names, emails, phones and addresses are never available.',
+  description: describe("when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist."),
+  withScope: { scope: ORDER_HISTORY_SCOPE, description: describe('when no order has that name.') },
   mode: 'read',
   input,
   run: (ctx, i) => runQuery(ctx, ORDER_GET, variablesFor(i), parser, d => map(d, i.name)),

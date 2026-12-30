@@ -149,7 +149,7 @@ test('The image models keep their default, quality, switches and daily limit, an
   await start(fx, '#/settings/team-modes')
   const image = (name: string) => main(page).locator('[data-model]').filter({ has: page.getByRole('switch', { name, exact: true }) })
   const isDefault = (name: string) => main(page).getByRole('radio', { name: `Make ${name} the default`, exact: true })
-  await expect(isDefault('Muse Image 2.0')).toBeChecked()
+  await expect(isDefault('FLUX 3.1')).toBeChecked()
   await isDefault('GPT Image 2.6 Flare').click()
   await expect(isDefault('GPT Image 2.6 Flare')).toBeChecked()
   await main(page).getByRole('combobox', { name: /^Quality for GPT Image 2\.6 Flare:/ }).click()

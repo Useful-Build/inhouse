@@ -70,4 +70,4 @@ For atmosphere, when no real pixels can serve: a new angle, a hand, a person wea
 
 - Send the real photo and a straight-on label close-up, and a side view if the new angle shows the side.
 - Describe the features that make it this product, even though it's attached.
-- On Muse, make 3 and keep the most accurate one. Tell the person what to compare with the real product.
+- On FLUX or Muse, make 3 and keep the most accurate one. Tell the person what to compare with the real product.

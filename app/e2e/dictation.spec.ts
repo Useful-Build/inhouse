@@ -92,8 +92,9 @@ test('Typing while the text writes itself in goes after it', async ({ page }) =>
 test('Replacing the text while it writes itself in keeps the new words', async ({ page }) => {
   await openToday(page, { finishMs: 50 })
   await dictate(page)
+  // The text landing is a change too, so it's the last one that counts.
   await page.evaluate(() => {
-    window.addEventListener('input', () => { document.documentElement.dataset.wasLayered = String(document.querySelector('[data-composer]')!.hasAttribute('data-layered')) }, { capture: true, once: true })
+    window.addEventListener('input', () => { document.documentElement.dataset.wasLayered = String(document.querySelector('[data-composer]')!.hasAttribute('data-layered')) }, { capture: true })
   })
   await page.keyboard.press('Enter')
   // Looked for often: the words take less than half a second to write themselves in.
@@ -102,6 +103,50 @@ test('Replacing the text while it writes itself in keeps the new words', async (
   await expect(page.locator('html')).toHaveAttribute('data-was-layered', 'true')
   await expect(composer(page)).not.toHaveAttribute('data-layered')
   await expect(field(page)).toHaveValue('Draft I keep')
+})
+
+for (const when of ['as the text writes itself in', 'once the text is there'] as const) {
+  test(`Undo ${when} brings back the typed draft, and Redo the text`, async ({ page }) => {
+    await openToday(page, { finishMs: 50 })
+    await field(page).click()
+    await page.keyboard.type('Check this: please')
+    await select(page, 12, 18)
+    await dictate(page)
+    const landed = `Check this: ${DEMO_DICTATION}`
+    if (when === 'once the text is there') {
+      await page.keyboard.press('Enter')
+      await expect(field(page)).toHaveValue(landed)
+      await expect(composer(page)).not.toHaveAttribute('data-layered')
+      await page.keyboard.press('ControlOrMeta+z')
+    } else {
+      // As the Edit menu's Undo: no key comes before it.
+      const layered = field(page).evaluate((el: HTMLTextAreaElement, text) => new Promise<boolean>(done => {
+        const look = () => {
+          if (el.value !== text) { requestAnimationFrame(look); return }
+          const was = el.closest('[data-composer]')!.hasAttribute('data-layered')
+          document.execCommand('undo')
+          done(was)
+        }
+        look()
+      }), landed)
+      await page.keyboard.press('Enter')
+      expect(await layered, 'still writing itself in').toBe(true)
+    }
+    await expect(field(page)).toHaveValue('Check this: please')
+    await expect(composer(page)).not.toHaveAttribute('data-layered')
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect(field(page)).toHaveValue(landed)
+  })
+}
+
+test('Where the browser runs the model slowly, the wait says so', async ({ page }) => {
+  await openToday(page, { slow: true, finishMs: 2500 })
+  await dictate(page)
+  await heard(page)
+  await page.keyboard.press('Enter')
+  await expect(foot(page)).toHaveText('Dictation is slower in this browser')
+  await expect(field(page)).toHaveValue(DEMO_DICTATION)
+  await expect(foot(page)).toHaveCount(0)
 })
 
 for (const when of ['while recording', 'while the text is on its way'] as const) {
@@ -278,8 +323,14 @@ test('A second press or leaving while the browser asks leaves no microphone on',
 test('A first press still loading does not turn the microphone on in the next task', async ({ page }) => {
   await openToday(page)
   const tasks = page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-open]')
+  // The next task has cards, whose code the page waits for without a composer. Opened once already, it keeps the composer
+  // that was pressed, which is the one that could carry the press along.
+  await tasks.nth(1).click()
+  await expect(tasks.nth(1)).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('log', { name: 'Conversation' })).toBeVisible()
   await tasks.nth(0).click()
-  await expect(mic(page)).toBeVisible()
+  await expect(tasks.nth(0)).toHaveAttribute('aria-current', 'page')
+  await composer(page).evaluate(el => { el.setAttribute('data-pressed-here', '') })
   await holdMicrophone(page)
   await allowMicrophone(page)
   // Dictation's own code, held back until they've moved on.
@@ -292,8 +343,10 @@ test('A first press still loading does not turn the microphone on in the next ta
   const before = page.url()
   await tasks.nth(1).click()
   await expect(page).not.toHaveURL(before)
-  // The engine comes last, with or without a press to serve. Once it has run and the page has drawn, a press that had
-  // followed them here would have asked for the microphone.
+  await expect(tasks.nth(1)).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-composer][data-pressed-here]')).toBeVisible()
+  // That composer loads the engine last, with or without a press to serve. Once it has run and the page has drawn, a
+  // press that had followed them here would have asked for the microphone.
   const engine = page.waitForResponse(/\/assets\/scripted-engine/)
   release()
   await page.evaluate(async url => {

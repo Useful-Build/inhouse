@@ -147,11 +147,19 @@ const MARKER = new RegExp(MARKER_SOURCE, 'g')
 /**
  * For each position of `text`, the furthest end of a needle that starts there or before it (0 with none). A needle
  * starting inside a marker is not one: a known value that is a marker's word (`credential`) would cut it up next time.
+ * `needles` (a global pattern of them) finds the next one, so the text between them isn't stepped through.
  */
-export function needleReach(text: string, index: NeedleIndex): Int32Array {
+export function needleReach(text: string, index: NeedleIndex, needles: RegExp): Int32Array {
   const reach = new Int32Array(text.length)
   let node = 0
+  let found = -1
   for (let i = 0; i < text.length; i++) {
+    if (node === 0 && found < i) {
+      needles.lastIndex = i
+      found = needles.exec(text)?.index ?? text.length
+      if (found === text.length) break
+      i = found
+    }
     const c = text.charCodeAt(i)
     let next = step(index, node, c)
     while (next === -1 && node !== 0) {
@@ -241,7 +249,12 @@ export function percentDecoded(text: string, levels: Levels = null): { text: str
   let plain = 0
   let any = false
   for (let i = 0; i < text.length; ) {
-    if (text.charCodeAt(i) === 37 && i + 2 < text.length) {
+    // The run up to the next `%` is copied whole.
+    const percent = text.indexOf('%', i)
+    const run = percent === -1 ? text.length : percent
+    if (levels !== null) decodedLevels.set(levels.subarray(i, run), o)
+    while (i < run) from[o++] = i++
+    if (i + 2 < text.length) {
       const hi = hexValue(text.charCodeAt(i + 1))
       const lo = hexValue(text.charCodeAt(i + 2))
       if (hi >= 0 && hi < 8 && lo >= 0) {
@@ -254,6 +267,7 @@ export function percentDecoded(text: string, levels: Levels = null): { text: str
         continue
       }
     }
+    if (i === text.length) break
     decodedLevels[o] = levelAt(levels, i)
     from[o++] = i
     i++
