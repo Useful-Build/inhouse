@@ -160,9 +160,9 @@ test('Activity lists the action, and "Stop allowing this" removes the permission
   await expect(row).toBeVisible()
   await checkBothThemes(page, 'activity-actions')
   await row.getByRole('button', { name: `Stop allowing this: ${TITLE}` }).click()
-  const ask = page.getByRole('dialog', { name: 'Stop allowing this?' }).or(page.getByRole('alertdialog', { name: 'Stop allowing this?' }))
-  await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Removed. Your Inhouse agent will ask first from now on.' })).toBeVisible()
+  const ask = page.getByRole('dialog', { name: 'Ask first from now on?' }).or(page.getByRole('alertdialog', { name: 'Ask first from now on?' }))
+  await ask.getByRole('button', { name: 'Ask first', exact: true }).click()
+  await expect(page.locator('[data-toast]').filter({ hasText: 'Removed. Inhouse asks before doing this again.' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Stop allowing this: / })).toHaveCount(0)
 })
 

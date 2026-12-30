@@ -58,7 +58,7 @@ test('the demo starts on with #ops and linked; an Admin unlinks, links, removes 
   await press('Link Slack')
   expect(host.textContent).toContain('Linked as Sam Mercer')
   await press('Remove #ops')
-  expect(host.textContent).not.toContain('#ops')
+  expect(host.textContent).not.toMatch(/#ops(?!-)/)
   expect(host.textContent).toContain('No channels yetInhouse answers direct messages only.')
   await press('Inhouse in Slack')
   expect(host.textContent).toContain("Inhouse doesn't answer in Slack while this is off.")
@@ -164,18 +164,19 @@ test("when Slack doesn't give its channels, the listed ones stay and an Admin ca
 test('a brand with no Slack to post through has no such section', async () => {
   const data = agent.read()
   vi.spyOn(agent, 'read').mockReturnValue({ ...data, tools: { ...data.tools, connected: data.tools.connected.filter(k => k !== 'slack'), channels: [] } })
-  const list = postsIn(LIST)
+  const picker = postsIn(LIST)
+  stands({})
   await draw({ manage: true })
   expect(host.textContent).toContain('Answer in Slack')
   expect(posting()).toBeNull()
-  expect(list).not.toHaveBeenCalled()
+  expect(picker).not.toHaveBeenCalled()
 })
 
 test('off, nobody can link yet and it says who turns it on', async () => {
   stands({ state: 'off' })
   await draw({ manage: false })
   expect(host.textContent).toContain('You can link your account once an admin turns on Inhouse in Slack.')
-  expect(host.textContent).not.toContain('#ops')
+  expect(host.textContent).not.toMatch(/#ops(?!-)/)
   expect(controls()).toEqual([])
 })
 

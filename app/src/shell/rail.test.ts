@@ -1,8 +1,10 @@
+// @vitest-environment jsdom
 // Whether the sidebar shows as its icon rail. Ways it could break: Settings, whose menu needs the room, gets the full sidebar; leaving
 // it keeps the rail although the person never collapsed it, or loses the collapse they chose; a phone's drawer turns into a rail.
 import { afterEach, expect, test, vi } from 'vitest'
 
 const saved = new Map<string, string>()
+vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
 vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => { saved.set(k, v) }, removeItem: (k: string) => { saved.delete(k) } })
 const { useUi } = await import('../state/store')
 const { isRail } = await import('./rail')

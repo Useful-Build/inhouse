@@ -124,12 +124,18 @@ test('new limits are saved for the whole row at the revision it was read at; the
 })
 
 test("limits being typed outlive another Admin's change; the list is read again once the form closes", async () => {
+  // The demo has no other Admin: a change is told as the server tells it, to whoever listens for one.
+  const told = new Set<() => void>()
+  vi.spyOn(agent, 'onChanged').mockImplementation((_lists, l) => { told.add(l); return () => { told.delete(l) } })
+  act(() => root.unmount()); root = createRoot(host)
+  await draw()
+  await vi.waitFor(() => { expect(labelled('Show limits for Add tags to orders')).not.toBeNull() })
   const read = vi.spyOn(agent, 'shopifyTools')
   await edit('Add tags to orders')
   await type('unitsMax', '70')
   const now = await tags()
   read.mockClear()
-  await act(async () => { await agent.setCeiling(now.operation, { ...values(now), perDayMax: 150, ifRev: now.rev }) })
+  await act(async () => { await agent.setCeiling(now.operation, { ...values(now), perDayMax: 150, ifRev: now.rev }); told.forEach(l => l()) })
   expect([field('unitsMax')?.value, read.mock.calls.length]).toEqual(['70', 0])
   await pressed('Cancel')
   await vi.waitFor(() => { expect(host.querySelector('[data-limits]')!.textContent).toContain('Up to 150 orders a day') })

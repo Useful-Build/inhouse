@@ -1,4 +1,4 @@
-// The demo catch-up's PR 3 on a phone (390px), in both themes: Approvals' "Questions for you", Shopify's actions, the
+// The demo on a phone (390px), in both themes: Approvals' "Questions for you", Shopify's actions, the
 // batch that partly went out in its chat and its full list, and Approvals as a member. It would fail if a question, a
 // ceiling row, a card or the sheet scrolled sideways or clipped, an answer didn't close its question, the full list didn't
 // mark the items that didn't go out, or axe (WCAG 2.1 A and AA) found anything. Desktop: src/agent/mock.questions-ceiling.test.ts and e2e/real/ceiling-ui.spec.ts.

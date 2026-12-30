@@ -44,7 +44,7 @@ vi.mock('../../state/store', () => {
   const ui = {
     phone: false, go: () => undefined, showToast: (t: string) => { fake.toasts.push(t) }, openChat: (id: string) => { fake.opened.push(id) }, openSettings: (t: string) => { fake.settings.push(t) },
   }
-  return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } }), useAgentState: () => ({ settings: {} }),
+  return { useAgentData: () => ({ tools: { details: {}, catalog: [], channels: [] }, people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] }, meta: { currentUser: { id: 'm_Admin', name: 'Invented Admin' } } }), useAgentState: () => ({ settings: {} }),
     useUi: (pick: (s: typeof ui) => unknown) => pick(ui),
     useCtx: () => ({ data: { people: { members: [{ id: 'm_Dana', name: 'Dana Kim' }] } } }),
   }
@@ -264,7 +264,7 @@ describe('Settings: Always allowed', () => {
     fake.permissions.mockResolvedValue([permission(), permission({ id: 'pg_DDDDDDDDDDDDDDDDDDDDDD', holder: { kind: 'member', memberId: 'm_Dana' }, title: 'Post in a channel', can: { remove: false } })])
     fake.removePermission.mockResolvedValue([permission({ id: 'pg_DDDDDDDDDDDDDDDDDDDDDD', holder: { kind: 'member', memberId: 'm_Dana' }, title: 'Post in a channel', can: { remove: false } })])
     await show(createElement(Permissions))
-    expect(host.textContent).toContain('Store A · Up to 50 orders a day, 1 at a time')
+    expect(host.textContent!.replaceAll('\u00a0', ' ')).toContain('Store A · Up to 50 orders a day, 1 at a time')
     expect(host.textContent).toContain('Dana Kim')
     expect(buttons()).toEqual(['Remove: Add tags to orders'])
     await press('Remove: Add tags to orders', host)
@@ -361,8 +361,8 @@ describe('Activity: Stop allowing this', () => {
     expect(host.textContent).toContain('Post in #ops. You said no. Nothing went out.')
     expect(buttons()).toEqual(['Stop allowing this: Add a tag to order 9001'])
     await press('Stop allowing this: Add a tag to order 9001', host)
-    expect(document.body.textContent).toContain('Add tags to orders. Your Inhouse agent will ask before it does this again.')
-    await press('Remove', document.body.querySelector('[role="alertdialog"], [role="dialog"]') ?? document.body)
+    expect(document.body.textContent).toContain('“Add tags to orders” goes back to waiting for an approval each time.')
+    await press('Ask first', document.body.querySelector('[role="alertdialog"], [role="dialog"]') ?? document.body)
     expect(fake.removePermission).toHaveBeenCalledWith('pg_BBBBBBBBBBBBBBBBBBBBBB', 4)
     expect(buttons()).toEqual([])
   })
@@ -374,8 +374,8 @@ describe('Activity: Stop allowing this', () => {
     await show(createElement(ActionRows, { needle: '' }))
     expect(host.textContent).toContain('Add a tag to order 9001. Sent.')
     await press('Stop allowing this: Add a tag to order 9001', host)
-    expect(document.body.textContent).toContain('Add tags to orders, for Dana Kim. Your Inhouse agent will ask Dana Kim before it does this again.')
-    await press('Remove', document.body.querySelector('[role="alertdialog"], [role="dialog"]') ?? document.body)
+    expect(document.body.textContent).toContain("“Add tags to orders” goes back to waiting for Dana Kim's approval each time.")
+    await press('Ask first', document.body.querySelector('[role="alertdialog"], [role="dialog"]') ?? document.body)
     expect(fake.removePermission).toHaveBeenCalledWith('pg_DDDDDDDDDDDDDDDDDDDDDD', 2)
   })
   test("a member's action an admin sees that a person answered: says whose, and offers no permission to stop (issue 727)", async () => {
@@ -413,7 +413,7 @@ describe('Activity: Stop allowing this', () => {
     await show(createElement(ActionRows, { needle: '' }))
     expect(buttons()).toEqual(['Stop allowing this: Add a tag to order 9001'])
     await press('Stop allowing this: Add a tag to order 9001', host)
-    expect(document.body.textContent).toContain('Cancel orders. Your Inhouse agent will ask before it does this again.')
+    expect(document.body.textContent).toContain('“Cancel orders” goes back to waiting for an approval each time.')
     expect(fake.settings).toEqual([])
     expect(fake.removePermission).not.toHaveBeenCalled()
     await show(createElement(ActionRows, { needle: 'nothing like it' }))

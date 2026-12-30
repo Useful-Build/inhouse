@@ -485,7 +485,7 @@ export const STATES: UiState[] = [
   // first), and Settings > Auto-approvals with the seeded permissions.
   page_('act-chat-order-tags', 'Normal', '#/chats/order-tags', 'Post to #ops-alerts in Slack', true),
   page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Your team', true),
-  // The demo catch-up's PR 3: a Shopify action's limits, the Notifications page, the chats for the other write
+  // A Shopify action's limits, the Notifications page, the chats for the other write
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
   // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
   {

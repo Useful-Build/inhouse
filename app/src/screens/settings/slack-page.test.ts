@@ -36,7 +36,7 @@ const rows = (v: View) => settingsPage('team-slack', env(v)).sections.flatMap(s 
 
 describe('Slack notifications', () => {
   it('an Admin picks from every open channel, listed or not, for the alerts and for the summary', () => {
-    const { v, calls } = view()
+    const { v, calls } = view({ list: { ...LIST, posting: { on: true, perDay: 50 } } })
     const r = rows(v)
     for (const title of ['Alerts', 'Morning summary']) expect(r.find(x => x.title === title)!.options, title).toEqual(['Off', '#ops-alerts', '#general', '#warehouse'])
     const [alerts, summary] = ['Alerts', 'Morning summary'].map(t => r.find(x => x.title === t)!) as [Row, Row]

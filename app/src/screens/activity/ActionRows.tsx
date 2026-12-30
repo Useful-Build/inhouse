@@ -25,7 +25,7 @@ export interface ActivityActions {
   rows: ActionCard[] | null
   /** One row, drawn as a day's line is. */
   row: (card: ActionCard) => ReactNode
-  /** A refused removal, and the "Stop allowing this?" question while it is asked. */
+  /** A refused removal, and the "Ask first from now on?" question while it is asked. */
   around: ReactNode
 }
 
@@ -56,7 +56,7 @@ export function useActivityActions(needle: string): ActivityActions {
     setRefusal(null)
     agent.removePermission(p.id, p.rev).then(items => {
       setPermissions(items)
-      showToast('Removed. Your Inhouse agent will ask first from now on.', { icon: 'check' })
+      showToast('Removed. Inhouse asks before doing this again.', { icon: 'check' })
     }, (e: unknown) => { setRefusal(removeRefusal(e)); void readPermissions() })
   }
   const row = (a: ActionCard) => {
@@ -74,10 +74,10 @@ export function useActivityActions(needle: string): ActivityActions {
     <>
       {refusal && <p role="alert" className="m-0 mt-6 text-sm text-destructive-text">{refusal}</p>}
       {asking && (
-        <Confirm label="Stop allowing this?" title="Stop allowing this?" action="Remove" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking.permission; setAsking(null); stop(p) }}>
+        <Confirm label="Ask first from now on?" title="Ask first from now on?" action="Ask first" tone="primary" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking.permission; setAsking(null); stop(p) }}>
           {asking.whose === null
-            ? `${asking.permission.title}. Your Inhouse agent will ask before it does this again.`
-            : `${asking.permission.title}, for ${asking.whose}. Your Inhouse agent will ask ${asking.whose} before it does this again.`}
+            ? `“${asking.permission.title}” goes back to waiting for an approval each time.`
+            : `“${asking.permission.title}” goes back to waiting for ${asking.whose}'s approval each time.`}
         </Confirm>
       )}
     </>
