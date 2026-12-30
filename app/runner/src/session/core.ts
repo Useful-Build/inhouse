@@ -28,6 +28,7 @@ import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
 import { fileHooks } from './make-image.ts'
 import { mcpServers } from './mcp-servers.ts'
+import { runHooks } from './structured-size.ts'
 import { SessionTiming } from './timing.ts'
 import { LiveWords } from './live.ts'
 import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
@@ -130,8 +131,7 @@ export function baseOptions(config: Launch & Pick<RunConfig, 'resume'>, cwd: str
     // (src/session/channel.ts), and the SDK reads its stderr as usual.
     ...(config.resume ? { resume: config.sessionId } : { sessionId: config.sessionId }),
     ...(sessionStore ? { sessionStore, sessionStoreFlush: STORE_FLUSH } : {}),
-    // The run's own hooks (the library_get one); the guards add theirs before these, never in place of them.
-    ...(hooks ? { hooks } : {}),
+    ...runHooks(hooks, config.outputFormat !== undefined), // The run's own hooks; the guards add theirs before these.
   }
 }
 
