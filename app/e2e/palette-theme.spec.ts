@@ -1,4 +1,4 @@
-// The theme switch: the ⌘K palette's "Switch to dark/light theme" item and Settings > General > Theme (the only place
+// The theme switch: the ⌘K palette's "Switch to dark/light theme" item and Settings > Account > Theme (the only place
 // to pick System). Each choice sets the root `dark` class and the page colour, saves in the app's theme preference (System saves
 // nothing and follows `prefers-color-scheme`) and survives a reload.
 import { expect, test, type Fx } from './support/fx.js'
@@ -65,20 +65,23 @@ test('Palette: the theme item flips light and dark, sets the page colour, is sav
 
 test('Settings: Theme picks Light, Dark and System; System follows the OS setting live and after a reload', async ({ fx, page }) => {
   await start(page, fx, 'light', '#/settings/you-general')
-  const theme = (value: string) => page.getByRole('combobox', { name: `Theme: ${value}` })
-  const pick = async (from: string, to: string) => {
-    await theme(from).click()
-    await page.getByRole('listbox', { name: 'Theme' }).getByRole('option', { name: to, exact: true }).click()
-    await expect(theme(to)).toBeVisible()
+  // System is called by what it does: it matches the computer.
+  const names = { System: 'Match my computer', Light: 'Light', Dark: 'Dark' } as const
+  const theme = (value: keyof typeof names) => page.getByRole('radiogroup', { name: 'Theme', exact: true }).getByRole('radio', { name: names[value], exact: true })
+  const pick = async (from: keyof typeof names, to: keyof typeof names) => {
+    await expect(theme(from)).toBeChecked()
+    await theme(to).click()
+    await expect(theme(to)).toBeChecked()
+    await expect(theme(from)).not.toBeChecked()
   }
-  await expect(theme('System')).toBeVisible()
+  await expect(theme('System')).toBeChecked()
   await expectTheme(page, 'light')
 
   await pick('System', 'Dark')
   await expectTheme(page, 'dark')
   expect(await saved(fx)).toBe('dark')
   await page.reload()
-  await expect(theme('Dark')).toBeVisible()
+  await expect(theme('Dark')).toBeChecked()
   await expectTheme(page, 'dark')
 
   await pick('Dark', 'Light')
@@ -92,7 +95,7 @@ test('Settings: Theme picks Light, Dark and System; System follows the OS settin
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectTheme(page, 'dark')
   await page.reload()
-  await expect(theme('System')).toBeVisible()
+  await expect(theme('System')).toBeChecked()
   await expectTheme(page, 'dark')
   await page.emulateMedia({ colorScheme: 'light' })
   await expectTheme(page, 'light')

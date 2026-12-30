@@ -1,6 +1,6 @@
 // The store's sidebar and navigation actions.
 import { rememberTrigger } from '../ui/dialogs'
-import { memoryOfTab } from '../shell/memory-route'
+import { settingsRoute } from '../shell/settings-route'
 import type { SetUi, GetUi, UiState, UiActions } from './store-types'
 
 const SIDEBAR_KEY = 'inhouse.ui.sidebar.v1'
@@ -30,11 +30,8 @@ export function navigation(set: SetUi): Pick<UiActions, 'go' | 'openTool' | 'ope
     openTool: key => set({ page: 'app', appKey: key, pop: null, openId: null, sideOpen: false }),
     openSkill: key => set({ page: 'skill', skillKey: key, pop: null, openId: null, sideOpen: false }),
     // The page itself, never the phone menu (openSettingsMenu asks for the menu).
-    // Memory was two of these pages: their ids (an older notice's link) open its page.
-    openSettings: tab => {
-      const memoryOf = memoryOfTab(tab)
-      set({ ...(memoryOf ? { page: 'memory', memoryOf } : { page: 'settings', setTab: tab, setMenu: false }), pop: null, openId: null, sideOpen: false })
-    },
+    // A page that moved (an older notice's link) opens where it is now.
+    openSettings: tab => set({ ...settingsRoute(tab), pop: null, openId: null, sideOpen: false }),
     openProblem: (id, queue) => { rememberTrigger(); set({ openId: id, queue: queue?.includes(id) ? queue : [] }) },
     stepProblem: id => set({ openId: id, editing: null }),
     closeProblem: () => set({ openId: null, queue: [], editing: null }),

@@ -423,7 +423,7 @@ test('S9: At the cap a new question gets the cap notice, and Usage shows the cap
     await shot(member, 'S9-the-cap-notice')
     await goTo(member, 'Usage')
     await expect(h1(member)).toHaveText('Usage')
-    await expect(main(member).getByRole('progressbar', { name: 'Monthly spending limit used' })).toBeVisible()
+    await expect(main(member).getByRole('progressbar', { name: 'Monthly limit used' })).toBeVisible()
     await expect(main(member)).toContainText('$0.01')
     // At the cap (the server reads it so once less than a start hold is left): Usage says so in the words of usageSummary.
     await expect(main(member)).toContainText(/Spending limit reached with \d+ days of the month left/)

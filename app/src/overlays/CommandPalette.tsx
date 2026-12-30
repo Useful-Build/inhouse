@@ -19,14 +19,17 @@ import { agent } from '../agent'
 import { demoEnabled } from '../shell/demo'
 import { emptyText, FILTER_LABEL, FILTERS, paletteGroups, stepFilter, type PaletteFilter } from './palette-view'
 
-/** Words a settings page is also found by, by its tab: its earlier names (Thinking modes, Always allowed, ceiling, cap, budget, notices, access). */
+/** Words a settings page is also found by, by its tab: its earlier names and what is on it. */
 const EXTRA: Record<string, string[]> = {
-  'team-modes': ['thinking', 'models'],
-  'you-permissions': ['always allowed'],
-  'team-ceiling': ['ceiling'],
-  'team-spend': ['cap', 'budget'],
-  'team-slack': ['notices'],
-  'team-data': ['access'],
+  'you-general': ['theme', 'dark mode', 'photo', 'dictation'],
+  'you-permissions': ['always allowed', 'permissions'],
+  'team-general': ['brand name', 'time zone', 'pause'],
+  'team-modes': ['thinking', 'images'],
+  'team-web': ['websites', 'internet'],
+  'team-slack': ['slack', 'alerts', 'notices'],
+  'team-spend': ['cap', 'budget', 'limit'],
+  'team-data': ['access', 'export', 'delete'],
+  'team-audit': ['audit log'],
 }
 
 /** Search matches what an item shows and its keywords, not its internal value (an id). */
@@ -123,7 +126,7 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
     )
     return (
       <CommandGroup key={kind} heading={heading} className={GROUP}>
-        {menuFor(ctx.data.tools, agent.me()?.role).flatMap(sec => sec.pages).map(({ id: tab, icon: name, label }) => (
+        {menuFor(agent.me()?.role).flatMap(sec => sec.pages).map(({ id: tab, icon: name, label }) => (
           <CommandItem key={tab} value={`settings:${tab}`} keywords={[label, 'Settings', ...(EXTRA[tab] ?? [])]} className={ROW} onSelect={() => run(() => openSettings(tab))}>
             {icon(name)}<span className="flex-1">{label}</span>
           </CommandItem>

@@ -100,15 +100,15 @@ test('A photo that cannot be saved is told and reverted, and a failure that is n
 
 test('Members: Invite adds a person, Remove asks first and names them', async ({ page }) => {
   await start(page, '#/settings/team-members')
-  await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
-  const invite = page.getByRole('dialog', { name: 'Invite a member' })
+  await main(page).getByRole('button', { name: 'Invite someone', exact: true }).click()
+  const invite = page.getByRole('dialog', { name: 'Invite someone' })
   await invite.getByRole('textbox', { name: 'Name' }).fill('Robin Lee')
   await invite.getByRole('textbox', { name: 'Work email' }).fill('robin@example.test')
   await invite.getByRole('button', { name: 'Send invite', exact: true }).click()
   await expect(invite).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Robin Lee: Member' })).toBeVisible()
   // The same email again is refused, with a plain line.
-  await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
+  await main(page).getByRole('button', { name: 'Invite someone', exact: true }).click()
   await invite.getByRole('textbox', { name: 'Name' }).fill('Robin Again')
   await invite.getByRole('textbox', { name: 'Work email' }).fill('Robin@Example.test')
   await invite.getByRole('button', { name: 'Send invite', exact: true }).click()
@@ -117,12 +117,16 @@ test('Members: Invite adds a person, Remove asks first and names them', async ({
   await expect(invite).toHaveCount(0)
 
   // Remove names the person; Cancel keeps them.
-  await main(page).getByRole('button', { name: 'Remove Robin Lee' }).click()
+  const remove = async () => {
+    await main(page).getByRole('button', { name: 'More for Robin Lee', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Remove Robin from the team', exact: true }).click()
+  }
+  await remove()
   const ask = page.getByRole('dialog', { name: 'Remove Robin Lee?' })
-  await expect(ask).toContainText('Robin will lose access to Inhouse. Their past actions stay in the audit log.')
+  await expect(ask).toContainText('Robin loses access to Inhouse. What they did stays in the change history.')
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('combobox', { name: 'Robin Lee: Member' })).toBeVisible()
-  await main(page).getByRole('button', { name: 'Remove Robin Lee' }).click()
+  await remove()
   await ask.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Robin Lee: Member' })).toHaveCount(0)
 

@@ -12,8 +12,9 @@ async function start(page: Page, hash = '#/today') {
 const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'
 const keep = async (page: Page, name: string, fullPage = false) => { await atRest(page); await page.screenshot({ path: `${out}/${name}.png`, fullPage }) }
 const picker = (page: Page, label: string) => page.getByRole('button', { name: `Model: ${label}` })
-const effort = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Thinking effort: ${mode}: ${value}` })
-const modeSwitch = (page: Page, mode: string) => page.getByRole('switch', { name: `${mode}: the team can use this model` })
+const effort = (page: Page, mode: string, value: string) => page.getByRole('combobox', { name: `Thinking for ${mode}: ${value}`, exact: true })
+const modeSwitch = (page: Page, mode: string) => page.getByRole('switch', { name: mode, exact: true })
+const defaultDot = (page: Page, mode: string) => page.getByRole('radio', { name: `Make ${mode} the default`, exact: true })
 const box = async (loc: ReturnType<Page['locator']>) => { const b = await loc.boundingBox(); expect(b).not.toBeNull(); return b! }
 
 test('Models: Max, Smart, Fast and Instant with Smart default; switching one off hides it; effort persists and Reset demo clears it', async ({ page }) => {
@@ -34,7 +35,7 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
   await keep(page, '1440-mode-picker')
   await page.keyboard.press('Escape')
 
-  // The page: four rows in order, defaults, and the default mode can't be switched off.
+  // The page: four rows in order, their defaults, and every one on.
   await page.goto('/?demo#/settings/team-modes')
   await expect(page.getByRole('heading', { name: 'Models', level: 1 })).toBeVisible()
   await expect(effort(page, 'Max', 'High')).toBeVisible()
@@ -42,24 +43,35 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
   await expect(effort(page, 'Fast', 'Medium')).toBeVisible()
   await expect(effort(page, 'Instant', 'Low')).toBeVisible()
   for (const m of ['Max', 'Smart', 'Fast', 'Instant']) await expect(modeSwitch(page, m)).toHaveAttribute('aria-checked', 'true')
-  await expect(modeSwitch(page, 'Smart')).toBeDisabled()
-  // The reason a locked switch can't be turned off is its description (and its tooltip), not a native title.
-  await expect(modeSwitch(page, 'Smart')).toHaveAccessibleDescription('Choose another default model first')
-  await expect(page.getByRole('combobox', { name: 'Default model: Smart' })).toBeVisible()
+  await expect(page.locator('[data-model]')).toHaveCount(4)
+  for (const [i, m] of ['Max', 'Smart', 'Fast', 'Instant'].entries()) await expect(page.locator('[data-model]').nth(i)).toHaveAttribute('data-setting', m)
+  await expect(defaultDot(page, 'Smart')).toBeChecked()
   await keep(page, '1440-thinking-modes-page')
 
-  // Switch Instant off: it leaves the picker and the default list.
+  // Turning the default off asks which one takes over; Cancel leaves both as they were.
+  await modeSwitch(page, 'Smart').click()
+  const turnOff = page.getByRole('dialog', { name: 'Turn off Smart?', exact: true })
+  await expect(turnOff.getByRole('radiogroup', { name: 'New default' }).getByRole('radio')).toHaveCount(3)
+  await expect(turnOff.getByRole('radio', { name: 'Fast', exact: true })).toBeChecked()
+  await turnOff.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(turnOff).toHaveCount(0)
+  await expect(modeSwitch(page, 'Smart')).toBeChecked()
+  await expect(defaultDot(page, 'Smart')).toBeChecked()
+
+  // Switch Instant off: it leaves the picker, and can't be the default.
   await modeSwitch(page, 'Instant').click()
   await expect(modeSwitch(page, 'Instant')).toHaveAttribute('aria-checked', 'false')
-  await page.getByRole('combobox', { name: 'Default model: Smart' }).click()
-  await expect(page.getByRole('option')).toHaveCount(3)
-  await expect(page.getByRole('option', { name: 'Instant' })).toHaveCount(0)
+  await expect(page.getByRole('radio', { name: /^Make .+ the default$/ })).toHaveCount(3)
+  await expect(defaultDot(page, 'Instant')).toHaveCount(0)
+  // Another default: turning that one off is what asks now.
+  await defaultDot(page, 'Fast').click()
+  await expect(defaultDot(page, 'Fast')).toBeChecked()
+  await expect(defaultDot(page, 'Smart')).not.toBeChecked()
+  await modeSwitch(page, 'Fast').click()
+  await expect(page.getByRole('dialog', { name: 'Turn off Fast?', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  // Another default moves the locked switch to it.
-  await page.getByRole('combobox', { name: 'Default model: Smart' }).click()
-  await page.getByRole('option', { name: 'Fast' }).click()
-  await expect(modeSwitch(page, 'Fast')).toBeDisabled()
-  await expect(modeSwitch(page, 'Smart')).toBeEnabled()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(modeSwitch(page, 'Fast')).toBeChecked()
   await page.goto('/?demo#/today')
   await expect(picker(page, 'Fast')).toBeVisible()
   await picker(page, 'Fast').click()
@@ -85,7 +97,7 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
   await page.goto('/?demo#/settings/team-modes')
   await expect(effort(page, 'Max', 'High')).toBeVisible()
   await expect(modeSwitch(page, 'Instant')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByRole('combobox', { name: 'Default model: Smart' })).toBeVisible()
+  await expect(defaultDot(page, 'Smart')).toBeChecked()
 })
 
 test('Settings search finds Models by its name, effort, Thinking effort and each mode label', async ({ page }) => {
@@ -98,15 +110,20 @@ test('Settings search finds Models by its name, effort, Thinking effort and each
   }
   await search.fill('Default model')
   await expect(menu.getByRole('button', { name: /Models/ })).toBeVisible()
-  await expect(menu.getByRole('button', { name: /^General/ })).toHaveCount(0)
+  await expect(menu.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0)
 })
 
 test('Scrolling at 1440: the settings menu, the Library places panel and the sidebar stay put while only the content scrolls', async ({ page }) => {
-  // Settings: a long page, scrolled to the bottom.
-  await start(page, '#/settings/team-data')
+  // Settings: its longest page, scrolled to the bottom, in a window short enough for it to have a long way to go.
+  await page.setViewportSize({ width: 1440, height: 640 })
+  await start(page, '#/settings/team-modes')
   const nav = page.getByRole('navigation', { name: 'Settings' })
-  const first = nav.getByRole('button', { name: 'General' })
-  const content = nav.locator('xpath=following-sibling::div[1]')
+  const first = nav.getByRole('button', { name: 'Account' })
+  const content = page.locator('[data-settings-content]')
+  const last = page.locator('[data-setting="Background removal"]')
+  await expect(page.locator('[data-model]')).toHaveCount(4)
+  await expect(last).toBeAttached()
+  await atRest(page)
   const sidebar = page.getByRole('complementary', { name: 'Sidebar' })
   const [firstBefore, sideBefore] = [await box(first), await box(sidebar)]
   expect(await content.evaluate(el => el.scrollHeight > el.clientHeight + 200)).toBe(true)
@@ -117,29 +134,31 @@ test('Scrolling at 1440: the settings menu, the Library places panel and the sid
   expect(await page.locator('main').evaluate(el => el.scrollTop)).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollTop)).toBe(0)
   await expect(first).toBeInViewport()
-  await expect(page.getByText('Inhouse support · wasim@usefulbuild.com', { exact: true })).toBeInViewport()
+  await expect(last).toBeInViewport()
   await keep(page, '1440-settings-scrolled')
 
   // Each settings page keeps its own scroll position.
-  await nav.getByRole('button', { name: 'Audit log' }).click()
+  await nav.getByRole('button', { name: 'Change history' }).click()
   await expect.poll(() => content.evaluate(el => el.scrollTop)).toBe(0)
-  await nav.getByRole('button', { name: 'Data and privacy' }).click()
+  await nav.getByRole('button', { name: 'Models' }).click()
   await expect.poll(() => content.evaluate(el => el.scrollTop)).toBeGreaterThan(200)
 
-  // Library: the places panel and the title row stay, the files scroll.
+  // Library: the places panel and the title row stay, the files scroll. The sidebar is whole again here.
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/?demo#/library')
   const places = page.getByRole('complementary', { name: 'Places' })
   const all = places.getByRole('button', { name: /All files/ })
   const title = page.getByRole('heading', { level: 1, name: 'All files' })
   await showAll(page, page.getByRole('list', { name: 'Files' }).getByRole('listitem'))
   const files = page.getByRole('list', { name: 'Files' }).locator('xpath=..')
-  const [allBefore, titleBefore] = [await box(all), await box(title)]
+  await atRest(page)
+  const [allBefore, titleBefore, wholeBefore] = [await box(all), await box(title), await box(sidebar)]
   expect(await files.evaluate(el => el.scrollHeight > el.clientHeight + 200)).toBe(true)
   await files.evaluate(el => { el.scrollTop = el.scrollHeight })
   await expect.poll(() => files.evaluate(el => el.scrollTop)).toBeGreaterThan(200)
   expect(await box(all)).toEqual(allBefore)
   expect(await box(title)).toEqual(titleBefore)
-  expect(await box(sidebar)).toEqual(sideBefore)
+  expect(await box(sidebar)).toEqual(wholeBefore)
   expect(await page.locator('main').evaluate(el => el.scrollTop)).toBe(0)
   await expect(all).toBeInViewport()
   await keep(page, '1440-library-scrolled')

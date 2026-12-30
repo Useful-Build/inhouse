@@ -29,12 +29,14 @@ async function resetDemo(page: Page) {
 
 test('Sample photos show for Sam and the team; Sam uploads, reloads, removes and resets', async ({ fx, page }) => {
   await start(page, fx)
-  // Sample photos: sidebar, the Photo row and, on Members, all four people.
+  // Sample photos: sidebar, Settings' menu, the Photo row and, on Members, all four people.
   await expect(sidebarImg(page)).toHaveAttribute('src', '/avatars/sam.svg')
-  const photoRow = page.getByText('Photo', { exact: true }).locator('xpath=ancestor::div[.//input[@type="file"]][1]')
+  const photoRow = page.locator('[data-setting="Photo"]')
   await expect(photoRow.locator('img')).toHaveAttribute('src', '/avatars/sam.svg')
-  await expect(photoRow.getByRole('button', { name: 'Upload' })).toBeVisible()
-  await expect(photoRow.getByRole('button', { name: 'Remove' })).toBeVisible()
+  await photoRow.getByRole('button', { name: 'Change photo' }).click()
+  await expect(page.getByRole('menuitem')).toHaveText(['Upload a photo', 'Remove photo'])
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
   await shot(page, '1-general-sample-photo')
 
   // Upload the PNG fixture (400x240: orange left, blue right). It is cropped to a centred 256 px square.
@@ -55,7 +57,7 @@ test('Sample photos show for Sam and the team; Sam uploads, reloads, removes and
   // The account menu shows it too.
   await settingsButton(page).click()
   await expect(page.getByRole('menu', { name: 'Account' })).toBeVisible()
-  await expect(page.locator(`${uploaded}`)).toHaveCount(3) // sidebar, menu and the Photo row
+  await expect(page.locator(`${uploaded}`)).toHaveCount(4) // sidebar, account menu, Settings' menu and the Photo row
   await shot(page, '3-account-menu-after-upload')
   await page.keyboard.press('Escape')
 
@@ -64,7 +66,7 @@ test('Sample photos show for Sam and the team; Sam uploads, reloads, removes and
   await expect(page.locator('img[src="/avatars/dana.svg"]')).toHaveCount(1)
   await expect(page.locator('img[src="/avatars/leo.svg"]')).toHaveCount(1)
   await expect(page.locator('img[src="/avatars/priya.svg"]')).toHaveCount(1)
-  await expect(page.locator(uploaded)).toHaveCount(2) // sidebar and Sam's Members row
+  await expect(page.locator(uploaded)).toHaveCount(3) // sidebar, Settings' menu and Sam's Members row
   await shot(page, '4-members')
 
   // A reload keeps it.
@@ -73,7 +75,8 @@ test('Sample photos show for Sam and the team; Sam uploads, reloads, removes and
 
   // Remove shows initials, even though a sample photo exists.
   await page.goto('/?demo#/settings/you-general')
-  await page.getByRole('button', { name: 'Remove' }).click()
+  await photoRow.getByRole('button', { name: 'Change photo' }).click()
+  await page.getByRole('menuitem', { name: 'Remove photo' }).click()
   await expect(sidebarImg(page)).toHaveCount(0)
   // The account row draws its initials with CSS (an `aria-label` names the row: src/ui/index.tsx `cssInitials`): the
   // element is there and its `::before` draws "SM" (the browser returns the content quoted).
@@ -119,7 +122,7 @@ test('Members and Usage show photos; bad files get an error toast', async ({ fx,
 if (phoneOn) test('Phone (390): the sidebar, account menu, General, Members and an upload all show the photo', async ({ fx, page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await start(page, fx)
-  await expect(page.getByText('Photo', { exact: true })).toBeVisible()
+  await expect(page.locator('[data-setting="Photo"]')).toBeVisible()
   await expect(page.locator('img[src="/avatars/sam.svg"]').first()).toBeVisible()
   await shot(page, 'phone-1-general-sample-photo')
 

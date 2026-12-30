@@ -43,8 +43,8 @@ export function TopBar() {
   const title = page === 'today' ? (phone ? 'Today' : '') : page === 'chats' && !chatList ? (fresh ? 'New Task' : openChat?.title ?? '') : ''
   // On Skyspace pages (Today and an open chat), keep the bar transparent so the skylight cove flows uninterrupted to the top edge.
   const onSkyspace = page === 'today' || (page === 'chats' && !chatList)
-  // Over a Plugins page the bar floats (App.tsx): no fade, and the offline line has the page's colour behind it.
-  const floats = !phone && isPluginsPage(page)
+  // Over Settings and a Plugins page the bar floats (App.tsx): no fade, and the offline line has the page's colour behind it.
+  const floats = !phone && (page === 'settings' || isPluginsPage(page))
   // The open conversation's own menu. Not for a new chat with nothing asked yet.
   // None while the app doesn't know who is signed in (the shell's frame on a reload): a chat started in this browser is the
   // saved session's, which may be another member's until then (state/store-session.ts).
@@ -129,6 +129,8 @@ export function Banner() {
   const page = useUi(s => s.page)
   const { openTool, openSettings } = useUi.getState()
   const f = flags(ctx)
+  // Only an Admin has the page that raises it.
+  const mayRaise = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.editBrandSettings === true)
   if (page === 'settings') return null
   // The disconnected tool, its time and the cap's amounts come from the agent's data and Settings.
   const lost = lostTool(ctx)
@@ -138,7 +140,7 @@ export function Banner() {
   const b = lost
     ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired ${loginExpiredAt(lost.since, display())}. Your Inhouse agent can't read ${lostName}${signsIn ? ` until it's reconnected.` : `. ${LOGIN_BY_US}`}`, ...(signsIn ? { cta: 'Reconnect', go: () => openTool(lost.key) } : {}) }
     : f.cap
-      ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending limit reached.', text: capStatus(ctx).bannerText, cta: 'Raise spending limit', go: () => openSettings('team-spend') }
+      ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending limit reached.', text: capStatus(ctx).bannerText, ...(mayRaise ? { cta: 'Raise spending limit', go: () => openSettings('team-spend') } : {}) }
       : null
   if (!b) return null
   return (

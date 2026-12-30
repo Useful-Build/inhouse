@@ -138,7 +138,7 @@ describe('about-inhouse: what it can change', () => {
 describe('about-inhouse: images and what always asks', () => {
   it('names the switch for image making, where it is, that it is on by default and the daily limit', () => {
     const images = section('Where things are')
-    expect(images).toContain(`Settings > Inhouse agent > ${settingLabel('t:images')}`)
+    expect(images).toContain(`Settings > Models > ${settingLabel('t:images')}`)
     expect(images).toContain('on by default; Admins can turn it off')
     expect(images).toContain(`${IMAGES_PER_DAY} pictures a day`)
   })

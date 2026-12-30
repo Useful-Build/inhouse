@@ -78,23 +78,24 @@ test('S2: A fix that stops halfway says what was done, what failed and what neve
 
 test('S3: You choose where the morning summary goes, and what your agent may change in Shopify', async ({ fx, page }) => {
   await start(page, fx, 'Normal', '#/settings/team-slack')
-  await expect(page.getByRole('heading', { level: 1, name: 'Slack notifications', exact: true })).toBeVisible()
-  await main(page).getByRole('combobox', { name: 'Morning summary: None', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Notifications', exact: true })).toBeVisible()
+  await main(page).getByRole('combobox', { name: 'Morning summary: Off', exact: true }).click()
   await page.getByRole('option', { name: '#ops-alerts', exact: true }).click()
   const ask = page.getByRole('dialog', { name: 'Post the morning summary in #ops-alerts?' })
   await expect(ask).toContainText('It posts once a day without asking')
   await look(ask.getByRole('heading'))
   await ask.getByRole('button', { name: 'Post it there' }).click()
   await expect(main(page).getByRole('combobox', { name: 'Morning summary: #ops-alerts', exact: true })).toBeVisible()
-  await look(main(page).getByText(/The morning summary posts here once a day\.$/))
+  await look(main(page).locator('[data-setting="Morning summary"]'))
 
   await page.evaluate(() => { location.hash = '#/settings/team-ceiling' })
-  await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
-  const shopify = main(page).getByRole('region', { name: 'Shopify', exact: true })
-  await expect(shopify.getByRole('listitem')).toHaveCount(12)
+  await expect(page.getByRole('heading', { level: 1, name: 'Shopify', exact: true })).toBeVisible()
+  await main(page).getByRole('button', { name: 'Show all 12', exact: true }).click()
+  const changes = main(page).locator('[data-permission-group="write"]')
+  await expect(changes.getByRole('listitem')).toHaveCount(12)
   for (const action of ['Stop overselling', 'Allow overselling', 'Pause selling', 'Resume selling', 'Hold orders', 'Release order holds']) {
-    await expect(shopify.getByRole('switch', { name: action, exact: true })).toBeVisible()
+    await expect(changes.getByRole('radiogroup', { name: `Permission for ${action}`, exact: true })).toBeVisible()
   }
-  await look(shopify.getByText('Stop overselling', { exact: true }))
-  await look(shopify.getByText('Release order holds', { exact: true }))
+  await look(changes.getByText('Stop overselling', { exact: true }))
+  await look(changes.getByText('Release order holds', { exact: true }))
 })

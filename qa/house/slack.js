@@ -122,7 +122,7 @@ const stages = {
       await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Slack" }), "The page", { timeout: 20000 });
       await qa.waitFor(pg.getByText(/^Linked as /), "My Slack account is linked", { timeout: 15000 });
       await qa.check("Inhouse in Slack is on", async () => (await pg.getByRole("switch", { name: "Inhouse in Slack" }).getAttribute("aria-checked")) === "true");
-      await qa.check("A channel is picked", async () => (await pg.getByRole("button", { name: /^Remove #/ }).count()) > 0);
+      await qa.check("A channel is picked", async () => (await pg.getByRole("button", { name: /^Remove #\S+$/ }).count()) > 0);
     });
   },
   async ask() {

@@ -1,88 +1,101 @@
-// What the product's Settings leaves out, what both builds keep, and where Pause and the brand name live. Ways it can fail,
-// written first:
-//  1. the product shows a setting nothing reads (Language, Text size, Two-step sign-in, Tone, Signs emails as), or the
-//     demo loses one of them;
-//  2. a menu, the palette or a deep link still offers Who approves what, Run limits, Notifications or Stage and plan (gone
-//     from both builds), or the demo loses a product page;
-//  3. the limits section keeps its "Approvals and limits" name with only the Spending cap left in it;
-//  4. Pause Inhouse agent is missing from the page that keeps the Spending cap (nothing else in the product can pause at
-//     Act or Run);
-//  5. the Brand name row is missing or writes under another key, the delete row offers a button instead of naming Inhouse
-//     support, or the demo's
-//     sidebar ignores a saved Brand name (the product reads it from `b:name`, the demo must too);
-//  7. a Member sees an enabled Pause button the server refuses (POST /api/pause and /api/resume: Admin only).
+// Which pages Settings has for each role, what they hold, and where Pause and the brand name live. Ways it can fail, written
+// first:
+//  1. a page loses a row, or shows a setting nothing reads any more (Language, Text size, Max steps, Display currency);
+//  2. a menu, the palette or a deep link still offers Who approves what, Run limits or Stage and plan, or a role loses a page
+//     it should have;
+//  3. the monthly limit isn't on the page called Spending;
+//  4. Pause is missing from General (nothing else in Settings can pause), or doesn't act at once;
+//  5. the Brand name row is missing or writes under another key, the delete row deletes something instead of naming Inhouse
+//     support, or the demo's sidebar ignores a saved Brand name (the product reads it from `b:name`, the demo must too);
+//  7. a Member sees an enabled Pause button the server refuses (POST /api/pause and /api/resume: Admin only);
+//  8. a Member lands on a workspace page, or an Admin on the page that stands in for them.
 import { describe, expect, it, vi } from 'vitest'
+import { SUPPORT_EMAIL } from '../../../shared/support-contact'
 import type { Can } from '../../agent/types'
 import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
 const { settingsPage } = await import('./content')
-const { TEAM_SETTINGS_TAB, menuFor, settingsTabs } = await import('./menu')
+const { TEAM_SETTINGS_TAB, menuFor, settingsTabs, tabFor } = await import('./menu')
 const { settingRow } = await import('../../../shared/contract/settings-table')
 const { allowance } = await import('./allowance')
 const { mayPause } = await import('../../lib/product-flow')
 const { CAN_KEYS } = await import('../../../shared/contract/keys')
 type Env = Parameters<typeof settingsPage>[1]
 
-const env = (product: boolean, over: Partial<Env> = {}) => testEnv(agent, { product, ...over })
+const env = (over: Partial<Env> = {}) => testEnv(agent, over)
 const rows = (tab: string, e: Env) => settingsPage(tab, e).sections.flatMap(s => s.rows)
 const titles = (tab: string, e: Env) => rows(tab, e).map(r => r.title)
-const noTools = { connected: [], channels: [] }
 
-describe('rows only the demo shows (failure 1)', () => {
-  it('the product keeps the rest of each page; no build has the Notifications page or its chat-app switch', () => {
-    expect(titles('you-general', env(true))).toEqual(expect.arrayContaining(['Photo', 'Name', 'Email', 'Role', 'Theme', 'Time zone']))
-    expect(titles('team-data', env(true))).toEqual(expect.arrayContaining(['Team sign-in', 'Export workspace data']))
+describe('what the pages hold (failure 1)', () => {
+  it('Account, General and Data and privacy keep their rows, and no page has a setting that left', () => {
+    expect(titles('you-general', env())).toEqual(['Photo', 'Name', 'Email', 'Role', 'Theme'])
+    expect(titles('team-general', env())).toEqual(['Brand name', 'Time zone', 'Pause Inhouse'])
+    expect(titles('team-data', env())).toEqual(expect.arrayContaining(['Tasks', 'Activity', 'Export', 'Delete this workspace']))
+    for (const tab of settingsTabs) for (const title of titles(tab, env())) expect(title, tab).not.toMatch(/Text size|Language|Max(imum)? steps|Display currency/i)
   })
 })
 
 describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
-  const ids = menuFor(noTools).flatMap(s => s.pages).map(p => p.id)
-  it('no build has Who approves what, Run limits, Notifications or Stage and plan (M2-I; the demo since A13)', () => {
-    expect(ids).toEqual(expect.arrayContaining(['you-general', 'you-permissions', 'team-agent', 'team-modes', 'team-spend', 'team-members', 'team-data', 'team-audit']))
+  const idsOf = (role: 'admin' | 'member') => menuFor(role).flatMap(s => s.pages).map(p => p.id)
+  it('an Admin has every workspace page and a Member the one about it; no build has Who approves what, Run limits or Stage and plan', () => {
+    expect(idsOf('admin')).toEqual(['you-general', 'you-permissions', 'team-general', 'team-members', 'team-modes', 'team-web', 'team-slack', 'team-spend', 'team-data', 'team-audit'])
+    expect(idsOf('member')).toEqual(['you-general', 'you-permissions', 'team-about'])
+    expect([...settingsTabs].sort()).toEqual([...new Set([...idsOf('admin'), ...idsOf('member')])].sort())
   })
   it("the account menu's Team settings opens a page each build has (no Stage and plan)", () => {
     expect(settingsTabs).toContain(TEAM_SETTINGS_TAB)
   })
   it('Always allowed is in both builds (Stage 1 M2-H; the demo since its sample permissions)', () => {
-    expect(ids).toContain('you-permissions')
+    for (const role of ['admin', 'member'] as const) expect(idsOf(role), role).toContain('you-permissions')
     expect(settingsTabs).toContain('you-permissions')
   })
   it('the section that holds the Spending cap is called Spending, in both builds', () => {
-    const limits = menuFor(noTools).find(s => s.id === 'limits')!
-    expect(limits.pages.map(p => p.id)).toEqual(['team-spend'])
+    const pages = menuFor('admin').flatMap(s => s.pages).filter(p => rows(p.id, env()).some(r => r.key === 's:cap'))
+    expect(pages.map(p => [p.label, settingsPage(p.id, env()).title])).toEqual([['Spending', 'Spending']])
   })
-  it('Slack notices still shows only with Slack, in both builds', () => {
-    expect(ids).not.toContain('team-slack')
-    expect(menuFor({ connected: ['slack'], channels: [] }).flatMap(s => s.pages).map(p => p.id)).toContain('team-slack')
+})
+
+describe('whose page a link opens (failure 8)', () => {
+  const WORKSPACE = ['team-general', 'team-members', 'team-modes', 'team-web', 'team-slack', 'team-spend', 'team-data', 'team-audit']
+  it('a Member on any workspace page reads about the workspace instead; an Admin stays', () => {
+    for (const tab of WORKSPACE) expect([tabFor(tab, 'member'), tabFor(tab, 'admin')], tab).toEqual(['team-about', tab])
+  })
+  it("an Admin on About this workspace gets General, and a person's own pages are everyone's", () => {
+    expect([tabFor('team-about', 'admin'), tabFor('team-about', 'member')]).toEqual(['team-general', 'team-about'])
+    for (const tab of ['you-general', 'you-permissions']) expect([tabFor(tab, 'member'), tabFor(tab, 'admin')], tab).toEqual([tab, tab])
+  })
+  it('what a Member lands on is only read: no control on it, for either role', () => {
+    for (const r of rows('team-about', env())) expect(r.kind, r.title).toBe('value')
   })
 })
 
 describe('Pause Inhouse agent (failure 4)', () => {
-  it('is on the Spending cap page in both builds', () => {
-    for (const product of [true, false]) {
-      const pause = rows('team-spend', env(product)).find(r => r.title === 'Pause Inhouse agent')
-      expect(pause, `spending cap, product ${product}`).toBeDefined()
-      expect(pause!.kind).toBe('button')
-      expect(pause!.need).toBe(1)
-    }
+  const PAUSED = { iso: '2026-11-16T12:00:00.000Z', ms: Date.parse('2026-11-16T12:00:00Z') }
+  it('is on General and on no other page', () => {
+    const at = settingsTabs.filter(tab => rows(tab, env()).some(r => r.title === 'Pause Inhouse'))
+    expect(at).toEqual(['team-general'])
+    expect(rows('team-general', env()).find(r => r.title === 'Pause Inhouse')!.kind).toBe('button')
   })
   it('does what the old row did: Pause or Resume at once', () => {
     let toggled = 0
-    const pause = rows('team-spend', env(true, { togglePause: () => { toggled++ } })).find(r => r.title === 'Pause Inhouse agent')!
+    const togglePause = () => { toggled++ }
+    const pause = rows('team-general', env({ togglePause })).find(r => r.title === 'Pause Inhouse')!
+    expect([pause.value, pause.ariaLabel, pause.confirm]).toEqual(['Pause', 'Pause Inhouse', undefined])
     pause.onClick!()
     expect(toggled).toBe(1)
-    expect(pause.value).toBe('Pause Inhouse agent')
-    const paused = rows('team-spend', env(true, { agent: { ...agent.getSnapshot(), paused: { iso: '2026-11-16T12:00:00.000Z', ms: Date.parse('2026-11-16T12:00:00Z') } } })).find(r => r.title === 'Pause Inhouse agent')!
-    expect(paused.value).toBe('Resume Inhouse agent')
+    const paused = rows('team-general', env({ togglePause, agent: { ...agent.getSnapshot(), paused: PAUSED } })).find(r => r.title === 'Inhouse is paused')!
+    expect([paused.value, paused.ariaLabel, paused.warn]).toEqual(['Resume', 'Resume Inhouse', true])
+    paused.onClick!()
+    expect(toggled).toBe(2)
   })
 })
 
 describe('Pause row permissions (failure 7)', () => {
   const canOf = (on: string[]) => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
   it('shows for the role the server lets pause (Admin) and not for a Member; the demo allows it', () => {
-    const pause = rows('team-spend', env(true)).find(r => r.title === 'Pause Inhouse agent')!
+    const pause = rows('team-general', env()).find(r => r.title === 'Pause Inhouse')!
     // `editBrandSettings` is the can key with the same class and allow list as pause and resume (access-matrix rows 10, 36, 37;
     // server/auth/pause-can.test.ts fails if they drift).
     expect(pause.can).toBe('editBrandSettings')
@@ -107,22 +120,21 @@ describe('Brand name (failure 5)', () => {
     await agent.setSetting('b:name', null)
     expect(agent.read().meta.brand.name).toBe(sample)
   })
-  it('is an Admin-editable brand setting on the Inhouse agent page, in both builds', () => {
-    for (const product of [true, false]) {
-      const row = rows('team-agent', env(product)).find(r => r.title === 'Brand name')!
-      expect(row, `product ${product}`).toBeDefined()
-      expect(row.key).toBe('b:name')
-      expect(row.kind).toBe('text')
-      expect(settingRow('b:name')).toMatchObject({ scope: 'brand', rule: { t: 'text', min: 1, max: 80 }, auditSafe: false })
-    }
+  it('is an Admin-editable brand setting on General', () => {
+    const row = rows('team-general', env()).find(r => r.title === 'Brand name')!
+    expect([row.key, row.kind]).toEqual(['b:name', 'text'])
+    expect(settingRow('b:name')).toMatchObject({ scope: 'brand', rule: { t: 'text', min: 1, max: 80 }, auditSafe: false })
   })
-  it("shows the brand's name, and the delete row names Inhouse support as plain text", () => {
-    const e = env(false)
+  it("shows the brand's name, and the delete row deletes nothing: it asks, then copies Inhouse support's address", () => {
+    const copied: string[] = []
+    const e = env({ copy: text => { copied.push(text) } })
     const name = e.data.meta.brand.name
     expect(name).not.toBe('')
-    expect(rows('team-agent', e).find(r => r.title === 'Brand name')!.value).toBe(name)
-    const del = rows('team-data', e).find(r => r.title === 'Delete Inhouse agent and its data')!
-    expect(del.kind).toBe('value')
-    expect(del.onClick).toBeUndefined()
+    expect(rows('team-general', e).find(r => r.title === 'Brand name')!.value).toBe(name)
+    const del = rows('team-data', e).find(r => r.title === 'Delete this workspace')!
+    expect([del.kind, del.value]).toEqual(['button', 'Ask support'])
+    expect(del.confirm!('')).toMatchObject({ text: expect.stringContaining(SUPPORT_EMAIL), action: 'Copy the address' })
+    del.onClick!()
+    expect(copied).toEqual([SUPPORT_EMAIL])
   })
 })

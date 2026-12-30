@@ -1,4 +1,4 @@
-// Routes 150 and 151: the ceiling, Settings > Actions and limits. `GET /api/ceiling`: admins read
+// Routes 150 and 151: the ceiling: what each action may do, on its tool's page. `GET /api/ceiling`: admins read
 // every write operation with its row (members never: the matrix answers 403).
 // `PUT /api/ceiling/:operation`: they set one operation's whole row at the `rev` it read (`ifRev`), through the store
 // (api/ceiling-store.ts), which holds the change's one batch with its audit line. The eval door sets rows its own way.

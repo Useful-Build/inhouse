@@ -344,9 +344,9 @@ test('The header sits 44px from the page\'s edges on a wide screen with the side
 
 test('With the agent paused, the Paused pill clears the header\'s money, ring and band dots at every size', async ({ fx, page }) => {
   await open(page, fx, 'Busy morning', { width: 1440, height: 900 })
-  // Pause where an Admin does it (Spending limits); the top bar shows the Paused pill from then on.
-  await page.goto('/?demo#/settings/team-spend')
-  await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+  // Pause where an Admin does it (Settings > General); the top bar shows the Paused pill from then on.
+  await page.goto('/?demo#/settings/team-general')
+  await page.locator('main').getByRole('button', { name: 'Pause Inhouse', exact: true }).click()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.locator('[data-today-frame]')).toBeVisible()
   await atRest(page)

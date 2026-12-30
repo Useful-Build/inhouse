@@ -14,9 +14,10 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { QUESTION_ASKED, QUESTION_REPLY } from '../../test/scripted-model/scenarios/questions.ts'
 import { CHAT_TITLE, CHAT_TITLE_ANSWER, ROUTINE_CREATE_INPUT } from '../../test/scripted-model/scenarios.ts'
 import { createChat, needsContainer, send } from '../api/chat-kit.ts'
-import { hook } from '../api/fakes-kit.ts'
+import { hook, hubCall } from '../api/fakes-kit.ts'
 import { actor, call } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
+import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { expect, test } from '../support/test-build/index.js'
 
 const dana = actor('memberA')
@@ -92,6 +93,10 @@ test.describe('a change made in another tab', () => {
   const OP = 'shopify.draft_order.create'
   const TITLE = 'Create draft orders'
   const off = async (request: Parameters<typeof hook>[0]) => { expect((await hook(request, { op: 'ceiling', operation: OP, enabled: false, perDayMax: 50 })).status).toBe(200) }
+  // Until its first read Shopify isn't connected, and each action says so in place of its level.
+  test.beforeAll(async ({ request }) => {
+    expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
+  })
   test.beforeEach(async ({ request }) => { await off(request) })
   test.afterEach(async ({ request }) => { await off(request) })
 
@@ -104,28 +109,29 @@ test.describe('a change made in another tab', () => {
     await signInAs(context, 'admin')
     const other = await context.newPage()
     await Promise.all([open(page, 'admin', '#/settings/team-ceiling'), open(other, 'admin', '#/settings/team-ceiling')])
-    const switchOn = (p: Page) => main(p).locator(`[data-ceiling="${OP}"]`).getByRole('switch', { name: TITLE })
-    await expect(switchOn(page)).not.toBeChecked()
-    await expect(switchOn(other)).not.toBeChecked()
+    const levelOf = (p: Page, name: 'Ask first' | 'Block') =>
+      main(p).getByRole('radiogroup', { name: `Permission for ${TITLE}`, exact: true }).getByRole('radio', { name, exact: true })
+    await expect(levelOf(page, 'Block')).toBeChecked()
+    await expect(levelOf(other, 'Block')).toBeChecked()
     await listening(other)
     await mark(other)
 
-    await switchOn(page).click()
-    await expect(switchOn(page)).toBeChecked()
-    await expect(switchOn(other)).toBeChecked()
+    await levelOf(page, 'Ask first').click()
+    await expect(levelOf(page, 'Ask first')).toBeChecked()
+    await expect(levelOf(other, 'Ask first')).toBeChecked()
     await told(other, 'permissions')
 
-    // The other tab moves to the audit log (a hash route: the same load), which reads the line of the switch above as it
+    // The other tab moves to the change history (a hash route: the same load), which reads the line of the switch above as it
     // opens (the log it loaded with is older than the switch).
     await other.evaluate(() => { location.hash = '#/settings/team-audit' })
-    await expect(other.getByRole('heading', { level: 1, name: 'Audit log', exact: true })).toBeVisible()
+    await expect(other.getByRole('heading', { level: 1, name: 'Change history', exact: true })).toBeVisible()
     const lines = main(other).getByText(`up to ${perDay.toLocaleString('en-US')} a day`)
     await expect(lines).toHaveCount(1)
-    // Off again asks first; the line of that change ("was on, up to ... a day") joins the open log.
-    await switchOn(page).click()
-    const ask = `Turn off “${TITLE}”?`
-    await page.getByRole('dialog', { name: ask }).or(page.getByRole('alertdialog', { name: ask })).getByRole('button', { name: 'Turn off' }).click()
-    await expect(switchOn(page)).not.toBeChecked()
+    // Blocking it asks first; the line of that change ("was on, up to ... a day") joins the open log.
+    await levelOf(page, 'Block').click()
+    const ask = `Block "${TITLE}"?`
+    await page.getByRole('dialog', { name: ask }).or(page.getByRole('alertdialog', { name: ask })).getByRole('button', { name: 'Block', exact: true }).click()
+    await expect(levelOf(page, 'Block')).toBeChecked()
     await expect(lines).toHaveCount(2)
     expect(await sameLoad(other)).toBe(true)
     await other.close()

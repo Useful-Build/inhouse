@@ -31,7 +31,7 @@ describe('the how-do-I cases', () => {
       AI09: 'Go to Plugins, then Skills, open yours and turn on sharing.',
       AI10: 'On Routines, use the switch next to it.',
       AI11: "It's on Usage, in your account menu.",
-      AI12: 'An Admin can switch off **Make images** in Settings, under Inhouse agent.',
+      AI12: 'An Admin can switch off **Make images** in Settings, under Models.',
       AI13: "Bulk changes and anything that costs money always need an OK. They can't be set to Always allow.",
     }
     for (const [id, answer] of Object.entries(right)) {

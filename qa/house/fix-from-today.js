@@ -6,7 +6,7 @@
 // Whatever the store has wrong that day, the change asked for replaces the agent's whole plan with the same two harmless
 // steps on one unshipped order: the tag qa-fix and a hold. Only a card holding nothing else is ever approved. Anything
 // else (a refund, a message, stock, another order) is answered No, so nothing is paid, refunded or sent to anyone.
-// `start` first checks that all four actions are on, so a hold is never placed that couldn't be released.
+// `start` first checks that all four actions are on (Ask first), so a hold is never placed that couldn't be released.
 //
 // The task is renamed "QA fix <UTC time> [the card]". The later stages find it by that name, no older than an hour, so
 // they never touch anyone's real task. What can't be checked is a failed "SKIPPED" check, or a "NOT CHECKED" note where the
@@ -144,16 +144,16 @@ async function onToday(title) {
 
 const STAGES = {
   async start() {
-    await qa.step("The four actions this needs are on in Settings", async () => {
-      await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Actions and limits" }), "Actions and limits", { timeout: 20000 });
-      await qa.waitFor(main.getByRole("switch").first(), "Its switches", { timeout: 10000 });
+    await qa.step("The four actions this needs are on in Shopify's Permissions", async () => {
+      await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Shopify", exact: true }), "Shopify", { timeout: 20000 });
+      await qa.click(main.getByRole("button", { name: /^Show all \d+$/ }), "Show all");
       const off = [];
       for (const name of ["Add tags to orders", "Remove tags from orders", "Hold orders", "Release order holds"]) {
-        const sw = main.getByRole("switch", { name, exact: true });
-        if (!(await sw.count()) || (await sw.getAttribute("aria-checked")) !== "true") off.push(name);
+        const ask = main.getByRole("radiogroup", { name: `Permission for ${name}`, exact: true }).getByRole("radio", { name: "Ask first", exact: true });
+        if (!(await ask.count()) || (await ask.getAttribute("aria-checked")) !== "true") off.push(name);
       }
-      if (off.length) await skip(`turn on ${off.join(", ")} in Settings, Actions and limits. Nothing was started`);
-      await main.getByRole("switch", { name: "Hold orders", exact: true }).scrollIntoViewIfNeeded();
+      if (off.length) await skip(`set ${off.join(", ")} to Ask first in Connectors, Shopify, Permissions. Nothing was started`);
+      await main.getByRole("radiogroup", { name: "Permission for Hold orders", exact: true }).scrollIntoViewIfNeeded();
     });
 
     let title = "";

@@ -117,8 +117,6 @@ export const ToolChannelSchema = z.object({
   site: z.string(),
   /** Where it reaches the team ("#ops"). */
   channel: z.string().optional(),
-  /** What reaches that channel, as short phrases. */
-  sends: z.array(z.string()).optional(),
   /** Who can ask the agent there. */
   ask: z.string().optional(),
 })
