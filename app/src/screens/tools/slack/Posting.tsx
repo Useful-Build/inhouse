@@ -1,6 +1,6 @@
 // Where Inhouse posts in Slack: whether it may post its own messages and how many, and the channels it may post in. An Admin sets
 // them; everyone reads the channels. Which one gets the alerts and the morning summary is Settings > Notifications.
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
@@ -9,6 +9,7 @@ import { useUi } from '../../../state/store'
 import { useLiveRead } from '../../../state/store-hooks'
 import { Button, Icon, MenuItem, Switch } from '../../../ui'
 import { DetailSection, PANEL } from '../../../ui/detail'
+import { triggerTogglesMenu } from '../../../ui/dialogs'
 import { Confirm, TAP } from '../../../ui/fields'
 import { useNotifyChannels } from '../../settings/notify-channels'
 import type { NotifyView } from '../../settings/content'
@@ -88,6 +89,7 @@ export function Posting({ manage }: { manage: boolean }) {
 const WHY_NOT: Record<NonNullable<AvailableChannel['disabled']>, string> = { shared_channel: 'Shared with another company', not_member: "The connected account isn't in it" }
 
 function AddPosting({ notify, tap }: { notify: NotifyView; tap?: string | undefined }) {
+  const trigger = useRef<HTMLButtonElement>(null)
   if (notify.pickerError) {
     return (
       <Row sub control={<Button variant="outline" className={tap} disabled={notify.pickerLoading} onClick={notify.retry}>Try again</Button>}>
@@ -101,10 +103,10 @@ function AddPosting({ notify, tap }: { notify: NotifyView; tap?: string | undefi
   return (
     <Row sub control={(
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger ref={trigger} asChild>
           <Button variant="outline" className={tap} disabled={notify.busy || loading || left.length === 0}>{!loading && left.length > 0 && <Icon name="add" size={18} />}{label}</Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" collisionPadding={16} className="max-h-list-cap min-w-52 rounded-xl p-1.25">
+        <DropdownMenuContent align="end" collisionPadding={16} onInteractOutside={triggerTogglesMenu(trigger)} className="max-h-list-cap min-w-52 rounded-xl p-1.25">
           {left.map(c => (
             <MenuItem key={c.channelId} disabled={!!c.disabled} aria-disabled={!!c.disabled || undefined} textValue={c.name} className="h-auto min-h-8.5 rounded-md py-1 text-base" onSelect={() => void notify.add(c.channelId)}>
               <span>#{c.name}{c.disabled && <span className="block text-xs">{WHY_NOT[c.disabled]}</span>}</span>

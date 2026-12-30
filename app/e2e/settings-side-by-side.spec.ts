@@ -5,7 +5,8 @@
 //  - the menu and the page moved together;
 //  - a setting found by the search opened at the wrong place, or unlit;
 //  - a typed name wasn't saved, said so nowhere, or Escape didn't bring the saved one back;
-//  - one page's switches had another "on" colour than the rest.
+//  - one page's switches had another "on" colour than the rest;
+//  - a "..." menu pressed again while it fades out closed at once in place of opening.
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { noSidewaysScroll } from './support/checks.js'
@@ -167,4 +168,24 @@ test('Every switch that is on has one colour, on Models, Web access and a connec
   await expect(main(page).getByRole('switch', { name: 'Inhouse in Slack', exact: true })).toBeChecked()
   await expect(main(page).getByRole('switch', { name: 'Post messages to Slack', exact: true })).toBeChecked()
   await expect.poll(() => colours('checked')).toEqual(on)
+})
+
+test('A menu pressed again while it is still fading out opens', async ({ fx, page }) => {
+  await start(fx, '#/settings/team-members')
+  // A long fade, so the second press always lands inside it.
+  await page.evaluate(() => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync('[data-slot="dropdown-menu-content"][data-state="closed"] { animation-duration: 20s !important }')
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  })
+  const more = main(page).getByRole('button', { name: 'More for Dana Kim', exact: true })
+  const menu = page.locator('[data-slot="dropdown-menu-content"]')
+  await more.click()
+  await expect(menu).toHaveAttribute('data-state', 'open')
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveAttribute('data-state', 'closed')
+  await more.click()
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
+  await page.getByRole('menuitem', { name: 'Remove Dana from the team', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Remove Dana Kim?' })).toBeVisible()
 })
