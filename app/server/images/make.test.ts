@@ -135,6 +135,18 @@ describe('a call that works (failures 1 and 5)', () => {
       expect((await files.currentAt(chatId, x.path as string))?.id).toBe(x.id)
     }
   })
+  it('a large picture sent inline is kept byte for byte', async () => {
+    const small = await picture()
+    const large = new Uint8Array(3_000_001)
+    large.set(small)
+    for (let i = small.length; i < large.length; i++) large[i] = (i * 31) & 255
+    let text = ''
+    for (let i = 0; i < large.length; i += 0x8000) text += String.fromCharCode(...large.subarray(i, i + 0x8000))
+    const w = world(async () => Response.json({ data: [{ b64_json: btoa(text) }] }))
+    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', large))].map(x => x.toString(16).padStart(2, '0')).join('')
+    expect((await rows()).map(x => [x.bytes, x.sha256])).toEqual([[3_000_001, sha256]])
+  })
   it('a model that makes one at a time gets one request each, at most five out at once', async () => {
     let out = 0
     let most = 0
@@ -312,6 +324,8 @@ describe("what OpenRouter's own errors mean (failures 1, 3 and 8)", () => {
     ['a rate limit', orError(429, 'Rate limit exceeded', { error_type: 'rate_limit_exceeded' }), 'busy', []],
     ['a limit on how often', orError(429, 'Slow down', LIMIT('openrouter_guardrail_rate_limit')), 'busy', []],
     ['a full provider', orError(529, 'Provider returned error'), 'busy', []],
+    ["one provider's own key trouble, passed on", orError(401, 'Provider returned error', { provider_name: 'Black Forest Labs', provider_code: 'invalid_api_key' }), 'setup', []],
+    ["one provider's own account out of quota, passed on", orError(429, 'You exceeded your current quota.', { provider_code: 'insufficient_quota' }), 'setup', []],
     ['a prompt the filter flagged', orError(403, 'Provider returned error', { error_type: 'content_policy_violation' }), 'policy', []],
     ['a prompt the model declined', orError(403, 'No', { error_type: 'refusal' }), 'policy', []],
     ['a flagged prompt whose own words are of money', orError(403, 'Input flagged', { reasons: ['violence'], flagged_input: 'insufficient funds', provider_name: 'OpenAI' }), 'policy', []],
@@ -465,6 +479,8 @@ const sized = async (width: number, height: number) => {
   const u32 = (v: number) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]
   return concat([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], pngChunk('IHDR', [...u32(width), ...u32(height), 8, 0, 0, 0, 0]), tEXt('n', String(++n)), pngChunk('IDAT', await zlib(new Uint8Array((width + 1) * height))), pngChunk('IEND', []))
 }
+/** A phone's photo stored on its side: a JPEG's EXIF note to turn it, and a frame of 9 by 9. */
+const sideways = concat([0xff, 0xd8, 0xff, 0xe1, 0, 30], new TextEncoder().encode('Exif'), [0, 0, 0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0xff, 0xc0, 0, 17, 8, 0, 9, 0, 9, 1, 1, 1])
 /** A file the runner sent for a call: its bytes in, never confirmed (egress/files.ts PUT). */
 async function lent(path: string, body: Uint8Array<ArrayBuffer>, turnId = TURN): Promise<string> {
   const id = newFileId()
@@ -543,7 +559,6 @@ describe('cutting out', () => {
     expect(booked(w)).toEqual([[20_000, false]])
   })
   it('a photo stored sideways is refused before it is paid for, by name, and so is one a mask is for', async () => {
-    const sideways = concat([0xff, 0xd8, 0xff, 0xe1, 0, 30], new TextEncoder().encode('Exif'), [0, 0, 0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0xff, 0xc0, 0, 17, 8, 0, 9, 0, 9, 1, 1, 1])
     await lent('outputs/a.png', await picture())
     await lent('outputs/phone.jpg', sideways)
     await lent('outputs/mask.png', await sized(9, 9))
@@ -551,6 +566,14 @@ describe('cutting out', () => {
     expect(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/phone.jpg'], w.d)).toEqual({ refused: 'reference_turned', fileIds: ['outputs/phone.jpg'] })
     expect(await makeImages(run(), ask({ model: FLUX, references: ['outputs/phone.jpg'], mask: 'outputs/mask.png' }), w.d)).toEqual({ refused: 'reference_turned', fileIds: ['outputs/phone.jpg'] })
     expect([w.sent, w.rpc.calls]).toEqual([[], []])
+  })
+  it("an edit of a photo stored sideways that would take the photo's shape is refused before it is paid for, and goes ahead with a shape of its own", async () => {
+    await lent('outputs/phone.jpg', sideways)
+    const w = world(muse)
+    expect(await makeImages(run(), ask({ references: ['outputs/phone.jpg'] }), w.d)).toEqual({ refused: 'reference_turned', fileIds: ['outputs/phone.jpg'] })
+    expect([w.sent, w.rpc.calls]).toEqual([[], []])
+    expect(madeOf(await makeImages(run(), ask({ references: ['outputs/phone.jpg'], aspect: '4:5' }), w.d)).made).toHaveLength(1)
+    expect(madeOf(await makeImages(run(), ask({ model: GPT, references: ['outputs/phone.jpg'] }), world(flux).d)).made).toHaveLength(1)
   })
   it('counts toward the same 200 a day', async () => {
     await files.reserveImages(Array.from({ length: 199 }, (_, i) => ({ id: newFileId(), chatId, turnId: 't_old', path: `outputs/d${i}.jpg`, name: `d${i}.jpg`, r2Key: `files/y/${chatId}/${i}`, nowMs: NOW })), { model: 'meta/muse-image-2.0', call: 'i_old' }, { perTurn: 1000, answerBytes: 1e12, perDay: 1000, dayFrom: 0 })

@@ -147,7 +147,7 @@ const dataAddress = (f: Found, bytes: Uint8Array) => `data:${f.type};base64,${ba
 const OpenRouterErrorSchema = z.object({
   error: z.object({
     code: z.unknown(),
-    metadata: z.object({ error_type: z.unknown(), limit_source: z.unknown(), flagged_input: z.unknown() }).partial().nullish().catch(null),
+    metadata: z.object({ error_type: z.unknown(), limit_source: z.unknown(), flagged_input: z.unknown(), provider_name: z.unknown(), provider_code: z.unknown(), raw: z.unknown() }).partial().nullish().catch(null),
   }),
 })
 type OpenRouterError = z.infer<typeof OpenRouterErrorSchema>['error']
@@ -192,12 +192,15 @@ function refusalOf(status: number, body: string, error: OpenRouterError | null):
 /**
  * Refusals that hold for every model: the gateway or its billing is off (2036, 2042, 2049), it has no key stored (2044), or
  * the balance they all share is too low (2052, and 2021 in those words); and OpenRouter's own of its key or its credits,
- * which every model is paid from. Any other can be one model's alone.
+ * which every model is paid from, but not one it passes on from a provider. Any other can be one model's alone.
  */
 const EVERY_MODEL_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2036|2042|2044|2049|2052)\b/
 const SHARED_BALANCE_WORDS = /insufficient balance; add money to your gateway/i
+/** Whether an error is OpenRouter's own word on our key or credits: one passed on from a provider carries that provider's detail. */
+const ownWord = ({ metadata }: OpenRouterError): boolean =>
+  metadata?.limit_source !== undefined || (metadata?.provider_name === undefined && metadata?.provider_code === undefined && metadata?.raw === undefined)
 const refusesEveryModel = (refusal: ImageRefusal, body: string, error: OpenRouterError | null): boolean =>
-  EVERY_MODEL_CODE.test(body) || SHARED_BALANCE_WORDS.test(body) || (error !== null && refusal !== 'access')
+  EVERY_MODEL_CODE.test(body) || SHARED_BALANCE_WORDS.test(body) || (error !== null && refusal !== 'access' && ownWord(error))
 
 /** What an error answer means. The body is only searched for a refusal by policy or for payment, never logged or passed on. */
 function failureOf(status: number, body: string, error: OpenRouterError | null): ImageNotMade {
@@ -259,10 +262,13 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
     bytes.push(b)
   }
   const first = bytes[0] === undefined ? null : pixelSize(bytes[0])
+  // Its size and a mask are both read off the pixels one way up: a model that turns the photo first would be asked for the
+  // wrong shape, or keep the wrong pixels.
+  if (bytes[0] !== undefined && (ask.mask !== undefined || (ask.aspect === undefined && model.keepsShape)) && isTurned(bytes[0])) {
+    return { refused: 'reference_turned', fileIds: [found[0]!.ref] }
+  }
   if (ask.mask !== undefined) {
     if (found.at(-1)!.type !== 'image/png') return { refused: 'mask_type' }
-    // The mask was drawn over the pixels one way up: a model that turns the photo first would keep the wrong ones.
-    if (isTurned(bytes[0]!)) return { refused: 'reference_turned', fileIds: [found[0]!.ref] }
     const mask = pixelSize(bytes.at(-1)!)
     if (first === null || mask === null || first.width !== mask.width || first.height !== mask.height) return { refused: 'mask_size', mask, picture: first }
   }
@@ -505,7 +511,13 @@ function parsed(text: string): unknown {
 /** One picture's bytes, from the address the answer gives (OpenRouter's store, for a day) or from the answer itself. */
 async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayBuffer> | null> {
   const inline = /^data:image\/[a-z]+;base64,/.exec(address)
-  if (inline !== null) return Uint8Array.from(atob(address.slice(inline[0].length)), c => c.charCodeAt(0))
+  if (inline !== null) {
+    // A plain loop: a 4K picture is tens of millions of characters, and `Uint8Array.from` would list them all first.
+    const text = atob(address.slice(inline[0].length))
+    const bytes = new Uint8Array(text.length)
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+    return bytes
+  }
   const signal = d.timeout(DOWNLOAD_MS)
   const url = new URL(address)
   // Which host OpenRouter serves its pictures from isn't promised, so the address is held to the rules every fetch
