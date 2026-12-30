@@ -390,7 +390,8 @@ describe('a 2025 server that refuses the probe for its method, not the key', () 
     expect(await setKey(x, HELPDESK_KEY, { id })).toEqual({ ok: true, value: { state: 'needs_review' } })
     expect((await tools(x, id)).ok).toBe(true)
     expect(await confirm(x, { notes_search: 'read' }, id)).toMatchObject({ ok: true })
-    // A fresh object (no cached era): the read probes again, is refused the same way, and still runs.
+    // A fresh object and no era in the record: the read probes again, is refused the same way, and still runs.
+    x.w.store(id).put('record', { ...raw(x, id), binding: { ...raw(x, id).binding, era: null } })
     x.w.evict(id)
     const before = probes()
     const r = await read(x, 'notes_search', { query: 'fern' }, id)

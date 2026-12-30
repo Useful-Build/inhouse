@@ -15,6 +15,11 @@
 //   discover result's `ttlMs` (capped at an hour). A list and a call both use a verdict still in the cache and probe
 //   when there is none; only a probe's own verdict is cached, so a server is probed again at least once an hour. The
 //   caller can pin the era as legacy (`sdkListTools`'s `era`; the Slack probe).
+// - A call with no verdict in the cache may be told the era the connection's record holds (`McpToolCall.recordedEra`), so a
+//   cold object's first call skips the probe. Only `legacy`: `connect({ prior })` takes a modern verdict only with its
+//   whole discover result, which the record doesn't hold. It is never cached, and never given to a list: a list finds the
+//   era itself, so the record is never renewed from itself. A server that refuses that handshake is probed once in the
+//   same operation, before any `tools/call`.
 // - The transport gets no auth provider (so the SDK's `auth()` never runs: no token endpoint, no `console.warn`, no saved
 //   or dropped login) and `onInsufficientScope: 'throw'` (the SDK's default is `'reauthorize'`). Our fetch attaches the
 //   credential; a 401 or 403 comes back to the caller as it is. Its SSE reconnection is off (`maxRetries: 0`).
@@ -59,6 +64,7 @@
 // owns that (the address check, with its DNS-to-connect limit) before an endpoint ever reaches this module.
 
 import { declaredIcons, inlineIcon } from './server-icons'
+import { ERA_TTL_MS, type Era, type EraCache, type LegacySession } from './era-cache'
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
@@ -66,9 +72,9 @@ import { inlinePictures } from './inline-pictures'
 import { resultUrls, type ResultUrl } from './result-urls'
 import { AUTH_PROBE_STATUSES, SESSION_GONE_STATUSES, MCP_CALL_TIMEOUT_MS, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
+export { ERA_TTL_MS, EraCache, SESSION_IDLE_MS, type Era, type LegacySession } from './era-cache'
+
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
-/** A cached era is used for at most this long, whatever the server's `ttlMs` says. */
-export const ERA_TTL_MS = 3_600_000
 /** The SDK's own request timeout sits past our fetch's deadline, so ours always fires first. */
 const SDK_GRACE_MS = 1_000
 /** A list longer than this many pages is refused (a cursor that never ends). */
@@ -99,48 +105,6 @@ const HANDSHAKE_METHODS: ReadonlySet<string> = new Set(['server/discover', 'init
  */
 export const FIRST_HANDSHAKE_SHARE = 0.4
 
-export type Era = 'modern' | 'legacy'
-
-/** A kept 2025 session is offered to a read only this long after its last use: an idle one may be gone upstream. */
-export const SESSION_IDLE_MS = 5 * 60_000
-
-/**
- * What this object has seen of an endpoint, by credential generation: its era verdict, and the 2025 session its last
- * read left (one at a time). Never stored.
- */
-export class EraCache {
-  #entries = new Map<string, { prior: PriorDiscovery; expiresAtMs: number }>()
-  #kept: { session: LegacySession; mark: string; usedAtMs: number; madeAtMs: number } | null = null
-  /**
-   * The session a read may reuse: the same endpoint and generation, the same credential (`mark`: the caller's word for
-   * which one it is sending, so a renewed token starts its own session), used within `SESSION_IDLE_MS`, and no older
-   * than an era verdict may be (`ERA_TTL_MS`), however busy.
-   */
-  session(endpoint: string, generation: number, mark: string, nowMs: number): LegacySession | null {
-    const k = this.#kept
-    return k && k.session.endpoint === endpoint && k.session.generation === generation && k.mark === mark && nowMs < k.usedAtMs + SESSION_IDLE_MS && nowMs < k.madeAtMs + ERA_TTL_MS ? k.session : null
-  }
-  keep(session: LegacySession, mark: string, nowMs: number): void {
-    const same = this.#kept !== null && this.#kept.session.id === session.id && this.#kept.session.endpoint === session.endpoint
-    this.#kept = { session, mark, usedAtMs: nowMs, madeAtMs: same ? this.#kept!.madeAtMs : nowMs }
-  }
-  /** Drops the kept session when it is this one (a failed read's: the next read starts its own). */
-  forget(session: LegacySession): void {
-    if (this.#kept?.session.id === session.id) this.#kept = null
-  }
-  static key = (endpoint: string, generation: number) => `${generation}|${endpoint}`
-  get(endpoint: string, generation: number, nowMs: number): PriorDiscovery | null {
-    const e = this.#entries.get(EraCache.key(endpoint, generation))
-    return e && nowMs < e.expiresAtMs ? e.prior : null
-  }
-  set(endpoint: string, generation: number, prior: PriorDiscovery, expiresAtMs: number): void {
-    this.#entries.set(EraCache.key(endpoint, generation), { prior, expiresAtMs })
-  }
-  drop(endpoint: string, generation: number): void {
-    this.#entries.delete(EraCache.key(endpoint, generation))
-  }
-}
-
 /** Where an operation goes, and with what. `credential` goes only to `endpoint`'s exact URL. */
 export type McpTarget = { endpoint: string; generation: number; credential: McpCredential | null }
 
@@ -154,9 +118,6 @@ export type SdkDeps = {
   /** A list's total budget (default `LIST_BUDGET`). */
   listBudget?: { bytes: number; ms: number }
 }
-
-/** A 2025-era session kept in object memory for reads (writes never reuse one). */
-export type LegacySession = { endpoint: string; generation: number; id: string; protocolVersion: string }
 
 export type McpFailure =
   /** Our fetch refused it: not the endpoint, or a request this operation may not send. */
@@ -449,6 +410,16 @@ export function handshakeHung(f: McpFail): boolean {
   return last.answer === undefined || last.answer === 'lost' || last.answer === 'open' || last.answer === 'network'
 }
 
+/**
+ * Whether the server answered a recorded era's handshake with a refusal, so the era may be stale and is worth one probe.
+ * Any refusal counts, a 401 too (a modern server may refuse `initialize` that way with a good credential, and a sign-in
+ * must not end on it); a 429 asks for no more requests, and no answer at all says nothing of the era.
+ */
+function handshakeRefused(op: Op): boolean {
+  const last = lastSent(op.record)
+  return (last?.answer === 'response' || last?.answer === 'malformed') && last.status !== 429 && !op.record.some(e => e.overBudget)
+}
+
 type Budget = { bytes: number; ms: number }
 
 /**
@@ -604,6 +575,8 @@ export type McpToolCall = {
   pictures?: true
   /** A 2025-era session from an earlier read on this endpoint and generation; ignored for a write. */
   session?: LegacySession | null
+  /** The era an earlier list found, for a call with no verdict in the cache (the module header). */
+  recordedEra?: 'legacy'
   /**
    * a script's read, held to what the script has left over the whole call, retries included: answer
    * bytes and time (our fetch's operation budget). A request that would start past it isn't sent; one in flight
@@ -697,7 +670,13 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
   if (call.mode !== 'read') return callAttempt(deps, target, call)
   // Only a read that sent no `tools/call` is started again (`handshakeHung`), so never one on a reused session: that one
   // sends no handshake, and its new session after a refusal follows a `tools/call` that left.
-  return retryingHungHandshake(deps, call.budget, (handshakeMs, budget) => callAttempt(deps, target, { ...call, ...(budget ? { budget } : {}) }, handshakeMs))
+  // The second attempt probes: a recorded era whose handshake hung may be the wrong one.
+  let { recordedEra } = call
+  return retryingHungHandshake(deps, call.budget, (handshakeMs, budget) => {
+    const attempt = callAttempt(deps, target, { ...call, recordedEra, ...(budget ? { budget } : {}) }, handshakeMs)
+    recordedEra = undefined
+    return attempt
+  })
 }
 
 async function callAttempt(deps: SdkDeps, target: McpTarget, call: McpToolCall, handshakeMs?: number): Promise<McpCallOk | McpFail> {
@@ -715,8 +694,16 @@ async function callAttempt(deps: SdkDeps, target: McpTarget, call: McpToolCall, 
   const lenient: Lenient = { dropped: 0, urls: [], pictures: call.pictures ? [] : null }
 
   const open = async (session: LegacySession | null): Promise<McpFail | Era> => {
-    const prior: PriorDiscovery | null = session ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
-    const negotiated = await negotiate(op, conn, target, prior)
+    let prior: PriorDiscovery | null = session ? { kind: 'legacy' } : deps.eras.get(target.endpoint, target.generation, deps.now())
+    const recorded = prior === null && call.recordedEra !== undefined
+    if (recorded) prior = { kind: 'legacy' }
+    let negotiated = await negotiate(op, conn, target, prior)
+    if (!negotiated.ok && recorded && handshakeRefused(op)) {
+      await conn.client.close()
+      conn = connection(op, target, null)
+      prior = null
+      negotiated = await negotiate(op, conn, target, null)
+    }
     if (!negotiated.ok) {
       // A budget that ran out says nothing about the server's era: the cache stays.
       if (!budgetFailure(op)) deps.eras.drop(target.endpoint, target.generation)
