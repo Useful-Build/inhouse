@@ -631,6 +631,7 @@ Chat: pictures the agent makes
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
             and cut-out is made through OpenRouter, with the key stored on the brand's AI Gateway, and booked at what
             OpenRouter says it billed. The brand's default model makes them (FLUX 3.1 until an Admin picks another) unless the agent picks one that suits the job better;
+            a GPT Image picture may take 2 minutes on Sunburst at Medium or High and on Flare at Extra high or Max, and 4 on Sunburst at Extra high or Max. One call makes at most 5 of the 4-minute ones; with over 4 MB of photos to work from, at most 3 of those and 6 of the 2-minute ones. More are refused before any is paid for;
             on FLUX, a photo over 16.7 megapixels or under 256 pixels on a side is refused before it's paid for, and the agent makes a copy that fits. Muse alone goes straight to OpenRouter over the account's public egress, with a key
             of the Worker's own (OpenRouter refuses Muse through the gateway); on an account without that binding or key no
             Muse picture is started, nothing is charged, no place shows and the agent is told Muse isn't set up and to use
@@ -642,9 +643,9 @@ Chat: pictures the agent makes
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
             src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            what each OpenRouter error reads as, the bytes kept as they came), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
+            what each OpenRouter error reads as, the bytes kept as they came), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, and which file
+  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. When Muse's own key is

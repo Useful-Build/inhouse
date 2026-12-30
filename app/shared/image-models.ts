@@ -2,7 +2,7 @@
 // server read the choices with the same function, so what's shown is what's enforced (the demo's pictures are drawn ahead, so they always say Muse). Names and prices are facts to read,
 // apart from the server's own list (server/model/image-models.ts, whose test compares the two), so the screen carries none
 // of the request code.
-import { IMAGE_MODEL_KEYS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS, IMAGES_A_DAY, type ImageModelKey } from './contract/settings-table.ts'
+import { GPT_IMAGE_KEYS, IMAGE_MODEL_KEYS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS, IMAGES_A_DAY, type GptImageKey, type ImageModelKey } from './contract/settings-table.ts'
 
 export interface ImageModelFact {
   key: ImageModelKey
@@ -16,11 +16,22 @@ export interface ImageModelFact {
   qualities?: readonly { value: string; label: string; price: string }[]
 }
 
+/** GPT Image 2.6's price at each quality, the same for both its models. */
+const GPT_26_QUALITIES = [{ value: 'low', label: 'Low', price: 'about $0.02' }, { value: 'medium', label: 'Medium', price: 'about $0.04' }, { value: 'high', label: 'High', price: 'about $0.05' }, { value: 'xhigh', label: 'Extra high', price: 'about $0.09' }, { value: 'max', label: 'Max', price: 'about $0.21' }] as const
+
 export const IMAGE_MODEL_FACTS: readonly ImageModelFact[] = [
   { key: 'flux', id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', maker: 'Black Forest Labs', use: 'Everyday product scenes, and edits that keep your product as it is.', price: 'from $0.015' },
   {
-    key: 'gpt', id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', maker: 'OpenAI', use: 'Lots of text, or a see-through background.', price: 'about $0.02',
-    qualities: [{ value: 'low', label: 'Low', price: 'about $0.02' }, { value: 'medium', label: 'Medium', price: 'about $0.04' }, { value: 'high', label: 'High', price: 'about $0.05' }],
+    key: 'gpt', id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', maker: 'OpenAI', use: 'Everyday text, or a see-through background.', price: 'about $0.02',
+    qualities: GPT_26_QUALITIES,
+  },
+  {
+    key: 'sunburst', id: 'openai/gpt-image-2.6-sunburst', name: 'GPT Image 2.6 Sunburst', maker: 'OpenAI', use: 'The best quality: heavy text and hero pictures. Slower.', price: 'about $0.02',
+    qualities: GPT_26_QUALITIES,
+  },
+  {
+    key: 'sunburst25', id: 'openai/gpt-image-2.5-sunburst', name: 'GPT Image 2.5 Sunburst', maker: 'OpenAI', use: 'Close to 2.6 Sunburst, and cheaper at Low and Medium.', price: 'about $0.006',
+    qualities: [{ value: 'low', label: 'Low', price: 'about $0.006' }, { value: 'medium', label: 'Medium', price: 'about $0.013' }, ...GPT_26_QUALITIES.slice(2)],
   },
   {
     key: 'nano', id: 'google/nano-banana-3', name: 'Nano Banana 3', maker: 'Google', use: 'Hard edits and scenes with many products.', price: 'about $0.04',
@@ -41,8 +52,8 @@ export interface ImageChoices {
   on: readonly ImageModelKey[]
   /** The one it uses unless the task needs another. Undefined only when none is on. */
   default: ImageModelKey | undefined
-  /** GPT Image's quality and Nano Banana's size, for a picture whose call names none. */
-  quality: (typeof IMAGE_QUALITIES)[number]
+  /** Each GPT Image model's quality and Nano Banana's size, for a picture whose call names none. */
+  quality: Readonly<Record<GptImageKey, (typeof IMAGE_QUALITIES)[number]>>
   resolution: (typeof IMAGE_RESOLUTIONS)[number]
   /** The most pictures the brand makes in a day, cut-outs included. */
   perDay: number
@@ -56,7 +67,8 @@ export function imageChoices(saved: Readonly<Record<string, unknown>>): ImageCho
   const picked = IMAGE_MODEL_KEYS.find(k => k === saved['im:default']) ?? FIRST_DEFAULT
   return {
     on, default: on.includes(picked) ? picked : on[0],
-    quality: oneOf(IMAGE_QUALITIES, saved[imageQualityKey('gpt')]), resolution: oneOf(IMAGE_RESOLUTIONS, saved[imageQualityKey('nano')]),
+    quality: Object.fromEntries(GPT_IMAGE_KEYS.map(k => [k, oneOf(IMAGE_QUALITIES, saved[imageQualityKey(k)])])) as ImageChoices['quality'],
+    resolution: oneOf(IMAGE_RESOLUTIONS, saved[imageQualityKey('nano')]),
     perDay: Number(oneOf(IMAGES_A_DAY, saved['im:day'])),
   }
 }

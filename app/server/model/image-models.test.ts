@@ -9,11 +9,13 @@
 import { describe, expect, it } from 'vitest'
 import { CUTOUT_FACTS, IMAGE_MODEL_FACTS, NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { IMAGES_PER_DAY } from '../images/limits.ts'
-import { billedMicro, DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_RESOLUTIONS, CUTOUT_MODEL, imageModelName, picturesOf } from './image-models.ts'
+import { billedMicro, DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS, CUTOUT_MODEL, imageModelName, picturesOf } from './image-models.ts'
 
 const MUSE = IMAGE_MODELS['meta/muse-image-2.0']
 const FLUX = IMAGE_MODELS['black-forest-labs/flux-3.1-image']
 const GPT = IMAGE_MODELS['openai/gpt-image-2.6-flare']
+const SUNBURST = IMAGE_MODELS['openai/gpt-image-2.6-sunburst']
+const SUNBURST_25 = IMAGE_MODELS['openai/gpt-image-2.5-sunburst']
 const NANO = IMAGE_MODELS['google/nano-banana-3']
 const REFS = ['data:image/png;base64,AA==', 'data:image/png;base64,AQ==']
 const SENT_REFS = REFS.map(url => ({ type: 'image_url', image_url: { url } }))
@@ -27,14 +29,29 @@ describe('prices (failure 1)', () => {
       expect(FLUX.worstMicro({ prompt: 'a mug', aspect: '16:9', references })).toBe(15_000)
     }
   })
-  it("GPT holds OpenAI's table for the quality and size, a token a byte of prompt at $5, and 6,240 tokens a reference at $8", () => {
+  it("GPT holds OpenAI's table for the quality and size, a token a byte of prompt at $5, and 6,821 tokens a reference at $8", () => {
     const hold = (over: object, prompt = 'mug') => GPT.worstMicro({ prompt, references: 0, ...over })
     // Low by default: $0.02472 square, $0.01992 oblong; medium $0.04347 and $0.03396; high $0.05268 and $0.04116.
     expect([hold({}), hold({ aspect: '3:2' }), hold({ aspect: '2:3' })]).toEqual([24_720 + 15, 19_920 + 15, 19_920 + 15])
     expect([hold({ quality: 'medium' }), hold({ quality: 'medium', aspect: '3:2' }), hold({ quality: 'high' }), hold({ quality: 'high', aspect: '2:3' })]).toEqual([43_470 + 15, 33_960 + 15, 52_680 + 15, 41_160 + 15])
-    expect(hold({ references: 2 })).toBe(24_720 + 15 + 99_840)
+    expect(hold({ references: 2 })).toBe(24_720 + 15 + 2 * 54_568)
     // Bytes, not characters: never under the tokens it can come to.
     expect(hold({}, '日本')).toBe(24_720 + 30)
+  })
+  // OpenAI's table, in US dollars: a 1024 square, then either oblong.
+  it.each([
+    ['2.6 Flare', GPT, [[0.02472, 0.01992], [0.04347, 0.03396], [0.05268, 0.04116], [0.09366, 0.07377], [0.21072, 0.16464]]],
+    ['2.6 Sunburst', SUNBURST, [[0.02472, 0.01992], [0.04347, 0.03396], [0.05268, 0.04116], [0.09366, 0.07377], [0.21072, 0.16464]]],
+    ['2.5 Sunburst', SUNBURST_25, [[0.00588, 0.00474], [0.01317, 0.01029], [0.05268, 0.04116], [0.09366, 0.07377], [0.21072, 0.16464]]],
+  ] as const)('GPT Image %s holds what OpenAI charges at every quality and shape it offers, up to max', (_name, model, table) => {
+    const hold = (over: object) => model.worstMicro({ prompt: 'mug', references: 0, ...over })
+    expect(IMAGE_QUALITIES).toHaveLength(table.length)
+    IMAGE_QUALITIES.forEach((quality, i) => {
+      const [square, oblong] = table[i]!
+      expect(model.aspects.map(aspect => hold({ quality, aspect })), quality).toEqual([square, oblong, oblong].map(usd => Math.round(usd * 1e6) + 15))
+      expect(hold({ quality }), `${quality}, no shape named`).toBe(hold({ quality, aspect: '1:1' }))
+    })
+    expect(hold({ quality: 'max', references: 16 })).toBe(210_720 + 15 + 16 * 54_568)
   })
   it("Nano Banana holds Google's table for the resolution, 1,000 tokens of thinking at $7.50, and 1,120 a reference at $1.50", () => {
     const hold = (over: object) => NANO.worstMicro({ prompt: 'mugs', references: 0, ...over })
@@ -73,6 +90,14 @@ describe('the request bodies (failure 2)', () => {
     expect(GPT.body({ prompt: 'p', references: REFS, first, quality: 'high', background: 'transparent' }, 1)).toEqual({ ...plain, quality: 'high', background: 'transparent', input_references: SENT_REFS })
     expect(GPT.aspects.map(aspect => GPT.body({ prompt: 'p', aspect, references: REFS }, 1).aspect_ratio)).toEqual(['1:1', '3:2', '2:3'])
   })
+  it.each([SUNBURST, SUNBURST_25])('$name: the same request as Flare under its own id, at every quality it lists', model => {
+    for (const quality of IMAGE_QUALITIES) {
+      const ask = { prompt: 'p', references: REFS, first, quality, aspect: '2:3', background: 'transparent' } as const
+      expect(['low', 'medium', 'high', 'xhigh', 'max']).toContain(quality)
+      expect(model.body(ask, 1)).toEqual({ ...GPT.body(ask, 1), model: model.id })
+    }
+    expect(model.body({ prompt: 'p', references: [] }, 1)).toMatchObject({ model: model.id, quality: 'low', aspect_ratio: '1:1' })
+  })
   it("Nano Banana: 1K unless asked, never 8K, no format it doesn't list, the nearest shape to the first reference's for an edit", () => {
     const listed = ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
     const plain = { model: 'google/gemini-nano-banana-3', prompt: 'p', response_format: 'url', provider: { data_collection: 'deny' } }
@@ -84,14 +109,14 @@ describe('the request bodies (failure 2)', () => {
   it('a brand\'s photos and words go only to providers that don\'t train on them: every model, plain, edit and masked, and the cut-out', () => {
     const mask = 'data:image/png;base64,Ag=='
     const bodies = [...Object.values(IMAGE_MODELS).flatMap(m => [{ references: [] }, { references: REFS, first }, { references: REFS, first, mask }].map(ask => m.body({ prompt: 'p', ...ask }, 1))), CUTOUT_MODEL.body(REFS[0]!)]
-    expect(bodies).toHaveLength(13)
+    expect(bodies).toHaveLength(19)
     for (const body of bodies) expect(body.provider, String(body.model)).toMatchObject({ data_collection: 'deny' })
   })
   it("the counts are the models' own limits, and only the models that have an option take it", () => {
     expect(IMAGE_COUNT_MAX).toBe(10)
-    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].maxReferences)).toEqual([10, 16, 14, 10])
-    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].takes)).toEqual([['mask'], ['quality', 'background'], ['resolution', 'background'], []])
-    expect([FLUX.several, GPT.several, NANO.several]).toEqual([false, false, false])
+    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].maxReferences)).toEqual([10, 16, 16, 16, 14, 10])
+    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].takes)).toEqual([['mask'], ['quality', 'background'], ['quality', 'background'], ['quality', 'background'], ['resolution', 'background'], []])
+    expect([FLUX.several, GPT.several, SUNBURST.several, SUNBURST_25.several, NANO.several]).toEqual([false, false, false, false, false])
   })
 })
 
@@ -105,7 +130,7 @@ describe('the answers (failure 3)', () => {
   })
 })
 
-it('only the four ids are image models', () => {
+it('only the listed ids are image models', () => {
   for (const id of IMAGE_MODEL_IDS) expect(imageModelName(id)).toBe(IMAGE_MODELS[id].name)
   expect(imageModelName('recraft/remove-background')).toBe('Recraft Remove Background')
   for (const id of ['claude-sonnet-5-6', 'toString', '']) expect(imageModelName(id)).toBeUndefined()
@@ -134,6 +159,8 @@ it('a cut-out is 1 cent, and its request is the picture alone', () => {
 describe('what Settings says of them (failure 5)', () => {
   /** A price as Settings writes it, in micro-USD: "$0.01", "from $0.015", "about $0.02". */
   const micro = (price: string) => Math.round(Number(/\$(\d+\.\d+)$/.exec(price)![1]) * 1_000_000)
+  /** An "about" price in full, as Settings rounds it: to the cent, or to a tenth of one where it's under two cents. */
+  const about = (real: number) => (real < 15_000 ? Math.round(real / 1000) * 1000 : Math.round(real / 10_000) * 10_000)
   const ask = { prompt: 'a mug on a shelf', references: 0 }
   it('names the same models in the same order, and the same one as the default', () => {
     expect(IMAGE_MODEL_FACTS.map(m => [m.id, m.name])).toEqual(IMAGE_MODEL_IDS.map(id => [id, IMAGE_MODELS[id].name]))
@@ -143,16 +170,16 @@ describe('what Settings says of them (failure 5)', () => {
   it('gives the price of a plain picture: to the cent where it says "about", exact where it does not', () => {
     for (const m of IMAGE_MODEL_FACTS) {
       const real = IMAGE_MODELS[m.id as keyof typeof IMAGE_MODELS].worstMicro(ask)
-      expect(micro(m.price), `${m.id}: ${m.price}`).toBe(m.price.startsWith('about ') ? Math.round(real / 10_000) * 10_000 : real)
+      expect(micro(m.price), `${m.id}: ${m.price}`).toBe(m.price.startsWith('about ') ? about(real) : real)
       expect(m.qualities?.[0]?.price ?? m.price).toBe(m.price)
     }
   })
   it('gives the price at each quality a model can be set to, to the cent, and exactly the qualities it takes', () => {
     const priced = IMAGE_MODEL_FACTS.filter(m => m.qualities)
-    expect(priced.map(m => [m.key, m.qualities!.map(q => q.value)])).toEqual([['gpt', ['low', 'medium', 'high']], ['nano', ['1K', '2K', '4K']]])
+    expect(priced.map(m => [m.key, m.qualities!.map(q => q.value)])).toEqual([...['gpt', 'sunburst', 'sunburst25'].map(k => [k, ['low', 'medium', 'high', 'xhigh', 'max']]), ['nano', ['1K', '2K', '4K']]])
     for (const m of priced) for (const q of m.qualities!) {
-      const real = IMAGE_MODELS[IMAGE_MODEL_OF[m.key]].worstMicro({ ...ask, ...(m.key === 'gpt' ? { quality: q.value as 'low' } : { resolution: q.value as '1K' }) })
-      expect(micro(q.price), `${m.name} at ${q.label}`).toBe(Math.round(real / 10_000) * 10_000)
+      const real = IMAGE_MODELS[IMAGE_MODEL_OF[m.key]].worstMicro({ ...ask, ...(m.key === 'nano' ? { resolution: q.value as '1K' } : { quality: q.value as 'low' }) })
+      expect(micro(q.price), `${m.name} at ${q.label}`).toBe(about(real))
     }
   })
   it("says the cut-out's name and price, and the day's limit, as they are", () => {

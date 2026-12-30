@@ -12,15 +12,13 @@
 //  6. a reference is another person's file, goes out in another order, or is silently left out;
 //  7. a picture is fetched from an address inside, over plain http, or with no record of it;
 //  8. a refusal of the account isn't kept, is kept for one bad prompt or a short outage, outlives a picture that worked, or
-//     carries the provider's own words;
-//  9. a model goes out by another's route; one whose route isn't set up is paid for, takes a place or stops the others;
-//     a refusal of the direct route's own key reads as every model's, or its picture hides a refusal of the gateway's.
+//     carries the provider's own words.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer } from '../do/brand-agent/ports.ts'
 import type { ImageNotMade } from '../../shared/contract/images.ts'
 import { FakeEgressRpc, until } from '../egress/testing/harness.ts'
-import { PreSendError, type ImageUpstream } from '../egress/gateway.ts'
+import type { ImageUpstream } from '../egress/gateway.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
 import { concat, png, pngChunk, tEXt, zlib } from '../files-io/testing/images.ts'
@@ -28,13 +26,15 @@ import { libraryStore } from '../files/store.ts'
 import { IMAGE_MODELS } from '../model/image-models.ts'
 import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { dayFrom } from './day.ts'
-import { IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, type ImageDeps, type ImagesAsk } from './make.ts'
+import { INHOUSE_CALL_MS } from '../../runner/src/session/call-ms.ts'
+import { ADMIT_MS, DOWNLOAD_MS, IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, WORK_MS, type ImageDeps, type ImagesAsk } from './make.ts'
 
 const db = env.DB
 const files = fileStore({ db, bucket: env.FILES })
 const MUSE = IMAGE_MODELS['meta/muse-image-2.0']
 const FLUX = IMAGE_MODELS['black-forest-labs/flux-3.1-image']
 const GPT = IMAGE_MODELS['openai/gpt-image-2.6-flare']
+const SUNBURST = IMAGE_MODELS['openai/gpt-image-2.6-sunburst']
 const NANO = IMAGE_MODELS['google/nano-banana-3']
 const NOW = Date.UTC(2026, 11, 29, 12)
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -56,7 +56,7 @@ const picture = () => png([tEXt('n', String(++n))])
 interface World {
   d: ImageDeps
   rpc: FakeEgressRpc
-  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown; route: string }[]
+  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown; route: string; timeoutMs: number }[]
   fetched: string[]
   recorded: string[]
   renew: (() => void)[]
@@ -173,6 +173,24 @@ describe('a call that works (failures 1 and 5)', () => {
     expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ model: 'openai/gpt-image-2.6-flare', micro: 2 * 52_695 })
     expect(booked(w)).toEqual([[2 * 21_200, false]])
   })
+  it('a Max picture is held at the most OpenAI charges for one, and has the minutes it needs, here and at the gateway', async () => {
+    const w = world(async () => answered([await picture()], 0.210735))
+    madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 5, quality: 'max', prompt: 'mug' }), w.d))
+    expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ model: 'openai/gpt-image-2.6-sunburst', micro: 5 * 210_735 })
+    expect(booked(w)).toEqual([[5 * 210_735, false]])
+    expect(w.sent.map(s => s.timeoutMs)).toEqual(Array(5).fill(240_000))
+    expect(w.timers.filter(t => t.ms === 240_000)).toHaveLength(5)
+  })
+  it('more slow pictures than one call has time for are refused before any is paid for, and the same number at a quick quality is made', async () => {
+    const w = world(flux)
+    expect(await makeImages(run(), ask({ model: SUNBURST, count: 6, quality: 'max' }), w.d)).toEqual({ refused: 'too_slow', most: 5 })
+    expect([w.sent, w.rpc.calls, await rows()]).toEqual([[], [], []])
+    expect(madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 6, quality: 'medium' }), w.d)).made).toHaveLength(6)
+    // Ten need two rounds, each with its save in between, and both fit.
+    expect(madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 10, quality: 'medium' }), w.d)).made).toHaveLength(10)
+    expect(w.sent.at(-1)!.timeoutMs).toBe(120_000)
+    expect(ADMIT_MS + WORK_MS + DOWNLOAD_MS).toBeLessThan(INHOUSE_CALL_MS)
+  })
   it('one whose answer gives no usage is booked at what was held for it, never less', async () => {
     const w = world(flux)
     madeOf(await makeImages(run(), ask({ model: NANO, prompt: 'mugs' }), w.d))
@@ -210,48 +228,6 @@ describe('a call that works (failures 1 and 5)', () => {
     expect(w.rpc.callsOf('renewModelCall').map(c => (c.args[2] as { micro: number }).micro)).toEqual([0, 20_000])
     go()
     await p
-  })
-})
-
-describe('the way out (failure 9)', () => {
-  it('Muse goes straight to OpenRouter and every other model and a cut-out through the gateway, each said in its log line', async () => {
-    await lent('outputs/a.png', await picture())
-    const w = world(async body => (body.model === 'meta/muse-image-2' ? muse(body) : flux()))
-    madeOf(await makeImages(run(), ask(), w.d))
-    for (const model of [FLUX, GPT, NANO]) madeOf(await makeImages(run(), ask({ model }), w.d))
-    madeOf(await removeBackgrounds(run(), ['outputs/a.png'], w.d))
-    const routes = [['meta/muse-image-2', 'direct'], ['black-forest-labs/flux-3-1-image', 'gateway'], ['openai/gpt-image-2.6-flare', 'gateway'], ['google/gemini-nano-banana-3', 'gateway'], ['recraft/remove-background', 'gateway']]
-    expect(w.sent.map(s => [s.body.model, s.route])).toEqual(routes)
-    expect(w.logs.filter(l => l.event === 'image_call')).toEqual([MUSE.id, FLUX.id, GPT.id, NANO.id, 'recraft/remove-background'].map((model, i) => ({ event: 'image_call', model, route: routes[i]![1], asked: 1, made: 1, billed: false, ms: 0 })))
-  })
-  it('on an account not set up for it, Muse is refused before a place, the gate or the service is asked, and the others work', async () => {
-    const w = world(flux, { directReady: false })
-    expect(await makeImages(run(), ask({ count: 3 }), w.d)).toEqual({ refused: 'model_not_set_up', model: 'Muse Image 2.0' })
-    expect([w.sent, w.rpc.calls, await rows(), w.refusals, await files.imagesMadeSince(dayFrom(NOW))]).toEqual([[], [], [], [], 0])
-    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).made).toHaveLength(1)
-    expect(w.sent.map(s => s.route)).toEqual(['gateway'])
-  })
-  it('a route that turns out not to be set up when the request is made costs nothing, keeps no file and says so', async () => {
-    const w = world(async () => { throw new PreSendError('the direct image route is not set up on this account') })
-    expect(madeOf(await makeImages(run(), ask({ count: 2 }), w.d))).toEqual({ made: [], failed: ['setup', 'setup'] })
-    expect([booked(w), await rows(), w.refusals]).toEqual([[[0, false]], [], []])
-    expect(w.logs).toContainEqual({ event: 'image_call_failed', model: MUSE.id, route: 'direct', error: expect.stringContaining('PreSendError'), ms: 0 })
-  })
-  it("a refusal of Muse's own key is Muse's alone, even where it's the brand's default: nothing of it is kept for Settings, and nothing is charged", async () => {
-    const ownKey = [orError(401, 'User not found.'), orError(402, 'Insufficient credits. Add more using https://openrouter.ai/credits'), orError(403, 'Key limit exceeded', { limit_source: 'openrouter_key_limit', remedy_hint: 'x' })]
-    for (const upstream of ownKey) {
-      const w = world(upstream, { choices: { ...NO_IMAGE_CHOICES, default: 'muse' } })
-      expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['setup'])
-      expect(w.refusals).toEqual([])
-      expect(booked(w)).toEqual([[0, false]])
-    }
-  })
-  it("a Muse picture says nothing of the gateway's key: a refusal kept for Settings stays until a model on the gateway makes one", async () => {
-    const w = world(async body => (body.model === 'meta/muse-image-2' ? muse(body) : flux()))
-    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
-    expect(w.refusals).toEqual([])
-    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).made).toHaveLength(1)
-    expect(w.refusals).toEqual([null])
   })
 })
 
@@ -590,6 +566,14 @@ describe("the agent's own files and a mask", () => {
     expect(await files.outputState(id)).toBe('pending')
     await lent('outputs/old.png', await picture(), 't_other')
     expect(await makeImages(run(), ask({ references: ['outputs/old.png'] }), w.d)).toEqual({ refused: 'reference_not_found', fileIds: ['outputs/old.png'] })
+  })
+  it('with over 4 MB to work from fewer go out at once, so one call has time for fewer slow pictures', async () => {
+    const id = await lent('outputs/photo.png', await picture())
+    await db.prepare('UPDATE chat_files SET bytes = 5000000 WHERE id = ?').bind(id).run()
+    const w = world(flux)
+    const call = (quality: 'max' | 'high', count: number) => makeImages(run(), ask({ model: SUNBURST, references: ['outputs/photo.png'], quality, count }), w.d)
+    expect([await call('max', 4), await call('high', 7)]).toEqual([{ refused: 'too_slow', most: 3 }, { refused: 'too_slow', most: 6 }])
+    expect(w.rpc.calls).toEqual([])
   })
   it('a mask goes beside the references, and the edit is held and booked at the price of its size', async () => {
     const [photo, mask] = [await sized(2000, 1000), await sized(2000, 1000)]

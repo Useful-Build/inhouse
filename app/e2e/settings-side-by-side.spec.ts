@@ -85,7 +85,7 @@ test('The Settings menu and the page each scroll on their own', async ({ fx, pag
   // A window too short for either.
   await page.setViewportSize({ width: 1440, height: 420 })
   await start(fx, '#/settings/team-modes')
-  await expect(page.locator('[data-model]')).toHaveCount(8)
+  await expect(page.locator('[data-model]')).toHaveCount(10)
   const top = (el: Element) => el.scrollTop
   const menu = nav(page).locator('xpath=./div[last()]')
   /** How far from its end. */
@@ -155,6 +155,10 @@ test('The image models keep their default, quality, switches and daily limit, an
   await main(page).getByRole('combobox', { name: /^Quality for GPT Image 2\.6 Flare:/ }).click()
   await page.getByRole('option', { name: 'High', exact: true }).click()
   await expect(image('GPT Image 2.6 Flare')).toContainText('about $0.05')
+  await main(page).getByRole('combobox', { name: /^Quality for GPT Image 2\.6 Sunburst:/ }).click()
+  await page.getByRole('option', { name: 'Max', exact: true }).click()
+  await expect(image('GPT Image 2.6 Sunburst')).toContainText('about $0.21')
+  await expect(image('GPT Image 2.6 Flare')).toContainText('about $0.05')
   await main(page).getByRole('combobox', { name: /^Images a day:/ }).click()
   await page.getByRole('option', { name: '50', exact: true }).click()
 
@@ -167,6 +171,7 @@ test('The image models keep their default, quality, switches and daily limit, an
   await expect(isDefault('FLUX 3.1')).toBeChecked()
   await expect(main(page).getByRole('switch', { name: 'GPT Image 2.6 Flare', exact: true })).not.toBeChecked()
   await expect(isDefault('GPT Image 2.6 Flare')).toHaveCount(0)
+  await expect(main(page).getByRole('combobox', { name: 'Quality for GPT Image 2.6 Sunburst: Max', exact: true })).toBeVisible()
   await expect(main(page).getByRole('combobox', { name: 'Images a day: 50', exact: true })).toBeVisible()
   await noSidewaysScroll(page)
 })
@@ -175,8 +180,8 @@ test('Every switch that is on has one colour, on Models, Web access and a connec
   await start(fx, '#/settings/team-modes')
   // Read again until it holds: a switch that was just turned on fades to its colour.
   const colours = (state: 'checked' | 'unchecked') => main(page).locator(`[role="switch"][data-state="${state}"]`).evaluateAll(els => [...new Set(els.map(el => getComputedStyle(el).backgroundColor))])
-  // Four task models, four image models and Make images.
-  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(9)
+  // Four task models, six image models and Make images.
+  await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(11)
   await expect.poll(async () => (await colours('checked')).length, { message: 'one colour on Models' }).toBe(1)
   const on = await colours('checked')
 

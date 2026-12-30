@@ -75,10 +75,12 @@ export const WEBFETCH_MODES = ['list', 'open'] as const
 export type WebFetchMode = (typeof WEBFETCH_MODES)[number]
 
 /** The image models, by the short name their settings use (`im:<name>:on`), in the order Settings lists them. */
-export const IMAGE_MODEL_KEYS = ['flux', 'gpt', 'nano', 'muse'] as const
+export const IMAGE_MODEL_KEYS = ['flux', 'gpt', 'sunburst', 'sunburst25', 'nano', 'muse'] as const
 export type ImageModelKey = (typeof IMAGE_MODEL_KEYS)[number]
-/** The quality settings of the two image models that have one: GPT Image's own, and Nano Banana's sizes. */
-export const IMAGE_QUALITIES = ['low', 'medium', 'high'] as const
+/** The GPT Image models: each has a quality setting of its own (`im:<name>:quality`). Nano Banana's setting is its size. */
+export const GPT_IMAGE_KEYS = ['gpt', 'sunburst', 'sunburst25'] as const satisfies readonly ImageModelKey[]
+export type GptImageKey = (typeof GPT_IMAGE_KEYS)[number]
+export const IMAGE_QUALITIES = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export const IMAGE_RESOLUTIONS = ['1K', '2K', '4K'] as const
 /** How many pictures a day a brand can allow (`im:day`). The first is the most, and the limit of a brand that set none. */
 export const IMAGES_A_DAY = ['200', '100', '50'] as const
@@ -216,7 +218,7 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // another, which models it may use at all (on unless set to `off`), their quality, and how many pictures a day.
   'im:default': safe('brand', oneOf(IMAGE_MODEL_KEYS)),
   ...Object.fromEntries(IMAGE_MODEL_KEYS.map(k => [`im:${k}:on`, safe('brand', oneOf(['off', 'on']))])),
-  'im:gpt:quality': safe('brand', oneOf(IMAGE_QUALITIES)),
+  ...Object.fromEntries(GPT_IMAGE_KEYS.map(k => [`im:${k}:quality`, safe('brand', oneOf(IMAGE_QUALITIES))])),
   'im:nano:quality': safe('brand', oneOf(IMAGE_RESOLUTIONS)),
   'im:day': safe('brand', oneOf(IMAGES_A_DAY)),
   // A host list is free text, so it's redacted in the log like any text.

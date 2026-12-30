@@ -29,7 +29,7 @@ You'll miss things: in one test a strong vision model (GPT-4o) caught about half
 The limits are in SKILL.md section 6. Three things they don't say:
 
 - **Never pay to see a fault larger.** A fault at `1K` or `low` is still there at `4K` or `high`. Fix it small, then pay once.
-- **`4K`, and a mask on a photo over 8 megapixels: one picture.** If that one fails, say what you saw and ask before spending again.
+- **`4K`, `xhigh`, `max`, and a mask on a photo over 8 megapixels: one picture.** If that one fails, say what you saw and ask before spending again.
 - **A refusal ends the round.** Do what its own words say. One for the model's content policy is never reworded and sent again.
 
 ## Before you hand it over

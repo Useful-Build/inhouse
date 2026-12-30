@@ -1,6 +1,6 @@
 # Nano Banana 3 (`google/nano-banana-3`)
 
-The careful editor. In one test it left the untouched part of a photo almost identical. It costs the most: about 4 cents at `1K`, 6 at `2K` and 12 at `4K`, so every run on it is a dear run.
+The careful editor. In one test it left the untouched part of a photo almost identical. It costs about 4 cents at `1K`, 6 at `2K` and 12 at `4K`, so every run on it is a dear run.
 
 ## How to write for it
 
@@ -21,7 +21,7 @@ The careful editor. In one test it left the untouched part of a photo almost ide
 ## Weak spots
 
 - It can redraw one small part while the rest looks perfect. In a test it changed a pump collar. Compare closures, seams and buttons one at a time, or put the real pixels back with `keep.py restore`.
-- Long or dense text. Settle the words first, keep them short, or use GPT Image at `high`.
+- Long or dense text. Settle the words first, keep them short, or use GPT Image.
 - One change per request. For a second, send the result back and repeat the keep sentence.
 
 ## Four worked examples

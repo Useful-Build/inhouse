@@ -5,6 +5,7 @@
 // type or URL, and refuse `actions` on a run that didn't ask for it.
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { INHOUSE_MCP_SERVER } from '../guards/lists.ts'
+import { INHOUSE_CALL_MS } from './call-ms.ts'
 
 /** One server for every connector the hub serves, so the runner needs no per-brand connector list. */
 export const APPS_SERVER = 'apps'
@@ -30,7 +31,7 @@ export function mcpServers(proxyUrl: string | undefined, actions = false): Optio
   if (!proxyUrl) return undefined
   const urls = mcpServerUrls(proxyUrl)
   return {
-    [INHOUSE_MCP_SERVER]: { type: 'http', url: urls[INHOUSE_MCP_SERVER] },
+    [INHOUSE_MCP_SERVER]: { type: 'http', url: urls[INHOUSE_MCP_SERVER], timeout: INHOUSE_CALL_MS },
     [APPS_SERVER]: { type: 'http', url: urls[APPS_SERVER] },
     ...(actions ? { [ACTIONS_SERVER]: { type: 'http' as const, url: urls[ACTIONS_SERVER] } } : {}),
   }

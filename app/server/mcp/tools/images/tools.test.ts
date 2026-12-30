@@ -13,6 +13,7 @@ import type { ImagesAsk, ImagesMade, ImagesRefused } from '../../../images/make.
 import { dataOf } from '../../server/test-support.ts'
 import type { ToolDeps, ToolScope } from '../../server/tool.ts'
 import { z } from 'zod'
+import { IMAGE_MODEL_KEYS } from '../../../../shared/contract/settings-table.ts'
 import { NO_IMAGE_CHOICES, imageChoices, type ImageChoices } from '../../../../shared/image-models.ts'
 import { INHOUSE_TOOLS, makeImageWords } from '../../registry.ts'
 import { makeImage, makeImageInput, MakeImageInputSchema, removeBackground, RemoveBackgroundInputSchema } from './index.ts'
@@ -54,8 +55,8 @@ describe('the call', () => {
     expect(d.asks[2]!.ask).toMatchObject({ references: [REF, 'outputs/crop.png'], mask: 'outputs/masks/bottle.png' })
   })
   it.each([
-    [{ quality: 'high' }, /black-forest-labs\/flux-3\.1-image has no quality, only openai\/gpt-image-2\.6-flare does/],
-    [{ background: 'transparent' }, /has no background, only openai\/gpt-image-2\.6-flare and google\/nano-banana-3 do/],
+    [{ quality: 'high' }, /black-forest-labs\/flux-3\.1-image has no quality, only openai\/gpt-image-2\.6-flare and openai\/gpt-image-2\.6-sunburst and openai\/gpt-image-2\.5-sunburst do/],
+    [{ background: 'transparent' }, /has no background, only openai\/gpt-image-2\.6-flare and openai\/gpt-image-2\.6-sunburst and openai\/gpt-image-2\.5-sunburst and google\/nano-banana-3 do/],
     [{ model: 'black-forest-labs/flux-3.1-image', resolution: '2K' }, /has no resolution, only google\/nano-banana-3 does/],
     [{ model: 'openai/gpt-image-2.6-flare', aspect: '16:9' }, /makes 1:1, 3:2, 2:3, not 16:9/],
     [{ aspect: '4:1' }, /not 4:1\. Pick one of those, or a model that makes 4:1: google\/nano-banana-3 or meta\/muse-image-2\.0\.$/],
@@ -72,10 +73,10 @@ describe('the call', () => {
     expect(r.content[0]!.text).toMatch(words)
     expect(d.asks).toEqual([])
   })
-  it('the schema takes 1 to 10 pictures, 16 references and the four models, and nothing it does not know', () => {
+  it('the schema takes 1 to 10 pictures, 16 references and the listed models, and nothing it does not know', () => {
     const ok = (args: object) => MakeImageInputSchema.safeParse({ prompt: 'p', ...args }).success
     expect([ok({ count: 10 }), ok({ references: Array(16).fill(REF) })]).toEqual([true, true])
-    for (const bad of [{ prompt: ' ' }, { count: 0 }, { count: 11 }, { count: 1.5 }, { references: Array(17).fill(REF) }, { references: ['https://x.example/a.png'] }, { references: ['inputs/a.png'] }, { references: ['outputs/'] }, { mask: '/work/mask.png' }, { model: 'openai/gpt-image-2.6-sunburst' }, { resolution: '8K' }, { quality: 'max' }, { aspect: '7:3' }, { seed: 4 }]) {
+    for (const bad of [{ prompt: ' ' }, { count: 0 }, { count: 11 }, { count: 1.5 }, { references: Array(17).fill(REF) }, { references: ['https://x.example/a.png'] }, { references: ['inputs/a.png'] }, { references: ['outputs/'] }, { mask: '/work/mask.png' }, { model: 'openai/gpt-image-2.5-flare' }, { resolution: '8K' }, { quality: 'auto' }, { aspect: '7:3' }, { seed: 4 }]) {
       expect(ok(bad), JSON.stringify(bad)).toBe(false)
     }
   })
@@ -89,7 +90,9 @@ describe('the call', () => {
 })
 
 describe("what the brand's Admins chose", () => {
+  const NO_SUNBURST = { 'im:sunburst:on': 'off', 'im:sunburst25:on': 'off' }
   const GPT = 'openai/gpt-image-2.6-flare'
+  const [SUNBURST, SUNBURST_25] = ['openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.5-sunburst']
   const NANO = 'google/nano-banana-3'
   it('a call that names no model gets the default, and a quality it leaves out is theirs; what it does name stands', async () => {
     const d = door(undefined, imageChoices({ 'im:default': 'gpt', 'im:gpt:quality': 'high', 'im:nano:quality': '2K' }))
@@ -98,8 +101,18 @@ describe("what the brand's Admins chose", () => {
       [GPT, 'high', undefined], [GPT, 'low', undefined], [NANO, undefined, '2K'], [NANO, undefined, '4K'], ['meta/muse-image-2.0', undefined, undefined],
     ])
   })
+  it("each GPT Image model has its own quality: one's is never another's", async () => {
+    const d = door(undefined, imageChoices({ 'im:gpt:quality': 'medium', 'im:sunburst:quality': 'max' }))
+    for (const model of [GPT, SUNBURST, SUNBURST_25]) await d.call({ prompt: 'p', model })
+    await d.call({ prompt: 'p', model: SUNBURST_25, quality: 'xhigh' })
+    expect(d.asks.map(({ ask }) => [ask.model.id, ask.quality])).toEqual([[GPT, 'medium'], [SUNBURST, 'max'], [SUNBURST_25, 'low'], [SUNBURST_25, 'xhigh']])
+  })
+  it("2.5 Sunburst's words stand alone: with 2.6 Sunburst off they still say it's slow, and its own price", () => {
+    const words = makeImageWords(imageChoices({ 'im:sunburst:on': 'off' }))
+    expect(words).toMatch(/`openai\/gpt-image-2\.5-sunburst` is about 0\.6 cents at low quality[^`]*; slow, up to 4 minutes at xhigh or max;/)
+  })
   it('a model that is off is refused by name with the ones that are on, and none of them takes its place', async () => {
-    const d = door(undefined, imageChoices({ 'im:flux:on': 'off', 'im:nano:on': 'off' }))
+    const d = door(undefined, imageChoices({ 'im:flux:on': 'off', 'im:nano:on': 'off', ...NO_SUNBURST }))
     const r = await d.call({ prompt: 'p', model: FLUX, references: [REF], mask: 'outputs/mask.png' })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'model_off' } })
     expect(r.content[0]!.text).toContain(`an Admin has turned off FLUX 3.1 in Settings, Models. Use ${GPT} or meta/muse-image-2.0 instead`)
@@ -114,7 +127,7 @@ describe("what the brand's Admins chose", () => {
     expect(await says({ 'im:muse:on': 'off', 'im:nano:on': 'off' })).toMatch(/Pick one of those: no model that's on makes 4:1\.$/)
   })
   it('with every model off nothing is made, and a cut-out, which has a model of its own, still is', async () => {
-    const d = door(undefined, imageChoices(Object.fromEntries(['muse', 'flux', 'gpt', 'nano'].map(k => [`im:${k}:on`, 'off']))))
+    const d = door(undefined, imageChoices(Object.fromEntries(IMAGE_MODEL_KEYS.map(k => [`im:${k}:on`, 'off']))))
     expect(await d.call({ prompt: 'p' })).toMatchObject({ isError: true, structuredContent: { error: 'switched_off' } })
     await d.cut({ images: [REF] })
     expect([d.asks, d.cuts]).toEqual([[], [[REF]]])
@@ -124,25 +137,26 @@ describe("what the brand's Admins chose", () => {
     const listed = (c: ImageChoices) => z.toJSONSchema(makeImageInput(c), { io: 'input' }) as { properties: Record<string, { enum?: string[]; default?: string; description?: string }>; additionalProperties?: boolean; required?: string[] }
     const usual = listed(NO_IMAGE_CHOICES)
     expect(Object.keys(usual.properties)).toEqual(Object.keys(MakeImageInputSchema.shape))
-    expect(usual.properties.model).toMatchObject({ default: FLUX, enum: [FLUX, GPT, NANO, 'meta/muse-image-2.0'] })
-    expect(usual.properties.quality!.description).toBe('GPT Image only: low unless you say (about 2 cents), medium (4) or high (5).')
+    expect(usual.properties.model).toMatchObject({ default: FLUX, enum: [FLUX, GPT, SUNBURST, SUNBURST_25, NANO, 'meta/muse-image-2.0'] })
+    expect(usual.properties.quality!.description).toBe('GPT Image only, each model with its own. GPT Image 2.6 Flare: low unless you say (about 2 cents), medium (4), high (5), xhigh (9) or max (21). '
+      + 'GPT Image 2.6 Sunburst: low unless you say (about 2 cents), medium (4), high (5), xhigh (9) or max (21). GPT Image 2.5 Sunburst: low unless you say (about 0.6 cents), medium (1.3), high (5), xhigh (9) or max (21).')
     expect(usual.properties.resolution!.description).toBe('Nano Banana only: 1K unless you say (about 4 cents), 2K (6) or 4K (12), for print or a very large screen.')
 
     expect(usual.properties.aspect!.description).toMatch(/FLUX makes no 3:1, 4:1 or 1:4\. GPT Image makes 1:1, 3:2 and 2:3 only\.$/)
 
-    const c = imageChoices({ 'im:default': 'gpt', 'im:gpt:quality': 'medium', 'im:flux:on': 'off', 'im:nano:on': 'off' })
+    const c = imageChoices({ 'im:default': 'gpt', 'im:gpt:quality': 'medium', 'im:flux:on': 'off', 'im:nano:on': 'off', ...NO_SUNBURST })
     const own = listed(c)
     expect(own.properties.model).toMatchObject({ default: GPT, enum: [GPT, 'meta/muse-image-2.0'] })
-    expect(own.properties.quality!.description).toBe('GPT Image only: medium unless you say (about 4 cents), low (2) or high (5).')
+    expect(own.properties.quality!.description).toBe('GPT Image only, each model with its own. GPT Image 2.6 Flare: medium unless you say (about 4 cents), low (2), high (5), xhigh (9) or max (21).')
     expect(own.properties.aspect!.description).not.toMatch(/FLUX/)
     expect(own.properties).not.toHaveProperty('mask')
     expect(own.properties).not.toHaveProperty('resolution')
     expect(own.properties).toHaveProperty('background')
     expect([own.additionalProperties, own.required]).toEqual([usual.additionalProperties, usual.required])
     const words = makeImageWords(c)
-    expect(words).toContain(`Models, GPT Image unless the task needs what another does better: \`${GPT}\` is the default, about 2 cents`)
+    expect(words).toContain(`Leave \`model\` out for the brand's default. Each model's strengths: \`${GPT}\` is the default, about 2 cents`)
     expect(words).toContain('; `meta/muse-image-2.0` is about 1 cent a picture')
-    expect(words).not.toMatch(/FLUX|flux|nano/)
+    expect(words).not.toMatch(/FLUX|flux|nano|[Ss]unburst/)
   })
 })
 

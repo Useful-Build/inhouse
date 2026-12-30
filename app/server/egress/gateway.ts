@@ -92,10 +92,13 @@ export function gatewayUpstream(env: GatewayEnv, fetcher: typeof fetch = fetch):
   }
 }
 
-/** One image request upstream (server/model/image-models.ts makes `body`, which names OpenRouter's model, and names its `route`). */
-export type ImageUpstream = (body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta; route: ImageRoute }) => Promise<Response>
+/**
+ * One image request upstream (server/model/image-models.ts makes `body`, which names OpenRouter's model, and names its
+ * `route`). `timeoutMs`: how long its answer is waited for, by the gateway on its route and here on the direct one.
+ */
+export type ImageUpstream = (body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta; route: ImageRoute; timeoutMs: number }) => Promise<Response>
 
-/** How long one image request may take, held here and at the gateway. */
+/** How long one image request may take, held here and at the gateway, unless its model says otherwise (`requestMs`). */
 export const IMAGE_CALL_MS = 60_000
 
 /** OpenRouter's Images API itself, which the gateway's `openrouter/v1/images` stands for. */
@@ -128,17 +131,18 @@ export const hasDirectRoute = (env: DirectEnv): env is Required<DirectEnv> => !!
  *   not Workers' shared one. It needs a Zero Trust organisation with the Gateway proxy on. In beta.
  * - The key goes as `Authorization: Bearer`, as the measured request sent it. It stays in this Worker: the runner asks for
  *   a picture and never holds a key.
- * - The gateway's limits don't apply here: one try (nothing retries), nothing cached, 60 seconds by the caller's signal.
+ * - The gateway's limits don't apply here: one try (nothing retries), nothing cached, and the call's `timeoutMs` held by
+ *   an abort of its own, as the gateway holds it on its route.
  */
 export function imageUpstream(env: GatewayEnv & DirectEnv, fetcher: typeof fetch = fetch): ImageUpstream {
-  return async (body, { route, ...init }) => {
+  return async (body, { route, timeoutMs, ...init }) => {
     if (route === 'direct') {
       if (!hasDirectRoute(env)) throw new PreSendError('the direct image route is not set up on this account (PUBLIC_EGRESS binding, OPENROUTER_MUSE_KEY)')
       const headers = { authorization: `Bearer ${env.OPENROUTER_MUSE_KEY.trim()}`, 'content-type': 'application/json' }
-      return env.PUBLIC_EGRESS.fetch(OPENROUTER_IMAGES, { method: 'POST', headers, body: JSON.stringify(body), signal: init.signal, redirect: 'manual' })
+      return env.PUBLIC_EGRESS.fetch(OPENROUTER_IMAGES, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)]), redirect: 'manual' })
     }
     const { base, token } = await gatewayFor(env, 'openrouter')
-    const headers = new Headers({ 'content-type': 'application/json', 'cf-aig-request-timeout': String(IMAGE_CALL_MS) })
+    const headers = new Headers({ 'content-type': 'application/json', 'cf-aig-request-timeout': String(timeoutMs) })
     return fetcher(gatewayRequest(base, '/v1/images', { body: JSON.stringify(body), headers, ...init }, token))
   }
 }
