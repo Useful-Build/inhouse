@@ -11,7 +11,7 @@
 //                          result, and a result with the SDK's timings (`ttft_ms` 900, `time_to_request_ms` 25,
 //                          `duration_api_ms` 1200), then ends
 import { writeFileSync } from 'node:fs'
-import { register } from 'node:module'
+import { registerHooks } from 'node:module'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { QueryFn } from '../../../src/session/core.ts'
 
@@ -20,7 +20,9 @@ import type { QueryFn } from '../../../src/session/core.ts'
 // runner's copy, as the build and vitest do. Registered before the modules that need it are imported (below).
 const zod = new URL('../../../node_modules/zod/index.js', import.meta.url).href
 // The path goes in as data, not into the hook's source.
-register(`data:text/javascript,${encodeURIComponent('let zod; export function initialize(d) { zod = d.zod } export async function resolve(s, c, next) { return next(s === "zod" ? zod : s, c) }')}`, { data: { zod } })
+// In this thread: `register` would start a second one and have every import wait on it, a large part of this process's
+// start, and the tests that start several then run out of their time on a loaded machine.
+registerHooks({ resolve: (specifier, context, next) => next(specifier === 'zod' ? zod : specifier, context) })
 const { openRootChannel } = await import('../../../src/session/channel.ts')
 const { runSession } = await import('../../../src/session/core.ts')
 const { PROXY_URL, fakeEgress } = await import('../support/fake-egress.ts')
