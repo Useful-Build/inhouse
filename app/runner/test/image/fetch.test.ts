@@ -87,6 +87,14 @@ describe('the pinned download', () => {
     expect(logged[2]).toBe(`fetch: try 3 of 3 did not give the pinned file: status 200, application/gzip, ${other.length} bytes, sha256 ${sha(other)}`)
   })
 
+  it('the same error page on every try is the host refusing, not a changed file', async () => {
+    for (const status of [404, 503]) {
+      const h = host(page('<html>No such file</html>', status))
+      await expect(run(h), String(status)).rejects.toThrow(`fetch: every try was answered with status ${status}, not the file (wanted sha256 ${PIN}): the host refuses the download or the file is gone, the pin is not at fault: ${URL_}`)
+      expect(existsSync(out)).toBe(false)
+    }
+  })
+
   it('tries that differ fail as a failing download, not as a changed file', async () => {
     const h = host(page('one'), () => new Error('reset'), page('two', 503))
     await expect(run(h)).rejects.toThrow(`fetch: no try gave the pinned file (wanted sha256 ${PIN}) and the tries differed, so the download is failing, not the file: ${URL_}`)

@@ -98,10 +98,14 @@ export async function fetchPinned({ url, sha256, out }, { fetcher = fetch, pause
     failed.push(got)
     log(`fetch: try ${n} of ${tries} did not give the pinned file: ${say(got)}`)
   }
-  const first = failed[0]?.sha256
-  throw new Error(first !== undefined && failed.every(t => t.sha256 === first)
-    ? `fetch: every try gave the same other bytes (sha256 ${first}, wanted ${sha256}): the file at ${url} has changed. Check the release before touching the pin.`
-    : `fetch: no try gave the pinned file (wanted sha256 ${sha256}) and the tries differed, so the download is failing, not the file: ${url}`)
+  const first = failed[0]
+  const same = first?.sha256 !== undefined && failed.every(t => t.sha256 === first.sha256 && t.status === first.status)
+  // Only a file the host served is a changed file: an error page that stays the same (a 404, a 503) is the host's answer.
+  throw new Error(same && first.status === 200
+    ? `fetch: every try gave the same other bytes (sha256 ${first.sha256}, wanted ${sha256}): the file at ${url} has changed. Check the release before touching the pin.`
+    : same
+      ? `fetch: every try was answered with status ${first.status}, not the file (wanted sha256 ${sha256}): the host refuses the download or the file is gone, the pin is not at fault: ${url}`
+      : `fetch: no try gave the pinned file (wanted sha256 ${sha256}) and the tries differed, so the download is failing, not the file: ${url}`)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
