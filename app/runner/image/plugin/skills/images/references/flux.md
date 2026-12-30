@@ -1,6 +1,6 @@
 # FLUX 3.1 (`black-forest-labs/flux-3.1-image`)
 
-The default, for everyday product scenes and photoreal shots, and for a film or editorial look: its maker supports film and camera names in a prompt. It's also the mask model: the only one of the four that keeps part of a picture as it is. About 1 cent a picture, and 1.5 to 11 with a mask, by the photo's size.
+The default unless an Admin picked another, for everyday product scenes and photoreal shots, and for a film or editorial look: its maker supports film and camera names in a prompt. It's also the mask model: the only one of the four that keeps part of a picture as it is. About 1 cent a picture, and 1.5 to 11 with a mask, by the photo's size.
 
 ## How to write for it
 

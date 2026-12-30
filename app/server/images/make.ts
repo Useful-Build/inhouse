@@ -13,7 +13,7 @@
 // its turn is over is deleted.
 import { z } from 'zod'
 import type { ImageAsk, ImageModel, ReferenceSize } from '../model/image-models.ts'
-import { billedMicro, CUTOUT_MODEL, DEFAULT_IMAGE_MODEL, endingOf, picturesOf } from '../model/image-models.ts'
+import { billedMicro, CUTOUT_MODEL, endingOf, IMAGE_MODEL_OF, picturesOf } from '../model/image-models.ts'
 import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
 import { IMAGE_CALL_MS, PreSendError, type CallMeta, type ImageUpstream } from '../egress/gateway.ts'
@@ -23,15 +23,14 @@ import { chatFileKey } from '../db/r2-keys.ts'
 import { FILE_CAPS } from '../files-io/caps.ts'
 import type { FileStore } from '../files-io/store.ts'
 import type { LibraryStore } from '../files/store.ts'
-import { instantOf, intlZone } from '../routines/slots.ts'
 import { safeError } from '../safe-error.ts'
-import { IMAGES_PER_DAY, REFERENCES_MAX_BYTES } from './limits.ts'
+import type { ImageChoices } from '../../shared/image-models.ts'
+import { dayFrom } from './day.ts'
+import { REFERENCES_MAX_BYTES } from './limits.ts'
 import { isTurned, pixelSize, type PixelSize } from './size.ts'
 import type { ImageNotMade, ImageRefusal } from '../../shared/contract/images.ts'
 import { sniffType } from '../../shared/files/sniff.ts'
 
-/** Whose day that is: one for every brand, not the brand's own zone. */
-const DAY_ZONE = 'Europe/Berlin'
 /** What each picture is counted at toward the answer's file total until its size is known: the total's share of one file. */
 export const IMAGE_HOLD_BYTES = FILE_CAPS.maxAnswerBytes / FILE_CAPS.maxFilesPerTurn
 /** The same for a picture over 1K, which can be a file many times as large. */
@@ -76,7 +75,7 @@ export type ImagesRefused =
   | { refused: 'mask_type' }
   /** The mask isn't the size of the first reference; null for a size that can't be read. */
   | { refused: 'mask_size'; mask: PixelSize | null; picture: PixelSize | null }
-  | { refused: 'day_limit'; left: number }
+  | { refused: 'day_limit'; perDay: number; left: number }
   | { refused: 'answer_full' | MoneyRefusal | 'busy' | 'stopped' }
 /** Which limit the call's price would pass: the brand's month, one answer's, the background job's, or what other running work leaves of them. */
 type MoneyRefusal = 'spending_limit' | 'answer_limit' | 'job_limit' | 'money_held'
@@ -87,6 +86,8 @@ export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'recor
   library: Pick<LibraryStore, 'live' | 'readObject'>
   rpc: Pick<EgressRpc, 'admitModelCall' | 'giveUpModelCall' | 'renewModelCall' | 'releaseModelCall' | 'emitTurnFile' | 'imagesNoted'>
   upstream: ImageUpstream
+  /** What the brand's Admins chose: how many pictures a day, and the model most of them come from. */
+  choices: Pick<ImageChoices, 'perDay' | 'default'>
   /** Keeps why the provider refuses every picture, or that it no longer does (null). */
   noteRefusal(refusal: ImageRefusal | null): Promise<void>
   newCallId(): string
@@ -95,12 +96,6 @@ export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'recor
 }
 
 type Place = { id: string; name: string; path: string; r2Key: string }
-
-/** Midnight of this day in Berlin. */
-export function dayFrom(nowMs: number): number {
-  const zone = intlZone(DAY_ZONE)
-  return instantOf(zone, zone(nowMs).date, '00:00')
-}
 
 /** A file's name from the prompt's first words, so the Library's search finds it, and a mark of the call's own. */
 export function pictureName(prompt: string, mark: string, n: number, ending: string): string {
@@ -341,9 +336,10 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   })
   const today = dayFrom(nowMs)
   const slots = places.map(p => ({ ...p, chatId: run.chatId, turnId: run.turnId, nowMs, bytes: work.large ? LARGE_IMAGE_HOLD_BYTES : IMAGE_HOLD_BYTES }))
-  if (!(await d.files.reserveImages(slots, { model: work.model, call: callId }, { perTurn: FILE_CAPS.maxFilesPerTurn, answerBytes: FILE_CAPS.maxAnswerBytes, perDay: IMAGES_PER_DAY, dayFrom: today }))) {
-    const left = Math.max(0, IMAGES_PER_DAY - await d.files.imagesMadeSince(today))
-    return left < places.length ? { refused: 'day_limit', left } : { refused: 'answer_full' }
+  if (!(await d.files.reserveImages(slots, { model: work.model, call: callId }, { perTurn: FILE_CAPS.maxFilesPerTurn, answerBytes: FILE_CAPS.maxAnswerBytes, perDay: d.choices.perDay, dayFrom: today }))) {
+    const { perDay } = d.choices
+    const left = Math.max(0, perDay - await d.files.imagesMadeSince(today))
+    return left < places.length ? { refused: 'day_limit', perDay, left } : { refused: 'answer_full' }
   }
 
   const made = new Map<Place, MadeImage>()
@@ -382,6 +378,7 @@ type Outcome = { made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; 
 /** The admitted part: from the gate's word to its close. Null once the pictures were tried. */
 async function spend(run: ImageRun, work: Work, callId: string, places: Place[], out: Outcome, d: ImageDeps): Promise<ImagesRefused | null> {
   const { model, price } = work
+  const isDefault = d.choices.default !== undefined && model === IMAGE_MODEL_OF[d.choices.default]
   const { turnId } = run
   const stop = new AbortController()
   const gone = () => stop.abort()
@@ -455,7 +452,7 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
           const why = failureOf(status, text, error)
           const refusal = refusalOf(status, text, error)
           // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
-          if (refusal !== null && (model === DEFAULT_IMAGE_MODEL || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
+          if (refusal !== null && (isDefault || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
           if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
           d.log({ event: 'image_call_refused', model, status, why, ms: d.now() - since })
           return fail(these, why)

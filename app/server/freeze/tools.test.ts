@@ -7,6 +7,8 @@ import type { ActionState } from '../../shared/contract/actions.ts'
 import { HUB_ERROR_HINTS } from '../egress/hub-error-words.ts'
 import { z } from 'zod'
 import { INHOUSE_TOOLS } from '../mcp/registry.ts'
+import { makeImageInput } from '../mcp/tools/images/index.ts'
+import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
 import { CAP_TEXT, JOB_TEXT, MESSAGE_TEXT, NOT_LIVE_TEXT, OFF_TEXT, ROUTINE_TEXT, checkBackResult } from '../mcp/tools/check-back/index.ts'
 import { DELETE_TEXTS, NO_LIBRARY_MATCH_TEXT } from '../mcp/tools/library/index.ts'
@@ -24,7 +26,8 @@ function renderTools(): string {
   const out: string[] = []
   for (const t of INHOUSE_TOOLS) {
     // The input schema as the model gets it (its field descriptions carry rules too, `to.creator` say).
-    const input = TOOL_HANDLERS.get(t.name)?.input
+    // `make_image` is listed with the brand's own choices: here a brand that made none.
+    const input = t.name === 'make_image' ? makeImageInput(NO_IMAGE_CHOICES) : TOOL_HANDLERS.get(t.name)?.input
     if (!input) throw new Error(`no handler for ${t.name}`)
     out.push(`=== ${t.name}${t.alwaysLoad ? ' (always loaded)' : ''} ===`, t.description, JSON.stringify(z.toJSONSchema(input, { io: 'input' })), '')
   }

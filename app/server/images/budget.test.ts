@@ -15,6 +15,7 @@ import type { ToolDeps } from '../mcp/server/tool.ts'
 import { d1Chat, ev, inAgent, MEMBER, ok, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../testing/brand-agent/core-harness.ts'
 import { wired } from '../testing/brand-agent/egress-core.ts'
+import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { ADMIT_MS, makeImages, type ImageDeps } from './make.ts'
 
 const USAGE = { inputTokens: 100, outputTokens: 50, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0 }
@@ -49,10 +50,10 @@ async function tightTurn(h: Harness, chatId: string) {
       return c.signal
     },
     newFileId, now: () => h.clock.now, log: () => undefined, newCallId: () => `i_${++calls}`, noteRefusal: async () => undefined,
-    setInterval: () => 0 as unknown as ReturnType<typeof setInterval>, clearInterval: () => undefined,
+    choices: NO_IMAGE_CHOICES, setInterval: () => 0 as unknown as ReturnType<typeof setInterval>, clearInterval: () => undefined,
   }
   const scope = { memberId: MEMBER, chatId, runId, turnId, nowMs: h.clock.now, requestId: 'req-1' }
-  const tools = { db: env.DB, images: { on: async () => true, make: (s, ask) => makeImages(s, ask, deps), cutOut: async () => { throw new Error('not asked') } } } satisfies ToolDeps
+  const tools = { db: env.DB, images: { choices: async () => NO_IMAGE_CHOICES, make: (s, ask) => makeImages(s, ask, deps), cutOut: async () => { throw new Error('not asked') } } } satisfies ToolDeps
   return { turnId, asked, timers, make: (args: Record<string, unknown>) => makeImage.call(MakeImageInputSchema.parse(args), scope, tools) }
 }
 

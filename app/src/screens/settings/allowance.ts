@@ -11,10 +11,10 @@ import type { Row } from './content'
  */
 export function allowance(row: Row, can: Can | undefined, failClosed = false): boolean {
   if (!can) return !failClosed
-  // A model row's switch and effort picker are both technical settings.
-  if (row.kind === 'mode') return can.editTechnical
   if (row.can) return can[row.can]
-  const scope = row.key ? settingRow(row.key)?.scope : undefined
+  // A model row's level and switch are settings of one scope.
+  const key = row.mode?.switchKey ?? row.key
+  const scope = key ? settingRow(key)?.scope : undefined
   return scope === 'brand' ? can.editBrandSettings : scope === 'technical' ? can.editTechnical : true
 }
 

@@ -11,7 +11,8 @@ import { putBrandSetting } from '../api/settings.ts'
 import { openStores } from '../db/stores.ts'
 import { ctx, person, personPrincipal, reset } from '../db/test-support.ts'
 import { imageUpstream, PreSendError } from './gateway.ts'
-import { imagesSwitch } from './index.ts'
+import { imageChoices, NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
+import { imageSettings } from './index.ts'
 
 const signal = new AbortController().signal
 
@@ -49,17 +50,36 @@ describe("the Admin's switch", () => {
   const stores = openStores(env)
   let n = 0
   beforeEach(() => reset(db))
-  const sets = async (role: 'admin' | 'member', value: unknown) => {
+  const sets = async (role: 'admin' | 'member', value: unknown, key = 't:images') => {
     const id = await person(stores, { email: `img-${++n}@example.test`, subject: `simg-${n}`, role })
-    const ifRev = (await db.prepare("SELECT rev FROM settings WHERE owner = 'brand' AND key = 't:images'").first<number>('rev')) ?? 0
-    return putBrandSetting(ctx(stores, personPrincipal(id, role), { method: 'PUT', path: '/api/settings/brand/t:images', params: { key: 't:images' }, body: { value, ifRev } }).c)
+    const ifRev = (await db.prepare("SELECT rev FROM settings WHERE owner = 'brand' AND key = ?").bind(key).first<number>('rev')) ?? 0
+    return putBrandSetting(ctx(stores, personPrincipal(id, role), { method: 'PUT', path: `/api/settings/brand/${key}`, params: { key }, body: { value, ifRev } }).c)
   }
   it('is on until an Admin turns it off, and on again after a reset', async () => {
-    expect(await imagesSwitch(db)).toBe(true)
+    expect(await imageSettings(db)).toEqual(NO_IMAGE_CHOICES)
     for (const [value, on] of [[false, false], [true, true], [false, false], [null, true]] as const) {
       expect((await sets('admin', value)).status).toBe(200)
-      expect(await imagesSwitch(db), String(value)).toBe(on)
+      expect(await imageSettings(db), String(value)).toEqual(on ? NO_IMAGE_CHOICES : null)
     }
+  })
+  it('what an Admin chooses reaches the next call as it is stored; a Member changes none of it, and only what a key can hold is taken', async () => {
+    const chosen = { 'im:default': 'nano', 'im:flux:on': 'off', 'im:gpt:quality': 'high', 'im:nano:quality': '4K', 'im:day': '50' }
+    for (const [key, value] of Object.entries(chosen)) {
+      expect((await sets('member', value, key)).status, key).toBe(403)
+      expect((await sets('admin', 'something else', key)).status, key).toBe(400)
+    }
+    expect(await imageSettings(db)).toEqual(NO_IMAGE_CHOICES)
+    for (const [key, value] of Object.entries(chosen)) expect((await sets('admin', value, key)).status, key).toBe(200)
+    expect(await imageSettings(db)).toEqual({ on: ['muse', 'gpt', 'nano'], default: 'nano', quality: 'high', resolution: '4K', perDay: 50 })
+    // The default turned off, by someone else at the same moment: the first that's on makes the pictures.
+    expect((await sets('admin', 'off', 'im:nano:on')).status).toBe(200)
+    expect(await imageSettings(db)).toMatchObject({ on: ['muse', 'gpt'], default: 'muse' })
+    for (const key of Object.keys(chosen)) expect((await sets('admin', null, key)).status, key).toBe(200)
+    expect((await sets('admin', null, 'im:nano:on')).status).toBe(200)
+    expect(await imageSettings(db)).toEqual(NO_IMAGE_CHOICES)
+  })
+  it('a stored value this version does not know counts as none', () => {
+    expect(imageChoices({ 'im:default': 'gone', 'im:gpt:quality': 'ultra', 'im:nano:quality': 4, 'im:day': '999', 'im:muse:on': true })).toEqual(NO_IMAGE_CHOICES)
   })
   it('is a brand setting: an Admin\'s to flip, by its own name in the audit log, and only true or false', async () => {
     expect(settingSpec('t:images')!.scope).toBe('brand')
