@@ -10,7 +10,9 @@ import { z } from 'zod'
 import { readCapped } from '../../db/handler-kit.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { inputFields } from '../input-fields.ts'
-import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS } from '../registry.ts'
+import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS, makeImageWords } from '../registry.ts'
+import { makeImageInput } from '../tools/images/index.ts'
+import { NO_IMAGE_CHOICES, type ImageChoices } from '../../../shared/image-models.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
 import { ownPartsOf, refusal, resultSource, WHERE_OTHERS_READ } from './tool.ts'
@@ -95,12 +97,23 @@ const rpcResult = (id: Id, result: unknown) => json({ jsonrpc: '2.0', id, result
 
 const inputSchemaOf = (tool: { input: z.ZodType }) => z.toJSONSchema(tool.input, { io: 'input' })
 
-/** `tools/list`: the registry's tools in order, each with its input schema, annotations and the always-load mark. */
-function toolList() {
+/** The brand's image choices for the list. Off or unreadable: as a brand that made none, since the call itself reads them again and refuses. */
+async function listedImages(images: McpDeps['images']): Promise<ImageChoices> {
+  try {
+    const choices = await images?.choices() ?? null
+    return choices === null || choices.default === undefined ? NO_IMAGE_CHOICES : choices
+  } catch (err) {
+    console.error({ event: 'mcp_image_choices_unread', error: safeError(err) })
+    return NO_IMAGE_CHOICES
+  }
+}
+
+/** `tools/list`: the registry's tools in order, each with its input schema, annotations and the always-load mark. `make_image` is as the brand's Admins set it. */
+function toolList(images: ImageChoices) {
   return INHOUSE_TOOLS.map(t => ({
     name: t.name,
-    description: t.description,
-    inputSchema: inputSchemaOf(TOOL_HANDLERS.get(t.name)!),
+    description: t.name === 'make_image' ? makeImageWords(images) : t.description,
+    inputSchema: inputSchemaOf(t.name === 'make_image' ? { input: makeImageInput(images) } : TOOL_HANDLERS.get(t.name)!),
     annotations: t.annotations,
     ...(t.alwaysLoad ? { _meta: { [ALWAYS_LOAD_META_KEY]: true } } : {}),
   }))
@@ -164,7 +177,7 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
     case 'ping':
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: toolList() })
+      return rpcResult(id, { tools: toolList(await listedImages(deps.images)) })
     case 'tools/call': {
       const name = params?.name
       const args = params?.arguments ?? {}

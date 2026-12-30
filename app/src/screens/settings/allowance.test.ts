@@ -31,6 +31,11 @@ describe('allowance', () => {
     const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', mode: model(on) }), canOf(tech ? ['editTechnical'] : []))
     expect(a).toBe(tech)
   })
+  test('an image model row follows brand settings, by its switch when it has no quality to set', () => {
+    const mode = { id: 'flux', isDefault: false, switchKey: 'im:flux:on', on: true }
+    expect(allowance(row({ kind: 'mode', mode }), canOf(['editBrandSettings']), true)).toBe(true)
+    expect(allowance(row({ kind: 'mode', mode }), canOf(['editTechnical']), true)).toBe(false)
+  })
   test('an Admin (editTechnical) gets the switch and the effort picker on a model, on or off', () => {
     for (const on of [true, false]) {
       const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', mode: model(on) }), canOf(['editTechnical', 'editBrandSettings', 'invite']), true)

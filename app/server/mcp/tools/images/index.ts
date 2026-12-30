@@ -6,30 +6,56 @@ import { FileIdSchema } from '../../../../shared/contract/chat-ids.ts'
 import { CALL_IMAGES_MAX, type ImageNotMade } from '../../../../shared/contract/images.ts'
 import type { PixelSize } from '../../../images/size.ts'
 import { formatSize, kindOf } from '../../../files/kinds.ts'
-import { IMAGES_PER_DAY, REFERENCES_MAX_BYTES } from '../../../images/limits.ts'
+import { NO_IMAGE_CHOICES, type ImageChoices } from '../../../../shared/image-models.ts'
+import { REFERENCES_MAX_BYTES } from '../../../images/limits.ts'
 import type { ImageFailure, ImagesMade, ImagesRefused } from '../../../images/make.ts'
-import { CUTOUT_MODEL, DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_BACKGROUNDS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../../model/image-models.ts'
+import { CUTOUT_MODEL, IMAGE_ASPECTS, IMAGE_BACKGROUNDS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../../model/image-models.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { ToolHandler, ToolResult } from '../../server/tool.ts'
 
 const MOST_REFERENCES = Math.max(...Object.values(IMAGE_MODELS).map(m => m.maxReferences))
 
+const MODEL_WORDS = 'Which model makes it. The tool\'s description says what each is best at.'
+/** An option's values with what each costs in cents: the brand's own first, as what a call that says nothing gets. */
+const valuesWords = (cents: Readonly<Record<string, number>>, own: string) =>
+  `${own} unless you say (about ${cents[own]} cents), ${Object.keys(cents).filter(v => v !== own).map(v => `${v} (${cents[v]})`).join(' or ')}`
+const qualityWords = (c: ImageChoices) => `GPT Image only: ${valuesWords({ low: 2, medium: 4, high: 5 }, c.quality)}.`
+const resolutionWords = (c: ImageChoices) => `Nano Banana only: ${valuesWords({ '1K': 4, '2K': 6, '4K': 12 }, c.resolution)}, for print or a very large screen.`
+
 /** A picture to work from. An `outputs/` path is a file the agent wrote in this answer: the runner sends it just before the call. */
 const PictureSchema = z.union([FileIdSchema, z.string().regex(/^outputs\/[^\\#]+$/).max(1024)])
 const PICTURE_WORDS = 'each a `file_id` (from library_search or an earlier picture; an attachment\'s starts its name in `inputs/`: `f_` and 22 characters) or the `outputs/` path of a picture you wrote in this answer. A file passed by its `outputs/` path is a working file: it isn\'t saved as one of your answer\'s files. PNG, JPEG or WebP.'
 
+/** What a call may say. Which model makes it when it names none, and the quality, are the brand's (`imageChoices`), so neither is filled in here. */
 export const MakeImageInputSchema = z.strictObject({
   prompt: z.string().trim().min(1).max(4000)
     .describe('What to make or change: subject, setting, light, camera and mood, in plain sentences. Put words that must appear in the picture in quotes. Name references by their order: @Image1 for Muse, image 1 for the others.'),
-  model: z.enum(IMAGE_MODEL_IDS).default(DEFAULT_IMAGE_MODEL).describe('Which model makes it. The tool\'s description says what each is best at.'),
+  model: z.enum(IMAGE_MODEL_IDS).optional().describe(MODEL_WORDS),
   count: z.int().min(1).max(IMAGE_COUNT_MAX).default(1).describe(`How many pictures of this prompt, 1 to ${IMAGE_COUNT_MAX}. Different scenes are different calls.`),
   references: z.array(PictureSchema).max(MOST_REFERENCES).default([]).describe(`Pictures to work from, in the order the prompt names them, ${PICTURE_WORDS}`),
   mask: PictureSchema.optional().describe('FLUX only: a black and white PNG the size of the first reference. White is what may change; black is kept as it is, so paint the product black. Write it to `outputs/` with Python (from a cut-out\'s alpha, say) and pass that path. Leave `aspect` out: the picture comes back in the first reference\'s framing, at the nearest size FLUX makes.'),
   aspect: z.enum(IMAGE_ASPECTS).optional().describe('The shape, width to height. Leave it out for a square, or for the nearest shape to an edited picture\'s own. GPT Image makes 1:1, 3:2 and 2:3 only.'),
-  quality: z.enum(IMAGE_QUALITIES).optional().describe('GPT Image only: low unless you say (about 2 cents), medium (4) or high (5).'),
-  resolution: z.enum(IMAGE_RESOLUTIONS).optional().describe('Nano Banana only: 1K unless you say (about 4 cents), 2K (6) or 4K (12), for print or a very large screen.'),
+  quality: z.enum(IMAGE_QUALITIES).optional().describe(qualityWords(NO_IMAGE_CHOICES)),
+  resolution: z.enum(IMAGE_RESOLUTIONS).optional().describe(resolutionWords(NO_IMAGE_CHOICES)),
   background: z.enum(IMAGE_BACKGROUNDS).optional().describe('GPT Image and Nano Banana only: transparent for a made object with nothing behind it. To cut out a real product, use remove_background.'),
 })
+
+/** The options only some models take. */
+const OPTIONS = ['quality', 'resolution', 'background', 'mask'] as const
+const modelsOn = (c: ImageChoices) => c.on.map(k => IMAGE_MODELS[IMAGE_MODEL_OF[k]])
+
+/** `make_image`'s input as the agent reads it: the models that are on, the brand's default and quality, and no option that none of those models takes. */
+export function makeImageInput(c: ImageChoices): z.ZodType {
+  const on = modelsOn(c)
+  const unused = OPTIONS.filter(o => !on.some(m => m.takes.includes(o)))
+  const shape = {
+    ...MakeImageInputSchema.shape,
+    model: z.enum(on.map(m => m.id)).default(IMAGE_MODEL_OF[c.default!]).describe(MODEL_WORDS),
+    quality: MakeImageInputSchema.shape.quality.describe(qualityWords(c)),
+    resolution: MakeImageInputSchema.shape.resolution.describe(resolutionWords(c)),
+  }
+  return z.strictObject(Object.fromEntries(Object.entries(shape).filter(([name]) => !(unused as readonly string[]).includes(name))))
+}
 
 export const RemoveBackgroundInputSchema = z.strictObject({
   images: z.array(PictureSchema).min(1).max(CALL_IMAGES_MAX).describe(`The pictures to cut out, 1 to ${CALL_IMAGES_MAX}, ${PICTURE_WORDS}`),
@@ -52,7 +78,7 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'reference_turned': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is stored' : 'are stored'} sideways, with a note to turn ${r.fileIds.length === 1 ? 'it' : 'them'} that the model may not follow. Write an upright copy to outputs/ (Pillow's ImageOps.exif_transpose, saved with the photo's own icc_profile) and pass that.`)
     case 'mask_type': return refusal(r.refused, `${NOTHING}: the mask isn't a PNG. Save it as one.`)
     case 'mask_size': return refusal(r.refused, `${NOTHING}: the mask is ${sizeWords(r.mask)} and the first reference ${sizeWords(r.picture)}. Make the mask exactly the first reference's size.`)
-    case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${IMAGES_PER_DAY} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
+    case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${r.perDay} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
     case 'answer_full': return refusal(r.refused, `${NOTHING}: this answer already holds as many files as one answer can. Finish it, and make the rest in your next one.`)
     case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's monthly spending limit. ${less} An Admin can raise the limit in Settings.`)
     case 'answer_limit': return refusal(r.refused, `${NOTHING}: it would pass the spending limit for one answer. ${less} Your next answer has a limit of its own.`)
@@ -102,16 +128,22 @@ export const makeImage: ToolHandler = tool({
   async call(args, scope, deps) {
     // The egress always passes it; a server built without it is a wiring bug, never a quiet refusal.
     if (deps.images === undefined) throw new Error('make_image: no image models in the MCP deps')
-    if (!(await deps.images.on())) return refusal('switched_off', OFF_TEXT)
-    const model = IMAGE_MODELS[args.model]
+    const choices = await deps.images.choices()
+    if (choices === null || choices.default === undefined) return refusal('switched_off', OFF_TEXT)
+    const model = IMAGE_MODELS[args.model ?? IMAGE_MODEL_OF[choices.default]]
+    const on = modelsOn(choices)
+    if (!on.includes(model)) {
+      return refusal('model_off', `${NOTHING}: an Admin has turned off ${model.name} in Settings, Models. Use ${on.map(m => m.id).join(' or ')} instead, if one can do it; if not, tell the person.`)
+    }
     if (args.aspect !== undefined && !model.aspects.includes(args.aspect)) {
       return refusal('invalid_arguments', `${NOTHING}: ${model.id} makes ${model.aspects.join(', ')}, not ${args.aspect}. Pick one of those, or another model.`)
     }
     const { model: _id, ...ask } = args
-    for (const option of ['quality', 'resolution', 'background', 'mask'] as const) {
+    for (const option of OPTIONS) {
       if (ask[option] !== undefined && !model.takes.includes(option)) {
-        const others = Object.values(IMAGE_MODELS).filter(m => m.takes.includes(option)).map(m => m.id).join(' and ')
-        return refusal('invalid_arguments', `${NOTHING}: ${model.id} has no ${option}, only ${others} ${option === 'background' ? 'do' : 'does'}. Leave it out, or use that model.`)
+        const others = on.filter(m => m.takes.includes(option)).map(m => m.id)
+        return refusal('invalid_arguments', others.length === 0 ? `${NOTHING}: ${model.id} has no ${option}, and no model that's on does. Leave it out.`
+          : `${NOTHING}: ${model.id} has no ${option}, only ${others.join(' and ')} ${others.length > 1 ? 'do' : 'does'}. Leave it out, or use that model.`)
       }
     }
     const most = ask.mask === undefined ? model.maxReferences : model.maxWithMask ?? model.maxReferences
@@ -120,7 +152,11 @@ export const makeImage: ToolHandler = tool({
     }
     if (ask.mask !== undefined && ask.references.length === 0) return refusal('invalid_arguments', `${NOTHING}: a mask says what may change in a picture. Pass that picture as the first of the references.`)
     if (ask.mask !== undefined && ask.aspect !== undefined) return refusal('invalid_arguments', `${NOTHING}: an edit with a mask keeps the first reference's own shape. Leave aspect out.`)
-    const r = await deps.images.make(scope, { ...ask, model })
+    const r = await deps.images.make(scope, {
+      ...ask, model,
+      ...(model.takes.includes('quality') ? { quality: ask.quality ?? choices.quality } : {}),
+      ...(model.takes.includes('resolution') ? { resolution: ask.resolution ?? choices.resolution } : {}),
+    }, choices)
     return 'refused' in r ? refusedWords(r, args.count, LESS) : madeWords(r, model, 'Made')
   },
 })
@@ -129,8 +165,9 @@ export const removeBackground: ToolHandler = tool({
   input: RemoveBackgroundInputSchema,
   async call(args, scope, deps) {
     if (deps.images === undefined) throw new Error('remove_background: no image models in the MCP deps')
-    if (!(await deps.images.on())) return refusal('switched_off', OFF_TEXT)
-    const r = await deps.images.cutOut(scope, args.images)
+    const choices = await deps.images.choices()
+    if (choices === null) return refusal('switched_off', OFF_TEXT)
+    const r = await deps.images.cutOut(scope, args.images, choices)
     return 'refused' in r ? refusedWords(r, args.images.length, lessCutOuts(args.images.length)) : madeWords(r, CUTOUT_MODEL, 'Cut out')
   },
 })

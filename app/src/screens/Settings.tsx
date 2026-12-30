@@ -18,7 +18,7 @@ import { copyText } from './chat/copy'
 import { Dictation } from './settings/Dictation'
 import { GiveQuestion } from './settings/GiveQuestion'
 import { InviteDialog } from './settings/InviteDialog'
-import { ImageModels, TaskModels } from './settings/Models'
+import { ModelTable } from './settings/Models'
 import { Permissions } from './settings/Permissions'
 import { CARD, RowButton, RowSwitch, SavedMark, SettingRow, type Ask } from './settings/SettingRow'
 import { SettingsMenu, searchSettings } from './settings/SettingsMenu'
@@ -193,8 +193,8 @@ export function Settings() {
     if (!phone && allowedBlock(sec)) {
       switch (sec.block) {
         case 'themes': return <Themes theme={theme} setTheme={setTheme} />
-        case 'models': return <TaskModels rows={sec.rows} onAsk={setAsk} />
-        case 'images': return <Fold open={sec.rows.length > 0}><ImageModels rows={sec.rows} /></Fold>
+        case 'models': return <ModelTable of="task" rows={sec.rows} onAsk={setAsk} />
+        case 'images': return <Fold open={sec.rows.length > 0}><ModelTable of="image" rows={sec.rows} onAsk={setAsk} /></Fold>
         case 'web': return <WebAccess row={sec.rows[0]!} saved={sec.websites ?? ''} />
         case 'where': return <WhereItLives rows={sec.rows} />
         case undefined:

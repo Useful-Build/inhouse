@@ -48,7 +48,7 @@ keep.py restore inputs/cut-out-….png inputs/<result>.png outputs/final.png -> 
 
 ## 3. Pick the model, shape and count
 
-Start with Muse. Switch for a reason in this table, not for variety. Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
+Start with the tool's default, which is Muse unless an Admin picked another. A model missing from the tool's `model` list is switched off here: use one that's there. Switch for a reason in this table, not for variety. Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
 
 | `model` | Pick it when | A picture costs about |
 |---|---|---|
@@ -69,7 +69,7 @@ Start with Muse. Switch for a reason in this table, not for variety. Each file i
 | An edit, a masked scene, an empty scene for `place`, anything on a dear run (section 6) | 1 |
 | A set | 1 first. Get it right, then the rest (Sets in [references/uses.md](references/uses.md)) |
 
-The person sees every picture you make, and a call takes up to a minute or two. The whole team shares 200 pictures a day, cut-outs included, and one answer holds 50 files. Say how many you plan before making more than 20.
+The person sees every picture you make, and a call takes up to a minute or two. The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
 
 ## 4. Write the prompt
 
