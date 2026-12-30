@@ -12,6 +12,7 @@ import { brandAgent } from '../do/brand-agent/client.ts'
 import { JOB_STOPPED_BODY, MONTH_CAP_BODY } from '../do/brand-agent/jobs/notice.ts'
 import type { TaskContext } from '../do/brand-agent/scheduler.ts'
 import { taintStore } from '../egress/taint.ts'
+import { openQuestions } from '../questions/flow.ts'
 import { inboxDeps } from './inbox.ts'
 import { GIVE_UP_MS, sweepInbox } from './inbox-task.ts'
 import { idPerson, resetSlack, slackWorld, stores } from './test-support.ts'
@@ -329,6 +330,19 @@ describe('a question in the thread', () => {
     await w.deliver('events', w.message({ ts: written, thread_ts: ts, text: 'small' }))
     expect(w.agent.resumed).toEqual([])
     await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + 61_000 })
+    expect(w.agent.resumed).toEqual([id])
+    expect(w.agent.answeredAt).toEqual([1, 1].map(() => Math.floor(Number(written) * 1000)))
+  })
+
+  it('an answer that could not be handed on keeps the time they wrote it when their question list hands it on first: a Stop in between still wins', async () => {
+    const { ts, chatId } = await ask()
+    const id = await asked(chatId)
+    w.agent.unreachable = 1
+    const written = newTs()
+    await w.deliver('events', w.message({ ts: written, thread_ts: ts, text: 'small' }))
+    expect(w.agent.resumed).toEqual([])
+    const deps = inboxDeps(w.env, 'req-list')
+    await openQuestions(deps.questions, deps.agent.questions, { memberId: ada, role: 'member' }, Date.now())
     expect(w.agent.resumed).toEqual([id])
     expect(w.agent.answeredAt).toEqual([1, 1].map(() => Math.floor(Number(written) * 1000)))
   })

@@ -159,14 +159,17 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
   await say(d, t, { key, turnId: null }, words.workingText(on.origin, t.chatId))
   const agent: QuestionAgent = {
     waits: ids => d.agent.questions.waits(ids),
-    // They answered when they wrote the message, however often its delivery is tried.
-    async resume(chatId, questionId) {
-      const r = await d.agent.questions.resume(chatId, questionId, Math.floor(Number(ask.ts) * 1000))
+    async resume(chatId, questionId, answeredAtMs) {
+      const r = await d.agent.questions.resume(chatId, questionId, answeredAtMs)
       if (!('refused' in r)) await d.store.postIsFor(key, r.turnId)
       return r
     },
   }
-  const out = await answerQuestion(d.questions, agent, { id, answer, viewer: person, at: { actorId: person.memberId, requestId: d.requestId, nowMs: d.now() } })
+  const out = await answerQuestion(d.questions, agent, {
+    id, answer, viewer: person, at: { actorId: person.memberId, requestId: d.requestId, nowMs: d.now() },
+    // They answered when they wrote the message, however late or often its delivery is tried.
+    givenAtMs: Math.floor(Number(ask.ts) * 1000),
+  })
   if ('unavailable' in out) throw new TryAgain('question')
   if ('refused' in out) return false
   if (ask.fileIds.length > 0) await privately(d, ask, words.filesWithAnswerText())
