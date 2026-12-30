@@ -2,7 +2,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { HOP, logMel, MELS, readTables, type MelTables } from './features'
-import { BLOCK_SECONDS, cutAt, SILENCE } from './pauses'
+import { BLOCK_SECONDS, cutAt, hushOf, SILENCE } from './pauses'
 import { readTokenizer } from './tokens'
 import { transcribe, type OrtTensor, type SpeechModel } from './transcribe'
 import { unpack } from './unpack'
@@ -87,6 +87,12 @@ describe('cuts at pauses', () => {
     })
   }
   const cutsOf = (sound: number[]) => cuts(sound).filter(c => c.cut > 0).map(c => c.cut * BLOCK_SECONDS)
+  it('finds what nobody can be heard in: under twice the room, never louder than a pause', () => {
+    expect(hushOf([...blocks(1, 0.0001), ...blocks(5, 0.1)])).toBe(0.002)
+    expect(hushOf([...blocks(1, 0.0015), ...blocks(5, 0.1)])).toBe(0.003)
+    expect(hushOf([...blocks(1, 0.02), ...blocks(5, 0.1)])).toBe(SILENCE)
+    expect(hushOf([])).toBe(0.002)
+  })
   it('leaves a short dictation whole, pauses and all', () => expect(cutsOf([...blocks(5, 0.1), ...blocks(2, 0), ...blocks(4, 0.1)])).toEqual([]))
   it('cuts in the middle of a real pause once there is enough before it', () => {
     const [cut] = cutsOf([...blocks(14, 0.1), ...blocks(1, 0), ...blocks(5, 0.1)])

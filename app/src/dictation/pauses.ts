@@ -11,6 +11,18 @@ const MIN_PAUSE = 0.7 / BLOCK_SECONDS
 const MAX_PIECE = 30 / BLOCK_SECONDS
 const SEARCH_FROM = 25 / BLOCK_SECONDS
 
+/** Quieter than this nobody can be heard speaking, in any room. */
+const HUSH = 0.002
+
+/**
+ * Below this loudness surely nothing was said. `SILENCE` finds the pauses, but a soft voice drops under it for whole words.
+ * This follows the room: twice its quietest moments. A room as loud as `SILENCE` gets no stricter line than that.
+ */
+export function hushOf(piece: readonly number[]): number {
+  const quietest = piece.toSorted((a, b) => a - b)[Math.floor(piece.length / 20)] ?? 0
+  return Math.min(SILENCE, Math.max(HUSH, 2 * quietest))
+}
+
 /** How many blocks of silence it ends in. */
 export function quietAtEnd(piece: readonly number[]): number {
   let quiet = 0

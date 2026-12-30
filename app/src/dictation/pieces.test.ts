@@ -5,13 +5,14 @@
 //  4. an order number is cut in two, or a sentence is cut on the word of a model that ends one at every pause.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { BLOCK_SECONDS, SILENCE } from './pauses'
+import { BLOCK_SECONDS } from './pauses'
 import { makePieces } from './pieces'
 
+const SOFT = 0.004
 const blocksIn = (seconds: number) => Math.round(seconds / BLOCK_SECONDS)
 
 /** Each block holds its own number, so a clip's text can say which blocks it heard. */
-function setUp() {
+function setUp(cutEarly = false) {
   let next = 0
   const clips: { from: number; to: number; loud: number[]; cancelled: boolean; answer: (text: string) => Promise<void>; fail: () => Promise<void> }[] = []
   const loud = new Set<number>()
@@ -28,14 +29,14 @@ function setUp() {
     }
     clips.push(clip)
     return { text, cancel: () => { clip.cancelled = true } }
-  })
-  const sound = (seconds: number, loudness: number) => {
+  }, cutEarly)
+  const sound = (seconds: number, loudness: number) => { // From 0.004, a soft voice, it's something that was said.
     for (let i = 0; i < blocksIn(seconds); i++) {
-      if (loudness >= SILENCE) loud.add(next)
+      if (loudness >= SOFT) loud.add(next)
       pieces.hear(new Float32Array([next++]), loudness)
     }
   }
-  return { pieces, clips, loud, talk: (seconds: number) => sound(seconds, 0.1), pause: (seconds: number) => sound(seconds, 0), end: async () => Promise.all(pieces.end()) }
+  return { pieces, clips, loud, talk: (seconds: number) => sound(seconds, 0.1), whisper: (seconds: number) => sound(seconds, SOFT), breathe: (seconds: number) => sound(seconds, 0.003), pause: (seconds: number) => sound(seconds, 0), end: async () => Promise.all(pieces.end()) }
 }
 
 describe('transcribing ahead', () => {
@@ -86,7 +87,7 @@ describe('transcribing ahead', () => {
     expect(t.clips).toHaveLength(2)
   })
   it('cuts after a sentence once the next guess still ends it there, inside the pause', async () => {
-    const t = setUp()
+    const t = setUp(true)
     t.talk(4)
     t.pause(0.3)
     await t.clips[0]!.answer('Refund it for Maya.')
@@ -103,7 +104,7 @@ describe('transcribing ahead', () => {
     expect(await t.end()).toEqual(['Refund it for Maya.', 'Then tell her it shipped.'])
   })
   it('has the rest of the text ready after a cut, when Finish comes in that pause', async () => {
-    const t = setUp()
+    const t = setUp(true)
     t.talk(4)
     t.pause(0.3)
     await t.clips[0]!.answer('Refund it for Maya.')
@@ -120,7 +121,7 @@ describe('transcribing ahead', () => {
     ['the piece is only a word or two', 1, 'Yeah.', 'Yeah. That works.'],
     ['the sentence went on and the piece is short', 4, 'Votes are not gained.', 'Votes are not gained by fear.'],
   ])('does not cut when %s', async (_, seconds, first, then) => {
-    const t = setUp()
+    const t = setUp(true)
     t.talk(seconds)
     t.pause(0.3)
     await t.clips[0]!.answer(first)
@@ -132,7 +133,7 @@ describe('transcribing ahead', () => {
     expect(t.clips[2]!.from).toBe(0)
   })
   it('cuts a long sentence with the punctuation it has in context, and goes on in small letters', async () => {
-    const t = setUp()
+    const t = setUp(true)
     t.talk(6)
     t.pause(0.3)
     await t.clips[0]!.answer('Votes are not gained by playing on fears.')
@@ -145,11 +146,47 @@ describe('transcribing ahead', () => {
     void t.clips[2]!.answer('Because elections pass.')
     expect(await text).toEqual(['Votes are not gained by playing on fears,', 'because elections pass.'])
   })
+  it('hears a piece under 12 s whole, unless it was told to cut early', async () => {
+    const t = setUp()
+    t.talk(6)
+    t.pause(0.3)
+    await t.clips[0]!.answer('Refund it for Maya.')
+    t.talk(4)
+    t.pause(0.3)
+    await t.clips[1]!.answer('Refund it for Maya. Then tell her.')
+    t.talk(4)
+    t.pause(0.3)
+    expect(t.clips[2]!.from).toBe(0)
+    await t.clips[2]!.answer('Refund it for Maya. Then tell her. She waits.')
+    expect(await t.end()).toEqual(['Refund it for Maya. Then tell her. She waits.'])
+  })
+  it('hears words said too softly to count as a voice, after the pause that was guessed', async () => {
+    const t = setUp()
+    t.talk(4)
+    t.pause(0.3)
+    await t.clips[0]!.answer('Ship it today.')
+    t.whisper(0.4)
+    const text = t.end()
+    expect(t.clips[1]).toMatchObject({ from: 0, to: blocksIn(4.7) })
+    void t.clips[1]!.answer('Ship it today, please.')
+    expect(await text).toEqual(['Ship it today, please.'])
+  })
+  it('guesses again after a breath in the same pause, once it is over', async () => {
+    const t = setUp()
+    t.talk(4)
+    t.pause(0.3)
+    await t.clips[0]!.answer('one')
+    t.breathe(0.5)
+    t.pause(0.1)
+    expect(t.clips).toHaveLength(1)
+    t.pause(0.1)
+    expect(t.clips).toHaveLength(2)
+  })
   it('does not take the click of the mouse on Finish for a word', async () => {
     const t = setUp()
     t.talk(4)
     t.pause(0.3)
-    t.talk(0.04)
+    t.talk(0.08)
     const text = t.end()
     expect(t.clips).toHaveLength(1)
     void t.clips[0]!.answer('All of it.')
@@ -205,8 +242,8 @@ describe('transcribing ahead', () => {
 
   // A model that hears every word, ends each clip with a full stop and starts it with a capital, as the real one does.
   const part = fc.record({ talk: fc.double({ min: 0.1, max: 4, noNaN: true }), pause: fc.double({ min: 0.2, max: 2, noNaN: true }), mark: fc.constantFrom('', '', ',', '.'), answers: fc.boolean() })
-  test.prop([fc.array(part, { minLength: 1, maxLength: 24 })])('every word is written once and in order, whenever the model answers', async parts => {
-    const t = setUp()
+  test.prop([fc.array(part, { minLength: 1, maxLength: 24 }), fc.boolean()])('every word is written once and in order, whenever the model answers', async (parts, cutEarly) => {
+    const t = setUp(cutEarly)
     /** The word each block belongs to. */
     const wordAt = new Map<number, number>()
     const letters = (n: number) => `w${String.fromCharCode(97 + (n % 26))}${n >= 26 ? 'x' : 'y'}`

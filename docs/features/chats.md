@@ -1148,10 +1148,10 @@ Chat: Dictate
             once and Today's pill opens if a voice was heard; past 0.6 s it says "Almost there". Then the caret writes the
             text in at the cursor (a selection is replaced, spaces kept; inside a sentence the capital goes unless it's a
             name, and the full stop goes when more of the draft follows). The words are transcribed ahead at each short
-            pause (0.2 s), so Finish waits only for what's left: nothing when the text of that last pause is ready. A
-            recording that goes on is cut at an earlier pause once the next text, which heard past it, has the same words
-            there: after a sentence, or inside a long one with the punctuation it has in context, never beside a number, a
-            code or an id word. Otherwise it's cut at a 0.7 s pause after 12 s, or by 30 s. The field holds the text, the caret and focus
+            pause (0.2 s), so Finish waits only for what's left: nothing when that text is ready and not even a soft
+            word came after it. Under 12 s of talking the recording is heard whole. Past that it's cut at an earlier pause
+            once the next text, which heard past it, has the same words there, never beside a number, a code or an id
+            word; or else at a 0.7 s pause after 12 s, or by 30 s. The field holds the text, the caret and focus
             before that movement, so typing ends it. Enter finishes and never sends, nor does a held Enter or any Enter for
             400 ms after the text lands. Escape or Cancel brings back the draft and its selection. Spoken digits are cleaned to digits only after an id word
             (order, number, SKU, invoice, ticket, id) with three or more, "oh" counting as a zero between them, or after
