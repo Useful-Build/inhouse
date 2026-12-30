@@ -8,7 +8,8 @@ exact match on each name and number, and word error rate.
 
 Dictation runs in the browser, so its eval does too. The latest run, its clips' texts and the code that made it are in
 `evals/results/2026-12-29-dictation-on-device.md` and the folder beside it. Run it again before changing the model files, the
-runtime or `src/dictation/{features,transcribe,pauses}.ts`, and keep every run's results.
+runtime or `src/dictation/{features,transcribe,pauses,pieces}.ts`, and keep every run's results. How long the text takes after
+Stop, on the app's own path, is in `evals/results/2026-12-30-dictation-speed.md`; its harness scores the texts too.
 
 The Whisper route this replaced, and its product-name prompt test, are in `evals/results/2026-12-05-dictation-accuracy.md`. That
 code left with the route; git has it.

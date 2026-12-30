@@ -106,7 +106,7 @@ function Setup({ control, view, step }: { control: DictationControl; view: Dicta
   const words: Record<SetupStep, [title: string, text: string]> = {
     ask: ['Set up dictation', `${DICTATION_MODEL_SIZE}, one time. Your voice never leaves this computer.`],
     permission: ['Allow the microphone', 'Your browser is asking. The mic is only on while you dictate.'],
-    down: ['Downloading dictation', `${percent}%, ${view.left}. ${then}`],
+    down: ['Downloading dictation', `${percent}%${view.left === '' ? '' : `, ${view.left}`}. ${then}`],
     open: ['Almost ready', view.waiting ? then : 'Loading it for the first time'],
     go: ['Ready', 'Just start talking'],
     offline: ["Paused, you're offline", "It carries on by itself once you're back"],

@@ -7,6 +7,7 @@ import { DICTATION_MODEL_BYTES, DICTATION_MODEL_FILES, DICTATION_MODEL_VERSION, 
 import { readTables } from './features.ts'
 import { bytesHere, download, DownloadStopped, filesReady, type Folder } from './model-files.ts'
 import { openFolder, removeVersions } from './opfs.ts'
+import { modelThreads } from './threads.ts'
 import { readTokenizer } from './tokens.ts'
 import { transcribe, type OrtSession, type SpeechModel } from './transcribe.ts'
 import { unpack } from './unpack.ts'
@@ -20,6 +21,8 @@ export type ToWorker =
   | { type: 'remove' }
   | { type: 'load' }
   | { type: 'transcribe'; id: number; audio: Float32Array<ArrayBuffer> }
+  /** Nobody needs that text any more. It isn't answered, unless it was on its way already. */
+  | { type: 'cancel'; id: number }
 
 export type FromWorker =
   | { type: 'checked'; ready: boolean; bytes: number }
@@ -33,8 +36,6 @@ export type FromWorker =
   | { type: 'text-failed'; id: number; error: string }
 
 const say = (message: FromWorker) => postMessage(message)
-/** More threads than this gain little, and a laptop needs the rest for the page. */
-const THREADS = 4
 const LOCK = 'inhouse-dictation-model'
 
 let going: AbortController | null = null
@@ -89,8 +90,7 @@ async function session(folder: Folder, name: 'encoder' | 'bridge' | 'decoder'): 
 
 async function load(): Promise<SpeechModel> {
   ort.env.wasm.wasmPaths = { mjs: glue, wasm }
-  // Threads need shared memory, which the browser gives only to an isolated page (public/_headers). Others get one.
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(THREADS, navigator.hardwareConcurrency) : 1
+  ort.env.wasm.numThreads = modelThreads()
   const folder = await openFolder(DICTATION_MODEL_VERSION)
   // One at a time: each holds its unpacked weights twice while it loads.
   const encoder = await session(folder, 'encoder')
@@ -107,6 +107,12 @@ async function load(): Promise<SpeechModel> {
 let model: Promise<SpeechModel> | null = null
 /** The clips in the order they were said: the model does one at a time. */
 let queue: Promise<void> = Promise.resolve()
+/** The clips somebody still waits for. */
+const waiting = new Set<number>()
+
+const { port1, port2 } = new MessageChannel()
+/** Lets the messages that arrived since be heard. The model's own steps never do: they only wait for each other. */
+const listen = () => new Promise<void>(resolve => { port1.onmessage = () => resolve(); port2.postMessage(null) })
 
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   switch (data.type) {
@@ -132,13 +138,18 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         say({ type: 'load-failed', error: String(e) })
       }
       return
+    case 'cancel': waiting.delete(data.id); return
     case 'transcribe':
+      waiting.add(data.id)
       queue = queue.then(async () => {
         try {
           if (!model) throw new Error('The dictation model is not loaded.')
-          say({ type: 'text', id: data.id, text: await transcribe(await model, data.audio) })
+          const text = await transcribe(await model, data.audio, async () => { await listen(); return waiting.has(data.id) })
+          if (text !== null) say({ type: 'text', id: data.id, text })
         } catch (e) {
           say({ type: 'text-failed', id: data.id, error: String(e) })
+        } finally {
+          waiting.delete(data.id)
         }
       })
   }

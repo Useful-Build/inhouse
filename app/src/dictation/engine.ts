@@ -11,7 +11,7 @@ export interface ModelStatus {
   state: ModelState
   /** How much of the download is here, 0 to 1. */
   share: number
-  /** "about 10 seconds left", while it downloads. */
+  /** "about 10 seconds left", while it downloads. '' until there's enough of it to tell. */
   left: string
 }
 

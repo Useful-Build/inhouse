@@ -1,10 +1,11 @@
 // The product's engine: the speech model in a worker on this computer. One for the whole page, so a download outlives the
 // composer that started it. The sound goes from the microphone to the worker and nowhere else.
-import { cleanDictation } from '../../shared/dictation/clean'
+import { cleanDictation, joinPieces } from '../../shared/dictation/clean'
 import { DICTATION_MODEL_BYTES } from '../../shared/dictation/model'
 import { capture, RATE } from './capture'
 import type { FromWorker, ToWorker } from './dictation.worker'
 import type { DictationEngine, Listening, ModelState, ModelStatus } from './engine'
+import type { Clip } from './pieces'
 import { finishTimeout, timeLeft } from './rules'
 
 /** The part of a Worker this uses (a fake one in the tests). */
@@ -27,7 +28,7 @@ const DEPS: DeviceEngineDeps = {
   now: () => performance.now(),
 }
 
-/** The download rate is smoothed over about this long. */
+/** The download rate is smoothed over about this long, and nothing is said about the time left before it's been measured for as long. */
 const RATE_MS = 1000
 
 export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine {
@@ -38,9 +39,12 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
   /** The question to the worker that `checked` waits for, until it's answered. */
   let asked: { done: () => void; failed: (e: Error) => void } | null = null
   let loaded: { promise: Promise<void>; done: () => void; failed: (e: Error) => void } | null = null
-  const texts = new Map<number, { done: (text: string) => void; failed: (e: Error) => void }>()
+  const texts = new Map<number, { seconds: number; done: (text: string) => void; failed: (e: Error) => void }>()
   let nextId = 0
+  /** Bytes a second, 0 until it's known. */
   let rate = 0
+  /** When the bytes started to move, and how many were here. */
+  let first: { at: number; bytes: number } | null = null
   let last = { at: 0, bytes: 0 }
 
   const set = (change: Partial<ModelStatus>) => {
@@ -69,13 +73,19 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
     }
     if (status.state === 'down' || status.state === 'open') set({ state: 'failed' })
   }
-  const measure = (bytes: number) => {
+  /** What's left to say about the time: nothing until there's a second of it to go by, as the first bytes say little. */
+  const measure = (bytes: number): string => {
     const at = deps.now()
-    const ms = at - last.at
-    if (ms <= 0) return
-    const fresh = Math.max(0, (bytes - last.bytes) / ms * 1000)
-    rate = rate === 0 ? fresh : rate + (fresh - rate) * Math.min(1, ms / RATE_MS)
-    last = { at, bytes }
+    if (!first || bytes === first.bytes) first = last = { at, bytes }
+    if (at - first.at < RATE_MS) return ''
+    const since = rate === 0 ? first : last
+    const ms = at - since.at
+    if (ms > 0) {
+      const fresh = Math.max(0, (bytes - since.bytes) / ms * 1000)
+      rate = rate === 0 ? fresh : rate + (fresh - rate) * Math.min(1, ms / RATE_MS)
+      last = { at, bytes }
+    }
+    return timeLeft(DICTATION_MODEL_BYTES - bytes, rate)
   }
 
   function hear(message: FromWorker): void {
@@ -87,8 +97,7 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
         return
       case 'check-failed': end(new Error(message.error)); return
       case 'bytes':
-        measure(message.bytes)
-        set({ share: message.bytes / DICTATION_MODEL_BYTES, left: timeLeft(DICTATION_MODEL_BYTES - message.bytes, rate) })
+        set({ share: message.bytes / DICTATION_MODEL_BYTES, left: measure(message.bytes) })
         return
       case 'downloaded':
         set({ state: 'open', share: 1 })
@@ -129,8 +138,8 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
   function begin(): void {
     if (!navigator.onLine) { set({ state: 'offline' }); return }
     rate = 0
-    last = { at: deps.now(), bytes: status.share * DICTATION_MODEL_BYTES }
-    set({ state: 'down', left: timeLeft(DICTATION_MODEL_BYTES - last.bytes, 0) })
+    first = null
+    set({ state: 'down', left: '' })
     post({ type: 'download' })
   }
   if (typeof window !== 'undefined') {
@@ -138,12 +147,22 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
     window.addEventListener('online', () => { if (status.state === 'offline') begin() })
   }
 
-  const transcribe = (audio: Float32Array<ArrayBuffer>): Promise<string> => {
+  const transcribe = (audio: Float32Array<ArrayBuffer>): Clip => {
     const id = nextId++
-    const text = new Promise<string>((done, failed) => texts.set(id, { done, failed }))
+    const seconds = audio.length / RATE
+    const text = new Promise<string>((done, failed) => texts.set(id, { seconds, done, failed }))
     text.catch(() => {}) // `finish` reads it; a cancelled recording never does.
     post({ type: 'transcribe', id, audio }, [audio.buffer])
-    return text
+    return {
+      text,
+      cancel() {
+        const waiting = texts.get(id)
+        if (!waiting) return
+        texts.delete(id)
+        post({ type: 'cancel', id })
+        waiting.failed(new DOMException('Nobody needs this text any more.', 'AbortError'))
+      },
+    }
   }
 
   return {
@@ -164,22 +183,16 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
     },
     cancelDownload() { post({ type: 'remove' }) },
     async listen(onEnd): Promise<Listening> {
-      const pieces: Promise<string>[] = []
-      let secondsWaiting = 0
-      const sound = await deps.capture(piece => {
-        const seconds = piece.length / RATE
-        secondsWaiting += seconds
-        const text = transcribe(piece)
-        void text.finally(() => { secondsWaiting -= seconds }).catch(() => {})
-        pieces.push(text)
-      }, onEnd)
+      let ready = false
+      const sound = await deps.capture(transcribe, onEnd, () => ready)
       // The model loads while they talk. `finish` waits for it, and says so if it can't.
       const model = load()
+      model.then(() => { ready = true }, () => {})
       return {
         level: sound.level,
         cancel: sound.drop,
         async finish() {
-          await sound.stop()
+          const pieces = await sound.stop()
           if (pieces.length === 0) return ''
           let timer: ReturnType<typeof setTimeout> | undefined
           const late = new Promise<never>((_, reject) => {
@@ -187,11 +200,11 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
               const error = new Error('The dictation model took too long.')
               reject(error)
               end(error)
-            }, finishTimeout(secondsWaiting))
+            }, finishTimeout([...texts.values()].reduce((sum, t) => sum + t.seconds, 0)))
           })
           const text = async () => {
             await model
-            return cleanDictation((await Promise.all(pieces)).filter(t => t !== '').join(' '))
+            return cleanDictation(joinPieces(await Promise.all(pieces)))
           }
           try { return await Promise.race([text(), late]) } finally { clearTimeout(timer) }
         },

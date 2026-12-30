@@ -1,8 +1,8 @@
 // The parts of the engine that need no model: the log-mel picture, the token text, the unpacking and the cuts at pauses.
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HOP, logMel, MELS, readTables, type MelTables } from './features'
-import { BLOCK_SECONDS, makePauses, SILENCE } from './pauses'
+import { BLOCK_SECONDS, cutAt, hushOf, SILENCE } from './pauses'
 import { readTokenizer } from './tokens'
 import { transcribe, type OrtTensor, type SpeechModel } from './transcribe'
 import { unpack } from './unpack'
@@ -75,10 +75,24 @@ describe('unpacking', () => {
 
 describe('cuts at pauses', () => {
   const blocks = (seconds: number, loudness: number) => Array.from({ length: Math.round(seconds / BLOCK_SECONDS) }, () => loudness)
-  const cutsOf = (sound: number[]) => {
-    const pauses = makePauses()
-    return sound.map(pauses).filter(n => n > 0).map(n => n * BLOCK_SECONDS)
+  /** The open piece after each block, and what's cut off it. */
+  const cuts = (sound: number[]) => {
+    let piece: number[] = []
+    return sound.map(loudness => {
+      piece.push(loudness)
+      const held = piece.length
+      const cut = cutAt(piece)
+      piece = piece.slice(cut)
+      return { held, cut }
+    })
   }
+  const cutsOf = (sound: number[]) => cuts(sound).filter(c => c.cut > 0).map(c => c.cut * BLOCK_SECONDS)
+  it('finds what nobody can be heard in: under twice the room, never louder than a pause', () => {
+    expect(hushOf([...blocks(1, 0.0001), ...blocks(5, 0.1)])).toBe(0.002)
+    expect(hushOf([...blocks(1, 0.0015), ...blocks(5, 0.1)])).toBe(0.003)
+    expect(hushOf([...blocks(1, 0.02), ...blocks(5, 0.1)])).toBe(SILENCE)
+    expect(hushOf([])).toBe(0.002)
+  })
   it('leaves a short dictation whole, pauses and all', () => expect(cutsOf([...blocks(5, 0.1), ...blocks(2, 0), ...blocks(4, 0.1)])).toEqual([]))
   it('cuts in the middle of a real pause once there is enough before it', () => {
     const [cut] = cutsOf([...blocks(14, 0.1), ...blocks(1, 0), ...blocks(5, 0.1)])
@@ -88,14 +102,9 @@ describe('cuts at pauses', () => {
   it('does not cut at the short gap between two words', () => expect(cutsOf([...blocks(14, 0.1), ...blocks(0.4, 0), ...blocks(5, 0.1)])).toEqual([]))
   it('does not cut a stretch of silence that nobody has spoken in', () => expect(cutsOf(blocks(20, 0))).toEqual([]))
   test.prop([fc.array(fc.tuple(fc.double({ min: 0.1, max: 8, noNaN: true }), fc.constantFrom(0, SILENCE * 2, 0.1)), { maxLength: 40 })])('never leaves a piece longer than the model takes, and never cuts more than there is', parts => {
-    const pauses = makePauses()
-    let held = 0
-    for (const loudness of parts.flatMap(([s, l]) => blocks(s, l))) {
-      held++
-      const cut = pauses(loudness)
+    for (const { held, cut } of cuts(parts.flatMap(([s, l]) => blocks(s, l)))) {
       expect(cut).toBeLessThanOrEqual(held)
-      held -= cut
-      expect(held * BLOCK_SECONDS).toBeLessThanOrEqual(30)
+      expect((held - cut) * BLOCK_SECONDS).toBeLessThanOrEqual(30)
     }
   })
 })
@@ -133,6 +142,19 @@ describe('writing a clip down', () => {
   it('fails when the model repeats itself for ever, and when a clip is longer than it takes', async () => {
     await expect(transcribe(scripted(Array(500).fill(5)).model, clip)).rejects.toThrow('repeating')
     await expect(transcribe(scripted([]).model, new Float32Array(36 * 16_000))).rejects.toThrow('longer')
+  })
+  it('stops between two steps once nobody wants the text', async () => {
+    const s = scripted([5, 6, 5])
+    expect(await transcribe(s.model, clip, async () => s.inputs.length < 2)).toBeNull()
+    expect(s.inputs).toHaveLength(2)
+    expect(s.open()).toBe(0)
+  })
+  it('never starts on a clip that was cancelled while it waited', async () => {
+    const s = scripted([5])
+    const encoder = vi.spyOn(s.model.encoder, 'run')
+    expect(await transcribe(s.model, clip, async () => false)).toBeNull()
+    expect(encoder).not.toHaveBeenCalled()
+    expect(s.open()).toBe(0)
   })
   it('frees the memory it took outside JavaScript', async () => {
     const s = scripted([5, 6, 5])

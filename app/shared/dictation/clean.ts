@@ -3,6 +3,7 @@
 // with three or more of them, or right after "hash" with one or more. Every other word comes back exactly as it was.
 //   "order four eight two one three"  ->  "order 48213"
 //   "hash four eight two"             ->  "#482"
+//   "hash 204"                        ->  "#204"                  (the model wrote the digits itself)
 //   "one two three go"                ->  "one two three go"      (no id word: counting, not an id)
 //   "ticket one two people"           ->  "ticket one two people" (two words: a quantity)
 //   "order two oh nine three one"     ->  "order 20931"           (an "oh" between two digit words is a zero)
@@ -91,6 +92,39 @@ function joinedGroups(parts: string[], i: number): { value: string; from: number
   return GROUP_ID_WORDS.has(prev.core) || orderNumber ? { value: `${parts[i - 2]} ${digits}${m[3]}`, from: i - 2 } : null
 }
 
+/** Digits the model wrote itself, with sentence punctuation after. */
+const WRITTEN = /^\d+[.,;:!?]*$/
+
+/** Whether the word can be part of a number, a code or an id, which people also pause inside: "LAMP-seven", "order", "MWB", "four". */
+function partOfCode(word: string): boolean {
+  const core = word.replace(/^[^A-Za-z\d]+|[^A-Za-z\d]+$/g, '')
+  if (core === 'I') return false
+  const small = core.toLowerCase()
+  if (small === HASH || ID_WORDS.has(small)) return true
+  return core.split('-').some(part => !/^\D*[a-z]\D*$/.test(part) || part.toLowerCase() in DIGITS || continuesNumber(part))
+}
+
+/**
+ * Where a recording can be cut, by hearing the pause twice. `said` is what the model wrote when it heard up to a pause, and
+ * `text` what it wrote when it heard on. The first answer ends a sentence at nearly every pause, so only the second one
+ * counts: the same words, with the punctuation they have in context. Null when the words changed, or when an id, a code or
+ * a number may run across the pause.
+ */
+export function splitAfter(text: string, said: string): { head: string; tail: string; sentence: boolean } | null {
+  const now = text.split(/\s+/)
+  const before = said.split(/\s+/)
+  const same = (a: string, b: string) => a.toLowerCase().replace(/[^a-z\d]/g, '') === b.toLowerCase().replace(/[^a-z\d]/g, '')
+  if (said === '' || now.length <= before.length || !before.every((w, i) => same(w, now[i]!))) return null
+  const last = now[before.length - 1]!
+  if (partOfCode(last) || partOfCode(now[before.length]!)) return null
+  return { head: now.slice(0, before.length).join(' '), tail: now.slice(before.length).join(' '), sentence: /[^.][.?!]$/.test(last) }
+}
+
+/** The pieces of one recording as one text. The model ends a sentence at the end of every piece: a next one that starts small says it went on. */
+export function joinPieces(texts: readonly string[]): string {
+  return texts.filter(t => t !== '').reduce((all, t) => (all === '' ? t : `${/^[a-z]+(?![A-Za-z])/.test(t) ? all.replace(/\.+$/, '') : all} ${t}`), '')
+}
+
 export function cleanDictation(text: string): string {
   // Odd entries are the whitespace between words (kept as it was); even entries are the words.
   const parts = text.split(/(\s+)/)
@@ -105,6 +139,12 @@ export function cleanDictation(text: string): string {
   let i = 0
   while (i < parts.length) {
     const lead = word(parts[i]!)
+    // "Hash 12 fifty" may be a longer number: left alone, as with spoken digits.
+    if (lead?.core === HASH && lead.trail === '' && parts[i + 1] === ' ' && WRITTEN.test(parts[i + 2] ?? '') && !(/\d$/.test(parts[i + 2]!) && parts[i + 3] === ' ' && continuesNumber(parts[i + 4] ?? ''))) {
+      out.push(`#${parts[i + 2]}`)
+      i += 3
+      continue
+    }
     if (lead && lead.trail === '' && (lead.core === HASH || ID_WORDS.has(lead.core)) && parts[i + 1] === ' ') {
       let end = -1
       let digits = ''

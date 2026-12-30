@@ -1,0 +1,6033 @@
+{
+ "at": "2026-12-30T10:06:38.338Z",
+ "machine": [
+  "Apple M4",
+  "10"
+ ],
+ "sides": [
+  {
+   "label": "before",
+   "ref": "05bbc0161",
+   "commit": "05bbc0161d5cacd8b16a7cbf0af5bace5cfbee03"
+  },
+  {
+   "label": "now",
+   "ref": "56b15e316",
+   "commit": "56b15e3167a62bb829fbfa670f328d01ae28a6ee"
+  }
+ ],
+ "busy": [
+  {
+   "what": "set up",
+   "cores": [
+    1.3
+   ]
+  },
+  {
+   "what": "live: before, round 1, 4 threads",
+   "cores": [
+    0.8,
+    1,
+    0.5,
+    1,
+    0.6,
+    0.9,
+    8.4,
+    6,
+    6.9,
+    8.3,
+    8,
+    4.1,
+    3.5,
+    3.9,
+    4.6,
+    3.9,
+    4.9,
+    6,
+    4.7,
+    5.4,
+    5.1,
+    4.3,
+    2.7,
+    3.9
+   ]
+  },
+  {
+   "what": "live: now, round 1, 4 threads",
+   "cores": [
+    0.4,
+    0.9,
+    0.3,
+    1.3,
+    1.5,
+    1.6,
+    1.4,
+    1.8,
+    1.4,
+    0.4,
+    0.6,
+    1.1,
+    0.3,
+    1.6,
+    0.5,
+    2.3,
+    4.4,
+    1.1,
+    0.6,
+    0.5,
+    0.5,
+    0.4,
+    0.3
+   ]
+  },
+  {
+   "what": "live: now, round 2, 4 threads",
+   "cores": [
+    0.6,
+    1.5,
+    1.4,
+    1.3,
+    1.5,
+    1.2,
+    0.7,
+    0.1,
+    0.1,
+    0.5,
+    0.1,
+    0.1,
+    0.4,
+    0.2,
+    0.3,
+    1,
+    1.4,
+    0.4,
+    1.5,
+    0.3,
+    0.3,
+    1.3,
+    0.2,
+    0.1
+   ]
+  },
+  {
+   "what": "live: before, round 2, 4 threads",
+   "cores": [
+    0.4,
+    0.4,
+    0.1,
+    0.2,
+    0.1,
+    1,
+    0.1,
+    0.1,
+    0.1,
+    0.7,
+    0.1,
+    0.1,
+    0.1,
+    0.8,
+    0.1,
+    3,
+    1.5,
+    1.7,
+    0.3,
+    2.4,
+    2.4,
+    1.3,
+    0.3,
+    2.1
+   ]
+  },
+  {
+   "what": "live: before, round 3, 4 threads",
+   "cores": [
+    0.1,
+    0.2,
+    0.1,
+    0.8,
+    5.5,
+    2.6,
+    0.8,
+    0.3,
+    0.1,
+    0.2,
+    0.5,
+    0.3,
+    0.2,
+    3.2,
+    1.9,
+    2,
+    3.3,
+    1.3,
+    1.1,
+    1.4,
+    1.2,
+    1.1,
+    0.1
+   ]
+  },
+  {
+   "what": "live: now, round 3, 4 threads",
+   "cores": [
+    1.1,
+    0.7,
+    0.3,
+    0.1,
+    0.7,
+    0.1,
+    0.2,
+    0.2,
+    0.1,
+    0.9,
+    0.2,
+    0.2,
+    0.1,
+    0.5,
+    0,
+    0.1,
+    0.1,
+    0.2,
+    0.1,
+    0.2,
+    0.1,
+    0.1
+   ]
+  },
+  {
+   "what": "live: now, round 4, 4 threads",
+   "cores": [
+    0.4,
+    0.1,
+    0.2,
+    0.2,
+    0.2,
+    0.5,
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.1,
+    0.4,
+    0.2,
+    0.3,
+    0.1,
+    0.3,
+    0.2,
+    0.3,
+    0.2,
+    0.1,
+    0.3,
+    0.1,
+    0.1
+   ]
+  },
+  {
+   "what": "live: before, round 4, 4 threads",
+   "cores": [
+    0.6,
+    0.1,
+    0.3,
+    0.1,
+    0.3,
+    1.2,
+    0.3,
+    0.1,
+    0.4,
+    0.1,
+    0.3,
+    0.1,
+    0.3,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.3,
+    0.3,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.2
+   ]
+  },
+  {
+   "what": "live: before, round 5, 4 threads",
+   "cores": [
+    0.1,
+    0.2,
+    0.1,
+    0.1,
+    0.1,
+    0.9,
+    1.1,
+    0.1,
+    0.1,
+    0.2,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.2,
+    0.1,
+    0.2,
+    0.1,
+    0.2,
+    0.2,
+    0.2,
+    0,
+    0.2,
+    0.1
+   ]
+  },
+  {
+   "what": "live: now, round 5, 4 threads",
+   "cores": [
+    0.5,
+    0.1,
+    0.2,
+    0.4,
+    0.2,
+    0.1,
+    0.2,
+    0.1,
+    0.4,
+    0.5,
+    0.4,
+    0.1,
+    0.2,
+    0.4,
+    0.2,
+    0.1,
+    0.1,
+    0.6,
+    0.1,
+    0.1,
+    0.1,
+    0.6,
+    0.1
+   ]
+  },
+  {
+   "what": "live: before, round 1, 1 thread",
+   "cores": [
+    0.4,
+    0.2,
+    0.4,
+    0.1,
+    0.2,
+    0.5,
+    0.2,
+    0.1,
+    0.7,
+    0.2,
+    0.2,
+    0
+   ]
+  },
+  {
+   "what": "live: now, round 1, 1 thread",
+   "cores": [
+    0.1,
+    0.2,
+    0.1,
+    0.2,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.9,
+    0.1,
+    0.1
+   ]
+  },
+  {
+   "what": "live: now, round 2, 1 thread",
+   "cores": [
+    0.6,
+    0.4,
+    0.1,
+    0.2,
+    0.4,
+    0.2,
+    0.1,
+    0.2,
+    0.1,
+    1.2,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "what": "live: before, round 2, 1 thread",
+   "cores": [
+    0.6,
+    0.1,
+    0.3,
+    0.1,
+    3.8,
+    1.4,
+    1.2,
+    0.1,
+    5,
+    0.8,
+    0.1,
+    0.2
+   ]
+  },
+  {
+   "what": "live: before, round 3, 1 thread",
+   "cores": [
+    0.4,
+    0.1,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.9,
+    1.7,
+    1.2,
+    0.1,
+    1.8,
+    0.6
+   ]
+  },
+  {
+   "what": "live: now, round 3, 1 thread",
+   "cores": [
+    0.1,
+    0.1,
+    0.2,
+    1.4,
+    0.1,
+    0.1,
+    1.4,
+    0.2,
+    0.1,
+    0.1,
+    0.1,
+    0.1
+   ]
+  },
+  {
+   "what": "live: now, round 4, 1 thread",
+   "cores": [
+    0.5,
+    0.1,
+    1,
+    1.2,
+    1.3,
+    5.8,
+    2,
+    1.9,
+    0.2,
+    0.1,
+    3.8,
+    2.6
+   ]
+  },
+  {
+   "what": "live: before, round 4, 1 thread",
+   "cores": [
+    0.4,
+    0.2,
+    0.1,
+    0.2,
+    0.2,
+    2,
+    2.4,
+    0.2,
+    0.1,
+    0.3,
+    0.6,
+    1.8
+   ]
+  },
+  {
+   "what": "live: before, round 5, 1 thread",
+   "cores": [
+    1.4,
+    0.1,
+    0.3,
+    2,
+    0.2,
+    0.1,
+    0.4,
+    0.2,
+    0.2,
+    0.1,
+    0.4,
+    0.1
+   ]
+  },
+  {
+   "what": "live: now, round 5, 1 thread",
+   "cores": [
+    0.5,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.1,
+    0.4,
+    0.5,
+    0.1,
+    0.2,
+    0.1,
+    0.3
+   ]
+  }
+ ],
+ "stages": [],
+ "live": [
+  {
+   "side": "before",
+   "others": 0.5499999999999999,
+   "round": 0,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 0.6,
+   "ms": 969.085000038147,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -9698,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8212,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 8,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.6014375
+    },
+    {
+     "at": 969,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.9219999999999999,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 803.4700000286102,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1065
+    },
+    {
+     "at": 803,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 8.524,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 1002.3000000715256,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.4215
+    },
+    {
+     "at": 1002,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 8.490999999999996,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 1053.070000052452,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.898875
+    },
+    {
+     "at": 1053,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 4.5569999999999995,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 1",
+   "kind": "30 s",
+   "seconds": 29.840125,
+   "lag": 0.3,
+   "ms": 810.1449999809265,
+   "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10196,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 19.64
+    },
+    {
+     "at": -8649,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    },
+    {
+     "at": 3,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 10.5343125
+    },
+    {
+     "at": 810,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 3.8659999999999997,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 2",
+   "kind": "30 s",
+   "seconds": 29.71875,
+   "lag": 0.6,
+   "ms": 457.9799998998642,
+   "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where One third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -5400,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 24.6
+    },
+    {
+     "at": -3431,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where"
+    },
+    {
+     "at": 1,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 5.7426875
+    },
+    {
+     "at": 458,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "One third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.4,
+   "round": 0,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 0.6,
+   "ms": 927.4750000238419,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -9596,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8097,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": -5813,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 3.76
+    },
+    {
+     "at": -5263,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis."
+    },
+    {
+     "at": -391,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 9.18
+    },
+    {
+     "at": 1,
+     "from": "page",
+     "type": "cancel",
+     "id": 1
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.56
+    },
+    {
+     "at": 927,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 1.272,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 874.5750000476837,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -9173,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 0.94
+    },
+    {
+     "at": -8967,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "And if you look."
+    },
+    {
+     "at": -2329,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 7.78
+    },
+    {
+     "at": -1605,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year."
+    },
+    {
+     "at": -68,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 10.04
+    },
+    {
+     "at": 875,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 1.4460000000000002,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 436.5899999141693,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -7045,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 2.38
+    },
+    {
+     "at": -6742,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "They have continually reinterpreted"
+    },
+    {
+     "at": -5541,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 3.88
+    },
+    {
+     "at": -5072,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "They have continually reinterpreted, misinterpreted"
+    },
+    {
+     "at": -379,
+     "from": "page",
+     "type": "transcribe",
+     "id": 8,
+     "seconds": 9.04
+    },
+    {
+     "at": 437,
+     "from": "worker",
+     "type": "text",
+     "id": 8,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.385,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 36.514999985694885,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -8339,
+     "from": "page",
+     "type": "transcribe",
+     "id": 9,
+     "seconds": 2.56
+    },
+    {
+     "at": -8055,
+     "from": "worker",
+     "type": "text",
+     "id": 9,
+     "text": "We don't have any breakdown of..."
+    },
+    {
+     "at": -6197,
+     "from": "page",
+     "type": "transcribe",
+     "id": 10,
+     "seconds": 4.7
+    },
+    {
+     "at": -5726,
+     "from": "worker",
+     "type": "text",
+     "id": 10,
+     "text": "We don't have any breakdown of democratized products for you."
+    },
+    {
+     "at": -4835,
+     "from": "page",
+     "type": "transcribe",
+     "id": 11,
+     "seconds": 6.06
+    },
+    {
+     "at": -4252,
+     "from": "worker",
+     "type": "text",
+     "id": 11,
+     "text": "We don't have any breakdown of democratized products for you in terms of."
+    },
+    {
+     "at": -3430,
+     "from": "page",
+     "type": "transcribe",
+     "id": 12,
+     "seconds": 7.46
+    },
+    {
+     "at": -2770,
+     "from": "worker",
+     "type": "text",
+     "id": 12,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think."
+    },
+    {
+     "at": -1555,
+     "from": "page",
+     "type": "transcribe",
+     "id": 13,
+     "seconds": 9.34
+    },
+    {
+     "at": -829,
+     "from": "worker",
+     "type": "text",
+     "id": 13,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    },
+    {
+     "at": -774,
+     "from": "page",
+     "type": "transcribe",
+     "id": 14,
+     "seconds": 10.12
+    },
+    {
+     "at": 36,
+     "from": "worker",
+     "type": "text",
+     "id": 14,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 3.6480000000000024,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 1",
+   "kind": "30 s",
+   "seconds": 29.840125,
+   "lag": 0.3,
+   "ms": 1182.9500000476837,
+   "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also with the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -29230,
+     "from": "page",
+     "type": "transcribe",
+     "id": 15,
+     "seconds": 0.94
+    },
+    {
+     "at": -29044,
+     "from": "worker",
+     "type": "text",
+     "id": 15,
+     "text": "And if you look..."
+    },
+    {
+     "at": -22406,
+     "from": "page",
+     "type": "transcribe",
+     "id": 16,
+     "seconds": 7.76
+    },
+    {
+     "at": -21669,
+     "from": "worker",
+     "type": "text",
+     "id": 16,
+     "text": "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year."
+    },
+    {
+     "at": -20128,
+     "from": "page",
+     "type": "transcribe",
+     "id": 17,
+     "seconds": 10.04
+    },
+    {
+     "at": -19336,
+     "from": "worker",
+     "type": "text",
+     "id": 17,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    },
+    {
+     "at": -13805,
+     "from": "page",
+     "type": "transcribe",
+     "id": 18,
+     "seconds": 16.36
+    },
+    {
+     "at": -12584,
+     "from": "worker",
+     "type": "text",
+     "id": 18,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also with the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential"
+    },
+    {
+     "at": -12105,
+     "from": "page",
+     "type": "transcribe",
+     "id": 19,
+     "seconds": 18.06
+    },
+    {
+     "at": -10776,
+     "from": "worker",
+     "type": "text",
+     "id": 19,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also with the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation."
+    },
+    {
+     "at": -10687,
+     "from": "page",
+     "type": "transcribe",
+     "id": 20,
+     "seconds": 19.48
+    },
+    {
+     "at": -9448,
+     "from": "page",
+     "type": "transcribe",
+     "id": 21,
+     "seconds": 1.08
+    },
+    {
+     "at": -9182,
+     "from": "worker",
+     "type": "text",
+     "id": 20,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also with the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation with third countries."
+    },
+    {
+     "at": -9013,
+     "from": "worker",
+     "type": "text",
+     "id": 21,
+     "text": "We expect."
+    },
+    {
+     "at": -1267,
+     "from": "page",
+     "type": "transcribe",
+     "id": 22,
+     "seconds": 9.26
+    },
+    {
+     "at": 1,
+     "from": "page",
+     "type": "cancel",
+     "id": 22
+    },
+    {
+     "at": 3,
+     "from": "page",
+     "type": "transcribe",
+     "id": 23,
+     "seconds": 10.52
+    },
+    {
+     "at": 5,
+     "from": "worker",
+     "type": "text",
+     "id": 22,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    },
+    {
+     "at": 1183,
+     "from": "worker",
+     "type": "text",
+     "id": 23,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.615,
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 2",
+   "kind": "30 s",
+   "seconds": 29.71875,
+   "lag": 0.6,
+   "ms": 73.55000007152557,
+   "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where One third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -29854,
+     "from": "page",
+     "type": "transcribe",
+     "id": 24,
+     "seconds": 0.5
+    },
+    {
+     "at": -29700,
+     "from": "worker",
+     "type": "text",
+     "id": 24,
+     "text": "moment."
+    },
+    {
+     "at": -24934,
+     "from": "page",
+     "type": "transcribe",
+     "id": 25,
+     "seconds": 5.42
+    },
+    {
+     "at": -24422,
+     "from": "worker",
+     "type": "text",
+     "id": 25,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your."
+    },
+    {
+     "at": -20632,
+     "from": "page",
+     "type": "transcribe",
+     "id": 26,
+     "seconds": 9.72
+    },
+    {
+     "at": -19825,
+     "from": "worker",
+     "type": "text",
+     "id": 26,
+     "text": "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+    },
+    {
+     "at": -19816,
+     "from": "page",
+     "type": "transcribe",
+     "id": 27,
+     "seconds": 10.54
+    },
+    {
+     "at": -18924,
+     "from": "worker",
+     "type": "text",
+     "id": 27,
+     "text": "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+    },
+    {
+     "at": -17434,
+     "from": "page",
+     "type": "transcribe",
+     "id": 28,
+     "seconds": 12.92
+    },
+    {
+     "at": -16378,
+     "from": "worker",
+     "type": "text",
+     "id": 28,
+     "text": "Moment, I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarchy. They've continually reinterpreted."
+    },
+    {
+     "at": -15927,
+     "from": "page",
+     "type": "transcribe",
+     "id": 29,
+     "seconds": 14.42
+    },
+    {
+     "at": -14754,
+     "from": "worker",
+     "type": "text",
+     "id": 29,
+     "text": "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch and they've continually reinterpreted, misinterpreted"
+    },
+    {
+     "at": -10794,
+     "from": "page",
+     "type": "transcribe",
+     "id": 30,
+     "seconds": 19.56
+    },
+    {
+     "at": -9336,
+     "from": "worker",
+     "type": "text",
+     "id": 30,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarchy. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    },
+    {
+     "at": -5888,
+     "from": "page",
+     "type": "transcribe",
+     "id": 31,
+     "seconds": 24.46
+    },
+    {
+     "at": -5397,
+     "from": "page",
+     "type": "cancel",
+     "id": 31
+    },
+    {
+     "at": -5393,
+     "from": "page",
+     "type": "transcribe",
+     "id": 32,
+     "seconds": 24.62
+    },
+    {
+     "at": -3934,
+     "from": "page",
+     "type": "transcribe",
+     "id": 33,
+     "seconds": 1.8
+    },
+    {
+     "at": -2633,
+     "from": "worker",
+     "type": "text",
+     "id": 32,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where"
+    },
+    {
+     "at": -2434,
+     "from": "worker",
+     "type": "text",
+     "id": 33,
+     "text": "one third of"
+    },
+    {
+     "at": -373,
+     "from": "page",
+     "type": "transcribe",
+     "id": 34,
+     "seconds": 5.36
+    },
+    {
+     "at": 73,
+     "from": "worker",
+     "type": "text",
+     "id": 34,
+     "text": "One third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 1.079,
+   "round": 1,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-earnings22-684.wav",
+   "kind": "10 s",
+   "seconds": 9.8601875,
+   "lag": 0.6,
+   "ms": 892.6600000858307,
+   "text": "And if you see any major impact to the product that you and your peers are, are providing to insurance clients.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10510,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -9609,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 0.88
+    },
+    {
+     "at": -9028,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": -8712,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "And if you..."
+    },
+    {
+     "at": -7948,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 2.54
+    },
+    {
+     "at": -7627,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "and if you see any major impacts."
+    },
+    {
+     "at": -7088,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 3.4
+    },
+    {
+     "at": -6726,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "And if you see any major impact to the"
+    },
+    {
+     "at": -5788,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 4.7
+    },
+    {
+     "at": -5279,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "And if you see any major impact to the product."
+    },
+    {
+     "at": -1567,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 8.92
+    },
+    {
+     "at": -776,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "And if you see any major impact to the product that you and your peers are are providing to insurance clients."
+    },
+    {
+     "at": -767,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 9.72
+    },
+    {
+     "at": 1,
+     "from": "page",
+     "type": "cancel",
+     "id": 5
+    },
+    {
+     "at": 3,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 10.48
+    },
+    {
+     "at": 892,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "And if you see any major impact to the product that you and your peers are, are providing to insurance clients."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.705,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-835.wav",
+   "kind": "10 s",
+   "seconds": 8.8599375,
+   "lag": 0.3,
+   "ms": 714.6200000047684,
+   "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -3198,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 5.98
+    },
+    {
+     "at": -2666,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential"
+    },
+    {
+     "at": -1498,
+     "from": "page",
+     "type": "transcribe",
+     "id": 8,
+     "seconds": 7.68
+    },
+    {
+     "at": -785,
+     "from": "worker",
+     "type": "text",
+     "id": 8,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations."
+    },
+    {
+     "at": -76,
+     "from": "page",
+     "type": "transcribe",
+     "id": 9,
+     "seconds": 9.1
+    },
+    {
+     "at": 715,
+     "from": "worker",
+     "type": "text",
+     "id": 9,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.35600000000000004,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-705.wav",
+   "kind": "10 s",
+   "seconds": 9.7200625,
+   "lag": 0.6,
+   "ms": 442.6999999284744,
+   "text": "So on the plant health, I think you mentioned overall the one-offs where one-third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -5888,
+     "from": "page",
+     "type": "transcribe",
+     "id": 10,
+     "seconds": 4.46
+    },
+    {
+     "at": -5451,
+     "from": "worker",
+     "type": "text",
+     "id": 10,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where"
+    },
+    {
+     "at": -5447,
+     "from": "page",
+     "type": "transcribe",
+     "id": 11,
+     "seconds": 4.9
+    },
+    {
+     "at": -5014,
+     "from": "worker",
+     "type": "text",
+     "id": 11,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where"
+    },
+    {
+     "at": -3931,
+     "from": "page",
+     "type": "transcribe",
+     "id": 12,
+     "seconds": 6.42
+    },
+    {
+     "at": -3399,
+     "from": "worker",
+     "type": "text",
+     "id": 12,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where one third of"
+    },
+    {
+     "at": -363,
+     "from": "page",
+     "type": "transcribe",
+     "id": 13,
+     "seconds": 9.98
+    },
+    {
+     "at": 443,
+     "from": "worker",
+     "type": "text",
+     "id": 13,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where one-third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.091,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-652.wav",
+   "kind": "10 s",
+   "seconds": 10.04,
+   "lag": 1,
+   "ms": 821.5900000333786,
+   "text": "We do not have here Dariusz Fiderski, but we will also address production matters and the ones related to our national domestic operations.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 7,
+     "from": "page",
+     "type": "transcribe",
+     "id": 14,
+     "seconds": 11.06
+    },
+    {
+     "at": 822,
+     "from": "worker",
+     "type": "text",
+     "id": 14,
+     "text": "We do not have here Dariusz Fiderski, but we will also address production matters and the ones related to our national domestic operations."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.8989999999999998,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 3",
+   "kind": "30 s",
+   "seconds": 28.9,
+   "lag": 1,
+   "ms": 625.6000000238419,
+   "text": "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of democratized products for you. In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -28005,
+     "from": "page",
+     "type": "transcribe",
+     "id": 15,
+     "seconds": 1.92
+    },
+    {
+     "at": -27755,
+     "from": "worker",
+     "type": "text",
+     "id": 15,
+     "text": "Votes should not be gained."
+    },
+    {
+     "at": -25182,
+     "from": "page",
+     "type": "transcribe",
+     "id": 16,
+     "seconds": 4.74
+    },
+    {
+     "at": -24729,
+     "from": "worker",
+     "type": "text",
+     "id": 16,
+     "text": "Votes should not be gained by playing on people's fears and traumas."
+    },
+    {
+     "at": -23244,
+     "from": "page",
+     "type": "transcribe",
+     "id": 17,
+     "seconds": 6.68
+    },
+    {
+     "at": -22681,
+     "from": "worker",
+     "type": "text",
+     "id": 17,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass."
+    },
+    {
+     "at": -22342,
+     "from": "page",
+     "type": "transcribe",
+     "id": 18,
+     "seconds": 7.58
+    },
+    {
+     "at": -21723,
+     "from": "worker",
+     "type": "text",
+     "id": 18,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but"
+    },
+    {
+     "at": -20924,
+     "from": "page",
+     "type": "transcribe",
+     "id": 19,
+     "seconds": 9
+    },
+    {
+     "at": -20109,
+     "from": "worker",
+     "type": "text",
+     "id": 19,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain."
+    },
+    {
+     "at": -17860,
+     "from": "page",
+     "type": "transcribe",
+     "id": 20,
+     "seconds": 12.06
+    },
+    {
+     "at": -16886,
+     "from": "worker",
+     "type": "text",
+     "id": 20,
+     "text": "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of."
+    },
+    {
+     "at": -15740,
+     "from": "page",
+     "type": "transcribe",
+     "id": 21,
+     "seconds": 14.18
+    },
+    {
+     "at": -15247,
+     "from": "page",
+     "type": "cancel",
+     "id": 21
+    },
+    {
+     "at": -15244,
+     "from": "page",
+     "type": "transcribe",
+     "id": 22,
+     "seconds": 14.34
+    },
+    {
+     "at": -14382,
+     "from": "page",
+     "type": "transcribe",
+     "id": 23,
+     "seconds": 1.2
+    },
+    {
+     "at": -13767,
+     "from": "worker",
+     "type": "text",
+     "id": 22,
+     "text": "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of democratized products for you."
+    },
+    {
+     "at": -13601,
+     "from": "worker",
+     "type": "text",
+     "id": 23,
+     "text": "In terms of..."
+    },
+    {
+     "at": -12981,
+     "from": "page",
+     "type": "transcribe",
+     "id": 24,
+     "seconds": 2.6
+    },
+    {
+     "at": -12676,
+     "from": "worker",
+     "type": "text",
+     "id": 24,
+     "text": "in terms of where we think"
+    },
+    {
+     "at": -11082,
+     "from": "page",
+     "type": "transcribe",
+     "id": 25,
+     "seconds": 4.5
+    },
+    {
+     "at": -10688,
+     "from": "worker",
+     "type": "text",
+     "id": 25,
+     "text": "in terms of where we think that number could grow."
+    },
+    {
+     "at": -10303,
+     "from": "page",
+     "type": "transcribe",
+     "id": 26,
+     "seconds": 5.28
+    },
+    {
+     "at": -9857,
+     "from": "worker",
+     "type": "text",
+     "id": 26,
+     "text": "in terms of where we think that number could grow."
+    },
+    {
+     "at": -6202,
+     "from": "page",
+     "type": "transcribe",
+     "id": 27,
+     "seconds": 9.38
+    },
+    {
+     "at": -5442,
+     "from": "worker",
+     "type": "text",
+     "id": 27,
+     "text": "In terms of where we think that number could grow, there is consequently a need for improved spatial analysis."
+    },
+    {
+     "at": -785,
+     "from": "page",
+     "type": "transcribe",
+     "id": 28,
+     "seconds": 14.8
+    },
+    {
+     "at": 625,
+     "from": "worker",
+     "type": "text",
+     "id": 28,
+     "text": "In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.084,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 4",
+   "kind": "30 s",
+   "seconds": 29.6803125,
+   "lag": 0.3,
+   "ms": 800.0950000286102,
+   "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -29113,
+     "from": "page",
+     "type": "transcribe",
+     "id": 29,
+     "seconds": 0.9
+    },
+    {
+     "at": -28952,
+     "from": "worker",
+     "type": "text",
+     "id": 29,
+     "text": "And if you..."
+    },
+    {
+     "at": -27458,
+     "from": "page",
+     "type": "transcribe",
+     "id": 30,
+     "seconds": 2.56
+    },
+    {
+     "at": -27185,
+     "from": "worker",
+     "type": "text",
+     "id": 30,
+     "text": "and if you see any major impacts."
+    },
+    {
+     "at": -26616,
+     "from": "page",
+     "type": "transcribe",
+     "id": 31,
+     "seconds": 3.4
+    },
+    {
+     "at": -26304,
+     "from": "worker",
+     "type": "text",
+     "id": 31,
+     "text": "And if you see any major impact to the"
+    },
+    {
+     "at": -25316,
+     "from": "page",
+     "type": "transcribe",
+     "id": 32,
+     "seconds": 4.7
+    },
+    {
+     "at": -24929,
+     "from": "worker",
+     "type": "text",
+     "id": 32,
+     "text": "And if you see any major impact to the product."
+    },
+    {
+     "at": -21072,
+     "from": "page",
+     "type": "transcribe",
+     "id": 33,
+     "seconds": 8.94
+    },
+    {
+     "at": -20366,
+     "from": "worker",
+     "type": "text",
+     "id": 33,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    },
+    {
+     "at": -20352,
+     "from": "page",
+     "type": "transcribe",
+     "id": 34,
+     "seconds": 9.66
+    },
+    {
+     "at": -19640,
+     "from": "worker",
+     "type": "text",
+     "id": 34,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    },
+    {
+     "at": -19632,
+     "from": "page",
+     "type": "transcribe",
+     "id": 35,
+     "seconds": 10.38
+    },
+    {
+     "at": -18865,
+     "from": "worker",
+     "type": "text",
+     "id": 35,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    },
+    {
+     "at": -18571,
+     "from": "page",
+     "type": "transcribe",
+     "id": 36,
+     "seconds": 11.44
+    },
+    {
+     "at": -17748,
+     "from": "worker",
+     "type": "text",
+     "id": 36,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people."
+    },
+    {
+     "at": -15114,
+     "from": "page",
+     "type": "transcribe",
+     "id": 37,
+     "seconds": 14.9
+    },
+    {
+     "at": -14047,
+     "from": "worker",
+     "type": "text",
+     "id": 37,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up."
+    },
+    {
+     "at": -10647,
+     "from": "page",
+     "type": "transcribe",
+     "id": 38,
+     "seconds": 19.36
+    },
+    {
+     "at": -9205,
+     "from": "worker",
+     "type": "text",
+     "id": 38,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty."
+    },
+    {
+     "at": -9173,
+     "from": "page",
+     "type": "transcribe",
+     "id": 39,
+     "seconds": 1.32
+    },
+    {
+     "at": -8998,
+     "from": "worker",
+     "type": "text",
+     "id": 39,
+     "text": "If you look"
+    },
+    {
+     "at": -2330,
+     "from": "page",
+     "type": "transcribe",
+     "id": 40,
+     "seconds": 8.16
+    },
+    {
+     "at": -1641,
+     "from": "worker",
+     "type": "text",
+     "id": 40,
+     "text": "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year."
+    },
+    {
+     "at": -71,
+     "from": "page",
+     "type": "transcribe",
+     "id": 41,
+     "seconds": 10.42
+    },
+    {
+     "at": 800,
+     "from": "worker",
+     "type": "text",
+     "id": 41,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.617,
+   "round": 1,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-earnings22-684.wav",
+   "kind": "10 s",
+   "seconds": 9.8601875,
+   "lag": 0.6,
+   "ms": 934.4349999427795,
+   "text": "And if you see any major impact to the product that you and your peers are, are providing to insurance clients.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10514,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -9084,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 7,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 10.489625
+    },
+    {
+     "at": 934,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "And if you see any major impact to the product that you and your peers are, are providing to insurance clients."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.3600000000000001,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-835.wav",
+   "kind": "10 s",
+   "seconds": 8.8599375,
+   "lag": 0.3,
+   "ms": 705.3250000476837,
+   "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 9.1893125
+    },
+    {
+     "at": 705,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.11199999999999999,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-705.wav",
+   "kind": "10 s",
+   "seconds": 9.7200625,
+   "lag": 0.6,
+   "ms": 806.1699999570847,
+   "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 10.3503125
+    },
+    {
+     "at": 806,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.09000000000000002,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-652.wav",
+   "kind": "10 s",
+   "seconds": 10.04,
+   "lag": 1,
+   "ms": 819.9599999189377,
+   "text": "We do not have here Dariusz Fiderski, but we will also address production matters and the ones related to our national domestic operations.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 11.070125
+    },
+    {
+     "at": 820,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We do not have here Dariusz Fiderski, but we will also address production matters and the ones related to our national domestic operations."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 1.274,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 3",
+   "kind": "30 s",
+   "seconds": 28.9,
+   "lag": 1,
+   "ms": 813.3799999952316,
+   "text": "Votes should not be gained by playing on people's fears and traumas because elections pass but tensions remain. We don't have any breakdown of democratized products for you. In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -15222,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 14.36
+    },
+    {
+     "at": -14126,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "Votes should not be gained by playing on people's fears and traumas because elections pass but tensions remain. We don't have any breakdown of democratized products for you."
+    },
+    {
+     "at": -291,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 14.94
+    },
+    {
+     "at": 813,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.519,
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 4",
+   "kind": "30 s",
+   "seconds": 29.6803125,
+   "lag": 0.3,
+   "ms": 916.9950000047684,
+   "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10140,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 19.52
+    },
+    {
+     "at": -8655,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 10.486
+    },
+    {
+     "at": 917,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.149,
+   "round": 2,
+   "threads": 4,
+   "cold": true,
+   "clip": "3 s",
+   "kind": "3 s",
+   "seconds": 2.788,
+   "lag": 0.6,
+   "ms": 502.97499990463257,
+   "text": "Where is Order 48213 by now?",
+   "isolated": true,
+   "log": [
+    {
+     "at": -3442,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -2004,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 3.4220625
+    },
+    {
+     "at": 503,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "Where is Order Four Eight Two One Three by now?"
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 5.103999999999999,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-834.wav",
+   "kind": "10 s",
+   "seconds": 8.78,
+   "lag": 0.3,
+   "ms": 932.1199998855591,
+   "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 9.108
+    },
+    {
+     "at": 932,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 1.6529999999999998,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-663.wav",
+   "kind": "10 s",
+   "seconds": 9.9600625,
+   "lag": 0.6,
+   "ms": 913.3650000095367,
+   "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 10.5883125
+    },
+    {
+     "at": 913,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.09299999999999999,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-675.wav",
+   "kind": "10 s",
+   "seconds": 9.9201875,
+   "lag": 1,
+   "ms": 838.704999923706,
+   "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic and",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.9481875
+    },
+    {
+     "at": 839,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic and"
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 3.055,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 5",
+   "kind": "30 s",
+   "seconds": 28.858625,
+   "lag": 0.6,
+   "ms": 2284.1050000190735,
+   "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 29.4893125
+    },
+    {
+     "at": 2284,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 2.4,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 6",
+   "kind": "30 s",
+   "seconds": 29.800125,
+   "lag": 1,
+   "ms": 879.8000000715256,
+   "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but the tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10986,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 19.5
+    },
+    {
+     "at": -9558,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but the tensions remain."
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 11.3245
+    },
+    {
+     "at": 880,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 1.69,
+   "round": 2,
+   "threads": 4,
+   "cold": true,
+   "clip": "3 s",
+   "kind": "3 s",
+   "seconds": 2.788,
+   "lag": 0.6,
+   "ms": 95.41499996185303,
+   "text": "Where is Order 48213 by now?",
+   "isolated": true,
+   "log": [
+    {
+     "at": -3435,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -1924,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": -392,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 3.02
+    },
+    {
+     "at": 95,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "Where is Order Four Eight Two One Three by now?"
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.09900000000000002,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-834.wav",
+   "kind": "10 s",
+   "seconds": 8.78,
+   "lag": 0.3,
+   "ms": 620.9900000095367,
+   "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass but tensions remain.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -7180,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 1.92
+    },
+    {
+     "at": -6948,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "Votes should not be gained."
+    },
+    {
+     "at": -4358,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 4.74
+    },
+    {
+     "at": -3920,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "Votes should not be gained by playing on people's fears and traumas."
+    },
+    {
+     "at": -2396,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 6.7
+    },
+    {
+     "at": -1841,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass."
+    },
+    {
+     "at": -1516,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 7.58
+    },
+    {
+     "at": -894,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but"
+    },
+    {
+     "at": -94,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 9
+    },
+    {
+     "at": 621,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass but tensions remain."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.25500000000000006,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-663.wav",
+   "kind": "10 s",
+   "seconds": 9.9600625,
+   "lag": 0.6,
+   "ms": 410.1399999856949,
+   "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -9754,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 0.84
+    },
+    {
+     "at": -9585,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "We expect"
+    },
+    {
+     "at": -1549,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 9.04
+    },
+    {
+     "at": -769,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21."
+    },
+    {
+     "at": -371,
+     "from": "page",
+     "type": "transcribe",
+     "id": 8,
+     "seconds": 10.22
+    },
+    {
+     "at": 410,
+     "from": "worker",
+     "type": "text",
+     "id": 8,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.30000000000000004,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-675.wav",
+   "kind": "10 s",
+   "seconds": 9.9201875,
+   "lag": 1,
+   "ms": 423.0749999284744,
+   "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic and",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10468,
+     "from": "page",
+     "type": "transcribe",
+     "id": 9,
+     "seconds": 0.48
+    },
+    {
+     "at": -10297,
+     "from": "worker",
+     "type": "text",
+     "id": 9,
+     "text": "moment."
+    },
+    {
+     "at": -5542,
+     "from": "page",
+     "type": "transcribe",
+     "id": 10,
+     "seconds": 5.4
+    },
+    {
+     "at": -5028,
+     "from": "worker",
+     "type": "text",
+     "id": 10,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your."
+    },
+    {
+     "at": -1222,
+     "from": "page",
+     "type": "transcribe",
+     "id": 11,
+     "seconds": 9.72
+    },
+    {
+     "at": -428,
+     "from": "worker",
+     "type": "text",
+     "id": 11,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+    },
+    {
+     "at": -425,
+     "from": "page",
+     "type": "transcribe",
+     "id": 12,
+     "seconds": 10.52
+    },
+    {
+     "at": 423,
+     "from": "worker",
+     "type": "text",
+     "id": 12,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic and"
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.324,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 5",
+   "kind": "30 s",
+   "seconds": 28.858625,
+   "lag": 0.6,
+   "ms": 1747.1150000095367,
+   "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -27089,
+     "from": "page",
+     "type": "transcribe",
+     "id": 13,
+     "seconds": 2.4
+    },
+    {
+     "at": -26840,
+     "from": "worker",
+     "type": "text",
+     "id": 13,
+     "text": "They have continually reinterpreted"
+    },
+    {
+     "at": -26828,
+     "from": "page",
+     "type": "transcribe",
+     "id": 14,
+     "seconds": 2.66
+    },
+    {
+     "at": -26527,
+     "from": "worker",
+     "type": "text",
+     "id": 14,
+     "text": "They have continually reinterpreted."
+    },
+    {
+     "at": -25588,
+     "from": "page",
+     "type": "transcribe",
+     "id": 15,
+     "seconds": 3.9
+    },
+    {
+     "at": -25206,
+     "from": "worker",
+     "type": "text",
+     "id": 15,
+     "text": "They have continually reinterpreted, misinterpreted"
+    },
+    {
+     "at": -20445,
+     "from": "page",
+     "type": "transcribe",
+     "id": 16,
+     "seconds": 9.04
+    },
+    {
+     "at": -19679,
+     "from": "worker",
+     "type": "text",
+     "id": 16,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    },
+    {
+     "at": -19504,
+     "from": "page",
+     "type": "transcribe",
+     "id": 17,
+     "seconds": 9.98
+    },
+    {
+     "at": -18709,
+     "from": "worker",
+     "type": "text",
+     "id": 17,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    },
+    {
+     "at": -14589,
+     "from": "page",
+     "type": "transcribe",
+     "id": 18,
+     "seconds": 14.9
+    },
+    {
+     "at": -13350,
+     "from": "worker",
+     "type": "text",
+     "id": 18,
+     "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your."
+    },
+    {
+     "at": -10281,
+     "from": "page",
+     "type": "transcribe",
+     "id": 19,
+     "seconds": 19.2
+    },
+    {
+     "at": -8804,
+     "from": "worker",
+     "type": "text",
+     "id": 19,
+     "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch."
+    },
+    {
+     "at": -3501,
+     "from": "page",
+     "type": "transcribe",
+     "id": 20,
+     "seconds": 25.98
+    },
+    {
+     "at": -1564,
+     "from": "worker",
+     "type": "text",
+     "id": 20,
+     "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential"
+    },
+    {
+     "at": -383,
+     "from": "page",
+     "type": "transcribe",
+     "id": 21,
+     "seconds": 29.1
+    },
+    {
+     "at": 1747,
+     "from": "worker",
+     "type": "text",
+     "id": 21,
+     "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.069,
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 6",
+   "kind": "30 s",
+   "seconds": 29.800125,
+   "lag": 1,
+   "ms": 37.0900000333786,
+   "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -26369,
+     "from": "page",
+     "type": "transcribe",
+     "id": 22,
+     "seconds": 4.46
+    },
+    {
+     "at": -25934,
+     "from": "worker",
+     "type": "text",
+     "id": 22,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where"
+    },
+    {
+     "at": -25928,
+     "from": "page",
+     "type": "transcribe",
+     "id": 23,
+     "seconds": 4.9
+    },
+    {
+     "at": -25503,
+     "from": "worker",
+     "type": "text",
+     "id": 23,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where"
+    },
+    {
+     "at": -24410,
+     "from": "page",
+     "type": "transcribe",
+     "id": 24,
+     "seconds": 6.42
+    },
+    {
+     "at": -23823,
+     "from": "worker",
+     "type": "text",
+     "id": 24,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where one third of"
+    },
+    {
+     "at": -20845,
+     "from": "page",
+     "type": "transcribe",
+     "id": 25,
+     "seconds": 9.98
+    },
+    {
+     "at": -20079,
+     "from": "worker",
+     "type": "text",
+     "id": 25,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where one-third of the performance in health and nutrition."
+    },
+    {
+     "at": -18569,
+     "from": "page",
+     "type": "transcribe",
+     "id": 26,
+     "seconds": 12.26
+    },
+    {
+     "at": -17607,
+     "from": "worker",
+     "type": "text",
+     "id": 26,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained."
+    },
+    {
+     "at": -15750,
+     "from": "page",
+     "type": "transcribe",
+     "id": 27,
+     "seconds": 15.08
+    },
+    {
+     "at": -14639,
+     "from": "worker",
+     "type": "text",
+     "id": 27,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas."
+    },
+    {
+     "at": -13771,
+     "from": "page",
+     "type": "transcribe",
+     "id": 28,
+     "seconds": 17.06
+    },
+    {
+     "at": -12540,
+     "from": "worker",
+     "type": "text",
+     "id": 28,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass."
+    },
+    {
+     "at": -11460,
+     "from": "page",
+     "type": "transcribe",
+     "id": 29,
+     "seconds": 19.36
+    },
+    {
+     "at": -10151,
+     "from": "page",
+     "type": "transcribe",
+     "id": 30,
+     "seconds": 1.16
+    },
+    {
+     "at": -10059,
+     "from": "worker",
+     "type": "text",
+     "id": 29,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain."
+    },
+    {
+     "at": -9873,
+     "from": "worker",
+     "type": "text",
+     "id": 30,
+     "text": "We expect"
+    },
+    {
+     "at": -1944,
+     "from": "page",
+     "type": "transcribe",
+     "id": 31,
+     "seconds": 9.36
+    },
+    {
+     "at": -1166,
+     "from": "worker",
+     "type": "text",
+     "id": 31,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21."
+    },
+    {
+     "at": -764,
+     "from": "page",
+     "type": "transcribe",
+     "id": 32,
+     "seconds": 10.54
+    },
+    {
+     "at": 37,
+     "from": "worker",
+     "type": "text",
+     "id": 32,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.05800000000000001,
+   "round": 3,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 0.6,
+   "ms": 794.5049999952316,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -9596,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8162,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": -5812,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 3.76
+    },
+    {
+     "at": -5275,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis."
+    },
+    {
+     "at": -528,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 9.04
+    },
+    {
+     "at": 1,
+     "from": "page",
+     "type": "cancel",
+     "id": 1
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.56
+    },
+    {
+     "at": 794,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.134,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 786.4250000715256,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -9169,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 0.94
+    },
+    {
+     "at": -8982,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "And if you look..."
+    },
+    {
+     "at": -2323,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 7.78
+    },
+    {
+     "at": -1622,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year."
+    },
+    {
+     "at": -63,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 10.04
+    },
+    {
+     "at": 786,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.055999999999999994,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 354.06000006198883,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -7043,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 2.38
+    },
+    {
+     "at": -6766,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "They have continually reinterpreted"
+    },
+    {
+     "at": -6761,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 2.66
+    },
+    {
+     "at": -6486,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "They have continually reinterpreted."
+    },
+    {
+     "at": -5541,
+     "from": "page",
+     "type": "transcribe",
+     "id": 8,
+     "seconds": 3.88
+    },
+    {
+     "at": -5181,
+     "from": "worker",
+     "type": "text",
+     "id": 8,
+     "text": "They have continually reinterpreted, misinterpreted"
+    },
+    {
+     "at": -377,
+     "from": "page",
+     "type": "transcribe",
+     "id": 9,
+     "seconds": 9.04
+    },
+    {
+     "at": 354,
+     "from": "worker",
+     "type": "text",
+     "id": 9,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.084,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 0.43999993801116943,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -8334,
+     "from": "page",
+     "type": "transcribe",
+     "id": 10,
+     "seconds": 2.56
+    },
+    {
+     "at": -8065,
+     "from": "worker",
+     "type": "text",
+     "id": 10,
+     "text": "We don't have any breakdown of."
+    },
+    {
+     "at": -6208,
+     "from": "page",
+     "type": "transcribe",
+     "id": 11,
+     "seconds": 4.68
+    },
+    {
+     "at": -5776,
+     "from": "worker",
+     "type": "text",
+     "id": 11,
+     "text": "We don't have any breakdown of democratized products for you."
+    },
+    {
+     "at": -4848,
+     "from": "page",
+     "type": "transcribe",
+     "id": 12,
+     "seconds": 6.04
+    },
+    {
+     "at": -4297,
+     "from": "worker",
+     "type": "text",
+     "id": 12,
+     "text": "We don't have any breakdown of democratized products for you in terms of."
+    },
+    {
+     "at": -3449,
+     "from": "page",
+     "type": "transcribe",
+     "id": 13,
+     "seconds": 7.44
+    },
+    {
+     "at": -2853,
+     "from": "worker",
+     "type": "text",
+     "id": 13,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think."
+    },
+    {
+     "at": -1550,
+     "from": "page",
+     "type": "transcribe",
+     "id": 14,
+     "seconds": 9.34
+    },
+    {
+     "at": -837,
+     "from": "worker",
+     "type": "text",
+     "id": 14,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    },
+    {
+     "at": -770,
+     "from": "page",
+     "type": "transcribe",
+     "id": 15,
+     "seconds": 10.12
+    },
+    {
+     "at": -12,
+     "from": "worker",
+     "type": "text",
+     "id": 15,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.41200000000000003,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 1",
+   "kind": "30 s",
+   "seconds": 29.840125,
+   "lag": 0.3,
+   "ms": 718.5750000476837,
+   "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also with the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -29230,
+     "from": "page",
+     "type": "transcribe",
+     "id": 16,
+     "seconds": 0.94
+    },
+    {
+     "at": -29049,
+     "from": "worker",
+     "type": "text",
+     "id": 16,
+     "text": "And if you look..."
+    },
+    {
+     "at": -22406,
+     "from": "page",
+     "type": "transcribe",
+     "id": 17,
+     "seconds": 7.76
+    },
+    {
+     "at": -21698,
+     "from": "worker",
+     "type": "text",
+     "id": 17,
+     "text": "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year."
+    },
+    {
+     "at": -20128,
+     "from": "page",
+     "type": "transcribe",
+     "id": 18,
+     "seconds": 10.04
+    },
+    {
+     "at": -19329,
+     "from": "worker",
+     "type": "text",
+     "id": 18,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    },
+    {
+     "at": -13800,
+     "from": "page",
+     "type": "transcribe",
+     "id": 19,
+     "seconds": 16.36
+    },
+    {
+     "at": -12560,
+     "from": "worker",
+     "type": "text",
+     "id": 19,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also with the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential"
+    },
+    {
+     "at": -12105,
+     "from": "page",
+     "type": "transcribe",
+     "id": 20,
+     "seconds": 18.06
+    },
+    {
+     "at": -10775,
+     "from": "worker",
+     "type": "text",
+     "id": 20,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also with the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation."
+    },
+    {
+     "at": -10687,
+     "from": "page",
+     "type": "transcribe",
+     "id": 21,
+     "seconds": 19.48
+    },
+    {
+     "at": -9448,
+     "from": "page",
+     "type": "transcribe",
+     "id": 22,
+     "seconds": 1.08
+    },
+    {
+     "at": -9229,
+     "from": "worker",
+     "type": "text",
+     "id": 21,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also with the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation with third countries."
+    },
+    {
+     "at": -9069,
+     "from": "worker",
+     "type": "text",
+     "id": 22,
+     "text": "We expect."
+    },
+    {
+     "at": -1263,
+     "from": "page",
+     "type": "transcribe",
+     "id": 23,
+     "seconds": 9.26
+    },
+    {
+     "at": -519,
+     "from": "worker",
+     "type": "text",
+     "id": 23,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    },
+    {
+     "at": -66,
+     "from": "page",
+     "type": "transcribe",
+     "id": 24,
+     "seconds": 10.46
+    },
+    {
+     "at": 718,
+     "from": "worker",
+     "type": "text",
+     "id": 24,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.5159999999999999,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 2",
+   "kind": "30 s",
+   "seconds": 29.71875,
+   "lag": 0.6,
+   "ms": 78.92499995231628,
+   "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where One third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -29851,
+     "from": "page",
+     "type": "transcribe",
+     "id": 25,
+     "seconds": 0.5
+    },
+    {
+     "at": -29706,
+     "from": "worker",
+     "type": "text",
+     "id": 25,
+     "text": "moment."
+    },
+    {
+     "at": -24932,
+     "from": "page",
+     "type": "transcribe",
+     "id": 26,
+     "seconds": 5.42
+    },
+    {
+     "at": -24382,
+     "from": "worker",
+     "type": "text",
+     "id": 26,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your."
+    },
+    {
+     "at": -20632,
+     "from": "page",
+     "type": "transcribe",
+     "id": 27,
+     "seconds": 9.72
+    },
+    {
+     "at": -19847,
+     "from": "worker",
+     "type": "text",
+     "id": 27,
+     "text": "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+    },
+    {
+     "at": -19832,
+     "from": "page",
+     "type": "transcribe",
+     "id": 28,
+     "seconds": 10.52
+    },
+    {
+     "at": -19009,
+     "from": "worker",
+     "type": "text",
+     "id": 28,
+     "text": "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+    },
+    {
+     "at": -17431,
+     "from": "page",
+     "type": "transcribe",
+     "id": 29,
+     "seconds": 12.92
+    },
+    {
+     "at": -16366,
+     "from": "worker",
+     "type": "text",
+     "id": 29,
+     "text": "Moment, I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarchy. They've continually reinterpreted."
+    },
+    {
+     "at": -15926,
+     "from": "page",
+     "type": "transcribe",
+     "id": 30,
+     "seconds": 14.42
+    },
+    {
+     "at": -14809,
+     "from": "worker",
+     "type": "text",
+     "id": 30,
+     "text": "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch and they've continually reinterpreted, misinterpreted"
+    },
+    {
+     "at": -10790,
+     "from": "page",
+     "type": "transcribe",
+     "id": 31,
+     "seconds": 19.56
+    },
+    {
+     "at": -9307,
+     "from": "worker",
+     "type": "text",
+     "id": 31,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarchy. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    },
+    {
+     "at": -5885,
+     "from": "page",
+     "type": "transcribe",
+     "id": 32,
+     "seconds": 24.46
+    },
+    {
+     "at": -5396,
+     "from": "page",
+     "type": "cancel",
+     "id": 32
+    },
+    {
+     "at": -5392,
+     "from": "page",
+     "type": "transcribe",
+     "id": 33,
+     "seconds": 24.62
+    },
+    {
+     "at": -3933,
+     "from": "page",
+     "type": "transcribe",
+     "id": 34,
+     "seconds": 1.8
+    },
+    {
+     "at": -2629,
+     "from": "worker",
+     "type": "text",
+     "id": 33,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where"
+    },
+    {
+     "at": -2425,
+     "from": "worker",
+     "type": "text",
+     "id": 34,
+     "text": "one third of"
+    },
+    {
+     "at": -372,
+     "from": "page",
+     "type": "transcribe",
+     "id": 35,
+     "seconds": 5.36
+    },
+    {
+     "at": 79,
+     "from": "worker",
+     "type": "text",
+     "id": 35,
+     "text": "One third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.174,
+   "round": 3,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 0.6,
+   "ms": 890.1150000095367,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -9595,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8176,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.5724375
+    },
+    {
+     "at": 890,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.254,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 834.2150000333786,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1123125
+    },
+    {
+     "at": 834,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.11000000000000001,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 753.0550000667572,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.4273125
+    },
+    {
+     "at": 753,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.336,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 835.6549999713898,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.8959375
+    },
+    {
+     "at": 836,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.10800000000000003,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 1",
+   "kind": "30 s",
+   "seconds": 29.840125,
+   "lag": 0.3,
+   "ms": 808.6500000953674,
+   "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10195,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 19.64
+    },
+    {
+     "at": -8751,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    },
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 10.5343125
+    },
+    {
+     "at": 809,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.067,
+   "round": 3,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 2",
+   "kind": "30 s",
+   "seconds": 29.71875,
+   "lag": 0.6,
+   "ms": 470.40499997138977,
+   "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where One third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -5382,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 24.62
+    },
+    {
+     "at": -3522,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where"
+    },
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 5.7285
+    },
+    {
+     "at": 470,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "One third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.273,
+   "round": 4,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-earnings22-684.wav",
+   "kind": "10 s",
+   "seconds": 9.8601875,
+   "lag": 0.6,
+   "ms": 962.3250000476837,
+   "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10521,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -9121,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 10.50125
+    },
+    {
+     "at": 962,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.415,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-835.wav",
+   "kind": "10 s",
+   "seconds": 8.8599375,
+   "lag": 0.3,
+   "ms": 749.7799999713898,
+   "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 9.195125
+    },
+    {
+     "at": 750,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.16399999999999998,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-705.wav",
+   "kind": "10 s",
+   "seconds": 9.7200625,
+   "lag": 0.6,
+   "ms": 769.4199999570847,
+   "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 10.347375
+    },
+    {
+     "at": 769,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.10700000000000001,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-652.wav",
+   "kind": "10 s",
+   "seconds": 10.04,
+   "lag": 1,
+   "ms": 851.1100000143051,
+   "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 11.070125
+    },
+    {
+     "at": 851,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.068,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 3",
+   "kind": "30 s",
+   "seconds": 28.9,
+   "lag": 1,
+   "ms": 693.8999999761581,
+   "text": "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of democratized products for you. In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -15241,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 14.34
+    },
+    {
+     "at": -14178,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of democratized products for you."
+    },
+    {
+     "at": -419,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 14.82
+    },
+    {
+     "at": 694,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.20900000000000002,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 4",
+   "kind": "30 s",
+   "seconds": 29.6803125,
+   "lag": 0.3,
+   "ms": 818.9449999332428,
+   "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10138,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 19.52
+    },
+    {
+     "at": -8735,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 10.486
+    },
+    {
+     "at": 819,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.063,
+   "round": 4,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-earnings22-684.wav",
+   "kind": "10 s",
+   "seconds": 9.8601875,
+   "lag": 0.6,
+   "ms": 609.75,
+   "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10523,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -9600,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 0.9
+    },
+    {
+     "at": -9139,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": -8817,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "And if you..."
+    },
+    {
+     "at": -7943,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 2.56
+    },
+    {
+     "at": -7628,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "and if you see any major impacts."
+    },
+    {
+     "at": -7104,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 3.4
+    },
+    {
+     "at": -6763,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "And if you see any major impact to the"
+    },
+    {
+     "at": -5800,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 4.7
+    },
+    {
+     "at": -5386,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "And if you see any major impact to the product."
+    },
+    {
+     "at": -1555,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 8.94
+    },
+    {
+     "at": -824,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    },
+    {
+     "at": -822,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 9.68
+    },
+    {
+     "at": -123,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    },
+    {
+     "at": -119,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 10.38
+    },
+    {
+     "at": 609,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.3610000000000001,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-835.wav",
+   "kind": "10 s",
+   "seconds": 8.8599375,
+   "lag": 0.3,
+   "ms": 621.0349999666214,
+   "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -3204,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 5.98
+    },
+    {
+     "at": -2710,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential"
+    },
+    {
+     "at": -1484,
+     "from": "page",
+     "type": "transcribe",
+     "id": 8,
+     "seconds": 7.7
+    },
+    {
+     "at": -861,
+     "from": "worker",
+     "type": "text",
+     "id": 8,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations."
+    },
+    {
+     "at": -85,
+     "from": "page",
+     "type": "transcribe",
+     "id": 9,
+     "seconds": 9.1
+    },
+    {
+     "at": 621,
+     "from": "worker",
+     "type": "text",
+     "id": 9,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.079,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-705.wav",
+   "kind": "10 s",
+   "seconds": 9.7200625,
+   "lag": 0.6,
+   "ms": 386.960000038147,
+   "text": "So on the plant health, I think you mentioned overall the one-offs where one-third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -5904,
+     "from": "page",
+     "type": "transcribe",
+     "id": 10,
+     "seconds": 4.44
+    },
+    {
+     "at": -5479,
+     "from": "worker",
+     "type": "text",
+     "id": 10,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where"
+    },
+    {
+     "at": -5466,
+     "from": "page",
+     "type": "transcribe",
+     "id": 11,
+     "seconds": 4.88
+    },
+    {
+     "at": -5006,
+     "from": "worker",
+     "type": "text",
+     "id": 11,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where"
+    },
+    {
+     "at": -3942,
+     "from": "page",
+     "type": "transcribe",
+     "id": 12,
+     "seconds": 6.4
+    },
+    {
+     "at": -3397,
+     "from": "worker",
+     "type": "text",
+     "id": 12,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where one-third of"
+    },
+    {
+     "at": -382,
+     "from": "page",
+     "type": "transcribe",
+     "id": 13,
+     "seconds": 9.96
+    },
+    {
+     "at": 387,
+     "from": "worker",
+     "type": "text",
+     "id": 13,
+     "text": "So on the plant health, I think you mentioned overall the one-offs where one-third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.2890000000000001,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-652.wav",
+   "kind": "10 s",
+   "seconds": 10.04,
+   "lag": 1,
+   "ms": 795.0800000429153,
+   "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 14,
+     "seconds": 11.06
+    },
+    {
+     "at": 795,
+     "from": "worker",
+     "type": "text",
+     "id": 14,
+     "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.28,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 3",
+   "kind": "30 s",
+   "seconds": 28.9,
+   "lag": 1,
+   "ms": 325.0149999856949,
+   "text": "Votes should not be gained by playing on people's fears and traumas because elections pass but tensions remain. We don't have any breakdown of democratized products for you. In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -28009,
+     "from": "page",
+     "type": "transcribe",
+     "id": 15,
+     "seconds": 1.92
+    },
+    {
+     "at": -27760,
+     "from": "worker",
+     "type": "text",
+     "id": 15,
+     "text": "Votes should not be gained."
+    },
+    {
+     "at": -25187,
+     "from": "page",
+     "type": "transcribe",
+     "id": 16,
+     "seconds": 4.74
+    },
+    {
+     "at": -24734,
+     "from": "worker",
+     "type": "text",
+     "id": 16,
+     "text": "Votes should not be gained by playing on people's fears and traumas."
+    },
+    {
+     "at": -23207,
+     "from": "page",
+     "type": "transcribe",
+     "id": 17,
+     "seconds": 6.72
+    },
+    {
+     "at": -22634,
+     "from": "worker",
+     "type": "text",
+     "id": 17,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass."
+    },
+    {
+     "at": -22326,
+     "from": "page",
+     "type": "transcribe",
+     "id": 18,
+     "seconds": 7.6
+    },
+    {
+     "at": -21715,
+     "from": "worker",
+     "type": "text",
+     "id": 18,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but the"
+    },
+    {
+     "at": -20906,
+     "from": "page",
+     "type": "transcribe",
+     "id": 19,
+     "seconds": 9.02
+    },
+    {
+     "at": -20154,
+     "from": "worker",
+     "type": "text",
+     "id": 19,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass but tensions remain."
+    },
+    {
+     "at": -17864,
+     "from": "page",
+     "type": "transcribe",
+     "id": 20,
+     "seconds": 12.06
+    },
+    {
+     "at": -16952,
+     "from": "worker",
+     "type": "text",
+     "id": 20,
+     "text": "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of."
+    },
+    {
+     "at": -15721,
+     "from": "page",
+     "type": "transcribe",
+     "id": 21,
+     "seconds": 14.2
+    },
+    {
+     "at": -15229,
+     "from": "page",
+     "type": "cancel",
+     "id": 21
+    },
+    {
+     "at": -15226,
+     "from": "page",
+     "type": "transcribe",
+     "id": 22,
+     "seconds": 14.36
+    },
+    {
+     "at": -14369,
+     "from": "page",
+     "type": "transcribe",
+     "id": 23,
+     "seconds": 1.2
+    },
+    {
+     "at": -13810,
+     "from": "worker",
+     "type": "text",
+     "id": 22,
+     "text": "Votes should not be gained by playing on people's fears and traumas because elections pass but tensions remain. We don't have any breakdown of democratized products for you."
+    },
+    {
+     "at": -13644,
+     "from": "worker",
+     "type": "text",
+     "id": 23,
+     "text": "In terms of..."
+    },
+    {
+     "at": -12968,
+     "from": "page",
+     "type": "transcribe",
+     "id": 24,
+     "seconds": 2.6
+    },
+    {
+     "at": -12686,
+     "from": "worker",
+     "type": "text",
+     "id": 24,
+     "text": "in terms of where we think"
+    },
+    {
+     "at": -11087,
+     "from": "page",
+     "type": "transcribe",
+     "id": 25,
+     "seconds": 4.48
+    },
+    {
+     "at": -10695,
+     "from": "worker",
+     "type": "text",
+     "id": 25,
+     "text": "in terms of where we think that number could grow."
+    },
+    {
+     "at": -10311,
+     "from": "page",
+     "type": "transcribe",
+     "id": 26,
+     "seconds": 5.26
+    },
+    {
+     "at": -9889,
+     "from": "worker",
+     "type": "text",
+     "id": 26,
+     "text": "in terms of where we think that number could grow."
+    },
+    {
+     "at": -6203,
+     "from": "page",
+     "type": "transcribe",
+     "id": 27,
+     "seconds": 9.36
+    },
+    {
+     "at": -5501,
+     "from": "worker",
+     "type": "text",
+     "id": 27,
+     "text": "In terms of where we think that number could grow, there is consequently a need for improved spatial analysis."
+    },
+    {
+     "at": -785,
+     "from": "page",
+     "type": "transcribe",
+     "id": 28,
+     "seconds": 14.78
+    },
+    {
+     "at": 325,
+     "from": "worker",
+     "type": "text",
+     "id": 28,
+     "text": "In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.39399999999999996,
+   "round": 4,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 4",
+   "kind": "30 s",
+   "seconds": 29.6803125,
+   "lag": 0.3,
+   "ms": 750.8650000095367,
+   "text": "And if you see any major impact to the products that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -29106,
+     "from": "page",
+     "type": "transcribe",
+     "id": 29,
+     "seconds": 0.9
+    },
+    {
+     "at": -28935,
+     "from": "worker",
+     "type": "text",
+     "id": 29,
+     "text": "And if you..."
+    },
+    {
+     "at": -27452,
+     "from": "page",
+     "type": "transcribe",
+     "id": 30,
+     "seconds": 2.56
+    },
+    {
+     "at": -27179,
+     "from": "worker",
+     "type": "text",
+     "id": 30,
+     "text": "and if you see any major impacts."
+    },
+    {
+     "at": -26606,
+     "from": "page",
+     "type": "transcribe",
+     "id": 31,
+     "seconds": 3.4
+    },
+    {
+     "at": -26239,
+     "from": "worker",
+     "type": "text",
+     "id": 31,
+     "text": "And if you see any major impact to the"
+    },
+    {
+     "at": -25307,
+     "from": "page",
+     "type": "transcribe",
+     "id": 32,
+     "seconds": 4.7
+    },
+    {
+     "at": -24900,
+     "from": "worker",
+     "type": "text",
+     "id": 32,
+     "text": "And if you see any major impact to the product."
+    },
+    {
+     "at": -21063,
+     "from": "page",
+     "type": "transcribe",
+     "id": 33,
+     "seconds": 8.94
+    },
+    {
+     "at": -20328,
+     "from": "worker",
+     "type": "text",
+     "id": 33,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    },
+    {
+     "at": -20311,
+     "from": "page",
+     "type": "transcribe",
+     "id": 34,
+     "seconds": 9.7
+    },
+    {
+     "at": -19616,
+     "from": "worker",
+     "type": "text",
+     "id": 34,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    },
+    {
+     "at": -19609,
+     "from": "page",
+     "type": "transcribe",
+     "id": 35,
+     "seconds": 10.4
+    },
+    {
+     "at": -18880,
+     "from": "worker",
+     "type": "text",
+     "id": 35,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    },
+    {
+     "at": -18565,
+     "from": "page",
+     "type": "transcribe",
+     "id": 36,
+     "seconds": 11.44
+    },
+    {
+     "at": -17708,
+     "from": "worker",
+     "type": "text",
+     "id": 36,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people."
+    },
+    {
+     "at": -15103,
+     "from": "page",
+     "type": "transcribe",
+     "id": 37,
+     "seconds": 14.9
+    },
+    {
+     "at": -13999,
+     "from": "worker",
+     "type": "text",
+     "id": 37,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up."
+    },
+    {
+     "at": -10639,
+     "from": "page",
+     "type": "transcribe",
+     "id": 38,
+     "seconds": 19.36
+    },
+    {
+     "at": -9227,
+     "from": "worker",
+     "type": "text",
+     "id": 38,
+     "text": "And if you see any major impact to the products that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty."
+    },
+    {
+     "at": -9167,
+     "from": "page",
+     "type": "transcribe",
+     "id": 39,
+     "seconds": 1.32
+    },
+    {
+     "at": -8992,
+     "from": "worker",
+     "type": "text",
+     "id": 39,
+     "text": "If you look"
+    },
+    {
+     "at": -2326,
+     "from": "page",
+     "type": "transcribe",
+     "id": 40,
+     "seconds": 8.16
+    },
+    {
+     "at": -1633,
+     "from": "worker",
+     "type": "text",
+     "id": 40,
+     "text": "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year."
+    },
+    {
+     "at": -68,
+     "from": "page",
+     "type": "transcribe",
+     "id": 41,
+     "seconds": 10.42
+    },
+    {
+     "at": 751,
+     "from": "worker",
+     "type": "text",
+     "id": 41,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.135,
+   "round": 0,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2387.3000000715256,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9998,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8603,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.97875
+    },
+    {
+     "at": 2387,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.10799999999999998,
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2463.399999976158,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1065
+    },
+    {
+     "at": 2463,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.25500000000000006,
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2259.4000000953674,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.4273125
+    },
+    {
+     "at": 2259,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.087,
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2443.8000000715256,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.90175
+    },
+    {
+     "at": 2444,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.155,
+   "round": 0,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2357,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9989,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8599,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.96
+    },
+    {
+     "at": 2357,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.077,
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2437.100000023842,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1
+    },
+    {
+     "at": 2437,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.4610000000000001,
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2244,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.42
+    },
+    {
+     "at": 2244,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.7189999999999999,
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2463.6999999284744,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.88
+    },
+    {
+     "at": 2464,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.121,
+   "round": 1,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2406.2999999523163,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -10001,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8585,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.96
+    },
+    {
+     "at": 2406,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.34600000000000003,
+   "round": 1,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2494,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1
+    },
+    {
+     "at": 2494,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.09,
+   "round": 1,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2242.100000023842,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.42
+    },
+    {
+     "at": 2242,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.21799999999999994,
+   "round": 1,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2403.1999999284744,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 3,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.88
+    },
+    {
+     "at": 2403,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.349,
+   "round": 1,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2341.899999976158,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9996,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8618,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.975875
+    },
+    {
+     "at": 2342,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 1.3800000000000003,
+   "round": 1,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2544.5999999046326,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1065
+    },
+    {
+     "at": 2545,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 3.9959999999999996,
+   "round": 1,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2451.5999999046326,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 1,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.4215
+    },
+    {
+     "at": 2452,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.21900000000000003,
+   "round": 1,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2474.7999999523163,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.8901875
+    },
+    {
+     "at": 2475,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 1.2159999999999997,
+   "round": 2,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2477.399999976158,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9989,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8580,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.9671875
+    },
+    {
+     "at": 2477,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 2.3380000000000005,
+   "round": 2,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2585.399999976158,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1065
+    },
+    {
+     "at": 2585,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.13399999999999998,
+   "round": 2,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2355.100000023842,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.4215
+    },
+    {
+     "at": 2355,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.065,
+   "round": 2,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2565.2999999523163,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.8959375
+    },
+    {
+     "at": 2565,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 1.8929999999999998,
+   "round": 2,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2455.1999999284744,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9991,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8598,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.96
+    },
+    {
+     "at": 2455,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 1.5019999999999998,
+   "round": 2,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2461.7000000476837,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1
+    },
+    {
+     "at": 2462,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.32500000000000007,
+   "round": 2,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2269,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.42
+    },
+    {
+     "at": 2269,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.198,
+   "round": 2,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2433.5,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.88
+    },
+    {
+     "at": 2433,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 1.4819999999999995,
+   "round": 3,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2523.1999999284744,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9986,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8518,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.96
+    },
+    {
+     "at": 2523,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 2.2,
+   "round": 3,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2636.600000023842,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1
+    },
+    {
+     "at": 2637,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.41100000000000003,
+   "round": 3,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2275.5,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.42
+    },
+    {
+     "at": 2275,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 2.765,
+   "round": 3,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2594.4000000953674,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.88
+    },
+    {
+     "at": 2594,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.07200000000000001,
+   "round": 3,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2456.600000023842,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9997,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8573,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.973
+    },
+    {
+     "at": 2456,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 4.476,
+   "round": 3,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2704.0999999046326,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1123125
+    },
+    {
+     "at": 2704,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.111,
+   "round": 3,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2272.3000000715256,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.418625
+    },
+    {
+     "at": 2272,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 1.2779999999999998,
+   "round": 3,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2550.3000000715256,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.8901875
+    },
+    {
+     "at": 2550,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 2.516,
+   "round": 4,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2454.8000000715256,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9986,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8474,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.96425
+    },
+    {
+     "at": 2455,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.35200000000000004,
+   "round": 4,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2509.5,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1065
+    },
+    {
+     "at": 2510,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.16099999999999998,
+   "round": 4,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2239.2000000476837,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.433125
+    },
+    {
+     "at": 2239,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "others": 0.5170000000000001,
+   "round": 4,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2460.899999976158,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.8901875
+    },
+    {
+     "at": 2461,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.19099999999999998,
+   "round": 4,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2391.5,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9997,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8577,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.96
+    },
+    {
+     "at": 2391,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.15299999999999997,
+   "round": 4,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2466.4000000953674,
+   "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1
+    },
+    {
+     "at": 2466,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.14900000000000002,
+   "round": 4,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2249.600000023842,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.42
+    },
+    {
+     "at": 2250,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "now",
+   "others": 0.064,
+   "round": 4,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2447.100000023842,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.88
+    },
+    {
+     "at": 2447,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  }
+ ],
+ "texts": [],
+ "console": [
+  {
+   "what": "set up",
+   "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  }
+ ],
+ "errors": [],
+ "browser": "159.0.8154.113",
+ "setUp": {
+  "ms": 2071.094999909401
+ }
+}

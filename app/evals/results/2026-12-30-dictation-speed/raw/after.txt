@@ -1,0 +1,58 @@
+# 2026-12-30T08:14:44.558Z, Apple M4, 10 cores, Chrome 159.0.8154.113
+Cores other programs used, set up: median 5.1, most 5.1
+Cores other programs used, live: before, round 1, 4 threads: median 0.7, most 7
+Cores other programs used, live: now, round 1, 4 threads: median 1.4, most 7.9
+Cores other programs used, live: now, round 2, 4 threads: median 5.3, most 9.3
+Cores other programs used, live: before, round 2, 4 threads: median 5, most 9.4
+Cores other programs used, live: before, round 3, 4 threads: median 1.5, most 7
+Cores other programs used, live: now, round 3, 4 threads: median 2.9, most 8.8
+Cores other programs used, live: before, round 1, 1 thread: median 1.4, most 1.8
+Cores other programs used, live: now, round 1, 1 thread: median 2.3, most 2.7
+Cores other programs used, texts: now: median 1.6, most 5.8
+
+## From Stop to text, on the app's own path
+
+| Side | Threads | Start | Clip | Runs | p50 | p95 | Worst | Stop after 0.3 s | 0.6 s | 1 s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | 4 | cold | 10 s | 2 | 944 ms | 1035 ms | 1035 ms | - | 944, 1035 | - |
+| before | 4 | warm | 10 s | 9 | 850 ms | 1392 ms | 1392 ms | 850, 801, 867 | 749, 1318, 812 | 837, 1392, 927 |
+| before | 4 | warm | 30 s | 6 | 902 ms | 2503 ms | 2503 ms | 904, 1020 | 471, 2503 | 851, 902 |
+| now | 4 | cold | 10 s | 2 | 1 ms | 91 ms | 91 ms | - | 91, 1 | - |
+| now | 4 | warm | 10 s | 9 | 268 ms | 866 ms | 866 ms | 186, 268, 324 | 378, 866, 442 | 0, 94, 0 |
+| now | 4 | warm | 30 s | 6 | 184 ms | 770 ms | 770 ms | 770, 359 | 403, 184 | 22, 68 |
+| before | 4 | cold | 3 s | 1 | 587 ms | 587 ms | 587 ms | - | 587 | - |
+| now | 4 | cold | 3 s | 1 | 98 ms | 98 ms | 98 ms | - | 98 | - |
+| before | 1 | cold | 10 s | 1 | 2498 ms | 2498 ms | 2498 ms | - | - | 2498 |
+| before | 1 | warm | 10 s | 3 | 2550 ms | 2564 ms | 2564 ms | 2564 | 2363 | 2550 |
+| now | 1 | cold | 10 s | 1 | 590 ms | 590 ms | 590 ms | - | - | 590 |
+| now | 1 | warm | 10 s | 3 | 729 ms | 1922 ms | 1922 ms | 729 | 1922 | 319 |
+With under 20 runs the p95 is the slowest one.
+Different text for real/route-voxpopuli-817.wav: "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed." (before) and "There is consequently a need for improved spatial analysis. and the development of indicators against which policies can be designed and their impact assessed." (now)
+Different text for real/route-earnings22-695.wav: "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU." (before) and "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year. strengthening the SPOO" (now)
+Different text for real/route-earnings22-687.wav: "We don't have any breakdown of democratized products for you in terms of where we think that number could grow." (before) and "We don't have any breakdown of democratized products for you. in terms of where we think that number could grow." (now)
+Different text for 30 s 1: "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21." (before) and "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year. Strengthening the ASPU, the sharing of our fundamental values and the respect of for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21." (now)
+Different text for 30 s 2: "Moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Lanic. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where. One third of the performance in health and nutrition." (before) and "Moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your. So a 12 to 13% ROE for Global Atlantic. They have continually reinterpreted. misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda. So on the plant health, I think you mentioned overall the one-offs where one-third of the performance in health and nutrition." (now)
+Different text for real/route-earnings22-684.wav: "And if you see any major impact to the product that you and your peers are providing to insurance clients." (before) and "And if you see any major impact to the product. That you and your peers are providing to insurance clients. Yeah." (now)
+Different text for real/route-voxpopuli-835.wav: "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries." (before) and "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations. with third countries." (now)
+Different text for 30 s 3: "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of democratized products for you. In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed." (before) and "Votes should not be gained by playing on people's fears and traumas. because elections pass, but tensions remain. We don't have any breakdown of. Democratize products for you in terms of. where we think that number could grow. There is consequently a need for improved spatial analysis. and the development of indicators against which policies can be designed and their impact assessed." (now)
+Different text for 30 s 4: "And if you see any major impact to the product that you and your peers are providing to insurance clients. Young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO." (before) and "And if you see any major impact to the product. So that you and your peers are providing to insurance clients. Young people, my generation cannot wait anymore for those people to wake up. and realize that without action we condemn our future generations to poverty. If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year. strengthening the SPOO" (now)
+Different text for real/route-voxpopuli-834.wav: "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain." (before) and "Votes should not be gained by playing on people's fears and traumas. because elections pass, but tensions remain." (now)
+Different text for real/route-earnings22-675.wav: "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic." (before) and "Moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your. So a 12 to 13% ROE for Global Atlantic. And." (now)
+Different text for 30 s 5: "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries." (before) and "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your. So a 12 to 13% ROE for Global Atlantic. The sharing of our fundamental values and the respect for human rights must be an essential. condition in our relation with third countries." (now)
+Different text for 30 s 6: "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but the tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21." (before) and "So on the plant health, I think you mentioned overall the one-offs where one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas. because elections pass, but tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21." (now)
+Different text for real/route-voxpopuli-817.wav: "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed." (before) and "There is consequently a need for improved spatial analysis. and the development of indicators against which policies can be designed and their impact assessed." (now)
+Different text for real/route-earnings22-695.wav: "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU." (before) and "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year. strengthening the SPOO" (now)
+Different text for real/route-earnings22-687.wav: "We don't have any breakdown of democratized products for you in terms of where we think that number could grow." (before) and "We don't have any breakdown of democratized products for you. in terms of where we think that number could grow." (now)
+
+## Accuracy
+
+Failed clips: 0
+Store phrases: 105 of 110 names and numbers exact, WER 1.66%
+  missed LAMP-7 in aura/luna-sku-8.wav: How many LAMP-seven? Are left in stock?
+  missed Hand poured soy candle in aura/luna-product-9.wav: Write a description for the hand-poured soy candle.
+  missed Titanium camp mug in aura/luna-product-10.wav: Compare returns on the titanium camp mud.
+  missed Merino wool beanie in aura/luna-mixed-3.wav: Add the Marina Wool Beanie to order 77019.
+  missed Ceramic pour over set in aura/orion-product-4.wav: Write a description for the ceramic pour overset.
+Real speech, repo scorer: 12.58% over 120 clips
+Long clips, repo scorer: 11.95% in the app's pieces, over 32 clips
+Cut into pieces: 97 clips, 219 cuts
