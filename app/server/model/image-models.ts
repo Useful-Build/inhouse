@@ -79,11 +79,15 @@ export interface ImageModel {
 }
 
 /**
- * What every request says. The pictures are asked for by address: inline, several large ones at once pass a Worker's
- * memory. OpenRouter still sends some inline (`picturesOf` reads both).
+ * What every request says. The pictures are asked for by address, to hold fewer bytes at once; a provider that keeps
+ * nothing (`zdr`) always answers inline (`picturesOf` reads both).
+ * `data_collection: 'deny'`: only a provider that doesn't train on what it's sent, which is a brand's own photos and words
+ * (https://openrouter.ai/docs/guides/routing/provider-selection). It may still keep them for a while. The stricter `zdr`
+ * (https://openrouter.ai/docs/guides/features/zdr) is set where a model has such a provider
+ * (https://openrouter.ai/api/v1/endpoints/zdr, read 2026-12-30): any other model would have none left to answer.
  */
-const request = (model: string, references: readonly string[], rest: Record<string, unknown>): Record<string, unknown> => ({
-  model, response_format: 'url', ...rest,
+const request = (model: string, references: readonly string[], { provider, ...rest }: Record<string, unknown> & { provider?: { zdr?: true; options?: Record<string, unknown> } }): Record<string, unknown> => ({
+  model, response_format: 'url', ...rest, provider: { ...provider, data_collection: 'deny' },
   ...(references.length > 0 ? { input_references: references.map(url => ({ type: 'image_url', image_url: { url } })) } : {}),
 })
 
@@ -166,7 +170,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
     maxReferences: 14, aspects: NANO_ASPECTS, takes: ['resolution', 'background'], keepsShape: true, several: false,
     worstMicro: ask => worstOf(NANO_RATES, ask.prompt, ask.references, NANO_REFERENCE_TOKENS, NANO_TOKENS[ask.resolution ?? '1K'], NANO_THINKING_TOKENS),
     body: ask => request('google/gemini-nano-banana-3', ask.references, {
-      prompt: ask.prompt, resolution: ask.resolution ?? '1K', aspect_ratio: aspectOf(ask, NANO_ASPECTS), background: ask.background ?? 'auto',
+      prompt: ask.prompt, resolution: ask.resolution ?? '1K', aspect_ratio: aspectOf(ask, NANO_ASPECTS), background: ask.background ?? 'auto', provider: { zdr: true },
     }),
   },
 }

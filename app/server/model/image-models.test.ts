@@ -3,7 +3,8 @@
 //  1. a price is under what the provider bills, so the brand's cap lets through more than it says;
 //  2. a body has a field the model doesn't list on OpenRouter, or a value it doesn't take (refused, dropped, or it costs more);
 //  3. an answer's pictures aren't read in one of the shapes it comes in, junk reads as a picture, or what it billed is
-//     misread, so the wrong amount is booked.
+//     misread, so the wrong amount is booked;
+//  4. a brand's photos or words go to a provider that may train on them.
 import { describe, expect, it } from 'vitest'
 import { billedMicro, IMAGE_ASPECTS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_RESOLUTIONS, CUTOUT_MODEL, imageModelName, picturesOf } from './image-models.ts'
 
@@ -50,32 +51,38 @@ describe('prices (failure 1)', () => {
 describe('the request bodies (failure 2)', () => {
   it("Muse: one request for all the pictures, in a shape it lists, the nearest to the first reference's for an edit", () => {
     const listed = ['1:1', '1:2', '1:3', '1:4', '2:1', '2:3', '3:1', '2.35:1', '3:2', '3:4', '4:1', '4:3', '4:5', '5:2', '5:4', '5:7', '7:5', '9:16', '16:9', '9:19.5', '19.5:9', '9:20', '20:9', '9:21', '21:9']
-    expect(MUSE.body({ prompt: 'p', references: [] }, 4)).toEqual({ model: 'meta/muse-image-2', prompt: 'p', n: 4, aspect_ratio: '1:1', output_format: 'jpeg', response_format: 'url' })
-    expect(MUSE.body({ prompt: 'p', references: REFS, first }, 1)).toEqual({ model: 'meta/muse-image-2', prompt: 'p', n: 1, aspect_ratio: '4:5', output_format: 'jpeg', response_format: 'url', input_references: SENT_REFS })
+    expect(MUSE.body({ prompt: 'p', references: [] }, 4)).toEqual({ model: 'meta/muse-image-2', prompt: 'p', n: 4, aspect_ratio: '1:1', output_format: 'jpeg', response_format: 'url', provider: { data_collection: 'deny' } })
+    expect(MUSE.body({ prompt: 'p', references: REFS, first }, 1)).toEqual({ model: 'meta/muse-image-2', prompt: 'p', n: 1, aspect_ratio: '4:5', output_format: 'jpeg', response_format: 'url', provider: { data_collection: 'deny' }, input_references: SENT_REFS })
     expect(MUSE.several).toBe(true)
     expect(MUSE.aspects).toEqual(IMAGE_ASPECTS)
     for (const aspect of IMAGE_ASPECTS) expect(listed).toContain(MUSE.body({ prompt: 'p', aspect, references: REFS, first }, 1).aspect_ratio)
   })
   it("FLUX: the fast mode at 1K, in a shape its schema lists, the first reference's own for an edit", () => {
     const listed = ['21:9', '2:1', '16:9', '3:2', '7:5', '4:3', '5:4', '1:1', '4:5', '3:4', '5:7', '2:3', '9:16', '1:2', '9:21']
-    const plain = { model: 'black-forest-labs/flux-3-1-image', prompt: 'p', quality: 'low', resolution: '1K', output_format: 'jpeg', response_format: 'url' }
+    const plain = { model: 'black-forest-labs/flux-3-1-image', prompt: 'p', quality: 'low', resolution: '1K', output_format: 'jpeg', response_format: 'url', provider: { data_collection: 'deny' } }
     expect(FLUX.body({ prompt: 'p', references: [] }, 1)).toEqual({ ...plain, aspect_ratio: '1:1' })
     expect(FLUX.body({ prompt: 'p', references: REFS, first }, 1)).toEqual({ ...plain, aspect_ratio: '4:5', input_references: SENT_REFS })
     for (const aspect of FLUX.aspects) expect(listed).toContain(FLUX.body({ prompt: 'p', aspect, references: REFS, first }, 1).aspect_ratio)
   })
   it('GPT: low unless asked, at one of the three sizes its price is known for, as PNG, and transparent when asked', () => {
-    const plain = { model: 'openai/gpt-image-2.6-flare', prompt: 'p', aspect_ratio: '1:1', output_format: 'png', response_format: 'url' }
+    const plain = { model: 'openai/gpt-image-2.6-flare', prompt: 'p', aspect_ratio: '1:1', output_format: 'png', response_format: 'url', provider: { data_collection: 'deny' } }
     expect(GPT.body({ prompt: 'p', references: [] }, 1)).toEqual({ ...plain, quality: 'low', background: 'auto' })
     expect(GPT.body({ prompt: 'p', references: REFS, first, quality: 'high', background: 'transparent' }, 1)).toEqual({ ...plain, quality: 'high', background: 'transparent', input_references: SENT_REFS })
     expect(GPT.aspects.map(aspect => GPT.body({ prompt: 'p', aspect, references: REFS }, 1).aspect_ratio)).toEqual(['1:1', '3:2', '2:3'])
   })
   it("Nano Banana: 1K unless asked, never 8K, no format it doesn't list, the nearest shape to the first reference's for an edit", () => {
     const listed = ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
-    const plain = { model: 'google/gemini-nano-banana-3', prompt: 'p', response_format: 'url' }
+    const plain = { model: 'google/gemini-nano-banana-3', prompt: 'p', response_format: 'url', provider: { zdr: true, data_collection: 'deny' } }
     expect(NANO.body({ prompt: 'p', references: [] }, 1)).toEqual({ ...plain, resolution: '1K', aspect_ratio: '1:1', background: 'auto' })
     expect(NANO.body({ prompt: 'p', references: REFS, first, resolution: '4K', background: 'transparent' }, 1)).toEqual({ ...plain, resolution: '4K', aspect_ratio: '4:5', background: 'transparent', input_references: SENT_REFS })
     for (const aspect of NANO.aspects) expect(listed).toContain(NANO.body({ prompt: 'p', aspect, references: [] }, 1).aspect_ratio)
     expect(IMAGE_RESOLUTIONS).toEqual(['1K', '2K', '4K'])
+  })
+  it('a brand\'s photos and words go only to providers that don\'t train on them: every model, plain, edit and masked, and the cut-out', () => {
+    const mask = 'data:image/png;base64,Ag=='
+    const bodies = [...Object.values(IMAGE_MODELS).flatMap(m => [{ references: [] }, { references: REFS, first }, { references: REFS, first, mask }].map(ask => m.body({ prompt: 'p', ...ask }, 1))), CUTOUT_MODEL.body(REFS[0]!)]
+    expect(bodies).toHaveLength(13)
+    for (const body of bodies) expect(body.provider, String(body.model)).toMatchObject({ data_collection: 'deny' })
   })
   it("the counts are the models' own limits, and only the models that have an option take it", () => {
     expect(IMAGE_COUNT_MAX).toBe(10)
@@ -106,7 +113,7 @@ describe('an edit with a mask', () => {
   it("goes to FLUX in the first picture's framing at the tier nearest its size, losslessly, and the other models have none", () => {
     expect(FLUX.body(ask, 1)).toEqual({
       model: 'black-forest-labs/flux-3-1-image', prompt: 'p', quality: 'low', aspect_ratio: 'auto', resolution: '2.5K', output_format: 'png', response_format: 'url',
-      provider: { options: { 'black-forest-labs': { mask: 'data:m' } } }, input_references: [{ type: 'image_url', image_url: { url: 'data:a' } }],
+      provider: { data_collection: 'deny', options: { 'black-forest-labs': { mask: 'data:m' } } }, input_references: [{ type: 'image_url', image_url: { url: 'data:a' } }],
     })
     expect(Object.values(IMAGE_MODELS).filter(m => m.takes.includes('mask')).map(m => [m.id, m.maxWithMask])).toEqual([['black-forest-labs/flux-3.1-image', 9]])
   })
@@ -118,5 +125,5 @@ describe('an edit with a mask', () => {
 
 it('a cut-out is 1 cent, and its request is the picture alone', () => {
   expect(CUTOUT_MODEL.micro).toBe(10_000)
-  expect(CUTOUT_MODEL.body('data:a')).toEqual({ model: 'recraft/remove-background', response_format: 'url', input_references: [{ type: 'image_url', image_url: { url: 'data:a' } }] })
+  expect(CUTOUT_MODEL.body('data:a')).toEqual({ model: 'recraft/remove-background', response_format: 'url', provider: { data_collection: 'deny' }, input_references: [{ type: 'image_url', image_url: { url: 'data:a' } }] })
 })

@@ -530,7 +530,7 @@ describe('cutting out', () => {
     await lent('outputs/b.png', b)
     const w = world(flux)
     const r = madeOf(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png'], w.d))
-    expect(w.sent.map(s => s.body)).toEqual([a, b].map(x => ({ model: 'recraft/remove-background', response_format: 'url', input_references: [{ type: 'image_url', image_url: { url: dataUrl(x) } }] })))
+    expect(w.sent.map(s => s.body)).toEqual([a, b].map(x => ({ model: 'recraft/remove-background', response_format: 'url', provider: { data_collection: 'deny' }, input_references: [{ type: 'image_url', image_url: { url: dataUrl(x) } }] })))
     expect(r.made.map(m => m.name)).toEqual([expect.stringMatching(/^cut-out-[0-9a-f]{6}-1\.png$/), expect.stringMatching(/-2\.png$/)])
     expect(booked(w)).toEqual([[20_000, false]])
     expect((await db.prepare("SELECT COUNT(*) AS n FROM chat_files WHERE ai_model = 'recraft/remove-background' AND state = 'saved'").first<{ n: number }>())!.n).toBe(2)
