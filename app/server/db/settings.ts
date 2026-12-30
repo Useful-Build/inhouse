@@ -5,6 +5,7 @@ import { DEFAULT_DAYS } from '../../ops/retention/rules.ts'
 import { settingSpec } from '../../shared/contract/settings.ts'
 import type { SettingRecord, SettingScope, SettingValue } from '../../shared/contract/settings.ts'
 import { MEMBERS_APPROVE_SETTING, RETENTION } from '../../shared/contract/settings-table.ts'
+import { imageRefusal } from '../images/refusal.ts'
 import { ADMINS_APPROVER } from '../outbox/card.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import type { AuditArgs } from '../../shared/contract/audit.ts'
@@ -103,6 +104,9 @@ export function settingStore({ db, hashKey, members, hook = s => s }: SettingSto
       }
       return items
     },
+
+    /** Why the image provider turned down the last picture tried, or null: beside the settings, never one of them. */
+    imageRefusal: () => imageRefusal(db),
 
     /**
      * One setting's write and its `setting.changed` line, in one batch. `a:<n>` with a member id also needs that id to

@@ -9,6 +9,7 @@ import { AgentError } from '../types'
 import type { RunFrame } from '../types'
 import type { ActivityLine, AgentData, AgentNotification, AgentState, AuditLine, LibraryFile, Me, MemberRecord, MemoryData, ModelMode, PauseState, RefreshList, ResourceKey, ResourceStatus, RoutineDef, SkillDef, ToolsData, UsageData } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
+import type { ImageRefusal } from '../../../shared/contract/images'
 import type { Problem } from '../../../shared/contract/problem'
 import type { TodayAside, TodayScene, TodaySummary } from '../../../shared/contract/today'
 import { NO_TODAY_CHECK, NO_TODAY_FIXES, NO_TODAY_SCENE } from '../../../shared/today-cards'
@@ -166,7 +167,7 @@ export function mergeChat(list: ChatSummary[], confirmed: Map<string, unknown>, 
 /** A chat's place in the list: newest activity first, ties by id (the server's order). */
 export const byRecent = (a: ChatSummary, b: ChatSummary) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 /** A read of the settings, as the state holds them, and what the server said of each one no change is out for (`said`, by its `confirmed` key). */
-export interface SettingsRead { settings: Record<string, string>; toggles: Record<string, boolean>; revs: Record<string, number>; said: Map<string, SettingValue>; imagesReady?: boolean }
+export interface SettingsRead { settings: Record<string, string>; toggles: Record<string, boolean>; revs: Record<string, number>; said: Map<string, SettingValue>; imagesReady?: boolean; imageRefusal?: ImageRefusal }
 /** What came with a page of chats: `gone` for the first page (what the server had confirmed when the read began, and whether the page is the whole list), and `pinned`. */
 export interface ChatPageParts { gone?: { before: Map<string, unknown>; complete: boolean }; pinned?: ChatSummary[] }
 /**
@@ -259,6 +260,8 @@ export interface Slices {
   revs: Record<string, number>
   /** Route 9's `imagesReady`; missing until read, or from an older server. */
   imagesReady?: boolean
+  /** Route 9's `imageRefusal`; missing while nothing is known to be wrong. */
+  imageRefusal?: ImageRefusal
   state: AgentState
   res: Record<ResourceKey, ResourceStatus>
 }

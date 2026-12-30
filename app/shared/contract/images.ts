@@ -18,6 +18,14 @@ export type MadeImage = z.infer<typeof MadeImageSchema>
 export const IMAGE_NOT_MADE = ['policy', 'rejected', 'late', 'service', 'busy', 'setup', 'unsaved', 'stopped'] as const
 export type ImageNotMade = (typeof IMAGE_NOT_MADE)[number]
 
+/**
+ * Why the provider turns down every picture, whatever was asked: no credits left, a login it didn't accept, or an account
+ * that isn't allowed to. Only ever one of these words, never what the provider wrote.
+ */
+export const IMAGE_REFUSALS = ['credits', 'login', 'access'] as const
+export const ImageRefusalSchema = z.enum(IMAGE_REFUSALS)
+export type ImageRefusal = z.infer<typeof ImageRefusalSchema>
+
 /** One call's pictures as they stand: how many it makes, their shape (a width and height to scale), and those that won't come. */
 export const CallImagesSchema = z.object({
   call: z.string().min(1).max(100), count: Place, width: Pixels, height: Pixels,

@@ -77,11 +77,13 @@ type ImageEnv = Partial<Pick<HandlerEnv, 'AI' | 'AI_GATEWAY_ID'>> & { INHOUSE_TE
 /** Whether an image model can be called: what `imageUpstream` (egress/gateway.ts) needs before it sends, or the test build's scripted one. */
 const imagesReady = (env: ImageEnv): boolean => usesScriptedModel(env) || (!!env.AI && !!env.AI_GATEWAY_ID)
 
-/** Route 9, `GET /api/settings/brand`: the brand's settings, and whether images can be made (`imagesReady`). */
+/** Route 9, `GET /api/settings/brand`: the brand's settings, whether images can be made (`imagesReady`), and what the provider last refused them for. */
 export async function getBrandSettings(c: ApiCtx & { env: ImageEnv }): Promise<Response> {
   const query = readQuery(c.request, NoQuery)
   if ('error' in query) return query.error
-  return apiJson({ items: await storesOf(c).settings.list(BRAND_OWNER, 'brand'), imagesReady: imagesReady(c.env) })
+  const { settings } = storesOf(c)
+  const [items, refusal] = await Promise.all([settings.list(BRAND_OWNER, 'brand'), settings.imageRefusal()])
+  return apiJson({ items, imagesReady: imagesReady(c.env), ...(refusal === null ? {} : { imageRefusal: refusal }) })
 }
 /** Route 10, `PUT /api/settings/brand/:key` `{ value, ifRev }`. */
 export const putBrandSetting = putSetting('brand')

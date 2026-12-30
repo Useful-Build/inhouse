@@ -1,5 +1,6 @@
 // `read()`: the read-only snapshot of everything the UI reads besides AgentState.
 import { z } from 'zod'
+import { ImageRefusalSchema } from './images.ts'
 import { AgentMetaSchema } from './meta.ts'
 import { ProblemSchema } from './problem.ts'
 import { TodayCanSchema, TodayFixedSchema, TodayFixSchema, TodaySceneSchema, TodaySummarySchema } from './today.ts'
@@ -58,6 +59,8 @@ export const AgentDataSchema = z.object({
   activity: z.object({ today: z.array(ActivityLineSchema), earlier: z.array(ActivityLineSchema) }),
   /** Whether an image provider is set up (route 9's `imagesReady`). Missing: not known (not read yet, an older server, the demo), so nothing says it can't run. */
   imagesReady: z.boolean().optional(),
+  /** Why the image provider turned down the last picture tried (route 9's `imageRefusal`). Missing: nothing is known to be wrong. */
+  imageRefusal: ImageRefusalSchema.optional(),
   models: z.array(ModelModeSchema),
   defaultModel: z.string(),
   chat: ChatDataSchema,

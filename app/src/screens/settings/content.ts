@@ -8,7 +8,7 @@ import { EFFORTS, defaultModeId, listState, modeEffortKey, modeOnKey, thinkingMo
 import type { ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_LINE, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
-import { imageMaking } from '../../state/image-making'
+import { IMAGE_REFUSED, imageMaking } from '../../state/image-making'
 import type { ImageMaking } from '../../state/image-making'
 import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
@@ -118,6 +118,9 @@ const IMAGE_MAKING: Record<ImageMaking, string> = {
   on: 'Allow your Inhouse agent to make and edit images. Each one counts toward your monthly spending limit.',
   off: "Switched off. Your Inhouse agent can't make or edit images until an Admin turns this on.",
   'no-provider': `Switched on, but image making isn't set up for this workspace yet. ${SUPPORT_LINE}`,
+  credits: `${IMAGE_REFUSED.credits}. ${SUPPORT_LINE}`,
+  login: `${IMAGE_REFUSED.login}. ${SUPPORT_LINE}`,
+  access: `${IMAGE_REFUSED.access}. ${SUPPORT_LINE}`,
 }
 const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted']
 

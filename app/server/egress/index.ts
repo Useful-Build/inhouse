@@ -11,6 +11,7 @@ import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
 import { libraryStore } from '../files/store.ts'
 import { makeImages, removeBackgrounds, type ImageDeps } from '../images/make.ts'
+import { noteImageRefusal } from '../images/refusal.ts'
 import { imagesOn } from '../../shared/contract/settings-table.ts'
 import { quoteKeeper } from './spend-quote.ts'
 import { saveToolMedia, type MediaDeps } from './media.ts'
@@ -418,6 +419,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
   const imageDeps: ImageDeps = {
     ...mediaDeps, files: fileStore({ db: env.DB, bucket: env.FILES }), library: libraryStore({ db: env.DB, bucket: env.FILES }), rpc,
     upstream: usesScriptedModel(env) ? scriptedImageUpstream() : imageUpstream(env as { AI?: ImageBinding; AI_GATEWAY_ID?: string }),
+    noteRefusal: refusal => noteImageRefusal(refusal, { db: env.DB, rpc, nowMs: Date.now() }),
     newCallId: () => `i_${crypto.randomUUID()}`, setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: t => clearInterval(t),
   }
   return {
