@@ -35,7 +35,8 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await expect(page.locator('[data-tool-status]')).toHaveText('Paused')
     await permissions(page)
     await expect(ability(page, 'orders_search')).toContainText('Paused')
-    await expect(ability(page, 'shopify.order.tag_add')).toContainText('Paused')
+    // An admin's change keeps its switch, so it can be blocked before Shopify is back.
+    await expect(ability(page, 'shopify.order.tag_add').getByRole('radio', { name: 'Ask first', checked: true })).toBeEnabled()
     await overview(page)
     // Paused, it claims nothing Inhouse can do now.
     await expect(page.locator('[data-can], [data-try-asking]')).toHaveCount(0)

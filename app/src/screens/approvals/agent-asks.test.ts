@@ -284,7 +284,7 @@ describe('Settings: Always allowed', () => {
     await flush()
     expect(fake.permissions).toHaveBeenCalledTimes(2)
     expect(buttons()).toEqual([])
-    expect(host.textContent).toContain('Nothing yet. Inhouse asks you before every change.')
+    expect(host.textContent).toContain('Nothing yet.')
     // A list this page doesn't show reads nothing.
     await act(async () => { stale('routines') })
     await flush()
@@ -330,7 +330,7 @@ describe('Settings: Always allowed', () => {
   test('none yet: an empty line; a stale Remove says so and reads again', async () => {
     fake.permissions.mockResolvedValueOnce([]).mockResolvedValueOnce([permission()]).mockResolvedValueOnce([permission({ rev: 5 })])
     await show(createElement(Permissions))
-    expect(host.textContent).toContain('Nothing yet. Inhouse asks you before every change.')
+    expect(host.textContent).toContain('Nothing yet.')
     act(() => root.unmount()); root = createRoot(host)
     fake.removePermission.mockRejectedValueOnce(new AgentError('conflict', 'x'))
     await show(createElement(Permissions))

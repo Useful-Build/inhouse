@@ -154,6 +154,8 @@ test('Every switch that is on has one colour, on Models, Web access and a connec
 
   await go(page, '#/settings/team-web')
   const search = main(page).getByRole('switch', { name: 'Search the web', exact: true })
+  await expect(search).toBeChecked()
+  await search.click()
   await expect(search).not.toBeChecked()
   await expect.poll(() => colours('unchecked'), { message: 'off looks different' }).not.toEqual(on)
   await search.click()

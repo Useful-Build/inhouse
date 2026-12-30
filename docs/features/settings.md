@@ -30,7 +30,8 @@ Settings: dropdowns and fields
   Expected: a dropdown opens a real list (it grows out of its button in 120ms, or appears at once with reduced motion),
             works by keyboard, Escape cancels; a pick survives a reload and Reset demo
             clears it; a typed field saves on Enter or when it loses focus, and Escape puts back what was saved; "Saved"
-            shows for a moment beside the control once the server took it, never for a refused change, which goes back to
+            shows for a moment beside a row's control once the server took it (thinking, the website choice and the theme
+            show the new pick itself instead), never for a refused change, which goes back to
             the value the server has
   Covered:  e2e/sample-data.spec.ts, e2e/menus.spec.ts,
             src/agent/http/answers-in-any-order.property.test.ts (a refused change, whatever was read meanwhile)
@@ -60,7 +61,7 @@ Settings: Web access
   Path:     Settings -> Web access
   Selector: the switch "Search the web"; the choice "Websites Inhouse may open" (Any public website, Only websites you
             list, None), which writes `t:webfetch_on` and `t:webfetch_mode`; under "Only websites you list", its list:
-            one row per website with "Remove <host>", a field "Add a website" and "Add website" (an Admin edits the
+            one row per website with "Remove <host>", a field "Add a website" and the button "Add" (an Admin edits the
             list, on a phone too (Wasim's pick 2B); a Member reads it)
   Expected: the two switches are brand settings (`t:websearch`, `t:webfetch_on`): an Admin flips them, a Member reads
             them as text and the server refuses a Member's write (403); Search the web is seeded on for new brands
@@ -265,8 +266,7 @@ Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Expected: a member sees their own permissions, an admin everyone's; a routine's permission names its routine and is
             removed like any other; Remove shows only where the permission's `can.remove` says so, asks first, sends the
             rev it read and shows the list after it with a toast; a stale Remove says "This permission changed first.
-            Here it is now." and reads the list again; none: "Nothing yet. When you choose Always allow on an action, it
-            shows here."; usable on a phone (a You page, not read-only)
+            Here it is now." and reads the list again; none: "Nothing yet."; usable on a phone (a You page, not read-only)
   Covered:  e2e/real/actions-ui.spec.ts, src/screens/approvals/agent-asks.test.ts,
             src/screens/settings/product-settings.test.ts, src/screens/settings/permission-words.test.ts,
             server/outbox/routine-grants.test.ts (the routine's permission listed with its name, and removed),

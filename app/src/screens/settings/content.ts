@@ -327,8 +327,8 @@ export function exportRefused(e: unknown): string {
 export type WebReach = 'open' | 'list' | 'none'
 export const WEB_REACH: Record<WebReach, { label: string; text: string }> = {
   open: { label: 'Any public website', text: 'Never private or internal addresses.' },
-  list: { label: 'Only websites you list', text: 'Best when you want to know exactly where it reads.' },
-  none: { label: 'None', text: 'It works from your tools and files only.' },
+  list: { label: 'Only websites you list', text: 'And a link someone pastes into a task, once.' },
+  none: { label: 'None', text: 'Not even a pasted link. Searching the web has its own switch above.' },
 }
 
 export function settingsPage(tab: string, env: Env): Page {
@@ -494,7 +494,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-web': () => ({ title: 'Web access', sections: [
       { label: '', rows: [R('Search the web', 'For current facts, prices and news. Each search costs $0.01.', 'toggle', '', { key: 't:websearch', def: false, keywords: 'websearch internet google' })] },
       {
-        label: 'Websites Inhouse may open', text: "If someone pastes a link into a task, Inhouse can open that one link once, even when it isn't listed.", block: 'web', websites: saved['t:webfetch'] ?? '',
+        label: 'Websites Inhouse may open', block: 'web', websites: saved['t:webfetch'] ?? '',
         rows: [R('Websites Inhouse may open', '', 'select', reach, { key: 't:webfetch_on', labels: reachLabels, options: Object.keys(WEB_REACH), save: v => env.setWeb(v as WebReach), keywords: 'webfetch pages allowed list domains hosts internet' })],
       },
     ] }),

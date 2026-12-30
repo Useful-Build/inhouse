@@ -65,7 +65,7 @@ export function Posting({ manage }: { manage: boolean }) {
         {notify.status === 'ready' && channels.length === 0 && <Row sub title="No channels yet">Inhouse can only post in channels listed here.</Row>}
         {channels.map(c => (
           <Row key={c.channelId} sub title={`#${c.name}`} control={manage && (
-            <Button variant="ghost" className={cn('-mr-2 text-foreground-3', tap)} aria-label={`Stop posting in #${c.name}`} disabled={notify.busy} onClick={() => setRemoving({ id: c.channelId, name: c.name })}>Remove</Button>
+            <Button variant="ghost" className={cn('-mr-2 text-foreground-3', tap)} aria-label={`Remove #${c.name} from posting`} disabled={notify.busy} onClick={() => setRemoving({ id: c.channelId, name: c.name })}>Remove</Button>
           )}>{c.alerts && c.summary ? 'Gets the alerts and the morning summary.' : c.alerts ? 'Gets the alerts.' : c.summary ? 'Gets the morning summary.' : 'Inhouse can post here when someone asks it to.'}</Row>
         ))}
         {manage && notify.status === 'ready' && <AddPosting notify={notify} tap={tap} />}

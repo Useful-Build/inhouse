@@ -175,6 +175,8 @@ test.describe('1440x700', () => {
     await start(page, '#/settings/you-general')
     /** Opens `b` and checks its list is inside the window and the page's scroll area, on the side given. */
     const opensWhole = async (b: Locator, id: string, on?: 'top') => {
+      // Taken before it opens: an open list hides the page behind it, so a role finds no button then.
+      const button = await b.elementHandle()
       await b.click()
       const list = page.getByRole('listbox')
       await expect(list).toHaveCount(1)
@@ -185,7 +187,7 @@ test.describe('1440x700', () => {
         let area = { top: 0, bottom: window.innerHeight }
         for (let p = (btn as HTMLElement).parentElement; p; p = p.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(p).overflowY)) { const a = p.getBoundingClientRect(); area = { top: Math.max(0, a.top), bottom: Math.min(window.innerHeight, a.bottom) }; break }
         return { top: l.top, bottom: l.bottom, area }
-      }, await b.elementHandle())
+      }, button)
       expect(r.top, `${id}: list top inside its area`).toBeGreaterThanOrEqual(r.area.top - 1)
       expect(r.bottom, `${id}: list bottom inside its area`).toBeLessThanOrEqual(r.area.bottom + 1)
       if (id === 'team-general') await shotAs(page, 'settings-lowest-dropdown-1440x700')

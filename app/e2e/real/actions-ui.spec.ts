@@ -144,7 +144,7 @@ test('Always allow lists the permission under Settings > Auto-approvals, and Rem
   await ask.getByRole('button', { name: 'Ask first', exact: true }).click()
   await expect(page.locator('[data-toast]').filter({ hasText: 'Removed. Inhouse asks before doing this again.' })).toBeVisible()
   await expect(rows).toHaveCount(0)
-  await expect(page.getByText('Nothing yet. Inhouse asks you before every change.')).toBeVisible()
+  await expect(page.getByText('Nothing yet.', { exact: true })).toBeVisible()
 })
 
 test('Activity lists the action, and "Stop allowing this" removes the permission behind it', async ({ page, context, request }) => {

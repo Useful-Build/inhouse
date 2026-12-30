@@ -209,7 +209,7 @@ test.describe('Slack notifications: what marking a channel for alerts gives', ()
     await expect(posting.getByRole('switch', { name: 'Post messages to Slack' })).toBeChecked()
     await posting.getByRole('button', { name: 'Show limits for Post messages to Slack' }).click()
     await expect(posting.getByRole('button', { name: 'Edit limits: Post messages to Slack' })).toBeVisible()
-    await expect(posting.getByRole('button', { name: 'Stop posting in #ops-alerts' })).toBeVisible()
+    await expect(posting.getByRole('button', { name: 'Remove #ops-alerts from posting' })).toBeVisible()
     await checkBothThemes(page, 'slack-posting')
 
     // Another person's page: a hash change alone would keep the admin's app.

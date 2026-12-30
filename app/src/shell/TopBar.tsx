@@ -129,6 +129,8 @@ export function Banner() {
   const page = useUi(s => s.page)
   const { openTool, openSettings } = useUi.getState()
   const f = flags(ctx)
+  // Only an Admin has the page that raises it.
+  const mayRaise = useSyncExternalStore(agent.subscribe, () => agent.me()?.can.editBrandSettings === true)
   if (page === 'settings') return null
   // The disconnected tool, its time and the cap's amounts come from the agent's data and Settings.
   const lost = lostTool(ctx)
@@ -138,7 +140,7 @@ export function Banner() {
   const b = lost
     ? { cls: 'bg-warning-tint text-warning-on-tint', icon: 'link_off', title: `${lostName} is disconnected.`, text: `The login expired ${loginExpiredAt(lost.since, display())}. Your Inhouse agent can't read ${lostName}${signsIn ? ` until it's reconnected.` : `. ${LOGIN_BY_US}`}`, ...(signsIn ? { cta: 'Reconnect', go: () => openTool(lost.key) } : {}) }
     : f.cap
-      ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending limit reached.', text: capStatus(ctx).bannerText, cta: 'Raise spending limit', go: () => openSettings('team-spend') }
+      ? { cls: 'bg-destructive-tint text-destructive-text', icon: 'savings', title: 'Spending limit reached.', text: capStatus(ctx).bannerText, ...(mayRaise ? { cta: 'Raise spending limit', go: () => openSettings('team-spend') } : {}) }
       : null
   if (!b) return null
   return (

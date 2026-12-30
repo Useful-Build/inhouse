@@ -125,7 +125,7 @@ test('an Admin adds an open channel from the list and takes one off, after a que
   await act(async () => { items[0]!.click() }); await settle()
   expect(save).toHaveBeenLastCalledWith({ channelIds: ['C0TEST0001', 'C0TEST0002', 'C0TEST0005'], alertsChannelId: 'C0TEST0001', ifRev: 4 })
   save.mockClear()
-  await press('Stop posting in #ops-alerts')
+  await press('Remove #ops-alerts from posting')
   expect(save).not.toHaveBeenCalled()
   expect(dialog()!.textContent).toContain('Inhouse stops posting there, alerts and the morning summary included.')
   await answer('Remove')

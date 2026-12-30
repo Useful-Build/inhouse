@@ -86,7 +86,7 @@ export function Permissions() {
   return (
     <div className="flex flex-col gap-9">
       {refusal && <p role="alert" className="m-0 text-sm text-destructive-text">{refusal}</p>}
-      {list.items.length === 0 && <EmptyState>Nothing yet. Inhouse asks you before every change.</EmptyState>}
+      {list.items.length === 0 && <EmptyState>Nothing yet.</EmptyState>}
       {group('Yours', own)}
       {group('Your team', team)}
       {asking && (
