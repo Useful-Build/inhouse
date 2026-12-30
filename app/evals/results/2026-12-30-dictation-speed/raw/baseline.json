@@ -1,0 +1,3856 @@
+{
+ "at": "2026-12-30T07:53:24.406Z",
+ "machine": [
+  "Apple M4",
+  "10"
+ ],
+ "sides": [
+  {
+   "label": "before",
+   "ref": "05bbc0161",
+   "commit": "05bbc0161d5cacd8b16a7cbf0af5bace5cfbee03"
+  }
+ ],
+ "load": [
+  {
+   "what": "stages: wasm, 4 threads",
+   "load": 4.65478515625
+  },
+  {
+   "what": "stages: wasm, 1 thread",
+   "load": 10.44287109375
+  },
+  {
+   "what": "stages: webgpu encoder, 4-thread decoder",
+   "load": 13.435546875
+  },
+  {
+   "what": "set up",
+   "load": 12.44580078125
+  },
+  {
+   "what": "live: before, round 1, 4 threads",
+   "load": 11.76904296875
+  },
+  {
+   "what": "live: before, round 2, 4 threads",
+   "load": 5.72509765625
+  },
+  {
+   "what": "live: before, round 3, 4 threads",
+   "load": 8.64501953125
+  },
+  {
+   "what": "live: before, round 1, 1 thread",
+   "load": 11.1943359375
+  },
+  {
+   "what": "texts: before",
+   "load": 11.03662109375
+  }
+ ],
+ "stages": [
+  {
+   "setup": "wasm, 4 threads",
+   "loadMs": 1869.6349999904633,
+   "isolated": true,
+   "dummy": {
+    "seconds": 1,
+    "ms": 392.5049999952316,
+    "mel": 4.264999985694885,
+    "encoder": 346.8600000143051,
+    "bridge": 9.28000009059906,
+    "decoder": 31.37000000476837,
+    "firstStep": 22.350000023841858,
+    "steps": 1,
+    "perStep": 9.019999980926514,
+    "text": ""
+   },
+   "stages": [
+    {
+     "clip": "3 s",
+     "round": 0,
+     "seconds": 3,
+     "ms": 535.6699999570847,
+     "mel": 4.850000023841858,
+     "encoder": 402.7149999141693,
+     "bridge": 8.150000095367432,
+     "decoder": 119.03999984264374,
+     "firstStep": 16.419999957084656,
+     "steps": 12,
+     "perStep": 8.551666657129923,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 0,
+     "seconds": 10,
+     "ms": 1406.8000000715256,
+     "mel": 11.580000042915344,
+     "encoder": 1004.9750000238419,
+     "bridge": 29.924999952316284,
+     "decoder": 358.64500057697296,
+     "firstStep": 16.480000019073486,
+     "steps": 41,
+     "perStep": 8.345487818485353,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 0,
+     "seconds": 29.840125,
+     "ms": 3207.539999961853,
+     "mel": 36.33999991416931,
+     "encoder": 2231.655000090599,
+     "bridge": 64.67999994754791,
+     "decoder": 871.1749994754791,
+     "firstStep": 16.6599999666214,
+     "steps": 98,
+     "perStep": 8.719540811314875,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    },
+    {
+     "clip": "3 s",
+     "round": 1,
+     "seconds": 3,
+     "ms": 526.3249999284744,
+     "mel": 3.4399999380111694,
+     "encoder": 394.6299999952316,
+     "bridge": 14.074999928474426,
+     "decoder": 113.60500001907349,
+     "firstStep": 14.115000009536743,
+     "steps": 12,
+     "perStep": 8.290833334128061,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 1,
+     "seconds": 10,
+     "ms": 1317.4650000333786,
+     "mel": 10.975000023841858,
+     "encoder": 958.2450000047684,
+     "bridge": 13.955000042915344,
+     "decoder": 332.5199998617172,
+     "firstStep": 9.164999961853027,
+     "steps": 41,
+     "perStep": 7.886707314630834,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 1,
+     "seconds": 29.840125,
+     "ms": 2995.5449999570847,
+     "mel": 35.14999997615814,
+     "encoder": 2131.8650000095367,
+     "bridge": 37.35000002384186,
+     "decoder": 787.4199999570847,
+     "firstStep": 8.875,
+     "steps": 98,
+     "perStep": 7.944336734255966,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    },
+    {
+     "clip": "3 s",
+     "round": 2,
+     "seconds": 3,
+     "ms": 415.61500000953674,
+     "mel": 3.415000081062317,
+     "encoder": 314.6449999809265,
+     "bridge": 9.710000038146973,
+     "decoder": 87.38499987125397,
+     "firstStep": 7.784999966621399,
+     "steps": 12,
+     "perStep": 6.633333325386047,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 2,
+     "seconds": 10,
+     "ms": 1394.3550000190735,
+     "mel": 11.299999952316284,
+     "encoder": 999.2450000047684,
+     "bridge": 25.91000008583069,
+     "decoder": 356.32499969005585,
+     "firstStep": 8.324999928474426,
+     "steps": 41,
+     "perStep": 8.487804872233694,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 2,
+     "seconds": 29.840125,
+     "ms": 3054.8400000333786,
+     "mel": 34.56500005722046,
+     "encoder": 2298.314999938011,
+     "bridge": 57.3050000667572,
+     "decoder": 661.799999833107,
+     "firstStep": 9.574999928474426,
+     "steps": 98,
+     "perStep": 6.655357141884005,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    }
+   ]
+  },
+  {
+   "setup": "wasm, 1 thread",
+   "loadMs": 1895.0950000286102,
+   "isolated": true,
+   "dummy": {
+    "seconds": 1,
+    "ms": 607.5349999666214,
+    "mel": 4.105000019073486,
+    "encoder": 544.4199999570847,
+    "bridge": 13.225000023841858,
+    "decoder": 45.21000003814697,
+    "firstStep": 33.15500009059906,
+    "steps": 1,
+    "perStep": 12.054999947547913,
+    "text": ""
+   },
+   "stages": [
+    {
+     "clip": "3 s",
+     "round": 0,
+     "seconds": 3,
+     "ms": 1088.405000090599,
+     "mel": 4.840000033378601,
+     "encoder": 889.5700000524521,
+     "bridge": 21.819999933242798,
+     "decoder": 171.57499992847443,
+     "firstStep": 23.929999947547913,
+     "steps": 12,
+     "perStep": 12.303749998410543,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 0,
+     "seconds": 10,
+     "ms": 2766.264999985695,
+     "mel": 11.409999966621399,
+     "encoder": 2176.6549999713898,
+     "bridge": 52.89999997615814,
+     "decoder": 524.0049996376038,
+     "firstStep": 23.824999928474426,
+     "steps": 41,
+     "perStep": 12.199512188027544,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 0,
+     "seconds": 29.840125,
+     "ms": 7759.115000009537,
+     "mel": 36.0349999666214,
+     "encoder": 6251.585000038147,
+     "bridge": 153.5699999332428,
+     "decoder": 1314.9400000572205,
+     "firstStep": 25.09499990940094,
+     "steps": 98,
+     "perStep": 13.16168367497775,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    },
+    {
+     "clip": "3 s",
+     "round": 1,
+     "seconds": 3,
+     "ms": 1087.5099999904633,
+     "mel": 3.384999990463257,
+     "encoder": 895.5700000524521,
+     "bridge": 22.174999952316284,
+     "decoder": 165.94500017166138,
+     "firstStep": 23.380000114440918,
+     "steps": 12,
+     "perStep": 11.880416671435038,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 1,
+     "seconds": 10,
+     "ms": 2802.0749999284744,
+     "mel": 12.949999928474426,
+     "encoder": 2207.7450000047684,
+     "bridge": 53.94000005722046,
+     "decoder": 526.1799999475479,
+     "firstStep": 23.850000023841858,
+     "steps": 41,
+     "perStep": 12.251951217651367,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 1,
+     "seconds": 29.840125,
+     "ms": 7519.484999895096,
+     "mel": 37.6049998998642,
+     "encoder": 6204.22000002861,
+     "bridge": 133.0900000333786,
+     "decoder": 1141.899999499321,
+     "firstStep": 23.06500005722046,
+     "steps": 98,
+     "perStep": 11.416683667776535,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    },
+    {
+     "clip": "3 s",
+     "round": 2,
+     "seconds": 3,
+     "ms": 970.335000038147,
+     "mel": 3.1299999952316284,
+     "encoder": 801.0400000810623,
+     "bridge": 20.229999899864197,
+     "decoder": 145.6050000190735,
+     "firstStep": 21.234999895095825,
+     "steps": 12,
+     "perStep": 10.364166676998138,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 2,
+     "seconds": 10,
+     "ms": 2482.9800000190735,
+     "mel": 10.674999952316284,
+     "encoder": 1962.820000052452,
+     "bridge": 49.12999999523163,
+     "decoder": 459.335000038147,
+     "firstStep": 21.825000047683716,
+     "steps": 41,
+     "perStep": 10.670975609523493,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 2,
+     "seconds": 29.840125,
+     "ms": 6822.990000009537,
+     "mel": 31.99500000476837,
+     "encoder": 5539.2300000190735,
+     "bridge": 135.08000004291534,
+     "decoder": 1114.2549995183945,
+     "firstStep": 23.514999985694885,
+     "steps": 98,
+     "perStep": 11.129999995231628,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    }
+   ]
+  },
+  {
+   "setup": "webgpu encoder, 4-thread decoder",
+   "loadMs": 1975.7700001001358,
+   "isolated": true,
+   "dummy": {
+    "seconds": 1,
+    "ms": 219.9800000190735,
+    "mel": 4.039999961853027,
+    "encoder": 158.07500004768372,
+    "bridge": 14.534999966621399,
+    "decoder": 42.544999957084656,
+    "firstStep": 29.399999976158142,
+    "steps": 1,
+    "perStep": 13.144999980926514,
+    "text": ""
+   },
+   "stages": [
+    {
+     "clip": "3 s",
+     "round": 0,
+     "seconds": 3,
+     "ms": 258.59999990463257,
+     "mel": 5.120000004768372,
+     "encoder": 127.7849999666214,
+     "bridge": 12.585000038146973,
+     "decoder": 112.21499955654144,
+     "firstStep": 15.539999961853027,
+     "steps": 12,
+     "perStep": 8.056249966224035,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 0,
+     "seconds": 10,
+     "ms": 619.2399998903275,
+     "mel": 12.27999997138977,
+     "encoder": 350.82999992370605,
+     "bridge": 19.18499994277954,
+     "decoder": 235.21999979019165,
+     "firstStep": 11.205000042915344,
+     "steps": 41,
+     "perStep": 5.463780481640885,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 0,
+     "seconds": 29.840125,
+     "ms": 1741.3199999332428,
+     "mel": 38.33999991416931,
+     "encoder": 1022.875,
+     "bridge": 52.1800000667572,
+     "decoder": 623.7749997377396,
+     "firstStep": 12.090000033378601,
+     "steps": 98,
+     "perStep": 6.241683670452663,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    },
+    {
+     "clip": "3 s",
+     "round": 1,
+     "seconds": 3,
+     "ms": 223.62999999523163,
+     "mel": 3.8899999856948853,
+     "encoder": 130.67500007152557,
+     "bridge": 7.149999976158142,
+     "decoder": 81.19999980926514,
+     "firstStep": 10.615000009536743,
+     "steps": 12,
+     "perStep": 5.8820833166440325,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 1,
+     "seconds": 10,
+     "ms": 592.1400001049042,
+     "mel": 12.590000033378601,
+     "encoder": 358.84500002861023,
+     "bridge": 20.389999985694885,
+     "decoder": 198.71500027179718,
+     "firstStep": 8.06000006198883,
+     "steps": 41,
+     "perStep": 4.650121956336789,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 1,
+     "seconds": 29.840125,
+     "ms": 2018.3949999809265,
+     "mel": 37.43499994277954,
+     "encoder": 1022.9850000143051,
+     "bridge": 70.20000004768372,
+     "decoder": 882.7499998807907,
+     "firstStep": 17.87000000476837,
+     "steps": 98,
+     "perStep": 8.825306121183901,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    },
+    {
+     "clip": "3 s",
+     "round": 2,
+     "seconds": 3,
+     "ms": 283.59500002861023,
+     "mel": 4.5,
+     "encoder": 148.75,
+     "bridge": 11.52999997138977,
+     "decoder": 118.07499980926514,
+     "firstStep": 16.319999933242798,
+     "steps": 12,
+     "perStep": 8.479583323001862,
+     "text": "If you look at the underlying aspect in the core."
+    },
+    {
+     "clip": "10 s",
+     "round": 2,
+     "seconds": 10,
+     "ms": 793.835000038147,
+     "mel": 14.27999997138977,
+     "encoder": 349.9650000333786,
+     "bridge": 27.19000005722046,
+     "decoder": 400.4349994659424,
+     "firstStep": 16.759999990463257,
+     "steps": 41,
+     "perStep": 9.3579268164751,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU development."
+    },
+    {
+     "clip": "30 s",
+     "round": 2,
+     "seconds": 29.840125,
+     "ms": 1719.085000038147,
+     "mel": 37.080000042915344,
+     "encoder": 1022.7749999761581,
+     "bridge": 50.33500003814697,
+     "decoder": 605.4649993181229,
+     "firstStep": 11.570000052452087,
+     "steps": 98,
+     "perStep": 6.060153053731335,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to twenty one"
+    }
+   ]
+  }
+ ],
+ "live": [
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 0.6,
+   "ms": 948.25,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -9715,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8193,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.59275
+    },
+    {
+     "at": 948,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 848.9849998950958,
+   "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1355
+    },
+    {
+     "at": 849,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 762.7450000047684,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.4446875
+    },
+    {
+     "at": 763,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 872.5199999809265,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.9191875
+    },
+    {
+     "at": 872,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 1",
+   "kind": "30 s",
+   "seconds": 29.840125,
+   "lag": 0.3,
+   "ms": 894.8600000143051,
+   "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10196,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 19.66
+    },
+    {
+     "at": -8424,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 10.5375625
+    },
+    {
+     "at": 895,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 2",
+   "kind": "30 s",
+   "seconds": 29.71875,
+   "lag": 0.6,
+   "ms": 469.8949999809265,
+   "text": "Moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Lanic. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where. One third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -5389,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 24.64
+    },
+    {
+     "at": -3197,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "Moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Lanic. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where."
+    },
+    {
+     "at": 1,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 5.7316875
+    },
+    {
+     "at": 470,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "One third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 1,
+   "threads": 4,
+   "cold": true,
+   "clip": "real/route-earnings22-684.wav",
+   "kind": "10 s",
+   "seconds": 9.8601875,
+   "lag": 0.6,
+   "ms": 945.1750000715256,
+   "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10512,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8965,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 6,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 10.489625
+    },
+    {
+     "at": 945,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-835.wav",
+   "kind": "10 s",
+   "seconds": 8.8599375,
+   "lag": 0.3,
+   "ms": 1316.4900000095367,
+   "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 9.1805625
+    },
+    {
+     "at": 1316,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-705.wav",
+   "kind": "10 s",
+   "seconds": 9.7200625,
+   "lag": 0.6,
+   "ms": 1358.7599999904633,
+   "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 10.3764375
+    },
+    {
+     "at": 1359,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-652.wav",
+   "kind": "10 s",
+   "seconds": 10.04,
+   "lag": 1,
+   "ms": 1535.2949999570847,
+   "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 11.0933125
+    },
+    {
+     "at": 1535,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 3",
+   "kind": "30 s",
+   "seconds": 28.9,
+   "lag": 1,
+   "ms": 1567.125,
+   "text": "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of democratized products for you. In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -15236,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 14.38
+    },
+    {
+     "at": -13891,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of democratized products for you."
+    },
+    {
+     "at": -432,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 14.8
+    },
+    {
+     "at": 1567,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 1,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 4",
+   "kind": "30 s",
+   "seconds": 29.6803125,
+   "lag": 0.3,
+   "ms": 871.9950000047684,
+   "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients. Young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10152,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 19.54
+    },
+    {
+     "at": -8435,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients. Young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty."
+    },
+    {
+     "at": 5,
+     "from": "page",
+     "type": "transcribe",
+     "id": 7,
+     "seconds": 10.495
+    },
+    {
+     "at": 872,
+     "from": "worker",
+     "type": "text",
+     "id": 7,
+     "text": "If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 2,
+   "threads": 4,
+   "cold": true,
+   "clip": "3 s",
+   "kind": "3 s",
+   "seconds": 2.788,
+   "lag": 0.6,
+   "ms": 536.8799999952316,
+   "text": "Where is Order 48213 by now?",
+   "isolated": true,
+   "log": [
+    {
+     "at": -3437,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -1939,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 1,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 3.4133125
+    },
+    {
+     "at": 537,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "Where is Order Four Eight Two One Three by now?"
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-voxpopuli-834.wav",
+   "kind": "10 s",
+   "seconds": 8.78,
+   "lag": 0.3,
+   "ms": 1231.4000000953674,
+   "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 9.13125
+    },
+    {
+     "at": 1231,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-663.wav",
+   "kind": "10 s",
+   "seconds": 9.9600625,
+   "lag": 0.6,
+   "ms": 1019.875,
+   "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 10.6173125
+    },
+    {
+     "at": 1020,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "real/route-earnings22-675.wav",
+   "kind": "10 s",
+   "seconds": 9.9201875,
+   "lag": 1,
+   "ms": 1015.0649999380112,
+   "text": "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.97725
+    },
+    {
+     "at": 1015,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 5",
+   "kind": "30 s",
+   "seconds": 28.858625,
+   "lag": 0.6,
+   "ms": 3770.039999961853,
+   "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries.",
+   "isolated": true,
+   "log": [
+    {
+     "at": 7,
+     "from": "page",
+     "type": "transcribe",
+     "id": 4,
+     "seconds": 29.4893125
+    },
+    {
+     "at": 3770,
+     "from": "worker",
+     "type": "text",
+     "id": 4,
+     "text": "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 2,
+   "threads": 4,
+   "cold": false,
+   "clip": "30 s 6",
+   "kind": "30 s",
+   "seconds": 29.800125,
+   "lag": 1,
+   "ms": 1089.8550000190735,
+   "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but the tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21.",
+   "isolated": true,
+   "log": [
+    {
+     "at": -10968,
+     "from": "page",
+     "type": "transcribe",
+     "id": 5,
+     "seconds": 19.54
+    },
+    {
+     "at": -8228,
+     "from": "worker",
+     "type": "text",
+     "id": 5,
+     "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but the tensions remain."
+    },
+    {
+     "at": 4,
+     "from": "page",
+     "type": "transcribe",
+     "id": 6,
+     "seconds": 11.310625
+    },
+    {
+     "at": 1090,
+     "from": "worker",
+     "type": "text",
+     "id": 6,
+     "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 1,
+   "cold": true,
+   "clip": "real/route-voxpopuli-817.wav",
+   "kind": "10 s",
+   "seconds": 8.94,
+   "lag": 1,
+   "ms": 2511.2999999523163,
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed.",
+   "isolated": false,
+   "log": [
+    {
+     "at": -9998,
+     "from": "page",
+     "type": "load"
+    },
+    {
+     "at": -8490,
+     "from": "worker",
+     "type": "loaded"
+    },
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 0,
+     "seconds": 9.97875
+    },
+    {
+     "at": 2511,
+     "from": "worker",
+     "type": "text",
+     "id": 0,
+     "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-695.wav",
+   "kind": "10 s",
+   "seconds": 9.780125,
+   "lag": 0.3,
+   "ms": 2797.899999976158,
+   "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 1,
+     "seconds": 10.1296875
+    },
+    {
+     "at": 2798,
+     "from": "worker",
+     "type": "text",
+     "id": 1,
+     "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPU."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-voxpopuli-841.wav",
+   "kind": "10 s",
+   "seconds": 8.7985,
+   "lag": 0.6,
+   "ms": 2481.600000023842,
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 2,
+     "from": "page",
+     "type": "transcribe",
+     "id": 2,
+     "seconds": 9.4505
+    },
+    {
+     "at": 2482,
+     "from": "worker",
+     "type": "text",
+     "id": 2,
+     "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+    }
+   ]
+  },
+  {
+   "side": "before",
+   "round": 0,
+   "threads": 1,
+   "cold": false,
+   "clip": "real/route-earnings22-687.wav",
+   "kind": "10 s",
+   "seconds": 9.86,
+   "lag": 1,
+   "ms": 2669.7000000476837,
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow.",
+   "isolated": false,
+   "log": [
+    {
+     "at": 3,
+     "from": "page",
+     "type": "transcribe",
+     "id": 3,
+     "seconds": 10.8901875
+    },
+    {
+     "at": 2670,
+     "from": "worker",
+     "type": "text",
+     "id": 3,
+     "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+    }
+   ]
+  }
+ ],
+ "texts": [
+  {
+   "name": "aura/luna-order-1.wav",
+   "whole": false,
+   "seconds": 2.928,
+   "pieces": [
+    2.928
+   ],
+   "text": "Where is Order Four Eight Two One Three right now?"
+  },
+  {
+   "name": "aura/luna-order-2.wav",
+   "whole": false,
+   "seconds": 3.408,
+   "pieces": [
+    3.408
+   ],
+   "text": "Refund Order 10442, please."
+  },
+  {
+   "name": "aura/luna-order-3.wav",
+   "whole": false,
+   "seconds": 4.344,
+   "pieces": [
+    4.344
+   ],
+   "text": "Show me the notes on order seven seven zero one nine."
+  },
+  {
+   "name": "aura/luna-order-4.wav",
+   "whole": false,
+   "seconds": 3.888,
+   "pieces": [
+    3.888
+   ],
+   "text": "Tag order three zero five eight six as priority."
+  },
+  {
+   "name": "aura/luna-order-5.wav",
+   "whole": false,
+   "seconds": 3.408,
+   "pieces": [
+    3.408
+   ],
+   "text": "Has order nine one two three four shipped yet?"
+  },
+  {
+   "name": "aura/luna-order-6.wav",
+   "whole": false,
+   "seconds": 3.528,
+   "pieces": [
+    3.528
+   ],
+   "text": "Cancel order five six seven zero eight for this customer."
+  },
+  {
+   "name": "aura/luna-order-7.wav",
+   "whole": false,
+   "seconds": 3.288,
+   "pieces": [
+    3.288
+   ],
+   "text": "Where is Order two oh nine three one right now?"
+  },
+  {
+   "name": "aura/luna-order-8.wav",
+   "whole": false,
+   "seconds": 3.528,
+   "pieces": [
+    3.528
+   ],
+   "text": "Refund order eight four four seven five, please."
+  },
+  {
+   "name": "aura/luna-order-9.wav",
+   "whole": false,
+   "seconds": 3.768,
+   "pieces": [
+    3.768
+   ],
+   "text": "Show me the notes on order one three nine two zero."
+  },
+  {
+   "name": "aura/luna-order-10.wav",
+   "whole": false,
+   "seconds": 4.056,
+   "pieces": [
+    4.056
+   ],
+   "text": "Tag order six five zero four one as priority."
+  },
+  {
+   "name": "aura/luna-order-11.wav",
+   "whole": false,
+   "seconds": 4.248,
+   "pieces": [
+    4.248
+   ],
+   "text": "Has order seven two two eight eight shipped yet?"
+  },
+  {
+   "name": "aura/luna-order-12.wav",
+   "whole": false,
+   "seconds": 3.864,
+   "pieces": [
+    3.864
+   ],
+   "text": "Cancel order three nine five one seven for this customer."
+  },
+  {
+   "name": "aura/luna-order-13.wav",
+   "whole": false,
+   "seconds": 3.264,
+   "pieces": [
+    3.264
+   ],
+   "text": "Where is Order five oh eight seven six right now?"
+  },
+  {
+   "name": "aura/luna-order-14.wav",
+   "whole": false,
+   "seconds": 4.704,
+   "pieces": [
+    4.704
+   ],
+   "text": "Refund order two four six nine zero, please."
+  },
+  {
+   "name": "aura/luna-order-15.wav",
+   "whole": false,
+   "seconds": 3.984,
+   "pieces": [
+    3.984
+   ],
+   "text": "Show me the notes on order one eight three five three."
+  },
+  {
+   "name": "aura/luna-sku-1.wav",
+   "whole": false,
+   "seconds": 3.408,
+   "pieces": [
+    3.408
+   ],
+   "text": "How many TS-204 are left in stock?"
+  },
+  {
+   "name": "aura/luna-sku-2.wav",
+   "whole": false,
+   "seconds": 4.296,
+   "pieces": [
+    4.296
+   ],
+   "text": "How many MUG-012 are left in stock?"
+  },
+  {
+   "name": "aura/luna-sku-3.wav",
+   "whole": false,
+   "seconds": 4.536,
+   "pieces": [
+    4.536
+   ],
+   "text": "How many HOOD-55 are left in stock?"
+  },
+  {
+   "name": "aura/luna-sku-4.wav",
+   "whole": false,
+   "seconds": 4.056,
+   "pieces": [
+    4.056
+   ],
+   "text": "How many BAG-991 are left in stop?"
+  },
+  {
+   "name": "aura/luna-sku-5.wav",
+   "whole": false,
+   "seconds": 3.864,
+   "pieces": [
+    3.864
+   ],
+   "text": "How many CAP-33 are left in stock?"
+  },
+  {
+   "name": "aura/luna-sku-6.wav",
+   "whole": false,
+   "seconds": 4.248,
+   "pieces": [
+    4.248
+   ],
+   "text": "How many SOCK-10 are left in stock?"
+  },
+  {
+   "name": "aura/luna-sku-7.wav",
+   "whole": false,
+   "seconds": 5.736,
+   "pieces": [
+    5.736
+   ],
+   "text": "How many POST-442 are left in stock?"
+  },
+  {
+   "name": "aura/luna-sku-8.wav",
+   "whole": false,
+   "seconds": 4.344,
+   "pieces": [
+    4.344
+   ],
+   "text": "How many LAMP-7 are left in stock?"
+  },
+  {
+   "name": "aura/luna-sku-9.wav",
+   "whole": false,
+   "seconds": 3.744,
+   "pieces": [
+    3.744
+   ],
+   "text": "How many BOWL-22 are left in stock?"
+  },
+  {
+   "name": "aura/luna-sku-10.wav",
+   "whole": false,
+   "seconds": 3.768,
+   "pieces": [
+    3.768
+   ],
+   "text": "How many PEN-09 are left in stock?"
+  },
+  {
+   "name": "aura/luna-product-1.wav",
+   "whole": false,
+   "seconds": 2.304,
+   "pieces": [
+    2.304
+   ],
+   "text": "Sales of the Merino Wool Beanie."
+  },
+  {
+   "name": "aura/luna-product-2.wav",
+   "whole": false,
+   "seconds": 2.544,
+   "pieces": [
+    2.544
+   ],
+   "text": "Restock the Oat Milk Frother."
+  },
+  {
+   "name": "aura/luna-product-3.wav",
+   "whole": false,
+   "seconds": 2.088,
+   "pieces": [
+    2.088
+   ],
+   "text": "Is the trail running socks selling?"
+  },
+  {
+   "name": "aura/luna-product-4.wav",
+   "whole": false,
+   "seconds": 2.904,
+   "pieces": [
+    2.904
+   ],
+   "text": "Write a description for the ceramic pour over set."
+  },
+  {
+   "name": "aura/luna-product-5.wav",
+   "whole": false,
+   "seconds": 2.448,
+   "pieces": [
+    2.448
+   ],
+   "text": "Compare returns on the linen duvet cover."
+  },
+  {
+   "name": "aura/luna-product-6.wav",
+   "whole": false,
+   "seconds": 2.256,
+   "pieces": [
+    2.256
+   ],
+   "text": "Sales of the cold brew concentrate?"
+  },
+  {
+   "name": "aura/luna-product-7.wav",
+   "whole": false,
+   "seconds": 3.096,
+   "pieces": [
+    3.096
+   ],
+   "text": "Restock the Walnut Desk Organizer."
+  },
+  {
+   "name": "aura/luna-product-8.wav",
+   "whole": false,
+   "seconds": 2.856,
+   "pieces": [
+    2.856
+   ],
+   "text": "Is the recycled canvas tote selling?"
+  },
+  {
+   "name": "aura/luna-product-9.wav",
+   "whole": false,
+   "seconds": 3.048,
+   "pieces": [
+    3.048
+   ],
+   "text": "Write a description for the hand-poured soy candle."
+  },
+  {
+   "name": "aura/luna-product-10.wav",
+   "whole": false,
+   "seconds": 2.568,
+   "pieces": [
+    2.568
+   ],
+   "text": "Compare returns on the titanium camp mud."
+  },
+  {
+   "name": "aura/luna-money-1.wav",
+   "whole": false,
+   "seconds": 3.024,
+   "pieces": [
+    3.024
+   ],
+   "text": "Which orders were over $12.50?"
+  },
+  {
+   "name": "aura/luna-money-2.wav",
+   "whole": false,
+   "seconds": 2.328,
+   "pieces": [
+    2.328
+   ],
+   "text": "Refund the customer $49."
+  },
+  {
+   "name": "aura/luna-money-3.wav",
+   "whole": false,
+   "seconds": 4.824,
+   "pieces": [
+    4.824
+   ],
+   "text": "Set the shipping fee to $129.99."
+  },
+  {
+   "name": "aura/luna-money-4.wav",
+   "whole": false,
+   "seconds": 3.264,
+   "pieces": [
+    3.264
+   ],
+   "text": "List discounts above $8.75."
+  },
+  {
+   "name": "aura/luna-money-5.wav",
+   "whole": false,
+   "seconds": 3.264,
+   "pieces": [
+    3.264
+   ],
+   "text": "The total came to $2,500."
+  },
+  {
+   "name": "aura/luna-money-6.wav",
+   "whole": false,
+   "seconds": 3.408,
+   "pieces": [
+    3.408
+   ],
+   "text": "Which orders were over $64.20?"
+  },
+  {
+   "name": "aura/luna-money-7.wav",
+   "whole": false,
+   "seconds": 2.904,
+   "pieces": [
+    2.904
+   ],
+   "text": "Refund the customer $19."
+  },
+  {
+   "name": "aura/luna-money-8.wav",
+   "whole": false,
+   "seconds": 3.144,
+   "pieces": [
+    3.144
+   ],
+   "text": "Set the shipping fee to $305."
+  },
+  {
+   "name": "aura/luna-money-9.wav",
+   "whole": false,
+   "seconds": 2.784,
+   "pieces": [
+    2.784
+   ],
+   "text": "List discounts above $5.05."
+  },
+  {
+   "name": "aura/luna-money-10.wav",
+   "whole": false,
+   "seconds": 2.064,
+   "pieces": [
+    2.064
+   ],
+   "text": "The total came to $80."
+  },
+  {
+   "name": "aura/luna-mixed-1.wav",
+   "whole": false,
+   "seconds": 4.224,
+   "pieces": [
+    4.224
+   ],
+   "text": "Refund order four eight two one three for $49."
+  },
+  {
+   "name": "aura/luna-mixed-2.wav",
+   "whole": false,
+   "seconds": 7.848,
+   "pieces": [
+    7.848
+   ],
+   "text": "Did TS-204 sell out after order 10442?"
+  },
+  {
+   "name": "aura/luna-mixed-3.wav",
+   "whole": false,
+   "seconds": 4.128,
+   "pieces": [
+    4.128
+   ],
+   "text": "Add the Marina Wool Beanie to order seven seven zero one nine."
+  },
+  {
+   "name": "aura/luna-mixed-4.wav",
+   "whole": false,
+   "seconds": 7.464,
+   "pieces": [
+    7.464
+   ],
+   "text": "Order three zero five eight six has a hash two zero four in the note."
+  },
+  {
+   "name": "aura/luna-mixed-5.wav",
+   "whole": false,
+   "seconds": 4.728,
+   "pieces": [
+    4.728
+   ],
+   "text": "Discount the linen duvet cover by $12.50."
+  },
+  {
+   "name": "aura/orion-order-1.wav",
+   "whole": false,
+   "seconds": 3.504,
+   "pieces": [
+    3.504
+   ],
+   "text": "Where is order four eight two one three right now?"
+  },
+  {
+   "name": "aura/orion-order-2.wav",
+   "whole": false,
+   "seconds": 3.408,
+   "pieces": [
+    3.408
+   ],
+   "text": "Refund order one zero four four two, please."
+  },
+  {
+   "name": "aura/orion-order-3.wav",
+   "whole": false,
+   "seconds": 5.376,
+   "pieces": [
+    5.376
+   ],
+   "text": "Show me the notes on order seven seven zero one nine."
+  },
+  {
+   "name": "aura/orion-order-4.wav",
+   "whole": false,
+   "seconds": 3.456,
+   "pieces": [
+    3.456
+   ],
+   "text": "Tag order three zero five eight six as priority."
+  },
+  {
+   "name": "aura/orion-order-5.wav",
+   "whole": false,
+   "seconds": 3.456,
+   "pieces": [
+    3.456
+   ],
+   "text": "Has order nine one two three four shipped yet?"
+  },
+  {
+   "name": "aura/orion-order-6.wav",
+   "whole": false,
+   "seconds": 3.576,
+   "pieces": [
+    3.576
+   ],
+   "text": "Pencil order five six seven oh eight for this customer."
+  },
+  {
+   "name": "aura/orion-order-7.wav",
+   "whole": false,
+   "seconds": 3.048,
+   "pieces": [
+    3.048
+   ],
+   "text": "Where is Order two oh nine three one right now?"
+  },
+  {
+   "name": "aura/orion-order-8.wav",
+   "whole": false,
+   "seconds": 4.056,
+   "pieces": [
+    4.056
+   ],
+   "text": "Refund order eight four four seven five please."
+  },
+  {
+   "name": "aura/orion-order-9.wav",
+   "whole": false,
+   "seconds": 4.176,
+   "pieces": [
+    4.176
+   ],
+   "text": "Show me the notes on order one three nine two zero."
+  },
+  {
+   "name": "aura/orion-order-10.wav",
+   "whole": false,
+   "seconds": 4.296,
+   "pieces": [
+    4.296
+   ],
+   "text": "Tag order six five zero four one as priority."
+  },
+  {
+   "name": "aura/orion-order-11.wav",
+   "whole": false,
+   "seconds": 3.816,
+   "pieces": [
+    3.816
+   ],
+   "text": "Has order seven two two eight eight shipped yet?"
+  },
+  {
+   "name": "aura/orion-order-12.wav",
+   "whole": false,
+   "seconds": 3.576,
+   "pieces": [
+    3.576
+   ],
+   "text": "Pencil order three nine five one seven for this customer."
+  },
+  {
+   "name": "aura/orion-order-13.wav",
+   "whole": false,
+   "seconds": 3.048,
+   "pieces": [
+    3.048
+   ],
+   "text": "Where is Order five oh eight seven six right now?"
+  },
+  {
+   "name": "aura/orion-order-14.wav",
+   "whole": false,
+   "seconds": 3.888,
+   "pieces": [
+    3.888
+   ],
+   "text": "Refund order two four six nine zero please."
+  },
+  {
+   "name": "aura/orion-order-15.wav",
+   "whole": false,
+   "seconds": 5.328,
+   "pieces": [
+    5.328
+   ],
+   "text": "Show me the notes on order one eight three five three."
+  },
+  {
+   "name": "aura/orion-sku-1.wav",
+   "whole": false,
+   "seconds": 3.816,
+   "pieces": [
+    3.816
+   ],
+   "text": "How many TS-204 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-2.wav",
+   "whole": false,
+   "seconds": 3.936,
+   "pieces": [
+    3.936
+   ],
+   "text": "How many MUG-012 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-3.wav",
+   "whole": false,
+   "seconds": 4.896,
+   "pieces": [
+    4.896
+   ],
+   "text": "How many HOOD-55 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-4.wav",
+   "whole": false,
+   "seconds": 5.016,
+   "pieces": [
+    5.016
+   ],
+   "text": "How many BAG-991 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-5.wav",
+   "whole": false,
+   "seconds": 3.648,
+   "pieces": [
+    3.648
+   ],
+   "text": "How many CAP-33 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-6.wav",
+   "whole": false,
+   "seconds": 3.576,
+   "pieces": [
+    3.576
+   ],
+   "text": "How many SOCK-10 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-7.wav",
+   "whole": false,
+   "seconds": 6.528,
+   "pieces": [
+    6.528
+   ],
+   "text": "How many POST-442 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-8.wav",
+   "whole": false,
+   "seconds": 4.704,
+   "pieces": [
+    4.704
+   ],
+   "text": "How many LAMP-7 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-9.wav",
+   "whole": false,
+   "seconds": 5.784,
+   "pieces": [
+    5.784
+   ],
+   "text": "How many BOWL-22 are left in stock?"
+  },
+  {
+   "name": "aura/orion-sku-10.wav",
+   "whole": false,
+   "seconds": 3.624,
+   "pieces": [
+    3.624
+   ],
+   "text": "How many PEN-09 are left in stock?"
+  },
+  {
+   "name": "aura/orion-product-1.wav",
+   "whole": false,
+   "seconds": 2.736,
+   "pieces": [
+    2.736
+   ],
+   "text": "Sales of the Merino Wool Beanie"
+  },
+  {
+   "name": "aura/orion-product-2.wav",
+   "whole": false,
+   "seconds": 2.088,
+   "pieces": [
+    2.088
+   ],
+   "text": "Restock the oat milk frother."
+  },
+  {
+   "name": "aura/orion-product-3.wav",
+   "whole": false,
+   "seconds": 2.328,
+   "pieces": [
+    2.328
+   ],
+   "text": "Is the trail running socks selling?"
+  },
+  {
+   "name": "aura/orion-product-4.wav",
+   "whole": false,
+   "seconds": 2.736,
+   "pieces": [
+    2.736
+   ],
+   "text": "Write a description for the ceramic pour overset."
+  },
+  {
+   "name": "aura/orion-product-5.wav",
+   "whole": false,
+   "seconds": 2.904,
+   "pieces": [
+    2.904
+   ],
+   "text": "Compare returns on the linen duvet cover."
+  },
+  {
+   "name": "aura/orion-product-6.wav",
+   "whole": false,
+   "seconds": 2.808,
+   "pieces": [
+    2.808
+   ],
+   "text": "Sales of the cold brew concentrate."
+  },
+  {
+   "name": "aura/orion-product-7.wav",
+   "whole": false,
+   "seconds": 2.664,
+   "pieces": [
+    2.664
+   ],
+   "text": "Restock the Walnut Desk Organizer."
+  },
+  {
+   "name": "aura/orion-product-8.wav",
+   "whole": false,
+   "seconds": 2.568,
+   "pieces": [
+    2.568
+   ],
+   "text": "Is the recycled canvas tote selling?"
+  },
+  {
+   "name": "aura/orion-product-9.wav",
+   "whole": false,
+   "seconds": 3.864,
+   "pieces": [
+    3.864
+   ],
+   "text": "Write a description for the hand poured soy candle."
+  },
+  {
+   "name": "aura/orion-product-10.wav",
+   "whole": false,
+   "seconds": 3.144,
+   "pieces": [
+    3.144
+   ],
+   "text": "Compare returns on the titanium camp mug."
+  },
+  {
+   "name": "aura/orion-money-1.wav",
+   "whole": false,
+   "seconds": 3.888,
+   "pieces": [
+    3.888
+   ],
+   "text": "Which orders were over $12.50?"
+  },
+  {
+   "name": "aura/orion-money-2.wav",
+   "whole": false,
+   "seconds": 2.664,
+   "pieces": [
+    2.664
+   ],
+   "text": "Refund the customer $49."
+  },
+  {
+   "name": "aura/orion-money-3.wav",
+   "whole": false,
+   "seconds": 4.488,
+   "pieces": [
+    4.488
+   ],
+   "text": "Set the shipping fee to $129.99."
+  },
+  {
+   "name": "aura/orion-money-4.wav",
+   "whole": false,
+   "seconds": 3.096,
+   "pieces": [
+    3.096
+   ],
+   "text": "List discounts above $8.75."
+  },
+  {
+   "name": "aura/orion-money-5.wav",
+   "whole": false,
+   "seconds": 3.408,
+   "pieces": [
+    3.408
+   ],
+   "text": "The total came to $2,500."
+  },
+  {
+   "name": "aura/orion-money-6.wav",
+   "whole": false,
+   "seconds": 3.648,
+   "pieces": [
+    3.648
+   ],
+   "text": "Which orders were over $64.20?"
+  },
+  {
+   "name": "aura/orion-money-7.wav",
+   "whole": false,
+   "seconds": 2.688,
+   "pieces": [
+    2.688
+   ],
+   "text": "Refund the customer $19."
+  },
+  {
+   "name": "aura/orion-money-8.wav",
+   "whole": false,
+   "seconds": 3.456,
+   "pieces": [
+    3.456
+   ],
+   "text": "Set the shipping fee to $305."
+  },
+  {
+   "name": "aura/orion-money-9.wav",
+   "whole": false,
+   "seconds": 3.336,
+   "pieces": [
+    3.336
+   ],
+   "text": "List discounts above $5.05."
+  },
+  {
+   "name": "aura/orion-money-10.wav",
+   "whole": false,
+   "seconds": 2.064,
+   "pieces": [
+    2.064
+   ],
+   "text": "The total came to $80."
+  },
+  {
+   "name": "aura/orion-mixed-1.wav",
+   "whole": false,
+   "seconds": 4.704,
+   "pieces": [
+    4.704
+   ],
+   "text": "Refund order 48213 for $49."
+  },
+  {
+   "name": "aura/orion-mixed-2.wav",
+   "whole": false,
+   "seconds": 4.968,
+   "pieces": [
+    4.968
+   ],
+   "text": "Did TS-204 sell out after order 10442?"
+  },
+  {
+   "name": "aura/orion-mixed-3.wav",
+   "whole": false,
+   "seconds": 4.488,
+   "pieces": [
+    4.488
+   ],
+   "text": "Add the Merino Wool Beanie to order 77019."
+  },
+  {
+   "name": "aura/orion-mixed-4.wav",
+   "whole": false,
+   "seconds": 4.344,
+   "pieces": [
+    4.344
+   ],
+   "text": "Order 30586 has a hash 204 in the note."
+  },
+  {
+   "name": "aura/orion-mixed-5.wav",
+   "whole": false,
+   "seconds": 5.328,
+   "pieces": [
+    5.328
+   ],
+   "text": "Discount the linen duvet cover by $12.50."
+  },
+  {
+   "name": "real/route-earnings22-924.wav",
+   "whole": false,
+   "seconds": 8.4000625,
+   "pieces": [
+    8.4000625
+   ],
+   "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact that's the situation."
+  },
+  {
+   "name": "real/route-earnings22-952.wav",
+   "whole": false,
+   "seconds": 8.2200625,
+   "pieces": [
+    8.2200625
+   ],
+   "text": "So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%."
+  },
+  {
+   "name": "real/route-earnings22-930.wav",
+   "whole": false,
+   "seconds": 8.38,
+   "pieces": [
+    8.38
+   ],
+   "text": "And in addition to that, higher prices of ETS allowances."
+  },
+  {
+   "name": "real/route-earnings22-970.wav",
+   "whole": false,
+   "seconds": 8.12,
+   "pieces": [
+    8.12
+   ],
+   "text": "The prices in the first half of the year were very difficult, even other prices below 5000 per ton."
+  },
+  {
+   "name": "real/route-earnings22-934.wav",
+   "whole": false,
+   "seconds": 8.340125,
+   "pieces": [
+    8.340125
+   ],
+   "text": "And the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results."
+  },
+  {
+   "name": "real/route-earnings22-951.wav",
+   "whole": false,
+   "seconds": 8.2200625,
+   "pieces": [
+    8.2200625
+   ],
+   "text": "If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road."
+  },
+  {
+   "name": "real/route-earnings22-929.wav",
+   "whole": false,
+   "seconds": 8.380125,
+   "pieces": [
+    8.380125
+   ],
+   "text": "We started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue."
+  },
+  {
+   "name": "real/route-earnings22-973.wav",
+   "whole": false,
+   "seconds": 8.100125,
+   "pieces": [
+    8.100125
+   ],
+   "text": "Putting aside the bookkeeping qualification of incomes, costs and expenses, this quarter we reported record high positive cash flows for the group."
+  },
+  {
+   "name": "real/route-earnings22-1248.wav",
+   "whole": false,
+   "seconds": 6.72,
+   "pieces": [
+    6.72
+   ],
+   "text": "This does not mean that we will grow Sweden B2B every quarter during the year, but our aim is to stabilize and grow the business for the full year."
+  },
+  {
+   "name": "real/route-earnings22-1260.wav",
+   "whole": false,
+   "seconds": 6.68,
+   "pieces": [
+    6.68
+   ],
+   "text": "You have this enormous end market. It's underpenetrated with allocations that are increasing."
+  },
+  {
+   "name": "real/route-earnings22-1256.wav",
+   "whole": false,
+   "seconds": 6.680125,
+   "pieces": [
+    6.680125
+   ],
+   "text": "mainly due to the time-limited research and servicing works booked directly into our costs of this quarter."
+  },
+  {
+   "name": "real/route-earnings22-1232.wav",
+   "whole": false,
+   "seconds": 6.7600625,
+   "pieces": [
+    6.7600625
+   ],
+   "text": "Turning to slide four for a discussion on a few of our key markets."
+  },
+  {
+   "name": "real/route-earnings22-1223.wav",
+   "whole": false,
+   "seconds": 6.8000625,
+   "pieces": [
+    6.8000625
+   ],
+   "text": "And I really would like for Stefan and Hendrik to not have too many freeze periods where they have to."
+  },
+  {
+   "name": "real/route-earnings22-1254.wav",
+   "whole": false,
+   "seconds": 6.7,
+   "pieces": [
+    6.7
+   ],
+   "text": "So we are actually looking, we are waiting for this supplier of electricity to complete their projects."
+  },
+  {
+   "name": "real/route-earnings22-1221.wav",
+   "whole": false,
+   "seconds": 6.800125,
+   "pieces": [
+    6.800125
+   ],
+   "text": "We are. And the last question comes from line of Nick Lyle from Sagan."
+  },
+  {
+   "name": "real/route-earnings22-1257.wav",
+   "whole": false,
+   "seconds": 6.6800625,
+   "pieces": [
+    6.6800625
+   ],
+   "text": "So, so they have really quite a lot of energy in putting into their work."
+  },
+  {
+   "name": "real/route-earnings22-395.wav",
+   "whole": false,
+   "seconds": 12.2400625,
+   "pieces": [
+    11.58,
+    0.6600625
+   ],
+   "text": "The main increase here is visible in the cost of products and services sold line, which we included, where we included 17 million depreciation of Cyberpunk 2077. Oh."
+  },
+  {
+   "name": "real/route-earnings22-387.wav",
+   "whole": false,
+   "seconds": 12.340125,
+   "pieces": [
+    12.340125
+   ],
+   "text": "For HMO, there was some order timing benefiting in Q1, which will just level out over the year, but ending the full year at the 20 plus percent that we talked to."
+  },
+  {
+   "name": "real/route-earnings22-382.wav",
+   "whole": false,
+   "seconds": 12.3800625,
+   "pieces": [
+    11.78,
+    0.6000625
+   ],
+   "text": "Coin, we have further deepened penetration in the collar, accounting for 6.5% of all transactions in the third week of October, with a record total purchase volume. I think."
+  },
+  {
+   "name": "real/route-earnings22-388.wav",
+   "whole": false,
+   "seconds": 12.34,
+   "pieces": [
+    12.34
+   ],
+   "text": "So by sequencing the B2P program so that it fits well with our go-to-market, we are able to do both of these things. And that builds the most value for the..."
+  },
+  {
+   "name": "real/route-earnings22-414.wav",
+   "whole": false,
+   "seconds": 12.0800625,
+   "pieces": [
+    12.0800625
+   ],
+   "text": "With the first launches of the five HMO mix in the US market, which had an extraordinary impact in Q1 as customers ramped up ahead of their product launches."
+  },
+  {
+   "name": "real/route-earnings22-427.wav",
+   "whole": false,
+   "seconds": 11.9200625,
+   "pieces": [
+    11.9200625
+   ],
+   "text": "Organic growth in health and nutrition is still expected to be volatile across the quarters, but is now expected to be more front-end loaded than earlier estimated."
+  },
+  {
+   "name": "real/route-earnings22-411.wav",
+   "whole": false,
+   "seconds": 12.1200625,
+   "pieces": [
+    12.1200625
+   ],
+   "text": "Total Sweden consumer end user service revenue declined by 0.6% in the quarter, excluding roaming, as growth in mobile postpaid and fixed broadband was offset by decline in legacy services."
+  },
+  {
+   "name": "real/route-earnings22-409.wav",
+   "whole": false,
+   "seconds": 12.120125,
+   "pieces": [
+    12.120125
+   ],
+   "text": "Different customers. On Coin's B2B business, we continue expanding the number of merchants in the e-commerce sector, to which we now provide the alternative means for customers to pay the"
+  },
+  {
+   "name": "real/route-earnings22-695.wav",
+   "whole": false,
+   "seconds": 9.780125,
+   "pieces": [
+    9.780125
+   ],
+   "text": "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPU."
+  },
+  {
+   "name": "real/route-earnings22-687.wav",
+   "whole": false,
+   "seconds": 9.86,
+   "pieces": [
+    9.86
+   ],
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow."
+  },
+  {
+   "name": "real/route-earnings22-711.wav",
+   "whole": false,
+   "seconds": 9.7000625,
+   "pieces": [
+    9.7000625
+   ],
+   "text": "So we can't wait to get through this because it will, it will, if anything, strengthen our position towards the both B2B and B2C consumers in the Swedish market."
+  },
+  {
+   "name": "real/route-earnings22-694.wav",
+   "whole": false,
+   "seconds": 9.8000625,
+   "pieces": [
+    9.8000625
+   ],
+   "text": "market. Latin America reported 8% organic growth, of which approximately one-third came from Euro pricing."
+  },
+  {
+   "name": "real/route-earnings22-679.wav",
+   "whole": false,
+   "seconds": 9.92,
+   "pieces": [
+    9.92
+   ],
+   "text": "Very clear, thank you. Thank you."
+  },
+  {
+   "name": "real/route-earnings22-707.wav",
+   "whole": false,
+   "seconds": 9.739875,
+   "pieces": [
+    9.739875
+   ],
+   "text": "And then what products will be the biggest contributor to achieving your FRE and DE targets of $4 plus and $7 plus? Yeah."
+  },
+  {
+   "name": "real/route-earnings22-697.wav",
+   "whole": false,
+   "seconds": 9.7800625,
+   "pieces": [
+    9.7800625
+   ],
+   "text": "This coupled with FX headwinds in Sweden and increased inflation, particularly in the Baltics, resulted in an underlying EBITDA growth of 1.3% in a quarter."
+  },
+  {
+   "name": "real/route-earnings22-705.wav",
+   "whole": false,
+   "seconds": 9.7400625,
+   "pieces": [
+    9.7400625
+   ],
+   "text": "So on the plant health, I think you mentioned overall the one-offs where one third of the performance in health and nutrition."
+  },
+  {
+   "name": "real/route-earnings22-683.wav",
+   "whole": false,
+   "seconds": 9.88,
+   "pieces": [
+    9.88
+   ],
+   "text": "Secondly, when Teletu and ComHem merged, we realized certain synergies within the technology department by merging the fixed and mobile network organizations into one."
+  },
+  {
+   "name": "real/route-earnings22-678.wav",
+   "whole": false,
+   "seconds": 9.92,
+   "pieces": [
+    9.92
+   ],
+   "text": "This concludes our prepared remarks. We are ready to answer your questions. Operator, please open the line for questions."
+  },
+  {
+   "name": "real/route-earnings22-652.wav",
+   "whole": false,
+   "seconds": 10.04,
+   "pieces": [
+    10.04
+   ],
+   "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations."
+  },
+  {
+   "name": "real/route-earnings22-675.wav",
+   "whole": false,
+   "seconds": 9.9201875,
+   "pieces": [
+    9.9201875
+   ],
+   "text": "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic."
+  },
+  {
+   "name": "real/route-earnings22-663.wav",
+   "whole": false,
+   "seconds": 9.9600625,
+   "pieces": [
+    9.9600625
+   ],
+   "text": "We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21."
+  },
+  {
+   "name": "real/route-earnings22-639.wav",
+   "whole": false,
+   "seconds": 10.1200625,
+   "pieces": [
+    10.1200625
+   ],
+   "text": "HMO was was more than that, but also consider that while we had the launch of HMO in the US, Abbott has not yet done a national launch."
+  },
+  {
+   "name": "real/route-earnings22-654.wav",
+   "whole": false,
+   "seconds": 10.0200625,
+   "pieces": [
+    10.0200625
+   ],
+   "text": "So, so from now on, any update will be called patch, as and if there will be any hotfixes, so."
+  },
+  {
+   "name": "real/route-earnings22-684.wav",
+   "whole": false,
+   "seconds": 9.8601875,
+   "pieces": [
+    9.8601875
+   ],
+   "text": "And if you see any major impact to the product that you and your peers are providing to insurance clients."
+  },
+  {
+   "name": "real/route-voxpopuli-1024.wav",
+   "whole": false,
+   "seconds": 7.61875,
+   "pieces": [
+    7.61875
+   ],
+   "text": "If we cannot make this cooperation work, we will not reap the full benefit of this initiative and our efforts will be in vain."
+  },
+  {
+   "name": "real/route-voxpopuli-1047.wav",
+   "whole": false,
+   "seconds": 7.45925,
+   "pieces": [
+    7.45925
+   ],
+   "text": "We can even use money from the Social Fund, from the Regional Development Fund, to have an integrated approach in these coastal areas."
+  },
+  {
+   "name": "real/route-voxpopuli-1022.wav",
+   "whole": false,
+   "seconds": 7.619375,
+   "pieces": [
+    7.619375
+   ],
+   "text": "So in the containers, which are never even touched, come slaves, counterfeit goods, drugs, etc."
+  },
+  {
+   "name": "real/route-voxpopuli-1031.wav",
+   "whole": false,
+   "seconds": 7.54,
+   "pieces": [
+    7.54
+   ],
+   "text": "It goes without saying that the Union may only adapt legislation where the Treaties provided with the powers to do so."
+  },
+  {
+   "name": "real/route-voxpopuli-1034.wav",
+   "whole": false,
+   "seconds": 7.52,
+   "pieces": [
+    7.52
+   ],
+   "text": "We commemorate the tens of millions of soldiers and civilians who died during the First World War, which started 100 years ago."
+  },
+  {
+   "name": "real/route-voxpopuli-1051.wav",
+   "whole": false,
+   "seconds": 7.44,
+   "pieces": [
+    7.44
+   ],
+   "text": "And if we don't deliver, more and more people will turn their backs against democracy."
+  },
+  {
+   "name": "real/route-voxpopuli-1064.wav",
+   "whole": false,
+   "seconds": 7.37925,
+   "pieces": [
+    7.37925
+   ],
+   "text": "We are here to find the best solution to save the planet and not to find the best compromise with oil companies."
+  },
+  {
+   "name": "real/route-voxpopuli-1025.wav",
+   "whole": false,
+   "seconds": 7.6186875,
+   "pieces": [
+    7.6186875
+   ],
+   "text": "The European Council would do well to face up to the reality that Britain is not interested in being a friendly neighbor."
+  },
+  {
+   "name": "real/route-voxpopuli-520.wav",
+   "whole": false,
+   "seconds": 11.9999375,
+   "pieces": [
+    11.9999375
+   ],
+   "text": "Unfortunately, this is just an aspect of a more complex picture that includes several violations of human rights, ranging from the well known situation in Darfur to international criminal law concerns."
+  },
+  {
+   "name": "real/route-voxpopuli-485.wav",
+   "whole": false,
+   "seconds": 12.34,
+   "pieces": [
+    12.34
+   ],
+   "text": "Just to say once again, it is the youngest nation in Europe, and we are not so rich in young people in the rest of the continent."
+  },
+  {
+   "name": "real/route-voxpopuli-497.wav",
+   "whole": false,
+   "seconds": 12.21875,
+   "pieces": [
+    12.21875
+   ],
+   "text": "I think the European citizens understood that the EU is not prepared yet for the single action, but we have to make sure that we are ready to make a single action for the next similar case."
+  },
+  {
+   "name": "real/route-voxpopuli-501.wav",
+   "whole": false,
+   "seconds": 12.198625,
+   "pieces": [
+    12.198625
+   ],
+   "text": "By saying this, I am not saying that we can shift the focus from fraud preventing to something else, but we could have another priorities as well, for example, full fledged audit reform."
+  },
+  {
+   "name": "real/route-voxpopuli-476.wav",
+   "whole": false,
+   "seconds": 12.4988125,
+   "pieces": [
+    12.4988125
+   ],
+   "text": "However, I personally believe that we could have been even more ambitious in this proposal, and indeed with the Capital Markets Union project as a whole, and where our level of achievement does not so far seem to match up to our rhetoric."
+  },
+  {
+   "name": "real/route-voxpopuli-492.wav",
+   "whole": false,
+   "seconds": 12.2399375,
+   "pieces": [
+    12.2399375
+   ],
+   "text": "If the international community miss the opportunity to have the Christians return their homes, tens of thousands, maybe hundreds of thousands, of families maybe decide to leave Iraq forever."
+  },
+  {
+   "name": "real/route-voxpopuli-500.wav",
+   "whole": false,
+   "seconds": 12.199375,
+   "pieces": [
+    12.199375
+   ],
+   "text": "I believe his remarks were explicitly racist and xenophobic and promoted racial intolerance in a way that is not acceptable or allowed in the Constitution of this House."
+  },
+  {
+   "name": "real/route-voxpopuli-509.wav",
+   "whole": false,
+   "seconds": 12.0999375,
+   "pieces": [
+    12.0999375
+   ],
+   "text": "I saw this situation when I was in this region just two months ago. These negotiations show the potential of cooperation between like minded partners like us."
+  },
+  {
+   "name": "real/route-voxpopuli-861.wav",
+   "whole": false,
+   "seconds": 8.7194375,
+   "pieces": [
+    8.7194375
+   ],
+   "text": "The cost of HIV, TB and HCV medicines for treatment and for prevention varies from one country to another."
+  },
+  {
+   "name": "real/route-voxpopuli-825.wav",
+   "whole": false,
+   "seconds": 8.9779375,
+   "pieces": [
+    8.9779375
+   ],
+   "text": "Not only an important but also a rather technical issue, because certainly within the EPP we have had no discussion within the group on this issue."
+  },
+  {
+   "name": "real/route-voxpopuli-859.wav",
+   "whole": false,
+   "seconds": 8.7199375,
+   "pieces": [
+    8.7199375
+   ],
+   "text": "But maybe more important for the European Union is that this economic integration will hopefully lead to political integration."
+  },
+  {
+   "name": "real/route-voxpopuli-845.wav",
+   "whole": false,
+   "seconds": 8.84,
+   "pieces": [
+    8.84
+   ],
+   "text": "Young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty."
+  },
+  {
+   "name": "real/route-voxpopuli-841.wav",
+   "whole": false,
+   "seconds": 8.8785,
+   "pieces": [
+    8.8785
+   ],
+   "text": "They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda."
+  },
+  {
+   "name": "real/route-voxpopuli-834.wav",
+   "whole": false,
+   "seconds": 8.9,
+   "pieces": [
+    8.9
+   ],
+   "text": "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain."
+  },
+  {
+   "name": "real/route-voxpopuli-835.wav",
+   "whole": false,
+   "seconds": 8.8999375,
+   "pieces": [
+    8.8999375
+   ],
+   "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries."
+  },
+  {
+   "name": "real/route-voxpopuli-817.wav",
+   "whole": false,
+   "seconds": 9,
+   "pieces": [
+    9
+   ],
+   "text": "There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed."
+  },
+  {
+   "name": "real/route-voxpopuli-941.wav",
+   "whole": false,
+   "seconds": 8.1600625,
+   "pieces": [
+    8.1600625
+   ],
+   "text": "It has also recently been revealed that there are approximately 10,000 Brits currently drawing unemployment benefit in Germany, so it does work both ways."
+  },
+  {
+   "name": "real/route-voxpopuli-920.wav",
+   "whole": false,
+   "seconds": 8.2973125,
+   "pieces": [
+    8.2973125
+   ],
+   "text": "And she was a Prime Minister, agreeing that the legislation concerning the single market could be done by majority voting."
+  },
+  {
+   "name": "real/route-voxpopuli-937.wav",
+   "whole": false,
+   "seconds": 8.1799375,
+   "pieces": [
+    8.1799375
+   ],
+   "text": "When will the High Representative, loud and clear, condemn the Palestinian stabbings of Israeli civilians?"
+  },
+  {
+   "name": "real/route-voxpopuli-947.wav",
+   "whole": false,
+   "seconds": 8.12,
+   "pieces": [
+    8.12
+   ],
+   "text": "It is absolutely shameful that the richest continent of the world does not take proper care of its own children."
+  },
+  {
+   "name": "real/route-voxpopuli-940.wav",
+   "whole": false,
+   "seconds": 8.1785,
+   "pieces": [
+    8.1785
+   ],
+   "text": "The Heads of Government have more realistic views on priorities than the unchosen Members of the Commission and Members of this Parliament."
+  },
+  {
+   "name": "real/route-voxpopuli-930.wav",
+   "whole": false,
+   "seconds": 8.22,
+   "pieces": [
+    8.22
+   ],
+   "text": "The European Council invited the Commission to reflect further on these issues with the possibilities offered by the Treaty of Lisbon."
+  },
+  {
+   "name": "real/route-voxpopuli-927.wav",
+   "whole": false,
+   "seconds": 8.259,
+   "pieces": [
+    8.259
+   ],
+   "text": "It is worth considering whether this system can deliver the desired results for all stakeholders a better targeted EU spending."
+  },
+  {
+   "name": "real/route-voxpopuli-918.wav",
+   "whole": false,
+   "seconds": 8.3,
+   "pieces": [
+    8.3
+   ],
+   "text": "By doing this, you are not contributing to a constructive EU role in the current situation."
+  },
+  {
+   "name": "real/route-voxpopuli-151.wav",
+   "whole": false,
+   "seconds": 19.5784375,
+   "pieces": [
+    19.5784375
+   ],
+   "text": "They also underpin the very identity of the DPRK and reinforce the authority of Kim Jong Un. The fact that they are willing to discuss denuclearization is a huge advance in the course of peace, a peace that can disappear like a puff of smoke if we ask for too much too soon."
+  },
+  {
+   "name": "real/route-voxpopuli-149.wav",
+   "whole": false,
+   "seconds": 19.6,
+   "pieces": [
+    19.6
+   ],
+   "text": "We need to stress also that democratic changes are irreversible only if they guarantee the economic prosperity of a critical mass of people. The underdeveloped private sector of each of these countries also undermines the educated and active population. European role in the process is not just to injure"
+  },
+  {
+   "name": "real/route-voxpopuli-155.wav",
+   "whole": false,
+   "seconds": 19.399,
+   "pieces": [
+    11.68,
+    7.719
+   ],
+   "text": "Especially when we are talking about our neighborhood in Africa, this is really also about our security. Without development in these regions, we will be also in trouble."
+  },
+  {
+   "name": "real/route-voxpopuli-146.wav",
+   "whole": false,
+   "seconds": 19.7,
+   "pieces": [
+    19.7
+   ],
+   "text": "The biggest improvement that this new regulation will bring in terms of benefits for the European citizens is the significant cut to the price of data services. This was a top priority of the SD Group, and I am pleased that such an important point has been agreed upon."
+  },
+  {
+   "name": "real/route-voxpopuli-144.wav",
+   "whole": false,
+   "seconds": 19.7199375,
+   "pieces": [
+    19.7199375
+   ],
+   "text": "To have those European world language in today's globalized world is in today's globalized economy, in this global village, which is cultural, economic, social, and political. It's a most valuable asset from the entire EU that we must take full account and take."
+  },
+  {
+   "name": "real/route-voxpopuli-143.wav",
+   "whole": false,
+   "seconds": 19.73775,
+   "pieces": [
+    19.73775
+   ],
+   "text": "Seriously, we are obliged to do everything to protect socially and in any other respect those who cannot protect themselves the weak, the poor, the uneducated, those too young or too old to be able to cope with the world as it is. This is the only way to just"
+  },
+  {
+   "name": "real/route-voxpopuli-137.wav",
+   "whole": false,
+   "seconds": 19.9179375,
+   "pieces": [
+    19.9179375
+   ],
+   "text": "The European Union and its Member States have contributed immensely to the official development assistance, and it should never be underestimated, but there is much to be done to increase the efficiency and effectiveness of the institutional framework, as well as congruence of the legislation"
+  },
+  {
+   "name": "real/route-voxpopuli-142.wav",
+   "whole": false,
+   "seconds": 19.74,
+   "pieces": [
+    13.64,
+    6.1
+   ],
+   "text": "However, the area of the UK that I elected myself, and my colleague is here, James Carver from the West Midlands as well, we have some of the poorest people all across Europe in our area. These people cannot afford the things. That others may take for granted, they cannot get work, and when you take the money that could be spent on their schools."
+  },
+  {
+   "name": "real/route-ami-1339.wav",
+   "whole": false,
+   "seconds": 5.92,
+   "pieces": [
+    5.92
+   ],
+   "text": "We've mentioned topic labeling with, keywords,"
+  },
+  {
+   "name": "real/route-ami-1355.wav",
+   "whole": false,
+   "seconds": 5.89,
+   "pieces": [
+    5.89
+   ],
+   "text": "No, no, no, I'm not, I'm not saying you can, you can pick a user, but it should come up with some list."
+  },
+  {
+   "name": "real/route-ami-1349.wav",
+   "whole": false,
+   "seconds": 5.9,
+   "pieces": [
+    5.9
+   ],
+   "text": "Or do we want them all in one pane with like an icon or a different color or something to indicate what type of result they are?"
+  },
+  {
+   "name": "real/route-ami-1362.wav",
+   "whole": false,
+   "seconds": 5.87,
+   "pieces": [
+    5.87
+   ],
+   "text": "For multiple terms, unless you wanna do something, there will be a way of doing it for multiple terms."
+  },
+  {
+   "name": "real/route-ami-1360.wav",
+   "whole": false,
+   "seconds": 5.87,
+   "pieces": [
+    5.87
+   ],
+   "text": "So maybe you can just like choose the s same window for transcription and summary,"
+  },
+  {
+   "name": "real/route-ami-1328.wav",
+   "whole": false,
+   "seconds": 5.95,
+   "pieces": [
+    5.95
+   ],
+   "text": "That kind of evens out thirty five to forty five, and in the older age group, it kind of reverses. They're not so bothered with this,"
+  },
+  {
+   "name": "real/route-ami-1335.wav",
+   "whole": false,
+   "seconds": 5.93,
+   "pieces": [
+    5.93
+   ],
+   "text": "Yeah, only only print out certain, certain segments the segments that we want just selectively,"
+  },
+  {
+   "name": "real/route-ami-1342.wav",
+   "whole": false,
+   "seconds": 5.91,
+   "pieces": [
+    5.91
+   ],
+   "text": "Like if we're gonna just try and like take a look or something, try and just plug some stuff. I think you can if."
+  },
+  {
+   "name": "real/route-ami-2312.wav",
+   "whole": false,
+   "seconds": 4.44,
+   "pieces": [
+    4.44
+   ],
+   "text": "You well, well, some you get con, you get combined T. V. and videos, don't you?"
+  },
+  {
+   "name": "real/route-ami-2300.wav",
+   "whole": false,
+   "seconds": 4.45,
+   "pieces": [
+    4.45
+   ],
+   "text": "Has to be so great that they're gonna say, Oh, €25 isn't much,"
+  },
+  {
+   "name": "real/route-ami-2285.wav",
+   "whole": false,
+   "seconds": 4.47,
+   "pieces": [
+    4.47
+   ],
+   "text": "So I do it, it's faster for some bizarre reason if I log in at home and then run the code."
+  },
+  {
+   "name": "real/route-ami-2274.wav",
+   "whole": false,
+   "seconds": 4.49,
+   "pieces": [
+    4.49
+   ],
+   "text": "Then we have five and one,"
+  },
+  {
+   "name": "real/route-ami-2304.wav",
+   "whole": false,
+   "seconds": 4.44,
+   "pieces": [
+    4.44
+   ],
+   "text": "Actually, is the code accessible like the GUI stuff that you've done?"
+  },
+  {
+   "name": "real/route-ami-2276.wav",
+   "whole": false,
+   "seconds": 4.48,
+   "pieces": [
+    4.48
+   ],
+   "text": "Either whatever we decide the default to be, whether it's in all meetings or just in one meeting."
+  },
+  {
+   "name": "real/route-ami-2297.wav",
+   "whole": false,
+   "seconds": 4.46,
+   "pieces": [
+    4.46
+   ],
+   "text": "And then we get to the point of the case,"
+  },
+  {
+   "name": "real/route-ami-2306.wav",
+   "whole": false,
+   "seconds": 4.44,
+   "pieces": [
+    4.44
+   ],
+   "text": "Although the thing is, typically, though, is someone gonna have five windows open at the same time? Probably not."
+  },
+  {
+   "name": "real/route-ami-1208.wav",
+   "whole": false,
+   "seconds": 6.17,
+   "pieces": [
+    6.17
+   ],
+   "text": "Yeah,"
+  },
+  {
+   "name": "real/route-ami-1184.wav",
+   "whole": false,
+   "seconds": 6.24,
+   "pieces": [
+    6.24
+   ],
+   "text": "Because if you hold it like this, the sensors will get blocked and then the drawing won't get good."
+  },
+  {
+   "name": "real/route-ami-1171.wav",
+   "whole": false,
+   "seconds": 6.26,
+   "pieces": [
+    6.26
+   ],
+   "text": "I think that it's. I think that it's plenty small enough to sell, but I think we're sort of right. The scale is one to seven."
+  },
+  {
+   "name": "real/route-ami-1195.wav",
+   "whole": false,
+   "seconds": 6.19,
+   "pieces": [
+    6.19
+   ],
+   "text": "W can either have screenshots by the thing each one or, have just a bunch of them in one section,"
+  },
+  {
+   "name": "real/route-ami-1185.wav",
+   "whole": false,
+   "seconds": 6.23,
+   "pieces": [
+    6.23
+   ],
+   "text": "We don't have to focus on the on the design then, but on functionality,"
+  },
+  {
+   "name": "real/route-ami-1174.wav",
+   "whole": false,
+   "seconds": 6.25,
+   "pieces": [
+    6.25
+   ],
+   "text": "Yeah, yeah, that, yeah, that that would be fine, and also that would mean they wouldn't have to go out buying batteries all the time."
+  },
+  {
+   "name": "real/route-ami-1202.wav",
+   "whole": false,
+   "seconds": 6.18,
+   "pieces": [],
+   "text": ""
+  },
+  {
+   "name": "real/route-ami-1166.wav",
+   "whole": false,
+   "seconds": 6.26,
+   "pieces": [
+    6.26
+   ],
+   "text": "The, if Sunny and Day aren't mentioned together a lot, but Sunny just happens to be mentioned once."
+  },
+  {
+   "name": "real/route-ami-1677.wav",
+   "whole": false,
+   "seconds": 5.33,
+   "pieces": [
+    5.33
+   ],
+   "text": "We just type numbers into this and we come out with the final value,"
+  },
+  {
+   "name": "real/route-ami-1645.wav",
+   "whole": false,
+   "seconds": 5.38,
+   "pieces": [
+    5.38
+   ],
+   "text": "I think probably elderly people would be a little bit more careful with their remote controls and"
+  },
+  {
+   "name": "real/route-ami-1689.wav",
+   "whole": false,
+   "seconds": 5.31,
+   "pieces": [
+    5.31
+   ],
+   "text": "But if we choose for that option, the docking station would become obsolete."
+  },
+  {
+   "name": "real/route-ami-1653.wav",
+   "whole": false,
+   "seconds": 5.37,
+   "pieces": [
+    5.37
+   ],
+   "text": "What kind of price are we looking at for? I presume the normal batteries are the cheapest,"
+  },
+  {
+   "name": "real/route-ami-1688.wav",
+   "whole": false,
+   "seconds": 5.31,
+   "pieces": [
+    5.31
+   ],
+   "text": "The remote determines what button it is, uses the infrared to send the signal to the TV."
+  },
+  {
+   "name": "real/route-ami-1662.wav",
+   "whole": false,
+   "seconds": 5.36,
+   "pieces": [
+    5.36
+   ],
+   "text": "The TV would need an a function where you can actually view all channels and scroll through it."
+  },
+  {
+   "name": "real/route-ami-1684.wav",
+   "whole": false,
+   "seconds": 5.31,
+   "pieces": [
+    5.31
+   ],
+   "text": "We well, we can get in through the through the card the card door."
+  },
+  {
+   "name": "real/route-ami-1680.wav",
+   "whole": false,
+   "seconds": 5.33,
+   "pieces": [
+    5.33
+   ],
+   "text": "It's more logical to have it on top as well because, like on your mobile phone, it's always above,"
+  },
+  {
+   "name": "real/route-ami-3042.wav",
+   "whole": false,
+   "seconds": 3.65,
+   "pieces": [
+    3.65
+   ],
+   "text": "Yeah, oops, sorry,"
+  },
+  {
+   "name": "real/route-ami-3021.wav",
+   "whole": false,
+   "seconds": 3.67,
+   "pieces": [
+    3.67
+   ],
+   "text": "Oh, yeah, you're supposed to make the final,"
+  },
+  {
+   "name": "real/route-ami-3054.wav",
+   "whole": false,
+   "seconds": 3.64,
+   "pieces": [
+    3.64
+   ],
+   "text": "Well, these changes are not really okay with me,"
+  },
+  {
+   "name": "real/route-ami-3031.wav",
+   "whole": false,
+   "seconds": 3.66,
+   "pieces": [
+    3.66
+   ],
+   "text": "Total 7.6, whatever that means."
+  },
+  {
+   "name": "real/route-ami-3060.wav",
+   "whole": false,
+   "seconds": 3.62,
+   "pieces": [
+    3.62
+   ],
+   "text": "That's kind of a typical kind of action that would happen."
+  },
+  {
+   "name": "real/route-ami-3061.wav",
+   "whole": false,
+   "seconds": 3.62,
+   "pieces": [
+    3.62
+   ],
+   "text": "Yeah, like a lot of these can be like once we get the disfluencies out, then we can."
+  },
+  {
+   "name": "real/route-ami-3056.wav",
+   "whole": false,
+   "seconds": 3.63,
+   "pieces": [
+    3.63
+   ],
+   "text": "It doesn't discriminate between you based on what you are,"
+  },
+  {
+   "name": "real/route-ami-3069.wav",
+   "whole": false,
+   "seconds": 3.62,
+   "pieces": [
+    3.62
+   ],
+   "text": "Yeah, I still, I think, if we're gonna make a scroll button anyway,"
+  },
+  {
+   "name": "long ami 1",
+   "whole": false,
+   "seconds": 32.65,
+   "pieces": [
+    12.78,
+    13.56,
+    6.31
+   ],
+   "text": "We've mentioned topic labeling with, keywords. No, no, no, I'm not, I'm not saying you can, you can pick a user, but it should come up with some list. Or do we want them all in one pane with like an icon or a different color or something to indicate what type of result they are? For multiple terms, unless you want to do something, there will be a way of doing it for multiple terms. So maybe you can just like choose the same window for transcription and summary."
+  },
+  {
+   "name": "long ami 2",
+   "whole": false,
+   "seconds": 29.88,
+   "pieces": [
+    12.8,
+    11.16,
+    5.92
+   ],
+   "text": "That kind of evens out thirty five to forty five, and in the older age group, it kind of reverses. They're not so bothered with this. Yeah, only only print out certain, certain segments, the segments that we want, just selectively. Like if we're gonna just try and like take a look or something, try and just plug some stuff. I think you can if I mean, you well, well, some you get con, you get combined TV and video. Don't you? Has to be so great that they're gonna say, \"Oh, 25 euros isn't much.\""
+  },
+  {
+   "name": "long ami 3",
+   "whole": false,
+   "seconds": 30.78,
+   "pieces": [
+    15.2,
+    15.58
+   ],
+   "text": "So I do it. It's faster for some bizarre reason if I log in at home and then run the code. Then we have five and one. Actually, is the code accessible like the GUI stuff that you've done? Either whatever we decide the default to be, whether it's in all meetings or just in one meeting. And then we get to the point of the case. Although the thing is, typically, though, is someone gonna have five windows open at the same time? Probably not."
+  },
+  {
+   "name": "long ami 4",
+   "whole": false,
+   "seconds": 27.26,
+   "pieces": [
+    11.44,
+    13.22,
+    2.6
+   ],
+   "text": "Because if you hold it like this, the sensors will get blocked and then the Drawing loans get good. I think that it's I think that it's plenty small enough to sell, but I think we're sort of right. The scale is one to seven. Do you have screenshots by the thing, each one or? Have just a bunch of them in one section,"
+  },
+  {
+   "name": "long ami 5",
+   "whole": false,
+   "seconds": 27.32,
+   "pieces": [
+    13.62,
+    13.7
+   ],
+   "text": "We don't have to focus on the on the design then, but on functionality. Yeah, yeah, that, yeah, that that would be fine, and also that would mean they wouldn't have to go out buying batteries all the time. Or did you feel like autonomy? The, if Sunny and Day aren't mentioned together a lot, but Sunny just happens to be mentioned once."
+  },
+  {
+   "name": "long ami 6",
+   "whole": false,
+   "seconds": 29.9,
+   "pieces": [
+    11.56,
+    11.4,
+    6.94
+   ],
+   "text": "We just type numbers into this and we come out with the final value. I think probably elderly people would be a little bit more careful with their remote controls than But if we choose for that option, the docking station would become obsolete. What kind of price are we looking at for? I presume the normal batteries? The remote determines what button it is, uses the infrared to send the signal to the TV."
+  },
+  {
+   "name": "long ami 7",
+   "whole": false,
+   "seconds": 30.96,
+   "pieces": [
+    11.32,
+    13.02,
+    6.62
+   ],
+   "text": "The TV would need an a function where you can actually view all channels and scroll through it. We well, we can get in through the through the card the card door. It's more logical to have it on top as well because, like on your mobile phone, it's always above. Yeah, I'm sorry. Oh, yeah, you're supposed to make. Final, all these changes are not really okay with me,"
+  },
+  {
+   "name": "long earnings22 1",
+   "whole": false,
+   "seconds": 26.600125,
+   "pieces": [
+    17.78,
+    8.820125
+   ],
+   "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances."
+  },
+  {
+   "name": "long earnings22 2",
+   "whole": false,
+   "seconds": 26.2801875,
+   "pieces": [
+    17.62,
+    8.6601875
+   ],
+   "text": "The prices in the first half of the year were very difficult, even the prices below 5000 per tonne. And the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results. If we can invest into volatility, that tends to create long-term opportunity for us in terms of incremental revenue and profit down the road."
+  },
+  {
+   "name": "long earnings22 3",
+   "whole": false,
+   "seconds": 32.28025,
+   "pieces": [
+    17.5,
+    14.78025
+   ],
+   "text": "We started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue. Putting aside the bookkeeping qualification of incomes, costs, and expenses, this quarter we reported record high positive cash flows for the group. This does not mean that we will grow Sweden B2B every quarter during the year, but our aim is to stabilize and grow the business for the full year. We have this enormous end market, it's underpenetrated with allocations that are increasing."
+  },
+  {
+   "name": "long earnings22 4",
+   "whole": false,
+   "seconds": 29.34025,
+   "pieces": [
+    12.06,
+    17.28025
+   ],
+   "text": "mainly due to the time-limited research and servicing works booked directly into our costs of this quarter. Let's turn to slide four for a discussion on a few of our key markets. And I really would like for Stefan and Hendrik to not have too many freeze periods where they have to. So we are actually looking, we are waiting for this supplier of electricity to complete their projects."
+  },
+  {
+   "name": "long earnings22 5",
+   "whole": false,
+   "seconds": 27.32025,
+   "pieces": [
+    14.64,
+    11.96,
+    0.72025
+   ],
+   "text": "We are. And the last question comes from line of Nick Lyle from Sagent. So, so they have really quite a lot of energy in putting into their work. The main increase here is visible in the cost of products and services salts line, which we included, where we included 17 million depreciation of Cyberpunk 2077. Oh."
+  },
+  {
+   "name": "long earnings22 6",
+   "whole": false,
+   "seconds": 25.5201875,
+   "pieces": [
+    12.72,
+    12.2,
+    0.6001875
+   ],
+   "text": "For HMO, there was some order timing benefiting in Q1, which will just level out over the year, but ending the full year at the 20 plus percent that we talked to. Coin, we have further deepened penetration in the collar, accounting for 6.5% of oil transactions in the third week of October, with a record total purchase volume. I think."
+  },
+  {
+   "name": "long earnings22 7",
+   "whole": false,
+   "seconds": 25.2200625,
+   "pieces": [
+    12.7,
+    12.5200625
+   ],
+   "text": "So by sequencing the B2P program so that it fits well with our go-to-market, we are able to do both of these things. And that builds the most value for the business. With the first launches of the 5 HMO mix in the US market, which had an extraordinary impact in Q1 as customers ramped up ahead of their product launches."
+  },
+  {
+   "name": "long earnings22 8",
+   "whole": false,
+   "seconds": 24.840125,
+   "pieces": [
+    12.28,
+    12.560125
+   ],
+   "text": "Organic growth in health and nutrition is still expected to be volatile across the quarters, but is now expected to be more front end loaded than earlier estimated. Total Sweden consumer end-user service revenue declined by 0.6% in the quarter, excluding roaming, as growth in mobile postpaid and fixed broadband was offset by decline in legacy services."
+  },
+  {
+   "name": "long earnings22 9",
+   "whole": false,
+   "seconds": 22.70025,
+   "pieces": [
+    12.48,
+    10.22025
+   ],
+   "text": "Different customers. On Coin's B2B business, we continue expanding the number of merchants in the e-commerce sector, to which we now provide the alternative means for customers to pay the If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPO."
+  },
+  {
+   "name": "long earnings22 10",
+   "whole": false,
+   "seconds": 30.960125,
+   "pieces": [
+    20.72,
+    10.240125
+   ],
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow. So we can't wait to get through this because it will, if anything, strengthen our position towards both B2B and B2C consumers in the Swedish market. market. Latin America reported 8% organic growth, of which approximately one-third came from Euro pricing."
+  },
+  {
+   "name": "long earnings22 11",
+   "whole": false,
+   "seconds": 31.0399375,
+   "pieces": [
+    17.08,
+    13.9599375
+   ],
+   "text": "Very clear, thank you. Thank you. And then what products will be the biggest contributor to achieving your FRE and DE targets of $4 plus and $7 plus? This, coupled with FX headwinds in Sweden and increased inflation, particularly in the Baltics, resulted in an underlying EBITDA growth of 1.3% in a quarter."
+  },
+  {
+   "name": "long earnings22 12",
+   "whole": false,
+   "seconds": 31.1400625,
+   "pieces": [
+    20.78,
+    10.3600625
+   ],
+   "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Secondly, when Teletu and ComHair merged, we realized certain synergies within the technology department by merging the fixed and mobile network organizations into one. This concludes our prepared remarks. We are ready to answer your questions. Operator, please open the line for questions."
+  },
+  {
+   "name": "long earnings22 13",
+   "whole": false,
+   "seconds": 31.52025,
+   "pieces": [
+    21.12,
+    10.40025
+   ],
+   "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+  },
+  {
+   "name": "long voxpopuli 1",
+   "whole": false,
+   "seconds": 32.637375,
+   "pieces": [
+    16.24,
+    16.397375
+   ],
+   "text": "If we cannot make this cooperation work, we will not reap the full benefit of this initiative and our efforts will be in vain. We can even use money from the Social Fund, from the Regional Development Fund, to have an integrated approach in these coastal areas. So, in the containers, which are never even touched, come slaves, counterfeit goods, drugs, etc. It goes without saying that the Union may only adopt legislation where the Treaties provide it with the powers to do so."
+  },
+  {
+   "name": "long voxpopuli 2",
+   "whole": false,
+   "seconds": 32.3579375,
+   "pieces": [
+    15.98,
+    16.3779375
+   ],
+   "text": "We commemorate the tens of millions of soldiers and civilians who died during the First World War, which started 100 years ago. And if we don't deliver, more and more people will turn their backs against democracy. We are here to find the best solution to save the planet, and not to find the best compromise with oil companies. The European Council would do well to face up to the reality that Britain is not interested in being a friendly neighbor."
+  },
+  {
+   "name": "long voxpopuli 3",
+   "whole": false,
+   "seconds": 25.1399375,
+   "pieces": [
+    12.36,
+    12.7799375
+   ],
+   "text": "Unfortunately, this is just an aspect of a more complex picture that includes several violations of human rights, ranging from the well-known situation in Darfur to international criminal law concerns. Just to say once again, it is the youngest nation in Europe, and we are not so rich in young people in the rest of the continent."
+  },
+  {
+   "name": "long voxpopuli 4",
+   "whole": false,
+   "seconds": 25.217375,
+   "pieces": [
+    12.58,
+    12.637375
+   ],
+   "text": "I think the European citizens understood that EU is not prepared yet for the single action, but we have to make sure that we are ready to make a single action for the next similar case. By saying this, I am not saying that we can shift the focus from fraud preventing to something else, but we could have another priorities as well, for example, full fledged audit reform."
+  },
+  {
+   "name": "long voxpopuli 5",
+   "whole": false,
+   "seconds": 25.53875,
+   "pieces": [
+    12.76,
+    12.77875
+   ],
+   "text": "However, I personally believe that we could have been even more ambitious in this proposal, and indeed with the Capital Markets Union project as a whole, and where our level of achievement does not so far seem to match up to our rhetoric. If the international community miss the opportunity to have the Christians return their homes, tens of thousands, maybe hundreds of thousands of families maybe decide to leave Iraq forever."
+  },
+  {
+   "name": "long voxpopuli 6",
+   "whole": false,
+   "seconds": 25.0993125,
+   "pieces": [
+    12.5,
+    12.5993125
+   ],
+   "text": "I believe his remarks were explicitly racist and xenophobic and promoted racial intolerance in a way that is not acceptable or allowed in the Constitution of this House. I saw this situation when I was in this region just two months ago. These negotiations show the potential of cooperation between like minded partners like us."
+  },
+  {
+   "name": "long voxpopuli 7",
+   "whole": false,
+   "seconds": 28.0173125,
+   "pieces": [
+    18.86,
+    9.1573125
+   ],
+   "text": "The cost of HIV, TB, and HCV medicines for treatment and for prevention varies from one country to another. Not only an important but also a rather technical issue, because certainly within the EPP we have had no discussion within the group on this issue. But maybe more important for the European Union is that this economic integration will hopefully lead to political integration."
+  },
+  {
+   "name": "long voxpopuli 8",
+   "whole": false,
+   "seconds": 28.2185,
+   "pieces": [
+    18.8,
+    9.4185
+   ],
+   "text": "Young people, my generation, cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty. They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda. Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain."
+  },
+  {
+   "name": "long voxpopuli 9",
+   "whole": false,
+   "seconds": 27.66,
+   "pieces": [
+    19,
+    8.66
+   ],
+   "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed. It has also recently been revealed that there are approximately 10,000 Brits currently drawing unemployment benefit in Germany, so it does work both ways."
+  },
+  {
+   "name": "long voxpopuli 10",
+   "whole": false,
+   "seconds": 26.19725,
+   "pieces": [
+    17.64,
+    8.55725
+   ],
+   "text": "And she was the Prime Minister, agreeing that the legislation concerning the single market could be done by majority votings. When will the High Representative, loud and clear, condemn the Palestinian stabbings of Israeli civilians? It is absolutely shameful that the richest continent of the world does not take proper care of its own children."
+  },
+  {
+   "name": "long voxpopuli 11",
+   "whole": false,
+   "seconds": 26.2575,
+   "pieces": [
+    17.32,
+    8.9375
+   ],
+   "text": "The Heads of Government have more realistic views on priorities than the unchosen Members of the Commission and Members of this Parliament. The European Council invited the Commission to reflect further on these issues with the possibilities offered by the Treaty of Lisbon. It is worth considering whether this system can deliver the desired results for all stakeholders a better targeted EU spending."
+  },
+  {
+   "name": "long voxpopuli 12",
+   "whole": false,
+   "seconds": 28.6784375,
+   "pieces": [
+    28.6784375
+   ],
+   "text": "By doing this, you are not contributing to a constructive EU role in the current situation. They also underpin the very identity of the DPRK and reinforce the authority of Kim Jong Un. The fact that they are willing to discuss denuclearization is a huge advance in the course of peace, a peace that can disappear like a puff of smoke if we ask for too much too soon."
+  },
+  {
+   "name": "long ami 1",
+   "whole": true,
+   "seconds": 32.65,
+   "pieces": [
+    32.65
+   ],
+   "text": "We've mentioned topic labeling with, keywords. No, no, no, I'm not, I'm not saying you can, you can pick a user, but it should come up with some list. Or do we want them all in one pane with like an icon or a different color or something to indicate what type of result they are? For multiple terms, unless you wanna do something, there will be a way of doing it for multiple terms. So maybe you can just like choose the s same window for transcription and summary."
+  },
+  {
+   "name": "long ami 2",
+   "whole": true,
+   "seconds": 29.88,
+   "pieces": [
+    29.88
+   ],
+   "text": "That kind of evens out 35 to 45, and in the older age group, it kind of reverses. They're not so bothered with this. Yeah, only, only print out certain certain segments, the segments that we want, just selectively. Like if we're gonna just try and like take a look or something, try and just plug some stuff. I think you can if. You well, well some you get con you get combined TV and videos, don't you? Has to be so great that they're gonna say, oh, 25 euros isn't much."
+  },
+  {
+   "name": "long ami 3",
+   "whole": true,
+   "seconds": 30.78,
+   "pieces": [
+    30.78
+   ],
+   "text": "So I do it. It's faster for some bizarre reason if I log in at home and then run the code. Then we have five and one. Actually, is the code accessible, like the GUI stuff that you've done? Either whatever we decide the default to be, whether it's in all meetings or just in one meeting. And then we get to the point of the case. Although the thing is, typically, though, is someone gonna have five windows open at the same time? Probably not."
+  },
+  {
+   "name": "long ami 4",
+   "whole": true,
+   "seconds": 27.26,
+   "pieces": [
+    27.26
+   ],
+   "text": "Because if you hold it like this, the sensors will get blocked and then the drawing won't get good. I think that it's I think that it's plenty small enough to sell, but I think we're sort of right. The scale is one to seven. Can you have screenshots by the thing, each one, or have just a bunch of them in one section?"
+  },
+  {
+   "name": "long ami 5",
+   "whole": true,
+   "seconds": 27.32,
+   "pieces": [
+    27.32
+   ],
+   "text": "We don't have to focus on the on the design then, but on functionality. Yeah, yeah, that, yeah, that, that would be fine. And also, that would mean they wouldn't have to go out buying batteries all the time. Or did you feel like autonomy? The if Sunny and Day aren't mentioned together a lot, but Sunny just happens to be mentioned once."
+  },
+  {
+   "name": "long ami 6",
+   "whole": true,
+   "seconds": 29.9,
+   "pieces": [
+    29.9
+   ],
+   "text": "We just type numbers into this and we come out with the final value. I think probably elderly people would be a little bit more careful with their remote controls than. But if we choose for that option, the docking station would become obsolete. What kind of price are we looking at for? I presume the normal batteries are the cheapest. The remote determines what button it is, uses the infrared to send the signal to the TV."
+  },
+  {
+   "name": "long ami 7",
+   "whole": true,
+   "seconds": 30.96,
+   "pieces": [
+    30.96
+   ],
+   "text": "The TV would need a function where you can actually view all channels and scroll through it. We well we can get in through the through the card, the card door. It's more logical to have it on top as well because like on your mobile phone it's always above. Yeah, oops, sorry. Oh yeah, you're supposed to make the final. All these changes are not really okay with me."
+  },
+  {
+   "name": "long earnings22 1",
+   "whole": true,
+   "seconds": 26.600125,
+   "pieces": [
+    26.600125
+   ],
+   "text": "In terms of M&A, if there will be anything to announce, we'll announce it. That's, that's, that's the fact, that's the situation. So similarly, while we saw a meaningful step up in balance sheet realizations in 2021, our embedded gains increased over 50%. And in addition to that, higher prices of ETS allowances. We"
+  },
+  {
+   "name": "long earnings22 2",
+   "whole": true,
+   "seconds": 26.2801875,
+   "pieces": [
+    26.2801875
+   ],
+   "text": "The prices in the first half of the year were very difficult. Even the prices below 5,000 per tonne, and the battle for this project in terms of cost, in terms of full utilization of production capacity, all that is bringing results. If we can invest into volatility, that tends to create long term opportunity for us in terms of incremental revenue and profit down the road. So"
+  },
+  {
+   "name": "long earnings22 3",
+   "whole": true,
+   "seconds": 32.28025,
+   "pieces": [
+    32.28025
+   ],
+   "text": "We started 2021 by witnessing negative impacts from the pandemic, with the primary headwind being lower international roaming revenue. Putting aside the bookkeeping qualification of incomes, costs, and expenses, this quarter we reported record high positive cash flows for the group. This does not mean that we will grow Sweden B2B every quarter during the year, but our aim is to stabilize and grow the business for the full year. We have this enormous end market, it's underpenetrated with allocations that are increasing."
+  },
+  {
+   "name": "long earnings22 4",
+   "whole": true,
+   "seconds": 29.34025,
+   "pieces": [
+    29.34025
+   ],
+   "text": "mainly due to the time-limited research and servicing works booked directly into our costs of this quarter. Turning to slide four for a discussion on a few of our key markets. And I really would like for Stefan and Hendrik to not have too many freeze periods where they have to... So we are actually looking, we are waiting for this supplier of electricity to complete their projects."
+  },
+  {
+   "name": "long earnings22 5",
+   "whole": true,
+   "seconds": 27.32025,
+   "pieces": [
+    27.32025
+   ],
+   "text": "we are and the last question comes from line of Nick Lyle from Sagent so, so they have really quite a lot of energy in putting into their work the main increase here is visible in the cost of products and services salts line which we included where we included 17 million depreciation of Cyberpunk 2077"
+  },
+  {
+   "name": "long earnings22 6",
+   "whole": true,
+   "seconds": 25.5201875,
+   "pieces": [
+    25.5201875
+   ],
+   "text": "For HMO, there was some order timing benefiting in Q1, which will just level out over the year, but ending the full year at the 20 plus percent that we talked to. We have further deepened penetration in the collar, accounting for 6.5% of oil transactions in the third week of October, with a record total purchase volume."
+  },
+  {
+   "name": "long earnings22 7",
+   "whole": true,
+   "seconds": 25.2200625,
+   "pieces": [
+    25.2200625
+   ],
+   "text": "So by sequencing the B2P program so that it fits well with our go-to-market, we are able to do both of these things. And that builds the most value for the... With the first launches of the 5 HMO mix in the US market, which had an extraordinary impact in Q1 as customers ramped up ahead of their product launches."
+  },
+  {
+   "name": "long earnings22 8",
+   "whole": true,
+   "seconds": 24.840125,
+   "pieces": [
+    24.840125
+   ],
+   "text": "Organic growth in health and nutrition is still expected to be volatile across the quarters, but is now expected to be more front end loaded than earlier estimated. Total Sweden consumer end user service revenue declined by 0.6% in the quarter, excluding roaming, as growth in mobile postpaid and fixed broadband was offset by decline in legacy services."
+  },
+  {
+   "name": "long earnings22 9",
+   "whole": true,
+   "seconds": 22.70025,
+   "pieces": [
+    22.70025
+   ],
+   "text": "Different customers. On Coin's B2B business, we continue expanding the number of merchants in the e-commerce sector, to which we now provide the alternative means for customers to pay the. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2%, and actually also with the first full year strengthening the ASPO."
+  },
+  {
+   "name": "long earnings22 10",
+   "whole": true,
+   "seconds": 30.960125,
+   "pieces": [
+    30.960125
+   ],
+   "text": "We don't have any breakdown of democratized products for you in terms of where we think that number could grow. So we can't wait to get through this because it will, if anything, strengthen our position towards both B2B and B2C consumers in the Swedish market. Latin America reported 8% organic growth, of which approximately one third gained from Euro pricing."
+  },
+  {
+   "name": "long earnings22 11",
+   "whole": true,
+   "seconds": 31.0399375,
+   "pieces": [
+    31.0399375
+   ],
+   "text": "Very clear, thank you. Thank you. And then what products will be the biggest contributor to achieving your FRE and DE targets of $4 plus and $7 plus? Yeah. This coupled with FX headwinds in Sweden and increased inflation, particularly in the Baltics, resulted in an underlying EBITDA growth of 1.3% in a quarter."
+  },
+  {
+   "name": "long earnings22 12",
+   "whole": true,
+   "seconds": 31.1400625,
+   "pieces": [
+    31.1400625
+   ],
+   "text": "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Secondly, when Teletu and ComHair merged, we realized certain synergies within the technology department by merging the fixed and mobile network organizations into one. This concludes our prepared remarks. We are ready to answer your questions. Operator, please open the line for questions."
+  },
+  {
+   "name": "long earnings22 13",
+   "whole": true,
+   "seconds": 31.52025,
+   "pieces": [
+    31.52025
+   ],
+   "text": "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21."
+  },
+  {
+   "name": "long voxpopuli 1",
+   "whole": true,
+   "seconds": 32.637375,
+   "pieces": [
+    32.637375
+   ],
+   "text": "If we cannot make this cooperation work, we will not reap the full benefit of this initiative, and our efforts will be in vain. We can even use money from the Social Fund, from the Regional Development Fund, to have an integrated approach in these coastal areas. So, in the containers, which are never even touched, come slaves, counterfeit goods, drugs, etc. It goes without saying that the Union may only adopt legislation where the treaties provide it with the powers to do so."
+  },
+  {
+   "name": "long voxpopuli 2",
+   "whole": true,
+   "seconds": 32.3579375,
+   "pieces": [
+    32.3579375
+   ],
+   "text": "We commemorate the tens of millions of soldiers and civilians who died during the First World War, which started 100 years ago. And if we don't deliver, more and more people will turn their backs against democracy. We are here to find the best solution to save the planet, and not to find the best compromise with oil companies. The European Council would do well to face up to the reality that Britain is not interested in being a friendly neighbor."
+  },
+  {
+   "name": "long voxpopuli 3",
+   "whole": true,
+   "seconds": 25.1399375,
+   "pieces": [
+    25.1399375
+   ],
+   "text": "Unfortunately, this is just an aspect of a more complex picture that includes several violations of human rights, ranging from the well-known situation in Darfur to international criminal law concerns. Just to say once again, it is the youngest nation in Europe, and we are not so rich in young people in the rest of the continent."
+  },
+  {
+   "name": "long voxpopuli 4",
+   "whole": true,
+   "seconds": 25.217375,
+   "pieces": [
+    25.217375
+   ],
+   "text": "I think the European citizens understood that the EU is not prepared yet for the single action, but we have to make sure that we are ready to make a single action for the next similar case. By saying this, I am not saying that we can shift the focus from fraud preventing to something else, but we could have another priorities as well, for example, full-fledged audit reform."
+  },
+  {
+   "name": "long voxpopuli 5",
+   "whole": true,
+   "seconds": 25.53875,
+   "pieces": [
+    25.53875
+   ],
+   "text": "However, I personally believe that we could have been even more ambitious in this proposal, and indeed with the Capital Markets Union project as a whole, and where our level of achievement does not so far seem to match up to our rhetoric. If the international community miss the opportunity to have the Christians return their homes, tens of thousands, maybe hundreds of thousands, of families maybe decide to leave Iraq forever."
+  },
+  {
+   "name": "long voxpopuli 6",
+   "whole": true,
+   "seconds": 25.0993125,
+   "pieces": [
+    25.0993125
+   ],
+   "text": "I believe his remarks were explicitly racist and xenophobic, and promoted racial intolerance in a way that is not acceptable or allowed in the Constitution of this House. I saw this situation when I was in this region just two months ago. These negotiations show the potential of cooperation between like-minded partners like us."
+  },
+  {
+   "name": "long voxpopuli 7",
+   "whole": true,
+   "seconds": 28.0173125,
+   "pieces": [
+    28.0173125
+   ],
+   "text": "The cost of HIV, TB, and HCV medicines for treatment and for prevention varies from one country to another. Not only an important but also a rather technical issue, because certainly within the EPP we have had no discussion within the group on this issue. But maybe more important for the European Union is that this economic integration will hopefully lead to political integration."
+  },
+  {
+   "name": "long voxpopuli 8",
+   "whole": true,
+   "seconds": 28.2185,
+   "pieces": [
+    28.2185
+   ],
+   "text": "Young people, my generation, cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty. They have continually reinterpreted, misinterpreted and ignored the Good Friday Agreement to suit their own domestic political agenda. Votes should not be gained by playing on people's fears and traumas because elections pass but tensions remain."
+  },
+  {
+   "name": "long voxpopuli 9",
+   "whole": true,
+   "seconds": 27.66,
+   "pieces": [
+    27.66
+   ],
+   "text": "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. There is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed. It has also recently been revealed that there are approximately 10,000 Brits currently drawing unemployment benefit in Germany, so it does work both ways."
+  },
+  {
+   "name": "long voxpopuli 10",
+   "whole": true,
+   "seconds": 26.19725,
+   "pieces": [
+    26.19725
+   ],
+   "text": "And she was the Prime Minister, agreeing that the legislation concerning the single market could be done by majority votings. When will the High Representative, loud and clear, condemn the Palestinian stabbings of Israeli civilians? It is absolutely shameful that the richest continent of the world does not take proper care of its own children."
+  },
+  {
+   "name": "long voxpopuli 11",
+   "whole": true,
+   "seconds": 26.2575,
+   "pieces": [
+    26.2575
+   ],
+   "text": "The Heads of Government have more realistic views on priorities than the unchosen Members of the Commission and Members of this Parliament. The European Council invited the Commission to reflect further on these issues with the possibilities offered by the Treaty of Lisbon. It is worth considering whether this system can deliver the desired results for all stakeholders, a better targeted EU spending."
+  },
+  {
+   "name": "long voxpopuli 12",
+   "whole": true,
+   "seconds": 28.6784375,
+   "pieces": [
+    28.6784375
+   ],
+   "text": "By doing this, you are not contributing to a constructive EU role in the current situation. They also underpin the very identity of the DPRK and reinforce the authority of Kim Jong Un. The fact that they are willing to discuss denuclearization is a huge advance in the course of peace, a peace that can disappear like a puff of smoke if we ask for too much too soon."
+  }
+ ],
+ "console": [
+  {
+   "what": "stages: wasm, 4 threads",
+   "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  },
+  {
+   "what": "stages: webgpu encoder, 4-thread decoder",
+   "text": "\u001b[0;93m2026-12-30 08:54:24.477259 [W:onnxruntime:, session_state.cc:1598 VerifyEachNodeIsAssignedToAnEp] Some nodes were not assigned to the preferred execution providers which may or may not have an negative impact on performance. e.g. ORT explicitly assigns shape related ops to CPU to improve perf.\u001b[m"
+  },
+  {
+   "what": "stages: webgpu encoder, 4-thread decoder",
+   "text": "\u001b[0;93m2026-12-30 08:54:24.478114 [W:onnxruntime:, session_state.cc:1600 VerifyEachNodeIsAssignedToAnEp] Rerunning with verbose output on a non-minimal build will show node assignments.\u001b[m"
+  }
+ ],
+ "errors": [],
+ "browser": "159.0.8154.113",
+ "setUp": {
+  "ms": 2392.0049999952316
+ }
+}
