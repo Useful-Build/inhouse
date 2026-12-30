@@ -389,7 +389,11 @@ async function pages(src: Source): Promise<number> {
     const length = dict.get('/Length')
     const data = await decode(src, dict, holder.stream, numberOf(typeof length === 'number' ? length : (await direct(refOf(length))).value), PDF_OBJECT_STREAM_MAX)
     const first = numberOf(dict.get('/First'))
+    if (first > data.length) unread()
     const header = data.toString('latin1', 0, first).trim().split(/\s+/).map(Number)
+    // Every second number is an offset from `/First`, in increasing order (ISO 32000-1, 7.5.7).
+    const offsetsHold = header.every((n, i) => i % 2 === 0 || (Number.isSafeInteger(n) && n > (i === 1 ? -1 : header[i - 2]!) && n < data.length - first))
+    if (!offsetsHold) unread()
     const from = header[found.index * 2 + 1]
     if (header[found.index * 2] !== num || from === undefined) unread()
     const to = header[found.index * 2 + 3]

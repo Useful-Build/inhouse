@@ -92,6 +92,22 @@ describe('a list page may be bigger than a call\'s answer, up to its own cap', (
     parse.mockRestore()
   })
 
+  it.each(['application/json', 'text/event-stream'])('a later page over the value cap, within the bytes the list has left, is too_large, not over budget (%s)', async type => {
+    const page = (id: unknown, more: Record<string, unknown>) => {
+      const text = JSON.stringify({ jsonrpc: '2.0', id, result: { resultType: 'complete', ttlMs: 60_000, cacheScope: 'public', tools: [def('t')], ...more } })
+      return new Response(type === 'application/json' ? text : `event: message\ndata: ${text}\n\n`, { status: 200, headers: { 'Content-Type': type } })
+    }
+    let pages = 0
+    // Two bytes a value, so the page is far inside the bytes left while over the value cap.
+    const many = new Array<number>(MCP_LIST_MAX_VALUES).fill(0)
+    // A list budget under one page's own cap, so the second page is read under what the first left of it.
+    const limited: SdkDeps = { ...listed(id => page(id, ++pages === 1 ? { nextCursor: 'next' } : { many })), listBudget: { bytes: MCP_LIST_MAX_BYTES - 1024, ms: 10_000 } }
+    const out = await sdkListTools(limited, target(url))
+    expect(pages).toBe(2)
+    expect(out).toMatchObject({ kind: 'error', reason: 'too_large' })
+    expect(out.wire.some(e => e.overBudget)).toBe(false)
+  })
+
   it('a call\'s answer keeps the call\'s cap', async () => {
     const big: SdkDeps = { ...deps, upstream: async req => ((await req.clone().text()).includes('"tools/call"') ? new Response(' '.repeat(MCP_MAX_BYTES + 1), { status: 200, headers: { 'Content-Type': 'application/json' } }) : fx.fetch(req)) }
     expect(await sdkCallTool(big, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'error', reason: 'too_large' })

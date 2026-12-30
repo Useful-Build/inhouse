@@ -565,6 +565,7 @@ describe("a saved file's sheets and pages", () => {
     ['a PDF with a classic table', tablePdf(tree(12)), 'application/pdf', 12],
     ['a PDF updated since: the newest page tree', updated(tablePdf(tree(12)), 2, '<< /Type /Pages /Kids [] /Count 9 >>'), 'application/pdf', 9],
     ['a PDF whose page tree is in a compressed object stream', streamPdf(7), 'application/pdf', 7],
+    ['a PDF whose count is its own object in an object stream', streamPdf(7, 0, String), 'application/pdf', 7],
     ['a PDF whose count is its own object', tablePdf(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Title (a \\) /Count 99) /Count 3 0 R >>', '4']), 'application/pdf', 4],
   ])('counts %s', async (_what, body, type, parts) => {
     expect(await count(body, type)).toBe(parts)
@@ -583,6 +584,10 @@ describe("a saved file's sheets and pages", () => {
     ['a dotted namespace prefix', workbook(workbookXml(sheet(1, 'a.b:') + sheet(2, 'aXb:'), 'a.b:')), XLSX],
     ['a namespace prefix too long to take', workbook(workbookXml(sheet(1, long) + sheet(2, long), long)), XLSX],
     ['a PDF whose object stream unzips past its limit', streamPdf(7, 1024 * 1024), 'application/pdf'],
+    ['a PDF whose object stream header gives no number for the count’s offset', streamPdf(7, 0, () => 'x'), 'application/pdf'],
+    ['a PDF whose object stream header holds a negative offset', streamPdf(7, 0, () => '-1'), 'application/pdf'],
+    ['a PDF whose object stream offsets are out of order', streamPdf(7, 0, () => '50'), 'application/pdf'],
+    ['a PDF whose object stream offset is past its end', streamPdf(7, 0, () => '100000'), 'application/pdf'],
     ['a truncated PDF', tablePdf(tree(12)).subarray(0, -40), 'application/pdf'],
     ['a PDF cut off inside an update', updated(tablePdf(tree(12)), 2, '<< /Type /Pages /Count 9 >>').subarray(0, -30), 'application/pdf'],
     ['a PDF whose tables point at each other', Buffer.from('%PDF-1.7\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R /Prev 9 >>\nstartxref\n9\n%%EOF\n'), 'application/pdf'],

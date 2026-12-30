@@ -541,7 +541,8 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       const spend = (n: number) => {
         spentBytes += n
         event.bytes = (event.bytes ?? 0) + n
-        if (event.answer === 'too_large' && capBytes < maxBytes) event.overBudget = 'bytes'
+        // Only the byte cap is the budget's doing: a list over its value cap is too large whatever is left.
+        if (n > capBytes && capBytes < maxBytes) event.overBudget = 'bytes'
       }
       return new Response(matchedStream(res.body, id, capBytes, event, done, note, decide, o.onLost, spend, rpc === 'tools/list' ? MCP_LIST_MAX_VALUES : undefined, fire => { onDeadline = fire }), { status: 200, headers: passed })
     }
@@ -558,7 +559,6 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
     }
     if (rpc === 'tools/list' && jsonValuesOver(read.text, MCP_LIST_MAX_VALUES)) {
       event.answer = 'too_large'
-      if (capBytes < maxBytes) event.overBudget = 'bytes'
       throw new McpFetchRefused('no whole answer')
     }
     event.answer = 'response'
@@ -636,6 +636,8 @@ function matchedStream(
         } catch {
           return finish(c, 'lost', true)
         }
+        // The deadline may have ended the stream while this read was settling: nothing of it is recorded or passed on.
+        if (finished) return
         // Ended without the answer: the SDK sees the stream end (its reconnection is off, and a GET is answered here).
         if (chunk.done) return finish(c, 'lost', false)
         total += chunk.value.byteLength

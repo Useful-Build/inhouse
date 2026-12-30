@@ -60,6 +60,30 @@ describe('streams', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('an answer that lands as the deadline passes is not read: the call stays lost', async () => {
+    const url = `${MODERN}/open/mcp`
+    let listSeen: () => void = () => {}
+    const sent = new Promise<void>(resolve => { listSeen = resolve })
+    // The abort hands the waiting read its chunk before the stream is ended, so the read settles after the deadline.
+    const late = answeringRpc('tools/list', (body, req) => {
+      const msg = JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { resultType: 'complete', ttlMs: 60_000, cacheScope: 'public', tools: [] } })
+      const stream = new ReadableStream<Uint8Array>({
+        start(c) { req.signal.addEventListener('abort', () => c.enqueue(new TextEncoder().encode(`data: ${msg}\n\n`))) },
+        pull() { listSeen() },
+      }, { highWaterMark: 0 })
+      return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    })
+    timers()
+    const listing = sdkListTools({ ...late, timeoutMs: 100 }, target(url))
+    await sent
+    await vi.advanceTimersByTimeAsync(100)
+    const out = await listing
+    expect(out).toMatchObject({ kind: 'error', reason: 'lost' })
+    const list = out.wire.find(e => e.rpc === 'tools/list')
+    expect(list?.answer).toBe('lost')
+    expect(list?.answered).toBeUndefined()
+  })
+
   it('a stream whose answer already arrived is not errored once its deadline passes', async () => {
     const url = `${MODERN}/open/mcp`
     const seen: { signal?: AbortSignal } = {}
