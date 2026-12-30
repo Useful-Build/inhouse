@@ -20,7 +20,7 @@ const WORDS: Readonly<Record<string, { title: string; line: string }>> = {
   pdf: { title: 'PDF reports', line: 'Makes letters, forms, invoices and price lists. Reads attached PDFs.' },
   word: { title: 'Word documents', line: 'Writes and edits Word documents, and reads the ones you attach.' },
   spreadsheet: { title: 'Spreadsheets', line: 'Makes Excel and CSV files, and reads the ones you attach.' },
-  slides: { title: 'Slide decks', line: 'Reads and edits decks. Visual design makes new ones.' },
+  slides: { title: 'Slide decks', line: 'Edits decks. Visual design makes new ones.' },
   'skill-creator': { title: 'Skill creator', line: 'Turns a job you do often into a skill, or improves one you made.' },
   'about-inhouse': { title: 'About Inhouse', line: 'Answers questions about what Inhouse can do and how to set it up.' },
   'skill-scanner': { title: 'Skill scanner', line: 'Checks a skill for anything unsafe before you save or share it.' },
@@ -63,7 +63,7 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   'skill-scanner': { changedOn: '2026-12-28', sha256: 'c3115e1809fc6b6a51eb13d43594027ae834bbe5c12e522108aa2f858fbfea64' },
   'brand-writing': { changedOn: '2026-12-28', sha256: 'afa3da9bfd9142102d4d6b14ec61fb184a013cd4874ca3f2ca0aec61d221b5b9' },
   'design-taste': { changedOn: '2026-12-29', sha256: '9d9d4f4bb1d4f7d6ab28cad6edae869c96fb933cbb565af4905494cec50d7123' },
-  'visual-design': { changedOn: '2026-12-29', sha256: '141d50effc1a09ead9156b692943173808b5d1206d251f1a7edbc7c4d5bfe1e5' },
+  'visual-design': { changedOn: '2026-12-30', sha256: 'a7c12170e0d790252d3a19297436e6b92d7df9d070e90590f1d080adc2f3d435' },
   images: { changedOn: '2026-12-30', sha256: 'da75c5e720d91be5db8826ca84a1c60ab598116f9b971538ff061c130fee455c' },
 }
 

@@ -49,7 +49,7 @@ python3 <skill folder>/../design-taste/scripts/plan_lint.py $TMPDIR/plan.json
 | Dashboard, report page, one-pager | `pagekit.py` | [references/pages.md](references/pages.md), and [references/example.md](references/example.md) for a full script |
 | Deck | `deckkit.py` | [references/slides.md](references/slides.md) |
 | PDF report | `reportkit.py` | [references/print.md](references/print.md) |
-| Launch page, HTML email | your own HTML; pictures: `make_image` first, a `material.py` drawing if image making isn't there | [references/showing.md](references/showing.md) |
+| Launch page, HTML email | your own HTML; pictures: their photos first (attached or in the Library), then `make_image`, then a `material.py` drawing | [references/showing.md](references/showing.md) |
 
 Picking a chart, or unsure how to show something: [references/charts.md](references/charts.md).
 

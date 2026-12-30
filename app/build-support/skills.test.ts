@@ -222,8 +222,15 @@ describe('chart routes and sharing words (S-08)', () => {
     expect(text('pdf')).toContain('`reportlab.graphics.charts`')
     for (const name of ['spreadsheet', 'pdf']) expect(text(name), name).toContain('put a ```chart block in your answer instead of making a file')
   })
-  it("Visual design's launch page and email row takes pictures from make_image first, a drawing only without it", () => {
-    expect(text('visual-design')).toContain("pictures: `make_image` first, a `material.py` drawing if image making isn't there")
+  it("Visual design takes the person's own photos, the Library's included, before it makes or draws a picture", () => {
+    expect(text('visual-design')).toContain('pictures: their photos first (attached or in the Library), then `make_image`, then a `material.py` drawing')
+    const showing = readFileSync(new URL('visual-design/references/showing.md', dir), 'utf8')
+    const slides = readFileSync(new URL('visual-design/references/slides.md', dir), 'utf8')
+    expect(slides).toContain('Their photos first, attached or in the Library')
+    for (const tool of ['library_search', 'library_get']) {
+      expect(showing).toContain(`\`${tool}\``)
+      expect(INHOUSE_TOOLS.map(t => t.name)).toContain(tool)
+    }
   })
   it('Skill Creator says a new skill starts "Only you" and is shared as "Whole team", never "Just me"', () => {
     const t = text('skill-creator')
