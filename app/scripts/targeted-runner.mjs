@@ -6,8 +6,9 @@
 // CPU is what makes it a proof for this package. Its tests start real session processes and fail by their time limit
 // when the machine is slow, which a quiet machine never shows however often it repeats them. CPU=<percent> gives the
 // run that share of the machine through a cgroup CPU quota (systemd-run --scope -p CPUQuota, as root: a GitHub runner
-// has passwordless sudo), so a slow machine can be asked for: 25 is about the slowest one seen in the merge queue,
-// whose install and tests took four to five times their usual time. Linux only below 100.
+// has passwordless sudo), so a slow machine can be asked for. Measured on the whole suite: 50 runs it about 1.3 times
+// slower, 25 about 2.3 times and 12 about 4.7 times. The slowest machine seen in the merge queue ran it about 3 times
+// slower than its neighbours, between the last two. Linux only below 100.
 //
 // In app/runner: [FILES="test/run/keep.test.ts ..."] [GREP=<regex>] [REPEAT=1..20] [CPU=100|50|25|12] OUT_DIR=<dir>
 //   node ../scripts/targeted-runner.mjs

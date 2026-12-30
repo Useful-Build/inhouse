@@ -31,7 +31,8 @@
 #   For kind=runner: test files under app/runner (test/run/keep.test.ts), or none for the whole suite.
 # - cpu (kind=runner only): the share of the machine's CPU the tests get, 100 (all of it), 50, 25 or 12, through a
 #   cgroup quota. These tests start real processes and fail by their time limit on a slow machine, which repeats on a
-#   quiet one never show: 25 is about the slowest machine the merge queue has had.
+#   quiet one never show. 25 runs the suite about 2.3 times slower and 12 about 4.7 times; the slowest machine the
+#   merge queue has had was about 3 times slower than its neighbours.
 # - prop_runs (kind=unit only): VITE_PROP_RUNS, the property run count for the tests that read it (1 to 99999).
 # - prop_seed (kind=unit only): PROP_SEED, the run's seed, as a failed run printed it first (`Property seed <n>
 #   (replay: PROP_SEED=<n>)`). build-support/prop-seed.ts derives each property's own seed from it, by file, test and
