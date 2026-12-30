@@ -13,6 +13,7 @@ import { libraryStore } from '../files/store.ts'
 import { makeImages, removeBackgrounds, type ImageDeps } from '../images/make.ts'
 import { noteImageRefusal } from '../images/refusal.ts'
 import { imagesOn } from '../../shared/contract/settings-table.ts'
+import { imageChoices, type ImageChoices } from '../../shared/image-models.ts'
 import { quoteKeeper } from './spend-quote.ts'
 import { saveToolMedia, type MediaDeps } from './media.ts'
 import { ownHosts, recordFetch } from './webfetch.ts'
@@ -373,10 +374,11 @@ export async function brandSettings(db: D1Database): Promise<SettingsView> {
   return out
 }
 
-/** Whether the brand's Admins let the agent make images (`t:images`), as the setting is now. */
-export async function imagesSwitch(db: D1Database): Promise<boolean> {
-  const row = await db.prepare("SELECT value_json FROM settings WHERE owner = 'brand' AND key = 't:images'").first<{ value_json: string }>()
-  return imagesOn(row === null ? undefined : JSON.parse(row.value_json))
+/** What the brand's Admins chose for making images, as the settings are now; null while it's switched off (`t:images`). */
+export async function imageSettings(db: D1Database): Promise<ImageChoices | null> {
+  const rows = await db.prepare("SELECT key, value_json FROM settings WHERE owner = 'brand' AND (key = 't:images' OR key LIKE 'im:%')").all<{ key: string; value_json: string }>()
+  const saved: Record<string, unknown> = Object.fromEntries(rows.results.map(r => [r.key, JSON.parse(r.value_json)]))
+  return imagesOn(saved['t:images']) ? imageChoices(saved) : null
 }
 
 /** The env the egress reads beyond the generated `Env`: the test build's flag, set only on the test build's config. */
@@ -416,7 +418,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     newFileId, now: () => Date.now(), log: entry => console.log(entry),
   }
   // The image tools' models, the media save's own fetch rules and the chat's file store.
-  const imageDeps: ImageDeps = {
+  const imageDeps: Omit<ImageDeps, 'choices'> = {
     ...mediaDeps, files: fileStore({ db: env.DB, bucket: env.FILES }), library: libraryStore({ db: env.DB, bucket: env.FILES }), rpc,
     upstream: usesScriptedModel(env) ? scriptedImageUpstream() : imageUpstream(env),
     noteRefusal: refusal => noteImageRefusal(refusal, { db: env.DB, rpc, nowMs: Date.now() }),
@@ -447,15 +449,15 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // The files bucket, for the Library tools' search and copy into the chat's `inputs/`.
     // A tool's declared lists to the open tabs after it succeeded (BrandAgent `listsChanged`, as the run's person).
     mcp: mcpHandler({ db: env.DB, bucket: env.FILES, notify: notifyDeps(notifyWiring(approvalsWiring(actions), actions)), approvals: approvalsWiring(actions), routineCard: (scope, card) => rpc.routineNoted(scope.turnId, card), ruleCard: (scope, rule) => rpc.ruleNoted(scope.turnId, rule), checkBack: (scope, ask) => rpc.checkBack(scope.turnId, ask), answerStands: (scope, questionId) => rpc.answerStands(scope.turnId, questionId), checkOff: checkOffDoor(settingStore({ db: env.DB, hashKey: env.AUDIT_HASH_KEY, members: memberStore({ db: env.DB }) })), changed: (lists, scope) => rpc.listsChanged(lists, scope.memberId), images: {
-      on: () => imagesSwitch(env.DB),
+      choices: () => imageSettings(env.DB),
       // Kept alive past a closed request, so its spend is still closed and its unfinished files dropped.
-      make: (scope, ask) => {
-        const work = makeImages(scope, ask, imageDeps)
+      make: (scope, ask, choices) => {
+        const work = makeImages(scope, ask, { ...imageDeps, choices })
         ctx.waitUntil(work.then(() => undefined, () => undefined))
         return work
       },
-      cutOut: (scope, images) => {
-        const work = removeBackgrounds(scope, images, imageDeps)
+      cutOut: (scope, images, choices) => {
+        const work = removeBackgrounds(scope, images, { ...imageDeps, choices })
         ctx.waitUntil(work.then(() => undefined, () => undefined))
         return work
       },

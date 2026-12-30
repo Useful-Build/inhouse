@@ -38,14 +38,20 @@ Settings: dropdowns and fields
 
 Settings: Image Models
   Path:     Settings -> Models -> Image Models
-  Selector: the switch "Make images" on the section's title; the table of models (name, maker, what it's for, price per
-            image, "Default"); rows "Images a day" and "Background removal"
+  Selector: the switch "Make images" on the section's title; the table of models (`data-model`: a round choice "Make <name>
+            the default", name, maker, what it's for, price per image, "Quality for <name>" on GPT Image and Nano Banana,
+            a switch); the dropdown "Images a day" (200, 100 or 50) and the row "Background removal"
   Expected: a brand setting (`t:images`), on unless an Admin turns it off; a Member reads it as text and the server refuses
             their write (403). Off, `make_image` and `remove_background` refuse from the next call and say an Admin
-            turned it off. A brand makes at most 200 pictures a day (Berlin time), cut-outs included, and each one counts
-            toward the monthly spending limit. The table is read-only and its names, prices and the default come from
-            `shared/image-models.ts`, which a test holds equal to what the server uses; switched off, the table and the two
-            rows go. Searching Settings for "image", "images" or "picture" finds
+            turned it off. A brand makes at most 200 pictures a day (Berlin time), or the lower limit an Admin
+            picks, cut-outs included, and each one counts toward the monthly spending limit; the row says how many were made
+            today (route 9's `imagesToday`). Every choice is a brand setting (`im:default`, `im:<model>:on`,
+            `im:<model>:quality`, `im:day`), an Admin's, that the server reads at each call: the default makes a picture
+            whose call names no model, the quality is what a call that names none gets, and a model that's off is refused
+            with the ones that are on. What the agent reads of `make_image` lists only those (`tools/list`), and is word for
+            word the usual list for a brand that chose nothing. Turning the default off asks which model takes over; the last
+            one on can't go off. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a
+            test holds equal to what the server uses; switched off, the table and the two rows go. Searching Settings for "image", "images" or "picture" finds
             it. A warning over the table says when it's on but not set up for this workspace
             (route 9's `imagesReady`), with who to write to. When the provider refuses a picture for the account's sake (no
             credits, a login it didn't accept, not allowed), the warning gives that reason, in open tabs
@@ -53,8 +59,13 @@ Settings: Image Models
             can be one model's alone (unless it's the default model's) says nothing here. "Open image settings" elsewhere lands on this group's title
   Covered:  e2e/chat-images.spec.ts, e2e/api/make-image.spec.ts, server/mcp/tools/images/tools.test.ts,
             server/images/make.test.ts (the day's limit, which refusals are kept), server/images/refusal.test.ts (kept, served, cleared), src/screens/settings/web-and-spend.test.ts (the row's words),
-            src/screens/settings/menu-search.test.ts (search, the link's landing), server/api/settings.test.ts (`imagesReady`)
-  Gaps:     a refusal shows only after a picture was tried, and stays after it's put right until the next one works; no E2E
+            src/screens/settings/menu-search.test.ts (search, the link's landing), server/api/settings.test.ts (`imagesReady`,
+            `imagesToday`), server/egress/images.test.ts (each choice as stored), server/mcp/server/index.test.ts (the list),
+            server/do/brand-agent/prompt-copy.test.ts (a chat already open reads the new list),
+            src/screens/settings/settings-page.test.ts, e2e/settings-side-by-side.spec.ts (the table)
+  Gaps:     no eval has run with another default or a model off, so how well the agent follows them isn't measured;
+            the demo's pictures are drawn ahead, so they say Muse Image 2.0 whatever is chosen;
+            a refusal shows only after a picture was tried, and stays after it's put right until the next one works; no E2E
             spec opens Settings after a refusal
 
 Settings: Web access

@@ -21,6 +21,7 @@ import { redact } from '../db/audit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { openStores } from '../db/stores.ts'
 import { imageUpstream, PreSendError } from '../egress/gateway.ts'
+import { dayFrom } from '../images/day.ts'
 import type { Stores } from '../db/stores.ts'
 import { brokenAudit, ctx, lastLineId, linesSince, person, personPrincipal, reset, snapshot } from '../db/test-support.ts'
 import { getBrandSettings, getPersonalSettings, getTechnicalSettings, putBrandSetting, putPersonalSetting, putTechnicalSetting } from './settings.ts'
@@ -361,5 +362,16 @@ describe('reads', () => {
       expect(runs).toBe(ready ? 1 : 0)
     }
     expect((await json(GET.technical(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/technical' }).c))).body).not.toHaveProperty('imagesReady')
+  })
+  it("the brand list says how many pictures a model made today, and counts neither yesterday's nor a person's own files", async () => {
+    const today = async () => (await json(GET.brand(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/brand' }).c))).body.imagesToday
+    expect(await today()).toBe(0)
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES ('c_1', ?, 'Pictures', 1, 1)").bind(member).run()
+    const file = (id: string, model: string | null, atMs: number) => db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_by, created_at_ms, ai_model) VALUES (?, 'c_1', 'output', ?, ?, 'image/png', 1, '', ?, 'saved', 't_1', NULL, ?, ?)").bind(id, `outputs/${id}`, id, `files/c_1/${id}`, atMs, model).run()
+    await file('f_a', 'meta/muse-image-2.0', Date.now())
+    await file('f_b', 'recraft/remove-background', Date.now())
+    await file('f_c', 'meta/muse-image-2.0', dayFrom(Date.now()) - 1)
+    await file('f_d', null, Date.now())
+    expect(await today()).toBe(2)
   })
 })

@@ -7,9 +7,9 @@
 //  4. a brand's photos or words go to a provider that may train on them;
 //  5. Settings, Models says another name, price, default or daily limit than the one in force.
 import { describe, expect, it } from 'vitest'
-import { CUTOUT_FACTS, IMAGE_MODEL_FACTS, IMAGES_A_DAY } from '../../shared/image-models.ts'
+import { CUTOUT_FACTS, IMAGE_MODEL_FACTS, NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { IMAGES_PER_DAY } from '../images/limits.ts'
-import { billedMicro, DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_RESOLUTIONS, CUTOUT_MODEL, imageModelName, picturesOf } from './image-models.ts'
+import { billedMicro, DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_RESOLUTIONS, CUTOUT_MODEL, imageModelName, picturesOf } from './image-models.ts'
 
 const MUSE = IMAGE_MODELS['meta/muse-image-2.0']
 const FLUX = IMAGE_MODELS['black-forest-labs/flux-3.1-image']
@@ -137,17 +137,27 @@ describe('what Settings says of them (failure 5)', () => {
   const ask = { prompt: 'a mug on a shelf', references: 0 }
   it('names the same models in the same order, and the same one as the default', () => {
     expect(IMAGE_MODEL_FACTS.map(m => [m.id, m.name])).toEqual(IMAGE_MODEL_IDS.map(id => [id, IMAGE_MODELS[id].name]))
-    expect(IMAGE_MODEL_FACTS.filter(m => m.isDefault).map(m => m.id)).toEqual([DEFAULT_IMAGE_MODEL])
+    expect(IMAGE_MODEL_FACTS.map(m => IMAGE_MODEL_OF[m.key])).toEqual(IMAGE_MODEL_IDS)
+    expect(IMAGE_MODEL_OF[NO_IMAGE_CHOICES.default!]).toBe(DEFAULT_IMAGE_MODEL)
   })
   it('gives the price of a plain picture: to the cent where it says "about", exact where it does not', () => {
     for (const m of IMAGE_MODEL_FACTS) {
       const real = IMAGE_MODELS[m.id as keyof typeof IMAGE_MODELS].worstMicro(ask)
       expect(micro(m.price), `${m.id}: ${m.price}`).toBe(m.price.startsWith('about ') ? Math.round(real / 10_000) * 10_000 : real)
+      expect(m.qualities?.[0]?.price ?? m.price).toBe(m.price)
+    }
+  })
+  it('gives the price at each quality a model can be set to, to the cent, and exactly the qualities it takes', () => {
+    const priced = IMAGE_MODEL_FACTS.filter(m => m.qualities)
+    expect(priced.map(m => [m.key, m.qualities!.map(q => q.value)])).toEqual([['gpt', ['low', 'medium', 'high']], ['nano', ['1K', '2K', '4K']]])
+    for (const m of priced) for (const q of m.qualities!) {
+      const real = IMAGE_MODELS[IMAGE_MODEL_OF[m.key]].worstMicro({ ...ask, ...(m.key === 'gpt' ? { quality: q.value as 'low' } : { resolution: q.value as '1K' }) })
+      expect(micro(q.price), `${m.name} at ${q.label}`).toBe(Math.round(real / 10_000) * 10_000)
     }
   })
   it("says the cut-out's name and price, and the day's limit, as they are", () => {
     expect(CUTOUT_MODEL.name.startsWith(CUTOUT_FACTS.name)).toBe(true)
     expect(micro(CUTOUT_FACTS.price)).toBe(CUTOUT_MODEL.micro)
-    expect(IMAGES_A_DAY).toBe(IMAGES_PER_DAY)
+    expect(NO_IMAGE_CHOICES.perDay).toBe(IMAGES_PER_DAY)
   })
 })

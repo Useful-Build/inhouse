@@ -48,7 +48,7 @@ keep.py restore inputs/cut-out-….png inputs/<result>.png outputs/final.png -> 
 
 ## 3. Pick the model, shape and count
 
-Start with Muse. Switch for a reason in this table, not for variety. Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
+Start with the tool's default, which is Muse unless an Admin picked another. A model missing from the tool's `model` list is switched off here: use one that's there. Switch for a reason in this table, not for variety. Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
 
 | `model` | Pick it when | A picture costs about |
 |---|---|---|
@@ -69,7 +69,7 @@ Start with Muse. Switch for a reason in this table, not for variety. Each file i
 | An edit, a masked scene, an empty scene for `place`, anything on a dear run (section 6) | 1 |
 | A set | 1 first. Get it right, then the rest (Sets in [references/uses.md](references/uses.md)) |
 
-The person sees every picture you make, and a call takes up to a minute or two. The whole team shares 200 pictures a day, cut-outs included, and one answer holds 50 files. Say how many you plan before making more than 20.
+The person sees every picture you make, and a call takes up to a minute or two. The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
 
 ## 4. Write the prompt
 
@@ -131,7 +131,7 @@ A round is one call and one look. **Never go more than 2 edits from the original
 | Which | Muse, FLUX without a mask, GPT Image at `low` with no references | Anything at 4 cents or more a picture: Nano Banana, GPT Image at `medium` or `high` or with references, most FLUX masks |
 | Each round | Up to 3 tries | 1 picture |
 | Stop after | 3 rounds | 2 rounds |
-| First | | Prove the prompt cheaply: `1K`, `low`, or the same scene on Muse. Then pay for `2K`, `4K` or `high` once |
+| First | | Prove the prompt cheaply: `1K`, `low`, or the same scene on Muse. Then pay once for the finished one, with `quality` and `resolution` left out unless it needs more than the Admin's choice |
 
 At the stop, deliver the best one with its fault named, and say what would fix it (a better photo, another angle, a designer). Details and the last checks before you hand over: [references/checking.md](references/checking.md).
 

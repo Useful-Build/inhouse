@@ -5,7 +5,7 @@
 import type { ScriptReads } from './script-reads.ts'
 import { DurableObject } from 'cloudflare:workers'
 import { apiError } from '../../http.ts'
-import { enabledOperations, promptHubReads, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
+import { promptHubReads, turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
@@ -22,7 +22,7 @@ import { createInvocationTables, keepScriptRun, markScriptPlain, readScriptRun, 
 import { hubAccountFacts } from './hub-accounts.ts'
 import { hubWriteTools, type HubWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
-import { PromptCopy, hubMemberLists } from './prompt-copy.ts'
+import { PromptCopy, chosenForLists, hubMemberLists } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
 import type { CardFactsAsk } from '../../outbox/detail.ts'
 import { keepQuote, takeQuote } from './quotes.ts'
@@ -153,7 +153,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         systemPrompt: async (turnId, web, run) => {
           const [prompt, toolStamp] = await Promise.all([
             turnSystemPrompt(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), turnId, web),
-            run === undefined ? undefined : this.promptCopy.toolStamp(run, env.CF_VERSION_METADATA.id, () => enabledOperations(env.DB), () => actingMemberFor(env.DB, run)),
+            run === undefined ? undefined : this.promptCopy.toolStamp(run, env.CF_VERSION_METADATA.id, () => chosenForLists(env.DB), () => actingMemberFor(env.DB, run)),
           ])
           return { ...prompt, ...(toolStamp === undefined ? {} : { toolStamp }) }
         },

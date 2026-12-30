@@ -1722,7 +1722,7 @@
 :root {
   --app-text-spend: 36px;                                     /* what this month has cost so far */
   --app-grid-models: 20px minmax(0, 1fr) 132px 36px;          /* default, model, thinking, on */
-  --app-grid-image-models: minmax(0, 1fr) auto;               /* model, price */
+  --app-grid-image-models: 20px minmax(0, 1fr) 84px 132px 36px;  /* default, model, price, quality, on */
   --app-grid-theme: 30% 1fr;                                  /* a theme picture's sidebar and page */
 }
 @theme inline {

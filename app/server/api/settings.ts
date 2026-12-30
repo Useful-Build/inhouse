@@ -6,6 +6,7 @@ import { SettingKeySchema, SettingWriteInputSchema, settingSpec } from '../../sh
 import type { SettingScope, SettingValue } from '../../shared/contract/settings.ts'
 import { apiError, apiJson } from '../http.ts'
 import { unknownIdIn } from '../db/catalog.ts'
+import { dayFrom } from '../images/day.ts'
 import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { hasGateway, type GatewayEnv } from '../egress/gateway.ts'
@@ -77,13 +78,13 @@ type ImageEnv = GatewayEnv & { INHOUSE_TEST_BUILD?: string }
 /** Whether an image model can be called: what `imageUpstream` (egress/gateway.ts) needs before it sends, or the test build's scripted one. */
 const imagesReady = (env: ImageEnv): boolean => usesScriptedModel(env) || hasGateway(env)
 
-/** Route 9, `GET /api/settings/brand`: the brand's settings, whether images can be made (`imagesReady`), and what the provider last refused them for. */
+/** Route 9, `GET /api/settings/brand`: the brand's settings, whether images can be made (`imagesReady`), how many were today, and what the provider last refused them for. */
 export async function getBrandSettings(c: ApiCtx & { env: ImageEnv }): Promise<Response> {
   const query = readQuery(c.request, NoQuery)
   if ('error' in query) return query.error
-  const { settings } = storesOf(c)
-  const [items, refusal] = await Promise.all([settings.list(BRAND_OWNER, 'brand'), settings.imageRefusal()])
-  return apiJson({ items, imagesReady: imagesReady(c.env), ...(refusal === null ? {} : { imageRefusal: refusal }) })
+  const { settings, files } = storesOf(c)
+  const [items, refusal, imagesToday] = await Promise.all([settings.list(BRAND_OWNER, 'brand'), settings.imageRefusal(), files.imagesMadeSince(dayFrom(Date.now()))])
+  return apiJson({ items, imagesReady: imagesReady(c.env), imagesToday, ...(refusal === null ? {} : { imageRefusal: refusal }) })
 }
 /** Route 10, `PUT /api/settings/brand/:key` `{ value, ifRev }`. */
 export const putBrandSetting = putSetting('brand')

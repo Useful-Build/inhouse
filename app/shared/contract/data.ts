@@ -61,6 +61,8 @@ export const AgentDataSchema = z.object({
   imagesReady: z.boolean().optional(),
   /** Why the image provider turned down the last picture tried (route 9's `imageRefusal`). Missing: nothing is known to be wrong. */
   imageRefusal: ImageRefusalSchema.optional(),
+  /** How many pictures the brand made today (route 9's `imagesToday`). Missing: not known (not read yet, an older server). */
+  imagesToday: z.number().int().min(0).optional(),
   models: z.array(ModelModeSchema),
   defaultModel: z.string(),
   chat: ChatDataSchema,

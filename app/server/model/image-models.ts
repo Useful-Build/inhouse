@@ -20,18 +20,21 @@
 // cut-out of one picture, so it's no entry of the list above: `CUTOUT_MODEL`.
 // A prompt is held at a token a byte, and a reference at the most tokens either company states for one picture going in.
 import { z } from 'zod'
+import { IMAGE_QUALITIES, IMAGE_RESOLUTIONS, type ImageModelKey } from '../../shared/contract/settings-table.ts'
 import type { PixelSize } from '../images/size.ts'
 
 export const IMAGE_MODEL_IDS = ['meta/muse-image-2.0', 'black-forest-labs/flux-3.1-image', 'openai/gpt-image-2.6-flare', 'google/nano-banana-3'] as const
 export type ImageModelId = (typeof IMAGE_MODEL_IDS)[number]
+/** The default of a brand that chose none. */
 export const DEFAULT_IMAGE_MODEL: ImageModelId = 'meta/muse-image-2.0'
+/** Each model's id by the short name its settings use. */
+export const IMAGE_MODEL_OF: Readonly<Record<ImageModelKey, ImageModelId>> = { muse: IMAGE_MODEL_IDS[0], flux: IMAGE_MODEL_IDS[1], gpt: IMAGE_MODEL_IDS[2], nano: IMAGE_MODEL_IDS[3] }
 
 /** The shapes a picture can be asked in; each model takes some of them. */
 export const IMAGE_ASPECTS = ['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '3:1', '4:1', '1:4'] as const
 export type ImageAspect = (typeof IMAGE_ASPECTS)[number]
-export const IMAGE_QUALITIES = ['low', 'medium', 'high'] as const
+export { IMAGE_QUALITIES, IMAGE_RESOLUTIONS }
 export type ImageQuality = (typeof IMAGE_QUALITIES)[number]
-export const IMAGE_RESOLUTIONS = ['1K', '2K', '4K'] as const
 export type ImageResolution = (typeof IMAGE_RESOLUTIONS)[number]
 export const IMAGE_BACKGROUNDS = ['transparent', 'opaque'] as const
 export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number]
@@ -61,7 +64,9 @@ export interface ImageModel {
   id: ImageModelId
   /** Its name, as the Usage page shows it. */
   name: string
-  /** What it's best at: its line in the tool's description. */
+  /** What the agent's words call it. */
+  short: string
+  /** What it's best at and costs: its line in the tool's description. */
   best: string
   maxReferences: number
   /** The most references beside a mask, for a model that takes one. */
@@ -135,14 +140,14 @@ const worstOf = (rates: TokenRates, prompt: string, references: number, eachRefe
 
 export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'meta/muse-image-2.0': {
-    id: 'meta/muse-image-2.0', name: 'Muse Image 2.0',
-    best: 'the default, about 1 cent a picture: everyday product scenes and photoreal shots',
+    id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', short: 'Muse',
+    best: 'about 1 cent a picture: everyday product scenes and photoreal shots',
     maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true,
     worstMicro: () => 10_000,
     body: (ask, n) => request('meta/muse-image-2', ask.references, { prompt: ask.prompt, n, aspect_ratio: aspectOf(ask, IMAGE_ASPECTS), output_format: 'jpeg' }),
   },
   'black-forest-labs/flux-3.1-image': {
-    id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1',
+    id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', short: 'FLUX',
     best: 'the one with a `mask`, which locks the product as it is in the photo (1.5 to 11 cents by the photo\'s size), and a second look for editorial or film-style photography (about 1.5 cents)',
     maxReferences: 10, maxWithMask: 9, aspects: FLUX_ASPECTS, takes: ['mask'], keepsShape: true, several: false,
     worstMicro: ask => fluxTier(ask.first).micro,
@@ -154,7 +159,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
     }),
   },
   'openai/gpt-image-2.6-flare': {
-    id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare',
+    id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', short: 'GPT Image',
     best: 'about 2 cents at low quality, more with references: a lot of text in the picture, and made objects on a transparent background',
     maxReferences: 16, aspects: ['1:1', '3:2', '2:3'], takes: ['quality', 'background'], keepsShape: false, several: false,
     worstMicro: ask => worstOf(GPT_RATES, ask.prompt, ask.references, GPT_REFERENCE_TOKENS, GPT_TOKENS[ask.quality ?? 'low'][(ask.aspect ?? '1:1') === '1:1' ? 0 : 1]),
@@ -164,7 +169,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
     }),
   },
   'google/nano-banana-3': {
-    id: 'google/nano-banana-3', name: 'Nano Banana 3',
+    id: 'google/nano-banana-3', name: 'Nano Banana 3', short: 'Nano Banana',
     best: 'about 4 cents at 1K: hard edits, scenes with many products, and up to 4K',
     maxReferences: 14, aspects: NANO_ASPECTS, takes: ['resolution', 'background'], keepsShape: true, several: false,
     worstMicro: ask => worstOf(NANO_RATES, ask.prompt, ask.references, NANO_REFERENCE_TOKENS, NANO_TOKENS[ask.resolution ?? '1K'], NANO_THINKING_TOKENS),

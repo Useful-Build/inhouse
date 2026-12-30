@@ -3,7 +3,8 @@
 // The server marks an always-loaded tool with `_meta: { "anthropic/alwaysLoad": true }` in `tools/list` (the MCP docs'
 // "Mark a tool to load upfront or stay deferred", https://code.claude.com/docs/en/mcp, read 2026-11-14 for the tool list).
 import type { LiveList } from '../../shared/contract/keys.ts'
-import { IMAGE_MODELS } from '../model/image-models.ts'
+import { NO_IMAGE_CHOICES, type ImageChoices } from '../../shared/image-models.ts'
+import { IMAGE_MODEL_OF, IMAGE_MODELS } from '../model/image-models.ts'
 
 /** The `_meta` key that keeps a tool loaded on every turn. */
 export const ALWAYS_LOAD_META_KEY = 'anthropic/alwaysLoad'
@@ -30,6 +31,12 @@ export interface InhouseTool {
 
 const read = { readOnlyHint: true } as const
 const destructive = { destructiveHint: true } as const
+
+/** What the agent reads of `make_image`: only the models the brand's Admins left on, and theirs as the default. */
+export function makeImageWords(c: ImageChoices): string {
+  const models = c.on.map(k => ({ ...IMAGE_MODELS[IMAGE_MODEL_OF[k]], isDefault: k === c.default }))
+  return `Make a picture from words, or edit pictures the person gave you: product photos, lifestyle scenes, heroes, banners, social posts and illustrations, up to 10 of one prompt in a call. For an edit, or to keep a real product true, pass the picture in \`references\`${c.on.includes('flux') ? '; for a product that must not change at all, use FLUX with a \`mask\`' : ''}. Read the images skill first for how to write the prompt. Never for a chart, a diagram or numbers (draw those in code), never a real person or another brand's logo, and not when the person's own photo would do. To only take a background away, use remove_background. The person sees each picture in the chat; you get its file in \`inputs/\`. It takes up to a minute or two. Models, ${models.find(m => m.isDefault)?.short} unless the task needs what another does better: ${models.map(m => `\`${m.id}\` is ${m.isDefault ? 'the default, ' : ''}${m.best}`).join('; ')}.`
+}
 
 export const INHOUSE_TOOLS: readonly InhouseTool[] = [
   // 1. Memory (5)
@@ -77,7 +84,8 @@ export const INHOUSE_TOOLS: readonly InhouseTool[] = [
   { name: 'supply_save', category: 'supply', alwaysLoad: false, changes: ['activity', 'problems'], annotations: {}, description: "Save what the person told you about buying products: supplier, delivery days, minimum order, pack size or unit cost, for up to 200 products by `sku` in one call, or once for a `whole_supplier`. It's kept, so nobody is asked again, and it beats what Shopify says. Save only values the person gave you in this chat or in a file they sent for this; never a guess, an average or a usual value, and leave out a fact they didn't give. To take a saved fact back, name it in `clear`: never save a guess in its place. When the answer lists `replaced` values, tell the person which products had their own and what they were, and put one back with `items` if they want it. It saves all of the call or none and says what's wrong. Never in a routine." },
   { name: 'purchase_order_close', category: 'supply', alwaysLoad: false, changes: ['activity', 'problems'], annotations: {}, description: "Close a purchase order when the person says its stock came in, that they never sent it, or that it was cancelled. Its units then stop counting as on their way, so the reorder plan asks for them again if they're still needed. supply_get lists the open orders. An order whose stock came in closes by itself at the next store check, unless orders of the same product overlap: then only the person can say, and you close it here. Never close one on a guess, and never in a routine." },
   // 11. Images (2): new pictures and edits, and cut-outs, made by an image model on the server (server/images/make.ts). The
-  // file each saves tells the Library by itself (BrandAgent's confirm), so they declare no list.
-  { name: 'make_image', category: 'images', alwaysLoad: false, changes: [], annotations: {}, description: `Make a picture from words, or edit pictures the person gave you: product photos, lifestyle scenes, heroes, banners, social posts and illustrations, up to 10 of one prompt in a call. For an edit, or to keep a real product true, pass the picture in \`references\`; for a product that must not change at all, use FLUX with a \`mask\`. Read the images skill first for how to write the prompt. Never for a chart, a diagram or numbers (draw those in code), never a real person or another brand's logo, and not when the person's own photo would do. To only take a background away, use remove_background. The person sees each picture in the chat; you get its file in \`inputs/\`. It takes up to a minute or two. Models, Muse unless the task needs what another does better: ${Object.values(IMAGE_MODELS).map(m => `\`${m.id}\` is ${m.best}`).join('; ')}.` },
-  { name: 'remove_background', category: 'images', alwaysLoad: false, changes: [], annotations: {}, description: 'Take the background out of 1 to 10 pictures: each comes back as a transparent PNG cut-out of its subject, edges, hair and glass included, about 1 cent each. Use it for a product on a clean or new background, a cut-out for a slide or a page, or as the start of a mask for make_image. It takes no prompt and changes nothing else. The person sees each cut-out in the chat; you get its file in `inputs/`.' },
+  // file each saves tells the Library by itself (BrandAgent's confirm). `meta`: how many the brand made today, in Settings.
+  // `make_image` is listed with the brand's own choices (server/index.ts); these are the words of a brand that made none.
+  { name: 'make_image', category: 'images', alwaysLoad: false, changes: ['meta'], annotations: {}, description: makeImageWords(NO_IMAGE_CHOICES) },
+  { name: 'remove_background', category: 'images', alwaysLoad: false, changes: ['meta'], annotations: {}, description: 'Take the background out of 1 to 10 pictures: each comes back as a transparent PNG cut-out of its subject, edges, hair and glass included, about 1 cent each. Use it for a product on a clean or new background, a cut-out for a slide or a page, or as the start of a mask for make_image. It takes no prompt and changes nothing else. The person sees each cut-out in the chat; you get its file in `inputs/`.' },
 ]

@@ -24,7 +24,9 @@ import { fileStore } from '../files-io/store.ts'
 import { concat, png, pngChunk, tEXt, zlib } from '../files-io/testing/images.ts'
 import { libraryStore } from '../files/store.ts'
 import { IMAGE_MODELS } from '../model/image-models.ts'
-import { dayFrom, IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, type ImageDeps, type ImagesAsk } from './make.ts'
+import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
+import { dayFrom } from './day.ts'
+import { IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, type ImageDeps, type ImagesAsk } from './make.ts'
 
 const db = env.DB
 const files = fileStore({ db, bucket: env.FILES })
@@ -81,7 +83,7 @@ function world(upstream: (body: Record<string, unknown>, signal: AbortSignal, i:
       w.timers.push({ ms, fire: () => c.abort(new DOMException('late', 'TimeoutError')) })
       return c.signal
     },
-    newFileId, now: () => NOW, log: e => void w.logs.push(e), newCallId: () => 'i_1', noteRefusal: async r => void w.refusals.push(r),
+    newFileId, now: () => NOW, log: e => void w.logs.push(e), newCallId: () => 'i_1', noteRefusal: async r => void w.refusals.push(r), choices: NO_IMAGE_CHOICES,
     setInterval: fn => w.renew.push(fn) as unknown as ReturnType<typeof setInterval>, clearInterval: () => undefined, ...over,
   }
   return w
@@ -340,6 +342,14 @@ describe("what OpenRouter's own errors mean (failures 1, 3 and 8)", () => {
     expect(w.refusals).toEqual(kept)
     expect(booked(w)).toEqual([[0, false]])
   })
+  it("a refusal that can be one model's alone is kept from the brand's own default, and no longer from Muse", async () => {
+    const choices = { ...NO_IMAGE_CHOICES, default: 'flux' as const }
+    const ownKey = orError(401, 'Provider returned error', { provider_name: 'x', provider_code: 'invalid_api_key' })
+    const [fromDefault, fromMuse] = [world(ownKey, { choices }), world(ownKey, { choices })]
+    await makeImages(run(), ask({ model: FLUX }), fromDefault.d)
+    await makeImages(run(), ask(), fromMuse.d)
+    expect([fromDefault.refusals, fromMuse.refusals]).toEqual([['login'], []])
+  })
   it('an error under a 200 reads by its own code and is free; one with no number is a failure of the service', async () => {
     for (const [upstream, why] of [
       [orError(429, 'Rate limit exceeded', undefined, 200), 'busy'], [orError(403, 'x', { error_type: 'content_policy_violation' }, 200), 'policy'],
@@ -402,16 +412,24 @@ describe('the limits (failure 2)', () => {
     await seed(50, dayFrom(NOW) - 1)
     await seed(198, dayFrom(NOW))
     const w = world(muse)
-    expect(await makeImages(run(), ask({ count: 3 }), w.d)).toEqual({ refused: 'day_limit', left: 2 })
+    expect(await makeImages(run(), ask({ count: 3 }), w.d)).toEqual({ refused: 'day_limit', perDay: 200, left: 2 })
     expect(w.rpc.calls).toEqual([])
     expect(madeOf(await makeImages(run(), ask({ count: 2 }), w.d)).made).toHaveLength(2)
-    expect(await makeImages(run(), ask(), w.d)).toEqual({ refused: 'day_limit', left: 0 })
+    expect(await makeImages(run(), ask(), w.d)).toEqual({ refused: 'day_limit', perDay: 200, left: 0 })
+  })
+  it("an Admin's lower limit counts from the next call, cut-outs included, and what was made above it stays", async () => {
+    await seed(60, NOW)
+    const w = world(muse, { choices: { ...NO_IMAGE_CHOICES, perDay: 50 } })
+    expect(await makeImages(run(), ask(), w.d)).toEqual({ refused: 'day_limit', perDay: 50, left: 0 })
+    expect(w.rpc.calls).toEqual([])
+    expect(await files.imagesMadeSince(dayFrom(NOW))).toBe(60)
+    expect(madeOf(await makeImages(run(), ask(), world(muse, { choices: { ...NO_IMAGE_CHOICES, perDay: 100 } }).d)).made).toHaveLength(1)
   })
   it('two calls at once share what is left: one of them is refused', async () => {
     await seed(195, NOW)
     const w = world(muse)
     const both = await Promise.all([makeImages(run(), ask({ count: 4 }), w.d), makeImages(run(), ask({ count: 4 }), w.d)])
-    expect(both.filter(r => 'refused' in r)).toEqual([{ refused: 'day_limit', left: 1 }])
+    expect(both.filter(r => 'refused' in r)).toEqual([{ refused: 'day_limit', perDay: 200, left: 1 }])
   })
   it('a picture that failed gives its place back', async () => {
     await seed(199, NOW)
@@ -599,7 +617,7 @@ describe('cutting out', () => {
   it('counts toward the same 200 a day', async () => {
     await files.reserveImages(Array.from({ length: 199 }, (_, i) => ({ id: newFileId(), chatId, turnId: 't_old', path: `outputs/d${i}.jpg`, name: `d${i}.jpg`, r2Key: `files/y/${chatId}/${i}`, nowMs: NOW })), { model: 'meta/muse-image-2.0', call: 'i_old' }, { perTurn: 1000, answerBytes: 1e12, perDay: 1000, dayFrom: 0 })
     for (const x of ['a', 'b']) await lent(`outputs/${x}.png`, await picture())
-    expect(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png'], world(flux).d)).toEqual({ refused: 'day_limit', left: 1 })
+    expect(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png'], world(flux).d)).toEqual({ refused: 'day_limit', perDay: 200, left: 1 })
   })
   it('a picture over 12 MB is named before anything is made', async () => {
     const id = await lent('outputs/huge.png', await picture())

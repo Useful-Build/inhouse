@@ -8,7 +8,7 @@
 //  4. a refresh that fails (an error, a throw, a malformed answer) loses the last good answer, or isn't logged;
 //  5. a member's copy outlives their person data delete;
 //  6. the tool lists' stamp stays the same when what a turn's servers list changed (a tool removed, renamed or
-//     described anew, a write tool, an account, an operation, a connection switched off, the Worker's version), or
+//     described anew, a write tool, an account, an operation, the image models an Admin chose, a connection switched off, the Worker's version), or
 //     differs for the same lists; or is given with no lists read for the member, or for a system run;
 //  7. a change on a brand with thousands of kept members reads the hub for all of them at once, or a person whose answer
 //     it didn't read again gets the "no writes" kept from before it.
@@ -22,7 +22,7 @@ import { promptHubReads, turnPromptDeps, turnSystemPrompt, type TurnPrompt } fro
 import { resetPermissions } from '../../permissions/test-support.ts'
 import type { BrandAgent } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
-import { CHANGE_WAIT_MS, hubMemberLists, PromptCopy, REFRESH_MEMBERS_MAX } from './prompt-copy.ts'
+import { CHANGE_WAIT_MS, chosenForLists, hubMemberLists, PromptCopy, REFRESH_MEMBERS_MAX } from './prompt-copy.ts'
 
 type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true; reads?: 'ask' | 'write' }
 
@@ -596,6 +596,27 @@ describe("the tool lists' stamp", () => {
       expect(await routine(null)).toBe(asBrand)
       // A member whose lists the copy hasn't read: none, as for a person's turn.
       expect(await routine('m_unread')).toBeUndefined()
+    }, BASE)
+  })
+
+  it("an Admin's choice of image models changes it, and taking the choice back gives the same one: a kept chat reads the new list", async () => {
+    const choose = (key: string, value: unknown) => env.DB.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, 0, 'm_owner', 'req_stamp') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(key, JSON.stringify(value)).run()
+    const clear = () => env.DB.prepare("DELETE FROM settings WHERE owner = 'brand' AND (key = 't:images' OR key LIKE 'im:%')").run()
+    await clear()
+    await inStamps(async (stamp, copy) => {
+      await stamp(BASE)
+      const now = () => copy.toolStamp({ ownerId: OWNER }, BASE.version, () => chosenForLists(env.DB))
+      const before = await now()
+      expect(before).toBeDefined()
+      const seen = new Set([before])
+      for (const [key, value] of [['im:default', 'gpt'], ['im:muse:on', 'off'], ['im:gpt:quality', 'high'], ['t:images', false]] as const) {
+        await choose(key, value)
+        const after = await now()
+        expect(seen.has(after), key).toBe(false)
+        seen.add(after)
+      }
+      await clear()
+      expect(await now()).toBe(before)
     }, BASE)
   })
 

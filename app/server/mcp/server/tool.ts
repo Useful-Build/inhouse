@@ -7,6 +7,7 @@ import type { NotifyDeps } from '../tools/notifications/deps.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-back.ts'
 import type { CheckOffDoor } from '../tools/routines/check-off.ts'
+import type { ImageChoices } from '../../../shared/image-models.ts'
 import type { ImagesAsk, ImagesMade, ImagesRefused } from '../../images/make.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
@@ -99,8 +100,9 @@ export interface ToolDeps {
   // The one brand setting a tool may change, the tools the store check leaves out, and nothing else of the settings.
   // Absent: that change throws.
   checkOff?: CheckOffDoor
-  // The image models (server/images/make.ts) and the Admin's switch for them. Absent: the image tools throw.
-  images?: { on(): Promise<boolean>; make(scope: ToolScope, ask: ImagesAsk): Promise<ImagesMade | ImagesRefused>; cutOut(scope: ToolScope, images: readonly string[]): Promise<ImagesMade | ImagesRefused> }
+  // The image models (server/images/make.ts) and what the Admins chose for them, as it is now (null: switched off). Absent:
+  // the image tools throw.
+  images?: { choices(): Promise<ImageChoices | null>; make(scope: ToolScope, ask: ImagesAsk, choices: ImageChoices): Promise<ImagesMade | ImagesRefused>; cutOut(scope: ToolScope, images: readonly string[], choices: ImageChoices): Promise<ImagesMade | ImagesRefused> }
 }
 
 /**
