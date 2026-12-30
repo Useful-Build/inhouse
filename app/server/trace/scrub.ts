@@ -163,8 +163,11 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
       const shaped = next !== undefined && !status && (next.length >= 12 || credentialShaped(next, name))
       // A hit may start later in the word too (`ok Cookie<known value>`), or right after it, as a known value may start
       // with what ends one: its marker makes the word a credential on the next scrub. A word not shaped like one is short.
-      const holdsHit = (at: number, length: number): boolean => Array.from({ length: length + 1 }, (_, i) => at + i).some(contexts.hitAt)
-      if (next !== undefined && (shaped || next.startsWith(MARKER_START) || holdsHit(AUTH_WORD.lastIndex, next.length))) credential = AUTH_WORD.lastIndex
+      // `mysql -p<password>` is a hit from the first word on, its marker in the next.
+      const at = AUTH_WORD.lastIndex
+      const holdsHit = (length: number): boolean =>
+        Array.from({ length: length + 1 }, (_, i) => at + i).some((i) => contexts.hitAt(i)) || (next!.startsWith('-p') && contexts.hitAt(start))
+      if (next !== undefined && (shaped || next.startsWith(MARKER_START) || holdsHit(next.length))) credential = at
       AUTH_WORD_ONLY.lastIndex = start
       if (word === null && AUTH_WORD_ONLY.test(text) && contexts.hitAt(AUTH_WORD_ONLY.lastIndex)) credential = AUTH_WORD_ONLY.lastIndex
     }

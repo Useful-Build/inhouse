@@ -266,6 +266,8 @@ const PINNED: [text: string, known: string[], once: string][] = [
     ['n4m%A3ExH5=lL', '\\XzIqtAa+O+VM'],
     `a=1&b=Authorization%3A+[secret:bearer]${XOXB}%22`,
   ],
+  // The same with a `mysql` password, whose match starts at the first word.
+  ['Authorization: mysql -p{\\"Authorization\\":\\"***"}', [], 'Authorization: [secret:bearer]\\"Authorization\\":\\"[secret:bearer]'],
   // A secret on an earlier line than the known value it runs into: past a key block with no END line, one whose BEGIN an
   // earlier hit took, and quoted parameters left open on two lines.
   [`%20p%40ss12word${BEGIN}\nMII hunter2-hunter2/ab+c\nAuthorization: Bearer\nhunter2-hunter2/ab+c x`, ['p%40ss12word', 'hunter2-hunter2/ab+c'], '%20[secret:known]\nAuthorization: [secret:bearer] x'],
