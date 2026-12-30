@@ -50,6 +50,7 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'reference_type': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't" : "aren't"} PNG, JPEG or WebP. Convert it in outputs/ first, or use another picture.`)
     case 'references_too_large': return refusal(r.refused, `${NOTHING}: ${r.fileIds === undefined ? `the pictures to work from are over ${formatSize(REFERENCES_MAX_BYTES)} together` : `${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is' : 'are'} over ${formatSize(REFERENCES_MAX_BYTES)}`}. Make smaller copies in outputs/ (2,000 pixels on the long side is plenty) and pass those${r.fileIds === undefined ? ', or use fewer' : ''}.`)
     case 'reference_turned': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is stored' : 'are stored'} sideways, with a note to turn ${r.fileIds.length === 1 ? 'it' : 'them'} that the model may not follow. Write an upright copy to outputs/ (Pillow's ImageOps.exif_transpose, saved with the photo's own icc_profile) and pass that.`)
+    case 'reference_size': return refusal(r.refused, `${NOTHING}: this model takes pictures of at least ${r.takes.minEdge} pixels on each side and at most ${Math.floor(r.takes.maxPixels / 1e5) / 10} megapixels, and ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't" : "aren't"}. Write a copy that fits to outputs/ (2,000 pixels on the long side is plenty; a mask must be the same size as its picture) and pass that, or use another model.`)
     case 'mask_type': return refusal(r.refused, `${NOTHING}: the mask isn't a PNG. Save it as one.`)
     case 'mask_size': return refusal(r.refused, `${NOTHING}: the mask is ${sizeWords(r.mask)} and the first reference ${sizeWords(r.picture)}. Make the mask exactly the first reference's size.`)
     case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${IMAGES_PER_DAY} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
@@ -104,8 +105,10 @@ export const makeImage: ToolHandler = tool({
     if (deps.images === undefined) throw new Error('make_image: no image models in the MCP deps')
     if (!(await deps.images.on())) return refusal('switched_off', OFF_TEXT)
     const model = IMAGE_MODELS[args.model]
-    if (args.aspect !== undefined && !model.aspects.includes(args.aspect)) {
-      return refusal('invalid_arguments', `${NOTHING}: ${model.id} makes ${model.aspects.join(', ')}, not ${args.aspect}. Pick one of those, or another model.`)
+    const { aspect } = args
+    if (aspect !== undefined && !model.aspects.includes(aspect)) {
+      const able = Object.values(IMAGE_MODELS).filter(m => m.aspects.includes(aspect)).map(m => m.id).join(' or ')
+      return refusal('invalid_arguments', `${NOTHING}: ${model.id} makes ${model.aspects.join(', ')}, not ${aspect}. Pick one of those, or a model that makes ${aspect}: ${able}.`)
     }
     const { model: _id, ...ask } = args
     for (const option of ['quality', 'resolution', 'background', 'mask'] as const) {

@@ -548,6 +548,18 @@ describe("the agent's own files and a mask", () => {
     expect(w.sent.map(s => s.body.aspect_ratio)).toEqual(['4:3', '9:16', '1:1'])
     expect(booked(w)[0]).toEqual([15_000, false])
   })
+  it('a reference larger or smaller than FLUX lists is refused by name before anything is paid, at any place, and goes to a model with no such limit', async () => {
+    // Only the header says the size: 4096 by 4096 is the most.
+    const header = (width: number, height: number) => concat([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], pngChunk('IHDR', [width >> 8, height >> 8].flatMap((v, i) => [0, 0, v, (i === 0 ? width : height) & 255]).concat(8, 0, 0, 0, 0)))
+    const files = { most: [4096, 4096], large: [4097, 4096], least: [256, 256], small: [1000, 255] } as const
+    for (const [name, [width, height]] of Object.entries(files)) await lent(`outputs/${name}.png`, header(width, height))
+    const w = world(flux)
+    const call = (model: typeof FLUX, ...names: string[]) => makeImages(run(), ask({ model, references: names.map(x => `outputs/${x}.png`), aspect: '1:1' }), w.d)
+    expect(await call(FLUX, 'most', 'large', 'small')).toEqual({ refused: 'reference_size', fileIds: ['outputs/large.png', 'outputs/small.png'], takes: { minEdge: 256, maxPixels: 16_777_216 } })
+    expect([w.sent, w.rpc.calls]).toEqual([[], []])
+    expect(madeOf(await call(FLUX, 'most', 'least')).made).toHaveLength(1)
+    expect(madeOf(await call(GPT, 'large', 'small')).made).toHaveLength(1)
+  })
   it('a mask of another size, or not a PNG, is refused before anything is paid', async () => {
     await lent('outputs/photo.png', await sized(200, 100))
     await lent('outputs/mask.png', await sized(100, 200))

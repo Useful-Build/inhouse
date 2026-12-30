@@ -52,6 +52,7 @@ describe('the call', () => {
     [{ background: 'transparent' }, /has no background, only openai\/gpt-image-2\.6-flare and google\/nano-banana-3 do/],
     [{ model: 'black-forest-labs/flux-3.1-image', resolution: '2K' }, /has no resolution, only google\/nano-banana-3 does/],
     [{ model: 'openai/gpt-image-2.6-flare', aspect: '16:9' }, /makes 1:1, 3:2, 2:3, not 16:9/],
+    [{ aspect: '4:1' }, /not 4:1\. Pick one of those, or a model that makes 4:1: meta\/muse-image-2\.0 or google\/nano-banana-3\.$/],
     [{ references: Array(11).fill(REF) }, /takes up to 10 references, not 11/],
     [{ model: 'google/nano-banana-3', references: Array(15).fill(REF) }, /takes up to 14 references, not 15/],
     [{ model: 'meta/muse-image-2.0', references: [REF], mask: 'outputs/mask.png' }, /meta\/muse-image-2\.0 has no mask, only black-forest-labs\/flux-3\.1-image does/],
@@ -126,6 +127,7 @@ describe('what the agent reads', () => {
     [{ refused: 'reference_turned', fileIds: ['f_1'] }, /"f_1" is stored sideways.*exif_transpose/],
     [{ refused: 'mask_type' }, /the mask isn't a PNG/],
     [{ refused: 'mask_size', mask: { width: 800, height: 600 }, picture: { width: 1000, height: 750 } }, /the mask is 800x600 and the first reference 1000x750/],
+    [{ refused: 'reference_size', fileIds: ['f_1'], takes: { minEdge: 256, maxPixels: 16_777_216 } }, /at least 256 pixels on each side and at most 16\.7 megapixels, and "f_1" isn't\. Write a copy that fits to outputs\//],
     [{ refused: 'mask_size', mask: null, picture: null }, /a size that can't be read/],
     [{ refused: 'stopped' }, /the task was stopped/],
   ] as [ImagesRefused, RegExp][])('%j says no picture was made, and why', async (refused, words) => {

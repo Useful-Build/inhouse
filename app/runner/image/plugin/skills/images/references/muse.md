@@ -1,6 +1,6 @@
 # Muse Image 2.0 (`meta/muse-image-2.0`)
 
-The second look when FLUX's pictures miss, and the one for wide strips. About 1 cent a picture at any shape. In one small test on an easy bottle it kept every product detail. It has no transparent background and nothing that locks pixels.
+The second look when FLUX's pictures miss, and the one that makes 3:1. About 1 cent a picture at any shape. In one small test on an easy bottle it kept every product detail. It has no transparent background and nothing that locks pixels.
 
 ## How to write for it
 

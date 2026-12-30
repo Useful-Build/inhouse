@@ -630,7 +630,8 @@ Chat: pictures the agent makes
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
             and cut-out is made through OpenRouter, with the key stored on the brand's AI Gateway, and booked at what
-            OpenRouter says it billed. FLUX 3.1 makes them unless the agent picks another model for the job. An edit with no shape asked for takes the shape nearest to its first picture's that the
+            OpenRouter says it billed. FLUX 3.1 makes them unless the agent picks another model for the job;
+            a photo over 16.7 megapixels or under 256 pixels on a side is refused before it's paid for, and the agent makes a copy that fits. An edit with no shape asked for takes the shape nearest to its first picture's that the
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,

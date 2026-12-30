@@ -57,6 +57,8 @@ export interface ImageAsk extends ImageOptions {
   first?: PixelSize
 }
 
+export interface ReferenceSize { minEdge: number; maxPixels: number }
+
 export interface ImageModel {
   id: ImageModelId
   /** Its name, as the Usage page shows it. */
@@ -66,6 +68,8 @@ export interface ImageModel {
   maxReferences: number
   /** The most references beside a mask, for a model that takes one. */
   maxWithMask?: number
+  /** The size each reference must have, for a model that lists limits: pixels on its shorter side at least, and in all at most. */
+  referenceSize?: ReferenceSize
   aspects: readonly ImageAspect[]
   takes: readonly ('quality' | 'resolution' | 'background' | 'mask')[]
   /** Whether an edit with no `aspect` takes the shape nearest to the first reference's; if not, it's square. */
@@ -136,7 +140,7 @@ const worstOf = (rates: TokenRates, prompt: string, references: number, eachRefe
 export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'meta/muse-image-2.0': {
     id: 'meta/muse-image-2.0', name: 'Muse Image 2.0',
-    best: 'a second look at a scene FLUX got wrong, also about 1 cent a picture, and the shapes FLUX lacks (3:1, 4:1, 1:4); it makes a whole `count` in one request, where the others send one for each picture',
+    best: 'a second look at a scene FLUX got wrong, about 1 cent a picture, and the one that makes 3:1; it makes a whole `count` in one request, where the others send one for each picture',
     maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true,
     worstMicro: () => 10_000,
     body: (ask, n) => request('meta/muse-image-2', ask.references, { prompt: ask.prompt, n, aspect_ratio: aspectOf(ask, IMAGE_ASPECTS), output_format: 'jpeg' }),
@@ -144,7 +148,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'black-forest-labs/flux-3.1-image': {
     id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1',
     best: 'the default, about 1 cent a picture: everyday product scenes, photoreal shots and editorial or film-style photography; and the one with a `mask`, which locks the product as it is in the photo (1.5 to 11 cents by the photo\'s size)',
-    maxReferences: 10, maxWithMask: 9, aspects: FLUX_ASPECTS, takes: ['mask'], keepsShape: true, several: false,
+    maxReferences: 10, maxWithMask: 9, referenceSize: { minEdge: 256, maxPixels: 16_777_216 }, aspects: FLUX_ASPECTS, takes: ['mask'], keepsShape: true, several: false,
     worstMicro: ask => fluxTier(ask.first).micro,
     body: ask => request('black-forest-labs/flux-3-1-image', ask.references, {
       prompt: ask.prompt, quality: 'low',
@@ -165,7 +169,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   },
   'google/nano-banana-3': {
     id: 'google/nano-banana-3', name: 'Nano Banana 3',
-    best: 'about 4 cents at 1K: hard edits, scenes with many products, and up to 4K',
+    best: 'about 4 cents at 1K: hard edits, scenes with many products, full-width heroes, 4:1 and 1:4, and up to 4K',
     maxReferences: 14, aspects: NANO_ASPECTS, takes: ['resolution', 'background'], keepsShape: true, several: false,
     worstMicro: ask => worstOf(NANO_RATES, ask.prompt, ask.references, NANO_REFERENCE_TOKENS, NANO_TOKENS[ask.resolution ?? '1K'], NANO_THINKING_TOKENS),
     body: ask => request('google/gemini-nano-banana-3', ask.references, {

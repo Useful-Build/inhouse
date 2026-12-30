@@ -7,8 +7,8 @@ import { isMainLoop, resultBlock, resultIs, resultText } from './leak-check.ts'
 export const MAKE_IMAGE_SCENARIO = 'make-image'
 export const MAKE_IMAGE_DONE = 'Here are the two mugs, and a cut-out of the first.'
 const ID = { draw: 'toolu_scripted_img_draw', make: 'toolu_scripted_img_make', cut: 'toolu_scripted_img_cut', look: 'toolu_scripted_img_look' } as const
-/** A 1 by 1 grey PNG. */
-const DOT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=='
+/** A white PNG of 256 by 256, the smallest picture FLUX takes. */
+const SKETCH = 'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEAAQAAAAB0CZXLAAAAM0lEQVR42u3KoQEAAAwCIP9/Wk9YXYBMeoggCIIgCIIgCIIgCIIgCIIgCIIgCIIgCMLvMPPS4dI8z/G7AAAAAElFTkSuQmCC'
 
 const firstMade = (r: MessagesRequest): string => {
   const id = resultText(resultBlock(r, ID.make) ?? {}).match(/f_[A-Za-z0-9_-]{22}/)?.[0]
@@ -19,7 +19,7 @@ const firstMade = (r: MessagesRequest): string => {
 export const IMAGE_SCENARIOS: Record<string, Scenario> = {
   [MAKE_IMAGE_SCENARIO]: {
     turns: [
-      { content: [{ type: 'tool_use', id: ID.draw, name: 'Bash', input: { command: `echo ${DOT} | base64 -d > outputs/sketch.png`, description: 'Draw a sketch' } }], expect: isMainLoop },
+      { content: [{ type: 'tool_use', id: ID.draw, name: 'Bash', input: { command: `echo ${SKETCH} | base64 -d > outputs/sketch.png`, description: 'Draw a sketch' } }], expect: isMainLoop },
       {
         content: [{ type: 'tool_use', id: ID.make, name: 'mcp__inhouse__make_image', input: { prompt: 'The mug of image 1 on a linen cloth', count: 2, references: ['outputs/sketch.png'], aspect: '4:5' } }],
         expect: resultIs(ID.draw, false),

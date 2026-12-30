@@ -10,7 +10,7 @@ The shots with the worst traps (white packshot, flat lay, on a person, ghost man
 | **Colour variants** | Edit the real photo of one colour, and send a photo of the real swatch. Say it's a preview until they've compared it | Presenting a guessed colour as the real one |
 | **Social post** | One idea you get in a second. A tight crop and one strong colour contrast. It competes with friends' photos, so it can look less like an ad | Tiny product, three messages |
 | **Landing hero** | Calm where the type goes, contrast on the product's side. Make a second, tall picture for phones | Type over detail. A wide picture cropped to a sliver |
-| **Banner** | Say what fills the width. Product about as tall as two thirds of the strip. FLUX stops at 21:9, Muse goes to 4:1 | A stretched scene, a repeated product |
+| **Banner** | Say what fills the width. Product about as tall as two thirds of the strip. FLUX stops at 21:9, Nano Banana makes 4:1, Muse 3:1 and 4:1 | A stretched scene, a repeated product |
 | **Slide picture** | It says what the slide says, or it isn't there. One subject, the slide's own colours, a quiet side for the words. A trimmed cut-out (`keep.py trim`) often beats a scene | Decoration: handshakes, light bulbs, people at laptops |
 
 **Space for words.** Give the subject a third, and give the rest a real, plain material: a wall in shade, fog, a cloth, tabletop. Say it's even in tone, and whether dark or light type will sit there. To check, squint: the empty part should read as one tone.
