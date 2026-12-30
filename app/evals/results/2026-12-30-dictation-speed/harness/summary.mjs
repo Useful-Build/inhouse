@@ -20,6 +20,9 @@ function corpus(pairs) {
   return `${(100 * errors / total).toFixed(2)}%`
 }
 
+/** The first two runs scored one side, and kept its rows bare. */
+const sidesOf = results => (results.texts[0]?.name === undefined ? results.texts : [{ side: results.sides.at(-1).label, rows: results.texts }])
+
 export function summary(results) {
   const out = [`# ${results.at}, ${results.machine.join(', ')} cores, Chrome ${results.browser}`, ...(results.load ? [`Load average: ${results.load.map(l => l.load.toFixed(1)).join(' ')}`] : []), ...(results.busy ?? []).map(b => `Cores other programs used, ${b.what}: median ${median(b.cores)}, most ${Math.max(...b.cores)}`)]
   if (results.stages.length > 0) {
@@ -46,20 +49,21 @@ export function summary(results) {
       if (r.side === last && other && other.text !== r.text) out.push(`Different text for ${r.clip}: "${other.text}" (${other.side}) and "${r.text}" (${r.side})`)
     }
   }
-  if (results.texts.length > 0) {
-    const errors = results.texts.filter(t => t.error)
-    const textOf = name => cleanDictation(results.texts.find(t => t.name === name && !t.whole)?.text ?? '')
-    out.push('', '## Accuracy', '', `Failed clips: ${errors.length}${errors.map(e => ` ${e.name}: ${e.error}`).join('')}`)
+  for (const { side, rows } of sidesOf(results)) {
+    const errors = rows.filter(t => t.error)
+    const found = (name, whole = false) => rows.find(t => t.name === name && t.whole === whole)
+    const textOf = name => found(name)?.clean ?? cleanDictation(found(name)?.text ?? '')
+    out.push('', `## Accuracy, ${side}`, '', `Failed clips: ${errors.length}${errors.map(e => ` ${e.name}: ${e.error}`).join('')}`)
     const store = [...REFERENCES.values()].filter(r => r.set === 'ecommerce')
     const checks = store.flatMap(r => r.entities.map(e => ({ file: r.file, e, ok: hasEntity(textOf(r.file), e), text: textOf(r.file) })))
     out.push(`Store phrases: ${checks.filter(c => c.ok).length} of ${checks.length} names and numbers exact, WER ${corpus(store.map(r => [r.reference, textOf(r.file)]))}`)
     for (const c of checks.filter(c => !c.ok)) out.push(`  missed ${c.e} in ${c.file}: ${c.text}`)
     const people = [...REFERENCES.values()].filter(r => r.set !== 'ecommerce')
     out.push(`Real speech, repo scorer: ${corpus(people.map(r => [r.reference, textOf(r.file)]))} over ${people.length} clips`)
-    const long = whole => LONG.map(c => [c.files.map(f => REFERENCES.get(f).reference).join(' '), results.texts.find(t => t.name === c.name && t.whole === whole)?.text ?? ''])
-    out.push(`Long clips, repo scorer: ${corpus(long(false))} in the app's pieces${results.texts.some(t => t.whole) ? `, ${corpus(long(true))} heard whole` : ''}, over ${LONG.length} clips`)
-    const cut = results.texts.filter(t => t.texts?.length > 1)
-    out.push(`Cut into pieces: ${cut.length} clips, ${cut.reduce((n, t) => n + t.texts.length - 1, 0)} cuts`)
+    const long = whole => LONG.map(c => [c.files.map(f => REFERENCES.get(f).reference).join(' '), found(c.name, whole)?.text ?? ''])
+    out.push(`Long clips, repo scorer: ${corpus(long(false))} in the app's pieces${rows.some(t => t.whole) ? `, ${corpus(long(true))} heard whole` : ''}, over ${LONG.length} clips`)
+    const cut = rows.filter(t => t.texts?.length > 1)
+    out.push(`Cut into pieces: ${cut.length} clips, ${cut.reduce((n, t) => n + t.texts.length - 1, 0)} cuts. Sentence ends in the long clips: ${long(false).reduce((n, [, t]) => n + (t.match(/[.?!](?= |$)/g)?.length ?? 0), 0)}`)
   }
   if (results.errors.length > 0) out.push('', '## Errors', '', ...results.errors.map(e => `- ${e.what}: ${e.error}`))
   return out.join('\n') + '\n'

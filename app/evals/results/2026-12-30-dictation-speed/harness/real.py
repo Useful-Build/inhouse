@@ -1,13 +1,14 @@
 # Real speech, scored as the Open ASR leaderboard does: Whisper's English normaliser on both sides, then errors over words.
 # Usage: python -I real.py <raw/out.json> <2026-12-29-dictation-on-device/clips.json>. Needs jiwer and whisper-normalizer.
-import collections, json, sys
+import json, sys
 import jiwer
 from whisper_normalizer.english import EnglishTextNormalizer
 
 normal = EnglishTextNormalizer()
-texts = json.load(open(sys.argv[1]))['texts']
+run = json.load(open(sys.argv[1]))
+# The first two runs scored one side, and kept its rows bare.
+sides = [{'side': run['sides'][-1]['label'], 'rows': run['texts']}] if 'name' in run['texts'][0] else run['texts']
 rows = json.load(open(sys.argv[2]))['rows']
-said = {r['file']: r['reference'] for r in rows}
 
 
 def wer(pairs):
@@ -16,8 +17,8 @@ def wer(pairs):
     return 100 * jiwer.wer([a for a, _ in pairs], [b for _, b in pairs])
 
 
-by = {t['name']: t.get('text', '') for t in texts if not t['whole']}
 real = [r for r in rows if r['set'] != 'ecommerce']
-print(f"real speech: {wer([(r['reference'], by[r['file']]) for r in real]):.2f}% over {len(real)} clips")
-for name in sorted({r['set'] for r in real}):
-    print(f"  {name}: {wer([(r['reference'], by[r['file']]) for r in real if r['set'] == name]):.2f}%")
+for side in sides:
+    by = {t['name']: t.get('text', '') for t in side['rows'] if not t['whole']}
+    parts = [f"{name} {wer([(r['reference'], by[r['file']]) for r in real if r['set'] == name]):.2f}%" for name in sorted({r['set'] for r in real})]
+    print(f"{side['side']}: real speech {wer([(r['reference'], by[r['file']]) for r in real]):.2f}% over {len(real)} clips ({', '.join(parts)})")

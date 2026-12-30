@@ -32,27 +32,52 @@ export function toLastWord(audio, silence) {
   return audio
 }
 
+const blocksOf = audio => Array.from({ length: Math.floor(audio.length / BLOCK) }, (_, i) => audio.slice(i * BLOCK, (i + 1) * BLOCK))
+
 /**
  * The clip through the app's own pieces.ts, on a computer that transcribes in no time: every pause gets its guess, so this
- * makes as many cuts as the app ever can. `write` answers a clip's text.
+ * makes as many cuts as the app ever can. `write` answers the text of the samples `from` to `to`.
  */
 export async function inPieces(audio, makePieces, write) {
+  const blocks = blocksOf(audio)
+  const index = new Map(blocks.map((block, i) => [block, i]))
   const clips = []
   let last = Promise.resolve()
-  const talk = makePieces(blocks => {
-    const clip = new Float32Array(blocks.length * BLOCK)
-    blocks.forEach((block, i) => clip.set(block, i * BLOCK))
-    const row = { seconds: clip.length / RATE }
+  const talk = makePieces(part => {
+    const from = index.get(part[0]) * BLOCK
+    const row = { from: from / RATE, seconds: part.length * BLOCK / RATE }
     clips.push(row)
-    const text = last.then(() => write(clip)).then(t => { row.text = t; return t })
+    const text = last.then(() => write(from, from + part.length * BLOCK)).then(t => { row.text = t; return t })
     last = text.catch(() => {})
     return { text, cancel() {} }
   })
-  for (let at = 0; at + BLOCK <= audio.length; at += BLOCK) {
-    const block = audio.slice(at, at + BLOCK)
+  for (const block of blocks) {
     const before = clips.length
     talk.hear(block, loudness(block))
     if (clips.length > before) { await last; await new Promise(resolve => setTimeout(resolve)) }
   }
   return { texts: await Promise.all(talk.end()), clips }
+}
+
+/** The clip as the app cut it before pieces.ts was there, by its old pause rule. */
+export async function byPauses(audio, makePauses, silence, write) {
+  const pauses = makePauses()
+  const loud = blocksOf(audio).map(loudness)
+  const clips = []
+  const texts = []
+  let from = 0
+  const hand = async (to, end) => {
+    if (loud.slice(from, to).some(l => l >= silence) && (end - from * BLOCK) >= 0.3 * RATE) {
+      texts.push(await write(from * BLOCK, end))
+      clips.push({ from: from * BLOCK / RATE, seconds: end / RATE - from * BLOCK / RATE, text: texts.at(-1) })
+    }
+    from = to
+  }
+  for (const [i, l] of loud.entries()) {
+    const cut = pauses(l)
+    // The open piece started at `from`, so that's where the cut is counted from.
+    if (cut > 0 && i >= from) await hand(from + cut, (from + cut) * BLOCK)
+  }
+  await hand(loud.length, audio.length)
+  return { texts, clips }
 }

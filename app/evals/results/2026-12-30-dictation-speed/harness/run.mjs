@@ -3,7 +3,8 @@
 // everything. Run it through the heavy lock.
 //
 //   node run.mjs --model <folder of the model files> --clips <folder holding aura/ and real/> --out <name>
-//     --code now=worktree,before=<commit>   the sides to compare, taking turns (default: now=worktree)
+//     --code before=<commit>,now=worktree   the sides to compare, taking turns (default: now=worktree). A setting in
+//                                           pieces.ts can be tried on one: long=<commit>:MIN_CLAUSE=400
 //     --only stages,live,texts              the parts to run (default: all)
 //     --rounds 3                            how often each part repeats
 //     --whole                               also hears the long clips whole, to compare (the texts never change)
@@ -30,7 +31,11 @@ if (!opts.model || !opts.clips || !opts.out) throw new Error('Needs --model, --c
 if (!/^[a-z0-9-]+$/.test(opts.out)) throw new Error('--out is a plain name, like before.')
 const only = new Set(opts.only.split(','))
 const rounds = Number(opts.rounds)
-const sides = opts.code.split(',').map(s => { const [label, ref] = s.split('='); return { label, ref } })
+const sides = opts.code.split(',').map(s => {
+  const [, label, ref, , name, value] = /^(\w+)=(\w+)(:(\w+)=(\w+))?$/.exec(s) ?? []
+  if (!label || (name && ref === 'worktree')) throw new Error(`Can't read the side ${s}`)
+  return { label, ref, name, value }
+})
 
 const modelFile = name => join(opts.model, DICTATION_MODEL_FILES[name].source)
 for (const [name, file] of Object.entries(DICTATION_MODEL_FILES)) if (statSync(modelFile(name)).size !== file.bytes) throw new Error(`${name} is not the file the app downloads`)
@@ -49,6 +54,13 @@ for (const side of sides) {
     code = join(WORK, `code-${side.label}`)
     mkdirSync(code)
     execFileSync('tar', ['-x', '-f', '-', '-C', code], { input: execFileSync('git', ['archive', `${side.ref}:app`, 'src/dictation', 'src/lib', 'shared/dictation'], { cwd: join(APP, '..'), maxBuffer: 1 << 28 }) })
+    if (side.name) {
+      const file = join(code, 'src/dictation/pieces.ts')
+      const text = readFileSync(file, 'utf8')
+      const line = new RegExp(`^const ${side.name} = .*$`, 'm')
+      if (!line.test(text)) throw new Error(`pieces.ts has no setting ${side.name}`)
+      writeFileSync(file, text.replace(line, `const ${side.name} = ${side.value}`))
+    }
   }
   await build({
     configFile: false, root: HERE, base: `/${side.label}/`, logLevel: 'warn', resolve: { alias: { '@code': code } },
@@ -153,9 +165,14 @@ try {
     for (const side of sides) await session(side, 0, 1, ONE_THREAD)
   }
   if (only.has('texts')) {
-    await onPage(`texts: ${last.label}`, `/${last.label}/index.html`, async page => {
-      results.texts = (await bench(page, { threads: 4, texts: [...SHORT, ...LONG, ...(opts.whole ? LONG.map(c => ({ ...c, whole: true })) : [])] })).texts
-    }, false)
+    let known = {}
+    for (const side of sides) {
+      await onPage(`texts: ${side.label}`, `/${side.label}/index.html`, async page => {
+        const out = await bench(page, { threads: 4, known, texts: [...SHORT, ...LONG, ...(opts.whole ? LONG.map(c => ({ ...c, whole: true })) : [])] })
+        known = out.known
+        results.texts.push({ side: side.label, rows: out.texts })
+      }, false)
+    }
   }
 } finally {
   await browser?.close()

@@ -1,13 +1,15 @@
 // Runs the app's own transcribe() with a clock round each part of the model: the picture (mel), the encoder, the bridge and
 // every decoder step. The same worker writes the texts for the accuracy scores.
+import * as clean from '@code/shared/dictation/clean.ts'
 import { DICTATION_MODEL_FILES, modelFilePath } from '@code/shared/dictation/model.ts'
 import { readTables } from '@code/src/dictation/features.ts'
+import * as pauses from '@code/src/dictation/pauses.ts'
 import { readTokenizer } from '@code/src/dictation/tokens.ts'
 import { transcribe } from '@code/src/dictation/transcribe.ts'
 import { unpack } from '@code/src/dictation/unpack.ts'
-import { inPieces, joined, RATE } from './sound.js'
+import { byPauses, inPieces, joined, RATE } from './sound.js'
 
-/** Not there in the code before this change, which can only be timed. */
+/** Not there in the code before this change. */
 const [now] = Object.values(import.meta.glob('@code/src/dictation/pieces.ts', { eager: true }))
 
 const get = async name => {
@@ -67,18 +69,23 @@ export function serve(ort, wasmPaths, encoderOn) {
       }
       if (job.texts) {
         out.texts = []
+        // The sides hear many of the same stretches, so each is written once.
+        const known = job.known
         for (const clip of job.texts) {
           const audio = await joined(clip.files, clip.gap)
           const row = { name: clip.name, whole: Boolean(clip.whole), seconds: audio.length / RATE }
           try {
-            const write = async part => (await run(model, part)).text
-            const { texts, clips } = clip.whole ? { texts: [await write(audio)], clips: [] } : await inPieces(audio, now.makePieces, write)
+            const write = async (from, to) => (known[[...clip.files, from, to].join('|')] ??= (await run(model, audio.slice(from, to))).text)
+            const { texts, clips } = clip.whole ? { texts: [await write(0, audio.length)], clips: [] }
+              : now ? await inPieces(audio, now.makePieces, write) : await byPauses(audio, pauses['makePauses'], pauses.SILENCE, write)
             row.texts = texts
             row.clips = clips
-            row.text = texts.filter(t => t !== '').join(' ')
+            row.text = clean['joinPieces'] ? clean['joinPieces'](texts) : texts.filter(t => t !== '').join(' ')
+            row.clean = clean.cleanDictation(row.text)
           } catch (e) { row.error = String(e) }
           out.texts.push(row)
         }
+        out.known = known
       }
       postMessage({ out })
     } catch (e) { postMessage({ failed: String(e?.stack ?? e) }) }
