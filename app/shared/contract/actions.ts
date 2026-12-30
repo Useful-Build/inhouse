@@ -294,8 +294,8 @@ export const ActionCardSchema = z.object({
    */
   levelTool: z.object({ name: ServerToolNameSchema, defHash: DefHashSchema }).strict().optional(),
   /**
-   * A connected tool's call in plain words, for Activity only (shared/plain-tool-call.ts): the card itself keeps `title`,
-   * which must show exactly what goes out. `reads`: its name says it only reads, so Activity leaves it out. `result`: a
+   * A connected tool's call in plain words, for Activity only (shared/plain-tool-call.ts): Activity says the card's own
+   * `title`, and this one's only where that holds the tool's id. `reads`: its name says it only reads, so Activity leaves it out. `result`: a
    * sent call's outcome, the card's own ("Sent."). Absent on every other card.
    */
   plain: z.object({ title: z.string(), reads: z.boolean(), result: z.string().optional() }).strict().optional(),
