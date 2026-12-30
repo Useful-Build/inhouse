@@ -38,9 +38,9 @@ async function tightTurn(h: Harness, chatId: string) {
   const files = fileStore({ db: env.DB, bucket: env.FILES })
   const deps: ImageDeps = {
     files, library: libraryStore({ db: env.DB, bucket: env.FILES }), rpc,
-    upstream: async model => {
-      asked.push(model)
-      return Response.json({ result: { image: `data:image/png;base64,${btoa(String.fromCharCode(...await png([])))}` } })
+    upstream: async body => {
+      asked.push(body.model as string)
+      return Response.json({ data: [{ b64_json: btoa(String.fromCharCode(...await png([]))) }] })
     },
     fetch: () => { throw new Error('nothing is fetched') }, ownHosts: () => [], record: async () => undefined,
     timeout: ms => {
@@ -67,7 +67,7 @@ it('$0.50 left: ten large pictures are refused in a sentence, the turn goes on, 
   const cheap = await t.make({ prompt: 'Riviera print' })
   expect(cheap.isError).toBeUndefined()
   expect(cheap.content[0]!.text).toContain('Made 1 picture with Muse Image 2.0')
-  expect(t.asked).toEqual(['meta/muse-image-2.0'])
+  expect(t.asked).toEqual(['meta/muse-image-2'])
   h.push(t.turnId, ev.text('Here is one.'), ev.checkpoint(2, 'u2', 1), ev.success(), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
   await settle()
   expect(h.turn(t.turnId)).toMatchObject({ outcome: 'done' })

@@ -31,7 +31,7 @@ export const IMAGE_SCENARIOS: Record<string, Scenario> = {
       },
       {
         content: [{ type: 'tool_use', id: ID.look, name: 'Bash', input: { command: 'ls inputs/*.png | wc -l', description: 'Look at the pictures' } }],
-        expect: resultIs(ID.cut, false, 'Cut out 1 picture with RMBG 3.0.'),
+        expect: resultIs(ID.cut, false, 'Cut out 1 picture with Recraft Remove Background.'),
       },
       { content: [{ type: 'text', text: MAKE_IMAGE_DONE }], expect: resultIs(ID.look, false, '3') },
     ],

@@ -10,7 +10,7 @@ Run `keep.py upright PHOTO outputs/photo.jpg` on the person's photo. Phones stor
 
 ## The cut-out
 
-`remove_background` takes 1 to 10 pictures in one call, about 2 cents each, and returns each as a transparent PNG: the photo's own pixels, with the background gone. Open it before you build on it:
+`remove_background` takes 1 to 10 pictures in one call, about 1 cent each, and returns each as a transparent PNG: the photo's own pixels, with the background gone. Open it before you build on it:
 
 - **Gaps and thin parts.** The inside of a handle, straps, cables, a pump's spout. A missed gap carries the old background into every picture after.
 - **Cut off by the photo's frame.** A product that touches the edge can't stand free in a new scene. `keep.py` warns. Ask for a photo that shows all of it.
@@ -25,7 +25,7 @@ Run `keep.py upright PHOTO outputs/photo.jpg` on the person's photo. Phones stor
 | The product in a scene you generated | `keep.py place CUT inputs/scene.jpg outputs/tin-kitchen.jpg --at .7 .86 --fit .5 --shadow .35` |
 | A mask for the photo itself: same framing, new surroundings | `keep.py mask CUT outputs/mask.png --like PHOTO` |
 | A new framing: the product on a plain ground, and its mask | `keep.py place CUT 1152x1440:#808080 outputs/canvas.png --at .62 .88 --fit .55 --mask outputs/mask.png` |
-| To know a masked edit kept every part of the product | `keep.py kept FIRST_REFERENCE RESULT outputs/mask.png` |
+| To know a masked edit kept every part of the product, when it came back at its first reference's exact size | `keep.py kept FIRST_REFERENCE RESULT outputs/mask.png` |
 | The real product back over an edit of its photo | `keep.py restore CUT EDIT outputs/tin-stone.jpg` |
 | What eyes can't tell: transparency, pure white, fill, the AI label | `keep.py facts PICTURE` |
 
@@ -45,16 +45,16 @@ Open the result and look at the outline and the base:
 
 ## Way 3: lock it with a FLUX mask
 
-Black in the mask is kept pixel for pixel, and white is painted. `keep.py` puts the black a little inside the product's outline, so the model paints the edge and joins it to the scene.
+Black in the mask is kept as it is in the first reference, and white is painted. `keep.py` puts the black a little inside the product's outline, so the model paints the edge and joins it to the scene.
 
 1. **Choose the framing.** The photo itself (`keep.py mask`) when its crop and shape suit the job. A plain ground (`keep.py place … --mask`) when you need another shape, more room or the product elsewhere: then `outputs/canvas.png` is the first reference.
 2. **Mind the size.** A masked edit is billed by the first reference's size: about 1.5 cents at 1 megapixel, 2.5 at 2, 4 at 4, 7 at 8, 9 at 12 and 11 at 16. `keep.py` prints the megapixels. A ground of 1152x1440 costs about 2.5 cents and is enough for the web. 1600x2000 costs 4. For a 12 megapixel phone photo, use a ground instead of the photo.
 3. **Call FLUX** with that picture first in `references`, `mask: "outputs/mask.png"` and no `aspect`. A mask leaves room for 9 references, not 10. The mask is never saved as one of your files.
 4. **Write the scene, not the product.** Say what the base stands on, where the light comes from (the direction the product is already lit from) and what the shadow does. End with what stays: "Keep the tin in image 1 unchanged." Worked examples: [flux.md](flux.md).
-5. **Check.** `keep.py kept` compares the locked pixels in small tiles and stops if any one changed, so a single redrawn letter is caught. With a PNG first reference nothing may differ: a plain ground always is one. With a JPEG it judges brightness only, because two programs read a JPEG's colours differently at edges, so compare the label's colours yourself. Then look at the outline yourself: a mask stops the model changing the product, not adding to it. Watch for a second cap, a longer neck, a handle that grew or a shadow so dense it reads as part of the product. This is untested on real results, so look every time.
+5. **Put the real pixels back.** FLUX returns the picture at the nearest size it makes, so the locked product is a resized copy. `keep.py restore` (after `mask`) lays the photo's own pixels over it, and stops if the product moved or was redrawn. After a plain ground, run the same `place` command onto the result instead of the ground, without `--mask`. When the result has the first reference's exact size, `keep.py kept` compares the locked pixels one tile at a time: with a PNG nothing may differ, with a JPEG it judges brightness only. Then look at the outline yourself: a mask stops the model changing the product, not adding to it. Watch for a second cap, a longer neck, a handle that grew or a shadow so dense it reads as part of the product. This is untested on real results, so look every time.
 6. **Nothing to tidy.** A picture you passed to a tool by its `outputs/` path (the ground, the mask, an upright copy) is a working file: the person doesn't get it. One you made and never passed is theirs, so delete it if they don't need it. To hand over a picture you also passed, save it under another name.
 
-If `kept` stops, the lock didn't hold. Put the pixels back with `restore` (after `mask`) or the same `place` command onto the result (after a ground), or say so.
+If `kept` stops on sizes, that's expected. If it or `restore` stops for any other reason, the lock didn't hold: edit again from the photo, or say so.
 
 ## Way 4: edit the photo, then restore
 
