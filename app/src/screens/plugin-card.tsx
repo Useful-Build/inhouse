@@ -42,6 +42,10 @@ export function PluginSection({ title, count, fold, children }: {
 /** Lifts a card's own control over the name's cover, so a press on it is its own. */
 export const CARD_END = 'relative z-raised flex flex-none items-center gap-1.5'
 
+// A lifted card's cover reaches back down to the still box's bottom, or a press on that edge does nothing. Only while it's
+// lifted: a cover that always reached past the card would take the hover where the box doesn't.
+const COVER_REACH = 'motion-safe:group-hover/card:after:-bottom-0.5 motion-safe:group-has-aria-expanded/card:after:-bottom-0.5'
+
 // What shows on a card under the pointer, once focus is inside it, or while its menu is open. A touch screen has no hover.
 const REST = 'transition-opacity duration-150 group-focus-within/card:opacity-0 group-hover/card:opacity-0 group-has-aria-expanded/card:opacity-0 motion-reduce:transition-none pointer-coarse:opacity-100'
 const ACTIONS = 'pointer-events-auto flex items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within/card:opacity-100 group-hover/card:opacity-100 group-has-aria-expanded/card:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100'
@@ -79,27 +83,30 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
   const title = cn('ellipsis min-w-0 text-md font-strong', locked && 'text-foreground-3')
   return (
     // A line cut short reads whole under a resting pointer: on the card, because the name's cover takes the pointer over the line.
-    <div {...cardHooks} title={typeof line === 'string' && !warn ? line : undefined} className={cn(
-      'group/card relative flex min-h-19 items-center gap-3.5 rounded-plugin-card bg-tile py-3.5 pr-4 pl-3.5',
-      live && 'transition duration-300 hover:-translate-y-0.5 hover:bg-card hover:shadow-plugin-lift has-aria-expanded:-translate-y-0.5 has-aria-expanded:bg-card has-aria-expanded:shadow-plugin-lift motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:has-aria-expanded:translate-y-0 dark:hover:bg-tile-hover dark:has-aria-expanded:bg-tile-hover',
-    )}>
-      {tile}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          {onOpen
-            ? <button type="button" data-card-open {...hooks} aria-describedby={described} onClick={onOpen} className={cn(title, 'text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-plugin-card focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring')}>{name}</button>
-            : <span className={title}>{name}</span>}
-          {tag && <span id={tagId} className="contents">{tag}</span>}
+    // The outer box takes the hover and never moves: a card that lifted itself would slide out from under a pointer at its edge.
+    <div {...cardHooks} title={typeof line === 'string' && !warn ? line : undefined} className="group/card flex flex-col rounded-plugin-card">
+      <div data-card-face className={cn(
+        'relative flex min-h-19 flex-1 items-center gap-3.5 rounded-plugin-card bg-tile py-3.5 pr-4 pl-3.5',
+        live && 'transition duration-300 group-hover/card:-translate-y-0.5 group-hover/card:bg-card group-hover/card:shadow-plugin-lift has-aria-expanded:-translate-y-0.5 has-aria-expanded:bg-card has-aria-expanded:shadow-plugin-lift motion-reduce:transition-none motion-reduce:group-hover/card:translate-y-0 motion-reduce:has-aria-expanded:translate-y-0 dark:group-hover/card:bg-tile-hover dark:has-aria-expanded:bg-tile-hover',
+      )}>
+        {tile}
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            {onOpen
+              ? <button type="button" data-card-open {...hooks} aria-describedby={described} onClick={onOpen} className={cn(title, 'text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-plugin-card focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring', COVER_REACH)}>{name}</button>
+              : <span className={title}>{name}</span>}
+            {tag && <span id={tagId} className="contents">{tag}</span>}
+          </span>
+          {line && <span id={id} className={cn('text-sm', warn ? 'block text-pretty text-warning-text' : cn('text-muted-foreground', lines === 2 ? 'line-clamp-2 leading-menu text-pretty' : 'ellipsis block'))}>{line}</span>}
         </span>
-        {line && <span id={id} className={cn('text-sm', warn ? 'block text-pretty text-warning-text' : cn('text-muted-foreground', lines === 2 ? 'line-clamp-2 leading-menu text-pretty' : 'ellipsis block'))}>{line}</span>}
-      </span>
-      {(status || actions) && (
-        <span title={actions ? '' : undefined} className="pointer-events-none relative z-raised grid min-h-8 min-w-8 flex-none items-center justify-items-end *:col-start-1 *:row-start-1 pointer-coarse:flex pointer-coarse:gap-1">
-          {status && <span id={statusId} className={cn(actions && REST)}>{status}</span>}
-          {actions && <span className={ACTIONS}>{actions}</span>}
-        </span>
-      )}
-      {end}
+        {(status || actions) && (
+          <span title={actions ? '' : undefined} className="pointer-events-none relative z-raised grid min-h-8 min-w-8 flex-none items-center justify-items-end *:col-start-1 *:row-start-1 pointer-coarse:flex pointer-coarse:gap-1">
+            {status && <span id={statusId} className={cn(actions && REST)}>{status}</span>}
+            {actions && <span className={ACTIONS}>{actions}</span>}
+          </span>
+        )}
+        {end}
+      </div>
     </div>
   )
 }
@@ -109,7 +116,7 @@ export function AddButton({ label, tip, cover, className, ...rest }: Omit<Compon
   return (
     <span className={cn('flex flex-none', !cover && CARD_END)}>
       <IconButton icon="add" label={label} tip={tip} {...rest}
-        className={cn('rounded-lg bg-plus text-brand-text transition active:scale-97 hover:bg-brand hover:text-background', cover && 'after:absolute after:inset-0 after:rounded-plugin-card', className)} />
+        className={cn('rounded-lg bg-plus text-brand-text transition active:scale-97 hover:bg-brand hover:text-background', cover && cn('after:absolute after:inset-0 after:rounded-plugin-card', COVER_REACH), className)} />
     </span>
   )
 }

@@ -54,9 +54,9 @@ test('a known vendor address shows its logo, not the initials; an unknown one ke
   const slack = { ...detail(false, 'slack'), name: 'Slack workspace' }
   await act(async () => root.render(createElement(McpRow, { detail: slack, connection: slack.connection!, who: 'admin', onOpen: () => {} })))
   expect(host.querySelector('img')?.getAttribute('src')).toBe('/logos/slack.svg')
-  expect(host.querySelector('[data-mcp-row] > span')?.textContent).toBe('')
+  expect(host.querySelector('[data-mcp-row] > [data-card-face] > span')?.textContent).toBe('')
   const lark = { ...detail(false), name: 'Larkdesk' }
   await act(async () => root.render(createElement(McpRow, { detail: lark, connection: lark.connection!, who: 'admin', onOpen: () => {} })))
   expect(host.querySelector('img')).toBeNull()
-  expect(host.querySelector('[data-mcp-row] > span')?.textContent).toBe('LA')
+  expect(host.querySelector('[data-mcp-row] > [data-card-face] > span')?.textContent).toBe('LA')
 })
