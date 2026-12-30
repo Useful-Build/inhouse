@@ -135,7 +135,9 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // approved call's answer comes back too (actions.ts), and an order on hold may have partly
 // shipped (fix.ts).
 // v33: the agent makes and edits pictures itself (`make_image`, `remove_background`), with the `images` skill, and what never is one.
-export const SYSTEM_PROMPT_VERSION = 33
+// v34: the reply about a finished file also says when a picture in it was made and isn't a photo, or a number was assumed,
+// within the same word limit: the visual-design skill asked for it and the limit left no room for it.
+export const SYSTEM_PROMPT_VERSION = 34
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change
@@ -189,7 +191,7 @@ const typeList = FILE_CAPS.allowedTypes.map(type => {
 export const FILES_LINE =
   "Files you make go in the `outputs/` folder of your working folder; the person's attachments are in `inputs/`. " +
   `Inhouse keeps these types: ${typeList.slice(0, -1).join(', ')} and ${typeList.at(-1)!}; each up to ${FILE_CAPS.maxFileBytes / MB} MB (CSV, plain text, Markdown and JSON up to ${TEXT_READ_MAX_BYTES / MB} MB; HTML and SVG up to ${MARKUP_MAX_BYTES / MB} MB), at most ${FILE_CAPS.maxFilesPerTurn} files in one answer. ` +
-  "Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead. When a file is done, your whole reply about it is one or two short sentences, 40 words at most: its name, its main finding and the one thing most worth checking. Don't retell what's in it (its terms, sections or figures) or list more to check: its card opens it. Anything that failed or waits for an answer is still said. Never give a folder path: the person can't open it."
+  "Inhouse doesn't keep any other type of file: if the person asks for one, say so and offer one of these instead. When a file is done, your whole reply about it is one or two short sentences, 40 words at most: its name, its main finding and the one thing most worth checking. Don't retell what's in it (its terms, sections or figures) or list more to check: its card opens it. If a picture in it was made and isn't a photo, or a number in it was assumed, say that too, within the 40 words. Anything that failed or waits for an answer is still said. Never give a folder path: the person can't open it."
 
 /** An HTML page the agent saves is shown in a panel that blocks every load from outside Inhouse, so it must be one self-contained file. */
 export const HTML_PAGES_LINE =
