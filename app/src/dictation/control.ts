@@ -138,6 +138,8 @@ export class DictationControl {
   private async record(byItself: boolean): Promise<void> {
     const turn = ++this.turn
     for (const other of controls) if (other !== this && other.busy) void other.finish()
+    // The last text may still be writing itself in: what ends that would take this recording's trace away.
+    this.unlayer()
     this.scope = this.host.scope()
     this.set({ phase: 'asking', armed: false, waiting: false, foot: null, slot: null, said: '' })
     this.listenForKeys(true)

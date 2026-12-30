@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // One composer's dictation against its field, with an engine that answers when the test says. It would fail if text from a
-// dictation that was cancelled still landed, or if a change made while the words write themselves in was undone.
+// dictation that was cancelled still landed, if a change made while the words write themselves in was undone, or if the end
+// of that movement took the next recording's trace away.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { DictationEngine } from './engine'
 
@@ -80,4 +81,19 @@ test('a change made without a key while the words write themselves in is kept', 
   field.value = 'Something else'
   field.dispatchEvent(new InputEvent('input', { bubbles: true }))
   expect([control.view().layered, draft, field.value]).toEqual([false, 'Something else', 'Something else'])
+})
+
+test('the mic pressed again while the words write themselves in keeps the new recording drawn', async () => {
+  await dictate()
+  press('Enter')
+  env.answers[0]!('and these.')
+  await settled()
+  expect(control.view().layered).toBe(true)
+  await dictate()
+  // Past the end of the last text's movement.
+  await new Promise(done => { setTimeout(done, 300) })
+  expect([control.view().phase, control.view().layered]).toEqual(['recording', true])
+  field.dispatchEvent(new Event('pointerdown'))
+  expect(control.view().layered).toBe(true)
+  expect(document.querySelector<HTMLElement>('.dictation-head')?.dataset.open).toBe('true')
 })

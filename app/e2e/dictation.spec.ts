@@ -96,7 +96,8 @@ test('Replacing the text while it writes itself in keeps the new words', async (
     window.addEventListener('input', () => { document.documentElement.dataset.wasLayered = String(document.querySelector('[data-composer]')!.hasAttribute('data-layered')) }, { capture: true, once: true })
   })
   await page.keyboard.press('Enter')
-  await expect(field(page)).toHaveValue(DEMO_DICTATION)
+  // Looked for often: the words take less than half a second to write themselves in.
+  await expect.poll(() => field(page).inputValue(), { intervals: [20] }).toBe(DEMO_DICTATION)
   await field(page).fill('Draft I keep')
   await expect(page.locator('html')).toHaveAttribute('data-was-layered', 'true')
   await expect(composer(page)).not.toHaveAttribute('data-layered')
