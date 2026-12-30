@@ -138,6 +138,8 @@ export class DictationControl {
   private async record(byItself: boolean): Promise<void> {
     const turn = ++this.turn
     for (const other of controls) if (other !== this && other.busy) void other.finish()
+    // The last text may still be writing itself in: what ends that would take this recording's trace away.
+    this.unlayer()
     this.scope = this.host.scope()
     this.set({ phase: 'asking', armed: false, waiting: false, foot: null, slot: null, said: '' })
     this.listenForKeys(true)
@@ -257,7 +259,7 @@ export class DictationControl {
     if (!this.layer) { this.unlayer(); return }
     const ms = this.layer.write(fitted.text)
     this.measureInk()
-    for (const event of ['keydown', 'pointerdown', 'input', 'paste']) field?.addEventListener(event, this.unlayer, { capture: true })
+    for (const event of ['keydown', 'pointerdown', 'paste']) field?.addEventListener(event, this.unlayer, { capture: true })
     this.later('unlayer', ms + 40, this.unlayer)
   }
 
@@ -265,7 +267,7 @@ export class DictationControl {
   private readonly unlayer = (): void => {
     this.forget('unlayer')
     const field = this.host.field()
-    for (const event of ['keydown', 'pointerdown', 'input', 'paste']) field?.removeEventListener(event, this.unlayer, { capture: true })
+    for (const event of ['keydown', 'pointerdown', 'paste']) field?.removeEventListener(event, this.unlayer, { capture: true })
     if (!this.now.layered) return
     cancelAnimationFrame(this.frame)
     if (field && this.ink) field.scrollTop = this.ink.parentElement!.scrollTop
@@ -339,8 +341,12 @@ export class DictationControl {
   }
   dismiss(): void { this.clearProblem() }
 
-  /** They typed or sent something: whatever the bar was saying has been read, and dictation no longer starts by itself. */
+  /**
+   * They typed or sent something: the field shows it, whatever the bar was saying has been read, and dictation no longer
+   * starts by itself. Called once the draft has the change: a render before that puts the old draft back in the field.
+   */
   movedOn(): void {
+    if (!this.busy) this.unlayer()
     this.clearProblem()
     if (this.now.foot !== null && !this.busy) this.set({ foot: null })
     if (!this.now.waiting) return

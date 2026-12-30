@@ -88,6 +88,22 @@ test('Typing while the text writes itself in goes after it', async ({ page }) =>
   await expect(field(page)).toHaveValue(`${DEMO_DICTATION} Thanks`)
 })
 
+// As the browser's own Undo, a spelling fix or a dropped word does: the change comes with no key before it.
+test('Replacing the text while it writes itself in keeps the new words', async ({ page }) => {
+  await openToday(page, { finishMs: 50 })
+  await dictate(page)
+  await page.evaluate(() => {
+    window.addEventListener('input', () => { document.documentElement.dataset.wasLayered = String(document.querySelector('[data-composer]')!.hasAttribute('data-layered')) }, { capture: true, once: true })
+  })
+  await page.keyboard.press('Enter')
+  // Looked for often: the words take less than half a second to write themselves in.
+  await expect.poll(() => field(page).inputValue(), { intervals: [20] }).toBe(DEMO_DICTATION)
+  await field(page).fill('Draft I keep')
+  await expect(page.locator('html')).toHaveAttribute('data-was-layered', 'true')
+  await expect(composer(page)).not.toHaveAttribute('data-layered')
+  await expect(field(page)).toHaveValue('Draft I keep')
+})
+
 for (const when of ['while recording', 'while the text is on its way'] as const) {
   test(`Escape ${when} brings back the draft and its selection`, async ({ page }) => {
     await openToday(page, { finishMs: 3000 })
@@ -192,6 +208,7 @@ test('When it fails, the row says so and the draft stays', async ({ page }) => {
   await field(page).press('End')
   await page.keyboard.type('!')
   await expect(composer(page).getByRole('alert')).toHaveCount(0)
+  await expect(field(page)).toHaveValue('Draft I keep!')
 })
 
 test('A dictation error at rest shows in the pill with Dismiss, and dismissing leaves it at rest and unfocused', async ({ page }) => {

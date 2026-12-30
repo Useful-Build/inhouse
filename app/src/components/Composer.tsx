@@ -570,7 +570,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
       )}
       {/* The layer dictation draws the words in sits exactly over the field. The box that opens places both itself. */}
       <div className={flexOn ? 'contents' : 'relative flex w-full flex-none flex-col'}>
-        <InputGroupTextarea ref={inputRef} rows={1} value={draft} onChange={e => { control?.movedOn(); setDraft(e.target.value) }} readOnly={dictating} onPaste={onPaste} enterKeyHint={touch ? 'enter' : 'send'}
+        <InputGroupTextarea ref={inputRef} rows={1} value={draft} onChange={e => { setDraft(e.target.value); control?.movedOn() }} readOnly={dictating} onPaste={onPaste} enterKeyHint={touch ? 'enter' : 'send'}
           onFocus={() => setFieldFocused(true)} onBlur={() => setFieldFocused(false)}
           aria-describedby={editing ? editNote : undefined} aria-keyshortcuts={answering ? 'ArrowUp' : undefined}
           // The server takes at most this many characters of own words (ComposerQuestion.tsx says so past it).
