@@ -1642,7 +1642,8 @@ Tools: a connection's tools left out of the agent's list (too much to check at o
             lost login, a refused key, an unavailable tool or a pause speaks over it; a
             tool still being set up never says it. The demo's Tidewell shows the state on sample data.
   Covered:  server/egress/list-capture.test.ts (the refusal marks that connection only, a fitting list clears it, a
-            memo hit writes nothing, a failed write is logged and the list still answered), server/db/tool-connections.test.ts
+            memo hit writes nothing, a failed write is logged and the list still answered; a first list captures every
+            connection's part side by side, and one failed capture fails the whole list), server/db/tool-connections.test.ts
             (written only where it changes, the sync carries it and never writes it),
             server/api/tools.test.ts (route C carries `leftOut`), src/screens/tools/page/view.test.ts (the status and the
             notice per state and role), src/screens/tools/page/McpToolPage.left-out.test.ts (the notice for an Admin and a

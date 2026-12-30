@@ -6,14 +6,16 @@
 //  2. one connection's huge description breaks the whole list (a tool-error shape, no tools), or its uncaptured
 //     entries are still shown;
 //  3. a list read again with the same text writes again, or a changed list is never captured;
-//  4. a call's answer stops being captured (the memo reaching past lists).
+//  4. a call's answer stops being captured (the memo reaching past lists);
+//  5. a new isolate's first list waits on one part's capture after another, or goes out while one is still running or
+//     after one failed.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallToolOptions, CallerScope, ToolInfo } from '../../hub/index/contract.ts'
 import { listedTool, resetKnownToolsForTests, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { handleEgress, type EgressOptions } from './index.ts'
 import { LIST_CAPTURE_MEMO_MAX, LIST_CAPTURE_MEMO_MS, ListCaptureMemo } from './list-capture.ts'
-import { taintStore, type TaintSource, type TaintStore } from './taint.ts'
+import { TaintOverflowError, taintStore, type TaintSource, type TaintStore } from './taint.ts'
 import { egressRequest, harness } from './testing/harness.ts'
 import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 
@@ -185,6 +187,69 @@ describe('a part too big to capture', () => {
     const f = fakeHub(() => [SHOPIFY, NOTES])
     const { res } = await egress(f.hub, recording(await freshStore(), []), LIST)
     expect(await res.text()).toBe(JSON.stringify({ jsonrpc: '2.0', id: 3, result: { tools: [listedTool(SHOPIFY), listedTool(NOTES)] } }))
+  })
+})
+
+describe('the parts are captured side by side', () => {
+  const TOOLS = [SHOPIFY, NOTES, DESK, CRM]
+
+  it('a first list waits on the store once, however many connections it holds, and only answers when every part is in', async () => {
+    const store = await freshStore()
+    let running = 0
+    let finished = 0
+    // One wait: from the first capture that starts with none running until none is.
+    let waits = 0
+    const opts: EgressOptions = {
+      captureTaint: async (body, source) => {
+        if (running++ === 0) waits++
+        try {
+          return await store.capture(body, source)
+        } finally {
+          running--
+          finished++
+        }
+      },
+      listMemo: new ListCaptureMemo(),
+    }
+    expect((await egress(fakeHub(() => TOOLS).hub, opts, LIST, store)).res.status).toBe(200)
+    expect({ waits, running, finished }).toEqual({ waits: 1, running: 0, finished: TOOLS.length })
+    expect(await store.anyTainted(['own.desc@example.com'])).toBe(true)
+    expect(await store.ownTokens('mcp:notes', ['fern.desc@example.com'])).toEqual(new Set(['fern.desc@example.com']))
+  })
+
+  it.each([
+    ['the brand\'s own', undefined],
+    ['a connection\'s', 'mcp:notes'],
+    ['the last', 'mcp:crm'],
+  ])('%s part failing fails the whole list once the others are done, even beside one too big; the next list captures only what is missing', async (_what, broken) => {
+    const store = await freshStore()
+    const seen: (string | undefined)[] = []
+    let down = true
+    let running = 0
+    const opts: EgressOptions = {
+      captureTaint: async (body, source) => {
+        const account = accountOf(source)
+        seen.push(account)
+        if (down && account === broken) throw new Error('store down')
+        if (down && account === 'mcp:desk') throw new TaintOverflowError()
+        running++
+        try {
+          return await store.capture(body, source)
+        } finally {
+          running--
+        }
+      },
+      listMemo: new ListCaptureMemo(),
+    }
+    const f = fakeHub(() => TOOLS)
+    const { res } = await egress(f.hub, opts, LIST, store)
+    expect(running).toBe(0)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'internal' })
+    down = false
+    seen.length = 0
+    expect((await egress(f.hub, opts, LIST, store)).res.status).toBe(200)
+    expect(new Set(seen)).toEqual(new Set([broken, 'mcp:desk']))
   })
 })
 
