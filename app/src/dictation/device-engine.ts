@@ -1,6 +1,6 @@
 // The product's engine: the speech model in a worker on this computer. One for the whole page, so a download outlives the
 // composer that started it. The sound goes from the microphone to the worker and nowhere else.
-import { cleanDictation } from '../../shared/dictation/clean'
+import { cleanDictation, joinPieces } from '../../shared/dictation/clean'
 import { DICTATION_MODEL_BYTES } from '../../shared/dictation/model'
 import { capture, RATE } from './capture'
 import type { FromWorker, ToWorker } from './dictation.worker'
@@ -202,7 +202,7 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
           })
           const text = async () => {
             await model
-            return cleanDictation((await Promise.all(pieces)).filter(t => t !== '').join(' '))
+            return cleanDictation(joinPieces(await Promise.all(pieces)))
           }
           try { return await Promise.race([text(), late]) } finally { clearTimeout(timer) }
         },

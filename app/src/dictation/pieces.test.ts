@@ -2,7 +2,7 @@
 //  1. words said after a guess are lost, or said twice;
 //  2. the pieces come out in the wrong order;
 //  3. a stale guess holds up Finish, or its text is used;
-//  4. an order number is cut in two.
+//  4. an order number is cut in two, or a sentence is cut on the word of a model that ends one at every pause.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { BLOCK_SECONDS, SILENCE } from './pauses'
@@ -85,26 +85,75 @@ describe('transcribing ahead', () => {
     t.pause(0.1)
     expect(t.clips).toHaveLength(2)
   })
-  it('settles a piece where the model ends a sentence, and starts the next one inside the pause', async () => {
+  it('cuts after a sentence once the next guess still ends it there, inside the pause', async () => {
     const t = setUp()
     t.talk(4)
     t.pause(0.3)
-    t.talk(1)
-    await t.clips[0]!.answer('Refund the order for Maya.')
+    await t.clips[0]!.answer('Refund it for Maya.')
+    t.talk(2)
     t.pause(0.3)
-    expect(t.clips[1]!.from).toBeGreaterThan(blocksIn(4))
-    expect(t.clips[1]!.from).toBeLessThan(blocksIn(4.3))
-    await t.clips[1]!.answer('Then tell her.')
-    expect(await t.end()).toEqual(['Refund the order for Maya.', 'Then tell her.'])
+    // Not cut on the first guess alone: this one hears it all.
+    expect(t.clips[1]!.from).toBe(0)
+    await t.clips[1]!.answer('Refund it for Maya. Then tell her.')
+    t.talk(2)
+    t.pause(0.3)
+    expect(t.clips[2]!.from).toBeGreaterThan(blocksIn(4))
+    expect(t.clips[2]!.from).toBeLessThan(blocksIn(4.3))
+    await t.clips[2]!.answer('Then tell her it shipped.')
+    expect(await t.end()).toEqual(['Refund it for Maya.', 'Then tell her it shipped.'])
   })
-  it.each([['Refund order 104.', 4], ['and then', 4], ['Yeah.', 1]])('does not settle "%s" after %i s of talking', async (text, seconds) => {
+  it('has the rest of the text ready after a cut, when Finish comes in that pause', async () => {
+    const t = setUp()
+    t.talk(4)
+    t.pause(0.3)
+    await t.clips[0]!.answer('Refund it for Maya.')
+    t.talk(2)
+    t.pause(0.3)
+    await t.clips[1]!.answer('Refund it for Maya. Then tell her.')
+    expect(await t.end()).toEqual(['Refund it for Maya.', 'Then tell her.'])
+    expect(t.clips).toHaveLength(2)
+  })
+  it.each([
+    ['the words changed', 4, 'Ship the B to P.', 'Ship the bundle today.'],
+    ['an order number went on', 6, 'Refund order 104.', 'Refund order 104 42 today.'],
+    ['a code went on', 6, 'How many LAMP-seven?', 'How many LAMP-seven are left?'],
+    ['the piece is only a word or two', 1, 'Yeah.', 'Yeah. That works.'],
+    ['the sentence went on and the piece is short', 4, 'Votes are not gained.', 'Votes are not gained by fear.'],
+  ])('does not cut when %s', async (_, seconds, first, then) => {
     const t = setUp()
     t.talk(seconds)
     t.pause(0.3)
-    await t.clips[0]!.answer(text)
-    t.talk(2)
+    await t.clips[0]!.answer(first)
+    t.talk(1)
     t.pause(0.3)
-    expect(t.clips[1]!.from).toBe(0)
+    await t.clips[1]!.answer(then)
+    t.talk(1)
+    t.pause(0.3)
+    expect(t.clips[2]!.from).toBe(0)
+  })
+  it('cuts a long sentence with the punctuation it has in context, and goes on in small letters', async () => {
+    const t = setUp()
+    t.talk(6)
+    t.pause(0.3)
+    await t.clips[0]!.answer('Votes are not gained by playing on fears.')
+    t.talk(1)
+    t.pause(0.3)
+    await t.clips[1]!.answer('Votes are not gained by playing on fears, because.')
+    t.talk(1)
+    const text = t.end()
+    expect(t.clips[2]!.from).toBeGreaterThan(blocksIn(6))
+    void t.clips[2]!.answer('Because elections pass.')
+    expect(await text).toEqual(['Votes are not gained by playing on fears,', 'because elections pass.'])
+  })
+  it('does not take the click of the mouse on Finish for a word', async () => {
+    const t = setUp()
+    t.talk(4)
+    t.pause(0.3)
+    t.talk(0.04)
+    const text = t.end()
+    expect(t.clips).toHaveLength(1)
+    void t.clips[0]!.answer('All of it.')
+    expect(await text).toEqual(['All of it.'])
   })
   it('uses the guess at a long pause too, and forgets one that is out of date', async () => {
     const t = setUp()
@@ -154,24 +203,27 @@ describe('transcribing ahead', () => {
     expect(t.clips.at(-1)!.to).toBe(blocksIn(31))
   })
 
-  const part = fc.tuple(fc.constantFrom('talk' as const, 'pause' as const), fc.double({ min: 0.3, max: 9, noNaN: true }), fc.constantFrom(null, 'It ended.', 'and then', 'Order 104.'))
-  test.prop([fc.array(part, { minLength: 1, maxLength: 14 })])('every word is heard once and in order, whatever the model answers and whenever', async parts => {
+  // A model that hears every word, ends each clip with a full stop and starts it with a capital, as the real one does.
+  const part = fc.record({ talk: fc.double({ min: 0.1, max: 4, noNaN: true }), pause: fc.double({ min: 0.2, max: 2, noNaN: true }), mark: fc.constantFrom('', '', ',', '.'), answers: fc.boolean() })
+  test.prop([fc.array(part, { minLength: 1, maxLength: 24 })])('every word is written once and in order, whenever the model answers', async parts => {
     const t = setUp()
-    const byText = new Map<string, number[]>()
+    /** The word each block belongs to. */
+    const wordAt = new Map<number, number>()
+    const letters = (n: number) => `w${String.fromCharCode(97 + (n % 26))}${n >= 26 ? 'x' : 'y'}`
     let answered = 0
-    const answer = async (says: string) => {
-      const clip = t.clips[answered++]!
-      const text = `${answered} ${says}`
-      byText.set(text, clip.loud)
-      await clip.answer(text)
+    const answer = async () => {
+      const said = [...new Set(t.clips[answered]!.loud.map(id => wordAt.get(id)!))].map(n => letters(n) + parts[n]!.mark).join(' ').replace(/[.,]?$/, '.')
+      await t.clips[answered++]!.answer(said[0]!.toUpperCase() + said.slice(1))
     }
-    for (const [kind, seconds, says] of parts) {
-      t[kind](seconds)
-      if (says !== null && answered < t.clips.length) await answer(says)
+    for (const [n, p] of parts.entries()) {
+      const before = t.loud.size
+      t.talk(p.talk)
+      for (const id of [...t.loud].slice(before)) wordAt.set(id, n)
+      t.pause(p.pause)
+      if (p.answers) while (answered < t.clips.length) await answer()
     }
     const texts = t.end()
-    while (answered < t.clips.length) await answer('rest')
-    const heard = (await texts).flatMap(text => byText.get(text)!)
-    expect(heard).toEqual([...t.loud])
+    while (answered < t.clips.length) await answer()
+    expect((await Promise.all(await texts)).join(' ').toLowerCase().replace(/[.,]/g, '')).toBe(parts.map((_, n) => letters(n)).join(' '))
   })
 })

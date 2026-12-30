@@ -5,14 +5,41 @@
 //  4. hyphenated digit groups that are a date, a phone number, a range-like SKU or a longer number get joined anyway.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { cleanDictation, endsSentence } from './clean.ts'
+import { cleanDictation, joinPieces, splitAfter } from './clean.ts'
 
-describe('where a sentence ends', () => {
-  it.each(['Tell the customer.', 'Did it ship?', 'Stop!', "I don't."])('after "%s"', text => expect(endsSentence(text)).toBe(true))
+describe('where a recording can be cut', () => {
+  it('takes the punctuation from the answer that heard on', () => {
+    expect(splitAfter('We ship today. Tell the customer.', 'we ship, today')).toEqual({ head: 'We ship today.', tail: 'Tell the customer.', sentence: true })
+    expect(splitAfter('We ship today, then we call.', 'We ship today.')).toEqual({ head: 'We ship today,', tail: 'then we call.', sentence: false })
+    expect(splitAfter('We ship today and I call.', 'We ship today.')).toMatchObject({ head: 'We ship today', sentence: false })
+    expect(splitAfter('We ship the... no.', 'We ship the.')).toMatchObject({ sentence: false })
+  })
   it.each([
-    ['the model heard it go on', ['', 'Tell the customer', 'Tell the customer,', 'the most value for the...']],
-    ['an id may go on after the pause', ['Refund order 104.', 'Order four eight.', 'Order one oh.', 'Refund order.', 'Look at hash.', 'It was $12.50.', 'Twenty-one.', 'The SKU is MWB.', 'SKU A-12.']],
-  ])('not when %s', (_, texts) => { for (const text of texts) expect(endsSentence(text), text).toBe(false) })
+    ['the words changed', 'Send the B2P program today.', 'Send the B to P.'],
+    ['nothing more was said', 'We ship today.', 'We ship today.'],
+    ['less was heard', 'We ship.', 'We ship today.'],
+    ['nothing was heard before', 'We ship.', ''],
+    ['an order number may go on', 'Refund order 104. Then call.', 'Refund order 104.'],
+    ['an id word waits for its number', 'Look at order four eight two.', 'Look at order.'],
+    ['a spoken number may go on', 'It has four eight in it.', 'It has four.'],
+    ['a code may go on', 'How many LAMP-seven are left?', 'How many LAMP-seven?'],
+    ['letters are spelled out', 'The SKU is MWB two.', 'The SKU is MWB.'],
+    ['a number comes next', 'We sold 12 mugs.', 'We sold.'],
+    ['a price comes next', 'Discount it by $12.50.', 'Discount it by.'],
+  ])('not when %s', (_, text, said) => expect(splitAfter(text, said)).toBeNull())
+})
+
+describe('one text from the pieces', () => {
+  it.each([
+    [['We ship today.', 'Tell the customer.'], 'We ship today. Tell the customer.'],
+    [['on fears and traumas.', 'because elections pass.'], 'on fears and traumas because elections pass.'],
+    [['the most value for the...', 'business.'], 'the most value for the business.'],
+    [['on fears,', 'because elections pass.'], 'on fears, because elections pass.'],
+    [['Did it ship?', 'yes it did.'], 'Did it ship? yes it did.'],
+    [['It shipped.', 'iPhone cases are next.'], 'It shipped. iPhone cases are next.'],
+    [['', 'One.', '', 'Two.'], 'One. Two.'],
+    [[], ''],
+  ])('%j', (pieces, text) => expect(joinPieces(pieces)).toBe(text))
 })
 
 describe('examples', () => {

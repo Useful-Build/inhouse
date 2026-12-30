@@ -95,15 +95,34 @@ function joinedGroups(parts: string[], i: number): { value: string; from: number
 /** Digits the model wrote itself, with sentence punctuation after. */
 const WRITTEN = /^\d+[.,;:!?]*$/
 
+/** Whether the word can be part of a number, a code or an id, which people also pause inside: "LAMP-seven", "order", "MWB", "four". */
+function partOfCode(word: string): boolean {
+  const core = word.replace(/^[^A-Za-z\d]+|[^A-Za-z\d]+$/g, '')
+  if (core === 'I') return false
+  const small = core.toLowerCase()
+  if (small === HASH || ID_WORDS.has(small)) return true
+  return core.split('-').some(part => !/^\D*[a-z]\D*$/.test(part) || part.toLowerCase() in DIGITS || continuesNumber(part))
+}
+
 /**
- * Whether the model ended a sentence here, so the recording can be cut after it. Never after a number, a spelled-out code
- * or an id word: people pause inside an order number, and its two halves have to stay in one piece.
+ * Where a recording can be cut, by hearing the pause twice. `said` is what the model wrote when it heard up to a pause, and
+ * `text` what it wrote when it heard on. The first answer ends a sentence at nearly every pause, so only the second one
+ * counts: the same words, with the punctuation they have in context. Null when the words changed, or when an id, a code or
+ * a number may run across the pause.
  */
-export function endsSentence(text: string): boolean {
-  const last = /(\S+)[.?!]$/.exec(text)?.[1]
-  if (last === undefined || !/^[^\d.]*[a-z][^\d.]*$/.test(last)) return false
-  const core = last.toLowerCase()
-  return !(core in DIGITS) && !continuesNumber(core) && core !== HASH && !ID_WORDS.has(core)
+export function splitAfter(text: string, said: string): { head: string; tail: string; sentence: boolean } | null {
+  const now = text.split(/\s+/)
+  const before = said.split(/\s+/)
+  const same = (a: string, b: string) => a.toLowerCase().replace(/[^a-z\d]/g, '') === b.toLowerCase().replace(/[^a-z\d]/g, '')
+  if (said === '' || now.length <= before.length || !before.every((w, i) => same(w, now[i]!))) return null
+  const last = now[before.length - 1]!
+  if (partOfCode(last) || partOfCode(now[before.length]!)) return null
+  return { head: now.slice(0, before.length).join(' '), tail: now.slice(before.length).join(' '), sentence: /[^.][.?!]$/.test(last) }
+}
+
+/** The pieces of one recording as one text. The model ends a sentence at the end of every piece: a next one that starts small says it went on. */
+export function joinPieces(texts: readonly string[]): string {
+  return texts.filter(t => t !== '').reduce((all, t) => (all === '' ? t : `${/^[a-z]+(?![A-Za-z])/.test(t) ? all.replace(/\.+$/, '') : all} ${t}`), '')
 }
 
 export function cleanDictation(text: string): string {
