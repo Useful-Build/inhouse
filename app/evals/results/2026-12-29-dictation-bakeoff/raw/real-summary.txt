@@ -1,0 +1,13 @@
+whisper-turbo                realWER ami=13.0% earnings22=11.1% voxpopuli=8.2% all=10.3%  stop p50=1701 p95=4153  pass p95=-  rtf=-
+moonshine-tiny               realWER ami=22.2% earnings22=26.9% voxpopuli=16.2% all=21.3%  stop p50=27.8 p95=52.0  pass p95=46.6  rtf=0.0532
+moonshine-tiny-pad           realWER ami=22.4% earnings22=28.3% voxpopuli=17.1% all=22.1%  stop p50=27.3 p95=51.4  pass p95=45.4  rtf=0.0494
+moonshine-small              realWER ami=13.5% earnings22=15.6% voxpopuli=13.2% all=14.1%  stop p50=74.4 p95=131.6  pass p95=119.6  rtf=0.1319
+moonshine-small-pad          realWER ami=11.8% earnings22=15.9% voxpopuli=12.5% all=13.5%  stop p50=74.5 p95=132.5  pass p95=113.7  rtf=0.1206
+moonshine-medium             realWER ami=11.7% earnings22=14.4% voxpopuli=11.9% all=12.7%  stop p50=122.6 p95=258.6  pass p95=197.9  rtf=0.1997
+moonshine-medium-pad         realWER ami=12.1% earnings22=13.8% voxpopuli=11.7% all=12.5%  stop p50=123.1 p95=233.7  pass p95=189.3  rtf=0.1873
+parakeet-0.6b-v2             realWER ami=6.4% earnings22=9.9% voxpopuli=6.7% all=7.7%  stop p50=153.1 p95=438.6  pass p95=None  rtf=0.0317
+cohere-2-nano                realWER ami=6.6% earnings22=10.2% voxpopuli=7.4% all=8.2%  stop p50=98.5 p95=247.5  pass p95=None  rtf=0.02
+cohere-2-nano-cpu            realWER ami=6.7% earnings22=10.3% voxpopuli=7.4% all=8.2%  stop p50=208.6 p95=428.6  pass p95=None  rtf=0.042
+browser-moonshine-tiny       realWER ami=19.8% earnings22=25.3% voxpopuli=16.0% all=20.0%  stop p50=51.5 p95=91.6  pass p95=80.3  rtf=0.0875
+browser-moonshine-small      realWER ami=11.0% earnings22=15.3% voxpopuli=13.0% all=13.3%  stop p50=199.2 p95=316.4  pass p95=292.9  rtf=0.297
+browser-moonshine-medium     realWER ami=11.2% earnings22=14.3% voxpopuli=12.4% all=12.8%  stop p50=376.7 p95=691.8  pass p95=621.3  rtf=0.5448
