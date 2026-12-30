@@ -61,8 +61,10 @@ Settings: Image Models
             server/images/make.test.ts (the day's limit, which refusals are kept), server/images/refusal.test.ts (kept, served, cleared), src/screens/settings/web-and-spend.test.ts (the row's words),
             src/screens/settings/menu-search.test.ts (search, the link's landing), server/api/settings.test.ts (`imagesReady`,
             `imagesToday`), server/egress/images.test.ts (each choice as stored), server/mcp/server/index.test.ts (the list),
+            server/do/brand-agent/prompt-copy.test.ts (a chat already open reads the new list),
             src/screens/settings/settings-page.test.ts, e2e/settings-side-by-side.spec.ts (the table)
   Gaps:     no eval has run with another default or a model off, so how well the agent follows them isn't measured;
+            the demo's pictures are drawn ahead, so they say Muse Image 2.0 whatever is chosen;
             a refusal shows only after a picture was tried, and stays after it's put right until the next one works; no E2E
             spec opens Settings after a refusal
 

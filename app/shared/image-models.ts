@@ -1,5 +1,5 @@
-// The image models as Settings > Models names them, and what an Admin chose for them there. The screen, the demo and the
-// server read the choices with the same function, so what's shown is what's enforced. Names and prices are facts to read,
+// The image models as Settings > Models names them, and what an Admin chose for them there. The screen and the
+// server read the choices with the same function, so what's shown is what's enforced (the demo's pictures are drawn ahead, so they stay Muse's). Names and prices are facts to read,
 // apart from the server's own list (server/model/image-models.ts, whose test compares the two), so the screen carries none
 // of the request code.
 import { IMAGE_MODEL_KEYS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS, IMAGES_A_DAY, type ImageModelKey } from './contract/settings-table.ts'

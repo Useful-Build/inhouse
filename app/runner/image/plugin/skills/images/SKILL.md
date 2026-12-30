@@ -131,7 +131,7 @@ A round is one call and one look. **Never go more than 2 edits from the original
 | Which | Muse, FLUX without a mask, GPT Image at `low` with no references | Anything at 4 cents or more a picture: Nano Banana, GPT Image at `medium` or `high` or with references, most FLUX masks |
 | Each round | Up to 3 tries | 1 picture |
 | Stop after | 3 rounds | 2 rounds |
-| First | | Prove the prompt cheaply: `1K`, `low`, or the same scene on Muse. Then pay for `2K`, `4K` or `high` once |
+| First | | Prove the prompt cheaply: `1K`, `low`, or the same scene on Muse. Then pay once for the finished one, with `quality` and `resolution` left out unless it needs more than the Admin's choice |
 
 At the stop, deliver the best one with its fault named, and say what would fix it (a better photo, another angle, a designer). Details and the last checks before you hand over: [references/checking.md](references/checking.md).
 

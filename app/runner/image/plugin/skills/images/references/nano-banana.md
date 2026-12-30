@@ -15,7 +15,7 @@ The careful editor. In one test it left the untouched part of a photo almost ide
 
 - **References:** up to 14, called "the first image", "the second image". Up to about 10 objects hold well.
 - **`aspect`:** 1:1, 5:4, 4:5, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16, 21:9, 4:1, 1:4. Leave it out for an edit, and the picture takes the one nearest to the photo's shape.
-- **`resolution`:** `1K` to prove the prompt, `2K` to deliver, `4K` only for print or a very large screen. A larger run is a new picture, not the small one enlarged: check it again.
+- **`resolution`:** leave it out to deliver: it's then the size an Admin chose. Name one for a reason: `1K` to prove the prompt, `2K` or `4K` for print, a very large screen or a crop. A larger run is a new picture, not the small one enlarged: check it again.
 - **`background: transparent`:** describe only the object, or write "isolated on a transparent background". **Never write "checkerboard", "white background" or "solid background"**, even after "no": it paints squares or leaves a fringe. That makes a GPT Image cut-out prompt wrong here. For glass, say it: "clear glass, semi-transparent in the alpha channel". For a real product, use `remove_background` instead.
 
 ## Weak spots

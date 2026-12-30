@@ -1,6 +1,6 @@
 # Muse Image 2.0 (`meta/muse-image-2.0`)
 
-The default, about 1 cent a picture at any shape. In one small test on an easy bottle it kept every product detail. It has no transparent background and nothing that locks pixels.
+The default unless an Admin picked another, about 1 cent a picture at any shape. In one small test on an easy bottle it kept every product detail. It has no transparent background and nothing that locks pixels.
 
 ## How to write for it
 
