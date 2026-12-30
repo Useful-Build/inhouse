@@ -190,7 +190,8 @@ export const layoutFaults = (page: Page): Promise<Fault[]> => page.evaluate(read
 /**
  * What still has its place from before a window resize (`window` what it is, empty once all is placed). The sidebar's
  * rows take their width from their pane (shell/split.tsx), and a pop-up anchored to a control is placed again to stay in
- * the window; both come after the resize event, and frames can be still before either.
+ * the window (unless the control itself is out of it: the pop-up follows); both come after the resize event, and frames
+ * can be still before either.
  */
 export const notResized = (page: Page): Promise<string[]> => page.evaluate(popups => {
   const behind: string[] = []
@@ -202,6 +203,8 @@ export const notResized = (page: Page): Promise<string[]> => page.evaluate(popup
   for (const wrapper of document.querySelectorAll('[data-radix-popper-content-wrapper]')) {
     const popup = wrapper.querySelector(popups)
     if (!popup) continue
+    const control = popup.id ? document.querySelector(`[aria-controls="${popup.id}"]`)?.getBoundingClientRect() : undefined
+    if (control && (control.left < 0 || control.top < 0 || control.right > innerWidth || control.bottom > innerHeight)) continue
     const r = popup.getBoundingClientRect()
     const past = Math.max(-r.left, -r.top, r.right - innerWidth, r.bottom - innerHeight)
     if (past > 2) behind.push(`a ${popup.getAttribute('role')} ${Math.round(past)}px past the window`)
