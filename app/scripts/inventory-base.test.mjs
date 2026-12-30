@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import { listRefusal } from './ci-proof.mjs'
-import { COLLECTOR, WAIT_MS, decide, sourceRuns, unitState } from './inventory-base.mjs'
+import { COLLECTOR, RUNNING_MS, WAIT_MS, decide, sourceRuns, unitState } from './inventory-base.mjs'
 
 const BASE = 'a'.repeat(40)
 const run = (id, over = {}) => ({ id, head_sha: BASE, event: 'merge_group', status: 'completed', conclusion: 'success', run_attempt: 1, path: '.github/workflows/ci.yml', html_url: `u/${id}`, ...over })
@@ -131,14 +131,38 @@ describe('a base the queue is still testing: its unit ids come from its unit sha
       expect(d.unitRun, conclusion).toBeUndefined()
     }
   })
+  const waiting = { status: 'queued', conclusion: null }
   test('shards that never finish stop the wait at its limit', async () => {
-    const d = await queue([{ run: going, jobs: shards({ 3: going }) }])
-    expect(d).toMatchObject({ run: null, why: expect.stringContaining("hadn't all passed after 8 minutes"), waited: WAIT_MS })
+    // With no machine (none made yet, some made, one still queued): the limit for getting one.
+    for (const jobs of [[], shards({}, 5), shards({ 3: waiting }), shards({ 2: going, 3: waiting })]) {
+      const d = await queue([{ run: going, jobs }])
+      expect(d, JSON.stringify(jobs.map(j => j.status))).toMatchObject({ run: null, why: expect.stringContaining("hadn't all got a machine after 8 minutes"), waited: WAIT_MS })
+      expect(d.unitRun).toBeUndefined()
+    }
+    // All on a machine and never done: a unit job's own limit, after that one.
+    const stuck = await queue([{ run: going, jobs: shards({ 3: going }) }])
+    expect(stuck).toMatchObject({ run: null, why: expect.stringContaining('were still running after 23 minutes'), waited: WAIT_MS + RUNNING_MS })
+    expect(stuck.unitRun).toBeUndefined()
+  })
+  test('shards that all have a machine at the limit are waited for until they pass', async () => {
+    const looks = [...Array.from({ length: 40 }, () => ({ run: going, jobs: shards({ 3: going, 7: going }) })), { run: going, jobs: shards() }]
+    expect(await queue(looks)).toMatchObject({ unitRun: { id: 7 }, waited: 40 * 15_000 })
+  })
+  test('one that got its machine only after the limit was already given up on', async () => {
+    const queued = { run: going, jobs: shards({ 3: waiting }) }
+    const d = await queue([...Array.from({ length: 33 }, () => queued), { run: going, jobs: shards({ 3: going }) }])
+    expect(d).toMatchObject({ run: null, waited: WAIT_MS })
+  })
+  test('a running shard that fails after the limit ends the wait at once', async () => {
+    const d = await queue([...Array.from({ length: 40 }, () => ({ run: going, jobs: shards({ 3: going }) })), { run: going, jobs: shards({ 3: { conclusion: 'failure' } }) }])
+    expect(d).toMatchObject({ run: null, why: expect.stringContaining('its unit (3/8) job is failure'), waited: 40 * 15_000 })
     expect(d.unitRun).toBeUndefined()
   })
   test('a re-run, a short list of shards, or an ended run without them is never read', async () => {
     expect(unitState(run(7, { ...going, run_attempt: 2 }), shards()).no).toContain('on attempt 2')
     expect(unitState(run(7, going), shards({}, 7))).toEqual({})
+    expect(unitState(run(7, going), shards({ 1: going }))).toEqual({ running: true })
+    expect(unitState(run(7, going), shards({ 1: going, 2: { status: 'queued', conclusion: null } }))).toEqual({})
     expect(unitState(run(7), shards({}, 7)).no).toBe('it ended with 7 unit jobs')
     expect(unitState(run(7), []).no).toBe('it ended with 0 unit jobs')
   })
