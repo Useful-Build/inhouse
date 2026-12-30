@@ -34,10 +34,11 @@ describe('the command for one run', () => {
     expect(vitestArgs(inputs, 'o.json')).toEqual(vitest.slice(2))
     expect(command({ ...inputs, cpu: 100 }, 'o.json', on)).toEqual(vitest)
   })
-  test('slowed, it runs under a quota of that share of every CPU, as the same user, with only the named environment', () => {
+  test('slowed, it runs under a quota of that share of every CPU, as the same user, with only the named environment and the unslowed machine\'s workers', () => {
     expect(command({ ...inputs, cpu: 25 }, 'o.json', on))
-      .toEqual(['sudo', 'systemd-run', '--scope', '--quiet', '-p', 'CPUQuota=100%', '--', 'sudo', '-u', '#1001', '--', 'env', 'PATH=/bin', 'HOME=/home/r', ...vitest])
-    expect(command({ ...inputs, cpu: 12 }, 'o.json', { ...on, cpus: 2 })[5]).toBe('CPUQuota=24%')
+      .toEqual(['sudo', 'systemd-run', '--scope', '--quiet', '-p', 'CPUQuota=100%', '--', 'sudo', '-u', '#1001', '--', 'env', 'PATH=/bin', 'HOME=/home/r', ...vitest, '--maxWorkers=3'])
+    const two = command({ ...inputs, cpu: 12 }, 'o.json', { ...on, cpus: 2 })
+    expect([two[5], two.at(-1)]).toEqual(['CPUQuota=24%', '--maxWorkers=1'])
   })
 })
 

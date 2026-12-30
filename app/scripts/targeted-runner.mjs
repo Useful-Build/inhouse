@@ -43,13 +43,15 @@ export function vitestArgs({ files, grep }, out) {
 /**
  * The command for one run. Below 100 it runs inside a scope whose quota is that share of every CPU (CPUQuota counts
  * one CPU as 100%), back as the calling user and with only the environment Vitest needs: sudo drops the rest.
+ * Node counts a quota as fewer CPUs, and Vitest would then start fewer workers and the tests would crowd each other
+ * less, not more. So the worker count is pinned to what Vitest starts on the unslowed machine (one less than its CPUs).
  */
 export function command(inputs, out, { cpus, uid, env, node }) {
   const vitest = [node, 'node_modules/vitest/vitest.mjs', ...vitestArgs(inputs, out)]
   if (inputs.cpu === 100) return vitest
   const quota = Math.max(1, Math.round(inputs.cpu * cpus))
   const keep = ['PATH', 'HOME', 'CI'].filter(k => env[k] !== undefined).map(k => `${k}=${env[k]}`)
-  return ['sudo', 'systemd-run', '--scope', '--quiet', '-p', `CPUQuota=${quota}%`, '--', 'sudo', '-u', `#${uid}`, '--', 'env', ...keep, ...vitest]
+  return ['sudo', 'systemd-run', '--scope', '--quiet', '-p', `CPUQuota=${quota}%`, '--', 'sudo', '-u', `#${uid}`, '--', 'env', ...keep, ...vitest, `--maxWorkers=${Math.max(cpus - 1, 1)}`]
 }
 
 /** What one run's report says: its tests, the failed ones, any named file that ran none, and its three slowest tests. */
