@@ -2,7 +2,8 @@
 // The cards an answer carries, whose code loads outside Today's first load. Ways it could break, written first:
 //  - a card that arrives before its code never shows;
 //  - a stored chat's page, or a sample task, with one shows before the code is in, so the card pops in under the reader;
-//  - a task with none waits for code it doesn't need.
+//  - a task with none waits for code it doesn't need;
+//  - a sample task whose card's code failed to load stays on its loading page for good, with no error and no way on.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { MessagePart } from '../../agent/types'
 import type { MadePart } from './MadeCards'
@@ -64,5 +65,22 @@ test('a sample task with a card waits until its code is in; one with none never 
   expect(host.textContent).toBe('waits')
   await act(async () => { await code.madeCode.load() })
   expect(host.textContent).toBe('draws')
+  act(() => root.unmount())
+})
+
+test("a sample task stops waiting once its card's code fails to load, and the card loads it again", async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  let fail!: (e: Error) => void
+  const load = vi.spyOn(code.madeCode, 'load').mockReturnValue(new Promise((_, no) => { fail = no }))
+  const Probe = () => (useSampleWaits([{ role: 'user', text: 'Q' }, { role: 'agent', trace: 't', model: 'sonnet', parts: [part] }]) ? 'waits' : card())
+  const host = document.createElement('div'); document.body.append(host)
+  const root = createRoot(host)
+  await act(async () => root.render(createElement(Probe)))
+  expect(host.textContent).toBe('waits')
+  load.mockRestore()
+  await act(async () => { fail(new Error('offline')) })
+  expect(host.textContent).not.toBe('waits')
+  await act(async () => { await code.madeCode.load() })
+  expect(host.textContent).toContain('Waiting on stock')
   act(() => root.unmount())
 })

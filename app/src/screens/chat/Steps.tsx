@@ -3,7 +3,7 @@
 // demand (StepsLists.tsx): at idle once the shell has painted (App.tsx), and on a header's hover or focus; a header opens
 // only once it's here, so its list never shows empty and the header never changes size. A trace not read yet is read on
 // the same hover or focus, and on the press, so the open that needs it rarely waits.
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useChunk } from '@/lib/lazy-route'
 import { cn } from '@/lib/utils'
 import type { MessagePart, StepsSummary, Trace as TraceData } from '../../agent/types'
@@ -34,11 +34,22 @@ const preload = (traceId: string) => () => {
  * its summary): read first, so the list never shows without its steps (a failed read says so and opens nothing, as a
  * failed load does: in `failed` when given, else a toast). `keep` names it in its chat: open as the chat comes back when
  * the reader left it open and what it lists is here, since opening it later would move the rows under the reader's place
- * (view-memory.ts).
+ * (view-memory.ts). `fresh`: its turn ended in front of the reader. A turn resumed after a question has no row while it
+ * runs, then one with a new trace to read, so a row left open before opens again as soon as that is here.
  */
-function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: string, failed?: () => void) {
+function useListOpen(onToggle: (() => void) | undefined, traceId: string, keep: string, failed?: () => void, fresh = false) {
   const kept = useKeptOpen(keep)
   const [open, setOpen] = useState(() => kept.was && listsChunk.get() !== undefined && !traceId)
+  const reopen = useEffectEvent((isHere: () => boolean) => {
+    if (!fresh || !kept.was || open) return
+    void openWhenLoaded(listsChunk, () => { if (isHere() && kept.now()) { onToggle?.(); setOpen(true) } }, traceId ? loadTrace(traceId) : undefined, failed)
+  })
+  // Once, as the row is drawn: later opens are the reader's.
+  useEffect(() => {
+    let here = true
+    reopen(() => here)
+    return () => { here = false }
+  }, [])
   const change = (o: boolean) => {
     if (o && (listsChunk.get() === undefined || traceId)) {
       void openWhenLoaded(listsChunk, () => { onToggle?.(); setOpen(true); kept.keep(true) }, traceId ? loadTrace(traceId) : undefined, failed)
@@ -93,7 +104,7 @@ export function StepsLine({ trace, traceId, summary, live, ended = false, cut = 
   // Not read yet, or the read of a turn drawn before it (summarised or `ended`) failed (`null`): the row stays as drawn.
   const unread = !live?.length && (trace === undefined || (trace === null && (summary !== undefined || ended)))
   const [failed, setFailed] = useState(false)
-  const [open, openList] = useListOpen(onToggle, unread ? traceId : '', keep, () => setFailed(true))
+  const [open, openList] = useListOpen(onToggle, unread ? traceId : '', keep, () => setFailed(true), fresh)
   const setOpen = (o: boolean) => { setFailed(false); openList(o) }
   const { was: dotsEnded, keep: keepDotsEnded } = useKeptOpen(`dots:${keep}`)
   useEffect(() => { if (fresh) keepDotsEnded(true) })

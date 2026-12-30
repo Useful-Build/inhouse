@@ -9,6 +9,7 @@ import { atRest } from './states.js'
 import { frontCard, ringCards } from './support/today-ring.js'
 import { TIME_ZONE_IDS } from '../shared/contract/settings-table.ts'
 import { draftRows } from './support/approvals.js'
+import { settleAnimations } from './support/settle-animations.js'
 import { showAll } from './support/show-all.js'
 
 async function start(fx: Fx, hash = '#/today') {
@@ -249,7 +250,13 @@ test('Chats: every seeded answer has its steps line and, opened, its model and s
     const lines = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button')
     await expect(lines, c.id).toHaveText(expected.map(l => `${l}chevron_right`))
     await expect(lines.first(), c.id).toBeVisible()
-    for (const line of await lines.all()) await line.click()
+    // One at a time: a list opens once its trace is here and then grows, which moves the lines under it, so the next press
+    // waits until this one is open and has stopped growing.
+    for (const line of await lines.all()) {
+      await line.click()
+      await expect(line, c.id).toHaveAttribute('aria-expanded', 'true')
+      await settleAnimations(line.locator('..'), { subtree: true })
+    }
     await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps-meta]'), c.id).toHaveText(expectedMeta)
   }
   await shot(page, 'chat-footers-stuck')

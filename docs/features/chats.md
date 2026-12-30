@@ -443,8 +443,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
             draft under it); a card's state is the server's (the chat's page carries the cards it asks for, route 24
             `cards`: each action card the person may see and each question asked of them, settled or still open, so a cold open or a reload
-            draws each card or its fold in the chat's first frame, the action and question cards' code loaded before such a page
-            shows; else its own read by id; then what its card reads), so a reload shows the same thread, and a card
+            draws each card or its fold in the chat's first frame, the code of every card (action, question, draft, table, skill, routine) loaded before such a page
+            shows (a demo task's cards too; if that load fails the task shows anyway and the card loads again, and a second failure shows "This page didn't load" with Reload); else its own read by id; then what its card reads), so a reload shows the same thread, and a card
             not read yet is left out of an ended turn until it is known (never shown and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
             again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
@@ -470,7 +470,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             replacing a newer, none from an old server), server/api/chats-cards.test.ts (route 24 carries only the
             cards the caller may see and the questions that settled), src/agent/mock.page-cards.test.ts (the demo's page
             carries the same cards its card routes read), src/screens/chat/kept-cards.test.ts (each question's last
-            read kept for the tab, 500 at most),
+            read kept for the tab, 500 at most), src/state/history.test.ts and src/screens/chat/made-part.test.ts (a page
+            waits for its card's code; a demo task stops waiting when the load fails),
             src/screens/chat/AskCard.revisit.test.ts and src/screens/chat/ChatQuestion.test.ts (a card read before draws from its first
             render and reads again, its buttons held until then, and until a read sent after a heard change lands; a failed
             read again says so with Try again in the buttons' row, and says nothing on a card with nothing to press; an open
@@ -1674,7 +1675,9 @@ Chat: steps, sources and the answer's own cards
             6 steps", or "3 steps" with no check when no connected tool was read; a step that saved or sent something is
             not "checked") that opens, in place, nested `Trace` rows with tool logos or kind icons and durations, ending
             with Details and `[data-steps-meta]` (the mode only, such as "Smart"; the duration is on the row), the list growing from zero and
-            never drawn at full height before its opening animation starts; while streaming, `[data-thinking]` is one
+            never drawn at full height before its opening animation starts; steps left open while a question waits open again
+            by themselves once the resumed turn ends in view and its new trace is read (a read that fails says "Couldn't load the steps." with Retry; a
+            row the reader closed, or a turn that ended while they were elsewhere, stays closed); while streaming, `[data-thinking]` is one
             `Trace` row under the newest item with its dots (`WorkDots`) and the newest step's words, shimmering (U-02); the card
             ends with one quiet Sources pill ("{N} sources", chevron) that opens a list of internal tool records (no
             links, no numbered chips, and no pill when the answer cites nothing); a draft to approve is its own card
@@ -1691,7 +1694,8 @@ Chat: steps, sources and the answer's own cards
             e2e/chat-writing.spec.ts (on the page clock: the status line is one row taking each step's words, running
             with its shimmer; the words show at least three at a time with nothing animating; the answer's text is about
             700px and your bubble about 600px at 1440; an answer that cites nothing has its steps line and no Sources
-            pill)
+            pill), src/screens/chat/Steps.test.ts and e2e/chat-fold.spec.ts (steps left open before a question is
+            answered are open again when the reply lands)
 
 Chat: the steps window ("What your Inhouse agent did")
   Path:     a steps list's Details, a Today card's back -> Steps, a routine run's Steps, Activity

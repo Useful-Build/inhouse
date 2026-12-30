@@ -11,8 +11,8 @@ import { menuPanels } from './menu-panels'
 const closePop = () => useUi.getState().patch({ pop: null })
 
 /**
- * The panels' code, once it is in. Loaded already (the idle prefetch), it is there in the render that opens the menu. A
- * load that fails closes the menu (`close`) and says so, and the next open tries again.
+ * The panels' code, once it is in. Loaded already (App.tsx asks for it as the app starts), it is there in the render
+ * that opens the menu. A load that fails closes the menu (`close`) and says so, and the next open tries again.
  */
 export function usePanels(open: boolean, what: string, close: () => void) {
   const [panels, setPanels] = useState(menuPanels.get)
