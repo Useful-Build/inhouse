@@ -554,9 +554,12 @@ Notifications
             - Every other notice (a routine, a job, the store check, a tool, the agent's own message, "A question was
               closed", "An approval expired", "An admin decided on your team memory"): appears when it happens and turns read only when opened or by Mark all
               as read
+            The bell, the account menu and the phone's drawer load their panel as the app starts; one opened before it is in
+            opens when it arrives, and a load that fails closes it and says "Couldn't open notifications. Reload and try
+            again." ("the account menu", "the menu" for the drawer); the next open tries again
             The demo does the same: each question asked in a chat brings its own notice, and the sample's question and
             card notices follow their own question or card (`action` and `question` in `sample-data/notifications.json`)
-  Covered:  src/overlays/Menus.test.ts (a notice's own words; the bell and the account menu opened before their panel has loaded, and one that fails to load), e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
+  Covered:  src/overlays/Menus.test.ts (a notice's own words; the bell, the account menu and the phone's drawer opened before their panel has loaded, and one that fails to load), e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable),
             e2e/bell-follows-answers.spec.ts (a question asked and answered in a chat; a card resolved in its chat and
             one approved on Approvals: the count drops at once), server/questions/questions.test.ts and
             server/do/brand-agent/asks.test.ts (read at the source), src/agent/mock.chat-question.test.ts and

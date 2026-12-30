@@ -82,6 +82,34 @@ describe('loadHistory', () => {
     expect(helpersReady()).toBe(true)
   })
 
+  test.each([
+    { type: 'approval', problemId: 'p' }, { type: 'table', table: { title: 't', summary: '', rows: [], sources: [] } }, { type: 'skill', skillId: 's' }, { type: 'routine', routineId: 'r' },
+  ])("a page with a card ($type) shows only once the card's code is in", async part => {
+    const l = await load()
+    const { cardCode, madeCode } = await import('../screens/chat/card-code')
+    const { questionCode } = await import('../screens/chat/question-code')
+    let loaded!: () => void
+    const out = new Promise<never>(ok => { loaded = () => ok(undefined as never) })
+    for (const c of [cardCode, questionCode, madeCode]) {
+      vi.spyOn(c, 'get').mockReturnValue(undefined)
+      vi.spyOn(c, 'load').mockReturnValue(out)
+    }
+    const id = l.mock.allChatIds()[0]
+    const at = { iso: '2026-11-20T00:00:00.000Z', ms: 1 }
+    const T = 't_AAAAAAAAAAAAAAAAAAAAAA'
+    vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce({
+      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at, rev: 1, running: false, openedAt: null },
+      messages: [{ id: `${T}.0`, role: 'agent' as const, part, trace: T }],
+      files: [], nextCursor: null, runs: [],
+    } as never)
+    l.ui().loadHistory(id)
+    await settle()
+    expect(l.ui().history[id]?.state).toBe('loading')
+    loaded()
+    await settle()
+    expect(l.ui().history[id]?.state).toBe('ready')
+  })
+
   test('an older page comes before what is shown; with no older page `more` reads nothing', async () => {
     const l = await load()
     const id = l.mock.allChatIds()[0]

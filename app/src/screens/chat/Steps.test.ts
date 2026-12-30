@@ -164,6 +164,64 @@ describe('StepsLine for a turn this view saw end with no live steps', () => {
   })
 })
 
+// A question answered resumes its turn: no row while it runs, then the same row with a new trace, not read yet. Ways it can
+// fail: the steps the reader had open are shut when the reply lands; a row they closed, or one of a turn that ended while
+// they were in another chat, opens by itself and moves the thread.
+describe('StepsLine drawn again with a new trace', () => {
+  const draw = (id: string, fresh: boolean) => act(async () => root.render(createElement(ViewChat.Provider, { value: 'c_again' },
+    createElement(StepsLine, { trace: traceOf(id), traceId: id, live: [], ended: true, fresh, workedMs: workedMsOf([id], x => traceOf(x)), keep: 'steps:row' }))))
+  const press = () => act(async () => { host.querySelector<HTMLButtonElement>('[data-steps] button')!.click() })
+  const list = () => host.querySelector('[data-list]')
+  /** The row of the turn before the answer, opened, then gone while the turn runs on. */
+  const openThenGone = async (id: string) => {
+    fake.getTrace.mockImplementation(async (x: string) => ({ ...trace, id: x }))
+    await draw(id, true)
+    if (list() === null) await press()
+    expect(list()).not.toBeNull()
+  }
+  const gone = () => { act(() => root.unmount()); root = createRoot(host) }
+
+  test('one left open opens again once its trace is read, never before', async () => {
+    await openThenGone('t_AGAINAAAAAAAAAAAAAAAAA')
+    gone()
+    const id = 't_AGAINBBBBBBBBBBBBBBBBB'
+    let answer!: (t: Trace) => void
+    fake.getTrace.mockReturnValue(new Promise<Trace>(r => { answer = r }))
+    await draw(id, true)
+    expect(list(), 'no list without its steps').toBeNull()
+    await act(async () => { answer({ ...trace, id }) })
+    await draw(id, true)
+    expect(list()).not.toBeNull()
+  })
+
+  test('one the reader closed stays closed', async () => {
+    await openThenGone('t_AGAINCCCCCCCCCCCCCCCCC')
+    await press()
+    gone()
+    await draw('t_AGAINDDDDDDDDDDDDDDDDD', true)
+    expect(list()).toBeNull()
+  })
+
+  test('one whose turn ended while the reader was away stays closed', async () => {
+    await openThenGone('t_AGAINEEEEEEEEEEEEEEEEE')
+    gone()
+    await draw('t_AGAINFFFFFFFFFFFFFFFFF', false)
+    expect(list()).toBeNull()
+  })
+
+  test('a read that fails says so beside the row', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await openThenGone('t_AGAINGGGGGGGGGGGGGGGGG')
+    gone()
+    fake.getTrace.mockImplementation(async () => { throw new Error('offline') })
+    const id = 't_AGAINHHHHHHHHHHHHHHHHH'
+    await draw(id, true)
+    await draw(id, true)
+    expect(list()).toBeNull()
+    expect(host.querySelector('[data-steps-failed]')?.textContent).toBe("Couldn't load the steps.Retry")
+  })
+})
+
 // The dots before the words: how the turn ended, moving once and only for a turn that ended in front of the reader. Ways it
 // can fail: a stored row plays its check as the chat opens, a row drawn again plays it again, or a stopped turn gets a check.
 describe("StepsLine's dots", () => {

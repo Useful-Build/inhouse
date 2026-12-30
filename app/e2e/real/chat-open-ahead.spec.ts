@@ -20,6 +20,9 @@ import { expect, test } from '../support/test-build/index.js'
 const dana = actor('memberA')
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
 const RUN = 'r_AAAAAAAAAAAAAAAAAAAAAA'
+// Every stored turn has its steps summary (route 24). Without one the thread draws the turn's steps row until its trace
+// answers, and this made-up turn has no trace, so the row would go and move everything under it.
+const STEPS = { count: 1, durationMs: 3000 }
 const WORDS = 'words that only this test put in the chat'
 
 // Count reads due to opening the chat alone. An approvals notice on the shared server can mark even a
@@ -36,7 +39,7 @@ async function chatWithWords(request: Parameters<typeof createChat>[0], words = 
   expect(real.status, real.text).toBe(200)
   const at = { iso: new Date(1_800_000_000_000).toISOString(), ms: 1_800_000_000_000 }
   const messages = [
-    ...(answer === undefined ? [] : [{ id: `${TURN}.0`, role: 'agent', part: typeof answer === 'string' ? { type: 'text', text: answer } : answer, trace: TURN, model: 'sonnet', turnId: TURN, runId: RUN, pos: 1, at }]),
+    ...(answer === undefined ? [] : [{ id: `${TURN}.0`, role: 'agent', part: typeof answer === 'string' ? { type: 'text', text: answer } : answer, trace: TURN, model: 'sonnet', steps: STEPS, turnId: TURN, runId: RUN, pos: 1, at }]),
     { id: `${TURN}.u`, role: 'user', text: words, turnId: TURN, runId: RUN, pos: 0, at },
   ]
   return { id, title, words, page: { ...real.json, messages } }

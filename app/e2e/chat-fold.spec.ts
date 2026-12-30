@@ -215,6 +215,25 @@ test('a question answered leaves the thread for its turn\'s steps with the answe
   await foldedIn(rowOf(page, reply), `Asked you: ${asked}`, 'You answered: Keep it in this task')
 })
 
+// The turn resumed by the answer has no steps row while it runs, then one with a new trace: what the reader had open is
+// still open once the reply is in, with no second press.
+test('steps left open before a question is answered are open again when the reply lands', async ({ page }) => {
+  await start(page, '#/today')
+  await askFromToday(page, 'Before you post the stock summary, ask me where it goes.', 'button')
+  const question = page.locator('[data-composer] [data-composer-question]')
+  await expect(question).toBeVisible({ timeout: 20_000 })
+  const before = rowOf(page, 'Before I go ahead, I have one question for you.')
+  const trigger = before.getByRole('button', { name: WORKED })
+  await trigger.click()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await question.getByRole('button', { name: 'Keep it in this task', exact: true }).click()
+  const reply = "Got it. I'll keep the stock summary here in this task."
+  await expect(log(page)).toContainText(reply, { timeout: 20_000 })
+  const row = rowOf(page, reply)
+  await expect(row.getByRole('button', { name: WORKED })).toHaveAttribute('aria-expanded', 'true')
+  await expect(row.locator('[data-fold-outcome]')).toContainText('You answered: Keep it in this task')
+})
+
 // A card of several questions asks them one at a time in the composer and sends every answer together.
 test('a card of several questions: one at a time with Back, every answer sent once, and the fold lists them in order', async ({ page }) => {
   await start(page, '#/today')
