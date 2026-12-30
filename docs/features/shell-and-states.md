@@ -414,7 +414,8 @@ Sidebar
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
             at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail); the bell carries the same badge with its unread count ("9+" above nine, none at zero) and keeps the name "Notifications, <n> unread",
             and the row is named "Approvals, <n> waiting" (the badge and dot are only drawn);
-            collapsing narrows the column over a quarter of a second while the icons hold their place; the phone drawer
+            collapsing narrows the column over a quarter of a second while the icons hold their place (at once with reduced
+            motion, where a page also opens with its columns in place); the phone drawer
             is the same rows on a card, never quiet; "+ New Task" is a full-width soft button (card fill, hairline) above
             Today and is selected (`aria-current="page"`, the selected fill) on a blank new task; Search and the bell sit
             in the head (the bell is no longer in the top bar); Search opens the command palette (rail and phone drawer too; on a phone it closes the drawer first); ⌘⇧O and ⌘\

@@ -1416,6 +1416,9 @@
  * It has no surface of its own: it sits on the page's wall, behind one hairline (side-rule, on the main column). */
 /* The phone drawer puts the sidebar's rows on a card: a hovered or open row takes the card's own hover step there. */
 @utility side-on-card { --app-side-hover: var(--accent); }
+/* A pane eases only as the sidebar collapses or expands (below). With reduced motion the base gives every element a .01ms transition on every property,
+ * and a frame drawn inside the one that places the panes as a page opens showed the sidebar up to 11px too narrow. */
+[data-group] > [data-panel] { transition-property: none; }
 /* The app's split (shell/split.tsx, react-resizable-panels). Collapsing the sidebar is a move, not a cut: while the split
  * sets data-side-moving, its panes ease and the page follows; a drag (the library's data-resizing) never eases. While a
  * handle drags, no frame takes the pointer, so a page in the side panel can't swallow the moves, and the Skyspace cove
