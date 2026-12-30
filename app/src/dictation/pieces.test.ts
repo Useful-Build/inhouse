@@ -12,7 +12,7 @@ const SOFT = 0.004
 const blocksIn = (seconds: number) => Math.round(seconds / BLOCK_SECONDS)
 
 /** Each block holds its own number, so a clip's text can say which blocks it heard. */
-function setUp(cutEarly = false) {
+function setUp(how: { ahead?: boolean; cutEarly?: boolean } = {}) {
   let next = 0
   const clips: { from: number; to: number; loud: number[]; cancelled: boolean; answer: (text: string) => Promise<void>; fail: () => Promise<void> }[] = []
   const loud = new Set<number>()
@@ -29,7 +29,7 @@ function setUp(cutEarly = false) {
     }
     clips.push(clip)
     return { text, cancel: () => { clip.cancelled = true } }
-  }, cutEarly)
+  }, how)
   const sound = (seconds: number, loudness: number) => { // From 0.004, a soft voice, it's something that was said.
     for (let i = 0; i < blocksIn(seconds); i++) {
       if (loudness >= SOFT) loud.add(next)
@@ -71,6 +71,22 @@ describe('transcribing ahead', () => {
     void t.clips[1]!.answer('all of it')
     expect(await text).toEqual(['all of it'])
   })
+  it('transcribes only finished pieces when the model is too slow to guess ahead', async () => {
+    const t = setUp({ ahead: false })
+    t.talk(4)
+    t.pause(0.5)
+    t.talk(9)
+    expect(t.clips).toHaveLength(0)
+    t.pause(0.8)
+    expect(t.clips).toHaveLength(1)
+    t.talk(3)
+    t.pause(0.5)
+    const text = t.end()
+    expect(t.clips).toHaveLength(2)
+    void t.clips[0]!.answer('one')
+    void t.clips[1]!.answer('two')
+    expect(await text).toEqual(['one', 'two'])
+  })
   it('guesses once in a pause, never at the gap between two words, and one at a time', async () => {
     const t = setUp()
     t.pause(1)
@@ -87,7 +103,7 @@ describe('transcribing ahead', () => {
     expect(t.clips).toHaveLength(2)
   })
   it('cuts after a sentence once the next guess still ends it there, inside the pause', async () => {
-    const t = setUp(true)
+    const t = setUp({ cutEarly: true })
     t.talk(4)
     t.pause(0.3)
     await t.clips[0]!.answer('Refund it for Maya.')
@@ -104,7 +120,7 @@ describe('transcribing ahead', () => {
     expect(await t.end()).toEqual(['Refund it for Maya.', 'Then tell her it shipped.'])
   })
   it('has the rest of the text ready after a cut, when Finish comes in that pause', async () => {
-    const t = setUp(true)
+    const t = setUp({ cutEarly: true })
     t.talk(4)
     t.pause(0.3)
     await t.clips[0]!.answer('Refund it for Maya.')
@@ -121,7 +137,7 @@ describe('transcribing ahead', () => {
     ['the piece is only a word or two', 1, 'Yeah.', 'Yeah. That works.'],
     ['the sentence went on and the piece is short', 4, 'Votes are not gained.', 'Votes are not gained by fear.'],
   ])('does not cut when %s', async (_, seconds, first, then) => {
-    const t = setUp(true)
+    const t = setUp({ cutEarly: true })
     t.talk(seconds)
     t.pause(0.3)
     await t.clips[0]!.answer(first)
@@ -133,7 +149,7 @@ describe('transcribing ahead', () => {
     expect(t.clips[2]!.from).toBe(0)
   })
   it('cuts a long sentence with the punctuation it has in context, and goes on in small letters', async () => {
-    const t = setUp(true)
+    const t = setUp({ cutEarly: true })
     t.talk(6)
     t.pause(0.3)
     await t.clips[0]!.answer('Votes are not gained by playing on fears.')
@@ -242,8 +258,8 @@ describe('transcribing ahead', () => {
 
   // A model that hears every word, ends each clip with a full stop and starts it with a capital, as the real one does.
   const part = fc.record({ talk: fc.double({ min: 0.1, max: 4, noNaN: true }), pause: fc.double({ min: 0.2, max: 2, noNaN: true }), mark: fc.constantFrom('', '', ',', '.'), answers: fc.boolean() })
-  test.prop([fc.array(part, { minLength: 1, maxLength: 24 }), fc.boolean()])('every word is written once and in order, whenever the model answers', async (parts, cutEarly) => {
-    const t = setUp(cutEarly)
+  test.prop([fc.array(part, { minLength: 1, maxLength: 24 }), fc.boolean(), fc.boolean()])('every word is written once and in order, whenever the model answers', async (parts, ahead, cutEarly) => {
+    const t = setUp({ ahead, cutEarly })
     /** The word each block belongs to. */
     const wordAt = new Map<number, number>()
     const letters = (n: number) => `w${String.fromCharCode(97 + (n % 26))}${n >= 26 ? 'x' : 'y'}`

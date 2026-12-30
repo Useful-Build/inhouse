@@ -4,6 +4,7 @@ import worklet from './capture.worklet.ts?worker&url'
 import { closeMicrophone, openMicrophone } from './microphone.ts'
 import { BLOCK_SECONDS } from './pauses.ts'
 import { makePieces, type Clip } from './pieces.ts'
+import { canGuessAhead } from './threads.ts'
 
 export const RATE = 16_000
 
@@ -62,7 +63,7 @@ export async function capture(transcribe: (audio: Float32Array<ArrayBuffer>) => 
       const text = clip.then(sent => sent.text)
       text.catch(() => {}) // `stop` hands it on; text nobody wants any more isn't read.
       return { text, cancel: () => wanted.abort() }
-    })
+    }, { ahead: canGuessAhead() })
 
     node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
       for (let from = 0; from < data.length;) {

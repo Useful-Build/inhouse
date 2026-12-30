@@ -12,7 +12,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   addModule = async () => {}
   port = { onmessage: null }
-  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => tracks }) } })
+  vi.stubGlobal('crossOriginIsolated', true)
+  vi.stubGlobal('navigator', { hardwareConcurrency: 8, mediaDevices: { getUserMedia: async () => ({ getTracks: () => tracks }) } })
   vi.stubGlobal('AudioContext', class {
     sampleRate = RATE
     audioWorklet = { addModule: () => addModule() }
@@ -69,6 +70,17 @@ describe('capture', () => {
     expect(heard.cancelled).not.toHaveBeenCalled()
     recording.drop()
     expect(heard.cancelled).toHaveBeenCalledTimes(1)
+  })
+  it.each([['the browser gives the model one thread', false, 8], ['the computer has too few', true, 2]])('waits for Finish when %s', async (_, isolated, hardwareConcurrency) => {
+    vi.stubGlobal('crossOriginIsolated', isolated)
+    vi.stubGlobal('navigator', { ...navigator, hardwareConcurrency })
+    const heard = listener()
+    const recording = await capture(heard.transcribe, () => {})
+    say(1, 0.2)
+    say(0.4, 0)
+    await new Promise(resolve => setTimeout(resolve))
+    expect(heard.lengths).toEqual([])
+    expect(await Promise.all(await recording.stop())).toEqual([`${1.4 * RATE}`])
   })
   it('never sends sound that was dropped before it was ready to go', async () => {
     const heard = listener()

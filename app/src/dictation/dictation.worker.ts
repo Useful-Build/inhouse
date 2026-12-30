@@ -7,6 +7,7 @@ import { DICTATION_MODEL_BYTES, DICTATION_MODEL_FILES, DICTATION_MODEL_VERSION, 
 import { readTables } from './features.ts'
 import { bytesHere, download, DownloadStopped, filesReady, type Folder } from './model-files.ts'
 import { openFolder, removeVersions } from './opfs.ts'
+import { modelThreads } from './threads.ts'
 import { readTokenizer } from './tokens.ts'
 import { transcribe, type OrtSession, type SpeechModel } from './transcribe.ts'
 import { unpack } from './unpack.ts'
@@ -35,8 +36,6 @@ export type FromWorker =
   | { type: 'text-failed'; id: number; error: string }
 
 const say = (message: FromWorker) => postMessage(message)
-/** More threads than this gain little, and a laptop needs the rest for the page. */
-const THREADS = 4
 const LOCK = 'inhouse-dictation-model'
 
 let going: AbortController | null = null
@@ -91,8 +90,7 @@ async function session(folder: Folder, name: 'encoder' | 'bridge' | 'decoder'): 
 
 async function load(): Promise<SpeechModel> {
   ort.env.wasm.wasmPaths = { mjs: glue, wasm }
-  // Threads need shared memory, which the browser gives only to an isolated page (public/_headers). Others get one.
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(THREADS, navigator.hardwareConcurrency) : 1
+  ort.env.wasm.numThreads = modelThreads()
   const folder = await openFolder(DICTATION_MODEL_VERSION)
   // One at a time: each holds its unpacked weights twice while it loads.
   const encoder = await session(folder, 'encoder')

@@ -1151,7 +1151,8 @@ Chat: Dictate
             pause (0.2 s), so Finish waits only for what's left: nothing when that text is ready and not even a soft
             word came after it. Under 12 s of talking the recording is heard whole. Past that it's cut at an earlier pause
             once the next text, which heard past it, has the same words there, never beside a number, a code or an id
-            word; or else at a 0.7 s pause after 12 s, or by 30 s. The field holds the text, the caret and focus
+            word; or else at a 0.7 s pause after 12 s, or by 30 s. Nothing is transcribed ahead where the model gets fewer
+            than 4 threads (Firefox and Safari give it one), as a guess can't be stopped fast enough there. The field holds the text, the caret and focus
             before that movement, so typing ends it. Enter finishes and never sends, nor does a held Enter or any Enter for
             400 ms after the text lands. Escape or Cancel brings back the draft and its selection. Spoken digits are cleaned to digits only after an id word
             (order, number, SKU, invoice, ticket, id) with three or more, "oh" counting as a zero between them, or after

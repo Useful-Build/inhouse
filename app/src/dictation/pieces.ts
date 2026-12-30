@@ -43,7 +43,8 @@ interface Guess {
 
 const firstWord = (text: string): string => /^[A-Za-z']*/.exec(text)![0]
 
-export function makePieces(transcribe: (blocks: readonly Float32Array[]) => Clip, cutEarly: boolean = CUT_EARLY): Pieces {
+/** Without `ahead` nothing is guessed: a piece is transcribed once it's finished. */
+export function makePieces(transcribe: (blocks: readonly Float32Array[]) => Clip, { ahead = true, cutEarly = CUT_EARLY }: { ahead?: boolean; cutEarly?: boolean } = {}): Pieces {
   const minVoice = MIN_VOICE[cutEarly ? 'early' : 'late']
   const texts: Promise<string>[] = []
   /** The open piece. */
@@ -109,7 +110,7 @@ export function makePieces(transcribe: (blocks: readonly Float32Array[]) => Clip
   const guessDue = (): boolean => {
     const now = loudness.length
     // One at a time. The one that's running may still settle its part, which leaves less for the next.
-    if (guess?.running || now < MIN_PIECE || voiceIn(0, now) === 0 || quietAtEnd(loudness) < GUESS_PAUSE || guessed(now)) return false
+    if (!ahead || guess?.running || now < MIN_PIECE || voiceIn(0, now) === 0 || quietAtEnd(loudness) < GUESS_PAUSE || guessed(now)) return false
     // A breath or a soft word in the pause that was guessed already: again only once that's over.
     return !guess || voiceIn(guess.blocks, now) > 0 || hushed(now - GUESS_PAUSE, now)
   }
