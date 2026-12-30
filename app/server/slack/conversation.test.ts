@@ -347,6 +347,21 @@ describe('a question in the thread', () => {
     expect(w.agent.answeredAt).toEqual([1, 1].map(() => Math.floor(Number(written) * 1000)))
   })
 
+  it.each([['read late', 0], ['handed on by the question list before its retry', 1]])('an answer written before a Stop, %s, starts nothing: no resume, no new turn, and they are told', async (_when, unreachable) => {
+    const { ts, chatId } = await ask()
+    const id = await asked(chatId)
+    Object.assign(w.agent, { unreachable, stopped: true })
+    await w.deliver('events', w.message({ ts: newTs(), thread_ts: ts, text: 'small' }))
+    const deps = inboxDeps(w.env, 'req-list')
+    await openQuestions(deps.questions, deps.agent.questions, { memberId: ada, role: 'member' }, Date.now())
+    await sweepInbox({ ...inboxDeps(w.env, 'req-sweep'), now: () => Date.now() + 61_000 })
+    expect(await answerOf(id)).toMatchObject({ state: 'closed', answer: 'Small' })
+    expect(w.agent.resumed).toEqual([])
+    expect(w.agent.turns).toHaveLength(1)
+    expect(whispered()).toEqual(['Inhouse couldn’t get to this one. Ask again.'])
+    expect(await stores.slack.left(Date.now() + 10 * GIVE_UP_MS)).toEqual([])
+  })
+
   it.each([['2', 'Medium'], ['small', 'Small'], ['Extra large please', 'Extra large please']])('the reply %j answers it as %j, with no new turn', async (reply, answer) => {
     const { ts, chatId } = await ask()
     const id = await asked(chatId)

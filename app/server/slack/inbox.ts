@@ -165,13 +165,18 @@ async function answered(d: InboxDeps, on: Workspace, ask: Ask, t: SlackThread, p
       return r
     },
   }
+  // They answered when they wrote the message, however late or often its delivery is tried.
+  const givenAtMs = Math.floor(Number(ask.ts) * 1000)
   const out = await answerQuestion(d.questions, agent, {
-    id, answer, viewer: person, at: { actorId: person.memberId, requestId: d.requestId, nowMs: d.now() },
-    // They answered when they wrote the message, however late or often its delivery is tried.
-    givenAtMs: Math.floor(Number(ask.ts) * 1000),
+    id, answer, viewer: person, at: { actorId: person.memberId, requestId: d.requestId, nowMs: d.now() }, givenAtMs,
   })
   if ('unavailable' in out) throw new TryAgain('question')
-  if ('refused' in out) return false
+  if ('refused' in out) {
+    // This very message was the answer, and what it answered has ended since (a Stop, say): it's no new ask.
+    if (out.refused !== 'closed' || out.current?.answered_at_ms !== givenAtMs) return false
+    await stopBefore(d, ask, t, words.missedText())
+    return true
+  }
   if (ask.fileIds.length > 0) await privately(d, ask, words.filesWithAnswerText())
   return true
 }

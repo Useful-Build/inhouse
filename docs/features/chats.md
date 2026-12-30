@@ -37,7 +37,7 @@ Chat: ask a question
             card another message still waits on, not stopped, still gets its result, and an answer asked for in that result's
             turn stands. That follow-up finishes its own task only: its start tells the agent that something else in the chat
             was stopped, also when the Stop came while the follow-up waited. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
-            written in Slack counts from when it was written, whoever hands it on) begins work of its own: what it asks for is followed up, and a
+            written in Slack counts from when it was written, whoever hands it on; one written before the Stop starts nothing, and Slack tells them to ask again) begins work of its own: what it asks for is followed up, and a
             second Stop on what was left of the old task leaves it, and any long job it became, alone; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
