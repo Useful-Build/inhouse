@@ -36,11 +36,13 @@ function likeliest(logits: Float32Array, from: number): number {
 }
 
 /**
- * Throws when the model never says it's done, so a stuck clip is a failure and not a page of repeated words. Between its
- * steps it asks whether the text is still `wanted`, and answers null when it isn't.
+ * Throws when the model never says it's done, so a stuck clip is a failure and not a page of repeated words. Before
+ * it starts and between its steps it asks whether the text is still `wanted`, and answers null when it isn't.
  */
 export async function transcribe(model: SpeechModel, audio: Float32Array, wanted: () => Promise<boolean> = async () => true): Promise<string | null> {
   const { tensor } = model
+  // The encoder can't be stopped halfway, so this is the last moment to save its work.
+  if (!await wanted()) return null
   if (audio.length > MAX_CLIP_SECONDS * RATE) throw new Error('The clip is longer than the dictation model takes.')
   const { data, frames } = logMel(audio, model.tables)
   const sound = { input_features: tensor('float32', data, [1, frames, MELS]), 'input.attention_mask': tensor('bool', new Uint8Array(frames).fill(1), [1, frames]) }

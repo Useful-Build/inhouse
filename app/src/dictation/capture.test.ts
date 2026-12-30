@@ -37,11 +37,11 @@ const say = (seconds: number, loudness: number) => port.onmessage!({ data: new F
 describe('capture', () => {
   it('turns the microphone off when the recorder cannot start', async () => {
     addModule = async () => { throw new Error('no worklet') }
-    await expect(capture(listener().transcribe, () => {})).rejects.toThrow('no worklet')
+    await expect(capture(listener().transcribe, () => {}, () => true)).rejects.toThrow('no worklet')
     expect(off()).toBe(true)
   })
   it('hands over what was said at the end, with the microphone off, and closes once however often it is told', async () => {
-    const recording = await capture(listener().transcribe, () => {})
+    const recording = await capture(listener().transcribe, () => {}, () => true)
     say(1, 0.2)
     expect(off()).toBe(false)
     const texts = await recording.stop()
@@ -52,10 +52,10 @@ describe('capture', () => {
   })
   it('hands over nothing for silence, or when it is dropped', async () => {
     const heard = listener()
-    const silent = await capture(heard.transcribe, () => {})
+    const silent = await capture(heard.transcribe, () => {}, () => true)
     say(1, 0)
     expect(await silent.stop()).toEqual([])
-    const dropped = await capture(heard.transcribe, () => {})
+    const dropped = await capture(heard.transcribe, () => {}, () => true)
     say(1, 0.2)
     dropped.drop()
     expect(off()).toBe(true)
@@ -63,7 +63,7 @@ describe('capture', () => {
   })
   it('has the words ready at a pause, and tells the model to stop when the recording is dropped', async () => {
     const heard = listener()
-    const recording = await capture(audio => ({ ...heard.transcribe(audio), text: new Promise(() => {}) }), () => {})
+    const recording = await capture(audio => ({ ...heard.transcribe(audio), text: new Promise(() => {}) }), () => {}, () => true)
     say(1, 0.2)
     say(0.2, 0)
     await vi.waitFor(() => expect(heard.lengths).toEqual([1.2 * RATE]))
@@ -71,11 +71,11 @@ describe('capture', () => {
     recording.drop()
     expect(heard.cancelled).toHaveBeenCalledTimes(1)
   })
-  it.each([['the browser gives the model one thread', false, 8], ['the computer has too few', true, 2]])('waits for Finish when %s', async (_, isolated, hardwareConcurrency) => {
+  it.each([['the browser gives the model one thread', false, 8, true], ['the computer has too few', true, 2, true], ['the model is still loading', true, 8, false]])('waits for Finish when %s', async (_, isolated, hardwareConcurrency, ready) => {
     vi.stubGlobal('crossOriginIsolated', isolated)
     vi.stubGlobal('navigator', { ...navigator, hardwareConcurrency })
     const heard = listener()
-    const recording = await capture(heard.transcribe, () => {})
+    const recording = await capture(heard.transcribe, () => {}, () => ready)
     say(1, 0.2)
     say(0.4, 0)
     await new Promise(resolve => setTimeout(resolve))
@@ -84,7 +84,7 @@ describe('capture', () => {
   })
   it('never sends sound that was dropped before it was ready to go', async () => {
     const heard = listener()
-    const recording = await capture(heard.transcribe, () => {})
+    const recording = await capture(heard.transcribe, () => {}, () => true)
     say(1, 0.2)
     say(0.2, 0)
     recording.drop()
@@ -93,7 +93,7 @@ describe('capture', () => {
   })
   it('says when the microphone goes away', async () => {
     const gone = vi.fn()
-    await capture(listener().transcribe, gone)
+    await capture(listener().transcribe, gone, () => true)
     tracks[0]!.onended!()
     expect(gone).toHaveBeenCalledTimes(1)
   })

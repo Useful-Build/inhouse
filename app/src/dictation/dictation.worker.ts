@@ -142,8 +142,6 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     case 'transcribe':
       waiting.add(data.id)
       queue = queue.then(async () => {
-        await listen()
-        if (!waiting.has(data.id)) return
         try {
           if (!model) throw new Error('The dictation model is not loaded.')
           const text = await transcribe(await model, data.audio, async () => { await listen(); return waiting.has(data.id) })

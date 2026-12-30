@@ -29,8 +29,11 @@ async function atModelRate(samples: Float32Array<ArrayBuffer>, rate: number): Pr
   return (await offline.startRendering()).getChannelData(0) as Float32Array<ArrayBuffer>
 }
 
-/** `transcribe` gets sound at the rate the model hears. `onEnd` hears a microphone that went away. */
-export async function capture(transcribe: (audio: Float32Array<ArrayBuffer>) => Clip, onEnd: () => void): Promise<Capture> {
+/**
+ * `transcribe` gets sound at the rate the model hears. `onEnd` hears a microphone that went away. `ready` is whether the
+ * model is loaded: a guess made before that would only stand in the way of the real text.
+ */
+export async function capture(transcribe: (audio: Float32Array<ArrayBuffer>) => Clip, onEnd: () => void, ready: () => boolean): Promise<Capture> {
   const stream = await openMicrophone()
   let context: AudioContext | null = null
   try {
@@ -63,7 +66,7 @@ export async function capture(transcribe: (audio: Float32Array<ArrayBuffer>) => 
       const text = clip.then(sent => sent.text)
       text.catch(() => {}) // `stop` hands it on; text nobody wants any more isn't read.
       return { text, cancel: () => wanted.abort() }
-    }, { ahead: canGuessAhead() })
+    }, { ahead: () => canGuessAhead() && ready() })
 
     node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
       for (let from = 0; from < data.length;) {

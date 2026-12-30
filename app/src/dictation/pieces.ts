@@ -43,8 +43,8 @@ interface Guess {
 
 const firstWord = (text: string): string => /^[A-Za-z']*/.exec(text)![0]
 
-/** Without `ahead` nothing is guessed: a piece is transcribed once it's finished. */
-export function makePieces(transcribe: (blocks: readonly Float32Array[]) => Clip, { ahead = true, cutEarly = CUT_EARLY }: { ahead?: boolean; cutEarly?: boolean } = {}): Pieces {
+/** While `ahead` says no nothing is guessed: a piece is transcribed once it's finished. */
+export function makePieces(transcribe: (blocks: readonly Float32Array[]) => Clip, { ahead = () => true, cutEarly = CUT_EARLY }: { ahead?: () => boolean; cutEarly?: boolean } = {}): Pieces {
   const minVoice = MIN_VOICE[cutEarly ? 'early' : 'late']
   const texts: Promise<string>[] = []
   /** The open piece. */
@@ -57,8 +57,9 @@ export function makePieces(transcribe: (blocks: readonly Float32Array[]) => Clip
   let earlier: { said: string; blocks: number }[] = []
 
   const voiceIn = (from: number, to: number): number => loudness.slice(from, to).filter(l => l >= SILENCE).length
+  /** The room is what was heard before `from`, so a soft word is never its own measure. The pause just before counts by itself: in all the talk its quiet may not show. */
   const hushed = (from: number, to: number): boolean => {
-    const hush = hushOf(loudness)
+    const hush = Math.min(hushOf(loudness.slice(0, from)), hushOf(loudness.slice(Math.max(0, from - GUESS_PAUSE), from)))
     return loudness.slice(from, to).every(l => l < hush)
   }
   /** Nobody spoke since the guess, not even softly, so it has every word of the first `to` blocks. */
@@ -110,7 +111,7 @@ export function makePieces(transcribe: (blocks: readonly Float32Array[]) => Clip
   const guessDue = (): boolean => {
     const now = loudness.length
     // One at a time. The one that's running may still settle its part, which leaves less for the next.
-    if (!ahead || guess?.running || now < MIN_PIECE || voiceIn(0, now) === 0 || quietAtEnd(loudness) < GUESS_PAUSE || guessed(now)) return false
+    if (!ahead() || guess?.running || now < MIN_PIECE || voiceIn(0, now) === 0 || quietAtEnd(loudness) < GUESS_PAUSE || guessed(now)) return false
     // A breath or a soft word in the pause that was guessed already: again only once that's over.
     return !guess || voiceIn(guess.blocks, now) > 0 || hushed(now - GUESS_PAUSE, now)
   }

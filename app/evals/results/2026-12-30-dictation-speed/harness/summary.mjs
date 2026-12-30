@@ -10,7 +10,7 @@ const at = (list, share) => sorted(list)[Math.ceil(share * list.length) - 1]
 const ms = n => `${Math.round(n)} ms`
 const row = (...cells) => `| ${cells.join(' | ')} |`
 const table = (head, body) => [row(...head), row(...head.map(() => '---')), ...body.map(cells => row(...cells))]
-const median = list => at(list, 0.5)
+const median = list => { const s = sorted(list); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 }
 
 /** Errors over words for the whole set, by the repo's own scorer. The leaderboard's normalised figure comes from real.py. */
 function corpus(pairs) {
@@ -40,7 +40,7 @@ export function summary(results) {
     const groups = Map.groupBy(results.live, r => [r.side, `${r.threads}`, r.cold ? 'cold' : 'warm', r.kind].join('|'))
     out.push(...table(['Side', 'Threads', 'Start', 'Clip', 'Runs', 'p50', 'p95', 'Worst', 'Stop after 0.3 s', '0.6 s', '1 s'], [...groups].map(([key, runs]) => {
       const all = runs.map(r => r.ms)
-      return [...key.split('|'), runs.length, ms(at(all, 0.5)), ms(at(all, 0.95)), ms(Math.max(...all)), ...[0.3, 0.6, 1].map(lag => runs.filter(r => r.lag === lag).map(r => Math.round(r.ms)).join(', ') || '-')]
+      return [...key.split('|'), runs.length, ms(median(all)), ms(at(all, 0.95)), ms(Math.max(...all)), ...[0.3, 0.6, 1].map(lag => runs.filter(r => r.lag === lag).map(r => Math.round(r.ms)).join(', ') || '-')]
     })))
     out.push('With under 20 runs the p95 is the slowest one.')
     const last = results.sides.at(-1).label

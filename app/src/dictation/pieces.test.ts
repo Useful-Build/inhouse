@@ -12,7 +12,7 @@ const SOFT = 0.004
 const blocksIn = (seconds: number) => Math.round(seconds / BLOCK_SECONDS)
 
 /** Each block holds its own number, so a clip's text can say which blocks it heard. */
-function setUp(how: { ahead?: boolean; cutEarly?: boolean } = {}) {
+function setUp(how: { ahead?: () => boolean; cutEarly?: boolean } = {}) {
   let next = 0
   const clips: { from: number; to: number; loud: number[]; cancelled: boolean; answer: (text: string) => Promise<void>; fail: () => Promise<void> }[] = []
   const loud = new Set<number>()
@@ -72,7 +72,7 @@ describe('transcribing ahead', () => {
     expect(await text).toEqual(['all of it'])
   })
   it('transcribes only finished pieces when the model is too slow to guess ahead', async () => {
-    const t = setUp({ ahead: false })
+    const t = setUp({ ahead: () => false })
     t.talk(4)
     t.pause(0.5)
     t.talk(9)
@@ -176,14 +176,25 @@ describe('transcribing ahead', () => {
     await t.clips[2]!.answer('Refund it for Maya. Then tell her. She waits.')
     expect(await t.end()).toEqual(['Refund it for Maya. Then tell her. She waits.'])
   })
-  it('hears words said too softly to count as a voice, after the pause that was guessed', async () => {
+  it('starts to guess in the pause it is in once it may', () => {
+    let ready = false
+    const t = setUp({ ahead: () => ready })
+    t.talk(1)
+    t.pause(0.5)
+    expect(t.clips).toHaveLength(0)
+    ready = true
+    t.pause(0.02)
+    expect(t.clips).toHaveLength(1)
+  })
+  // After 10 s of talk the quiet moments are too few to show in the whole, and the soft word itself is the quietest part.
+  it.each([4, 10])('hears words said too softly to count as a voice, after the pause that was guessed and %i s of talk', async seconds => {
     const t = setUp()
-    t.talk(4)
+    t.talk(seconds)
     t.pause(0.3)
     await t.clips[0]!.answer('Ship it today.')
     t.whisper(0.4)
     const text = t.end()
-    expect(t.clips[1]).toMatchObject({ from: 0, to: blocksIn(4.7) })
+    expect(t.clips[1]).toMatchObject({ from: 0, to: blocksIn(seconds + 0.7) })
     void t.clips[1]!.answer('Ship it today, please.')
     expect(await text).toEqual(['Ship it today, please.'])
   })
@@ -259,7 +270,7 @@ describe('transcribing ahead', () => {
   // A model that hears every word, ends each clip with a full stop and starts it with a capital, as the real one does.
   const part = fc.record({ talk: fc.double({ min: 0.1, max: 4, noNaN: true }), pause: fc.double({ min: 0.2, max: 2, noNaN: true }), mark: fc.constantFrom('', '', ',', '.'), answers: fc.boolean() })
   test.prop([fc.array(part, { minLength: 1, maxLength: 24 }), fc.boolean(), fc.boolean()])('every word is written once and in order, whenever the model answers', async (parts, ahead, cutEarly) => {
-    const t = setUp({ ahead, cutEarly })
+    const t = setUp({ ahead: () => ahead, cutEarly })
     /** The word each block belongs to. */
     const wordAt = new Map<number, number>()
     const letters = (n: number) => `w${String.fromCharCode(97 + (n % 26))}${n >= 26 ? 'x' : 'y'}`

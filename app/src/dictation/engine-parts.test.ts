@@ -1,6 +1,6 @@
 // The parts of the engine that need no model: the log-mel picture, the token text, the unpacking and the cuts at pauses.
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { HOP, logMel, MELS, readTables, type MelTables } from './features'
 import { BLOCK_SECONDS, cutAt, hushOf, SILENCE } from './pauses'
 import { readTokenizer } from './tokens'
@@ -147,6 +147,13 @@ describe('writing a clip down', () => {
     const s = scripted([5, 6, 5])
     expect(await transcribe(s.model, clip, async () => s.inputs.length < 2)).toBeNull()
     expect(s.inputs).toHaveLength(2)
+    expect(s.open()).toBe(0)
+  })
+  it('never starts on a clip that was cancelled while it waited', async () => {
+    const s = scripted([5])
+    const encoder = vi.spyOn(s.model.encoder, 'run')
+    expect(await transcribe(s.model, clip, async () => false)).toBeNull()
+    expect(encoder).not.toHaveBeenCalled()
     expect(s.open()).toBe(0)
   })
   it('frees the memory it took outside JavaScript', async () => {

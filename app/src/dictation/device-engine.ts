@@ -183,9 +183,11 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
     },
     cancelDownload() { post({ type: 'remove' }) },
     async listen(onEnd): Promise<Listening> {
-      const sound = await deps.capture(transcribe, onEnd)
+      let ready = false
+      const sound = await deps.capture(transcribe, onEnd, () => ready)
       // The model loads while they talk. `finish` waits for it, and says so if it can't.
       const model = load()
+      model.then(() => { ready = true }, () => {})
       return {
         level: sound.level,
         cancel: sound.drop,

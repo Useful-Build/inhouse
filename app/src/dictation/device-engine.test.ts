@@ -21,15 +21,16 @@ const second = () => new Float32Array(16_000)
 function setUp() {
   const workers: FakeWorker[] = []
   let transcribe: ((audio: Float32Array<ArrayBuffer>) => Clip) | null = null
+  let ready = () => false
   const said: Promise<string>[] = []
   const sound: Capture = { level: () => 0.5, stop: vi.fn(async () => said), drop: vi.fn() }
   let at = 0
   const engine = makeDeviceEngine({
     startWorker: () => { const w = new FakeWorker(); workers.push(w); return w },
-    capture: async write => { transcribe = write; return sound },
+    capture: async (write, _, loaded) => { transcribe = write; ready = loaded; return sound },
     now: () => at,
   })
-  return { engine, sound, workers, worker: () => workers.at(-1)!, talk: (audio = second()) => { const clip = transcribe!(audio); said.push(clip.text); return clip }, pass: (ms: number) => { at += ms } }
+  return { engine, sound, workers, ready: () => ready(), worker: () => workers.at(-1)!, talk: (audio = second()) => { const clip = transcribe!(audio); said.push(clip.text); return clip }, pass: (ms: number) => { at += ms } }
 }
 
 beforeEach(() => {
@@ -165,6 +166,17 @@ describe('listening', () => {
     t.worker().say({ type: 'text', id: 0, text: 'too late' })
     clip.cancel()
     expect(t.worker().heard.filter(m => m.type === 'cancel')).toHaveLength(1)
+  })
+  it('guesses nothing ahead until the model is loaded', async () => {
+    const t = setUp()
+    await t.engine.listen(() => {})
+    expect(t.ready()).toBe(false)
+    t.worker().say({ type: 'loaded' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(t.ready()).toBe(true)
+    await t.engine.listen(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    expect(t.ready()).toBe(true)
   })
   it('answers nothing for silence without waiting for the model', async () => {
     const t = setUp()
