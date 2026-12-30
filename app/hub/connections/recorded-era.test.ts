@@ -92,6 +92,19 @@ describe('a stale recorded era', () => {
     expect(sent).toEqual(['initialize', 'server/discover', 'tools/call'])
   })
 
+  it.each([
+    ['an error with no id', () => Response.json({ jsonrpc: '2.0', id: null, error: { code: -32601, message: 'x' } })],
+    ['a stream that is not text', () => new Response(new Uint8Array([0xff, 0xfe]), { headers: { 'Content-Type': 'text/event-stream' } })],
+  ])('a server that answers the old handshake 200 with %s is probed, and the call still goes out', async (_name, refusal) => {
+    await live(OPEN)
+    through = async (req, next) => ((await req.clone().text()).includes('"initialize"') ? refusal() : next(req))
+    for (const call of [read, write]) {
+      cold('legacy')
+      expect(await call()).toMatchObject({ ok: true, value: { era: 'modern' } })
+      expect(sent).toEqual(['initialize', 'server/discover', 'tools/call'])
+    }
+  })
+
   it('a 429 to the handshake is a rate limit: nothing more is sent', async () => {
     await live(URL_2025)
     through = async () => new Response('', { status: 429 })

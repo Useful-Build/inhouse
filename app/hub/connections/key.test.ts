@@ -400,9 +400,13 @@ describe('a 2025 server that refuses the probe for its method, not the key', () 
     expect(raw(x, id)).toMatchObject({ state: 'live', lastError: null })
     expect(raw(x, id).key).not.toBeNull()
     // The control: once the server refuses the key itself (every request 401), the read ends it as before.
+    // On the recorded era: its handshake refused, then the probe and the handshake after it, and only then the key is.
     x.through.fn = async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } })
+    x.w.store(id).put('record', { ...raw(x, id), binding: { ...raw(x, id).binding, era: 'legacy' } })
     x.w.evict(id)
+    const sentBefore = x.seen.length
     expect(await read(x, 'notes_search', { query: 'fern' }, id)).toMatchObject({ ok: false, error: { code: 'needs_key' } })
+    expect(x.seen.slice(sentBefore).map(s => (JSON.parse(s.body) as { method: string }).method)).toEqual(['initialize', 'server/discover', 'initialize'])
     expect(raw(x, id)).toMatchObject({ state: 'needs_key', key: null })
   })
 })

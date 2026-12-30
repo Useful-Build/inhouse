@@ -701,6 +701,8 @@ async function callAttempt(deps: SdkDeps, target: McpTarget, call: McpToolCall, 
     if (!negotiated.ok && recorded && handshakeRefused(op)) {
       await conn.client.close()
       conn = connection(op, target, null)
+      // A refusal with no answer to the request's own id was read as lost, which aborted the signal the call would use.
+      if (op.abort.signal.aborted) op.abort = new AbortController()
       prior = null
       negotiated = await negotiate(op, conn, target, null)
     }
