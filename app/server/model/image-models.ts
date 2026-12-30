@@ -141,15 +141,18 @@ const GPT_25_TOKENS: GptTokens = { ...GPT_26_TOKENS, low: [196, 158], medium: [4
  * high, 23 at xhigh and 41 at max; Sunburst 50, 82 and 135 to 166. A request cut short is paid for and lost, so each has room.
  */
 const FLARE_MS = { low: 60_000, medium: 60_000, high: 60_000, xhigh: 120_000, max: 120_000 } as const
-const SUNBURST_MS = { low: 60_000, medium: 60_000, high: 120_000, xhigh: 240_000, max: 240_000 } as const
+const SUNBURST_MS = { low: 60_000, medium: 120_000, high: 120_000, xhigh: 240_000, max: 240_000 } as const
 
 const NANO_RATES: TokenRates = { textIn: 1.5, imageIn: 1.5, imageOut: 30, textOut: 7.5 }
 const NANO_TOKENS: Readonly<Record<ImageResolution, number>> = { '1K': 1120, '2K': 1680, '4K': 3780 }
 /** Google gives no figure for what a picture's thinking comes to: this is ours, at its lowest level. */
 const NANO_THINKING_TOKENS = 1000
 
-/** The most tokens one reference comes to: OpenAI's last published rule for one going in, and Google's for one it enlarges. */
-const GPT_REFERENCE_TOKENS = 6240
+/**
+ * The most tokens one reference comes to: Google's figure for one it enlarges, and an estimate for GPT Image, as OpenAI gives none
+ * for these models. It's the most its last published rule (GPT Image 1) comes to: 6,240, and 65 with 129 for each of 4 tiles.
+ */
+const GPT_REFERENCE_TOKENS = 6821
 const NANO_REFERENCE_TOKENS = 1120
 
 const worstOf = (rates: TokenRates, prompt: string, references: number, eachReference: number, imageOut: number, textOut = 0) =>
@@ -189,7 +192,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   }, GPT_26_TOKENS),
   'openai/gpt-image-2.5-sunburst': gptImage({
     id: 'openai/gpt-image-2.5-sunburst', name: 'GPT Image 2.5 Sunburst', requestMs: SUNBURST_MS,
-    best: 'about 1 cent at low quality and 21 at max, more with references: leads blind tests on commercial design, text and edits over several rounds; as slow',
+    best: 'about 0.6 cents at low quality and 21 at max, more with references: leads blind tests on commercial design, text and edits over several rounds; slow, up to 4 minutes at xhigh or max',
   }, GPT_25_TOKENS),
   'google/nano-banana-3': {
     id: 'google/nano-banana-3', name: 'Nano Banana 3', short: 'Nano Banana',

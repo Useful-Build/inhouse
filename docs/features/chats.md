@@ -631,7 +631,7 @@ Chat: pictures the agent makes
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
             and cut-out is made through OpenRouter, with the key stored on the brand's AI Gateway, and booked at what
             OpenRouter says it billed. The brand's default model makes them (FLUX 3.1 until an Admin picks another) unless the agent picks one that suits the job better;
-            a GPT Image picture may take 2 minutes at Extra high or Max, and 4 on Sunburst, which makes at most 5 a call at those two (fewer with large photos): more are refused before any is paid for;
+            a GPT Image picture may take 2 minutes on Sunburst at Medium or High and on Flare at Extra high or Max, and 4 on Sunburst at Extra high or Max. One call makes at most 5 of the 4-minute ones; with over 4 MB of photos to work from, at most 3 of those and 6 of the 2-minute ones. More are refused before any is paid for;
             on FLUX, a photo over 16.7 megapixels or under 256 pixels on a side is refused before it's paid for, and the agent makes a copy that fits. An edit with no shape asked for takes the shape nearest to its first picture's that the
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the

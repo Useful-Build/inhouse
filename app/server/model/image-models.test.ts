@@ -29,12 +29,12 @@ describe('prices (failure 1)', () => {
       expect(FLUX.worstMicro({ prompt: 'a mug', aspect: '16:9', references })).toBe(15_000)
     }
   })
-  it("GPT holds OpenAI's table for the quality and size, a token a byte of prompt at $5, and 6,240 tokens a reference at $8", () => {
+  it("GPT holds OpenAI's table for the quality and size, a token a byte of prompt at $5, and 6,821 tokens a reference at $8", () => {
     const hold = (over: object, prompt = 'mug') => GPT.worstMicro({ prompt, references: 0, ...over })
     // Low by default: $0.02472 square, $0.01992 oblong; medium $0.04347 and $0.03396; high $0.05268 and $0.04116.
     expect([hold({}), hold({ aspect: '3:2' }), hold({ aspect: '2:3' })]).toEqual([24_720 + 15, 19_920 + 15, 19_920 + 15])
     expect([hold({ quality: 'medium' }), hold({ quality: 'medium', aspect: '3:2' }), hold({ quality: 'high' }), hold({ quality: 'high', aspect: '2:3' })]).toEqual([43_470 + 15, 33_960 + 15, 52_680 + 15, 41_160 + 15])
-    expect(hold({ references: 2 })).toBe(24_720 + 15 + 99_840)
+    expect(hold({ references: 2 })).toBe(24_720 + 15 + 2 * 54_568)
     // Bytes, not characters: never under the tokens it can come to.
     expect(hold({}, '日本')).toBe(24_720 + 30)
   })
@@ -51,7 +51,7 @@ describe('prices (failure 1)', () => {
       expect(model.aspects.map(aspect => hold({ quality, aspect })), quality).toEqual([square, oblong, oblong].map(usd => Math.round(usd * 1e6) + 15))
       expect(hold({ quality }), `${quality}, no shape named`).toBe(hold({ quality, aspect: '1:1' }))
     })
-    expect(hold({ quality: 'max', references: 16 })).toBe(210_720 + 15 + 16 * 49_920)
+    expect(hold({ quality: 'max', references: 16 })).toBe(210_720 + 15 + 16 * 54_568)
   })
   it("Nano Banana holds Google's table for the resolution, 1,000 tokens of thinking at $7.50, and 1,120 a reference at $1.50", () => {
     const hold = (over: object) => NANO.worstMicro({ prompt: 'mugs', references: 0, ...over })

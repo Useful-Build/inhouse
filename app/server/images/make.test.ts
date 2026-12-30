@@ -186,6 +186,9 @@ describe('a call that works (failures 1 and 5)', () => {
     expect(await makeImages(run(), ask({ model: SUNBURST, count: 6, quality: 'max' }), w.d)).toEqual({ refused: 'too_slow', most: 5 })
     expect([w.sent, w.rpc.calls, await rows()]).toEqual([[], [], []])
     expect(madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 6, quality: 'medium' }), w.d)).made).toHaveLength(6)
+    // Ten need two rounds, each with its save in between, and both fit.
+    expect(madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 10, quality: 'medium' }), w.d)).made).toHaveLength(10)
+    expect(w.sent.at(-1)!.timeoutMs).toBe(120_000)
     expect(ADMIT_MS + WORK_MS + DOWNLOAD_MS).toBeLessThan(INHOUSE_CALL_MS)
   })
   it('one whose answer gives no usage is booked at what was held for it, never less', async () => {
@@ -562,6 +565,14 @@ describe("the agent's own files and a mask", () => {
     expect(await files.outputState(id)).toBe('pending')
     await lent('outputs/old.png', await picture(), 't_other')
     expect(await makeImages(run(), ask({ references: ['outputs/old.png'] }), w.d)).toEqual({ refused: 'reference_not_found', fileIds: ['outputs/old.png'] })
+  })
+  it('with over 4 MB to work from fewer go out at once, so one call has time for fewer slow pictures', async () => {
+    const id = await lent('outputs/photo.png', await picture())
+    await db.prepare('UPDATE chat_files SET bytes = 5000000 WHERE id = ?').bind(id).run()
+    const w = world(flux)
+    const call = (quality: 'max' | 'high', count: number) => makeImages(run(), ask({ model: SUNBURST, references: ['outputs/photo.png'], quality, count }), w.d)
+    expect([await call('max', 4), await call('high', 7)]).toEqual([{ refused: 'too_slow', most: 3 }, { refused: 'too_slow', most: 6 }])
+    expect(w.rpc.calls).toEqual([])
   })
   it('a mask goes beside the references, and the edit is held and booked at the price of its size', async () => {
     const [photo, mask] = [await sized(2000, 1000), await sized(2000, 1000)]

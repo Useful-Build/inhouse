@@ -107,6 +107,10 @@ describe("what the brand's Admins chose", () => {
     await d.call({ prompt: 'p', model: SUNBURST_25, quality: 'xhigh' })
     expect(d.asks.map(({ ask }) => [ask.model.id, ask.quality])).toEqual([[GPT, 'medium'], [SUNBURST, 'max'], [SUNBURST_25, 'low'], [SUNBURST_25, 'xhigh']])
   })
+  it("2.5 Sunburst's words stand alone: with 2.6 Sunburst off they still say it's slow, and its own price", () => {
+    const words = makeImageWords(imageChoices({ 'im:sunburst:on': 'off' }))
+    expect(words).toMatch(/`openai\/gpt-image-2\.5-sunburst` is about 0\.6 cents at low quality[^`]*; slow, up to 4 minutes at xhigh or max;/)
+  })
   it('a model that is off is refused by name with the ones that are on, and none of them takes its place', async () => {
     const d = door(undefined, imageChoices({ 'im:flux:on': 'off', 'im:nano:on': 'off', ...NO_SUNBURST }))
     const r = await d.call({ prompt: 'p', model: FLUX, references: [REF], mask: 'outputs/mask.png' })

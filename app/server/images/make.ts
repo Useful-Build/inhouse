@@ -47,7 +47,7 @@ const CUTOUTS_AT_ONCE_HEAVY = 2
 const HEAVY_REFERENCES_BYTES = 4 * 1024 * 1024
 /** The gate's answer, all the requests, then one download: together under what the agent waits for (`INHOUSE_CALL_MS`, runner/src/session/call-ms.ts). */
 export const ADMIT_MS = 20_000
-export const WORK_MS = 250_000
+export const WORK_MS = 300_000
 export const DOWNLOAD_MS = 20_000
 /** The call's lease at the gate is 60 seconds. */
 const RENEW_EVERY_MS = 20_000
@@ -288,8 +288,9 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   const large = (ask.resolution ?? '1K') !== '1K' || mask !== undefined
   const lanes = large || total > HEAVY_REFERENCES_BYTES ? AT_ONCE_HEAVY : AT_ONCE
   const callMs = model.requestMs?.[ask.quality ?? 'low'] ?? IMAGE_CALL_MS
-  // One still out when the time is up is paid for and lost, so a call that may not finish isn't started.
-  const most = model.several ? count : Math.floor(WORK_MS / callMs) * lanes
+  // One still out when the time is up is paid for and lost, so a call that may not finish isn't started. A lane saves each
+  // picture before it asks for its next; the last one's save has its own time after the work's.
+  const most = model.several ? count : Math.floor((WORK_MS + DOWNLOAD_MS) / (callMs + DOWNLOAD_MS)) * lanes
   if (count > most) return { refused: 'too_slow', most }
   const ending = endingOf(model.body(sent, 1))
   const mark = newMark()
