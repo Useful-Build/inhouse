@@ -359,9 +359,9 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
 
 /**
  * The hits in `text` from `from`, of matches that start before `until` (a value may run on past it). With `stretches`,
- * those of matches that start in one of them, in order.
+ * those of matches that start in one of them, in order. `inBlocks`: also those that end inside a key block's own hit.
  */
-function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edgeAtStart = false, until = Infinity, markedAt: (i: number) => boolean = () => false, stretches: readonly Stretch[] = [], reach = knownReach(text, scanner)): Hit[] {
+function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edgeAtStart = false, until = Infinity, markedAt: (i: number) => boolean = () => false, stretches: readonly Stretch[] = [], reach = knownReach(text, scanner), inBlocks = false): Hit[] {
   const hits: Hit[] = []
   const longest = scanner.cutNeedles[0]?.needle.length ?? 0
   // Whether a hit starts at `i`, or a marker stands there. Without `names`, a name's match doesn't count: reading one may
@@ -485,11 +485,14 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
     if (found.hit !== undefined) hits.push({ ...found.hit, end: hitEnd })
     // A block with no END line is read wide, over what follows its key; that is read too, as the text it is: a name in
     // it whose value runs on past where the block stops (by at most `TAIL`, so blocks in a row cost no more than
-    // that each). It holds no other block's start, so this goes one level deep.
+    // that each). It holds no other block's start, so this goes one level deep. What ends inside the block is hidden with
+    // it, so unless `inBlocks` asks for it, only where a hit can run past its end is read again.
     if (m.groups!.pem !== undefined && m.groups!.pemEnd === undefined && found.hit !== undefined && (until === Infinity || stretches.length > 0)) {
       const body = text.indexOf('-----', m.index + 10) + 5
       const to = Math.min(text.length, found.hit.end + TAIL)
-      for (const h of scanHits(text.slice(body, to), levels?.subarray(body, to) ?? null, scanner, 0, false, found.hit.end - body, (i) => markedAt(body + i))) {
+      const [within, withinLevels, blockEnd] = [text.slice(body, to), levels?.subarray(body, to) ?? null, found.hit.end - body]
+      const last = inBlocks ? [] : stretchesBefore(within, withinLevels, [{ start: blockEnd, end: blockEnd }])
+      for (const h of scanHits(within, withinLevels, scanner, 0, false, blockEnd, (i) => markedAt(body + i), last)) {
         hits.push({ start: body + h.start, end: body + h.end, kind: h.kind })
       }
     }
@@ -514,7 +517,7 @@ const knownWords = (text: string, reach: Int32Array | null): Hit[] =>
 /**
  * The hits in `text`, read in its decoded view and mapped back, a known value cut short at its end included. `marked`:
  * where a marker will stand that the scan doesn't see, read as a marker by every rule that asks what follows a word.
- * `values`: only the hits that may run into one of these spans, in order and apart, are asked for.
+ * `values`: only the hits that may run into one of these spans, in order and apart, are asked for, inside a key block too.
  */
 function textHits(text: string, scanner: Scanner, marked: readonly number[], values?: readonly Hit[]): Hit[] {
   const { views, layers, levels } = decodedLayers(text)
@@ -523,7 +526,7 @@ function textHits(text: string, scanner: Scanner, marked: readonly number[], val
   const inView = values?.map((v) => ({ start: inLastLayer(layers, 0, v.start), end: inLastLayer(layers, 0, v.end) }))
   const reach = knownReach(view, scanner)
   const stretches = inView === undefined ? [] : stretchesBefore(view, levels, inView)
-  let hits = [...scanHits(view, levels, scanner, 0, false, Infinity, (i) => markedInView.has(i), stretches, reach), ...knownWords(view, reach)]
+  let hits = [...scanHits(view, levels, scanner, 0, false, Infinity, (i) => markedInView.has(i), stretches, reach, values !== undefined), ...knownWords(view, reach)]
   // A value cut short is looked for in every layer: one holding `%XX` reads shorter once decoded with the text around
   // it (`Ab%41%42` is `AbAB`), so 8 of its own characters can read as fewer in the last.
   let cut = -1
@@ -563,7 +566,7 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
     if (pre[k]!.start < end) continue
     const start = pre[k]!.start === 0 ? 0 : written.lastIndexOf('\n', pre[k]!.start - 1) + 1
     end = written.indexOf('\n', pre[k]!.end) + 1 || written.length
-    for (const h of textHits(written.slice(start, end), scanner, [])) raw.push({ start: h.start + start, end: h.end + start, kind: h.kind })
+    for (const h of textHits(written.slice(start, end), scanner, [], [])) raw.push({ start: h.start + start, end: h.end + start, kind: h.kind })
   }
   if (written.includes('\n')) for (const h of textHits(written, scanner, [], pre)) raw.push(h)
   // Both in order, each value found once: `pre` is in order and apart.

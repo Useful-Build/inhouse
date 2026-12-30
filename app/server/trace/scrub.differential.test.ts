@@ -272,6 +272,12 @@ const PINNED: [text: string, known: string[], once: string][] = [
   // earlier hit took, and quoted parameters left open on two lines.
   [`%20p%40ss12word${BEGIN}\nMII hunter2-hunter2/ab+c\nAuthorization: Bearer\nhunter2-hunter2/ab+c x`, ['p%40ss12word', 'hunter2-hunter2/ab+c'], '%20[secret:known]\nAuthorization: [secret:bearer] x'],
   [`%20${LF}1234a${LF}1234abcd-5678${BEGIN} x\nmid line\nzz ${LF}1234abcd-5678 t`, [`${LF}1234abcd-5678`], '%20[secret:api_key] t'],
+  // One left open by an escaped quote reads on over the blank line; one after characters encoded deeper than its field.
+  ['%20hunter2-hunter2Authorization: Digest response=\\"6629fae49393a05397450978507c4ef1\n\nhunter2-hunter2 x', ['hunter2-hunter2'], '%20[secret:known]: [secret:bearer] x'],
+  ['%20hunter2-hunter2Authorization: Digest response=%41"6629fae49393a05397450978507c4ef1\nhunter2-hunter2 x', ['hunter2-hunter2'], '%20[secret:known]: [secret:bearer] x'],
+  ['%20hunter2-hunter2Authorization%3A Digest response%3D%2541%226629fae49393a05397450978507c4ef1\nhunter2-hunter2 x', ['hunter2-hunter2'], '%20[secret:known]%3A [secret:bearer] x'],
+  // A header inside a key block with no END line that starts well before the block's end and runs on past it.
+  [`x="${BEGIN}\nMII\nMII\nAuthorization: Digest a=${'k'.repeat(300)}, r="abc123" ok`, [], 'x="[secret:private_key]'],
   // The first block runs on into the line of the next one's BEGIN, up to the value there.
   [`%20Zq9wP3mN7vB2${BEGIN}\nMII Cookie: a=b; c=Zq9wP3mN7vB2${BEGIN}\n-----END PRIVATE KEY-----\nplain`, ['Zq9wP3mN7vB2'], '%20[secret:known]\n-----END PRIVATE KEY-----\nplain'],
   ['%20Zq9wP3mN7vB2Authorization: Digest nonce="ab\nAuthorization: Digest nonce="ab\nZq9wP3mN7vB2 x', ['Zq9wP3mN7vB2'], '%20[secret:known]: [secret:bearer]'],
