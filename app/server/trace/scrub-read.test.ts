@@ -15,6 +15,8 @@ describe('stretchesBefore: where a hit that runs into a known value can start', 
     ['back to a scheme that ends the line before', 'no\nAuthorization: Bearer \r\nxyVALUE', ['Authorization: Bearer \r\nxy']],
     ['back through every line that leaves a quoted parameter open', 'no\nDigest nonce="a\nDigest nonce="b\nVALUE', ['Digest nonce="a\nDigest nonce="b\n']],
     ['back to a key block still open', `no\nx ${BEGIN}\nMII\n\nVALUE`, [`x ${BEGIN}\nMII\n\n`]],
+    ['back to an open block up to the line of the next, then to that one', `${BEGIN}\nMII\na VALUE ${BEGIN}\nMII\nVALUE`, [`${BEGIN}\nMII\na VALUE ${BEGIN}\nMII\n`]],
+    ['back to the last of two open blocks only', `${BEGIN}\nMII\n${BEGIN}\nVALUE`, [`${BEGIN}\n`]],
     ['the closing line of a key block, and not past it', `${BEGIN}\nMII\n${END} VALUE\nVALUE`, [`${BEGIN}\nMII\n${END} `, '']],
     ['only its own line after a closed key block', `${BEGIN}\nMII\n${END}\nVALUE`, ['']],
   ]

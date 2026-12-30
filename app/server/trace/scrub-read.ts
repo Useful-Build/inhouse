@@ -239,14 +239,15 @@ export function stretchesBefore(text: string, levels: Levels, values: readonly {
     if (end === -1) end = text.length
     const words = text.slice(line, end)
     const edges = [...words.matchAll(BLOCK_EDGE)]
-    if (edges.length > 0) block = Math.min(block, from)
     for (; v < values.length && values[v]!.start <= end; v++) {
       const start = Math.min(from, block)
       const last = out.at(-1)
       if (last !== undefined && start <= last.until) last.until = values[v]!.start
       else out.push({ from: start, until: values[v]!.start })
     }
-    if (edges.at(-1)?.[1] === 'END') block = Infinity
+    // A block with no END line ends at the next one's BEGIN at the latest (`truncatedPemEnd`), so past this line only the
+    // last one counts.
+    if (edges.length > 0) block = edges.at(-1)![1] === 'BEGIN' ? from : Infinity
     const crossed = v > 0 && values[v - 1]!.end > end
     if (!crossed && !RUNS_ON.test(words)) from = end + 1
     line = end + 1

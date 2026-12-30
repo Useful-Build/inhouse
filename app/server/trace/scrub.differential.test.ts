@@ -270,6 +270,8 @@ const PINNED: [text: string, known: string[], once: string][] = [
   // earlier hit took, and quoted parameters left open on two lines.
   [`%20p%40ss12word${BEGIN}\nMII hunter2-hunter2/ab+c\nAuthorization: Bearer\nhunter2-hunter2/ab+c x`, ['p%40ss12word', 'hunter2-hunter2/ab+c'], '%20[secret:known]\nAuthorization: [secret:bearer] x'],
   [`%20${LF}1234a${LF}1234abcd-5678${BEGIN} x\nmid line\nzz ${LF}1234abcd-5678 t`, [`${LF}1234abcd-5678`], '%20[secret:api_key] t'],
+  // The first block runs on into the line of the next one's BEGIN, up to the value there.
+  [`%20Zq9wP3mN7vB2${BEGIN}\nMII Cookie: a=b; c=Zq9wP3mN7vB2${BEGIN}\n-----END PRIVATE KEY-----\nplain`, ['Zq9wP3mN7vB2'], '%20[secret:known]\n-----END PRIVATE KEY-----\nplain'],
   ['%20Zq9wP3mN7vB2Authorization: Digest nonce="ab\nAuthorization: Digest nonce="ab\nZq9wP3mN7vB2 x', ['Zq9wP3mN7vB2'], '%20[secret:known]: [secret:bearer]'],
   // A `code` whose value holds a space encoded deeper than its query (`%2520`): random up to the space, as it reads once
   // a marker after it cuts it there.

@@ -244,7 +244,7 @@ function read(text: string, levels: Levels, m: RegExpExecArray, contexts: Contex
 
 /** How far the known values in `text` reach (`needleReach`); null with none in it. */
 const knownReach = (text: string, scanner: Scanner): Int32Array | null =>
-  scanner.index !== null && text.search(scanner.needles!) !== -1 ? needleReach(text, scanner.index) : null
+  scanner.index !== null && text.search(scanner.needles!) !== -1 ? needleReach(text, scanner.index, scanner.needles!) : null
 
 // Where a hit really ends: past a known value it stops inside (a truncated key read to a quote in one), whose tail no
 // scrub would take again. Every occurrence, overlapping ones too, is found in one pass over the text.
