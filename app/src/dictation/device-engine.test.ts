@@ -139,6 +139,54 @@ describe('the download', () => {
   })
 })
 
+describe('removing it', () => {
+  const HERE = { type: 'checked', ready: true, bytes: DICTATION_MODEL_BYTES } as const
+  const GONE = { type: 'checked', ready: false, bytes: 0 } as const
+  /** An engine with the model on this computer, loaded when somebody dictated. */
+  async function withModel(loaded: boolean) {
+    const t = setUp()
+    const ready = t.engine.ready()
+    t.worker().say(HERE)
+    await ready
+    if (loaded) { await t.engine.listen(() => {}); t.worker().say({ type: 'loaded' }) }
+    return t
+  }
+  /** What became of a Remove, once the worker was asked. */
+  async function removing(t: ReturnType<typeof setUp>) {
+    let outcome = 'waiting'
+    t.engine.remove().then(() => { outcome = 'gone' }, (e: Error) => { outcome = e.message })
+    await vi.advanceTimersByTimeAsync(0)
+    expect([t.worker().last, outcome]).toEqual([{ type: 'erase' }, 'waiting'])
+    return async (answer: FromWorker) => { t.worker().say(answer); await vi.advanceTimersByTimeAsync(0); return outcome }
+  }
+  it('is done once the computer says the model is gone, ends the worker that held it, and dictation can be set up again', async () => {
+    const t = await withModel(true)
+    const answer = await removing(t)
+    expect(await answer(GONE)).toBe('gone')
+    expect(t.engine.status()).toMatchObject({ state: 'none', share: 0 })
+    expect(t.workers.map(w => w.ended)).toEqual([true])
+    t.engine.download()
+    expect([t.workers.length, t.worker().last]).toEqual([2, { type: 'download' }])
+    expect(t.engine.status().state).toBe('down')
+  })
+  it("fails when it's still here (another tab holds it), and what was set up keeps working", async () => {
+    const t = await withModel(true)
+    const answer = await removing(t)
+    expect(await answer(HERE)).toBe('The dictation model is still on this computer.')
+    expect(t.engine.status().state).toBe('ready')
+    expect(t.worker().ended).toBe(false)
+    await t.engine.listen(() => {})
+    expect(t.workers).toHaveLength(1)
+  })
+  it('fails when the worker cannot say, and the next question asks a new one', async () => {
+    const t = await withModel(false)
+    const answer = await removing(t)
+    expect(await answer({ type: 'check-failed', error: 'no storage' })).toBe('no storage')
+    void t.engine.ready()
+    expect([t.workers.length, t.worker().last]).toEqual([2, { type: 'check' }])
+  })
+})
+
 describe('listening', () => {
   const answer = (t: ReturnType<typeof setUp>, texts: string[]) => {
     const asked = t.worker().heard.filter(m => m.type === 'transcribe')

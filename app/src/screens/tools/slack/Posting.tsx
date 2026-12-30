@@ -14,7 +14,7 @@ import { useNotifyChannels } from '../../settings/notify-channels'
 import type { NotifyView } from '../../settings/content'
 import { ActionRow } from '../page/ActionRows'
 import { limitParts, turnOffWords, valuesOf } from '../page/ceiling-words'
-import { Limits } from '../page/Limits'
+import { Limits, useOpenForms } from '../page/Limits'
 import { saveCeiling, saveLimits } from '../page/save-limits'
 import { Row } from './row'
 
@@ -22,15 +22,16 @@ import { Row } from './row'
 function useSlackActions(on: boolean) {
   const [rows, setRows] = useState<CeilingRow[]>([])
   const [busy, setBusy] = useState(false)
+  const { typing, onForm } = useOpenForms()
   const read = useCallback(() => agent.ceiling().then(list => setRows(list.items.filter(r => r.tool === 'Slack')), (e: unknown) => {
     // The channels under it still show; the actions join them at the next read.
     console.warn("Inhouse: could not read Slack's limits.", e)
   }), [])
-  useLiveRead(['permissions'], read, { on, hold: busy })
+  useLiveRead(['permissions'], read, { on, hold: busy || typing })
   const put = (row: CeilingRow) => setRows(all => all.map(r => (r.operation === row.operation ? row : r)))
   const during = async <T,>(work: Promise<T>): Promise<T> => { setBusy(true); try { return await work } finally { setBusy(false) } }
   return {
-    rows, busy,
+    rows, busy, onForm,
     turn: (row: CeilingRow, enabled: boolean) => during(saveCeiling(row, { ...valuesOf(row), enabled }, { put, read })),
     limit: (row: CeilingRow, next: Parameters<typeof saveLimits>[1]) => during(saveLimits(row, next, { put, read })),
   }
@@ -52,7 +53,7 @@ export function Posting({ manage }: { manage: boolean }) {
             {actions.rows.map(r => (
               <ActionRow key={r.operation} hooks={{ 'data-ability': r.operation }} title={r.title} text={r.enabled ? limitParts(r)[0] : 'Off. Nothing is posted.'} what={`limits for ${r.title}`}
                 end={<Switch on={r.enabled} label={r.title} disabled={actions.busy} onChange={() => { if (r.enabled) setTurningOff(r); else void actions.turn(r, true) }} />}
-                detail={<Limits row={r} busy={actions.busy} onSave={next => actions.limit(r, next)} />} />
+                detail={<Limits row={r} busy={actions.busy} onForm={actions.onForm} onSave={next => actions.limit(r, next)} />} />
             ))}
           </ul>
         )}

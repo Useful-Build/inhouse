@@ -71,5 +71,5 @@ test('the sample brand still shows its own name and channel', async ({ page }) =
   await expect(side(page)).toContainText('Northline Outdoor')
   // Its Slack shows where the agent's permissions name it.
   await go(page, '#/settings/you-permissions')
-  await expect(page.locator('main [data-permission]').filter({ hasText: 'Dana Kim' })).toContainText('Slack · #ops-alerts')
+  await expect(page.locator('main [data-permission]').filter({ hasText: 'Dana Kim' })).toContainText('Dana Kim · #ops-alerts')
 })

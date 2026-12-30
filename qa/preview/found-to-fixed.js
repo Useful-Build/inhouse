@@ -1,7 +1,7 @@
 // Preview (demo build, no sign-in): "From found to fixed". (a) Today's oversold card: its fix button, one card with its
 // steps, Change something, a new version, one yes, the counted line in Handled today. (b) Busy morning's stopped fix: its
 // retry stops at step 2 and the card says what was done, what failed and what never ran, then a new card offers what is
-// left. (c) Settings: the Slack morning summary asks before it is on, and Actions and limits lists 12 Shopify actions.
+// left. (c) The Slack morning summary asks before it is on, and Shopify's Permissions lists its 12 changes.
 // The demo keeps fixes and the summary in memory, so the reload after each scenario switch starts from a clean day. The
 // scenario itself is saved: the finally puts Normal back.
 // qa-include: lib/demo.js
@@ -85,7 +85,7 @@ try {
 
   await qa.step("Slack: the morning summary asks before it's on", async () => {
     await pg.evaluate(() => { location.hash = "#/settings/team-slack"; });
-    await qa.click(main.getByRole("combobox", { name: "Morning summary: None" }), "Morning summary");
+    await qa.click(main.getByRole("combobox", { name: "Morning summary: Off" }), "Morning summary");
     await qa.click(pg.getByRole("option", { name: "#ops-alerts" }), "#ops-alerts");
     const ask = pg.getByRole("dialog", { name: "Post the morning summary in #ops-alerts?" });
     await qa.waitFor(ask, "It asks first", { timeout: 4000 });
@@ -94,15 +94,16 @@ try {
     await qa.waitFor(main.getByRole("combobox", { name: "Morning summary: #ops-alerts" }), "It's set", { timeout: 4000 });
   });
 
-  await qa.step("Actions and limits lists the new Shopify actions", async () => {
+  await qa.step("Shopify's Permissions lists the new actions", async () => {
     await pg.evaluate(() => { location.hash = "#/settings/team-ceiling"; });
-    const shopify = main.getByRole("region", { name: "Shopify" });
-    await qa.waitFor(shopify, "Shopify's actions", { timeout: 5000 });
-    await qa.check("12 actions", async () => (await shopify.getByRole("listitem").count()) === 12);
+    await qa.waitFor(main.getByRole("heading", { level: 1, name: "Shopify", exact: true }), "Shopify's page", { timeout: 5000 });
+    await qa.click(main.getByRole("button", { name: "Show all 12" }), "Show all 12");
+    const changes = main.locator('[data-permission-group="write"]');
+    await qa.check("12 actions", async () => (await changes.getByRole("listitem").count()) === 12);
     for (const name of ["Stop overselling", "Allow overselling", "Pause selling", "Resume selling", "Hold orders", "Release order holds"]) {
-      await qa.check(`${name}, with its switch`, async () => (await shopify.getByRole("switch", { name, exact: true }).count()) === 1);
+      await qa.check(`${name}, with its levels`, async () => (await changes.getByRole("radiogroup", { name: `Permission for ${name}`, exact: true }).count()) === 1);
     }
-    await shopify.getByRole("switch", { name: "Release order holds" }).scrollIntoViewIfNeeded();
+    await changes.getByRole("radiogroup", { name: "Permission for Release order holds" }).scrollIntoViewIfNeeded();
     await qa.hold(800);
   });
 } finally {

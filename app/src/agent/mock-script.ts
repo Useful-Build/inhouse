@@ -821,7 +821,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
         thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
-        parts: [{ type: 'text', text: "Read web pages is turned off in Settings, so I can't open that page. Turn on Read web pages under Settings > Web access and ask again." }],
+        parts: [{ type: 'text', text: "I can't open that page: opening websites is turned off. An admin can change that under Settings > Web access." }],
       }
     }
     if (open && !isPublicHost(host)) {
@@ -873,7 +873,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
   }
 
   if (!fetchOn || allowed.length === 0) {
-    const reason = !fetchOn ? 'Read web pages is turned off' : 'Websites it may read is empty'
+    const reason = !fetchOn ? 'opening websites is turned off' : 'no website is listed'
     return {
       thinking: ['WebSearch'],
       delayMs: 1200,

@@ -3,11 +3,14 @@
 // break, written first:
 //  - a Member gets the switch, Remove or the picker, or an Admin doesn't;
 //  - not set up shows a switch or a link that can't work; off offers Link Slack; not working hides why;
-//  - the page is missing with no Slack connection, or loses the connection's page when there is one.
+//  - the page is missing with no Slack connection, or loses the connection's page when there is one;
+//  - where Inhouse posts: a Member gets a control there, a channel is taken off without asking or by another's id, posting is turned
+//    off without saying what that does, or it shows for a brand with no Slack to post through.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { SlackTeammate } from '../../../agent/types'
+import { AgentError } from '../../../agent/types'
+import type { AvailableChannel, NotifyChannelList, SlackTeammate } from '../../../agent/types'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -38,7 +41,9 @@ async function draw(props: Parameters<typeof SlackPage>[0]) {
 }
 /** The page as the server says it stands. */
 const stands = (over: Partial<SlackTeammate>) => vi.spyOn(agent.slack, 'read').mockResolvedValue({ state: 'on', working: true, rev: 1, channels: [{ id: 'C0TEST0001', name: 'ops' }], me: { linked: false }, ...over })
-const controls = () => [...host.querySelectorAll('[data-slack-row] button')].map(b => b.getAttribute('aria-label') ?? b.textContent)
+/** The controls of a person's own link and of Inhouse in Slack; `posting`: of where it posts. */
+const controls = () => [...host.querySelectorAll('[data-slack-row] button')].filter(b => !b.closest('[data-slack-posting]')).map(b => b.getAttribute('aria-label') ?? b.textContent)
+const posting = () => host.querySelector<HTMLElement>('[data-slack-posting]')
 const press = async (name: string) => { await act(async () => [...host.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent) === name)!.click()); await settle() }
 
 beforeEach(() => { store.clear(); demo!.reset(); useUi.setState({ page: 'app', appKey: 'slack', phone: false }) })
@@ -82,6 +87,88 @@ test('a Member reads the switch and the channels, and changes only their own lin
   expect(host.textContent).toContain('#ops')
   expect(controls()).toEqual(['Link Slack'])
   expect(picker).not.toHaveBeenCalled()
+})
+
+const LIST: NotifyChannelList = { rev: 4, posting: { on: true, perDay: 50 }, channels: [
+  { channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true, summary: { on: true } }, { channelId: 'C0TEST0002', name: 'general', alerts: false },
+] }
+const AVAILABLE: AvailableChannel[] = [
+  { channelId: 'C0TEST0002', name: 'general' }, { channelId: 'C0TEST0005', name: 'warehouse' },
+  { channelId: 'C0TEST0003', name: 'partner', disabled: 'shared_channel' }, { channelId: 'C0TEST0006', name: 'design', disabled: 'not_member' },
+]
+/** The channels Inhouse may post in, and those it could. */
+const postsIn = (list: NotifyChannelList) => {
+  vi.spyOn(agent, 'listNotifyChannels').mockResolvedValue(list)
+  return vi.spyOn(agent, 'availableNotifyChannels').mockResolvedValue({ channels: AVAILABLE, nextCursor: null })
+}
+const channelRows = () => [...posting()!.querySelectorAll('[data-slack-row]')].map(r => r.textContent!).filter(t => t.startsWith('#'))
+const dialog = () => document.body.querySelector<HTMLElement>('[role="alertdialog"], [role="dialog"]')
+const answer = async (name: string) => { await act(async () => [...dialog()!.querySelectorAll('button')].find(b => b.textContent === name)!.click()); await settle() }
+
+test('a Member reads where Inhouse posts and what each channel gets, with no control and nothing more read', async () => {
+  const picker = postsIn(LIST)
+  const limits = vi.spyOn(agent, 'ceiling')
+  await draw({ manage: false })
+  expect(channelRows()).toEqual(['#ops-alertsGets the alerts and the morning summary.', '#generalInhouse can post here when someone asks it to.'])
+  expect(posting()!.querySelectorAll('button, [role=switch]')).toHaveLength(0)
+  expect([picker, limits].map(f => f.mock.calls.length)).toEqual([0, 0])
+})
+
+test('an Admin adds an open channel from the list and takes one off, after a question that says what stops', async () => {
+  postsIn(LIST)
+  const save = vi.spyOn(agent, 'saveNotifyChannels').mockImplementation(async i => ({ ...LIST, rev: i.ifRev + 1, channels: i.channelIds.map(id => LIST.channels.find(c => c.channelId === id) ?? { channelId: id, name: 'warehouse', alerts: false }) }))
+  await draw({ manage: true })
+  const add = [...posting()!.querySelectorAll('button')].find(b => b.textContent!.endsWith('Add a channel to post in'))!
+  await act(async () => { add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) }); await settle()
+  const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+  expect(items.map(i => [i.textContent, i.getAttribute('aria-disabled')])).toEqual([['#warehouse', null], ['#partnerShared with another company', 'true'], ["#designThe connected account isn't in it", 'true']])
+  await act(async () => { items[0]!.click() }); await settle()
+  expect(save).toHaveBeenLastCalledWith({ channelIds: ['C0TEST0001', 'C0TEST0002', 'C0TEST0005'], alertsChannelId: 'C0TEST0001', ifRev: 4 })
+  save.mockClear()
+  await press('Stop posting in #ops-alerts')
+  expect(save).not.toHaveBeenCalled()
+  expect(dialog()!.textContent).toContain('Inhouse stops posting there, alerts and the morning summary included.')
+  await answer('Remove')
+  expect(save).toHaveBeenLastCalledWith({ channelIds: ['C0TEST0002', 'C0TEST0005'], alertsChannelId: null, ifRev: 5 })
+})
+
+test('an Admin turns posting off only after reading what that does, and back on at once', async () => {
+  postsIn(LIST)
+  const set = vi.spyOn(agent, 'setCeiling')
+  await draw({ manage: true })
+  const post = (await agent.ceiling()).items.find(r => r.tool === 'Slack')!
+  const isOn = () => posting()!.querySelector('[role=switch]')!.getAttribute('aria-checked')
+  expect(isOn()).toBe('true')
+  await press(post.title)
+  expect(set).not.toHaveBeenCalled()
+  expect(dialog()!.textContent).toContain('nothing waiting for approval goes out')
+  await answer('Turn off')
+  expect(set).toHaveBeenLastCalledWith(post.operation, expect.objectContaining({ enabled: false, perDayMax: post.perDayMax, ifRev: post.rev }))
+  expect([isOn(), posting()!.textContent!.includes('Off. Nothing is posted.')]).toEqual(['false', true])
+  await press(post.title)
+  expect(dialog()).toBeNull()
+  expect(isOn()).toBe('true')
+})
+
+test("when Slack doesn't give its channels, the listed ones stay and an Admin can try again; the section links to Notifications", async () => {
+  const picker = postsIn(LIST).mockRejectedValue(new AgentError('unavailable', 'x'))
+  await draw({ manage: true })
+  expect(channelRows()).toHaveLength(2)
+  expect(posting()!.textContent).toContain("Slack didn't answer, so no channel can be added now.")
+  await press('Try again')
+  expect(picker).toHaveBeenCalledTimes(2)
+  await press('Alerts and morning summary')
+  expect([useUi.getState().page, useUi.getState().setTab]).toEqual(['settings', 'team-slack'])
+})
+
+test('a brand with no Slack to post through has no such section', async () => {
+  const data = agent.read()
+  vi.spyOn(agent, 'read').mockReturnValue({ ...data, tools: { ...data.tools, connected: data.tools.connected.filter(k => k !== 'slack'), channels: [] } })
+  const list = postsIn(LIST)
+  await draw({ manage: true })
+  expect(host.textContent).toContain('Answer in Slack')
+  expect(posting()).toBeNull()
+  expect(list).not.toHaveBeenCalled()
 })
 
 test('off, nobody can link yet and it says who turns it on', async () => {

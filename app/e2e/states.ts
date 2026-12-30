@@ -111,11 +111,12 @@ export const STATES: UiState[] = [
   page_('act-usage', 'Normal', '#/usage', 'Breakdown', true),
   page_('act-results', 'Normal', '#/results', 'Money on your records', true),
   page_('act-usage-cap', 'Cap reached', '#/usage', '$250.00'),
-  page_('act-settings-general', 'Normal', '#/settings/you-general', 'Profile', true),
+  // Ready with its last row: this computer's dictation is asked for after the rest of the page.
+  page_('act-settings-general', 'Normal', '#/settings/you-general', 'Your voice stays on this computer.', true),
   page_('act-settings-memory', 'Normal', '#/memory', 'Waiting for you', true),
   page_('act-memory-you', 'Normal', '#/memory/you', 'Learn from my tasks', true),
-  page_('act-settings-audit', 'Normal', '#/settings/team-audit', 'Audit log'),
-  page_('act-settings-data', 'Normal', '#/settings/team-data', 'Data storage'),
+  page_('act-settings-audit', 'Normal', '#/settings/team-audit', 'changed an approval rule'),
+  page_('act-settings-data', 'Normal', '#/settings/team-data', 'Where it lives'),
   page_('act-first-day', 'First day', '#/today', "Let's get your Inhouse agent ready."),
   // Today redesign, build 1: day one with the checklist hidden, the quiet day's figures, and a check that didn't finish.
   page_('act-setup-hidden', 'Setup hidden', '#/today', 'Finish setup', true),
@@ -238,11 +239,11 @@ export const STATES: UiState[] = [
   newTask('chat-empty-none', 'First day', 'No tools needed for these'),
   newTask('chat-empty-unreadable', 'Tools unreadable', 'These work without them'),
   {
-    // Paused where an Admin pauses it (Spending limits), then a blank New Task.
+    // Paused where an Admin pauses it (Settings > General), then a blank New Task.
     ...newTask('chat-empty-paused', 'Normal', 'Picked from your tools this week'),
-    hash: '#/settings/team-spend', ready: 'Pause Inhouse agent',
+    hash: '#/settings/team-general', ready: 'Pause Inhouse',
     act: async page => {
-      await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+      await page.locator('main').getByRole('button', { name: 'Pause Inhouse', exact: true }).click()
       await page.getByRole('button', { name: 'Dismiss' }).first().click()
       await page.evaluate(() => { location.hash = '#/chats/new' })
       await ideasShown(page, 'Picked from your tools this week')
@@ -306,20 +307,33 @@ export const STATES: UiState[] = [
     },
   },
   {
-    // Models: one model turned off (an off switch in both themes), and Smart's locked switch with its reason in a
-    // tooltip, reached by keyboard and fully shown.
+    // Models: every model but Smart turned off (an off switch in both themes), and Smart's locked switch with its reason
+    // in a tooltip, reached by keyboard and fully shown.
     name: 'act-settings-models', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
     act: async page => {
       // On a phone team settings are read-only text (D4): the shot is the page as it opens.
       if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
-      const other = page.getByRole('switch', { name: /^(?!Smart:).+: the team can use this model$/ }).last()
-      await other.click()
-      await expect(other).toHaveAttribute('aria-checked', 'false')
+      for (const name of ['Max', 'Fast', 'Instant']) {
+        const other = page.getByRole('switch', { name, exact: true })
+        await other.click()
+        await expect(other).not.toBeChecked()
+      }
       await pointerAway(page)
-      await page.getByRole('combobox', { name: /^Thinking effort: Smart/ }).focus()
+      await page.getByRole('combobox', { name: /^Thinking for Smart/ }).focus()
       await page.keyboard.press('Tab')
-      await expect(page.getByRole('switch', { name: 'Smart: the team can use this model' })).toBeFocused()
-      await expect(page.getByRole('tooltip').filter({ hasText: 'Choose another default model' }).first()).toBeVisible()
+      await expect(page.getByRole('switch', { name: 'Smart', exact: true })).toBeFocused()
+      await expect(page.getByRole('tooltip').filter({ hasText: 'One model has to stay on' }).first()).toBeVisible()
+    },
+  },
+  {
+    // Turning the default model off: the question asks which one takes over, over the page with every model on.
+    name: 'pop-settings-default-model', scenario: 'Normal', hash: '#/settings/team-modes', ready: 'Models', a11y: true,
+    act: async page => {
+      // On a phone team settings are read-only text (D4).
+      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
+      await page.getByRole('switch', { name: 'Smart', exact: true }).click()
+      await expect(page.getByRole('dialog', { name: 'Turn off Smart?' }).getByRole('radio', { name: 'Fast', exact: true })).toBeChecked()
+      await pointerAway(page)
     },
   },
   {
@@ -437,8 +451,10 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'pop-settings-dropdown', scenario: 'Normal', hash: '#/settings/you-general', ready: 'Profile', a11y: true,
+    name: 'pop-settings-dropdown', scenario: 'Normal', hash: '#/settings/team-spend', ready: 'spent in', a11y: true,
     act: async page => {
+      // On a phone team settings are read-only text (D4).
+      if (await page.getByRole('button', { name: 'Menu' }).isVisible()) return
       await page.locator('main [role="combobox"]:not([disabled])').first().click()
       await expect(page.getByRole('listbox')).toBeVisible()
     },
@@ -446,9 +462,10 @@ export const STATES: UiState[] = [
   page_('act-approvals-first-day', 'First day', '#/approvals', 'Nothing is waiting for you.', true),
   page_('act-approvals-loading', 'Loading', '#/approvals', 'Reading your tools', true),
   // Tools > Slack as an Admin sees it on, and as someone who hasn't linked their account, with the picker open: a shared channel can't be picked.
-  page_('act-channel-slack', 'Normal', '#/tools/slack', 'Linked as Sam Mercer', true),
+  // Ready once the channels Inhouse posts in are read too: they push what's under them down.
+  page_('act-channel-slack', 'Normal', '#/tools/slack', 'Add a channel to post in', true),
   {
-    name: 'act-slack-link', scenario: 'Normal', hash: '#/tools/slack', ready: 'Linked as Sam Mercer', a11y: true,
+    name: 'act-slack-link', scenario: 'Normal', hash: '#/tools/slack', ready: 'Add a channel to post in', a11y: true,
     act: async page => {
       await page.getByRole('button', { name: 'Unlink' }).click()
       await expect(page.getByRole('button', { name: 'Link Slack' })).toBeEnabled()
@@ -457,9 +474,9 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'pop-slack-channels', scenario: 'Normal', hash: '#/tools/slack', ready: 'Linked as Sam Mercer', a11y: true,
+    name: 'pop-slack-channels', scenario: 'Normal', hash: '#/tools/slack', ready: 'Add a channel to post in', a11y: true,
     act: async page => {
-      await page.getByRole('button', { name: 'Add a channel' }).click()
+      await page.getByRole('button', { name: 'Add a channel', exact: true }).click()
       await expect(page.getByRole('menuitem', { name: '#supplier-kestrel' })).toBeVisible()
       await toTop(page)
     },
@@ -467,16 +484,29 @@ export const STATES: UiState[] = [
   // The demo catch-up's PR 1: the ask cards in their chat (a Needs a check, Allow once and Always allow, Always allow
   // first), and Settings > Auto-approvals with the seeded permissions.
   page_('act-chat-order-tags', 'Normal', '#/chats/order-tags', 'Post to #ops-alerts in Slack', true),
-  page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Allowed without asking', true),
-  // The demo catch-up's PR 3: Actions and limits, the Slack page with its disclosure, the chats for the other write
+  page_('act-settings-permissions', 'Normal', '#/settings/you-permissions', 'Your team', true),
+  // The demo catch-up's PR 3: a Shopify action's limits, the Notifications page, the chats for the other write
   // cards (a batch that partly went out, a draft order, a refused stock call with its reduction, an order note).
   // Approvals above now carries the two questions; the member's view is checked in src/agent/mock.questions-ceiling.test.ts.
-  page_('act-settings-ceiling', 'Normal', '#/settings/team-ceiling', 'Add tags to orders', true),
-  // Ready with the picker's channels: its button says so once they're read.
-  page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Add a channel', true),
+  {
+    // The limits' old Settings address opens them where they live now, with one action's being edited.
+    name: 'act-settings-ceiling', scenario: 'Normal', hash: '#/settings/team-ceiling', ready: 'Add tags to orders', a11y: true,
+    act: async page => {
+      const row = page.locator('main [data-ability="shopify.order.tag_add"]')
+      await row.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
+      await row.getByRole('button', { name: 'Edit limits: Add tags to orders' }).click()
+      const form = row.locator('form[data-limits-form]')
+      await expect(form.getByRole('textbox').first()).toBeFocused()
+      // The clicks scrolled as far as each needed: one place for the shot.
+      await form.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await pointerAway(page)
+    },
+  },
+  // Ready with its two choices: the channels they offer are read after the page opens.
+  page_('act-settings-slack', 'Normal', '#/settings/team-slack', 'Morning summary', true),
   // Stage 2 (A1, A2, A3; mockups 1B, 2B, 3A + 3C). A skill's page with the sharing switch (an admin reading Priya's private
-  // skill), the question before sharing it, the Inhouse agent page with its websites list and a pasted link, and the Spending
-  // cap page with the spend bar and a cap over the plan's limit refused under the field. On a phone team settings are text.
+  // skill), the question before sharing it, the Web access page with its websites list and a pasted link, and the
+  // Spending page with the spend bar once a new limit is saved. On a phone team settings are text.
   // Ready with the instructions: they load after the rest of the page, and make it taller.
   page_('act-skill-sharing', 'Normal', '#/skills/return-reason-summary', 'A list of return reasons with counts', true),
   {
@@ -507,7 +537,7 @@ export const STATES: UiState[] = [
     },
   },
   {
-    name: 'act-settings-websites', scenario: 'Normal', hash: '#/settings/team-agent', ready: 'Allowed websites', a11y: true,
+    name: 'act-settings-websites', scenario: 'Normal', hash: '#/settings/team-web', ready: 'Websites Inhouse may open', a11y: true,
     settings: { 't:webfetch': 'northlineoutdoor.com\nups.com\nfedex.com\noutdoorretailer.com' },
     act: async page => {
       const field = page.getByRole('main').getByRole('textbox', { name: 'Add a website', exact: true })
@@ -523,11 +553,11 @@ export const STATES: UiState[] = [
     name: 'act-settings-spend', scenario: 'Normal', hash: '#/settings/team-spend', ready: 'spent in', a11y: true,
     settings: { 's:cap': '$250' },
     act: async page => {
-      const cap = page.getByRole('main').getByRole('textbox', { name: 'Monthly spending limit', exact: true })
+      const cap = page.getByRole('main').getByRole('textbox', { name: 'Monthly limit', exact: true })
       if (!(await cap.count())) return
       await cap.fill('$400')
       await cap.blur()
-      await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Monthly limit\s*\$400/)
+      await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText('$400 limit')
     },
   },
   // A change to a team rule, proposed in a task and waiting for the Admin there.

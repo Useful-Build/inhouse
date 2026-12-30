@@ -6,9 +6,20 @@ import { atRest } from './states.js'
 import { settleAnimations } from './support/settle-animations.js'
 
 const OUT = process.env.VERIFY_DIR ?? 'e2e-artifacts'
-// The demo has no Notifications, Stage and plan, Who approves what or Run limits page since decision A13 (option B).
-const TITLES: Record<string, string> = { 'you-general': 'General', 'you-permissions': 'Auto-approvals', 'team-agent': 'Inhouse agent', 'team-members': 'Members', 'team-spend': 'Spending limits', 'team-data': 'Data and privacy', 'team-audit': 'Audit log' }
-const PAGES = ['you-general', 'you-permissions', 'team-agent', 'team-members', 'team-spend', 'team-data', 'team-audit']
+/** Each Settings page, its title and how many dropdowns it has on a computer. Theme is three pictures there, and a dropdown on a phone. */
+const PAGES: readonly { id: string; title: string; dropdowns: number }[] = [
+  { id: 'you-general', title: 'Account', dropdowns: 0 },
+  { id: 'you-permissions', title: 'Auto-approvals', dropdowns: 0 },
+  { id: 'team-general', title: 'General', dropdowns: 1 },
+  // Everyone's role but Sam's: the only admin's isn't a choice.
+  { id: 'team-members', title: 'Members', dropdowns: 3 },
+  { id: 'team-modes', title: 'Models', dropdowns: 4 },
+  { id: 'team-web', title: 'Web access', dropdowns: 0 },
+  { id: 'team-slack', title: 'Notifications', dropdowns: 2 },
+  { id: 'team-spend', title: 'Spending', dropdowns: 1 },
+  { id: 'team-data', title: 'Data and privacy', dropdowns: 2 },
+  { id: 'team-audit', title: 'Change history', dropdowns: 0 },
+]
 
 async function start(page: Page, hash: string) {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -60,17 +71,17 @@ for (const width of [1440, 390]) {
       test.setTimeout(180_000)
       await start(page, '#/settings/you-general')
       let opened = 0, widest = 0, widestPage = '', widestIdx = 0
-      for (const id of PAGES) {
+      for (const { id, title, dropdowns } of PAGES) {
         await page.evaluate(h => { location.hash = h }, `#/settings/${id}`)
-        await expect(page.getByRole('heading', { level: 1, name: TITLES[id] })).toBeVisible() // this page drew, so its dropdowns are counted
+        await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
         await atRest(page)
         const buttons = page.locator('main [role="combobox"]')
-        const n = await buttons.count()
         // Team settings are read-only text on a phone (D4): not one dropdown there.
-        if (phone && id.startsWith('team-')) expect(n, `${id}: no dropdown on a phone`).toBe(0)
+        const n = phone ? (id === 'you-general' ? 1 : 0) : dropdowns
+        await expect(buttons, `${id}: dropdowns`).toHaveCount(n)
         for (let i = 0; i < n; i++) {
           const b = buttons.nth(i)
-          if (await b.isDisabled()) continue
+          await expect(b).toBeEnabled()
           await b.scrollIntoViewIfNeeded()
           await b.click()
           const list = page.getByRole('listbox')
@@ -84,9 +95,7 @@ for (const width of [1440, 390]) {
           await expect(list).toHaveCount(0)
         }
       }
-      // On a phone only Your settings has dropdowns (Theme, Language, Text size, Time zone). 14 on desktop since the
-      // Notifications, Who approves what and Run limits pages (8 of the 22 before) left with decision A13.
-      expect(opened, 'dropdowns opened').toBeGreaterThan(phone ? 3 : 13)
+      expect(opened, 'dropdowns opened').toBe(phone ? 1 : 13)
       test.info().annotations.push({ type: 'dropdowns opened', description: String(opened) })
       test.info().annotations.push({ type: 'widest', description: `${widestPage} #${widestIdx} ${Math.round(widest)}px` })
 
@@ -94,21 +103,22 @@ for (const width of [1440, 390]) {
       // The short list is on a team page, which has no dropdowns on a phone (D4): desktop only.
       if (!phone) {
         await page.evaluate(() => { location.hash = '#/settings/team-spend' })
-        await page.getByRole('combobox', { name: /^Spending alert/ }).click()
+        await page.getByRole('combobox', { name: /^Alert/ }).click()
         await shot(page, 'dropdown-short')
         await page.keyboard.press('Escape')
       } else {
         await page.evaluate(() => { location.hash = '#/settings/team-spend' })
         await expect(page.getByRole('combobox')).toHaveCount(0)
-        await expect(page.getByText('Spending alert', { exact: true })).toBeVisible()
+        await expect(page.getByText('Alert', { exact: true })).toBeVisible()
       }
-      await page.evaluate(() => { location.hash = '#/settings/you-general' })
-      await page.getByRole('combobox', { name: /^Time zone/ }).click()
+      // The longest list is a team setting, so on a phone the one dropdown left, Theme, stands for the rows' size.
+      await page.evaluate(h => { location.hash = h }, `#/settings/${phone ? 'you-general' : 'team-general'}`)
+      await page.getByRole('combobox', { name: phone ? /^Theme/ : /^Time zone/ }).click()
       await atRest(page)
       // A computer's rows are smaller; a phone's stay easy to tap.
       await expect(page.getByRole('option').first()).toHaveCSS('min-height', phone ? '36px' : '32px')
-      const tz = await fits(page.getByRole('listbox'), 'time zone')
-      expect(tz.scrolls, 'time zone list scrolls vertically').toBe(true)
+      const longest = await fits(page.getByRole('listbox'), 'the longest list')
+      if (!phone) expect(longest.scrolls, 'time zone list scrolls vertically').toBe(true)
       await shot(page, 'dropdown-longest')
       await page.keyboard.press('Escape')
       await page.evaluate(h => { location.hash = h }, `#/settings/${widestPage}`)
@@ -157,50 +167,59 @@ for (const width of [1440, 390]) {
 }
 
 // A short window: the lowest dropdown on each Settings page, scrolled to the bottom, opens where it stays fully visible
-// (inside the window and inside the page's own scroll area), upward when there is no room below.
+// (inside the window and inside the page's own scroll area). A window too short for it below its button opens it upward.
 test.describe('1440x700', () => {
   test.use({ viewport: { width: 1440, height: 700 } })
   test('Settings: the lowest dropdown on every page stays fully visible', async ({ page }) => {
     test.setTimeout(120_000)
     await start(page, '#/settings/you-general')
-    let upward = 0
-    for (const id of PAGES) {
-      await page.evaluate(h => { location.hash = h }, `#/settings/${id}`)
-      await expect(page.getByRole('heading', { level: 1, name: TITLES[id] })).toBeVisible() // this page drew, so its dropdowns are counted
-      await atRest(page)
-      const buttons = page.locator('main [role="combobox"]:not([disabled])')
-      const n = await buttons.count()
-      if (n === 0) continue
-      const b = buttons.nth(n - 1)
-      // Scroll the page's own area to the very bottom, so the lowest dropdown is as low as it gets.
-      await b.evaluate(el => { for (let p = el.parentElement; p; p = p.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(p).overflowY)) { p.scrollTop = p.scrollHeight; break } })
+    /** Opens `b` and checks its list is inside the window and the page's scroll area, on the side given. */
+    const opensWhole = async (b: Locator, id: string, on?: 'top') => {
       await b.click()
       const list = page.getByRole('listbox')
       await expect(list).toHaveCount(1)
+      if (on) await expect(list).toHaveAttribute('data-side', on)
       await atRest(page)
       const r = await list.evaluate((el, btn) => {
-        const l = el.getBoundingClientRect(), bb = (btn as HTMLElement).getBoundingClientRect()
+        const l = el.getBoundingClientRect()
         let area = { top: 0, bottom: window.innerHeight }
         for (let p = (btn as HTMLElement).parentElement; p; p = p.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(p).overflowY)) { const a = p.getBoundingClientRect(); area = { top: Math.max(0, a.top), bottom: Math.min(window.innerHeight, a.bottom) }; break }
-        const sc = el.querySelector('[data-radix-select-viewport]') ?? el
-        return { top: l.top, bottom: l.bottom, up: l.bottom <= bb.top + 1, area, height: l.height, scrolls: sc.scrollHeight > sc.clientHeight }
+        return { top: l.top, bottom: l.bottom, area }
       }, await b.elementHandle())
       expect(r.top, `${id}: list top inside its area`).toBeGreaterThanOrEqual(r.area.top - 1)
       expect(r.bottom, `${id}: list bottom inside its area`).toBeLessThanOrEqual(r.area.bottom + 1)
-      if (r.up) upward++
-      if (id === 'you-general') await shotAs(page, 'settings-lowest-dropdown-1440x700')
+      if (id === 'team-general') await shotAs(page, 'settings-lowest-dropdown-1440x700')
       await page.keyboard.press('Escape')
       await expect(list).toHaveCount(0)
     }
-    expect(upward, 'at least one lowest dropdown opened upward').toBeGreaterThan(0)
+    for (const { id, title, dropdowns } of PAGES.filter(p => p.dropdowns > 0)) {
+      await page.evaluate(h => { location.hash = h }, `#/settings/${id}`)
+      await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
+      await atRest(page)
+      const buttons = page.locator('main [role="combobox"]:not([disabled])')
+      await expect(buttons, `${id}: dropdowns`).toHaveCount(dropdowns)
+      const b = buttons.last()
+      // Scroll the page's own area to the very bottom, so the lowest dropdown is as low as it gets.
+      await b.evaluate(el => { for (let p = el.parentElement; p; p = p.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(p).overflowY)) { p.scrollTop = p.scrollHeight; break } })
+      await opensWhole(b, id)
+    }
+    // Every page has room below its last dropdown at this height, so a shorter window shows the other direction: Alert,
+    // under the spend bar and the limit, sits near its foot.
+    await page.setViewportSize({ width: 1440, height: 500 })
+    await page.evaluate(() => { location.hash = '#/settings/team-spend' })
+    const alert = page.getByRole('combobox', { name: /^Alert/ })
+    await expect(page.locator('[data-spend-bar]')).toBeVisible()
+    await alert.evaluate(el => { for (let p = el.parentElement; p; p = p.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(p).overflowY)) { p.scrollTop = 0; break } })
+    await expect(alert).toBeInViewport({ ratio: 1 })
+    await opensWhole(alert, 'Alert in a short window', 'top')
   })
 })
 
 test('A dropdown grows out of its button, and appears at once with reduced motion', async ({ page }) => {
-  await start(page, '#/settings/you-general')
-  const list = page.getByRole('listbox', { name: 'Theme' })
+  await start(page, '#/settings/team-general')
+  const list = page.getByRole('listbox', { name: 'Time zone' })
   const open = async () => {
-    await page.getByRole('combobox', { name: /^Theme/ }).click()
+    await page.getByRole('combobox', { name: /^Time zone/ }).click()
     return list.evaluate(el => { const s = getComputedStyle(el); return { name: s.animationName, ms: parseFloat(s.animationDuration) * 1000 } })
   }
   expect(await open()).toEqual({ name: 'enter', ms: 120 })

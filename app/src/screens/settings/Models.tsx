@@ -53,7 +53,7 @@ export function TaskModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: A
               </div>
               <div className={ROW_TEXT}>{m.desc}</div>
             </div>
-            {m.mode.on ? <RowSelect row={m} label={`Thinking for ${m.title}`} className="w-full" onAsk={onAsk} /> : <span />}
+            {m.mode.on ? <RowSelect row={m} label={`Thinking for ${m.title}`} minWidth={0} className="w-full" onAsk={onAsk} /> : <span />}
             <Switch on={m.mode.on} label={m.title} reason={m.mode.on && on.length === 1 ? LAST_ONE : undefined} onChange={() => flip(m)} />
           </div>
         ))}

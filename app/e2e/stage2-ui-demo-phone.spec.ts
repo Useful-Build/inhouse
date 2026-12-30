@@ -27,14 +27,14 @@ test('Skills on a phone: the tags and the sharing switch fit', async ({ fx, page
 })
 
 test('Websites on a phone: an admin adds and removes sites, and it fits', async ({ fx, page }) => {
-  await start(page, fx, '#/settings/team-agent')
-  const sites = main(page).getByRole('region', { name: 'Allowed websites', exact: true })
+  await start(page, fx, '#/settings/team-web')
+  const sites = main(page).locator('[data-websites]')
   await expect(sites).toContainText('northlineoutdoor.com')
   await noSidewaysScroll(page)
   await sites.getByRole('textbox', { name: 'Add a website', exact: true }).fill('https://kestrelsupply.com/wholesale')
   // Add one, see two: the bare site and its www pair, each its own row.
   await expect(sites).toContainText('Adds kestrelsupply.com and www.kestrelsupply.com')
-  await sites.getByRole('button', { name: 'Add website', exact: true }).click()
+  await sites.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(sites.getByRole('button', { name: 'Remove kestrelsupply.com', exact: true })).toBeVisible()
   await expect(sites.getByRole('button', { name: 'Remove www.kestrelsupply.com', exact: true })).toBeVisible()
   await sites.getByRole('button', { name: 'Remove ups.com', exact: true }).click()
@@ -45,6 +45,6 @@ test('Websites on a phone: an admin adds and removes sites, and it fits', async 
 test('Spending cap on a phone: the bar shows the cap', async ({ fx, page }) => {
   await start(page, fx, '#/settings/team-spend', { 's:cap': '$250' })
   const bar = main(page).locator('[data-spend-bar]')
-  await expect(bar).toContainText(/Monthly limit\s*\$250/)
+  await expect(bar).toContainText('$250 limit')
   await noSidewaysScroll(page)
 })

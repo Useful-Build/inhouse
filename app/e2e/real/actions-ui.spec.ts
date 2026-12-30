@@ -134,18 +134,17 @@ test('Always allow lists the permission under Settings > Auto-approvals, and Rem
   await expect(page.getByRole('heading', { level: 1, name: 'Auto-approvals' })).toBeVisible()
   const rows = page.locator('[data-permission]')
   await expect(rows).toHaveCount(1)
-  await expect(rows.first()).toContainText('Shopify')
   // The row names the card's exact tag, the one set the permission covers.
   await expect(rows.first()).toContainText(`tag “${tag}”`)
   await expect(rows.first()).toContainText('a day')
   await checkBothThemes(page, 'settings-always-allowed')
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
-  const ask = page.getByRole('dialog', { name: 'Remove this auto-approval?' }).or(page.getByRole('alertdialog', { name: 'Remove this auto-approval?' }))
-  await expect(ask).toContainText('Your Inhouse agent will ask for approval before doing this again.')
-  await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(page.locator('[data-toast]').filter({ hasText: 'Auto-approval removed. Your Inhouse agent will ask before doing this again.' })).toBeVisible()
+  const ask = page.getByRole('dialog', { name: 'Ask first from now on?' }).or(page.getByRole('alertdialog', { name: 'Ask first from now on?' }))
+  await expect(ask).toContainText('goes back to waiting for an approval each time.')
+  await ask.getByRole('button', { name: 'Ask first', exact: true }).click()
+  await expect(page.locator('[data-toast]').filter({ hasText: 'Removed. Inhouse asks before doing this again.' })).toBeVisible()
   await expect(rows).toHaveCount(0)
-  await expect(page.getByText('No auto-approvals yet. When you choose Always allow on an action, it appears here.')).toBeVisible()
+  await expect(page.getByText('Nothing yet. Inhouse asks you before every change.')).toBeVisible()
 })
 
 test('Activity lists the action, and "Stop allowing this" removes the permission behind it', async ({ page, context, request }) => {

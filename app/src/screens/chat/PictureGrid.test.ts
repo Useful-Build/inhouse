@@ -113,7 +113,7 @@ test("where image making isn't set up, the line says who to write to, and only a
   const unset = [call(1, { notMade: [miss(1, 'setup')] })]
   await render([], unset)
   await act(async () => { lines()[0]!.querySelector('button')!.click() })
-  expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-agent', setGroup: 'Images' })
+  expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-modes', setGroup: 'Image Models' })
   const me = agent.me()!
   const member = { ...me, role: 'member' as const, can: { ...me.can, editBrandSettings: false } }
   vi.spyOn(agent, 'me').mockImplementation(() => member)

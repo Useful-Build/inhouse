@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Confirm } from '../../../ui/fields'
 import { ActionGroup, ActionRow } from './ActionRows'
 import { approvalFact, valuesOf } from './ceiling-words'
-import { Limits } from './Limits'
+import { Limits, useOpenForms } from './Limits'
 import { shortLimit } from './limit-words'
 import { saveCeiling, saveLimits } from './save-limits'
 import { LevelSwitch, LevelText } from './LevelSwitch'
@@ -61,8 +61,9 @@ export function useShopifyActions(on: boolean) {
   // Another role's list is never kept behind a failed read: a new role starts from nothing shown.
   const [readAs, setReadAs] = useState(role)
   if (readAs !== role) { setReadAs(role); setState({ status: 'loading' }) }
-  // Read again when a limit or the connection changes elsewhere; never under a level that is still saving.
-  useLiveRead(['permissions', 'tools'], read, { on, key: role, hold: blocking !== null || busy })
+  const { typing, onForm } = useOpenForms()
+  // Read again when a limit or the connection changes elsewhere; never under a level that is still saving or limits being typed.
+  useLiveRead(['permissions', 'tools'], read, { on, key: role, hold: blocking !== null || busy || typing })
 
   /** The row as the server has it now. */
   const put = (row: CeilingRow) => setState(s => (s.status === 'ready' ? { status: 'ready', list: { ...s.list, writes: s.list.writes.map(w => (w.operation === row.operation ? row : w)) } } : s))
@@ -106,14 +107,15 @@ export function useShopifyActions(on: boolean) {
       </Confirm>
     )
   })()
-  return { state, retry, busy, pick, limit, question }
+  return { state, retry, busy, pick, limit, onForm, question }
 }
 
 /** `readTag`: Shopify's own state as its reads show it ("On", "Paused"). */
-export function ShopifyPermissions({ list, busy, pick, limit, readTag }: { list: ToolList; busy: boolean; pick: (rows: readonly CeilingRow[], level: Level) => void; limit: (row: CeilingRow, next: CeilingValues) => Promise<boolean>; readTag: string }) {
+export function ShopifyPermissions({ list, busy, pick, limit, onForm, readTag }: { list: ToolList; busy: boolean; pick: (rows: readonly CeilingRow[], level: Level) => void; limit: (row: CeilingRow, next: CeilingValues) => Promise<boolean>; onForm: (by: 1 | -1) => void; readTag: string }) {
   const [all, setAll] = useState(false)
   const { reads, writes, can } = list
-  // Shopify paused or not connected: nothing runs, whatever a change's own level says, so every row shows that instead.
+  // Shopify paused or not connected: nothing runs, whatever a level says, so a row shows that instead. An Admin's changes keep
+  // their switch: what must not run once it's back is blocked before it is.
   const held = heldOf(readTag)
   const heldBadge = held !== null && <Badge variant="outline" size="lg" data-ability-held>{held}</Badge>
   const levels = new Set(writes.map(levelOf))
@@ -127,13 +129,13 @@ export function ShopifyPermissions({ list, busy, pick, limit, readTag }: { list:
             end={heldBadge || (can.edit ? <LevelSwitch value="allow" label={`Permission for ${r.title}`} busy={false} onPick={NOTHING} notes={READ_NOTES} /> : <LevelText level="allow" />)} />
         ))}
       </ActionGroup>
-      <ActionGroup kind="write" count={String(writes.length)} level={held === null ? writeLevel : null} busy={busy} onPick={can.edit ? l => pick(writes, l) : undefined} notes={GROUP_NOTES}
+      <ActionGroup kind="write" count={String(writes.length)} level={held === null || can.edit ? writeLevel : null} busy={busy} onPick={can.edit ? l => pick(writes, l) : undefined} notes={GROUP_NOTES}
         fold={folds ? { total: writes.length, all, toggle: () => setAll(a => !a) } : undefined}>
         {(folds && !all ? writes.slice(0, SHOWN) : writes).map(w => (
           <ActionRow key={w.operation} hooks={{ 'data-ability': w.operation }} title={w.title} text={shortLimit(w)}
-            end={heldBadge || (can.edit ? <LevelSwitch value={levelOf(w)} label={`Permission for ${w.title}`} busy={busy} onPick={l => pick([w], l)} notes={notesOf(w)} /> : <LevelText level={levelOf(w)} />)}
+            end={can.edit ? <LevelSwitch value={levelOf(w)} label={`Permission for ${w.title}`} busy={busy} onPick={l => pick([w], l)} notes={notesOf(w)} /> : heldBadge || <LevelText level={levelOf(w)} />}
             what={`limits for ${w.title}`}
-            detail={<Limits row={w} busy={busy} onSave={can.edit ? next => limit(w, next) : undefined} />} />
+            detail={<Limits row={w} busy={busy} onForm={onForm} onSave={can.edit ? next => limit(w, next) : undefined} />} />
         ))}
       </ActionGroup>
     </div>

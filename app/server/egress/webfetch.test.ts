@@ -466,7 +466,7 @@ describe('what the agent reads when a fetch is refused (S-46)', () => {
     settings: 'Inhouse couldn’t read this brand’s web settings just now, so nothing was fetched. Try again in a minute; if it keeps failing, tell the person.',
     record: 'Inhouse couldn’t log this fetch just now, so nothing was fetched. Try again in a minute.',
     leak: 'That link carries something that looks like private data from this brand, such as an email, an order number or an id, so it wasn’t sent. Take it out of the link, or tell the person.',
-    off: 'Reading web pages is off for this brand right now. Tell the person an admin can check “Read web pages” in Settings.',
+    off: 'Reading web pages is off for this brand right now. Tell the person an admin can turn it on in Settings, Web access.',
   }
 
   it('every code has its pinned sentence, after the marker the graders match on', () => {

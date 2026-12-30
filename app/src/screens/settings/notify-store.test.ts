@@ -5,7 +5,9 @@
 //  4. removing the alerts channel keeps its alerts mark, or the add drops it;
 //  5. a second save while one is in flight sends a second request (the busy guard);
 //  6. the picker reads past its page limit, or doesn't say it stopped there;
-//  7. answers for a closed page land.
+//  7. answers for a closed page land;
+//  8. a channel picked for alerts or the summary that isn't listed yet is sent without being listed, which the server refuses;
+//  9. a refused save answers as if it was saved, so the row says "Saved".
 import { describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
@@ -197,6 +199,34 @@ describe('the Slack notices store', () => {
     expect(f.saves.at(-1)).toEqual({ channelIds: ['C0TEST0001', 'C0TEST0002'], alertsChannelId: 'C0TEST0001', summaryChannelId: 'C0TEST0002', ifRev: 2 })
     await f.store.setAlerts(null)
     expect(f.saves.at(-1)).not.toHaveProperty('summaryChannelId')
+  })
+
+  it("picking a channel that isn't listed yet lists it in the same save; None lists nothing", async () => {
+    for (const set of ['setAlerts', 'setSummary'] as const) {
+      const f = fake()
+      f.store.open(true)
+      await f.store.retry()
+      await f.store[set]('C0TEST0005')
+      expect(f.saves.at(-1)!.channelIds, set).toEqual(['C0TEST0001', 'C0TEST0002', 'C0TEST0005'])
+      const none = fake()
+      none.store.open(true)
+      await none.store.retry()
+      await none.store[set](null)
+      expect(none.saves.at(-1)!.channelIds, set).toEqual(['C0TEST0001', 'C0TEST0002'])
+    }
+  })
+
+  it('answers whether it was saved: not when refused, and not while another save is under way', async () => {
+    const f = fake()
+    f.store.open(true)
+    await f.store.retry()
+    const [first, second] = [f.store.setAlerts('C0TEST0002'), f.store.setAlerts('C0TEST0001')]
+    expect(await Promise.all([first, second])).toEqual([true, false])
+    const no = fake({ saveNotifyChannels: () => Promise.reject(new AgentError('unavailable', 'x')) })
+    no.store.open(true)
+    await no.store.retry()
+    expect(await no.store.setSummary('C0TEST0002')).toBe(false)
+    expect(no.toasts).toEqual([SAVE_FAILED])
   })
 
   it('a second save while one is in flight sends nothing (the busy guard)', async () => {

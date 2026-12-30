@@ -16,20 +16,22 @@ import { testEnv } from './testing/env'
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 // The app's agent (the demo one here): loading it also sets the clock the page reads.
 const { agent } = await import('../../agent')
-const { SETTINGS_PAGES, checkField, settingsPage } = await import('./content')
+const { checkField, settingsPage } = await import('./content')
+const { SETTINGS_PAGES } = await import('./menu')
 type Row = ReturnType<typeof settingsPage>['sections'][number]['rows'][number]
 
-/** Every row on every settings page (the demo's view, which shows them all). */
+/** Every row on every settings page, a section's own switch included. */
 function allRows(): Row[] {
   const noop = () => {}
+  const saved = () => Promise.resolve(true)
   const env = testEnv(agent, {
     // Slack notices as an Admin sees it, so its rows are checked too.
     notify: {
       status: 'ready', list: { rev: 1, channels: [{ channelId: 'C0DEMO0001', name: 'ops-alerts', alerts: true }], posting: { on: false } },
-      available: [{ channelId: 'C0DEMO0002', name: 'warehouse' }], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop,
+      available: [{ channelId: 'C0DEMO0002', name: 'warehouse' }], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false, add: saved, remove: saved, setAlerts: saved, setSummary: saved, retry: noop,
     },
   })
-  return SETTINGS_PAGES.flatMap(({ id }) => settingsPage(id, env).sections.flatMap(s => s.rows))
+  return SETTINGS_PAGES.flatMap(({ id }) => settingsPage(id, env).sections.flatMap(s => [...(s.action ? [s.action] : []), ...s.rows]))
 }
 const rows = allRows()
 /** Never settings: a role, a grant, the Slack notice channel list (saved by its own route, 75). */
@@ -37,10 +39,10 @@ const refused = (key: string) => key.startsWith('p:') || key === 'd:support' || 
 const parses = (key: string, v: unknown) => settingSpec(key)!.value.safeParse(v).success
 
 describe('the page and the registry (failures 1 to 3)', () => {
-  const keys = new Set(rows.flatMap(r => [r.key, r.switchKey]).filter((k): k is string => !!k))
+  const keys = new Set(rows.flatMap(r => [r.key, r.mode?.switchKey]).filter((k): k is string => !!k))
 
   it('sees every kind of key, so the checks below are not empty', () => {
-    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_mode', 'p:m_sam']) expect(keys).toContain(k)
+    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_on', 't:websearch', 't:images', 's:job_cap', 'p:m_sam']) expect(keys).toContain(k)
     // The support switch (`d:support`) left with support grants (one door); the key stays refused as a setting.
     expect(keys).not.toContain('d:support')
   })
@@ -51,8 +53,12 @@ describe('the page and the registry (failures 1 to 3)', () => {
 
   it('parses every option, default and switch value the page offers', () => {
     for (const r of rows) {
-      if (r.switchKey) for (const v of ['off', 'on']) expect(parses(r.switchKey, v), `${r.switchKey} ${v}`).toBe(true)
-      if (!r.key || refused(r.key)) continue
+      const { switchKey } = r.mode ?? {}
+      if (switchKey) for (const v of ['off', 'on']) expect(parses(switchKey, v), `${switchKey} ${v}`).toBe(true)
+      // The web choice is two settings (Settings.tsx `setWeb`): a mode and a switch.
+      if (r.key === 't:webfetch_on') for (const o of r.options!) expect(o === 'none' ? parses('t:webfetch_on', false) : parses('t:webfetch_mode', o) && parses('t:webfetch_on', true), `web ${o}`).toBe(true)
+      // A row that saves some way of its own never writes its value under its key.
+      if (!r.key || refused(r.key) || r.save) continue
       if (r.kind === 'toggle') for (const v of [true, false]) expect(parses(r.key, v), `${r.key} ${v}`).toBe(true)
       if (r.kind === 'select' || r.kind === 'mode') for (const o of r.options ?? []) expect(parses(r.key, o), `${r.key} ${o}`).toBe(true)
       if (r.kind === 'select' || r.kind === 'mode' || r.kind === 'text') expect(parses(r.key, r.value), `${r.key} ${r.value}`).toBe(true)
@@ -106,7 +112,7 @@ describe('the time zone picker and save validation (S-36)', () => {
   const buildGeneralPage = (storedTz?: string) => {
     const snap = agent.getSnapshot()
     const settings = storedTz ? { ...snap.settings, 'g:tz': storedTz } : snap.settings
-    return settingsPage('you-general', testEnv(agent, { agent: { ...snap, settings } })).sections.flatMap(s => s.rows).find(r => r.key === 'g:tz')!
+    return settingsPage('team-general', testEnv(agent, { agent: { ...snap, settings } })).sections.flatMap(s => s.rows).find(r => r.key === 'g:tz')!
   }
 
   it('lists the nine labelled zones first, includes UTC and any stored zone, and falls back cleanly when supportedValuesOf is missing', () => {

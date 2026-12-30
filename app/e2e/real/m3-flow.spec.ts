@@ -232,12 +232,12 @@ test('a permission removed on Auto-approvals no longer covers its tag: the next 
   const tag = `removed-${run}`
   await allowAlways(request, leo, leoId, tag)
   await signedIn(page, 'leo', '#/settings/you-permissions')
-  const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })
+  const rows = page.locator('[data-permission]').filter({ hasText: `tag “${tag}”` })
   await expect(rows).toHaveCount(1)
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
-  const ask = page.getByRole('dialog', { name: 'Remove this auto-approval?' }).or(page.getByRole('alertdialog', { name: 'Remove this auto-approval?' }))
-  await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(toast(page, 'Auto-approval removed. Your Inhouse agent will ask before doing this again.')).toBeVisible()
+  const ask = page.getByRole('dialog', { name: 'Ask first from now on?' }).or(page.getByRole('alertdialog', { name: 'Ask first from now on?' }))
+  await ask.getByRole('button', { name: 'Ask first', exact: true }).click()
+  await expect(toast(page, 'Removed. Inhouse asks before doing this again.')).toBeVisible()
 
   // Four distinct orders (a repeated id is `invalid_args`); 9004 isn't in the fake store, which doesn't matter: nothing is sent.
   const leoChat = await createChat(request, leo)

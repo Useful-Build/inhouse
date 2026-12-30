@@ -9,15 +9,15 @@ pagesPolish(test, 'desktop')
 const LATER_WRITES = [['product.stop_overselling', 'Stop overselling'], ['product.allow_overselling', 'Allow overselling'], ['product.pause_selling', 'Pause selling'], ['product.resume_selling', 'Resume selling'], ['order.hold', 'Hold orders'], ['order.release_hold', 'Release order holds']] as const
 
 for (const width of [1440, 1024]) {
-  test(`Models (desktop ${width}): one "Thinking effort" caption, over the first picker`, async ({ page, fx }) => {
+  test(`Models (desktop ${width}): one "Thinking" caption, over the first picker`, async ({ page, fx }) => {
     await page.setViewportSize({ width, height: 900 })
     await fx.seed({ once: false })
     await page.goto('/?demo#/settings/team-modes')
-    // One caption shows: above the picker column on a wide card, above the first picker when rows wrap.
-    const visible = page.getByText('Thinking effort', { exact: true }).filter({ visible: true })
+    // One caption shows, at the head of the table's own column.
+    const visible = page.getByText('Thinking', { exact: true }).filter({ visible: true })
     await expect(visible).toHaveCount(1)
     const cap = (await visible.boundingBox())!
-    const picker = (await page.getByRole('combobox', { name: /^Thinking effort: / }).first().boundingBox())!
+    const picker = (await page.getByRole('combobox', { name: /^Thinking for / }).first().boundingBox())!
     expect(cap.x < picker.x + picker.width && picker.x < cap.x + cap.width).toBe(true)
     expect(cap.y + cap.height).toBeLessThanOrEqual(picker.y)
   })
@@ -86,9 +86,25 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Ask first', checked: true })).toHaveCount(12)
   await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await tag.getByRole('button', { name: 'Edit limits: Add tags to orders' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
-  // A member: the same rows and states, read only.
+  // The limits are edited where they're read: Escape closes the form and gives the focus back, Save shows the new limit.
+  const form = tag.locator('form[data-limits-form]')
+  await expect(form.getByRole('textbox', { name: 'Daily auto-approval limit (orders, whole team)', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(form).toHaveCount(0)
+  await expect(tag.getByRole('button', { name: 'Edit limits: Add tags to orders' })).toBeFocused()
+  await expect(tag).toContainText('Up to 100 orders at a time')
+  await tag.getByRole('button', { name: 'Edit limits: Add tags to orders' }).click()
+  await form.getByRole('textbox', { name: 'Max orders per action', exact: true }).fill('80')
+  await form.getByRole('button', { name: 'Save limits', exact: true }).click()
+  await expect(page.locator('[data-toast]').filter({ hasText: 'Saved the limits for Add tags to orders.' })).toBeVisible()
+  await expect(form).toHaveCount(0)
+  await expect(tag.locator('[data-limits]')).toContainText('Up to 80 orders')
+  await expect(tag).toContainText('Up to 80 orders at a time')
+  // A member: the same rows and states, read only. Out and back first, so the page opens as it does for anyone.
+  await page.evaluate(() => { location.hash = '#/tools' })
+  await expect(page.getByRole('radio', { name: 'Connectors', exact: true, checked: true })).toBeVisible()
   await page.evaluate(() => { location.hash = '#/tools/shopify' })
+  await expect(main.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('button', { name: /^Demo switches:/ }).click()
   const panel = page.getByRole('dialog', { name: 'Demo switches' })
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()

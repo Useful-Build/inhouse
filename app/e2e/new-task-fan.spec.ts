@@ -74,11 +74,11 @@ async function placeOf(card: Locator) {
     return { x: r(m.e), y: r(m.f), deg: r((Math.atan2(m.b, m.a) * 180) / Math.PI), scale: Math.round(scale * 100) / 100 }
   })
 }
-/** Pauses the agent where an Admin does it (Spending limits), then opens a blank New Task. */
+/** Pauses the agent where an Admin does it (Settings > General), then opens a blank New Task. */
 async function pausedNewTask(page: Page, fx: Fx, theme: Theme) {
   await fx.seed({ scenario: 'Normal', theme, demo: { ambient: 'Off' } })
-  await page.goto('/?demo#/settings/team-spend')
-  await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+  await page.goto('/?demo#/settings/team-general')
+  await page.locator('main').getByRole('button', { name: 'Pause Inhouse', exact: true }).click()
   await expect(page.getByRole('status', { name: 'Inhouse agent is paused', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Dismiss' }).first().click()
   await page.evaluate(() => { location.hash = '#/chats/new' })

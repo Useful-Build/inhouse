@@ -1,4 +1,4 @@
-// The demo catch-up's PR 3 on a phone (390px), in both themes: Approvals' "Questions for you", Actions and limits, the
+// The demo catch-up's PR 3 on a phone (390px), in both themes: Approvals' "Questions for you", Shopify's actions, the
 // batch that partly went out in its chat and its full list, and Approvals as a member. It would fail if a question, a
 // ceiling row, a card or the sheet scrolled sideways or clipped, an answer didn't close its question, the full list didn't
 // mark the items that didn't go out, or axe (WCAG 2.1 A and AA) found anything. Desktop: src/agent/mock.questions-ceiling.test.ts and e2e/real/ceiling-ui.spec.ts.
@@ -36,11 +36,14 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('[data-question="answered"]')).toContainText('You answered: Every wholesale order')
   })
 
-  test(`Actions and limits fits a phone: thirteen rows, each with Edit (${theme})`, async ({ page }) => {
+  test(`Shopify actions fit a phone, and a change shows its limits (${theme})`, async ({ page }) => {
     await startDemo(page, '#/settings/team-ceiling', theme)
-    await expect(page.locator('main [data-ceiling]')).toHaveCount(13)
-    await expect(page.locator('main').getByRole('button', { name: /^Edit limits: / })).toHaveCount(13)
-    await fits(page, 'main [data-ceiling]')
+    // The page's old address opens Shopify's Permissions: six reads and twelve changes, whose limits open under each.
+    await page.locator('main').getByRole('button', { name: 'Show all 12', exact: true }).click()
+    await expect(page.locator('main [data-ability]')).toHaveCount(18)
+    await page.locator('main').getByRole('button', { name: 'Show limits for Add tags to orders', exact: true }).click()
+    await expect(page.locator('main').getByRole('button', { name: 'Edit limits: Add tags to orders', exact: true })).toBeVisible()
+    await fits(page, 'main [data-ability]')
     await checked(page, `demo-ceiling-phone-${theme}`, { fullPage: true })
   })
 

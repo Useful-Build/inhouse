@@ -1,5 +1,5 @@
 // An action's limits behind its row's arrow: what they are, and for an Admin the form that changes them, in the same place.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { CeilingRow, CeilingValues } from '../../../agent/types'
@@ -8,8 +8,15 @@ import { RowFacts } from './ActionRows'
 import { approvalFact, changes, fieldsOf, lowers, readValues, valuesOf } from './ceiling-words'
 import { limitFacts } from './limit-words'
 
-/** `onSave` resolves true once saved, which closes the form. Absent: the limits are read. */
-export function Limits({ row, busy, onSave }: { row: CeilingRow; busy: boolean; onSave?: ((next: CeilingValues) => Promise<boolean>) | undefined }) {
+/** How many limit forms are open in a list: while one is, the list isn't read again, so what's typed is never swept away. */
+export function useOpenForms(): { typing: boolean; onForm: (by: 1 | -1) => void } {
+  const [open, setOpen] = useState(0)
+  const onForm = useCallback((by: 1 | -1) => setOpen(n => n + by), [])
+  return { typing: open > 0, onForm }
+}
+
+/** `onSave` resolves true once saved, which closes the form. Absent: the limits are read. `onForm`: the list's `useOpenForms`. */
+export function Limits({ row, busy, onSave, onForm }: { row: CeilingRow; busy: boolean; onSave?: ((next: CeilingValues) => Promise<boolean>) | undefined; onForm: (by: 1 | -1) => void }) {
   const [editing, setEditing] = useState(false)
   // The form just closed: the button that opened it takes the focus back.
   const edit = useRef<HTMLButtonElement>(null)
@@ -19,18 +26,19 @@ export function Limits({ row, busy, onSave }: { row: CeilingRow; busy: boolean; 
   return (
     <div data-limits>
       {editing && onSave
-        ? <LimitsForm key={row.rev} row={row} busy={busy} onClose={close} onSave={next => onSave(next).then(ok => { if (ok) close() })} />
+        ? <LimitsForm key={row.rev} row={row} busy={busy} onForm={onForm} onClose={close} onSave={next => onSave(next).then(ok => { if (ok) close() })} />
         : <RowFacts facts={limitFacts(row)} action={onSave && <Button ref={edit} variant="outline" aria-label={`Edit limits: ${row.title}`} onClick={() => setEditing(true)}>Edit limits</Button>} />}
       <p data-approval-fact className="mt-3 mb-0 text-sm text-pretty text-muted-foreground">{approvalFact(row).long}</p>
     </div>
   )
 }
 
-function LimitsForm({ row, busy, onClose, onSave }: { row: CeilingRow; busy: boolean; onClose: () => void; onSave: (next: CeilingValues) => Promise<void> }) {
+function LimitsForm({ row, busy, onForm, onClose, onSave }: { row: CeilingRow; busy: boolean; onForm: (by: 1 | -1) => void; onClose: () => void; onSave: (next: CeilingValues) => Promise<void> }) {
   const [typed, setTyped] = useState<Partial<Record<keyof CeilingValues, string>>>({})
   const [error, setError] = useState<{ key: keyof CeilingValues; text: string } | null>(null)
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => { first.current?.focus() }, [])
+  useEffect(() => { onForm(1); return () => onForm(-1) }, [onForm])
   const prev = valuesOf(row)
   const next = readValues(row, row.enabled, typed)
   const changed = 'ok' in next && changes(prev, next.ok)

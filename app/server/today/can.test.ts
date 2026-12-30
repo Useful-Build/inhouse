@@ -95,7 +95,7 @@ describe('canDo (failures 1 and 2)', () => {
 
   it('names the one step in plain words, the first in the way', () => {
     const text = (kind: ProblemKey, f: Partial<CanFacts>) => { const c = canDo(kind, { ...READY, ...f }); return c?.mode === 'needs_setup' ? c.step.text : brief(c) }
-    expect(text('oversold', { allowed: new Set() })).toBe('Allow “Stop overselling” in Settings > Actions and limits.')
+    expect(text('oversold', { allowed: new Set() })).toBe('Allow “Stop overselling” in Connectors > Shopify > Permissions.')
     expect(text('oversold', { missing: FACTS.noPermission.missing, admins: ['Sam'] })).toBe('Ask Sam to add the write_products permission to Inhouse’s write app in Shopify and approve it for the store.')
     expect(text('oversold', { shopify: { connected: true, paused: true, writes: true }, allowed: new Set() })).toBe('Resume Shopify in Connectors.')
     expect(text('oversold', { shopify: { connected: true, paused: false, writes: false } })).toBe('Have Inhouse’s write app set up for the store.')
