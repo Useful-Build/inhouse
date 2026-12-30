@@ -50,7 +50,7 @@ export interface ImageChoices {
 
 const oneOf = <T extends string>(values: readonly T[], saved: unknown): T => values.find(v => v === saved) ?? values[0]!
 
-/** What the brand's saved settings come to. Anything unset or unknown is as it was before there was a choice; a default that's off gives way to the first model that's on. */
+/** What the brand's saved settings come to. Anything unset or unknown gets the usual value; a default that's off gives way to the first model that's on. */
 export function imageChoices(saved: Readonly<Record<string, unknown>>): ImageChoices {
   const on = IMAGE_MODEL_KEYS.filter(k => saved[imageOnKey(k)] !== 'off')
   const picked = IMAGE_MODEL_KEYS.find(k => k === saved['im:default']) ?? FIRST_DEFAULT

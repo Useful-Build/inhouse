@@ -345,10 +345,11 @@ describe("what OpenRouter's own errors mean (failures 1, 3 and 8)", () => {
     expect(booked(w)).toEqual([[0, false]])
   })
   it("a refusal that can be one model's alone is kept from the brand's own default, and no longer from Muse", async () => {
-    const choices = { ...NO_IMAGE_CHOICES, default: 'flux' as const }
+    // Not FLUX: that's also the default of a brand that chose none, so it wouldn't show the choice is followed.
+    const choices = { ...NO_IMAGE_CHOICES, default: 'gpt' as const }
     const ownKey = orError(401, 'Provider returned error', { provider_name: 'x', provider_code: 'invalid_api_key' })
     const [fromDefault, fromMuse] = [world(ownKey, { choices }), world(ownKey, { choices })]
-    await makeImages(run(), ask({ model: FLUX }), fromDefault.d)
+    await makeImages(run(), ask({ model: GPT }), fromDefault.d)
     await makeImages(run(), ask(), fromMuse.d)
     expect([fromDefault.refusals, fromMuse.refusals]).toEqual([['login'], []])
   })
