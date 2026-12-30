@@ -4,7 +4,7 @@
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test } from 'vitest'
-import { PluginCard } from '../screens/plugin-card'
+import { AddButton, PluginCard } from '../screens/plugin-card'
 import { TryAsking } from './detail'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -31,6 +31,18 @@ function expectStillTarget(hover: HTMLElement, group: string) {
 test('a plugin card lifts a layer inside the box that takes the hover', () => {
   draw(createElement(PluginCard, { tile: null, name: 'Gorgias', onOpen: () => {}, cardHooks: { 'data-tool-row': true } }))
   expectStillTarget(host!.querySelector<HTMLElement>('[data-tool-row]')!, 'group/card')
+})
+
+// jsdom lays nothing out, so this pins the classes: the face lifts 2px, and its cover reaches 2px further down then.
+test("a lifted plugin card's covers reach the still box's bottom, and only while it's lifted", () => {
+  const end = createElement(AddButton, { cover: true, label: 'Add Gorgias', tip: false })
+  draw(createElement(PluginCard, { tile: null, name: 'Gorgias', onOpen: () => {}, end }))
+  const covers = [host!.querySelector('[data-card-open]')!, host!.querySelector('[aria-label="Add Gorgias"]')!]
+  for (const cover of covers) {
+    expect(cover.classList).toContain('motion-safe:group-hover/card:after:-bottom-0.5')
+    expect(cover.classList).toContain('motion-safe:group-has-aria-expanded/card:after:-bottom-0.5')
+    expect(cover.classList).not.toContain('after:-bottom-0.5')
+  }
 })
 
 test('a Try asking card lifts a layer inside its button', () => {
