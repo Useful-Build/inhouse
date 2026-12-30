@@ -1,4 +1,5 @@
-// The websites the Inhouse agent may read: a list with Remove on each row and an Add row under it.
+// The websites Inhouse may open: a list with Remove on each row and an Add row under it. It sits inside the choice that uses it
+// (WebAccess.tsx), or under it on a phone.
 // Pasting a full link shows the names it adds ("Adds kestrelsupply.com and www.kestrelsupply.com": a bare site brings its
 // www pair as a second row, and a www site its bare name); a refusal (a local name, an address, a repeat, a
 // full list) shows under the field in the same words the server uses at save. Admins edit it (`t:webfetch`, brand scope),
@@ -6,8 +7,7 @@
 import { useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
-import { keepUnitsTogether } from '../../agent/clock'
-import { Button, EmptyState, SectionHeader } from '../../ui'
+import { Button, IconButton } from '../../ui'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useUi } from '../../state/store'
@@ -16,11 +16,8 @@ import { hostFromInput, hostsOf, withHost, withoutHost, withSite } from './websi
 import { tell } from './write'
 
 const KEY = 't:webfetch'
-export const WEBSITES_TITLE = 'Allowed websites'
-const NOTE = 'Your Inhouse agent only opens pages on these websites. For any other site, it stops so you can ask an admin to add it.'
-const OPEN_NOTE = 'Set to any public website, so this list isn’t used.'
 
-export function WebsiteList({ saved, editable, open }: { saved: string; editable: boolean; open: boolean }) {
+export function WebsiteList({ saved, editable }: { saved: string; editable: boolean }) {
   const hosts = hostsOf(saved)
   const [draft, setDraft] = useState('')
   const [refused, setRefused] = useState<string | null>(null)
@@ -75,36 +72,30 @@ export function WebsiteList({ saved, editable, open }: { saved: string; editable
   const size = useControlSize()
 
   return (
-    <section aria-label={WEBSITES_TITLE} data-websites>
-      <SectionHeader title={WEBSITES_TITLE} count={open ? undefined : hosts.length} className="mt-8 mb-1" />
-      <p className="m-0 mb-2.5 px-0.5 text-sm text-pretty text-muted-foreground">{keepUnitsTogether(open ? OPEN_NOTE : NOTE)}</p>
-      {!open && (
-        <div className="rounded-2xl border border-border bg-card">
-          {hosts.length === 0 && <EmptyState variant="inline">{editable ? 'No websites listed yet. Add a website below to let your Inhouse agent read it.' : 'No websites listed yet. Ask an admin to add websites.'}</EmptyState>}
-          <ul className="m-0 list-none p-0">
-            {hosts.map((h, i) => (
-              <li key={h} className={cn('flex items-center gap-3 px-5 py-2.75', i > 0 && 'border-t border-divider')}>
-                <span className="min-w-0 flex-1 text-base font-medium break-all">{h}</span>
-                {editable && <Button variant="outline" {...size.button} aria-label={`Remove ${h}`} disabled={busy} onClick={() => { void remove(h) }}>Remove</Button>}
-              </li>
-            ))}
-          </ul>
-          {editable && (
-            <form className={cn('flex flex-wrap items-start gap-3 px-5 py-3.5', hosts.length > 0 && 'border-t border-divider')} onSubmit={e => { e.preventDefault(); void add() }}>
-              <div className="min-w-0 flex-1 basis-60">
-                <Input type="text" inputMode="url" aria-label="Add a website" placeholder="Paste a link or type a website, like example.com" value={draft} disabled={busy}
-                  autoComplete="off" spellCheck={false} autoCapitalize="none" aria-invalid={problem ? true : undefined} aria-describedby={helpId}
-                  size={size.field}
-                  onChange={e => { setDraft(e.target.value); setRefused(null) }} />
-                <p id={helpId} aria-live="polite" className={cn('m-0 mt-1.75 text-sm text-pretty', problem ? 'text-destructive-text' : 'text-muted-foreground')}>
-                  {problem ?? (added && 'value' in added ? <>Adds {added.added.map((h, i) => <span key={h}>{i > 0 && ' and '}<strong className="font-strong text-foreground">{h}</strong></span>)}</> : null)}
-                </p>
-              </div>
-              <Button {...size.button} type="submit" disabled={busy || !added || 'error' in added} className={cn(size.button.className, 'max-sm:w-full')}>Add website</Button>
-            </form>
-          )}
-        </div>
+    <div data-websites className="rounded-xl border border-border bg-muted">
+      {hosts.length === 0 && <p role="status" className="m-0 border-b border-border px-3.5 py-3 text-sm text-pretty text-muted-foreground">{editable ? "Nothing listed yet, so it can't open any website. Add the first one below." : 'No websites listed yet. Ask an admin to add websites.'}</p>}
+      <ul aria-label="Listed websites" className="m-0 list-none p-0">
+        {hosts.map(h => (
+          <li key={h} className="flex min-h-10 items-center gap-3 border-b border-border pr-1.5 pl-3.5">
+            <span className="min-w-0 flex-1 text-sm break-all">{h}</span>
+            {editable && <IconButton icon="close" size={16} box="icon-sm" label={`Remove ${h}`} tip={false} disabled={busy} onClick={() => { void remove(h) }} />}
+          </li>
+        ))}
+      </ul>
+      {editable && (
+        <form className="flex flex-wrap items-start gap-2 p-2" onSubmit={e => { e.preventDefault(); void add() }}>
+          <div className="min-w-0 flex-1 basis-60">
+            <Input type="text" inputMode="url" aria-label="Add a website" placeholder="Paste a link or type a website" value={draft} disabled={busy}
+              autoComplete="off" spellCheck={false} autoCapitalize="none" aria-invalid={problem ? true : undefined} aria-describedby={helpId}
+              size={size.field}
+              onChange={e => { setDraft(e.target.value); setRefused(null) }} />
+            <p id={helpId} aria-live="polite" className={cn('m-0 px-1.5 text-sm text-pretty not-empty:pt-1.5 not-empty:pb-0.5', problem ? 'text-destructive-text' : 'text-muted-foreground')}>
+              {problem ?? (added && 'value' in added ? <>Adds {added.added.map((h, i) => <span key={h}>{i > 0 && ' and '}<strong className="font-strong text-foreground">{h}</strong></span>)}</> : null)}
+            </p>
+          </div>
+          <Button variant="outline" {...size.button} type="submit" disabled={busy || !added || 'error' in added} className={cn(size.button.className, 'max-sm:w-full')}>Add</Button>
+        </form>
       )}
-    </section>
+    </div>
   )
 }

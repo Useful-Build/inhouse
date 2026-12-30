@@ -1,16 +1,19 @@
-// A typed settings field (an amount, an email), checked when it loses focus or on Enter.
+// A settings field (a name, an amount): saved on Enter or when it loses focus, once it checks out. Escape puts the saved value
+// back, and a wrong one says why under the field and isn't saved.
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
 import { agent } from '../../agent'
-import { useUi } from '../../state/store'
 import { Input } from '@/components/ui/input'
 import { checkField } from './content'
 import type { FieldType, Row } from './content'
 import { useControlSize } from './control-size'
+import { sayWhenSaved } from './saved'
 import { tell } from './write'
 
-export const fieldProps = (row: Row, disabled: boolean, size: 'default' | 'sm'): ComponentProps<typeof Input> =>
-  ({ type: 'text', size, 'aria-label': row.title, disabled, autoComplete: 'off', spellCheck: false, className: 'w-55 max-w-full' })
+/** An amount is short and reads from the right, like any figure in a column. */
+const isAmount = (type: FieldType) => type === 'money' || type === 'jobBudget'
+const fieldProps = (row: Row, type: FieldType, disabled: boolean, size: 'default' | 'sm'): ComponentProps<typeof Input> =>
+  ({ type: 'text', size, 'aria-label': row.title, disabled, autoComplete: 'off', spellCheck: false, className: isAmount(type) ? 'w-27 text-right tabular-nums' : 'w-54 max-w-full' })
 
 export function TypedField({ row, type, disabled }: { row: Row; type: FieldType; disabled: boolean }) {
   const [draft, setDraft] = useState(row.value)
@@ -39,7 +42,7 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
     }
     else if (!pending) { setDraft(row.value); setError(null); setIgnored(null) }
   }
-  const common = fieldProps(row, disabled, useControlSize().field)
+  const common = fieldProps(row, type, disabled, useControlSize().field)
   const errorId = `field-error-${row.key}`
   const commit = () => {
     const r = checkField(type, draft)
@@ -52,13 +55,13 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
     setPending(mine)
     const write = agent.setSetting(row.key!, r.value)
     tell(write, row)
+    // Said once the write is saved, not while typing; the field shows the saved value, in its tidy form.
+    sayWhenSaved(row.key!, write)
     const settle = () => setPending(p => p === mine ? 0 : p)
     write.then(() => {
       settle()
       // Saved: no take-back is coming, so a later change from outside is not the agent's own.
       setIgnored(null)
-      // Said once the write is saved, not while typing; the field shows the saved value, in its tidy form.
-      useUi.getState().showToast('Saved', { icon: 'check', key: 'saved' })
       if (seq.current === mine) setSaved(null)
     }, () => {
       settle()
@@ -71,14 +74,17 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
   }
   return (
     <div className="flex max-w-full flex-col items-end">
-      <Input {...common} value={draft} inputMode={type === 'money' || type === 'jobBudget' ? 'decimal' : 'email'} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
+      <Input {...common} value={draft} inputMode={isAmount(type) ? 'decimal' : type === 'email' ? 'email' : undefined} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined}
         onChange={e => {
           setDraft(e.target.value)
           setError(null)
           seq.current++
           if (pending && sent.current) setIgnored(new Set([sent.current.to, sent.current.from]))
         }}
-        onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
+        onBlur={commit} onKeyDown={e => {
+          if (e.key === 'Enter') { e.preventDefault(); commit() }
+          else if (e.key === 'Escape' && (draft !== row.value || error)) { e.stopPropagation(); setDraft(row.value); setError(null) }
+        }} />
       {/* Always in the page, so a refusal that appears is read out (a live region added with its text often isn't). A real
           box (not display: contents, which some browsers don't announce from) with no height while empty: the gap is the
           message's own margin. */}

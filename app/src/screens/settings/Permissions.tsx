@@ -8,12 +8,14 @@ import type { AgentErrorCode, Permission } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { useCtx, useUi } from '../../state/store'
 import { useLiveRead } from '../../state/store-hooks'
-import { Button, EmptyState, SectionHeader } from '../../ui'
+import { Avatar, Button, EmptyState, SectionHeader } from '../../ui'
 import { Confirm } from '../../ui/fields'
 import { LoadError } from '../../ui/retry'
 import { cn } from '@/lib/utils'
 import { useControlSize } from './control-size'
-import { permissionDesc, removeRefusal } from './permission-words'
+import { CARD, ROW_TEXT, ROW_TITLE, descNode } from './SettingRow'
+import { isOwn, permissionDesc, removeRefusal } from './permission-words'
+import { CardLogo } from '../chat/card-logo'
 import { useBrandPerson } from '../../shell/asks-count'
 
 type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; items: Permission[] }
@@ -47,7 +49,7 @@ export function Permissions() {
     setRefusal(null)
     void agent.removePermission(p.id, p.rev).then(items => {
       setList({ status: 'ready', items })
-      showToast('Auto-approval removed. Your Inhouse agent will ask before doing this again.', { icon: 'check' })
+      showToast('Removed. Inhouse asks before doing this again.', { icon: 'check' })
     }, (e: unknown) => {
       setRefusal(removeRefusal(e))
       void read()
@@ -55,34 +57,43 @@ export function Permissions() {
   }
 
   if (!brandPerson) return null
-  if (list.status === 'loading') return <p role="status" className="mt-6 text-sm text-muted-foreground">Loading auto-approvals.</p>
+  if (list.status === 'loading') return <p role="status" className="text-sm text-muted-foreground">Loading auto-approvals.</p>
   if (list.status === 'error') return <LoadError what="auto-approvals" error={list.error} onRetry={() => { setList({ status: 'loading' }); void read() }} />
+  const own = list.items.filter(p => isOwn(p, me?.memberId))
+  const team = list.items.filter(p => !isOwn(p, me?.memberId))
+  const group = (title: string, items: readonly Permission[]) => items.length > 0 && (
+    <section aria-label={title}>
+      {/* A member sees only their own, so there is nothing to tell apart. */}
+      {me?.role === 'admin' && <SectionHeader title={title} className="mb-2.75 px-0.5" />}
+      <ul className={cn(CARD, 'm-0 list-none p-0')}>
+        {items.map(p => (
+          <li key={p.id} data-permission={p.id} className="flex min-h-16 items-center gap-x-7 border-t border-divider px-5 py-3.75 first:border-t-0">
+            <div className="flex min-w-0 grow basis-0 items-center gap-3.5">
+              {p.holder.kind === 'member' && p.holder.memberId !== me?.memberId ? <Avatar who={p.holder.memberId} size={34} /> : <CardLogo accountId={p.tool.accountId} size="md" />}
+              <div className="min-w-0 flex-1">
+                <div className={ROW_TITLE}>{p.title}</div>
+                <div className={ROW_TEXT}>{descNode(permissionDesc(p, me?.memberId, nameOf))}</div>
+              </div>
+            </div>
+            {p.can.remove && (
+              <Button variant="ghost" {...button} aria-label={`Remove: ${p.title}`} disabled={busy !== null} onClick={() => setAsking(p)}>Remove</Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
   return (
-    <section aria-labelledby="always-allowed">
-      <SectionHeader id="always-allowed" title="Allowed without asking" className="mt-5 mb-2.5" />
-      {refusal && <p role="alert" className="m-0 mb-2.5 text-sm text-destructive-text">{refusal}</p>}
-      {list.items.length === 0
-        ? <EmptyState>No auto-approvals yet. When you choose Always allow on an action, it appears here.</EmptyState>
-        : (
-          <ul className="m-0 list-none rounded-2xl border border-border bg-card px-5 py-0">
-            {list.items.map((p, i) => (
-              <li key={p.id} data-permission={p.id} className={cn('flex flex-wrap items-center gap-x-8 gap-y-3 py-3.5', i > 0 && 'border-t border-divider')}>
-                <div className="min-w-0 grow basis-65">
-                  <div className="text-base font-medium wrap-anywhere">{p.title}</div>
-                  <div className="mt-1 text-sm text-pretty text-muted-foreground">{permissionDesc(p, me?.memberId, nameOf)}</div>
-                </div>
-                {p.can.remove && (
-                  <Button variant="outline" {...button} aria-label={`Remove: ${p.title}`} disabled={busy !== null} onClick={() => setAsking(p)}>Remove</Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="flex flex-col gap-9">
+      {refusal && <p role="alert" className="m-0 text-sm text-destructive-text">{refusal}</p>}
+      {list.items.length === 0 && <EmptyState>Nothing yet. Inhouse asks you before every change.</EmptyState>}
+      {group('Yours', own)}
+      {group('Your team', team)}
       {asking && (
-        <Confirm label="Remove this auto-approval?" title="Remove this auto-approval?" action="Remove" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking; setAsking(null); remove(p) }}>
-          {`${asking.title}. Your Inhouse agent will ask for approval before doing this again.`}
+        <Confirm label="Ask first from now on?" title="Ask first from now on?" action="Ask first" tone="primary" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking; setAsking(null); remove(p) }}>
+          {`“${asking.title}” goes back to waiting for an approval each time.`}
         </Confirm>
       )}
-    </section>
+    </div>
   )
 }

@@ -35,7 +35,7 @@ export const RemoveBackgroundInputSchema = z.strictObject({
   images: z.array(PictureSchema).min(1).max(CALL_IMAGES_MAX).describe(`The pictures to cut out, 1 to ${CALL_IMAGES_MAX}, ${PICTURE_WORDS}`),
 })
 
-export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Inhouse agent. Tell the person, and carry on without one.'
+export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Models. Tell the person, and carry on without one.'
 const NOTHING = 'No picture was made'
 const LESS = 'Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those.'
 /** A cut-out has one price, whatever its size, so only the number can come down. */

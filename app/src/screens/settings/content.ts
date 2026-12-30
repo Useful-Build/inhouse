@@ -1,34 +1,35 @@
-// Settings content. Pure data: the screen renders it.
+// Settings content. Pure data: the screen renders it, and the settings search and a phone read the same rows.
 import type { AvailableChannel, NotifyChannelList } from '../../agent/types'
 import type { NotifyChannel, NotifyPosting } from '../../../shared/contract/notify-slack'
 import type { AgentData, AgentState, AuditLine, CanKey, Me, MemberRecord, MemberRole, Money, ResourceKey } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
-import { EFFORTS, defaultModeId, listState, modeEffortKey, modeOnKey, thinkingModes, usageCap } from '../../state/derive'
+import { EFFORTS, capStatus, defaultModeId, listState, modeEffortKey, modeOnKey, thinkingModes, usageCap, usageSummary } from '../../state/derive'
 import type { ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_LINE, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
-import { IMAGE_REFUSED, imageMaking } from '../../state/image-making'
+import { imageMaking } from '../../state/image-making'
 import type { ImageMaking } from '../../state/image-making'
 import { plainSpaces } from '../../agent/clock'
-import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
+import { fmtAuditDay, fmtCapSetting, fmtDay, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
-import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, DEFAULT_MAX_TURNS, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, WEBFETCH_MODES, webFetchMode } from '../../../shared/contract/settings-table'
-import type { WebFetchMode } from '../../../shared/contract/settings-table'
-import { dataExportFileName, nextCleanupMs } from '../../../shared/contract/data-access'
+import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
+import { dataExportFileName } from '../../../shared/contract/data-access'
+import { CUTOUT_FACTS, IMAGES_A_DAY, IMAGE_MODEL_FACTS } from '../../../shared/image-models'
 import { demoExport } from './demo-export'
+import { hasSlack, IMAGE_MODELS_TITLE } from './menu'
 import type { SpendInfo } from './SpendBar'
 import { spendMeter } from './spend-meter'
 
 export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo'
+/** A question asked before a row does what it does. `gives`: the action gives something or takes nothing away, so it's drawn as a normal one, not in the destructive colour. */
+export interface Question { title: string; text: string; action: string; gives?: true }
 export interface Row {
   title: string
   desc: string
   kind: RowKind
   value: string
-  /** Lowest stage index that includes it. */
-  need: number
   /** Toggle key and default. */
   key?: string
   def?: boolean
@@ -37,13 +38,14 @@ export interface Row {
   options?: string[]
   /** What a `select` row shows for each saved value, when the value isn't readable itself (a time zone id). */
   labels?: Record<string, string>
-  /** A `mode` row: where its on switch is saved, whether it is on, and why it can't be switched off (the tooltip). */
-  switchKey?: string
-  switchOn?: boolean
-  switchTip?: string
-  /** A small tag shown beside the control (for example "Invited"). */
+  /** A second, quieter name beside the title: the model behind "Smart", an image model's maker. */
+  also?: string
+  /** The title's first words, set stronger than the rest: who made a change. */
+  who?: string
+  /** A `mode` row: the model's id, whether new tasks start on it, where its on switch is saved and whether it is on. */
+  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean }
+  /** A small tag beside the title ("Invited", "You", "Default"). */
   tag?: string
-  tagVariant?: 'warning' | 'muted'
   /** What the setting is when nothing was saved, as the row shows it ("the default" in a stale-save notice). */
   defaultValue?: string
   /** A button whose request is in flight: it waits. */
@@ -52,29 +54,38 @@ export interface Row {
   onChange?: (value: string) => void
   /** Extra words the settings search matches. */
   keywords?: string
-  /** Shows this person's avatar before the title (`row`) or beside the control (`control`). A member id, name or label. */
-  avatar?: { who: string; at: 'row' | 'control' }
+  /** Shows this person's avatar before the title. A member id, name or label. */
+  avatar?: { who: string; size?: number }
+  /** A tool's logo before the title. */
+  logo?: string
+  /** A glyph over the title, where a block draws the row as a column (Where it lives). */
+  icon?: string
   /** A `text` row's kind of value: checked when the field loses focus, and not saved while it is wrong. */
   type?: FieldType
-  /** A `select` row saved some way other than a setting (a member's role is its own call): runs instead of `setSetting(key, value)`. */
-  save?: (value: string) => void
-  /** A `select` row: the question to ask before saving this value, or null to save it straight away. */
-  confirm?: (value: string) => { title: string; text: string; action: string; /** The action gives something rather than taking it away: drawn as a normal action, not in the destructive colour. */ gives?: true } | null
-  /** A `select` row: what the button says when it isn't the value's own name ("Choose a channel" before one is picked). */
+  /** A `select` row saved some way other than one setting (a member's role is its own call): runs instead of `setSetting(key, value)`. Its promise, when it has one, says when it was saved. */
+  save?: (value: string) => Promise<unknown> | void
+  /** The question to ask before saving this value (a `select`) or before the click (a `button`), or null to go straight ahead. */
+  confirm?: (value: string) => Question | null
+  /** A `select` row: what the button says when it isn't the value's own name. */
   display?: string
   /** The `me().can` key the row's control needs. Without it the control follows the setting's scope (brand or technical). Not allowed: it shows as text. */
   can?: CanKey
-  /** A Remove button beside the control: the question that names the person, and what confirming does. */
-  remove?: { label: string; title: string; text: string; action: string; go: () => void; /** The `me().can` key Remove needs; without it, `remove` (a member's removal). */ can?: CanKey }
+  /** Removes what the row stands for, from its "..." menu: the item's words, the question and what confirming does. */
+  remove?: Question & { label: string; go: () => void; /** The `me().can` key it needs; without it, `remove` (a member's removal). */ can?: CanKey }
   /** A `button` row's accessible name, when its visible label alone doesn't say which row it acts on. */
   ariaLabel?: string
+  /** A `button` row that is the page's own next step, drawn as the main button. */
+  main?: true
+  /** The row stands on the warning's ground: the agent is paused. */
+  warn?: boolean
 }
 
-/** `jobBudget` is a money field held between the ledger's start hold and the Inhouse ceiling (`s:job_cap`). */
-export type FieldType = 'money' | 'jobBudget' | 'email'
+/** `text` is a name (1 to 80 characters). `jobBudget` is a money field held between the ledger's start hold and the Inhouse ceiling (`s:job_cap`). */
+export type FieldType = 'text' | 'money' | 'jobBudget' | 'email'
 /** What's wrong with a typed field's value, or the value to save. */
 export function checkField(type: FieldType, raw: string): { error: string } | { value: string } {
   const v = raw.trim()
+  if (type === 'text') return !v ? { error: "This can't be empty." } : v.length > TEXT_MAX ? { error: `Use ${TEXT_MAX} characters or fewer.` } : { value: v }
   if (type === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? { value: v } : { error: 'Enter an email address, like name@company.com.' }
   const usd = (n: number) => fmtMoney(moneyOf(n, FIELD_CURRENCY), display())
   const job = type === 'jobBudget'
@@ -88,20 +99,53 @@ export function checkField(type: FieldType, raw: string): { error: string } | { 
   // Whole dollars stay whole ("$320"); cents always show two digits ("$300.50"); no thousands separator.
   return { value: fmtMoney(moneyOf(n, FIELD_CURRENCY), display(), { grouping: false }) }
 }
+/** The longest name the registry takes (`g:name`, `b:name`). */
+const TEXT_MAX = 80
 /** A money field takes US dollars: the currency the brand is billed in. */
 const FIELD_CURRENCY = 'USD'
 /** The largest amount a money field takes: far above any monthly cap a brand this size would set. */
 const MONEY_MAX = 100_000
-/** `caption` is one visible label over a column of controls (the effort pickers); `empty` is the muted line a section with no rows shows. */
-export interface Section { label: string; rows: Row[]; caption?: string; empty?: string
+/** What draws a section on a computer instead of plain rows. On a phone, where a team page is read, its rows show as text. */
+export type Block = 'themes' | 'models' | 'images' | 'web' | 'where'
+export interface Section {
+  label: string
+  rows: Row[]
+  /** A line under the section's title, and a tool's logo before it. */
+  text?: string
+  logo?: string
+  /** A line under the section's card, and a link at its end. */
+  foot?: string
+  footLink?: { label: string; onClick: () => void }
+  /** A switch at the end of the section's title: it turns the whole section on. */
+  action?: Row
+  /** Something is wrong with what the section controls: shown over its card. */
+  warn?: { title: string; text: string }
+  /** The muted line a section with no rows shows. */
+  empty?: string
+  /** It sits close under the section before it: more of the same thing. */
+  tight?: true
+  /** Lower rows, for plain facts and logs. */
+  dense?: true
+  block?: Block
   /** The lists its numbers and choices come from. It shows once they're read: before that they are all zero, which is no answer. */
   needs?: ResourceKey[]
-  /** The Websites list (WebsiteList.tsx) draws this section: the saved list, and whether an Admin set any public website. */
-  websites?: { saved: string; open: boolean }
-  /** The spend bar (SpendBar.tsx) draws this section: this month's spend against the cap. */
-  spend?: SpendInfo }
+  /** The websites an Admin listed (WebsiteList.tsx), under the choice that uses them. */
+  websites?: string
+  /** The spend bar (SpendBar.tsx) draws this section: this month's spend against the limit. */
+  spend?: SpendInfo
+  /** The Dictation row (Dictation.tsx) draws this section, from what's on this computer. */
+  dictation?: true
+}
 /** `keywords`: what the settings search matches on a page drawn by its own component (no rows to match). */
-export interface Page { title: string; sections: Section[]; keywords?: string }
+export interface Page {
+  title: string
+  sections: Section[]
+  keywords?: string
+  /** One line under the title: what the page is for, where the title doesn't say. */
+  lead?: string
+  /** The page's own button, beside its title. */
+  action?: Row
+}
 
 /** The time zones, saved as their ids and shown by name. */
 const TIME_ZONES: Record<string, string> = {
@@ -109,65 +153,62 @@ const TIME_ZONES: Record<string, string> = {
   'Europe/Berlin': 'Central European Time (Berlin)', 'America/New_York': 'Eastern Time (New York)', 'America/Chicago': 'Central Time (Chicago)',
   'America/Denver': 'Mountain Time (Denver)', 'America/Los_Angeles': 'Pacific Time (Los Angeles)', 'Australia/Sydney': 'Australian Eastern Time (Sydney)',
 }
-const THEME_LABELS: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
+export const THEME_LABELS: Record<Theme, string> = { system: 'Match my computer', light: 'Light', dark: 'Dark' }
 const themeFromLabel = (label: string) => (Object.keys(THEME_LABELS) as Theme[]).find(t => THEME_LABELS[t] === label) ?? 'system'
 /** A role as the page names it (Member or Admin). */
 const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
-/** The Make images row's words: a switch that's on but can't do anything says so. */
-const IMAGE_MAKING: Record<ImageMaking, string> = {
-  on: 'Allow your Inhouse agent to make and edit images. Each one counts toward your monthly spending limit.',
-  off: "Switched off. Your Inhouse agent can't make or edit images until an Admin turns this on.",
-  'no-provider': `Switched on, but image making isn't set up for this workspace yet. ${SUPPORT_LINE}`,
-  credits: `${IMAGE_REFUSED.credits}. ${SUPPORT_LINE}`,
-  login: `${IMAGE_REFUSED.login}. ${SUPPORT_LINE}`,
-  access: `${IMAGE_REFUSED.access}. ${SUPPORT_LINE}`,
+/** Why nobody gets a picture while the switch is on. */
+const IMAGE_TROUBLE: Record<Exclude<ImageMaking, 'on' | 'off'>, string> = {
+  'no-provider': `Image making isn't set up for this workspace yet. ${SUPPORT_LINE}`,
+  credits: `The image provider says there are no credits left. ${SUPPORT_LINE}`,
+  login: `The image provider didn't accept the login. ${SUPPORT_LINE}`,
+  access: `The image provider doesn't allow it for this workspace. ${SUPPORT_LINE}`,
 }
-const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted']
-
-export { SECTIONS, SETTINGS_PAGES, hasSlack, menuFor } from './menu'
-import { hasSlack } from './menu'
+/** What a page names only to open: Usage, a tool's page or Settings' own pages. */
+export interface Links { settings: (tab: string) => void; usage: () => void; tool: (key: string) => void }
 
 export interface Env {
   agent: AgentState
   data: AgentData
   /** Spent so far this month, from the agent's data (a cap never rescales it). */
   spent: Money
-  openSettings: (tab: string) => void
-  goSkills: () => void
+  open: Links
   togglePause: () => void
-  /** The theme saved on this device, and how to change it (src/lib/theme.ts). */
+  /** The theme saved in this browser, and how to change it (src/lib/theme.ts). */
   theme: Theme
   setTheme: (t: Theme) => void
   toast: (text: string, opts?: { icon?: string; tier?: ToastTier }) => void
+  /** Copies text, and says it did. */
+  copy: (text: string, done: string) => void
   /** Hands the browser a file to save. */
   download: (file: string, text: string, type: string) => void
   /** Changes a member's role (`setMemberRole`). */
-  setRole: (id: string, role: MemberRole) => void
+  setRole: (id: string, role: MemberRole) => Promise<unknown> | void
+  /** Which websites the agent may open: two settings behind one choice. */
+  setWeb: (v: WebReach) => Promise<unknown> | void
   /** Who is signed in (null while loading). */
   me: Me | null
   /** Opens the Invite window. */
   invite: () => void
   /** Removes a member (after the question). */
   removeMember: (id: string) => void
-  /** The product build (no demo): the demo-only rows (settings nothing reads yet) are left out of the pages. */
-  product: boolean
-  /** The audit log's next page is being read. */
+  /** The change history's next page is being read. */
   loadingMore: boolean
-  /** The next page of the audit log. */
+  /** The next page of the change history. */
   loadMore: (list: 'audit' | 'members') => void
-  /** Downloads the audit log from where the client says (`auditExportUrl()`), or null when the file is built here. */
+  /** Downloads the change history from where the client says (`auditExportUrl()`), or null when the file is built here. */
   exportFromServer: (() => void) | null
   /** The Slack channels listed for notices (Settings.tsx reads them while the page is open). */
   notify: NotifyView
   /**
-   * Starts Export everything's download from the server, or null when the demo builds its sample here: asks route 96
+   * Starts the workspace export's download from the server, or null when the demo builds its sample here: asks route 96
    * first and navigates to route 95 only when it would start. Resolves once the download has started; rejects with the
    * check's `AgentError` (nothing navigated).
    */
   exportDataFromServer: (() => Promise<void>) | null
 }
 
-/** The Slack notices page's data and its writes. Every write sends the whole list with the rev it was read at. */
+/** The Slack channel list and its writes. Every write sends the whole list with the rev it was read at. */
 export interface NotifyView {
   status: 'idle' | 'loading' | 'ready' | 'error'
   list: NotifyChannelList | null
@@ -182,133 +223,94 @@ export interface NotifyView {
   /** Whether this person may change the list: an Admin. */
   canEdit: boolean
   busy: boolean
-  add: (channelId: string) => void
-  remove: (channelId: string) => void
-  setAlerts: (channelId: string | null) => void
-  setSummary: (channelId: string | null) => void
+  add: (channelId: string) => Promise<boolean>
+  remove: (channelId: string) => Promise<boolean>
+  /** Marks the alerts channel, listing it first when it isn't. */
+  setAlerts: (channelId: string | null) => Promise<boolean>
+  /** Marks the morning summary's channel, listing it first when it isn't. */
+  setSummary: (channelId: string | null) => Promise<boolean>
   retry: () => void
 }
 
+const R = (title: string, desc: string, kind: RowKind, value = '', more: Partial<Row> = {}): Row => ({ title, desc, kind, value, ...more })
+
+/** Every channel a notice could go to, by its name: the listed ones, then the rest an Admin can add. */
+const channelsOf = (nv: NotifyView): { id: string; name: string }[] => {
+  const listed = nv.list?.channels ?? []
+  const more = (nv.available ?? []).filter(a => !a.disabled && !listed.some(l => l.channelId === a.channelId))
+  return [...listed, ...more].map(c => ({ id: c.channelId, name: `#${c.name}` }))
+}
+
 /**
- * What marking a channel for alerts gives the agent, said before anyone marks one. The mark is an auto-approval to post there
+ * What sending alerts to a channel gives the agent, said before anyone picks one. The mark is an auto-approval to post there
  * without asking, up to the effective daily limit (`posting.perDay`: the smaller of the permission's own and the ceiling's);
  * while posting is off there's no limit to show yet.
  */
-export function alertsDisclosure(posting: NotifyPosting): string {
-  if (!posting.on) return "Where approvals, questions and issues are posted. Picking a channel turns on auto-approval once Slack posting is turned on."
-  return `Where approvals, questions and issues are posted. Picking a channel also turns on auto-approval for up to ${posting.perDay} messages a day there.`
+export function alertsDisclosure(channel: string, posting: NotifyPosting): string {
+  return `Everyone in ${channel} can read them. ${posting.on ? `Inhouse can also post there without asking, up to ${posting.perDay} messages a day.` : 'Inhouse can also post there without asking once posting to Slack is turned on.'} You can take that back in Auto-approvals.`
 }
 
-/** The alerts channel's own line: whether the agent holds an auto-approval to post there now. */
-function alertsChannelDesc(c: NotifyChannel, posting: NotifyPosting): string {
-  if (c.permission) return `Alerts channel. Auto-approval is on: your Inhouse agent can post here without asking, up to ${c.permission.perDay} messages a day. Approvals, questions and issues also post here.`
-  if (!posting.on) return "Alerts channel. Approvals, questions and issues post here. Auto-approval isn't active until Slack posting is turned on."
-  return 'Alerts channel. Approvals, questions and issues post here. Your Inhouse agent asks before posting other messages.'
+const SUMMARY = 'What needs your team today, once a day after the first store check.'
+/** Under whose name the summary posts, said before anyone picks a channel. */
+const SUMMARY_ASK = "It posts once a day without asking, as Inhouse, or under the name of whoever connected Slack if Inhouse can't post there."
+
+function summaryDesc(picked: NotifyChannel | undefined, posting: NotifyPosting): string {
+  if (!posting.on) return `${SUMMARY} It can't post until posting to Slack is turned on.`
+  if (picked && !picked.summary?.on) return `It isn't posting now: Slack was connected again, or its auto-approval ended. Choose Off, then #${picked.name} again.`
+  return SUMMARY
 }
 
-/** What picking the morning summary's channel does, said before anyone picks one. */
-const SUMMARY_DISCLOSURE = "After the day's first store check, how many problems need the team and a line for each, with a link to Today. It posts once a day without asking, as Inhouse, or under the name of whoever connected Slack if Inhouse can't post there."
-
-function summaryDesc(picked: NotifyChannel | undefined, posting: NotifyPosting | null): string {
-  if (!posting?.on) return `${SUMMARY_DISCLOSURE} It can't post until Slack posting is turned on.`
-  if (picked && !picked.summary?.on) return `It isn't posting now: Slack was connected again, or its auto-approval ended. Choose None, then #${picked.name} again.`
-  return SUMMARY_DISCLOSURE
-}
-
-/**
- * The Slack notifications page. No stage words.
- * It says what the alerts mark gives and links an admin to Auto-approvals, where the permission can be removed. The demo
- * serves the posting state too (its channel list carries it), so it says the same.
- */
-function slackPage(nv: NotifyView, viewer: Me['role'] | null, openSettings: (tab: string) => void): Page {
-  const listed = nv.list?.channels ?? []
-  const posting = nv.list?.posting ?? null
-  const rules: Section = { label: 'How Slack notifications work', rows: [
-    // The agent's posts to a listed channel are off until posting is switched on, so its updates reach the bell; the server's own
-    // fixed alerts (a failed routine) post to the alerts channel. Which of the two it is comes with the channels.
-    ...(nv.list === null ? [] : [posting?.on
-      ? R('Agent messages', 'Your Inhouse agent asks before posting to a listed channel unless auto-approval is on. System alerts, like a failed routine, go straight to your alerts channel.', 'value')
-      : R('In-app notifications', "Your Inhouse agent's updates appear under the bell in Inhouse. System alerts, like a failed routine, still post to your alerts channel.", 'value')]),
-    R('When Slack is paused', 'Notifications pause if Slack is paused or disconnected.', 'value'),
-    R('Channel visibility', 'Anyone in a listed channel, including Slack guests, can see messages posted there.', 'value'),
-  ] }
-  if (nv.status !== 'ready') {
-    return { title: 'Slack notifications', sections: [
-      { label: 'Channels', rows: nv.status === 'error' ? [R("Couldn't load channels", 'Check your connection and try again.', 'button', 'Try again', 0, undefined, undefined, nv.retry)] : [], empty: nv.status === 'error' ? undefined : 'Loading channels.' },
-      rules,
-    ] }
+const NOTIFY_LEAD = 'Approvals and problems always show under the bell. Send them to Slack too.'
+/** The Notifications page. The channels themselves are listed on Slack's own page, where posting's limits are. */
+function notifyPage(env: Env): Page {
+  const { data, notify: nv, open } = env
+  const page = (sections: Section[]): Page => ({ title: 'Notifications', lead: NOTIFY_LEAD, keywords: 'slack channel alerts bell', sections })
+  // Whether Slack is connected comes with the tools: until then there's nothing to say about it.
+  if (listState(data, 'tools') !== 'ready') return page([{ label: 'Slack', needs: ['tools'], rows: [] }])
+  if (!hasSlack(data.tools)) {
+    return page([{ label: '', rows: [R("Slack isn't connected", 'Connect it to send alerts and a morning summary to a channel.', 'button', 'Connect Slack', { logo: 'slack', main: true, onClick: () => open.tool('slack') })] }])
   }
-  const channelRows = listed.map((c): Row => ({
-    ...R(`#${c.name}`, `${!c.alerts ? 'Your Inhouse agent can post messages here.' : posting ? alertsChannelDesc(c, posting) : 'Alerts channel. Approvals, questions and issues post here too.'}${c.summary?.on ? ' The morning summary posts here once a day.' : ''}`, 'value'),
-    ...(nv.canEdit ? { remove: { label: `Remove #${c.name}`, title: `Remove #${c.name}?`, text: 'Your Inhouse agent will stop posting here. Existing messages stay in Slack.', action: 'Remove', go: () => nv.remove(c.channelId), can: 'editBrandSettings' as const } } : {}),
-  }))
-  // Where the alerts channel's auto-approval is removed. Only an admin sees the brand's
-  // permissions there (route 110), so only an admin gets the button.
-  const held = listed.find(c => c.alerts && c.permission)
-  if (held) {
-    channelRows.push(viewer === 'admin'
-      ? { ...R('Auto-approval', `Your Inhouse agent can post to #${held.name} without asking. Remove this in Auto-approvals.`, 'button', 'Open auto-approvals', 0, undefined, undefined, () => openSettings('you-permissions')), ariaLabel: 'Open auto-approvals to remove the auto-approval' }
-      : R('Auto-approval', `Your Inhouse agent can post to #${held.name} without asking. Ask an admin to remove it.`, 'value'))
+  if (nv.status !== 'ready' || !nv.list) {
+    return page([nv.status === 'error'
+      ? { label: 'Slack', rows: [R("Couldn't load the channels", 'Check your connection and try again.', 'button', 'Try again', { onClick: nv.retry })] }
+      : { label: 'Slack', rows: [], empty: 'Reading your Slack channels.' }])
   }
-  const editRows: Row[] = []
-  if (nv.canEdit) {
-    if (nv.pickerError) {
-      editRows.push({ ...R('Add a channel', nv.pickerError === 'disconnected' ? "Slack isn't connected, or it's paused or needs a reconnect on the Connectors page." : "Slack couldn't be reached. Try again in a moment.", 'button', 'Try again', 0, undefined, undefined, nv.retry), busy: nv.pickerLoading })
-    } else if (nv.pickerLoading && !nv.available) {
-      editRows.push({ ...R('Add a channel', 'Reading the channels from Slack.', 'button', 'Loading'), busy: true })
-    } else if (nv.available) {
-      const open = nv.available.filter(a => !a.disabled && !listed.some(l => l.channelId === a.channelId))
-      const blocked = nv.available.some(a => a.disabled)
-      editRows.push({
-        ...SEL('Add a channel', [blocked ? "Only public channels your connected Slack account belongs to can be added. Channels shared with external companies aren't supported." : 'Public channels in your Slack.', nv.truncated ? 'Showing the first 2,000 channels.' : ''].filter(Boolean).join(' '), 'nc:add', '', open.map(a => `#${a.name}`)),
-        display: open.length > 0 ? 'Choose a channel' : 'No channels available', busy: nv.busy, can: 'editBrandSettings', keywords: 'slack channel add list',
-        save: v => { const a = open.find(x => `#${x.name}` === v); if (a) nv.add(a.channelId) },
-      })
-    }
-    if (listed.length > 0) {
-      const current = listed.find(c => c.alerts)
-      editRows.push({
-        ...SEL('Alerts channel', posting ? alertsDisclosure(posting) : 'Where approvals, questions and issues are posted.', 'nc:alerts', current ? `#${current.name}` : 'None', ['None', ...listed.map(c => `#${c.name}`)]),
-        can: 'editBrandSettings', keywords: 'slack alerts approvals standing permission auto-approval',
-        save: v => nv.setAlerts(v === 'None' ? null : listed.find(c => `#${c.name}` === v)?.channelId ?? null),
-        // The mark gives an auto-approval while posting is on, so it's said and asked first.
-        ...(posting?.on ? {
-          confirm: (v: string) => (v === 'None' || v === (current ? `#${current.name}` : 'None') ? null : {
-            title: `Set ${v} as your alerts channel?`, text: alertsDisclosure(posting), action: 'Set alerts channel', gives: true,
-          }),
-        } : {}),
-      })
-      const picked = listed.find(c => c.summary)
-      const now = picked ? `#${picked.name}` : 'None'
-      editRows.push({
-        // With posting off a pick would give nothing, now or later, so only turning it off is offered.
-        ...SEL('Morning summary', summaryDesc(picked, posting), 'nc:summary', now, posting?.on ? ['None', ...listed.map(c => `#${c.name}`)] : [...new Set(['None', now])]),
-        can: 'editBrandSettings', keywords: 'slack morning summary today problems daily post',
-        save: v => nv.setSummary(v === 'None' ? null : listed.find(c => `#${c.name}` === v)?.channelId ?? null),
-        confirm: (v: string) => (v === 'None' || v === now ? null : {
-          title: `Post the morning summary in ${v}?`, text: `${SUMMARY_DISCLOSURE} Anyone in ${v} can read it.`, action: 'Post it there', gives: true,
-        }),
-      })
-    }
+  const { channels: listed, posting } = nv.list
+  const channels = channelsOf(nv)
+  const idOf = (name: string) => channels.find(c => c.name === name)?.id ?? null
+  const alerts = listed.find(c => c.alerts)
+  const summary = listed.find(c => c.summary)
+  const picker = (picked: NotifyChannel | undefined, offered: string[]) => ({
+    value: picked ? `#${picked.name}` : 'Off', options: [...new Set(['Off', ...offered, ...(picked ? [`#${picked.name}`] : [])])],
+    can: 'editBrandSettings' as const, busy: nv.busy,
+  })
+  const names = channels.map(c => c.name)
+  const rows: Row[] = [{
+    ...R('Alerts', 'Approvals, questions and problems, as they happen.', 'select'), ...picker(alerts, names), key: 'nc:alerts', keywords: 'slack channel standing permission auto-approval',
+    save: v => nv.setAlerts(v === 'Off' ? null : idOf(v)),
+    confirm: v => (v === 'Off' ? null : { title: `Send alerts to ${v}?`, text: alertsDisclosure(v, posting), action: 'Send alerts there', gives: true }),
+  }]
+  if (alerts?.permission) {
+    rows.push(R('Post there without asking', `On. Inhouse can also send its own messages to #${alerts.name}, up to ${alerts.permission.perDay} a day.`, 'button', 'See auto-approvals', { onClick: () => open.settings('you-permissions'), keywords: 'auto-approval permission' }))
+  } else if (alerts && posting.on) {
+    rows.push(R('Post there without asking', `Off. Inhouse asks before it sends its own messages to #${alerts.name}.`, 'value', 'Asks first', { keywords: 'auto-approval permission' }))
   }
-  return { title: 'Slack notifications', sections: [
-    { label: 'Channels', rows: channelRows, empty: channelRows.length === 0 ? 'No channels added yet. Your Inhouse agent can only post to channels listed here.' : undefined },
-    { label: '', rows: editRows },
-    rules,
-  ] }
+  rows.push({
+    // With posting off a pick would give nothing, now or later, so only turning it off is offered.
+    ...R('Morning summary', summaryDesc(summary, posting), 'select'), ...picker(summary, posting.on ? names : []), key: 'nc:summary', keywords: 'slack today problems daily post',
+    save: v => nv.setSummary(v === 'Off' ? null : idOf(v)),
+    confirm: v => (v === 'Off' ? null : { title: `Post the morning summary in ${v}?`, text: `Everyone in ${v} can read it. ${SUMMARY_ASK}`, action: 'Post it there', gives: true }),
+  })
+  if (nv.canEdit && nv.pickerError) {
+    rows.push(nv.pickerError === 'disconnected'
+      ? R("Slack isn't working", "It's paused, or it needs to be connected again. Nothing posts there until then.", 'button', 'Open Slack', { onClick: () => open.tool('slack') })
+      : R("Couldn't read your other channels", 'Slack didn\'t answer. Only the channels already listed show above.', 'button', 'Try again', { onClick: nv.retry, busy: nv.pickerLoading }))
+  }
+  return page([{
+    label: 'Slack', logo: 'slack', rows, foot: "Everyone in a channel can read what's posted, guests included. The channels Inhouse may post in are on the",
+    footLink: { label: 'Slack page', onClick: () => open.tool('slack') },
+  }])
 }
-
-const withAvatar = (row: Row, who: string, at: 'row' | 'control' = 'row'): Row => ({ ...row, avatar: { who, at } })
-
-const R = (title: string, desc: string, kind: RowKind, value = '', need = 0, key?: string, def?: boolean, onClick?: () => void): Row =>
-  ({ title, desc, kind, value, need, key, def, onClick })
-
-/** A dropdown row. `key` is where its value is saved. */
-const SEL = (title: string, desc: string, key: string, value: string, options: string[], need = 0): Row =>
-  ({ title, desc, kind: 'select', value, need, key, options })
-/** A text field row, saved under `key`. */
-const TXT = (title: string, desc: string, key: string, value: string, need = 0): Row =>
-  ({ title, desc, kind: 'text', value, need, key })
 
 /** Too much data for one download: the person emails support, a step outside the app, so its toast stays. */
 const exportTooLarge = (e: unknown): boolean => e instanceof AgentError && e.code === CONFLICT && e.reason === REASON.tooLarge
@@ -321,23 +323,20 @@ export function exportRefused(e: unknown): string {
   return "The export didn't start. Try again in a minute."
 }
 
-
-/** The reach row's choices, by the value `t:webfetch_mode` saves. Only a mode saved as `open` is any public website (`webFetchMode`, the server's own reading). */
-const WEBFETCH_REACH: Record<WebFetchMode, string> = { list: 'Only the listed websites', open: 'Any public website' }
+/** Which websites the agent may open: `t:webfetch_on` off is none, else what `t:webfetch_mode` says. */
+export type WebReach = 'open' | 'list' | 'none'
+export const WEB_REACH: Record<WebReach, { label: string; text: string }> = {
+  open: { label: 'Any public website', text: 'Never private or internal addresses.' },
+  list: { label: 'Only websites you list', text: 'Best when you want to know exactly where it reads.' },
+  none: { label: 'None', text: 'It works from your tools and files only.' },
+}
 
 export function settingsPage(tab: string, env: Env): Page {
-  const { agent, data } = env
-  const { auditLog, meta, people, skills, usage } = data
+  const { agent, data, open } = env
+  const { auditLog, meta, people, usage } = data
   const me = meta.currentUser
   const d0 = display()
   const now = nowOf()
-  const auditRow = (e: AuditLine) => withAvatar(R(`${e.who} ${e.what}`, `${e.detail} · ${fmtWhen(e.at, now, d0)}`, 'value'), e.who)
-  /** The audit log's two groups: changes made today, and earlier ones. */
-  const auditDay = (e: AuditLine) => fmtAuditDay(e.at, now, d0)
-  const pausedRow = agent.paused ? [withAvatar(R(`${me.name} paused your Inhouse agent`, `Tasks, routines and jobs stopped · ${fmtTime(agent.paused, d0)}`, 'value'), me.id)] : []
-  const cleanupAt = nextCleanupMs(now)
-  const cleanupDay = fmtDayWord(cleanupAt, now, d0)
-  const nextCleanup = `${cleanupDay.charAt(0).toUpperCase()}${cleanupDay.slice(1)} at ${fmtTime(cleanupAt, d0)}`
   const exportEverything = () => {
     if (env.exportDataFromServer) {
       env.exportDataFromServer().then(
@@ -352,120 +351,189 @@ export function settingsPage(tab: string, env: Env): Page {
 
   // Dropdowns and text fields show what was saved, else the default given here.
   const saved = agent.settings
-  const sel = (title: string, desc: string, key: string, def: string, options: string[], need = 0) => ({ ...SEL(title, desc, key, saved[key] ?? def, options, need), defaultValue: def })
-  const txt = (title: string, desc: string, key: string, def: string, need = 0) => ({ ...TXT(title, desc, key, saved[key] ?? def, need), defaultValue: def })
+  const sel = (title: string, desc: string, key: string, def: string, options: readonly string[], more: Partial<Row> = {}): Row =>
+    R(title, desc, 'select', saved[key] ?? def, { key, options: [...options], defaultValue: def, ...more })
+  const txt = (title: string, desc: string, key: string, def: string, type: FieldType, more: Partial<Row> = {}): Row =>
+    R(title, desc, 'text', saved[key] ?? def, { key, type, defaultValue: def, ...more })
   /** A limit's row. One nobody saved shows the limit in force, which comes with the usage: until then there is nothing to show. */
   const inForce = (key: string, row: Row): Row[] => (saved[key] === undefined && listState(data, 'usage') !== 'ready' ? [] : [row])
-  const reach = webFetchMode(saved['t:webfetch_mode'])
-  // The spend bar: this month's spend against the cap the ledger enforces.
-  const spendInfo = (): SpendInfo => {
-    const cap = usageCap({ agent, data })
-    return {
-      month: usage.month, spent: fmtSpentSetting(env.spent, d0), cap: fmtMoney(cap, d0),
-      // The server's capReached counts only for the cap it read (a cap changed since is the bar's own arithmetic).
-      meter: spendMeter(majorOf(env.spent), majorOf(cap),
-        usage.capReached === true && usage.cap.minor === cap.minor && usage.cap.currency === cap.currency),
-    }
-  }
+  const timeZone = saved['g:tz'] ?? DEFAULT_TIME_ZONE
+
+  // ---------- models ----------
   const modes = thinkingModes(data, saved)
   const modeLabels = modes.filter(m => m.on).map(m => m.label)
   const defaultMode = modes.find(m => m.id === defaultModeId(data, saved))?.label ?? modeLabels[0]
   const modeRows = modes.map((m): Row => ({
-    title: m.label, desc: `${m.model} · ${m.sub}${m.label === defaultMode ? ' · Default model' : ''}`, kind: 'mode', need: 0, key: modeEffortKey(m.id), value: EFFORTS.find(([e]) => e === m.effort)![1], options: EFFORTS.map(([, label]) => label),
-    switchKey: modeOnKey(m.id), switchOn: m.on, switchTip: m.label === defaultMode ? 'Choose another default model first' : undefined, keywords: 'thinking effort how hard it thinks',
+    ...R(m.label, m.sub, 'mode', EFFORTS.find(([e]) => e === m.effort)![1], { key: modeEffortKey(m.id), options: EFFORTS.map(([, label]) => label), also: m.model, keywords: 'thinking effort how hard it thinks task model' }),
+    mode: { id: m.id, isDefault: m.label === defaultMode, switchKey: modeOnKey(m.id), on: m.on },
   }))
+  const making = imageMaking(env)
+  const imagesOn = making !== 'off'
+  const imageRows = IMAGE_MODEL_FACTS.map(m => R(m.name, m.use, 'value', m.price, { also: m.maker, tag: m.isDefault ? 'Default' : undefined, keywords: 'image picture photo model price' }))
+
+  // ---------- web ----------
+  const reach: WebReach = !(agent.toggles['t:webfetch_on'] ?? true) ? 'none' : webFetchMode(saved['t:webfetch_mode'])
+  const reachLabels = Object.fromEntries(Object.entries(WEB_REACH).map(([k, v]) => [k, v.label]))
+
+  // ---------- people ----------
   // A member is an Admin or a Member. Approving is a job per rule, by member id, so the Members page says nothing about rules.
   const team = people.members.filter(m => m.status !== 'removed')
-  // What only the demo offers: rows for settings nothing reads yet.
-  const demoOnly = (...rows: Row[]): Row[] => (env.product ? [] : rows)
-
+  const onlyAdmin = team.filter(m => m.role === 'admin' && m.status === 'active').length === 1
   // Taking Admin away asks first, and says so plainly when it's your own.
-  const removesAdmin = (m: MemberRecord, label: string) => {
+  const roleQuestion = (m: MemberRecord, label: string): Question | null => {
     if (label === 'Admin' || m.role !== 'admin') return null
-    const first = m.name.split(' ')[0]
     return m.id === me.id
-      ? { title: 'Remove your admin role?', text: "You won't be able to change team settings any more. Another admin will need to give it back.", action: 'Remove admin' }
-      : { title: `Remove ${first}'s admin role?`, text: `${first} won't be able to change team settings any more.`, action: 'Remove admin' }
+      ? { title: 'Stop being an admin?', text: "You won't be able to change workspace settings. Another admin has to give it back.", action: 'Make me a member' }
+      : { title: `Make ${m.name} a member?`, text: `${m.name.split(' ')[0]} won't be able to change workspace settings any more.`, action: 'Make member' }
+  }
+  const memberRow = (m: MemberRecord): Row => {
+    const first = m.name.split(' ')[0]
+    const role = ROLE_NAMES[m.role]
+    // The last admin's role isn't a choice: someone has to be able to change these settings.
+    const last = onlyAdmin && m.role === 'admin' && m.status === 'active'
+    return {
+      ...R(m.name, [m.email, m.title].filter(Boolean).join(' · '), last ? 'value' : 'select', role, { key: `p:${m.id}`, options: ['Admin', 'Member'], can: 'changeRole' }),
+      avatar: { who: m.id, size: 38 }, tag: m.id === me.id ? 'You' : m.status === 'invited' ? 'Invited' : undefined,
+      save: v => env.setRole(m.id, v === 'Admin' ? 'admin' : 'member'), confirm: v => roleQuestion(m, v),
+      ...(m.id === me.id ? {} : { remove: { label: `Remove ${first} from the team`, title: `Remove ${m.name}?`, text: `${first} loses access to Inhouse. What they did stays in the change history.`, action: 'Remove', go: () => env.removeMember(m.id) } }),
+    }
   }
   const self = people.members.find(m => m.id === me.id)
+  const admins = team.filter(m => m.role === 'admin' && m.status === 'active').map(m => m.name)
 
-  const pages: Record<string, Page> = {
-    'you-general': { title: 'General', sections: [
-      { label: 'Profile', rows: [withAvatar({ title: 'Photo', desc: '', kind: 'photo', value: '', need: 0 }, me.id), txt('Name', 'Shown to your team and in approvals.', 'g:name', me.name), R('Email', 'Used to sign in.', 'value', env.me ? env.me.email ?? '' : me.email), R('Role', 'Admins can change team settings.', 'value', [self?.title ?? me.title, env.me ? ROLE_NAMES[env.me.role] : me.role].filter(Boolean).join(' · '))] },
-      { label: 'Appearance', rows: [{ ...SEL('Theme', 'System matches your device setting.', 'g:theme', THEME_LABELS[env.theme], Object.values(THEME_LABELS)), onChange: v => env.setTheme(themeFromLabel(v)) }, ...demoOnly(sel('Language', 'Used for menus and messages across Inhouse.', 'g:lang', 'English (US)', ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch']), sel('Text size', 'Scales text and controls across the app.', 'g:size', '100%', ['90%', '100%', '110%', '125%']))] },
-      { label: 'Region', rows: [{ ...sel('Time zone', 'Used across your team for schedules, dates and times.', 'g:tz', DEFAULT_TIME_ZONE, supportedTimeZones(saved['g:tz'])), labels: TIME_ZONES }] },
-    ] },
-    // The list of what the agent may do without asking (Permissions.tsx draws it). Its words here are for
-    // the settings search.
-    'you-permissions': { title: 'Auto-approvals', sections: [], keywords: 'permissions always allowed always allow without asking remove stop allowing' },
-    // Ceiling.tsx draws the actions; named here for the search. (A connected tool's writes have no switch or row here: an
-    // Admin confirms each write tool, and each call waits for its own OK.)
-    'team-ceiling': { title: 'Actions and limits', sections: [], keywords: 'ceiling cap limits actions writes on off per day batch what the agent can do' },
-    'team-agent': { title: 'Inhouse agent', keywords: 'websites webfetch hosts domains allowlist add remove', sections: [
-      { label: 'About', rows: [txt('Brand name', 'Shown in the sidebar.', 'b:name', meta.brand.name)] },
-      { label: 'Answers', rows: [sel('Max steps per answer', 'How many steps an answer takes before longer work carries on as a long job.', 't:max_turns', DEFAULT_MAX_TURNS, [...MAX_TURNS])] },
-      { label: 'Web access', rows: [
-        { ...R('Search the web', 'Allow your Inhouse agent to search the public web for answers.', 'toggle', '', 0, 't:websearch', false), keywords: 'websearch internet' },
-        { ...R('Read web pages', 'Allow your Inhouse agent to open and read web pages.', 'toggle', '', 0, 't:webfetch_on', true), keywords: 'webfetch internet websites' },
-        { ...sel('Which websites it can read', 'Choose whether your Inhouse agent can open any public website or only the ones listed below.', 't:webfetch_mode', 'list', [...WEBFETCH_MODES]), value: reach, labels: WEBFETCH_REACH, keywords: 'webfetch internet public any listed websites reach' },
-      ] },
-      // The list of websites has its own list with Add and Remove (WebsiteList.tsx).
-      { label: 'Allowed websites', rows: [], websites: { saved: saved['t:webfetch'] ?? '', open: reach === 'open' } },
-      { label: 'Images', rows: [
-        { ...R('Make images', IMAGE_MAKING[imageMaking(env)], 'toggle', '', 0, 't:images', true), keywords: 'pictures photos generate' },
-      ] },
-      { label: 'Skills', needs: ['skills'], rows: [R('Skills', `Saved workflows your Inhouse agent knows how to run. ${skills.length} available.`, 'button', 'Open skills', 0, undefined, undefined, env.goSkills)] },
-    ] },
-    'team-modes': { title: 'Models', sections: [
-      { label: '', needs: ['models'], caption: 'Thinking effort', rows: modeRows },
-      { label: '', needs: ['models'], rows: [sel('Default model', 'Used for new tasks unless someone picks another model.', 'g:mode', defaultMode, modeLabels)] },
-    ] },
-    'team-members': { title: 'Members', sections: [
-      { label: listState(data, 'members') !== 'ready' ? 'Members' : team.length === 1 ? '1 member' : `${team.length} members`, rows: [...team.map(m => {
-        const first = m.name.split(' ')[0]
-        return withAvatar({ ...SEL(m.name, [m.email, m.title].filter(Boolean).join(' · '), `p:${m.id}`, m.role === 'admin' ? 'Admin' : 'Member', ['Admin', 'Member']), tag: m.status === 'invited' ? 'Invited' : undefined, tagVariant: 'muted', can: 'changeRole', save: v => env.setRole(m.id, v === 'Admin' ? 'admin' : 'member'), confirm: v => removesAdmin(m, v),
-          remove: m.id === me.id ? undefined : { label: `Remove ${m.name}`, title: `Remove ${m.name}?`, text: `${first} will lose access to Inhouse. Their past actions stay in the audit log.`, action: 'Remove', go: () => env.removeMember(m.id) } }, m.id)
-      }), { ...R('Invite a member', 'New members sign in with their work email.', 'button', 'Invite member', 0, undefined, undefined, env.invite), can: 'invite' }] },
-    ] },
-    'team-spend': { title: 'Spending limits', sections: [
-      { label: 'This month', needs: ['usage'], rows: [], spend: spendInfo() },
-      { label: 'Limits and currency', rows: [
-        ...inForce('s:cap', { ...txt('Monthly spending limit', 'Tasks, routines and jobs pause once this limit is reached. A web search can take it slightly over.', 's:cap', fmtCapSetting(usage.cap, d0)), type: 'money' }),
-        { ...txt('Per-job limit', `Stops a background job once it reaches this amount (may run slightly over). Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false })), type: 'jobBudget', keywords: 'job budget per job max cap' },
-        ...inForce('s:alert', sel('Spending alert', `Notifies admins under the bell${usage.alertsChannel ? ' and posts to your alerts channel' : ''} when monthly spend reaches this percentage of your limit.`, 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%'])),
-        sel('Display currency', 'Currency shown for amounts in reports and emails.', 's:currency', 'USD ($)', ['USD ($)', 'GBP (£)', 'EUR (€)', 'CAD ($)', 'AUD ($)']),
-      ] },
-      // The one stop for everything at once, next to the cap that stops it by itself.
-      // Pause and Resume are Admin only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key
-      // with the same class and allow list (row 10, pause-can.test.ts); a Member sees no button instead of one the server refuses.
-      { label: 'Pause', rows: [{ ...R('Pause Inhouse agent', 'Stops every task, routine and job at once.', 'button', agent.paused ? 'Resume Inhouse agent' : 'Pause Inhouse agent', 1, undefined, undefined, env.togglePause), can: 'editBrandSettings' as const }] },
-      { label: 'Billing accounts', rows: [R('AI provider', 'Billed at cost to your Anthropic account.', 'value', 'Anthropic'), R('Hosting', 'Billed at cost to your Cloudflare account.', 'value', 'Cloudflare')] },
-    ] },
-    'team-data': { title: 'Data and privacy', sections: [
-      { label: 'Data storage', rows: [R('Connected tools', 'Orders, customers and financial data stay in your own tools. Your Inhouse agent only reads what a task needs.', 'value', 'In each tool'), R('Workspace data', 'Tasks, memory, routines and logs are stored in your own Cloudflare account.', 'value', 'Your Cloudflare account'), R('AI processing', 'Requests are sent to Anthropic through your own account.', 'value', 'Your Anthropic account')] },
-      { label: 'How long data is kept', rows: [sel('Tasks', 'Tasks older than this are deleted automatically.', 'd:chats', '12 months', RETENTION), sel('Activity history', 'Records of actions and steps your Inhouse agent took. Older entries are deleted automatically.', 'd:steps', '12 months', RETENTION), R('Next cleanup', 'Data older than your retention periods is deleted at this time.', 'value', nextCleanup), R('Audit log', 'Record of changes to settings, rules and members. Always kept for 12 months.', 'value', '12 months')] },
-      { label: 'Access', needs: ['members'], rows: [R('Team sign-in', 'Members sign in with their work email.', 'value', team.length === 1 ? '1 member' : `${team.length} members`)] },
-      { label: 'Export and delete', rows: [{ ...R('Export workspace data', 'Download your tasks, files, memory, routines, skills, settings and logs in one file. Large exports can take a few minutes.', 'button', 'Export data', 0, undefined, undefined, exportEverything), can: 'exportData' as const }, R('Delete Inhouse agent and its data', `Permanently removes tasks, memory and logs from your Cloudflare account without changing your connected tools. Email ${SUPPORT_NAME} at ${SUPPORT_EMAIL} to request deletion.`, 'value', `${SUPPORT_NAME} · ${SUPPORT_EMAIL}`)] },
-    ] },
-    'team-audit': { title: 'Audit log', sections: [
-      { label: 'Today', rows: [...pausedRow, ...auditLog.filter(e => auditDay(e) === 'Today').map(auditRow)] },
-      { label: 'Earlier', rows: auditLog.filter(e => auditDay(e) === 'Earlier').map(auditRow) },
-      // Day one: nothing was changed yet.
-      { label: '', needs: ['audit'], rows: [], empty: auditLog.length === 0 && pausedRow.length === 0 ? 'No changes yet. Changes to settings, rules and members appear here.' : undefined },
-      { label: '', rows: data.more.audit ? [{ ...R('Older changes', 'Showing the most recent changes.', 'button', 'Load more', 0, undefined, undefined, () => env.loadMore('audit')), busy: env.loadingMore }] : [] },
-      { label: 'Export', rows: [{ ...R('Download audit log', "Permanent 12-month record of changes to settings, rules, members, tools and memory. Entries can't be edited.", 'button', 'Download CSV', 0, undefined, undefined, () => {
-        if (env.exportFromServer) return env.exportFromServer()
-        // A plain space in every cell: the no-break space before AM or PM is for the screen, not a spreadsheet.
-        const lines = [[...AUDIT_CSV_HEADER], ...auditLog.map(e => [`${auditDay(e)} ${fmtWhen(e.at, now, d0)}`, e.who, e.what, e.detail].map(plainSpaces))]
-        env.download('inhouse-audit-log.csv', lines.map(l => l.map(csvCell).join(',')).join('\n') + '\n', 'text/csv')
-        env.toast('Audit log downloaded')
-      }) }] },
-    ] },
+  // ---------- spending ----------
+  const spendInfo = (): SpendInfo => {
+    const cap = usageCap({ agent, data })
+    const alertAt = Number.parseInt(saved['s:alert'] ?? `${usage.alertAt}`, 10)
+    const { reached } = capStatus({ agent, data } as Parameters<typeof capStatus>[0])
+    return {
+      month: usage.month, spent: fmtSpentSetting(env.spent, d0), cap: fmtMoney(cap, d0), alertAt, alert: fmtMoney(moneyOf(Math.round(majorOf(cap) * alertAt) / 100, cap.currency), d0),
+      pace: usageSummary({ ...usage, total: env.spent, cap, alertAt }, true, reached).hint,
+      // The server's capReached counts only for the cap it read (a cap changed since is the bar's own arithmetic).
+      meter: spendMeter(majorOf(env.spent), majorOf(cap), usage.capReached === true && usage.cap.minor === cap.minor && usage.cap.currency === cap.currency),
+    }
   }
-  // Built only when it's asked for, from what Settings.tsx read.
-  if (tab === 'team-slack' && hasSlack(data.tools)) return slackPage(env.notify, env.me?.role ?? null, env.openSettings)
-  // Whether Slack is connected comes with the tools: until then the page keeps its name, with no content.
-  if (tab === 'team-slack' && listState(data, 'tools') !== 'ready') return { title: 'Slack notifications', sections: [] }
+
+  // ---------- data ----------
+  /** Shortening how long something is kept deletes what is older tonight, so it asks. */
+  const keep = (title: string, desc: string, key: string, what: string, all: string): Row => sel(title, desc, key, '12 months', RETENTION, {
+    keywords: 'retention delete history how long',
+    confirm: v => (RETENTION.indexOf(v as (typeof RETENTION)[number]) < RETENTION.indexOf((saved[key] ?? '12 months') as (typeof RETENTION)[number])
+      ? { title: `Delete ${what} older than ${v}?`, text: `The next nightly cleanup deletes ${all} older than ${v}, for the whole team. This can't be undone.`, action: `Delete older ${what}` } : null),
+  })
+
+  // ---------- change history ----------
+  const auditRow = (e: AuditLine): Row => R(`${e.who} ${e.what}`, e.detail, 'value', whenOf(e.at), { who: e.who, avatar: { who: e.who, size: 32 } })
+  const whenOf = (at: AuditLine['at']): string => (fmtAuditDay(at, now, d0) === 'Today' ? `Today, ${fmtTime(at, d0)}` : `${fmtDay(at, d0)}, ${fmtTime(at, d0)}`)
+  const pausedRow = agent.paused ? [R(`${me.name} paused Inhouse`, 'Tasks, routines and jobs stopped', 'value', `Today, ${fmtTime(agent.paused, d0)}`, { who: me.name, avatar: { who: me.id, size: 32 } })] : []
+  const downloadHistory = () => {
+    if (env.exportFromServer) return env.exportFromServer()
+    // A plain space in every cell: the no-break space before AM or PM is for the screen, not a spreadsheet.
+    const lines = [[...AUDIT_CSV_HEADER], ...auditLog.map(e => [`${fmtAuditDay(e.at, now, d0)} ${fmtWhen(e.at, now, d0)}`, e.who, e.what, e.detail].map(plainSpaces))]
+    env.download('inhouse-audit-log.csv', lines.map(l => l.map(csvCell).join(',')).join('\n') + '\n', 'text/csv')
+    env.toast('Change history downloaded')
+  }
+
+  const pages: Record<string, () => Page> = {
+    'you-general': () => ({ title: 'Account', sections: [
+      { label: '', rows: [
+        R('Photo', self?.title ?? me.title, 'photo', '', { also: saved['g:name'] ?? me.name, avatar: { who: me.id, size: 64 }, keywords: 'picture avatar' }),
+        txt('Name', 'Your team sees this in tasks and approvals.', 'g:name', me.name, 'text'),
+        R('Email', 'You sign in with it.', 'value', env.me ? env.me.email ?? '' : me.email),
+        R('Role', env.me?.role === 'member' ? `${admins.length > 0 ? admins.join(' or ') : 'An admin'} can change it.` : 'You can change workspace settings.', 'value', env.me ? ROLE_NAMES[env.me.role] : me.role, { keywords: 'admin member permission' }),
+      ] },
+      { label: 'Theme', text: 'Saved in this browser only.', block: 'themes', rows: [
+        R('Theme', '', 'select', THEME_LABELS[env.theme], { key: 'g:theme', options: Object.values(THEME_LABELS), save: v => env.setTheme(themeFromLabel(v)), keywords: 'dark light appearance mode' }),
+      ] },
+      { label: 'This computer', dictation: true, rows: [] },
+    ], keywords: 'dictation voice speech microphone talk' }),
+    // Permissions.tsx draws the list. The words here are for the settings search.
+    'you-permissions': () => ({ title: 'Auto-approvals', lead: 'What Inhouse may do without asking first. To add one, choose Always allow on an approval.', sections: [], keywords: 'permissions always allowed always allow without asking remove stop allowing' }),
+    'team-about': () => ({ title: 'About this workspace', lead: admins.length === 0 ? undefined : `${admins.length === 1 ? `${admins[0]} is your admin. Ask them` : `${admins.slice(0, -1).join(', ')} and ${admins.at(-1)} are your admins. Ask one of them`} if something here should change.`, sections: [
+      { label: 'How Inhouse is set up', needs: ['models'], dense: true, rows: [
+        R('Default model', '', 'value', defaultMode ?? 'None is on', { keywords: 'smart fast' }),
+        R('Making images', '', 'value', making === 'on' ? 'On' : making === 'off' ? 'Off' : 'Not working right now', { keywords: 'pictures' }),
+        R('Websites it may open', '', 'value', WEB_REACH[reach].label === WEB_REACH.list.label ? 'Only the ones your admins listed' : WEB_REACH[reach].label, { keywords: 'internet web' }),
+        R('Time zone', '', 'value', TIME_ZONES[timeZone] ?? timeZone),
+        R('Tasks are kept for', '', 'value', saved['d:chats'] ?? '12 months', { keywords: 'data privacy retention' }),
+      ] },
+      { label: 'People', needs: ['members'], rows: team.map(m => R(m.name, m.title ?? '', 'value', ROLE_NAMES[m.role], { avatar: { who: m.id, size: 36 }, tag: m.id === me.id ? 'You' : m.status === 'invited' ? 'Invited' : undefined })) },
+    ] }),
+    'team-general': () => ({ title: 'General', sections: [
+      { label: '', rows: [
+        txt('Brand name', 'Shown at the top of the sidebar.', 'b:name', meta.brand.name, 'text', { keywords: 'company workspace' }),
+        sel('Time zone', 'For routines, daily limits and every date your team sees.', 'g:tz', DEFAULT_TIME_ZONE, supportedTimeZones(saved['g:tz']), { labels: TIME_ZONES, keywords: 'clock region dates' }),
+      ] },
+      // Pause and Resume are Admin only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key with the
+      // same class and allow list (row 10, pause-can.test.ts).
+      { label: '', tight: true, rows: [
+        R(agent.paused ? 'Inhouse is paused' : 'Pause Inhouse', agent.paused ? 'Nothing runs and approvals wait until someone resumes it.' : 'Stops every task, routine and job for the whole team.', 'button', agent.paused ? 'Resume' : 'Pause',
+          { can: 'editBrandSettings', onClick: env.togglePause, warn: !!agent.paused, ariaLabel: agent.paused ? 'Resume Inhouse' : 'Pause Inhouse', keywords: 'stop resume agent' }),
+      ] },
+    ] }),
+    'team-members': () => ({
+      title: 'Members', lead: listState(data, 'members') !== 'ready' ? undefined : team.length === 1 ? '1 person' : `${team.length} people`, keywords: 'invite add someone role admin',
+      action: R('Invite someone', '', 'button', 'Invite someone', { can: 'invite', onClick: env.invite, main: true }),
+      sections: [{ label: '', rows: team.map(memberRow) }],
+    }),
+    'team-modes': () => ({ title: 'Models', sections: [
+      { label: 'Task Models', text: 'New tasks start on the default. Anyone can pick another one in the message box.', needs: ['models'], block: 'models', rows: [
+        ...modeRows, sel('Default model', 'New tasks start on it.', 'g:mode', defaultMode ?? '', modeLabels, { value: defaultMode ?? '' }),
+      ] },
+      {
+        label: IMAGE_MODELS_TITLE, text: 'Inhouse uses the default, or another one when the job needs it.', block: 'images',
+        action: R('Make images', '', 'toggle', '', { key: 't:images', def: true, keywords: 'image images pictures photos generate' }),
+        ...(making === 'on' || making === 'off' ? {} : { warn: { title: "Inhouse can't make images right now.", text: IMAGE_TROUBLE[making] } }),
+        rows: imagesOn ? imageRows : [],
+      },
+      { label: '', tight: true, rows: imagesOn ? [
+        R('Images a day', 'For the whole team, cut-outs included.', 'value', String(IMAGES_A_DAY), { keywords: 'limit pictures' }),
+        R('Background removal', `Cuts a product out of its photo. Always uses ${CUTOUT_FACTS.name}.`, 'value', `${CUTOUT_FACTS.price} per image`, { keywords: 'cut out transparent' }),
+      ] : [] },
+    ] }),
+    'team-web': () => ({ title: 'Web access', sections: [
+      { label: '', rows: [R('Search the web', 'For current facts, prices and news. Each search costs $0.01.', 'toggle', '', { key: 't:websearch', def: false, keywords: 'websearch internet google' })] },
+      {
+        label: 'Websites Inhouse may open', text: "If someone pastes a link into a task, Inhouse can open that one link once, even when it isn't listed.", block: 'web', websites: saved['t:webfetch'] ?? '',
+        rows: [R('Websites Inhouse may open', '', 'select', reach, { key: 't:webfetch_on', labels: reachLabels, options: Object.keys(WEB_REACH), save: v => env.setWeb(v as WebReach), keywords: 'webfetch pages allowed list domains hosts internet' })],
+      },
+    ] }),
+    'team-slack': () => notifyPage(env),
+    'team-spend': () => ({ title: 'Spending', action: R('See who used what', '', 'button', 'See who used what', { onClick: open.usage }), keywords: 'budget cost money billing', sections: [
+      { label: '', needs: ['usage'], rows: [], spend: spendInfo() },
+      { label: '', rows: [
+        ...inForce('s:cap', txt('Monthly limit', 'Everything pauses here until you raise it or a new month starts.', 's:cap', fmtCapSetting(usage.cap, d0), 'money', { keywords: 'budget cap money' })),
+        ...inForce('s:alert', sel('Alert', `Admins hear about it at this share of the limit${usage.alertsChannel ? ', and your alerts channel gets a post' : ''}.`, 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%'], { keywords: 'warning notification' })),
+        txt('Limit for one background job', `A long job stops here. Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false }), 'jobBudget', { keywords: 'job budget per job max cap' }),
+      ], foot: 'You pay cost price on your own accounts: Anthropic for tasks, Cloudflare for hosting. Images count toward the limit too.' },
+    ] }),
+    'team-data': () => ({ title: 'Data and privacy', sections: [
+      { label: "How long it's kept", rows: [
+        keep('Tasks', 'Older ones are deleted for good, every night.', 'd:chats', 'tasks', 'every task'),
+        keep('Activity', 'The record of what Inhouse did, step by step.', 'd:steps', 'activity', 'all activity'),
+      ], foot: 'Deleted tasks and files stay in the trash for 30 days. The change history is always kept for 12 months.' },
+      { label: 'Where it lives', block: 'where', rows: [
+        R('Store data', 'Stays in Shopify and your other tools. Inhouse reads what a task needs.', 'value', '', { icon: 'storefront' }),
+        R('Tasks and files', 'In your own Cloudflare account, with memory and routines.', 'value', '', { icon: 'folder_open' }),
+        R('What models see', "Anthropic for tasks. Images go through Cloudflare and OpenRouter, only to companies that don't train on them.", 'value', '', { icon: 'auto_awesome', keywords: 'ai provider anthropic training' }),
+      ] },
+      { label: 'Export and delete', rows: [
+        R('Export', 'Everything your team shares, plus your own tasks, in one file.', 'button', 'Export data', { can: 'exportData', onClick: exportEverything, keywords: 'download backup' }),
+        R('Delete this workspace', 'Removes Inhouse and all its data. Your connected tools stay as they are.', 'button', 'Ask support', {
+          keywords: 'remove close account', onClick: () => env.copy(SUPPORT_EMAIL, 'Address copied'),
+          confirm: () => ({ title: 'Delete this workspace?', text: `Only ${SUPPORT_NAME} can do this, so it can't happen by mistake. Write to ${SUPPORT_EMAIL} from your work email and they'll confirm with you first.`, action: 'Copy the address', gives: true }),
+        }),
+      ] },
+    ] }),
+    'team-audit': () => ({
+      title: 'Change history', lead: 'Who changed a setting, a member or a tool. Nobody can edit it.', keywords: 'audit log csv who changed',
+      action: R('Download CSV', '', 'button', 'Download CSV', { icon: 'download', onClick: downloadHistory }),
+      sections: [
+        { label: '', needs: ['audit'], dense: true, rows: [...pausedRow, ...auditLog.map(auditRow)], ...(auditLog.length + pausedRow.length === 0 ? { empty: 'No changes yet.' } : {}) },
+        { label: '', tight: true, rows: data.more.audit ? [R('Older changes', '', 'button', 'Load more', { onClick: () => env.loadMore('audit'), busy: env.loadingMore })] : [] },
+      ],
+    }),
+  }
   // A page that is gone never renders, even for the frame before a deep link to it is redirected (App.tsx).
-  return Object.hasOwn(pages, tab) ? pages[tab] : pages['you-general']
+  return (Object.hasOwn(pages, tab) ? pages[tab]! : pages['you-general']!)()
 }

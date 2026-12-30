@@ -1,17 +1,16 @@
-// What Settings > Actions and limits says about each action, and the checks its editor runs before it saves. Ceiling.tsx
-// draws them. Plain words only: the page is technical, but a person reads it.
-import type { CeilingRow, CeilingValues } from '../../agent/types'
-import { AgentError } from '../../agent/types'
-import { CONFLICT, FORBIDDEN } from '../../../shared/contract/error-codes'
-import type { Guardrail } from '../../../shared/contract/permissions'
-import { fmtCount, fmtMoney, majorOf, moneyOf } from '../../lib/format'
-import { display } from '../../state/display'
+// What a built-in action's limits say, and the checks their editor runs before it saves. Limits.tsx draws them. Plain words only: the page is technical, but a person reads it.
+import type { CeilingRow, CeilingValues } from '../../../agent/types'
+import { AgentError } from '../../../agent/types'
+import { CONFLICT, FORBIDDEN } from '../../../../shared/contract/error-codes'
+import type { Guardrail } from '../../../../shared/contract/permissions'
+import { fmtCount, fmtMoney, majorOf, moneyOf } from '../../../lib/format'
+import { display } from '../../../state/display'
 
 const n = (v: number) => fmtCount(v, display())
 
 /**
  * The bounds the server checks (shared/contract/ceiling.ts `LIMIT_MAX`, `BULK_THRESHOLD_MAX`, actions.ts
- * `BATCH_ITEMS_MAX`), as plain numbers: those files carry zod, which the Settings screen doesn't load. ceiling-words.test.ts
+ * `BATCH_ITEMS_MAX`), as plain numbers: those files carry zod, which the page doesn't load. ceiling-words.test.ts
  * holds them equal.
  */
 export const CEILING_BOUNDS = { limit: 1_000_000_000, bulkThreshold: 5, batch: 500 } as const
@@ -188,6 +187,6 @@ export function changeRefusal(e: unknown): string {
 /** A row's values as the update sends them (the row's `rev` goes beside them as `ifRev`). */
 export const valuesOf = (r: CeilingRow): CeilingValues => ({ enabled: r.enabled, perDayMax: r.perDayMax, unitsMax: r.unitsMax, bulkThreshold: r.bulkThreshold, batchMax: r.batchMax })
 
-/** What switching an action off does, said before it is: the words under the "Turn off" question, on Settings and on a tool's page. */
+/** What switching an action off does, said before it is: the words under the "Turn off" question. */
 export const turnOffWords = (r: CeilingRow): string =>
   `Your Inhouse agent stops doing this and nothing waiting for approval goes out.${approvalFact(r).short === null ? ' Existing auto-approvals for it are removed. People will be asked again.' : ''}`

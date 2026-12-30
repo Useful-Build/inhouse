@@ -43,8 +43,8 @@ export function TopBar() {
   const title = page === 'today' ? (phone ? 'Today' : '') : page === 'chats' && !chatList ? (fresh ? 'New Task' : openChat?.title ?? '') : ''
   // On Skyspace pages (Today and an open chat), keep the bar transparent so the skylight cove flows uninterrupted to the top edge.
   const onSkyspace = page === 'today' || (page === 'chats' && !chatList)
-  // Over a Plugins page the bar floats (App.tsx): no fade, and the offline line has the page's colour behind it.
-  const floats = !phone && isPluginsPage(page)
+  // Over Settings and a Plugins page the bar floats (App.tsx): no fade, and the offline line has the page's colour behind it.
+  const floats = !phone && (page === 'settings' || isPluginsPage(page))
   // The open conversation's own menu. Not for a new chat with nothing asked yet.
   // None while the app doesn't know who is signed in (the shell's frame on a reload): a chat started in this browser is the
   // saved session's, which may be another member's until then (state/store-session.ts).

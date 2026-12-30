@@ -97,7 +97,7 @@ function able(f: CanFacts, need: KindNeed, reads: readonly CheckTool[]): Verdict
   if (need.by === 'reading') return 'ok'
   if (need.by === 'person') return 'person'
   if (need.by === 'operation') {
-    if (!f.allowed.has(need.operation)) return step('allow', 'shopify', `allow “${operationData(need.operation).title}” in Settings > Actions and limits`)
+    if (!f.allowed.has(need.operation)) return step('allow', 'shopify', `allow “${operationData(need.operation).title}” in Connectors > Shopify > Permissions`)
     if (f.shopify === null) return 'unknown'
     if (!f.shopify.writes) return step('write_app', 'shopify', 'have Inhouse’s write app set up for the store')
     const scope = f.scopes === null ? f.missing.get(need.operation) : f.scopes.includes(need.scope) ? undefined : need.scope

@@ -10,6 +10,7 @@ import { usePanelRef } from 'react-resizable-panels'
 import type { Layout, LayoutChangedMeta } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { useUi } from '../state/store'
+import { isRail } from './rail'
 import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, fitWidths, readPanelWidth, readWidth, saveWidth, showSidebarWidth } from '../state/pane-width'
 import { Sidebar } from './Sidebar'
 import { usePanelFull } from './panel-full'
@@ -28,7 +29,7 @@ export function AppSplit({ column, panel, slot }: {
   slot: (el: HTMLDivElement | null) => void
 }) {
   const phone = useUi(s => s.phone)
-  const rail = useUi(s => s.sideCollapsed) && !phone
+  const rail = useUi(isRail)
   const { full, forced } = usePanelFull()
   const group = useRef<HTMLDivElement>(null)
   const sidebar = usePanelRef()
@@ -82,7 +83,7 @@ export function AppSplit({ column, panel, slot }: {
     if (s) {
       const collapsed = s.isCollapsed()
       if (!collapsed && used === 'Resize sidebar') saveWidth(SIDEBAR_WIDTH, px('sidebar-pane'))
-      if (collapsed !== useUi.getState().sideCollapsed) useUi.getState().toggleSidebar()
+      if (collapsed !== isRail(useUi.getState())) useUi.getState().toggleSidebar()
     }
     // A forced panel's pane is 0 px wide (the panel covers the column instead): that isn't a width the person chose.
     if (sidePanel.current && !forced && used === 'Resize panel') saveWidth(SIDE_PANEL_WIDTH, px('side-panel-pane'))
@@ -105,7 +106,7 @@ export function AppSplit({ column, panel, slot }: {
   // with the split again each time. From there fitPanel keeps it.
   const opensAt = useMemo(() => {
     if (!panel || forced) return 0
-    return readPanelWidth(window.innerWidth - (useUi.getState().sideCollapsed ? SIDEBAR_RAIL : readWidth(SIDEBAR_WIDTH)) - HANDLE)
+    return readPanelWidth(window.innerWidth - (isRail(useUi.getState()) ? SIDEBAR_RAIL : readWidth(SIDEBAR_WIDTH)) - HANDLE)
   }, [panel, forced])
 
   return (

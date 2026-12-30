@@ -165,14 +165,17 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
     }
   }
 
+  /** Asks the worker something it answers with what's on this computer. */
+  const ask = (message: ToWorker): Promise<void> => {
+    checked = new Promise<void>((done, failed) => { asked = { done, failed } })
+    post(message)
+    return checked
+  }
+
   return {
     canRun: () => typeof WebAssembly === 'object' && typeof AudioWorkletNode === 'function' && typeof navigator.storage?.getDirectory === 'function' && 'locks' in navigator,
     ready() {
-      if (!checked) {
-        checked = new Promise<void>((done, failed) => { asked = { done, failed } })
-        post({ type: 'check' })
-      }
-      return checked
+      return checked ?? ask({ type: 'check' })
     },
     status: () => status,
     subscribe(changed) { listeners.add(changed); return () => { listeners.delete(changed) } },
@@ -182,6 +185,13 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
       begin()
     },
     cancelDownload() { post({ type: 'remove' }) },
+    async remove() {
+      await (checked ?? ask({ type: 'check' }))
+      await ask({ type: 'erase' })
+      if (status.state !== 'none') throw new Error('The dictation model is still on this computer.')
+      // A model that was loaded holds hundreds of megabytes of memory until its worker ends.
+      if (loaded) end(new Error('The dictation model was removed.'))
+    },
     async listen(onEnd): Promise<Listening> {
       let ready = false
       const sound = await deps.capture(transcribe, onEnd, () => ready)
