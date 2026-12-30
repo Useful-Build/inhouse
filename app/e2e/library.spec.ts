@@ -23,21 +23,26 @@ const countOf = async (page: Page, name: string) => Number((await tab(page, name
 
 // The server's answer, not a player's: not every browser build here decodes the sample's H.264.
 test('a sample video answers a byte range under the whole file\'s headers', async ({ page }) => {
-  const url = '/library/packing-bench-walkthrough.mp4'
-  const whole = await page.request.get(url)
-  expect(whole.status()).toBe(200)
-  expect(whole.headers()['accept-ranges']).toBe('bytes')
-  expect(whole.headers()['content-security-policy']).toContain('sandbox')
-  const bytes = await whole.body()
-  const part = await page.request.get(url, { headers: { Range: 'bytes=10-19' } })
-  expect(part.status()).toBe(206)
-  expect(part.headers()['content-range']).toBe(`bytes 10-19/${bytes.length}`)
-  expect(await part.body()).toEqual(bytes.subarray(10, 20))
-  const past = await page.request.get(url, { headers: { Range: `bytes=${bytes.length}-` } })
-  expect(past.status()).toBe(416)
-  for (const name of ['content-security-policy', 'x-content-type-options', 'cross-origin-resource-policy', 'strict-transport-security']) {
-    expect(part.headers()[name], name).toBe(whole.headers()[name])
-    expect(past.headers()[name], name).toBe(whole.headers()[name])
+  for (const [file, type] of [
+    ['packing-bench-walkthrough.mp4', 'video/mp4'], ['trail-shell-jacket-colours.webm', 'video/webm'], ['kestrel-call-nov-3.m4a', 'audio/mp4'],
+  ]) {
+    const url = `/library/${file}`
+    const whole = await page.request.get(url)
+    expect(whole.status()).toBe(200)
+    expect(whole.headers()['content-type']).toBe(type)
+    expect(whole.headers()['accept-ranges']).toBe('bytes')
+    expect(whole.headers()['content-security-policy']).toContain('sandbox')
+    const bytes = await whole.body()
+    const part = await page.request.get(url, { headers: { Range: 'bytes=10-19' } })
+    expect(part.status()).toBe(206)
+    expect(part.headers()['content-range']).toBe(`bytes 10-19/${bytes.length}`)
+    expect(await part.body()).toEqual(bytes.subarray(10, 20))
+    const past = await page.request.get(url, { headers: { Range: `bytes=${bytes.length}-` } })
+    expect(past.status()).toBe(416)
+    for (const name of ['content-security-policy', 'x-content-type-options', 'cross-origin-resource-policy', 'strict-transport-security']) {
+      expect(part.headers()[name], name).toBe(whole.headers()[name])
+      expect(past.headers()[name], name).toBe(whole.headers()[name])
+    }
   }
 })
 

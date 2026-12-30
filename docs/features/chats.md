@@ -597,8 +597,7 @@ Chat: what the agent made (S-50, S-51)
             src/screens/chat/PictureGrid.test.ts (a tool's one picture), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
             agent can't save one itself (MP4 and WebM are not on that list); the demo's Worker
-            answers byte ranges for its MP4 samples only, so its WebM sample is a static asset that answers a range with
-            the whole file: it plays but may not seek (seeking is the file routes', proven by their range tests); CI
+            answers byte ranges for its sample videos and recording (server/demo-video-range.test.ts); CI
             plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
             an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
             only): H.264 playback in real browsers is live QA's
