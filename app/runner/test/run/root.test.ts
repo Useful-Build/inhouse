@@ -37,6 +37,7 @@ import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-se
 import { createSessionHost } from '../../src/guards/host.ts'
 import { createSessionPool } from '../../src/guards/users.ts'
 import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
+import { LINGER_MS, realTimers, type Timers } from '../../src/server/pusher.ts'
 import { RunStream } from '../../src/server/run-stream.ts'
 import { hostSession, stopEndWithinMs, type SessionHandle } from '../../src/server/session-host.ts'
 import { sessionEnv } from '../../src/session/env.ts'
@@ -659,12 +660,15 @@ describe('streams', () => {
       return quiet >= 100
     }, 'the run stalled behind the slow egress')
   }
+  // Each time the buffer fills, the pusher lingers for events the paused channel can't bring: over 32 MB those waits are
+  // most of the test's time, and neither test here is about the linger.
+  const noLinger: Timers = { ...realTimers, setTimeout: (fn, ms) => realTimers.setTimeout(fn, ms === LINGER_MS ? 0 : ms) }
   /** Bytes the root may hold past the push buffer's cap: what one read of the channel brings in (lines up to the cap). */
   const PUSH_SLACK = 2 * LOCAL_LINE_MAX_BYTES + 64 * 1024
 
   it("a slow egress pauses reading the session's channel (fd 3): memory stays bounded, nothing is lost or reordered", async () => {
     const spawned: ChildProcess[] = []
-    const slow = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }))
+    const slow = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }), { timers: noLinger })
     try {
       // About 32 MB of events: far more than the push buffer (2 MB), the pipes and the kernel's buffers can hold.
       const n = 160
@@ -673,7 +677,7 @@ describe('streams', () => {
       const run = openRun(slow, start)
       await run.admitted
       await waitFor(() => spawned.length === 1 && channelOf(spawned[0]!).isPaused(), 'the root paused the session')
-      // The full buffer stops reading before 20 events: the first batch goes when the linger runs out.
+      // The full buffer stops reading before 20 events: the first batch goes by the linger.
       await waitFor(() => slow.egress.pushes.some((p) => p.runId === start.runId), 'the first batch sent')
       const out = channelOf(spawned[0]!)
       // Then it stays stalled: paused, and holding no more than the buffer's cap and one read's worth.
@@ -711,7 +715,7 @@ describe('streams', () => {
       spawned.push(c)
       c.stderr!.on('data', (d: Buffer) => (stderr += d.toString('utf8')))
     }
-    const slow = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn }))
+    const slow = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn }), { timers: noLinger })
     try {
       const n = 160
       const start = runStart({ prompt: `drain:${n}:${200 * 1024}` })
