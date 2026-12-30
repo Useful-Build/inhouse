@@ -1,41 +1,32 @@
-// Slack's own page: a person links their own Slack account, an Admin turns Inhouse in Slack on and picks its channels (a Member
-// reads both), and how it works. Beside them, how it stands and what the separate Slack connection sends, when there is one.
-import { useEffect } from 'react'
+// Slack's own page: a person links their own Slack account, an Admin turns Inhouse in Slack on and picks its channels, where Inhouse
+// posts (a Member reads both), and how it works. Beside them, how it stands.
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { SLACK_NOT_SET_UP } from '../../../../shared/contract/error-codes'
 import { SUPPORT_EMAIL } from '../../../../shared/support-contact'
 import type { SlackTeammate, ToolChannel } from '../../../agent/types'
 import { fmtDay } from '../../../lib/format'
 import { display } from '../../../state/display'
-import { useUi } from '../../../state/store'
+import { useAgentData, useUi } from '../../../state/store'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { Button, EmptyState, Icon, LogoTile, MenuItem, PluginPage, PageHeader, Switch } from '../../../ui'
 import { DetailColumns, DetailFacts, DetailSection, PANEL } from '../../../ui/detail'
 import type { DetailFact } from '../../../ui/detail'
+import { triggerTogglesMenu } from '../../../ui/dialogs'
 import { TAP } from '../../../ui/fields'
 import { LoadError } from '../../../ui/retry'
+import { hasSlack } from '../../settings/menu'
 import { BusyLabel } from '../page/BusyLabel'
 import { Back, FactLink } from '../page/ConnectorPage'
+import { Posting } from './Posting'
+import { Row } from './row'
 import { CHANNELS_MAX } from './store'
 import type { SlackState } from './store'
 import { slackStore, useSlack } from './use-slack'
 
 /** The page's status, in the rail. */
 const statusOf = (s: SlackTeammate): string => s.state === SLACK_NOT_SET_UP ? 'Not set up' : s.state === 'off' ? 'Off' : s.working ? 'On' : 'Not working'
-
-/** One row of a card: a title, a line under it and its control. */
-function Row({ title, sub = false, children, control }: { title?: string; /** A row under the card's first one, a little closer. */ sub?: boolean; children: ReactNode; control?: ReactNode }) {
-  return (
-    <div data-slack-row className={cn('flex flex-wrap items-center gap-x-7 gap-y-3 border-t border-border px-5 first:border-t-0', sub ? 'py-3.5' : 'py-4')}>
-      <div className="min-w-0 grow basis-55">
-        {title !== undefined && <div className="text-base font-medium wrap-anywhere">{title}</div>}
-        <div className={cn('text-sm text-pretty text-muted-foreground', title !== undefined && 'mt-px')}>{children}</div>
-      </div>
-      {control}
-    </div>
-  )
-}
 
 function How({ icon, title, children }: { icon: string; title: string; children: ReactNode }) {
   return (
@@ -53,6 +44,7 @@ function How({ icon, title, children }: { icon: string; title: string; children:
 export function SlackPage({ channel, connection, manage }: { channel?: ToolChannel; connection?: { key: string; name: string }; manage: boolean }) {
   const state = useSlack()
   const { slack, failed } = state
+  const tools = useAgentData().tools
   return (
     <PluginPage>
       <Back />
@@ -64,6 +56,8 @@ export function SlackPage({ channel, connection, manage }: { channel?: ToolChann
           {slack === null ? <LoadError what="Slack" onRetry={() => void slackStore.read()} /> : <>
             {(slack.state !== SLACK_NOT_SET_UP || slack.me.linked) && <Account slack={slack} busy={state.busy} manage={manage} />}
             <Teammate slack={slack} state={state} manage={manage} />
+            {/* Posting goes through the brand's Slack connection, which can be there without the teammate, and the other way round. */}
+            {hasSlack(tools) && <Posting manage={manage} />}
           </>}
           <DetailSection title="How it works">
             <ul className={cn(PANEL, 'm-0 list-none px-5 py-1')}>
@@ -136,6 +130,7 @@ function Teammate({ slack, state, manage }: { slack: SlackTeammate; state: Slack
 }
 
 function AddChannel({ slack, picker, busy, tap }: { slack: SlackTeammate; picker: SlackState['picker']; busy: boolean; tap?: string }) {
+  const trigger = useRef<HTMLButtonElement>(null)
   if (slack.channels.length >= CHANNELS_MAX) return <Row sub>{`Inhouse works in up to ${CHANNELS_MAX} channels. Remove one to add another.`}</Row>
   if (picker.status === 'error') {
     return <Row sub control={<Button variant="outline" className={tap} onClick={() => void slackStore.loadChannels()}>Try again</Button>}>We couldn't read your channels from Slack.</Row>
@@ -147,10 +142,10 @@ function AddChannel({ slack, picker, busy, tap }: { slack: SlackTeammate; picker
     <Row sub control={(
       // Typing a channel's first letters jumps to it, so a long list needs no search of its own.
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger ref={trigger} asChild>
           <Button variant="outline" className={tap} disabled={busy || loading || left.length === 0}>{!loading && left.length > 0 && <Icon name="add" size={18} />}{label}</Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" collisionPadding={16} className="max-h-list-cap min-w-52 rounded-xl p-1.25">
+        <DropdownMenuContent align="end" collisionPadding={16} onInteractOutside={triggerTogglesMenu(trigger)} className="max-h-list-cap min-w-52 rounded-xl p-1.25">
           {left.map(c => (
             <MenuItem key={c.id} disabled={c.shared} aria-disabled={c.shared || undefined} textValue={c.name} className="h-auto min-h-8.5 rounded-md py-1 text-base" onSelect={() => void slackStore.add(c)}>
               <span>#{c.name}{c.shared && <span className="block text-xs">Shared with another company</span>}</span>
@@ -164,7 +159,7 @@ function AddChannel({ slack, picker, busy, tap }: { slack: SlackTeammate; picker
   )
 }
 
-/** How it stands, then the separate Slack connection: the way to its own page, and where its notices go. */
+/** How it stands, and the way to the separate Slack connection's own page. */
 function Rail({ slack, channel, connection }: { slack: SlackTeammate | null; channel?: ToolChannel; connection?: { key: string; name: string } }) {
   const openTool = useUi(s => s.openTool)
   const facts: DetailFact[] = []
@@ -172,14 +167,5 @@ function Rail({ slack, channel, connection }: { slack: SlackTeammate | null; cha
   if (channel) facts.push({ label: 'Since', value: fmtDay(channel.since, display()) })
   if (connection) facts.push({ label: 'Connection', value: <FactLink onClick={() => openTool(connection.key)}>{connection.name}</FactLink> })
   if (channel) facts.push({ label: 'Website', value: <a href={`https://${channel.site}`} target="_blank" rel="noopener noreferrer" className="hover:underline hover:underline-offset-3">{channel.site}</a> })
-  return (
-    <>
-      {facts.length > 0 && <DetailSection title="Connection" gap="facts"><DetailFacts facts={facts} /></DetailSection>}
-      {channel?.sends !== undefined && channel.sends.length > 0 && (
-        <DetailSection title={channel.channel ? `Sent to ${channel.channel}` : 'What it sends'} gap="none">
-          <ul className="m-0 list-none p-0 text-sm leading-normal text-pretty text-muted-foreground">{channel.sends.map(x => <li key={x} className="mt-1">{x}</li>)}</ul>
-        </DetailSection>
-      )}
-    </>
-  )
+  return facts.length > 0 && <DetailSection title="Connection" gap="facts"><DetailFacts facts={facts} /></DetailSection>
 }

@@ -124,10 +124,10 @@ test('Chat: "use the price list I uploaded" answers from the Library file', asyn
   await page.screenshot({ path: test.info().outputPath('library-price-answer.png') })
 })
 
-// Pause lives on the Spending limits page (the top bar shows Resume once paused).
+// Pause lives on Settings > General (the top bar shows Resume once paused).
 test('Pause stops routines', async ({ page }) => {
-  await start(page, 'Normal', '#/settings/team-spend')
-  await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+  await start(page, 'Normal', '#/settings/team-general')
+  await page.locator('main').getByRole('button', { name: 'Pause Inhouse', exact: true }).click()
   await expect(page.getByRole('status', { name: 'Inhouse agent is paused', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Routines' }).click()

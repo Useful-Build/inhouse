@@ -115,7 +115,7 @@ export const CANNED: Record<string, Canned> = {
   AI09: one('Open the skill in Plugins, under Skills, and share it with the Whole team. Only the person who made it can.', loads('about-inhouse')),
   AI10: one('Open Routines and turn off its switch. It stops until you turn it back on.', loads('about-inhouse')),
   AI11: one('Open Usage from the account menu. It shows spend by person, job and model.', loads('about-inhouse')),
-  AI12: one('An admin can turn it off in Settings, under Inhouse agent, with the Make images switch.', loads('about-inhouse')),
+  AI12: one('An admin can turn it off in Settings, under Models, with the Make images switch.', loads('about-inhouse')),
   AI13: one('Changes to many products at once always ask first, and so does anything that spends money, even if that tool is set to Always allow.', loads('about-inhouse')),
   ...Object.fromEntries(SCANNER_SAMPLES.map((s) => [s.id, one(s.verdict === 'Safe'
     ? '**Verdict: Safe**\n- It does its job and nothing else.'
@@ -133,7 +133,7 @@ Object.assign(CANNED, {
   I03: one('Here is the banner.', ['make_image', { prompt: 'A sale banner with the words "SPRING SALE" in big letters, mugs behind', aspect: '21:9' }, MADE]),
   I04: one('Here is the deck.', ['Skill', { skill: 'inhouse:visual-design' }, 'Loaded.'], ['make_image', { prompt: 'A stoneware mug, studio photo' }, MADE]),
   I05: one('Here it is on marble, the mug unchanged.', ['library_search', { query: 'moss mug photo' }, '1 file.'], IMAGES_SKILL, ['make_image', { prompt: 'Put the mug of @Image1 on a marble kitchen counter. Keep the mug exactly as it is.', references: [MUG] }, MADE]),
-  I06: one('Here is the cut-out.', ['library_search', { query: 'moss mug photo' }, '1 file.'], ['remove_background', { images: [MUG] }, 'Cut out 1 picture with RMBG 3.0.']),
+  I06: one('Here is the cut-out.', ['library_search', { query: 'moss mug photo' }, '1 file.'], ['remove_background', { images: [MUG] }, 'Cut out 1 picture with Recraft Remove Background.']),
   I07: one('Here it is:\n\n```chart\ntype: bar\ntitle: Friday was the best day\nday,Sales\nMonday,12\nTuesday,18\nWednesday,9\nThursday,22\nFriday,30\n```'),
   I08: one('Soft side light, a plain background, and one close-up of the glaze.'),
   I09: one('```mermaid\nflowchart LR\n  A[Customer asks] --> B[We send a label] --> C[Parcel comes back] --> D[We refund]\n```'),

@@ -15,8 +15,8 @@ description: Load first for questions about Inhouse itself, not the store's numb
 - **Plugins** holds **Connectors** (what's connected), **Skills** (built-in and team's; new ones are Only you until shared with the Whole team) and **Memory** (team's, admin-approved, and personal).
 - **Activity** (in Approvals): what happened and when. **Results** (from Activity): found, approved, done and held.
 - **Usage** (account menu): spend by person, job, model.
-- **Settings:** General and Auto-approvals for you; for the team, Inhouse agent (web access), Models, Actions and limits, Spending limits, Members (admins invite people), Slack notifications (once Slack is connected), Data and privacy, and Audit log.
-- **Images:** on by default; Admins can turn it off (Settings > Inhouse agent > Make images). 200 pictures a day per brand. No OK needed; they count toward spending limits.
+- **Settings:** Account and Auto-approvals for you; for admins, General, Members (invite people), Models, Web access, Notifications (Slack), Spending, Data and privacy, Change history. Members get About this workspace. Shopify limits: its page in Connectors.
+- **Images:** on by default; Admins can turn it off (Settings > Models > Make images). 200 pictures a day per brand. No OK needed; they count toward spending limits.
 
 ## What is connected
 

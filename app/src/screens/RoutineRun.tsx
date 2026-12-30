@@ -82,7 +82,7 @@ function RunFile({ file, open, tap, onOpen }: { file: TurnFile; open: boolean; t
   const [busy, setBusy] = useState(false)
   const download = async () => { setBusy(true); try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) } }
   return (
-    <li data-run-file className={cn('flex flex-col overflow-hidden rounded-2xl border bg-card', open ? 'border-brand' : 'border-border')}>
+    <li data-run-file className={cn('flex flex-col overflow-hidden rounded-2xl border bg-card', open ? 'border-primary' : 'border-border')}>
       {(INLINE_IMAGE_TYPES.has(file.contentType) || INLINE_VIDEO_TYPES.has(file.contentType)) && <OutputImage fileId={file.fileId} name={file.name} contentType={file.contentType} />}
       <div className="flex items-center gap-2.5 px-3.5 pt-3">
         <span aria-hidden="true" className={cn('flex size-9 flex-none items-center justify-center rounded-lg', typeTone(fileType(file.name)))}>

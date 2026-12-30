@@ -24,8 +24,8 @@ export const MakeImageInputSchema = z.strictObject({
   model: z.enum(IMAGE_MODEL_IDS).default(DEFAULT_IMAGE_MODEL).describe('Which model makes it. The tool\'s description says what each is best at.'),
   count: z.int().min(1).max(IMAGE_COUNT_MAX).default(1).describe(`How many pictures of this prompt, 1 to ${IMAGE_COUNT_MAX}. Different scenes are different calls.`),
   references: z.array(PictureSchema).max(MOST_REFERENCES).default([]).describe(`Pictures to work from, in the order the prompt names them, ${PICTURE_WORDS}`),
-  mask: PictureSchema.optional().describe('FLUX only: a black and white PNG the size of the first reference. White is what may change; black is kept pixel for pixel, so paint the product black. Write it to `outputs/` with Python (from a cut-out\'s alpha, say) and pass that path. Leave `aspect` out.'),
-  aspect: z.enum(IMAGE_ASPECTS).optional().describe('The shape, width to height. Leave it out for a square, or to keep an edited picture\'s own shape. GPT Image makes 1:1, 3:2 and 2:3 only.'),
+  mask: PictureSchema.optional().describe('FLUX only: a black and white PNG the size of the first reference. White is what may change; black is kept as it is, so paint the product black. Write it to `outputs/` with Python (from a cut-out\'s alpha, say) and pass that path. Leave `aspect` out: the picture comes back in the first reference\'s framing, at the nearest size FLUX makes.'),
+  aspect: z.enum(IMAGE_ASPECTS).optional().describe('The shape, width to height. Leave it out for a square, or for the nearest shape to an edited picture\'s own. GPT Image makes 1:1, 3:2 and 2:3 only.'),
   quality: z.enum(IMAGE_QUALITIES).optional().describe('GPT Image only: low unless you say (about 2 cents), medium (4) or high (5).'),
   resolution: z.enum(IMAGE_RESOLUTIONS).optional().describe('Nano Banana only: 1K unless you say (about 4 cents), 2K (6) or 4K (12), for print or a very large screen.'),
   background: z.enum(IMAGE_BACKGROUNDS).optional().describe('GPT Image and Nano Banana only: transparent for a made object with nothing behind it. To cut out a real product, use remove_background.'),
@@ -35,7 +35,7 @@ export const RemoveBackgroundInputSchema = z.strictObject({
   images: z.array(PictureSchema).min(1).max(CALL_IMAGES_MAX).describe(`The pictures to cut out, 1 to ${CALL_IMAGES_MAX}, ${PICTURE_WORDS}`),
 })
 
-export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Inhouse agent. Tell the person, and carry on without one.'
+export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Models. Tell the person, and carry on without one.'
 const NOTHING = 'No picture was made'
 const LESS = 'Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those.'
 /** A cut-out has one price, whatever its size, so only the number can come down. */
@@ -56,7 +56,7 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'answer_full': return refusal(r.refused, `${NOTHING}: this answer already holds as many files as one answer can. Finish it, and make the rest in your next one.`)
     case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's monthly spending limit. ${less} An Admin can raise the limit in Settings.`)
     case 'answer_limit': return refusal(r.refused, `${NOTHING}: it would pass the spending limit for one answer. ${less} Your next answer has a limit of its own.`)
-    case 'job_limit': return refusal(r.refused, `${NOTHING}: it would pass this background job's spending limit. ${less} This job's limit can't be raised: a new per-job limit in Settings counts for jobs started after it.`)
+    case 'job_limit': return refusal(r.refused, `${NOTHING}: it would pass this background job's spending limit. ${less} This job's limit can't be raised: a new limit for one background job in Settings counts for jobs started after it.`)
     case 'money_held': return refusal(r.refused, `${NOTHING}: other work that's still running holds the rest of the spending limit. ${less} Some of it may be free again once that work ends.`)
     case 'busy': return refusal(r.refused, `${NOTHING}: several calls of this answer are running. Try once more; if it fails again, tell the person.`)
     case 'stopped': return refusal(r.refused, `${NOTHING}: the task was stopped.`)

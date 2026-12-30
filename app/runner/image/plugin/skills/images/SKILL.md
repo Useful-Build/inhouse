@@ -28,9 +28,9 @@ A reference guides a model. It doesn't copy the product: models get small label 
 
 | | Way | Use it when |
 |---|---|---|
-| 1 | **Cut it out.** `remove_background` on the real photo, about 2 cents. On white or transparent, that's the whole job: `keep.py place` or `keep.py trim` | Marketplace main image, packshot, a cut-out for a page or slide. It's also the start of 2 and 3 |
+| 1 | **Cut it out.** `remove_background` on the real photo, about 1 cent. On white or transparent, that's the whole job: `keep.py place` or `keep.py trim` | Marketplace main image, packshot, a cut-out for a page or slide. It's also the start of 2 and 3 |
 | 2 | **Place it.** Generate an empty scene, then `keep.py place` the cut-out in it | A flat surface, the photo's own angle, a plain contact shadow is enough |
-| 3 | **Lock it with a mask.** `keep.py` turns the cut-out into a mask, and FLUX paints the scene around the product, with its shadows and reflections, and leaves the product pixel for pixel | A new background or scene that should look lit together with the product |
+| 3 | **Lock it with a mask.** `keep.py` turns the cut-out into a mask, and FLUX paints the scene around the product, with its shadows and reflections, and leaves the product as it is in the photo | A new background or scene that should look lit together with the product |
 | 4 | **Edit the real photo**, then `keep.py restore` puts the real pixels back if the product kept its place | The product itself changes (a lid off, a thing removed from in front of it), or it's see-through |
 | 5 | **Generate from references** and check it closely | Atmosphere: a new angle, hands, a person, the product small in a scene |
 
@@ -41,7 +41,7 @@ keep.py upright inputs/<photo> outputs/photo.jpg       -> a copy to use instead,
 remove_background  images: [photo]                     -> inputs/cut-out-….png
 keep.py mask inputs/cut-out-….png outputs/mask.png --like <photo>
 make_image  model: black-forest-labs/flux-3.1-image, references: [photo], mask: "outputs/mask.png", prompt: the new scene
-keep.py kept <photo> inputs/<result>.png outputs/mask.png           -> stops if any part of the product changed
+keep.py restore inputs/cut-out-….png inputs/<result>.png outputs/final.png -> the photo's own pixels over it, or a stop if the product moved or changed
 ```
 
 **The label's size decides the risk.** Label large and readable: ways 1 to 3. If you generate, pull the camera back so the small print is naturally too small to read, and check the brand name. **Stay near an angle the photos show:** a model invents what it can't see, so never let it show a back, an ingredients panel or an inside that nobody photographed.
@@ -53,11 +53,11 @@ Start with Muse. Switch for a reason in this table, not for variety. Each file i
 | `model` | Pick it when | A picture costs about |
 |---|---|---|
 | `meta/muse-image-2.0` ([muse.md](references/muse.md)) | Everything else: product scenes, social, ads with a short headline, heroes, banners, sets | 1 cent |
-| `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | With a `mask`: the product must not change by a pixel. Without: a film or editorial look when Muse's tries all look like adverts | 1.5 cents. With a mask, 1.5 to 11 by the photo's size |
+| `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | With a `mask`: the product must not change. Without: a film or editorial look when Muse's tries all look like adverts | 1.5 cents. With a mask, 1.5 to 11 by the photo's size |
 | `openai/gpt-image-2.6-flare` ([gpt.md](references/gpt.md)) | Several lines of text or small text, a made object (not the product) on a transparent background | 2 cents at `low`, 4 at `medium`, 5 at `high`, and up to 5 more for each reference |
 | `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone, many products in one scene, 2K or 4K | 4 cents at `1K`, 6 at `2K`, 12 at `4K` |
 
-**Shape.** Set `aspect` in the call, not only in words. Leave it out only for an edit: the picture then takes its first reference's shape (with no references, a square). GPT Image makes only 1:1, 3:2 and 2:3, and returns a square even from an edit unless you set one. No model takes exact pixels: for those, `keep.py resize`. Make one picture per shape: a phone hero is a new picture, not a crop of the wide one.
+**Shape.** Set `aspect` in the call, not only in words. Leave it out only for an edit: the picture then takes the shape nearest to its first reference's that the model makes (with no references, a square). GPT Image makes only 1:1, 3:2 and 2:3, and returns a square even from an edit unless you set one. No model takes exact pixels: for those, `keep.py resize`. Make one picture per shape: a phone hero is a new picture, not a crop of the wide one.
 
 **Count.** `count` gives more pictures of one prompt. If they say how many, that's the count.
 
@@ -114,7 +114,7 @@ More uses, light by material, sets and platform rules are in [references/uses.md
 
 **Before you generate**, write 4 to 6 yes or no checks for this job. One bottle? Label reads "ULLANBY / Hand Wash"? Black pump, not a cap? Base touches the rim? Left half empty?
 
-**After**, open each picture you might use with Read. Write down the words you see in it before you look back at the real label, then compare. "Does it look good?" is the wrong question. For small print use `keep.py side`, and for transparency, pure white or a mask's lock use `keep.py facts` and `keep.py kept`: eyes can't tell.
+**After**, open each picture you might use with Read. Write down the words you see in it before you look back at the real label, then compare. "Does it look good?" is the wrong question. For small print use `keep.py side`, for transparency and pure white `keep.py facts`, and after a masked edit `keep.py restore`: eyes can't tell.
 
 | What you see | Do |
 |---|---|

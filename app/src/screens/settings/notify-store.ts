@@ -86,12 +86,14 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
     return known ? `#${known.name}` : 'That channel'
   }
 
-  async function save(next: (l: NotifyChannelList) => { channelIds: string[]; alertsChannelId: string | null; summaryChannelId?: string | null }): Promise<void> {
+  /** Answers whether it was saved: a refusal has said why in a toast. */
+  async function save(next: (l: NotifyChannelList) => { channelIds: string[]; alertsChannelId: string | null; summaryChannelId?: string | null }): Promise<boolean> {
     const l = s.list
-    if (!l || s.busy) return
+    if (!l || s.busy) return false
     set({ busy: true })
     try {
       set({ list: await deps.agent.saveNotifyChannels({ ...next(l), ifRev: l.rev }) })
+      return true
     } catch (e) {
       if (e instanceof AgentError && e.code === 'conflict' && !e.reason) {
         // A stale rev: the latest list, from the answer when it carried one, else read again.
@@ -101,6 +103,7 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
       } else if (e instanceof AgentError && e.reason && Object.hasOwn(SAVE_REFUSED, e.reason)) {
         deps.toast(SAVE_REFUSED[e.reason as keyof typeof SAVE_REFUSED](nameOf(e.current ?? undefined)))
       } else deps.toast(SAVE_FAILED)
+      return false
     } finally {
       set({ busy: false })
       if (missed) { missed = false; void changed() }
@@ -136,6 +139,11 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
     return read
   }
 
+  /** The listed channels, and `id` with them when it isn't listed yet: picking a channel for something lists it in the same save. */
+  const withChannel = (l: NotifyChannelList, id: string | null) => {
+    const ids = l.channels.map(c => c.channelId)
+    return id === null || ids.includes(id) ? ids : [...ids, id]
+  }
   const alertsOf = (l: NotifyChannelList) => l.channels.find(c => c.alerts)?.channelId ?? null
   return {
     subscribe(l: () => void) {
@@ -157,7 +165,7 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
     changed,
     add: (id: string) => save(l => ({ channelIds: [...l.channels.map(c => c.channelId), id], alertsChannelId: alertsOf(l) })),
     remove: (id: string) => save(l => ({ channelIds: l.channels.map(c => c.channelId).filter(x => x !== id), alertsChannelId: alertsOf(l) === id ? null : alertsOf(l) })),
-    setAlerts: (id: string | null) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: id })),
-    setSummary: (id: string | null) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: alertsOf(l), summaryChannelId: id })),
+    setAlerts: (id: string | null) => save(l => ({ channelIds: withChannel(l, id), alertsChannelId: id })),
+    setSummary: (id: string | null) => save(l => ({ channelIds: withChannel(l, id), alertsChannelId: alertsOf(l), summaryChannelId: id })),
   }
 }

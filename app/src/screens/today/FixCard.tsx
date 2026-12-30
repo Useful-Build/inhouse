@@ -61,7 +61,7 @@ export function FinishedFacts({ result, by }: { result: TodayFixed['result']; by
 export function FixDock({ p, asked, why, onAct, onAsk }: { p: Problem; asked: boolean; why: boolean; onAct: (kind: DockAction) => void; onAsk: () => void }) {
   const { ctx, look, nameOf } = useFix(p)
   const going = useFixStarts(s => s.going[p.id] === true)
-  const { openChat, openTool, openSettings, go } = useUi.getState()
+  const { openChat, openTool, go } = useUi.getState()
   const main = look?.main ?? null
   const press = (m: FixMain) => {
     switch (m.kind) {
@@ -69,7 +69,7 @@ export function FixDock({ p, asked, why, onAct, onAsk }: { p: Problem; asked: bo
       case 'open': openChat(m.taskId); return
       case 'approvals': go('approvals'); return
       case 'step': {
-        if (m.step.key === 'allow') { openSettings('team-ceiling'); return }
+        if (m.step.key === 'allow') { go('app', { appKey: 'shopify', toolTab: 'permissions' }); return }
         // A tool connected by address keeps its own key: its page is found by the tool it is.
         const { details } = ctx.data.tools
         const key = Object.hasOwn(details, m.step.tool) ? m.step.tool : Object.keys(details).find(k => details[k]!.connection?.logo === m.step.tool)

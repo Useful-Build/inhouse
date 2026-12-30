@@ -125,3 +125,19 @@ test('where the app can start the login, the banner keeps its Reconnect', async 
   expect(banner.textContent).toContain("until it's reconnected.")
   expect(banner.querySelector('button')!.textContent).toBe('Reconnect')
 })
+
+test("the spending limit's banner offers to raise it to an Admin only: a Member has no such page", async () => {
+  const data = agent.read()
+  const me = agent.me()!
+  for (const admin of [true, false]) {
+    vi.spyOn(agent, 'read').mockReturnValue({ ...data, usage: { ...data.usage, total: { ...data.usage.cap, minor: data.usage.cap.minor * 100 }, capReached: true } })
+    vi.spyOn(agent, 'me').mockReturnValue({ ...me, can: { ...me.can, editBrandSettings: admin } })
+    act(() => useUi.setState({ page: 'today', phone: false }))
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    await act(async () => root!.render(createElement(Banner)))
+    const banner = host.querySelector<HTMLElement>('[role="alert"]')!
+    expect(banner.textContent).toContain('Spending limit reached.')
+    expect([...banner.querySelectorAll('button')].map(b => b.textContent)).toEqual(admin ? ['Raise spending limit'] : [])
+    act(() => root?.unmount()); host.remove(); vi.restoreAllMocks()
+  }
+})

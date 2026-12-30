@@ -1,5 +1,6 @@
 // The app sweep's pages, what's wrong with one, and the smallest answer that makes it so.
-import { settingsTabs } from '../../screens/settings/menu'
+import type { Role } from '../../../shared/contract/me'
+import { settingsTabs, tabFor } from '../../screens/settings/menu'
 import { skillSlug } from '../../state/store-types'
 import type { Page } from '../../state/store-types'
 import { plainly } from './answers'
@@ -10,7 +11,13 @@ import { serverOf } from './promises'
 import type { Server } from './promises'
 
 /** A page's address, or null when these answers hold nothing for it to open (an empty list has no first file). */
-type Link = (server: Server) => string | null
+interface Link {
+  (server: Server): string | null
+  /** The one role that has the page: the app sends the other to its own page instead. */
+  role?: Role
+}
+/** A Settings page, opened by someone who has it. */
+const settingsPage = (tab: string): Link => Object.assign(() => `#/settings/${tab}`, { role: (['admin', 'member'] as const).find(r => tabFor(tab, r === 'admin' ? 'member' : 'admin') !== tab) })
 const to = (path: string, id: string | undefined) => (id === undefined ? null : `#/${path}/${encodeURIComponent(id)}`)
 /** The app writes a tool's key as it is (`#/tools/mcp:kestrel`). */
 const toTool = (key: string | undefined) => (key === undefined ? null : `#/tools/${key}`)
@@ -38,7 +45,7 @@ const LINKS: Record<Page, Record<string, Link>> = {
   memory: { 'Settings, team-memory': () => '#/memory', 'Settings, you-memory': () => '#/memory/you' },
   usage: { 'Usage': () => '#/usage' },
   results: { 'Results': () => '#/results' },
-  settings: Object.fromEntries(settingsTabs.map(t => [`Settings, ${t}`, () => `#/settings/${t}`])),
+  settings: Object.fromEntries(settingsTabs.map(t => [`Settings, ${t}`, settingsPage(t)])),
 }
 export const PAGES: [name: string, link: Link][] = Object.values(LINKS).flatMap(l => Object.entries(l))
 
@@ -55,7 +62,7 @@ export function wrongWith(p: Opened): string | null {
 
 /** Opens a page over the answers `choose` makes: what's wrong with it, or null. */
 export async function visit(link: Link, choose: Choose): Promise<string | null> {
-  const server = serverOf(choose)
+  const server = serverOf(choose, link.role)
   const hash = link(server)
   if (hash === null) return null
   return openApp(hash, server).then(wrongWith, (e: unknown) => String(e))

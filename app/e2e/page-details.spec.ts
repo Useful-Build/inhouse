@@ -4,6 +4,7 @@ import { expect, test, type Fx } from './support/fx.js'
 import { showAll } from './support/show-all.js'
 import type { Page } from '@playwright/test'
 import { atRest } from './states.js'
+import { savedMark } from './support/settings.js'
 
 async function start(page: Page, fx: Fx, hash: string) {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -366,54 +367,57 @@ test('Library: sort by name, delete from a row menu with Undo, step the viewer w
 })
 
 test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly spending limit shows why and isn\'t saved', async ({ fx, page }) => {
-  await page.clock.install() // time keeps flowing; runFor adds app time on top, so no real sleep
   await start(page, fx, '#/settings/team-members')
-  await page.getByRole('combobox', { name: 'Sam Mercer: Admin' }).click()
-  // A member is an Admin or a Member (no "Approver" role or label): the list offers those two.
-  await expect(page.getByRole('option', { name: 'Approver' })).toHaveCount(0)
-  await page.getByRole('option', { name: 'Member' }).click()
-  const ask = page.getByRole('dialog', { name: 'Remove your admin role?' })
-  await expect(ask).toBeVisible()
-  await shot(page, 'settings-remove-admin')
-  await ask.getByRole('button', { name: 'Cancel' }).click()
-  await expect(ask).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Sam Mercer: Admin' })).toBeVisible()
-  // Escape cancels too; a change that keeps Admin elsewhere asks nothing.
-  await page.getByRole('combobox', { name: 'Sam Mercer: Admin' }).click()
-  await page.getByRole('option', { name: 'Member' }).click()
-  await expect(page.getByRole('dialog', { name: 'Remove your admin role?' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Sam Mercer: Admin' })).toBeVisible()
+  // The only admin's role isn't a choice, so another one comes first. Making someone an admin asks nothing.
+  await expect(page.getByRole('combobox', { name: 'Leo Park: Member' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: /^Sam Mercer: / })).toHaveCount(0)
   await page.getByRole('combobox', { name: 'Leo Park: Member' }).click()
   await page.getByRole('option', { name: 'Admin' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Leo Park: Admin' })).toBeVisible()
 
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Spending limits' }).click()
-  const cap = page.getByRole('textbox', { name: 'Monthly spending limit' })
+  await page.getByRole('combobox', { name: 'Sam Mercer: Admin' }).click()
+  // A member is an Admin or a Member (no "Approver" role or label): the list offers those two.
+  await expect(page.getByRole('option', { name: 'Approver' })).toHaveCount(0)
+  await page.getByRole('option', { name: 'Member' }).click()
+  const ask = page.getByRole('dialog', { name: 'Stop being an admin?' })
+  await expect(ask).toBeVisible()
+  await shot(page, 'settings-remove-admin')
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Sam Mercer: Admin' })).toBeVisible()
+  // Escape cancels too.
+  await page.getByRole('combobox', { name: 'Sam Mercer: Admin' }).click()
+  await page.getByRole('option', { name: 'Member' }).click()
+  await expect(page.getByRole('dialog', { name: 'Stop being an admin?' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Sam Mercer: Admin' })).toBeVisible()
+
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Spending' }).click()
+  const cap = page.getByRole('textbox', { name: 'Monthly limit' })
   const before = await cap.inputValue()
   await cap.fill('lots')
   await cap.blur()
   await expect(page.getByText('Enter an amount above $0, like $300.')).toBeVisible()
   await expect(cap).toHaveAttribute('aria-invalid', 'true')
-  await expect(toast(page, 'Saved')).toHaveCount(0)
+  await expect(savedMark(page, 'Monthly limit')).toHaveCount(0)
   await shot(page, 'settings-cap-error')
   await page.reload()
-  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue(before)
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('-5')
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
+  await expect(page.getByRole('textbox', { name: 'Monthly limit' })).toHaveValue(before)
+  await page.getByRole('textbox', { name: 'Monthly limit' }).fill('-5')
+  await page.getByRole('textbox', { name: 'Monthly limit' }).blur()
   await expect(page.getByText('Enter an amount above $0, like $300.')).toBeVisible()
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('320')
+  await page.getByRole('textbox', { name: 'Monthly limit' }).fill('320')
   await expect(page.getByText('Enter an amount above $0, like $300.')).toHaveCount(0)
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
-  await expect(toast(page, 'Saved')).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue('$320')
+  await page.getByRole('textbox', { name: 'Monthly limit' }).blur()
+  await expect(savedMark(page, 'Monthly limit')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Monthly limit' })).toHaveValue('$320')
   await page.reload()
-  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue('$320')
+  await expect(page.getByRole('textbox', { name: 'Monthly limit' })).toHaveValue('$320')
 
   // Exponents, hex and absurd amounts are refused; Enter saves like leaving the field, in a tidy two-decimal form.
-  const field = page.getByRole('textbox', { name: 'Monthly spending limit' })
+  const field = page.getByRole('textbox', { name: 'Monthly limit' })
   for (const bad of ['1e3', '0x10', '300.555']) {
     await field.fill(bad)
     await field.press('Enter')
@@ -426,17 +430,20 @@ test('Settings: removing Admin asks first and Cancel keeps it; a wrong Monthly s
   await field.press('Enter')
   await expect(field).toHaveValue('$1300.50')
   await expect(field).toBeFocused()
-  await expect(toast(page, 'Saved')).toBeVisible()
+  await expect(savedMark(page, 'Monthly limit')).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue('$1300.50')
+  await expect(page.getByRole('textbox', { name: 'Monthly limit' })).toHaveValue('$1300.50')
 
-  // A plain field's "Saved" waits for typing to stop, and doesn't follow the person off the page.
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Inhouse agent' }).click()
-  await page.getByRole('textbox', { name: 'Brand name' }).fill('Northline Trail')
+  // Leaving the page saves what was typed, and its "Saved" doesn't follow the person there or wait for them to come back.
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'General' }).click()
+  const brand = page.getByRole('textbox', { name: 'Brand name' })
+  await brand.fill('Northline Trail')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /Today/ }).click()
-  await page.clock.runFor(1000) // past the 600 ms typing pause, when "Saved" would show
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/need you/) // Today is drawn
   await expect(toast(page, 'Saved')).toHaveCount(0)
+  await page.evaluate(() => { location.hash = '#/settings/team-general' })
+  await expect(brand).toHaveValue('Northline Trail')
+  await expect(page.locator('[data-saved]')).toHaveCount(0)
 })
 
 test('Library: deleting the last search match moves focus to the search box', async ({ fx, page }) => {

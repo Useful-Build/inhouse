@@ -59,12 +59,12 @@ export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha
   spreadsheet: { changedOn: '2026-12-29', sha256: '86058fbd60b8c79097497a0eb02875b16ff3487452038cb60a827f1a1ee3ed05' },
   slides: { changedOn: '2026-12-29', sha256: 'd1d71fdf89cd3e746bd11c0d97db1742651b42fef28ba3cafb639bfc597bde97' },
   'skill-creator': { changedOn: '2026-12-29', sha256: '96d3824bf9c7e026c8934126523c1f4b591a9b0a1e1ebb6f48ae095d9abbf8b4' },
-  'about-inhouse': { changedOn: '2026-12-29', sha256: 'e9aedcbf872f256c7d5199969c3cf73b916b8ad5dfc887457c6714f548d0e435' },
+  'about-inhouse': { changedOn: '2026-12-30', sha256: '5a63446a04fd5423fa975f3aa30228527f039369de797b95aee230f03c33eb5d' },
   'skill-scanner': { changedOn: '2026-12-28', sha256: 'c3115e1809fc6b6a51eb13d43594027ae834bbe5c12e522108aa2f858fbfea64' },
   'brand-writing': { changedOn: '2026-12-28', sha256: 'afa3da9bfd9142102d4d6b14ec61fb184a013cd4874ca3f2ca0aec61d221b5b9' },
   'design-taste': { changedOn: '2026-12-29', sha256: '9d9d4f4bb1d4f7d6ab28cad6edae869c96fb933cbb565af4905494cec50d7123' },
   'visual-design': { changedOn: '2026-12-29', sha256: '141d50effc1a09ead9156b692943173808b5d1206d251f1a7edbc7c4d5bfe1e5' },
-  images: { changedOn: '2026-12-29', sha256: '1b3c1e9c785be020fff0c7a3254e4e0d8d3f551ddef09db3d1c93d650e68fd15' },
+  images: { changedOn: '2026-12-30', sha256: 'da75c5e720d91be5db8826ca84a1c60ab598116f9b971538ff061c130fee455c' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */

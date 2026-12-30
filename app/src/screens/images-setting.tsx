@@ -6,11 +6,12 @@ import { useUi } from '../state/store'
 import type { ImageMaking } from '../state/image-making'
 import { SUPPORT_LINE } from '../../shared/support-contact'
 import { Button } from '../ui'
+import { IMAGE_MODELS_TITLE } from './settings/menu'
 
 const openImages = () => {
   const { openSettings, patch } = useUi.getState()
-  openSettings('team-agent')
-  patch({ setGroup: 'Images' })
+  openSettings('team-modes')
+  patch({ setGroup: IMAGE_MODELS_TITLE })
 }
 
 export function ImagesSetting({ making }: { making: ImageMaking }) {

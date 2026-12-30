@@ -712,7 +712,7 @@ export function seeded(h: ScriptHost, q: string, chatId: string): Script | null 
   return null
 }
 
-/** Asked for a web lookup or URL check: respects Settings > Inhouse agent (`t:websearch`, `t:webfetch_on`, `t:webfetch`). */
+/** Asked for a web lookup or URL check: respects Settings > Web access (`t:websearch`, `t:webfetch_on`, `t:webfetch`). */
 const WEB_ASK = /\b(?:search\b.*\bweb|web search|look up online|competitor prices?)\b/i
 const URL_ASK = /https?:\/\/([a-z0-9.-]+)/i
 const LONG_TASK_ASK = /\b(full catalog|deep (?:research|audit|analysis)|audit (?:all|every)|across every sku)\b/i
@@ -821,7 +821,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
         thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
-        parts: [{ type: 'text', text: "Read web pages is turned off in Settings, so I can't open that page. Turn on Read web pages under Settings > Inhouse agent and ask again." }],
+        parts: [{ type: 'text', text: "I can't open that page: opening websites is turned off. An admin can change that under Settings > Web access." }],
       }
     }
     if (open && !isPublicHost(host)) {
@@ -837,7 +837,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
         thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
-        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may read under Settings > Inhouse agent, so I can't open it. An admin can add it there.` }],
+        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may read under Settings > Web access, so I can't open it. An admin can add it there.` }],
       }
     }
     return {
@@ -868,12 +868,12 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
       thinking: ['WebFetch'],
       delayMs: 800,
       trace: 'generic',
-      parts: [{ type: 'text', text: "Search the web is turned off in Settings, so I can't search the web right now. Turn on Search the web under Settings > Inhouse agent and ask again." }],
+      parts: [{ type: 'text', text: "Search the web is turned off in Settings, so I can't search the web right now. Turn on Search the web under Settings > Web access and ask again." }],
     }
   }
 
   if (!fetchOn || allowed.length === 0) {
-    const reason = !fetchOn ? 'Read web pages is turned off' : 'Websites it may read is empty'
+    const reason = !fetchOn ? 'opening websites is turned off' : 'no website is listed'
     return {
       thinking: ['WebSearch'],
       delayMs: 1200,
@@ -881,7 +881,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
       parts: [{
         type: 'text',
         // The search's own result addresses are the sources. Not on the web list, so the chat shows them as text.
-        text: `Searched the web for 750ml insulated bottles. Search results show $32 to $38 against our $34 Cairn Insulated Bottle, and I skipped opening full pages because ${reason} in Settings > Inhouse agent.\n\nSources: ${SEARCH_SOURCES.map(s => `[${s.title}](${s.url})`).join(', ')}`,
+        text: `Searched the web for 750ml insulated bottles. Search results show $32 to $38 against our $34 Cairn Insulated Bottle, and I skipped opening full pages because ${reason} in Settings > Web access.\n\nSources: ${SEARCH_SOURCES.map(s => `[${s.title}](${s.url})`).join(', ')}`,
       }],
     }
   }

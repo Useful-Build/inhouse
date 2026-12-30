@@ -71,10 +71,9 @@ test('Account menu: no team entry, Inhouse support\'s address as plain text; Usa
   await expect(side(page).getByRole('button', { name: /account and settings/i })).toHaveAttribute('aria-current', 'page')
 
   await accountItem(page, 'Your settings')
-  await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/settings\/you-general$/)
-  // Stage and plan, where Team settings opened in the demo, left with its stages (decision A13): the first team page now.
   await accountItem(page, 'Team settings')
-  await expect(page.getByRole('heading', { level: 1, name: 'Inhouse agent', exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/#\/settings\/team-agent$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/#\/settings\/team-general$/)
 })

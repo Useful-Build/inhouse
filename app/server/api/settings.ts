@@ -8,8 +8,8 @@ import { apiError, apiJson } from '../http.ts'
 import { unknownIdIn } from '../db/catalog.ts'
 import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
+import { hasGateway, type GatewayEnv } from '../egress/gateway.ts'
 import { usesScriptedModel } from '../egress/index.ts'
-import type { HandlerEnv } from '../routes.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { isSupportedTimeZone } from '../usage/month.ts'
 import { z } from 'zod'
@@ -73,9 +73,9 @@ export const getPersonalSettings = getSettings('personal')
 /** Route 8, `PUT /api/settings/personal/:key` `{ value, ifRev }`. */
 export const putPersonalSetting = putSetting('personal')
 
-type ImageEnv = Partial<Pick<HandlerEnv, 'AI' | 'AI_GATEWAY_ID'>> & { INHOUSE_TEST_BUILD?: string }
+type ImageEnv = GatewayEnv & { INHOUSE_TEST_BUILD?: string }
 /** Whether an image model can be called: what `imageUpstream` (egress/gateway.ts) needs before it sends, or the test build's scripted one. */
-const imagesReady = (env: ImageEnv): boolean => usesScriptedModel(env) || (!!env.AI && !!env.AI_GATEWAY_ID)
+const imagesReady = (env: ImageEnv): boolean => usesScriptedModel(env) || hasGateway(env)
 
 /** Route 9, `GET /api/settings/brand`: the brand's settings, whether images can be made (`imagesReady`), and what the provider last refused them for. */
 export async function getBrandSettings(c: ApiCtx & { env: ImageEnv }): Promise<Response> {

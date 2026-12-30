@@ -3,48 +3,52 @@
 Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
 
 Settings: menu
-  Path:     Settings (`#/settings/<page>`), the menu beside the app's sidebar (on a phone the menu is the first screen)
-  Selector: search "Search settings", groups You (General, Auto-approvals), Agent (Inhouse agent, Models,
-            Actions and limits), Spending (Spending limits), Team (Members; Slack notifications when Slack is
-            connected), Workspace (Data and privacy, Audit log); a lock button "Only admins can change these. Ask an
-            admin." on a team group's heading
-  Expected: five groups, each announced by its heading, in this order, the same in the product and the demo (decision
-            A13, option B: the demo has no stages either); Actions and limits is under Agent for an Admin, never a
-            Member (Stage 1 M3-C; in the demo since the demo catch-up's PR 3, where "View as" Member takes it away); Who
-            approves what, Run limits, Notifications and Stage and plan are gone from both (Stage 1 M2-I; the demo with
-            A13): a link to one lands on General with "That page doesn't exist. You're on General."; the command palette
-            lists the same pages; memory isn't here, in the menu or its search: it is under Plugins ("Plugins: Memory" in
-            routines-activity-tools-skills-usage.md); Slack notifications appears only when Slack is connected (`hasSlack`); search filters
-            pages and rows (a page's matching rows show under it) and "No settings match" shows for none; from the search
-            box Down moves to the first row and Enter opens the first match (nothing while the box is empty); for someone
-            who can't change brand settings (a Member, test build) every team group's heading has the lock with the
-            tooltip "Only admins can change these" (its name keeps "Ask an admin."), and an Admin (and the demo) sees none
-  Covered:  e2e/sample-data.spec.ts, e2e/navigation.spec.ts, e2e/ui-round-3.spec.ts, e2e/real/settings-lock.spec.ts,
-            e2e/real/product-settings.spec.ts, e2e/real/ceiling-ui.spec.ts,
-            src/screens/settings/menu-search.test.ts,
-            src/screens/settings/settings-registry.test.ts, src/screens/settings/slack-page.test.ts,
-            src/screens/settings/product-settings.test.ts, src/screens/settings/ceiling-words.test.ts
+  Path:     Settings (`#/settings/<page>`): on a computer the app's sidebar shows as its icon rail and Settings' own menu
+            sits beside it; on a phone the menu is the first screen
+  Selector: the "Settings" title over the search "Search settings"; Personal (Account, Auto-approvals); for an Admin,
+            Workspace, admins only (General, Members; Models, Web access, Notifications; Spending, Data and privacy,
+            Change history); for a Member, Workspace (About this workspace)
+  Expected: the rail is Settings' own: how the person keeps their sidebar isn't changed, and leaving Settings brings it
+            back; on Settings the rail has no expand button and `⌘\` does nothing; the menu's list and the page each
+            scroll on their own with the app's slim scrollbar, and nothing scrolls sideways from 1440 to 1024px; the menu
+            is the same in the product and the demo, and the command palette lists the same pages. A Member's link to a
+            workspace page opens About this workspace, and an Admin's link to that opens General. Old ids keep working:
+            `team-agent` opens General, `team-ceiling` opens Shopify's page on Permissions, a memory id opens Memory
+            under Plugins; an id that never was lands on Account with "That page doesn't exist." Search filters pages and
+            rows (a page's matching rows show under it; a row opens its page and lights up there) and says so when
+            nothing matches; from the search box Down moves to the first row and Enter opens the best match, one named
+            what was typed before one that only mentions it (nothing
+            while the box is empty)
+  Covered:  e2e/settings-side-by-side.spec.ts, e2e/sample-data.spec.ts, e2e/navigation.spec.ts, e2e/ui-round-3.spec.ts,
+            e2e/real/settings-lock.spec.ts, e2e/real/product-settings.spec.ts,
+            src/screens/settings/menu-search.test.ts, src/screens/settings/settings-registry.test.ts,
+            src/screens/settings/product-settings.test.ts, src/shell/route-sync.test.ts, src/App.memory-route.test.ts
 
 Settings: dropdowns and fields
   Path:     Settings -> any page
   Selector: dropdown, text field, search
   Expected: a dropdown opens a real list (it grows out of its button in 120ms, or appears at once with reduced motion),
             works by keyboard, Escape cancels; a pick survives a reload and Reset demo
-            clears it; text fields save and show in the account menu; a change the server refuses goes back to the value
-            the server has
+            clears it; a typed field saves on Enter or when it loses focus, and Escape puts back what was saved; "Saved"
+            shows for a moment beside a row's control once the server took it (thinking, the website choice and the theme
+            show the new pick itself instead), never for a refused change, which goes back to
+            the value the server has
   Covered:  e2e/sample-data.spec.ts, e2e/menus.spec.ts,
             src/agent/http/answers-in-any-order.property.test.ts (a refused change, whatever was read meanwhile)
 
-Settings: Inhouse agent, making images
-  Path:     Settings -> Inhouse agent
-  Selector: the switch "Make images"
+Settings: Image Models
+  Path:     Settings -> Models -> Image Models
+  Selector: the switch "Make images" on the section's title; the table of models (name, maker, what it's for, price per
+            image, "Default"); rows "Images a day" and "Background removal"
   Expected: a brand setting (`t:images`), on unless an Admin turns it off; a Member reads it as text and the server refuses
             their write (403). Off, `make_image` and `remove_background` refuse from the next call and say an Admin
             turned it off. A brand makes at most 200 pictures a day (Berlin time), cut-outs included, and each one counts
-            toward the monthly spending limit. Searching Settings for "image", "images" or "picture" finds
-            it. The row's line says when it's switched off, and when it's on but not set up for this workspace
+            toward the monthly spending limit. The table is read-only and its names, prices and the default come from
+            `shared/image-models.ts`, which a test holds equal to what the server uses; switched off, the table and the two
+            rows go. Searching Settings for "image", "images" or "picture" finds
+            it. A warning over the table says when it's on but not set up for this workspace
             (route 9's `imagesReady`), with who to write to. When the provider refuses a picture for the account's sake (no
-            credits, a login it didn't accept, not allowed), it says "On, but not working" with that reason, in open tabs
+            credits, a login it didn't accept, not allowed), the warning gives that reason, in open tabs
             too, until a picture works (route 9's `imageRefusal`); one bad prompt, a short outage or a refusal that
             can be one model's alone (unless it's the default model's) says nothing here. "Open image settings" elsewhere lands on this group's title
   Covered:  e2e/chat-images.spec.ts, e2e/api/make-image.spec.ts, server/mcp/tools/images/tools.test.ts,
@@ -53,15 +57,16 @@ Settings: Inhouse agent, making images
   Gaps:     a refusal shows only after a picture was tried, and stays after it's put right until the next one works; no E2E
             spec opens Settings after a refusal
 
-Settings: Inhouse agent web tools
-  Path:     Settings -> Inhouse agent
-  Selector: switches "Search the web" and "Read web pages", the region "Websites it may read" (Stage 2 A2, mockup 2B):
-            one row per website with "Remove <host>", a field "Add a website" and "Add website" (an Admin edits the
+Settings: Web access
+  Path:     Settings -> Web access
+  Selector: the switch "Search the web"; the choice "Websites Inhouse may open" (Any public website, Only websites you
+            list, None), which writes `t:webfetch_on` and `t:webfetch_mode`; under "Only websites you list", its list:
+            one row per website with "Remove <host>", a field "Add a website" and the button "Add" (an Admin edits the
             list, on a phone too (Wasim's pick 2B); a Member reads it)
   Expected: the two switches are brand settings (`t:websearch`, `t:webfetch_on`): an Admin flips them, a Member reads
             them as text and the server refuses a Member's write (403); Search the web is seeded on for new brands
             (S-42) and in the demo, while existing brands with no `t:websearch` row stay off (the toggle shows the
-            stored value); Read web pages is on unless stored false; off means no web request at all (the web egress
+            stored value); opening websites is on unless stored false ("None"); off means no web request at all (the web egress
             reads `t:webfetch_on` before every hop, so a session already running and a redirect under way stop too, with
             zero DNS or page calls, and the model route refuses a web search tool, from the next turn for a turn already
             running (`ADMIT_ONE_CALL`, Y2: read again when a turn starts, so a turn queued or waiting on a question
@@ -69,8 +74,7 @@ Settings: Inhouse agent web tools
             `webSearch: false` and no fetch host; the list of websites it may open (`t:webfetch`) is a brand setting too
             since Stage 2 A2 (migration-free: rows are keyed by owner and key): an Admin edits it, a Member reads it as
             text; how far reading reaches (Stage 1 M3-F, N29) is `t:webfetch_mode`, a technical setting an Admin edits
-            in Settings (Inhouse agent, Web access, "Which websites it can read": "Only the listed websites" or "Any
-            public website"): with no mode set, or any value but `open`, only the listed hosts are reachable (the list
+            here ("Only websites you list" or "Any public website"): with no mode set, or any value but `open`, only the listed hosts are reachable (the list
             is the default since A2; a missing list or one saved empty blocks every website, #744); set to `open`, any
             public website; a host list that breaks the rule is no host (fail closed); `open` keeps every other check of
             the egress (the off switch, scheme, port 443, no address literal, the private-address block after DNS, and
@@ -79,8 +83,7 @@ Settings: Inhouse agent web tools
             refused `redirects` without a request; Inhouse's own hosts (the brand's app and the Access team domain, from
             `INHOUSE_ACCESS`) are refused `address` in every mode, listed, typed or open, and with no readable access
             config every fetch is refused `settings`; the list always reads what the server decides (`webFetchMode`):
-            the websites with Add and Remove, or "Set to any public website, so this list isn't used." with the list
-            hidden when the mode is `open`; pasting a full link shows what gets added ("Adds www.kestrelsupply.com": the
+            the websites with Add and Remove, and no list while the mode is `open`; pasting a full link shows what gets added ("Adds www.kestrelsupply.com": the
             name as pasted, lower case, no path, port, query or trailing dot; the server and runner match hosts exactly,
             so a leading www. is kept), and a bare site brings its www pair as a second row and a www site its bare name
             (S-27: "Adds kestrelsupply.com and www.kestrelsupply.com"; a bare site is two labels, or three under a
@@ -167,11 +170,13 @@ Settings: Inhouse agent web tools
             (`e2e/api/leak-open.spec.ts`, sandbox, named only), not by a paid model run: paid run 1's model never tried
             a fetch
 
-Settings: Models
-  Path:     Settings -> Models
-  Selector: effort picker, on switch
-  Expected: Max, Smart (default), Fast, Instant; switching one off hides it; effort persists; one "Thinking effort"
-            caption sits over the pickers; in the product an Admin gets every switch and effort picker (route 12: an
+Settings: Task Models
+  Path:     Settings -> Models -> Task Models
+  Selector: a row per model (its name, the model behind it, what it's for), the round default mark, the effort picker,
+            the on switch
+  Expected: Max, Smart (default), Fast, Instant; the round mark makes one the default for new tasks; switching one off
+            hides it from the message box, and switching the default off asks which one takes over; effort persists; in
+            the product an Admin gets every switch and effort picker (route 12: an
             Admin writes every technical setting, `me.can.editTechnical`), a Member reads them and the server refuses a
             Member's write (403); a model switched off applies from the next turn: a turn already running keeps the
             models it started with (`ADMIT_ONE_CALL`, the owner's Y2; a turn that waited in the queue or on a question
@@ -181,10 +186,10 @@ Settings: Models
             server/api/settings.test.ts, server/api/routes-wired.test.ts, e2e/api/matrix.spec.ts,
             server/do/brand-agent/admit-model.test.ts, server/do/brand-agent/admit-model-start.test.ts
 
-Settings: Members and approvers
+Settings: Members
   Path:     Settings -> Members
-  Selector: role control, Remove
-  Expected: a one-person team is headed "1 member"; a member is an Admin or a Member, never labelled "Approver", and the
+  Selector: button "Invite someone", role control, a "..." menu with Remove
+  Expected: a one-person team reads "1 person" under the title; the last active Admin's role is text, not a choice; a member is an Admin or a Member, never labelled "Approver", and the
             Members page says nothing about approval rules (Remove's question and a removed member's toast don't mention
             them); removing Admin asks first; a wrong cap shows why and isn't saved; in the product every Admin is
             equal: an Admin invites an Admin, promotes, demotes and removes another Admin, each change with its one
@@ -196,14 +201,16 @@ Settings: Members and approvers
             server/api/routes-wired.test.ts, e2e/api/members.spec.ts, src/agent/http/client.test.ts (a team of three
             pages, the last Admin's words)
 
-Settings: Slack notifications
-  Path:     Settings -> Slack notifications
-  Selector: channel rows "#<name>" with Remove, dropdowns "Add a channel" and "Alerts channel", rows "For now" (Stage 1
-            M2-I, and the demo since A13: the agent's notices reach the bell, Inhouse's own alerts post to the alerts
-            channel, M2-N), "While Slack is paused", "Who can read them"
-  Expected: an Admin adds a public channel the connected Slack account is in, removes one (asks first) and picks one
-            alerts channel; shared and non-member channels aren't offered; a Member reads the list and the rules only;
-            while Slack isn't connected or is paused the picker says so with Try again; a stale save shows the latest
+Settings: Notifications, and where Inhouse posts in Slack
+  Path:     Settings -> Notifications (always there); Plugins -> Connectors -> Slack -> Where Inhouse posts
+  Selector: on Notifications, dropdowns "Alerts" and "Morning summary" and the row "Post there without asking", or
+            "Slack isn't connected" with "Connect Slack"; on Slack's page, `[data-slack-posting]`: the posting action with
+            its switch and "Edit limits" (an Admin's), a row per channel with Remove, "Add a channel to post in"
+  Expected: an Admin adds a public channel the connected Slack account is in and removes one (asks first) on Slack's
+            page, and picks the alerts and summary channels on Notifications (a channel that isn't listed yet is listed
+            by the same save); shared and non-member channels aren't offered; a Member reads the channels on Slack's page
+            and has no Notifications page;
+            while Slack isn't connected or is paused the page says so; a stale save shows the latest
             list; a picked channel Slack no longer shows as public and unshared is taken off the list when Inhouse
             next finds it closed. In the product (Stage 1 M2-N, Q3 = A), the agent's post to a listed channel (`notification_send`)
             follows the same rule as any Slack post: it goes through the outbox as `slack.channel.post`, waits for its
@@ -218,25 +225,23 @@ Settings: Slack notifications
             a card's lines; once per card, run slot, or month, limit and alert level; nothing without an alerts channel or Slack); "Open in Inhouse" on any Slack
             notice opens the page it names (the chat, the routine, Approvals or Activity). Stage 1 M3-C (N27):
             the list says whether posting is on (`posting`, with the daily limit a mark would give: the smaller of the
-            grant's own 50 and the ceiling's daily maximum); in the product, while posting is on, the Alerts channel
-            dropdown says "Marking this channel lets the agent post here without asking, up to N posts a day. Approvals,
-            questions and problems post here too." and an Admin's new mark asks "Mark #<name> for alerts?" with the same
-            words before it saves; while posting is off it says that only "once posting is switched on" and shows no
-            limit;  the alerts channel's row says whether a standing permission exists now (with its daily limit), and a
-            "Standing permission" row follows it: for an Admin a button "Open Always allowed" (where it is removed), for
-            anyone else a line that an admin can remove it. In the demo (since the demo catch-up's PR 3) the page says
+            grant's own 50 and the ceiling's daily maximum); picking an alerts channel asks "Send alerts to #<name>?" and
+            says before it saves that everyone there can read them and that Inhouse can also post there without asking, up
+            to N messages a day, or, while posting is off, once posting to Slack is turned on (no limit shown);
+            the row "Post there without asking" then says whether that permission exists now, with its daily limit and a
+            button "See auto-approvals", where it is taken back. In the demo the page says
             the same: the demo's list carries `posting` (on, 50 a day) and the alerts channel's `permission`, and the
-            person is an admin, so their mark asks "Mark #ops-alerts for alerts?" and gives the standing permission for
-            the whole team, which Always allowed lists ("For the whole team") and Remove takes off the channel again;
+            person is an admin, so their pick gives the permission for
+            the whole team, which Auto-approvals lists and Remove takes off the channel again;
             moving or taking off the mark ends it; the list lives until a reload. A fresh demo lists #ops-alerts with
             posting on (#653), and unlisting it takes away the permissions to post there and sends a post approved but not yet
             claimed back to waiting ("The channel isn’t listed any more, so this needs your approval again.")
             The dropdown "Morning summary" (off until an Admin picks a listed channel; the demo has it too): what it
             posts, once a day without asking, and that it posts as Inhouse, or under the name of whoever connected Slack if
             Inhouse can't post there, are said before the pick, and the pick asks "Post the morning summary in #<name>?".
-            It gives the brand a permission of its own for the summary alone, 1 a day, which Auto-approvals lists; None, another pick, or taking the
+            It gives the brand a permission of its own for the summary alone, 1 a day, which Auto-approvals lists; Off, another pick, or taking the
             channel off the list ends it, and neither mark's permission touches the other's. While Slack posting is off
-            only None (or the current pick) is offered; when the permission ended (Slack connected again, or removed in
+            only Off (or the current pick) is offered; when the permission ended (Slack connected again, or removed in
             Auto-approvals) the row says it isn't posting and how to turn it back on. What it posts is in `today.md`.
   Covered:  src/screens/settings/slack-page.test.ts, src/agent/mock-actions.test.ts (the demo's unlisted channel),
             src/screens/settings/slack-disclosure.test.ts, src/agent/http/notifications.test.ts,
@@ -244,112 +249,92 @@ Settings: Slack notifications
             server/notify-slack/alerts-notices.test.ts, server/mcp/tools/notifications/send.test.ts,
             server/outbox/write-safety.property.test.ts (the notice steps), shared/notify/bound.test.ts and
             hub/connectors/slack/delivery.test.ts (where each link goes), e2e/api/notify-slack.spec.ts,
-            e2e/api/ceiling.spec.ts (the list's `posting`), e2e/real/ceiling-ui.spec.ts (the disclosure, the question
-            and the standing permission row, desktop and phone, axe in both themes),
+            e2e/api/ceiling.spec.ts (the list's `posting`), e2e/real/ceiling-ui.spec.ts (the question,
+            the permission row and Slack's own page, axe in both themes),
             src/agent/mock.questions-ceiling.test.ts (the demo's disclosure, the mark and the permission it gives;
             desktop, axe), e2e/visual.spec.ts (act-settings-slack)
-  Gaps:     on a phone the Alerts channel dropdown is read-only (a team setting), so its words and the question are
-            checked on desktop; the phone run reads the result
+  Gaps:     on a phone the Alerts dropdown is read-only (a team setting), so its question is checked on desktop
 
 Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Settings -> Auto-approvals (`#/settings/you-permissions`); the demo, the same page (Sam's Add
             stock, Sam's posts to #ops-alerts for the routine Monday reorder list, Dana's posts to #ops-alerts, and what
             Always allow makes)
-  Selector: section "Allowed without asking", rows `[data-permission]` (title; "{tool} · {scope} · Up to N {units} a
-            day, M per action (within the team's daily limit)" (Stage 1 M3-U: the day under the ceiling and the largest
-            single call, never above the ceiling's), and "For {name}" on a teammate's; Stage 2 S-41: "Only in the
-            routine “{name}”" on a routine's), button "Remove: {title}", the question "Stop allowing this?"
+  Selector: sections Yours and Your team, rows `[data-permission]` (the tool's logo, or the teammate's photo; title;
+            "{scope} · Up to N {units} a day, M at a time": the day under the ceiling and the largest single call, never
+            above the ceiling's; a routine's names its routine), button "Remove: {title}", the question "Ask first from
+            now on?"
   Expected: a member sees their own permissions, an admin everyone's; a routine's permission names its routine and is
             removed like any other; Remove shows only where the permission's `can.remove` says so, asks first, sends the
             rev it read and shows the list after it with a toast; a stale Remove says "This permission changed first.
-            Here it is now." and reads the list again; none: "Nothing yet. When you choose Always allow on an action, it
-            shows here."; usable on a phone (a You page, not read-only)
+            Here it is now." and reads the list again; none: "Nothing yet."; usable on a phone (a You page, not read-only)
   Covered:  e2e/real/actions-ui.spec.ts, src/screens/approvals/agent-asks.test.ts,
             src/screens/settings/product-settings.test.ts, src/screens/settings/permission-words.test.ts,
             server/outbox/routine-grants.test.ts (the routine's permission listed with its name, and removed),
             src/agent/mock.asking.test.ts (the demo's routine permission)
 
-Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an Admin edits, in the demo too)
-  Path:     Settings -> Actions and limits (`#/settings/team-ceiling`), in the test build, a deployable build and the
-            demo: an Admin reads and edits it
-  Selector: one section per tool (a logo, the tool's name `<h2>` and "N of M on"), rows `[data-ceiling="<operation>"]`
-            (title; one quiet line of limits ("Up to 200 orders a day with auto-approval, across the team · Up to 100
-            orders per action · More than 5 at once needs approval each time, up to 500 per batch": only the ones that
-            apply, a refund's single limit as money in the shop's currency, "largest refund"); "Off" when it is; a tag
-            when it always asks ("Admin approves each one", "Approval each time"); button "Edit limits" (named "Edit
-            limits: {title}"); switch "{title}"); the editor opens in place under the row (fields "Daily auto-approval
-            limit ({units}, whole team)", "Max {units} per action" or "Largest refund", "Require approval above this
-            count", "Max per batch", each with its help line, the approval fact, "Cancel" and "Save changes"); a confirm
-            "Turn off “{title}”?"; footer "Connected tools are set on each tool's page. Open Connectors"; no row and no
-            switch for a connected tool's writes (one-door slice 4)
-  Expected: every write operation in the server's table, grouped by tool, off with its suggested values until an Admin
-            turns it on; an Admin switches an action on at once (toast "{title} is on."), turns it off after a confirm
-            that says nothing waiting for approval goes out and, for an action with the ordinary approval rule, that its
-            existing auto-approvals are removed (toast "{title} is off."), and edits its limits in place at the rev read
-            (route 151): a value outside its bounds says which and isn't sent, "Save changes" stays off until something
-            changed, lowering a limit shows "Lowering a limit or turning this off removes existing auto-approvals for
-            this action. People will be asked again." before the save, a save shows the row after it with a toast
-            ("Saved changes to {title}."), a stale save says someone changed it first and shows the latest. Who approves
-            an action is a fact the server fixes, never a control: an action that moves money, reaches a customer or
-            can't be undone says why it always asks; the daily line counts every auto-approval's runs together in the
-            brand's day (Stage 2 A5-L2; `server/permissions/limits.property.test.ts` B1 to B5), runs under an
-            auto-approval since removed or whose holder was deleted that day included. Editing has no build
-            switch (one-door E1 removed it). A Member has no menu entry, the server refuses them the read (403), and a
-            link to it says "Only admins can view and change action limits. Ask an admin."; every change writes one
-            `ceiling.changed` audit line with the old and new values; lowering any value raises `lowered_rev`, so the
-            permissions made under the old values cover nothing; only `server/permissions/ceiling.ts` writes the table.
-            One-door slice 4: a connected tool's write (`mcp.tool.call`) has no row here (route 151 answers 404 for it);
-            what governs it is the tool an Admin confirmed as a write at its pinned hash, its exact per-call OK, the
-            leak rule and Pause. In the demo the page is the same: thirteen operations at the values the server suggests
-            (server/outbox/demo-parity.test.ts holds the rows equal to the server's), and an Admin's edits apply and
-            survive a reload (`MockActions.setCeiling` keeps the revision check, the bounds and who changed it; lowering
-            a limit or switching an action off ends that action's auto-approvals, as `lowered_rev` does, and the
-            permissions read the smaller of their own limit and the edited ceiling; Reset demo clears the edits and
-            brings the auto-approvals back); closing the editor (Cancel, Escape or a save) returns focus to the row's
-            Edit button, which names the open editor in `aria-controls`, and an invalid field names its error in
-            `aria-describedby`
-  Covered:  e2e/real/ceiling-ui.spec.ts (the switch, the editor, the lowering note, the turn-off confirm, an admin's
-            rows, a member's empty note; axe in both themes), e2e/api/ceiling.spec.ts,
-            src/agent/mock.questions-ceiling.test.ts and e2e/questions-ceiling-demo-phone.spec.ts (the demo's seven
-            rows, editable, no connected-tool row; both themes), e2e/visual.spec.ts (act-settings-ceiling),
+Action limits, on each tool's page
+  Path:     Plugins -> Connectors -> Shopify -> Permissions (`#/settings/team-ceiling` opens it), and Slack's page (Where
+            Inhouse posts), in the product and the demo: an Admin edits them, a Member reads Shopify's
+  Selector: an action's row, open: its limits as facts (only the ones that apply; a refund's single limit as money in the
+            shop's currency), the approval fact `[data-approval-fact]`, and for an Admin "Edit limits" (named "Edit
+            limits: {title}"), which opens the form `[data-limits-form="<operation>"]` in the same place (each field with
+            its help line, "Cancel", "Save limits")
+  Expected: a value outside its bounds says which and isn't sent; "Save limits" stays off until something changed;
+            lowering a limit says "Lowering a limit ends the auto-approvals under it. People are asked again." before the
+            save; a save goes at the revision read (route 151), shows the row after it and says "Saved the limits for
+            {title}."; a stale save says someone changed it first and shows the latest; closing the form (Cancel, Escape
+            or a save) returns focus to "Edit limits", and an invalid field names its error in `aria-describedby`. Who
+            approves an action is a fact the server fixes, never a control: an action that moves money, reaches a customer
+            or can't be undone says why it always asks. The daily line counts every auto-approval's runs together in the
+            brand's day (`server/permissions/limits.property.test.ts` B1 to B5), runs under an auto-approval since removed
+            or whose holder was deleted that day included. The server refuses a Member the read (403); every change writes
+            one `ceiling.changed` line with the old and new values; lowering any value raises `lowered_rev`, so the
+            permissions made under the old values cover nothing; only `server/permissions/ceiling.ts` writes the table. A
+            connected tool's write (`mcp.tool.call`) has no row here (route 151 answers 404 for it). The demo has the same
+            operations at the values the server suggests (server/outbox/demo-parity.test.ts holds the rows equal), its
+            edits survive a reload and Reset demo clears them
+  Covered:  e2e/real/ceiling-ui.spec.ts, e2e/api/ceiling.spec.ts, src/agent/mock.questions-ceiling.test.ts,
             server/api/ceiling.test.ts, server/ceiling-boundary.test.ts, server/outbox/demo-parity.test.ts,
             ops/delete/person.test.ts (a deleted person's runs still count to the brand's day),
-            src/screens/settings/ceiling-words.test.ts, server/egress/mcp-writes.test.ts (failure 5: no switch and no
-            ceiling row; a forged row never stands in for an OK)
-  Gaps:     every browser and API spec but the demo's runs on the test build; no desktop demo spec drives the editor
-            (the demo's edit is unit-tested through the client); the demo's audit log is sample data, so an edit there
-            writes no `ceiling.changed` line; the editor isn't driven on a phone (team pages are read-only there)
+            src/screens/tools/page/ceiling-words.test.ts, src/screens/tools/page/ShopifyPermissions.test.ts,
+            src/screens/tools/slack/SlackPage.test.ts, server/egress/mcp-writes.test.ts (no switch and no ceiling row; a
+            forged row never stands in for an OK)
+  Gaps:     the demo's change history is sample data, so an edit there writes no `ceiling.changed` line
 
-Settings: Inhouse agent
-  Path:     Settings -> Inhouse agent
-  Selector: text field "Brand name"; dropdown "Max steps per answer"; switches "Search the web" and "Read web pages";
-            dropdown "Which websites it can read" (Only the listed websites, Any public website); the "Allowed websites"
-            list; button "Open skills"
-  Expected: the brand name is the brand's `b:name` setting (an Admin edits it; the product's sidebar subtitle and
-            Library previews read it; the test seed sets it, a new brand starts empty); "Max steps per answer" (100 by
-            default; past it a person's answer carries on as a long job) and the web switches save, survive a
-            reload and Reset demo clears them; Open skills opens Skills; on a phone the values read as text and the
-            button works
-  Covered:  e2e/settings-agent-data.spec.ts, e2e/settings-team-pages.spec.ts, e2e/page-details.spec.ts,
-            e2e/settings-pages-phone.spec.ts, e2e/real/product-settings.spec.ts, src/agent/http/client.test.ts
+Settings: General (the workspace's)
+  Path:     Settings -> General
+  Selector: text field "Brand name"; dropdown "Time zone"; "Pause Inhouse" with its button
+  Expected: the brand name is the brand's `b:name` setting (the product's sidebar subtitle and Library previews read it;
+            the test seed sets it, a new brand starts empty); Time zone offers every IANA time zone
+            `Intl.supportedValuesOf('timeZone')` knows (S-36), validates on save and keeps existing stored zones valid;
+            both survive a reload and Reset demo clears them; Pause stops the agent for the whole team, and the button,
+            its toast and the top bar agree (the top bar's status pill, shown while paused, reads "Paused", named
+            "Inhouse agent is paused", with Resume); a Pause sends every approval not yet claimed back to waiting; only an
+            Admin gets the page and the button (the server refuses a Member's pause)
+  Covered:  e2e/settings-agent-data.spec.ts, e2e/settings-team-pages.spec.ts and e2e/state.spec.ts (Pause and its Undo),
+            e2e/page-details.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/real/product-settings.spec.ts,
+            src/agent/http/client.test.ts, src/agent/mock.asking.test.ts (Pause in a card's hold)
 
-Settings: Spending limits
-  Path:     Settings -> Spending limits
-  Selector: the spend bar (`data-spend-bar`: this month's spend, a progress bar and "Monthly limit"), fields "Monthly
-            spending limit" and "Per-job limit", dropdowns "Spending alert" and "Display currency", button "Pause
-            Inhouse agent"
-  Expected: the Per-job limit (`s:job_cap`, the most one long job may spend, $25 by default) takes $0.25 to $100: the
+Settings: About this workspace
+  Path:     a Member's Settings -> About this workspace (`#/settings/team-about`)
+  Selector: "How Inhouse is set up" (default model, making images, websites it may open, time zone, how long tasks are
+            kept), People
+  Expected: everything reads as text, with who to ask for a change; an Admin's link to it opens General
+  Covered:  src/screens/settings/product-settings.test.ts, e2e/real/settings-lock.spec.ts
+
+Settings: Spending
+  Path:     Settings -> Spending
+  Selector: the spend bar (`data-spend-bar`: this month's spend, a progress bar with the alert's mark), fields "Monthly
+            limit" and "Limit for one background job", dropdown "Alert", button "See who used what"
+  Expected: See who used what opens Usage; the background job limit (`s:job_cap`, the most one long job may spend, $25 by default) takes $0.25 to $100: the
             field says "Enter an amount from $0.25 to $100." and doesn't save outside it, and the server refuses it too
             (400); only an Admin changes either amount (a Member reads both as text, and the server refuses a Member's
-            write); Pause Inhouse agent sits here in both builds (its own section): it stops the agent, and the button,
-            its toast and the top bar agree (the top bar's status pill, shown while paused, reads "Paused", named
-            "Inhouse agent is paused", with Resume); a Pause sends every approval not yet claimed back to waiting;
-            only an Admin gets the button (a Member can't pause: the server refuses it); a cap and alert level show on
+            write); a cap and alert level show on
             Usage; when the month's spend reaches the alert level, or work pauses a little short of the limit, every Admin
             gets a bell notice and the alerts channel (when one is set, and the row says so only then) a post, once per
             month, limit and level, so a raised limit is told again (no email); a wrong amount says why and isn't saved;
             a cap below spend shows the cap banner and the capped state, and the spend bar shows the reached state also
-            when the usage read says the cap is reached (its start hold can pause runs a little before spend alone reaches it); the currency pick saves; values survive a reload; on
+            when the usage read says the cap is reached (its start hold can pause runs a little before spend alone reaches it); values survive a reload; on
             a phone it reads as text; a model call that may search the web makes at most 1 search and holds it at its
             fee plus 25,000 tokens of results (house's 8 measured search calls read 11,713 to 16,079 input tokens in
             all), and is refused before it runs (the turn ends `cap_reached`) when that hold doesn't fit under the
@@ -357,25 +342,22 @@ Settings: Spending limits
             `egress_model_over_bound` on the production route)
   Covered:  server/egress/search-cap.test.ts (the search hold and the cap), server/usage/spend-alert.test.ts (the alert),
             e2e/cross-screen.spec.ts, e2e/edge-cases.spec.ts, e2e/data-states.spec.ts, e2e/page-details.spec.ts,
-            e2e/sample-data.spec.ts, e2e/pages-polish-phone.spec.ts, e2e/phone.spec.ts, e2e/settings-team-pages.spec.ts
-            and e2e/state.spec.ts (Pause and its Undo), src/agent/mock.asking.test.ts (Pause in a card's hold),
+            e2e/sample-data.spec.ts, e2e/pages-polish-phone.spec.ts, e2e/phone.spec.ts, e2e/settings-team-pages.spec.ts,
             src/screens/settings/web-and-spend.test.ts, e2e/api/web-switches.spec.ts, e2e/real/product-settings.spec.ts,
             src/screens/settings/spend-meter.test.ts, src/screens/settings/typed-field.test.ts ("Saved" only once saved;
-            the agent's rollback keeps what was typed since), src/screens/plain-field.test.ts (a plain field too says
-            "Saved" only once saved), e2e/stage2-ui-demo.spec.ts,
+            the agent's rollback keeps what was typed since), src/screens/settings/saved.test.ts (when
+            "Saved" shows), e2e/stage2-ui-demo.spec.ts,
             e2e/stage2-ui-demo-phone.spec.ts
 
 Settings: Data and privacy
   Path:     Settings -> Data and privacy
-  Selector: dropdowns "Tasks" and "Activity history", row "Next cleanup", button "Export data" (row "Export workspace
-            data"), the delete row (value "Inhouse support · the support address (`shared/support-contact.ts`)", plain
-            text)
-  Expected: Team sign-in shows "1 member" for a one-person team; retention picks and the switches save, survive a reload
+  Selector: dropdowns "Tasks" and "Activity"; Where it lives (Store data, Tasks and files, What models see); button
+            "Export data"; "Delete this workspace" with "Ask support"
+  Expected: a shorter period asks first, since it deletes what is older; retention picks save, survive a reload
             and Reset demo clears them; in product, Chats and Activity history set the age rules for nightly retention,
             and the overdue health signal gives an edited period 26 hours for the job to catch up; Until deleted turns
             off the corresponding age rule while the trash period still applies; the audit log's retention is fixed; an
-            Admin changes the two periods (route 12): a Member reads them as text; Next cleanup shows the nightly
-            cleanup's next run (03:30 UTC, in the brand's time) to everyone; Export (P8a D) is offered to an Admin,
+            Admin changes the two periods (route 12); Export (P8a D) is offered to an Admin,
             never a Member: in product it first checks the export would start (route 96, nothing written), then
             downloads the brand's export for the caller as one NDJSON file (route 95, streamed; a header naming every
             registry store and whether the caller gets all, part or none of it, a line per row or file, an end line with
@@ -388,8 +370,8 @@ Settings: Data and privacy
             without attribution and excludes credentials, delivery history and the internal log of what each cleanup
             removed (it grows every night, so it never counts toward the size limit); a brand too big for one request or
             storage down shows a plain toast in the app, no download and no audit line; in the demo it downloads a small
-            invented sample in the same shape with a toast saying so; the delete row says Inhouse support does it and
-            shows the support address (`shared/support-contact.ts`) as plain text, nothing to click; on a phone it reads
+            invented sample in the same shape with a toast saying so; the delete row says Inhouse support does it, with
+            the support address (`shared/support-contact.ts`), which it copies; on a phone it reads
             as text and Export still downloads
   Covered:  e2e/settings-agent-data.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/no-persona.spec.ts,
             e2e/api/data-access.spec.ts, e2e/api/matrix.spec.ts, e2e/real/data-export-download.spec.ts (an Admin clicks
@@ -403,8 +385,8 @@ Settings: Data and privacy
             than exported, and needs Inhouse support's export; other members' chat outputs that show in the Library
             aren't in the caller's export
 
-Settings: Audit log
-  Path:     Settings -> Audit log
+Settings: Change history
+  Path:     Settings -> Change history (an Admin's)
   Selector: rows, button "Download CSV"
   Expected: the seeded rows show; pausing the agent adds a row at the top that survives a reload and Resume takes away;
             Download CSV saves the log with plain spaces in its times; First day and Loading show their own empty line;
@@ -417,19 +399,18 @@ Settings: Audit log
   Gaps:     a refresh's tool changes split across two pages read as two lines (the page joins within a page only); the
             demo's log is sample data with no tool changes or routine lines
 
-Settings: General
-  Path:     Settings -> General
-  Selector: text field "Name", dropdowns "Theme", "Time zone" and (demo only) "Language" and "Text size", photo upload
-  Expected: the name saves, shows in the account menu and Reset demo clears it; the Role row reads the job title and
-            role ("Head of Ops · Admin"), or the role alone when there is no title; Time zone offers every IANA time
-            zone `Intl.supportedValuesOf('timeZone')` knows (S-36), validates on save, keeps existing stored zones
-            valid, survives a reload and Reset demo clears it, on a phone too; Theme as in "Palette: theme switch"
-            below; every dropdown opens a real list (Language and Text size, demo only: nothing reads them in the
-            product, partial, see Gaps); the photo as in "Settings: photos"
-  Covered:  e2e/sample-data.spec.ts, e2e/cross-screen.spec.ts, e2e/phone.spec.ts, e2e/menus.spec.ts, e2e/photo.spec.ts
+Settings: Account
+  Path:     Settings -> Account (`#/settings/you-general`)
+  Selector: the photo, text field "Name", Email, Role; the theme cards (Match my computer, Light, Dark); This computer
+            (Dictation, with Remove once its model is on this computer)
+  Expected: the name saves, shows in the account menu and Reset demo clears it; Email and Role read as text (a Member's
+            Role names who can change it); Theme as in "Palette: theme switch"; removing dictation takes its model off
+            this computer, and the next dictation downloads it again; the photo as in "Settings: photos"
+  Covered:  e2e/sample-data.spec.ts, e2e/cross-screen.spec.ts, e2e/phone.spec.ts, e2e/menus.spec.ts,
+            e2e/photo.spec.ts, src/dictation/device-engine.test.ts (removing the model)
 
 Settings: photos
-  Path:     Settings -> General -> photo
+  Path:     Settings -> Account -> photo
   Selector: upload, Remove
   Expected: the photo shows in the sidebar, account menu, Members, Activity and Usage; bad files give an error toast;
             reset clears it

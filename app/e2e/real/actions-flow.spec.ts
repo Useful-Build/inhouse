@@ -177,14 +177,13 @@ test('a permission removed on Auto-approvals no longer covers its tag: the next 
   await expect(first).toHaveAttribute('data-action-card', 'sent', { timeout: 60_000 })
 
   await open(page, 'dana', '#/settings/you-permissions')
-  const rows = page.locator('[data-permission]').filter({ hasText: 'Shopify' })
-  await expect(rows).toHaveCount(1)
   // The row names the tag the permission covers.
-  await expect(rows.first()).toContainText(`tag “${firstTag}”`)
+  const rows = page.locator('[data-permission]').filter({ hasText: `tag “${firstTag}”` })
+  await expect(rows).toHaveCount(1)
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
-  const ask = page.getByRole('dialog', { name: 'Remove this auto-approval?' }).or(page.getByRole('alertdialog', { name: 'Remove this auto-approval?' }))
-  await ask.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(toast(page, 'Auto-approval removed. Your Inhouse agent will ask before doing this again.')).toBeVisible()
+  const ask = page.getByRole('dialog', { name: 'Ask first from now on?' }).or(page.getByRole('alertdialog', { name: 'Ask first from now on?' }))
+  await ask.getByRole('button', { name: 'Ask first', exact: true }).click()
+  await expect(toast(page, 'Removed. Inhouse asks before doing this again.')).toBeVisible()
 
   // The next action on that tag (another order) makes a card again, and nothing of it reached the store.
   const row = await propose(request, firstTag, 'waiting', undefined, OTHER_ORDER)

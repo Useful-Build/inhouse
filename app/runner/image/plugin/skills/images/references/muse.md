@@ -13,9 +13,9 @@ The default, about 1 cent a picture at any shape. In one small test on an easy b
 ## Settings
 
 - **References:** up to 10, named `@Image1`, `@Image2` (capital I, no space). Say what to take from each: "Use the two-colour ink and rough paper of @Image2." Use each tag once, then call it "the bottle": a repeated tag may count towards the 10.
-- **`aspect`:** 1:1, 5:4, 4:5, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16, 2:1, 1:2, 21:9, 3:1, 4:1, 1:4. Each is about 2.4 megapixels: 1:1 is 1536x1536, 4:5 is 1376x1720, 16:9 is 2048x1152, 9:16 is 1152x2048.
+- **`aspect`:** 1:1, 5:4, 4:5, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16, 2:1, 1:2, 21:9, 3:1, 4:1, 1:4. Muse picks the pixels: 16:9 is 2048x1152, and the others are about as large.
 - **`count`:** up to 10 in one call.
-- **Edits:** leave `aspect` out to keep the first reference's shape, and say "keep the framing". For a new picture made from references, set `aspect`, or it takes that shape too. Each call starts fresh, so pass the picture you're editing every time.
+- **Edits:** leave `aspect` out for the shape nearest to the first reference's, and say "keep the framing". For a new picture made from references, set `aspect`, or it takes that shape too. Each call starts fresh, so pass the picture you're editing every time.
 - It takes no `quality`, `resolution`, `background` or `mask`. Files come back as JPEG.
 
 ## Weak spots

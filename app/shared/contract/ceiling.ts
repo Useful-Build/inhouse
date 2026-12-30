@@ -1,4 +1,4 @@
-// The Inhouse ceiling, per write operation, as the "Actions and limits" page reads and an Admin sets it.
+// The Inhouse ceiling, per write operation, as its tool's page reads and an Admin sets it.
 // `GET /api/ceiling` and `PUT /api/ceiling/:operation`: Admins only (members 403).
 // Every word a person reads here is the server's own.
 import { z } from 'zod'

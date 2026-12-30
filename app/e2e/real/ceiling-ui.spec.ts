@@ -1,20 +1,21 @@
-// Stage 1 M3-C on the test build: Settings > Actions and limits, and the Slack notifications page's disclosure,
-// on desktop and phone. It would fail if:
-//  - an admin couldn't switch an action on or off and set its limits from the page (the test build turns editing on),
-//    the page didn't show the new values after the save, lowering a limit didn't warn that Always allow ends, or turning
-//    one off didn't ask first;
-//  - a member found the page in the menu;
-//  - marking a channel for alerts while posting is on didn't say, before the save, that it lets the agent post there
-//    without asking up to the effective daily limit, or the alerts channel's row didn't then say a standing permission
-//    exists, with a way to Auto-approvals where it is removed;
-//  - the page showed a row or a switch for a connected tool's writes (they have none: one-door slice 4);
+// The limits on what Inhouse may do, on the test build: Shopify's Permissions, where an old "Actions and limits" link lands,
+// and Settings > Notifications, on what sending alerts to a channel gives. It would fail if:
+//  - an admin couldn't let an action ask first or block it and set its limits from the page (the test build turns editing
+//    on), the page didn't show the new values after the save, lowering a limit didn't say that auto-approvals end, or
+//    blocking one didn't ask first;
+//  - a member was offered a level or a limit to change, or the server took their change;
+//  - sending alerts to a channel while posting is on didn't say, before the save, that Inhouse may also post there without
+//    asking up to the effective daily limit, or the page didn't then say a standing permission exists, with a way to
+//    Auto-approvals where it is removed;
+//  - the page showed a row for a connected tool's writes (they have none here: each tool's own page has them);
 //  - any of these screens failed axe (WCAG 2.1 A and AA) in light or dark, or scrolled sideways.
 import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
+import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
-import { actor, call } from '../api/kit.ts'
-import { CHANNEL, ensureDisconnected, fakeReset, freshConnect, hook, setListedChannels } from '../api/fakes-kit.ts'
+import { actor, call, expectError } from '../api/kit.ts'
+import { CHANNEL, ensureDisconnected, fakeReset, freshConnect, hook, hubCall, setListedChannels } from '../api/fakes-kit.ts'
 import { checkBothThemes } from '../support/checks.js'
 
 const OP = 'shopify.draft_order.create'
@@ -23,7 +24,10 @@ const POST = 'slack.channel.post'
 
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 600
 const main = (page: Page) => page.getByRole('main')
-const rowOf = (page: Page, op: string) => main(page).locator(`[data-ceiling="${op}"]`)
+const rowOf = (page: Page, op: string) => main(page).locator(`[data-ability="${op}"]`)
+/** One of the action's three levels. */
+const level = (page: Page, name: 'Always allow' | 'Ask first' | 'Block') =>
+  rowOf(page, OP).getByRole('radiogroup', { name: `Permission for ${TITLE}` }).getByRole('radio', { name, exact: true })
 
 async function ceiling(request: APIRequestContext, operation: string, enabled: boolean, perDayMax = 50) {
   const r = await hook(request, { op: 'ceiling', operation, enabled, perDayMax })
@@ -35,77 +39,103 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
   await open(page, who, hash)
 }
 
+/** The old "Actions and limits" address, which opens Shopify's page on its Permissions. */
+async function openPermissions(page: Page, context: Parameters<typeof signInAs>[0], who: Who) {
+  await signedIn(page, context, who, '#/settings/team-ceiling')
+  await expect(page.getByRole('heading', { level: 1, name: 'Shopify', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/#\/tools\/shopify$/)
+  await expect(page.getByRole('tab', { name: /^Permissions/ })).toHaveAttribute('aria-selected', 'true')
+}
+
 test.describe('Actions and limits', () => {
+  // Until its first read Shopify isn't connected, and each row says so in place of its level.
+  test.beforeAll(async ({ request }) => {
+    expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
+  })
   test.beforeEach(async ({ request }) => { await ceiling(request, OP, false) })
   test.afterEach(async ({ request }) => { await ceiling(request, OP, false) })
 
   test('an admin switches an action on, sets its limits, and lowering one warns first', async ({ page, context }) => {
-    await signedIn(page, context, 'admin', '#/settings/team-ceiling')
-    await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
+    await openPermissions(page, context, 'admin')
     const row = rowOf(page, OP)
     await expect(row).toContainText(TITLE)
-    await expect(row).toContainText('Off')
+    await expect(level(page, 'Block')).toBeChecked()
     await checkBothThemes(page, 'ceiling-admin-off')
 
-    // The switch saves at once.
-    await row.getByRole('switch', { name: TITLE }).click()
-    await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} is on.` })).toBeVisible()
-    await expect(row.getByRole('switch', { name: TITLE })).toBeChecked()
+    // The level saves at once.
+    await level(page, 'Ask first').click()
+    await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} asks first.` })).toBeVisible()
+    await expect(level(page, 'Ask first')).toBeChecked()
 
+    await row.getByRole('button', { name: `Show limits for ${TITLE}` }).click()
     const edit = row.getByRole('button', { name: `Edit limits: ${TITLE}` })
     await edit.click()
-    await expect(edit).toHaveAttribute('aria-controls', `ceiling-edit-${OP}`)
     const daily = row.getByRole('textbox', { name: /^Daily auto-approval limit/ })
-    await expect(row.getByRole('button', { name: 'Save changes' })).toBeDisabled()
-    // A value out of bounds names its error on the field, and Escape closes the editor with focus back on Edit.
+    const save = row.getByRole('button', { name: 'Save limits' })
+    await expect(save).toBeDisabled()
+    // A value out of bounds names its error on the field, and Escape closes the form with focus back on Edit.
     await daily.fill('0')
-    await row.getByRole('button', { name: 'Save changes' }).click()
+    await save.click()
     await expect(daily).toHaveAttribute('aria-invalid', 'true')
-    await expect(daily).toHaveAttribute('aria-describedby', new RegExp(`ceiling-${OP}-perDayMax-error`))
+    await expect(daily).toHaveAttribute('aria-describedby', new RegExp(`limit-${OP}-perDayMax-error`))
     await daily.press('Escape')
     await expect(daily).toHaveCount(0)
     await expect(edit).toBeFocused()
     await edit.click()
     await daily.fill('20')
     await checkBothThemes(page, 'ceiling-edit')
-    await row.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.locator('[data-toast]').filter({ hasText: `Saved changes to ${TITLE}.` })).toBeVisible()
+    await save.click()
+    await expect(page.locator('[data-toast]').filter({ hasText: `Saved the limits for ${TITLE}.` })).toBeVisible()
     await expect(daily).toHaveCount(0)
     await expect(edit).toBeFocused()
     await expect(row).toContainText('20 draft orders a day')
 
-    // Lowering: the editor says what it ends before the save.
-    await row.getByRole('button', { name: `Edit limits: ${TITLE}` }).click()
-    await row.getByRole('textbox', { name: /^Daily auto-approval limit/ }).fill('10')
-    // The note opens with its warning icon (a Material Symbols ligature, so its name is in the text), then the line.
-    await expect(row.getByRole('note')).toHaveText(/^error\s*Lowering a limit or turning this off removes existing auto-approvals for this action\. People will be asked again\.$/)
-    await row.getByRole('button', { name: 'Save changes' }).click()
+    // Lowering: the form says what it ends before the save.
+    await edit.click()
+    await daily.fill('10')
+    await expect(row.getByRole('note')).toHaveText('Lowering a limit ends the auto-approvals under it. People are asked again.')
+    await save.click()
     await expect(row).toContainText('10 draft orders a day')
 
-    // Turning it off asks first.
-    await row.getByRole('switch', { name: TITLE }).click()
-    const off = `Turn off “${TITLE}”?`
-    await page.getByRole('dialog', { name: off }).or(page.getByRole('alertdialog', { name: off })).getByRole('button', { name: 'Turn off' }).click()
-    await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} is off.` })).toBeVisible()
+    // Blocking it asks first.
+    await level(page, 'Block').click()
+    const block = `Block "${TITLE}"?`
+    await page.getByRole('dialog', { name: block }).or(page.getByRole('alertdialog', { name: block })).getByRole('button', { name: 'Block', exact: true }).click()
+    await expect(page.locator('[data-toast]').filter({ hasText: `${TITLE} is blocked.` })).toBeVisible()
+    await expect(level(page, 'Block')).toBeChecked()
   })
 
   test('a connected tool\'s writes have no row on the page', async ({ page, context }) => {
-    await signedIn(page, context, 'admin', '#/settings/team-ceiling')
-    await expect(page.getByRole('heading', { level: 1, name: 'Actions and limits', exact: true })).toBeVisible()
+    await openPermissions(page, context, 'admin')
     await expect(rowOf(page, OP)).toBeVisible()
-    // One-door slice 4: a connected tool's writes have no row and no switch on this page.
+    // Every action shown, so a row that shouldn't be there can't hide behind the fold.
+    await main(page).getByRole('button', { name: /^Show all \d+$/ }).click()
+    await expect(main(page).getByRole('button', { name: 'Show fewer' })).toBeVisible()
     await expect(rowOf(page, 'mcp.tool.call')).toHaveCount(0)
     await expect(main(page).getByText('Changes in connected tools', { exact: true })).toHaveCount(0)
   })
 
-  test('a member has no such page in the menu, and a link to it says why it is empty', async ({ page, context }) => {
-    await signedIn(page, context, 'dana', '#/settings/team-ceiling')
-    await expect(main(page).getByRole('note')).toHaveText('Only admins can view and change action limits. Ask an admin.')
-    await open(page, 'dana', '#/settings/you-general')
-    if (phone(page)) await page.getByRole('button', { name: 'Back to settings' }).click()
-    const nav = page.getByRole('navigation', { name: 'Settings' })
-    await expect(nav.getByRole('button', { name: 'Models', exact: true })).toBeVisible()
-    await expect(nav.getByRole('button', { name: 'Actions and limits', exact: true })).toHaveCount(0)
+  test('a member reads the levels and limits with no way to change them, and the server refuses their change', async ({ page, context, request }) => {
+    await openPermissions(page, context, 'dana')
+    const row = rowOf(page, OP)
+    await expect(row).toContainText('Block')
+    await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
+    await expect(main(page).getByText(/^An admin chooses these\./)).toBeVisible()
+    await row.getByRole('button', { name: `Show limits for ${TITLE}` }).click()
+    await expect(row).toContainText('50 draft orders a day')
+    await expect(row.getByRole('button', { name: `Edit limits: ${TITLE}` })).toHaveCount(0)
+    await expect(row.getByRole('textbox')).toHaveCount(0)
+
+    type Limits = { operation: string; rev: number | null; enabled: boolean; perDayMax: number; unitsMax: number; bulkThreshold: number; batchMax: number }
+    const read = async () => {
+      const r = await call(request, actor('admin'), 'GET', '/api/ceiling')
+      expect(r.status, r.text).toBe(200)
+      return (r.json.items as Limits[]).find(i => i.operation === OP)!
+    }
+    const { rev, perDayMax, unitsMax, bulkThreshold, batchMax } = await read()
+    const json = { enabled: true, perDayMax, unitsMax, bulkThreshold, batchMax, ifRev: rev }
+    expectError(await call(request, actor('memberA'), 'PUT', `/api/ceiling/${OP}`, { json }), 403, 'forbidden')
+    expect(await read()).toMatchObject({ enabled: false, rev })
   })
 })
 
@@ -124,30 +154,38 @@ test.describe('Slack notifications: what marking a channel for alerts gives', ()
   })
   test.beforeEach(async ({ request }) => { await setListedChannels(request, [CHANNEL.opsAlerts, CHANNEL.general]) })
 
+  /** Asks for #ops-alerts in the Alerts row, and returns the question that comes before the save. */
+  async function pickOpsAlerts(page: Page) {
+    await main(page).getByRole('combobox', { name: 'Alerts: Off', exact: true }).click()
+    await page.getByRole('option', { name: '#ops-alerts', exact: true }).click()
+    return page.getByRole('dialog', { name: 'Send alerts to #ops-alerts?' })
+  }
+
   test('while posting is off it says "once posting is switched on" and shows no limit', async ({ page, context, request }) => {
     await ceiling(request, POST, false)
     await signedIn(page, context, 'admin', '#/settings/team-slack')
-    await expect(page.getByRole('heading', { level: 1, name: 'Slack notifications', exact: true })).toBeVisible()
-    if (!phone(page)) {
-      await expect(main(page).getByText('Where approvals, questions and issues are posted. Picking a channel turns on auto-approval once Slack posting is turned on.', { exact: true })).toBeVisible()
-    }
-    await expect(main(page)).not.toContainText(/\d+ messages a day/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Notifications', exact: true })).toBeVisible()
+    await expect(main(page).locator('[data-setting="Alerts"]')).toBeVisible()
+    await expect(main(page)).not.toContainText(/up to \d+/)
+    // Settings is read-only on a phone (a team setting is changed on a computer), so there is no question to read there.
+    if (phone(page)) return
+    const ask = await pickOpsAlerts(page)
+    await expect(ask).toContainText('Inhouse can also post there without asking once posting to Slack is turned on.')
+    await expect(ask).not.toContainText(/\d+ messages a day/)
     await checkBothThemes(page, 'slack-posting-off')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await expect(main(page).getByRole('combobox', { name: 'Alerts: Off', exact: true })).toBeVisible()
   })
 
   test('an admin is told before the mark that it lets the agent post without asking, and the row then shows the standing permission', async ({ page, context, request }) => {
     // Settings is read-only on a phone (a team setting is changed on a computer), so the phone reads the result only.
     await ceiling(request, POST, true, 30)
-    const disclosure = 'Where approvals, questions and issues are posted. Picking a channel also turns on auto-approval for up to 30 messages a day there.'
     await signedIn(page, context, 'admin', '#/settings/team-slack')
     if (!phone(page)) {
-      await expect(main(page).getByText(disclosure, { exact: true })).toBeVisible()
-      await main(page).getByRole('combobox', { name: 'Alerts channel: None', exact: true }).click()
-      await page.getByRole('option', { name: '#ops-alerts', exact: true }).click()
-      const ask = page.getByRole('dialog', { name: 'Set #ops-alerts as your alerts channel?' })
-      await expect(ask).toContainText(disclosure)
+      const ask = await pickOpsAlerts(page)
+      await expect(ask).toContainText('Everyone in #ops-alerts can read them. Inhouse can also post there without asking, up to 30 messages a day. You can take that back in Auto-approvals.')
       await checkBothThemes(page, 'slack-mark-ask')
-      await ask.getByRole('button', { name: 'Set alerts channel' }).click()
+      await ask.getByRole('button', { name: 'Send alerts there' }).click()
     } else {
       // The same mark, saved as an admin would on a computer (route 75).
       const cur = await call(request, actor('admin'), 'GET', '/api/notify/channels')
@@ -155,12 +193,30 @@ test.describe('Slack notifications: what marking a channel for alerts gives', ()
       expect(r.status, r.text).toBe(200)
       await page.reload()
     }
-    await expect(main(page).getByText('Alerts channel. Auto-approval is on: your Inhouse agent can post here without asking, up to 30 messages a day. Approvals, questions and issues also post here.', { exact: true })).toBeVisible()
-    const go = main(page).getByRole('button', { name: 'Open auto-approvals to remove the auto-approval' })
-    await expect(go).toBeVisible()
+    const standing = main(page).locator('[data-setting="Post there without asking"]')
+    await expect(standing).toContainText('On. Inhouse can also send its own messages to #ops-alerts, up to 30 a day.')
     await checkBothThemes(page, 'slack-standing-permission')
-    await go.click()
+    await standing.getByRole('button', { name: 'See auto-approvals' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Auto-approvals', exact: true })).toBeVisible()
     await expect(main(page).locator('[data-permission]').filter({ hasText: 'Post messages to Slack' })).toContainText('#ops-alerts')
+  })
+
+  test("Slack's page lists the channels to everyone, and only an admin can change them or the posting limit", async ({ page, context, request }) => {
+    await ceiling(request, POST, true, 30)
+    await signedIn(page, context, 'admin', '#/tools/slack')
+    const posting = main(page).locator('[data-slack-posting]')
+    await expect(posting).toContainText('#ops-alerts')
+    await expect(posting.getByRole('switch', { name: 'Post messages to Slack' })).toBeChecked()
+    await posting.getByRole('button', { name: 'Show limits for Post messages to Slack' }).click()
+    await expect(posting.getByRole('button', { name: 'Edit limits: Post messages to Slack' })).toBeVisible()
+    await expect(posting.getByRole('button', { name: 'Remove #ops-alerts from posting' })).toBeVisible()
+    await checkBothThemes(page, 'slack-posting')
+
+    // Another person's page: a hash change alone would keep the admin's app.
+    await page.goto('about:blank')
+    await signedIn(page, context, 'dana', '#/tools/slack')
+    await expect(posting).toContainText('#ops-alerts')
+    await expect(posting.getByRole('switch')).toHaveCount(0)
+    await expect(posting.getByRole('button')).toHaveCount(0)
   })
 })

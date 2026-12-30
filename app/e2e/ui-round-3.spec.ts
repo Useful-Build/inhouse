@@ -1,6 +1,6 @@
 // UI plan 3 at 1440, the flows no older spec walks: the review window's queue stepping, an Activity line's Review the
 // draft, a skill page's Use, a brand
-// skill's Edit in a task and Delete (P6a brand skills), the Settings menu's five sections, the account menu's role badge and the sidebar's collapse button in its
+// skill's Edit in a task and Delete (P6a brand skills), the Settings menu's two parts, the account menu's role badge and the sidebar's collapse button in its
 // bottom row. The member's lock on Settings is in real/settings-lock.spec.ts (the demo has no member).
 import { expect, test, type Fx } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -157,19 +157,15 @@ test('Brand skills: Create a skill starts a task; a brand skill shows its maker,
   await expect(page.getByRole('main').getByRole('button', { name: 'Stuck order nudge', exact: true })).toHaveCount(0)
 })
 
-test('Settings: five sections in order, each announced, and no lock for an Admin', async ({ fx, page }) => {
+test('Settings: your own pages, then the workspace\'s, each part announced, and no lock for an Admin', async ({ fx, page }) => {
   await start(page, fx, '#/settings/you-general')
   const nav = page.getByRole('navigation', { name: 'Settings' })
   const groups = nav.getByRole('group')
-  await expect(groups).toHaveCount(5)
+  await expect(groups).toHaveCount(2)
+  // Each part says whose settings it holds, by name.
   const sections: [string, string[]][] = [
-    // The demo's own pages (Notifications, Who approves what, Run limits, Stage and plan) left with its stages (decision
-    // A13); Auto-approvals came in with its permissions, and Actions and limits (the demo catch-up's PR 3).
-    ['You', ['General', 'Auto-approvals']],
-    ['Agent', ['Inhouse agent', 'Models', 'Actions and limits']],
-    ['Spending', ['Spending limits']],
-    ['Team', ['Members', 'Slack notifications']],
-    ['Workspace', ['Data and privacy', 'Audit log']],
+    ['Sam Mercer Personal', ['Account', 'Auto-approvals']],
+    ['Northline Outdoor Workspace, admins only', ['General', 'Members', 'Models', 'Web access', 'Notifications', 'Spending', 'Data and privacy', 'Change history']],
   ]
   for (const [i, [label, pages]] of sections.entries()) {
     const group = groups.nth(i)

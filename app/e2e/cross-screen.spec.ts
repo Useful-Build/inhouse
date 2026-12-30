@@ -106,18 +106,18 @@ test('Chats: a new chat starts clean, with no old reply and the default model', 
 
 test('Settings reach other screens: model, spending cap, alert level and member roles', async ({ page }) => {
   await start(page, '#/settings/team-modes')
-  await page.getByRole('combobox', { name: 'Default model: Smart' }).click()
-  await page.getByRole('option', { name: 'Max' }).click()
+  await page.getByRole('radio', { name: 'Make Max the default', exact: true }).click()
+  await expect(page.getByRole('radio', { name: 'Make Max the default', exact: true })).toBeChecked()
   await side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' }).click()
   await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
   await side(page).getByRole('button', { name: 'New Task' }).click()
   await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
 
   await page.goto('/?demo#/settings/team-spend')
-  const cap = page.getByRole('textbox', { name: 'Monthly spending limit' })
+  const cap = page.getByRole('textbox', { name: 'Monthly limit' })
   await cap.fill('$300')
   await cap.blur()
-  await page.getByRole('combobox', { name: 'Spending alert: 80%' }).click()
+  await page.getByRole('combobox', { name: 'Alert: 80%' }).click()
   await page.getByRole('option', { name: '90%' }).click()
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $300')).toBeVisible()
@@ -125,8 +125,8 @@ test('Settings reach other screens: model, spending cap, alert level and member 
 
   // A low cap: this month's spend is already above it, so it shows the capped state.
   await page.goto('/?demo#/settings/team-spend')
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('$50')
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).blur()
+  await page.getByRole('textbox', { name: 'Monthly limit' }).fill('$50')
+  await page.getByRole('textbox', { name: 'Monthly limit' }).blur()
   await page.goto('/?demo#/usage')
   await expect(page.getByText('$78.40 of $50', { exact: true })).toBeVisible()
   await expect(page.getByText('Spending limit reached with 14 days of the month left')).toBeVisible()
@@ -145,7 +145,7 @@ test('Focus: Clear search goes back to the box, a dropdown closed from outside g
   await expect(search).toBeFocused()
   await expect(search).toHaveValue('')
 
-  await page.goto('/?demo#/settings/you-general')
+  await page.goto('/?demo#/settings/team-general')
   await page.clock.install() // before the list opens, so its setTimeout(0) below runs on the page clock (time keeps flowing)
   const zone = page.getByRole('combobox', { name: 'Time zone: Eastern Time (New York)' })
   await expect(zone).not.toHaveAttribute('aria-controls', /.+/)

@@ -569,7 +569,7 @@ export interface AgentClient {
    */
   answerQuestion(id: string, answer: QuestionReply): Promise<Question>
 
-  // ---------- Actions and limits ----------
+  // ---------- What each action may do ----------
   // Plain calls like the ones above. Admins read and change them; a member is refused both (`forbidden`).
   /** Route 150: every write operation with its limits. Admins only (a member gets `forbidden`). */
   ceiling(): Promise<CeilingList>

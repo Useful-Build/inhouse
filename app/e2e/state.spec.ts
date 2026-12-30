@@ -51,17 +51,17 @@ test('Act: an approved post goes out at once with no Undo, and a reload keeps it
   await page.screenshot({ path: test.info().outputPath('state-reload-sent.png') })
 })
 
-// Pause lives on the Spending limits page (the demo has no Run stage, whose top bar had it, since decision A13).
+// Pause lives on Settings > General (the demo has no Run stage, whose top bar had it, since decision A13).
 test('Pause, then Undo in the toast, puts Inhouse agent back to running', async ({ fx, page }) => {
-  await start(page, fx, 'Normal', '#/settings/team-spend')
-  await page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true }).click()
+  await start(page, fx, 'Normal', '#/settings/team-general')
+  await page.locator('main').getByRole('button', { name: 'Pause Inhouse', exact: true }).click()
   await expect(page.getByRole('status', { name: 'Inhouse agent is paused', exact: true })).toBeVisible()
 
   const toast = page.getByRole('status').filter({ hasText: 'Inhouse agent is paused. Tasks, routines and jobs are stopped.' })
   await expect(toast).toBeVisible()
   await toast.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.getByRole('status', { name: 'Inhouse agent is paused', exact: true })).toHaveCount(0)
-  await expect(page.locator('main').getByRole('button', { name: 'Pause Inhouse agent', exact: true })).toBeVisible()
+  await expect(page.locator('main').getByRole('button', { name: 'Pause Inhouse', exact: true })).toBeVisible()
 })
 
 test('Act: Reset demo after an approval puts the draft back, waiting, with nothing new sent', async ({ fx, page }) => {
@@ -180,8 +180,8 @@ test('Saved storage holding old values (persona name, morning email settings, re
   await expect(page.getByRole('radio', { name: /^All 36/ })).toBeVisible()
 
   for (const [hash, heading] of [
-    ['#/settings/you-general', 'General'], ['#/settings/you-permissions', 'Auto-approvals'], ['#/settings/team-agent', 'Inhouse agent'],
-    ['#/settings/team-spend', 'Spending limits'], ['#/activity', 'Activity'], ['#/routines', 'Routines'],
+    ['#/settings/you-general', 'Account'], ['#/settings/you-permissions', 'Auto-approvals'], ['#/settings/team-general', 'General'],
+    ['#/settings/team-spend', 'Spending'], ['#/activity', 'Activity'], ['#/routines', 'Routines'],
   ]) {
     await page.evaluate(h => { location.hash = h }, hash)
     await expect(page.getByRole('heading', { level: 1, name: heading, exact: true }), `${hash} did not render`).toBeVisible()
