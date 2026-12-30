@@ -167,8 +167,8 @@ describe('what the agent reads', () => {
     expect(r.content[0]!.text).toBe("No picture was made. Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that.")
   })
   it.each([
-    [{ refused: 'day_limit', perDay: 200, left: 0 }, /200 pictures a day, and today's are used up\. More can be made after midnight, Berlin time/],
-    [{ refused: 'day_limit', perDay: 200, left: 1 }, /and 1 is left today, not 3/],
+    [{ refused: 'day_limit', left: 0 }, /200 pictures a day, and today's are used up\. More can be made after midnight, Berlin time/],
+    [{ refused: 'day_limit', left: 1 }, /and 1 is left today, not 3/],
     [{ refused: 'spending_limit' }, /would pass the brand's monthly spending limit\. Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those\. An Admin can raise the limit in Settings\.$/],
     [{ refused: 'answer_limit' }, /would pass the spending limit for one answer\. Fewer, smaller or cheaper .*offer those\. Your next answer has a limit of its own\.$/],
     [{ refused: 'job_limit' }, /would pass this background job's spending limit\. Fewer, smaller or cheaper .*This job's limit can't be raised: a new limit for one background job in Settings counts for jobs started after it\.$/],
@@ -184,8 +184,8 @@ describe('what the agent reads', () => {
     [{ refused: 'mask_size', mask: { width: 800, height: 600 }, picture: { width: 1000, height: 750 } }, /the mask is 800x600 and the first reference 1000x750/],
     [{ refused: 'mask_size', mask: null, picture: null }, /a size that can't be read/],
     [{ refused: 'stopped' }, /the task was stopped/],
-  ] as [ImagesRefused, RegExp][])('%j says no picture was made, and why', async (refused, words) => {
-    const r = await door(refused).call({ prompt: 'p', count: 3 })
+  ] as [ImagesRefused | { refused: 'day_limit'; left: number }, RegExp][])('%j says no picture was made, and why', async (refused, words) => {
+    const r = await door(refused.refused === 'day_limit' ? { ...refused, perDay: 200 } : refused).call({ prompt: 'p', count: 3 })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: refused.refused } })
     expect(r.content[0]!.text).toMatch(/^No picture was made/)
     expect(r.content[0]!.text).toMatch(words)
