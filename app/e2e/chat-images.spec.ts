@@ -143,7 +143,7 @@ test('Images: with less motion asked for, the silk rests; the grid passes the ac
 
 test("Images: an Admin's switch in Settings is on to begin with, and stays off once turned off", async ({ page }) => {
   await fxFor(page, undefined).seed({})
-  await page.goto('/?demo#/settings/team-agent')
+  await page.goto('/?demo#/settings/team-modes')
   const on = page.getByRole('switch', { name: 'Make images', exact: true })
   await expect(on).toBeChecked()
   await on.click()

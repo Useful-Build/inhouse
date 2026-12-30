@@ -6,7 +6,7 @@ export type WebRefusal = (typeof WEBFETCH_REFUSAL_CODES)[number]
 /**
  * What the agent reads for each refusal: the true reason in plain words and what to do next. The body is
  * `WebFetch refused: <code>. <words>`: the marker the eval graders match on stays first. Words only: the page, the
- * host and the model's own text are never echoed. The list of websites and the on/off switch are an admin's ("Read web pages" in Settings).
+ * host and the model's own text are never echoed. The list of websites and the on/off switch are an admin's (Settings, Web access).
  */
 export const WEBFETCH_REFUSAL_WORDS: Readonly<Record<WebRefusal, string>> = {
   method: 'Only a plain GET or HEAD request can fetch a page. Fetch the page without sending anything.',
@@ -20,7 +20,7 @@ export const WEBFETCH_REFUSAL_WORDS: Readonly<Record<WebRefusal, string>> = {
   settings: 'Inhouse couldn’t read this brand’s web settings just now, so nothing was fetched. Try again in a minute; if it keeps failing, tell the person.',
   record: 'Inhouse couldn’t log this fetch just now, so nothing was fetched. Try again in a minute.',
   leak: 'That link carries something that looks like private data from this brand, such as an email, an order number or an id, so it wasn’t sent. Take it out of the link, or tell the person.',
-  off: 'Reading web pages is off for this brand right now. Tell the person an admin can check “Read web pages” in Settings.',
+  off: 'Reading web pages is off for this brand right now. Tell the person an admin can turn it on in Settings, Web access.',
 }
 
 /** The body of a refusal: the marker graders match on first, then the words. */

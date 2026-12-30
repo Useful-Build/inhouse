@@ -37,8 +37,9 @@ for (const scenario of ['First day', 'Loading']) {
         await expect(page.getByText('Something went wrong.'), hash).toHaveCount(0)
         // Nothing found, asked or spent yet: no chats in the sidebar, no files, no money spent.
         await expect(side(page).locator('[data-chat-row]'), hash).toHaveCount(0)
-        // While the chats are read (Loading) Recent tasks holds quiet rows where they will be; on day one it has none.
-        await expect(side(page).locator('[data-chat-skeleton]'), hash).toHaveCount(scenario === 'Loading' ? 6 : 0)
+        // While the chats are read (Loading) Recent tasks holds quiet rows where they will be; on day one it has none, and
+        // beside Settings the sidebar is its icons, with no tasks at all.
+        await expect(side(page).locator('[data-chat-skeleton]'), hash).toHaveCount(scenario === 'Loading' && !hash.startsWith('#/settings/') ? 6 : 0)
         if (hash === '#/library') await expect(page.locator('[data-file-id]')).toHaveCount(0)
         if (hash === '#/usage') await expect(page.locator('main')).toContainText('$0.00')
         if (hash === '#/chats') await expect(page.getByRole('heading', { name: 'What should we work on today?' })).toBeVisible()
@@ -147,7 +148,7 @@ test('A $50 cap shows the cap banner and never changes what was spent', async ({
   await expect(page.locator('main')).toContainText('$78.40')
   await expect(page.getByText('Spending limit reached.')).toHaveCount(0)
   await go(page, '#/settings/team-spend')
-  const cap = page.getByRole('textbox', { name: 'Monthly spending limit' })
+  const cap = page.getByRole('textbox', { name: 'Monthly limit' })
   await cap.fill('$50')
   await cap.press('Enter')
   await expect(cap).toHaveValue('$50')

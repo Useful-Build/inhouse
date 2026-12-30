@@ -1,17 +1,21 @@
-// Settings, Slack notices, as each viewer sees it, and the demo agent's save. Ways it can fail:
-//  1. a Member gets an add picker, an alerts choice or a Remove button (route 75 is Admin and Inhouse only);
-//  2. the picker offers a shared or non-member channel, or one already listed;
-//  3. a pick saves another channel's id, or the alerts choice keeps a removed channel;
-//  4. the page drops the where-alerts-go, readiness or guests rule;
-//  5. the demo saves a shared or non-member channel, or a stale save.
+// Settings, Notifications: which channel gets what, and the demo agent's save. The channels Inhouse may post in are on Slack's own
+// page (tools/slack/SlackPage.test.ts). Ways it can fail:
+//  1. the choice leaves out an open channel, or offers a shared or non-member one;
+//  2. a pick saves another channel's id;
+//  3. the page drops where alerts always go, who can read a channel, or the way to Slack's page;
+//  4. it doesn't say that Slack isn't working or didn't answer, or offers nothing to do about it;
+//  5. a brand without Slack is shown choices that can't work;
+//  6. the demo saves a shared or non-member channel, or a stale save.
 import { describe, expect, it, vi } from 'vitest'
 import { testEnv } from './testing/env'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { agent } = await import('../../agent')
 const { settingsPage } = await import('./content')
+const { hasSlack } = await import('./menu')
 type Env = Parameters<typeof settingsPage>[1]
 type View = Env['notify']
+type Row = ReturnType<typeof settingsPage>['sections'][number]['rows'][number]
 
 const LIST: NonNullable<View['list']> = { rev: 4, channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }, { channelId: 'C0TEST0002', name: 'general', alerts: false }], posting: { on: false } }
 const AVAILABLE = [
@@ -20,67 +24,64 @@ const AVAILABLE = [
 ]
 function view(over: Partial<View> = {}) {
   const calls: string[] = []
+  const said = (what: string) => (id: string | null) => { calls.push(`${what}:${id}`); return Promise.resolve(true) }
   const v: View = {
     status: 'ready', list: LIST, available: AVAILABLE, pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false,
-    add: id => calls.push(`add:${id}`), remove: id => calls.push(`remove:${id}`), setAlerts: id => calls.push(`alerts:${id}`), setSummary: id => calls.push(`summary:${id}`), retry: () => calls.push('retry'), ...over,
+    add: said('add'), remove: said('remove'), setAlerts: said('alerts'), setSummary: said('summary'), retry: () => calls.push('retry'), ...over,
   }
   return { v, calls }
 }
 const env = (notify: View) => testEnv(agent, { notify })
-const page = (v: View) => settingsPage('team-slack', env(v))
-const rows = (v: View) => page(v).sections.flatMap(s => s.rows)
+const rows = (v: View) => settingsPage('team-slack', env(v)).sections.flatMap(s => s.rows)
 
 describe('Slack notifications', () => {
-  it('an Admin sees the list with Remove, a picker of open channels only, and the alerts choice', () => {
-    const { v, calls } = view()
+  it('an Admin picks from every open channel, listed or not, for the alerts and for the summary', () => {
+    const { v, calls } = view({ list: { ...LIST, posting: { on: true, perDay: 50 } } })
     const r = rows(v)
-    expect(r.filter(x => x.title.startsWith('#')).map(x => [x.title, !!x.remove])).toEqual([['#ops-alerts', true], ['#general', true]])
-    const add = r.find(x => x.title === 'Add a channel')!
-    expect(add.options).toEqual(['#warehouse'])
-    expect(add.desc).toContain("aren't supported")
-    add.save!('#warehouse')
-    const alerts = r.find(x => x.title === 'Alerts channel')!
-    expect([alerts.value, alerts.options]).toEqual(['#ops-alerts', ['None', '#ops-alerts', '#general']])
-    alerts.save!('#general')
-    alerts.save!('None')
-    r.find(x => x.title === '#general')!.remove!.go()
-    expect(calls).toEqual(['add:C0TEST0005', 'alerts:C0TEST0002', 'alerts:null', 'remove:C0TEST0002'])
+    for (const title of ['Alerts', 'Morning summary']) expect(r.find(x => x.title === title)!.options, title).toEqual(['Off', '#ops-alerts', '#general', '#warehouse'])
+    const [alerts, summary] = ['Alerts', 'Morning summary'].map(t => r.find(x => x.title === t)!) as [Row, Row]
+    expect([alerts.value, summary.value]).toEqual(['#ops-alerts', 'Off'])
+    for (const pick of ['#general', '#warehouse', 'Off']) { void alerts.save!(pick); void summary.save!(pick) }
+    expect(calls).toEqual(['alerts:C0TEST0002', 'summary:C0TEST0002', 'alerts:C0TEST0005', 'summary:C0TEST0005', 'alerts:null', 'summary:null'])
+    // Whoever may change the list may use both.
+    expect([alerts.can, summary.can]).toEqual(['editBrandSettings', 'editBrandSettings'])
   })
 
-  it('a Member reads the list and the rules, and gets no control', () => {
-    const { v } = view({ canEdit: false, available: null })
-    const r = rows(v)
-    expect(r.map(x => x.title)).toEqual(['#ops-alerts', '#general', 'In-app notifications', 'When Slack is paused', 'Channel visibility'])
-    expect(r.some(x => x.remove || x.kind === 'select' || x.kind === 'button')).toBe(false)
-  })
-
-  it('states where alerts go now, the readiness and guests rules, in every state', () => {
+  it('says where alerts always go in every state, and beside the choices who can read a channel and where the rest is', () => {
+    const opened: string[] = []
     for (const status of ['loading', 'error', 'ready'] as const) {
-      const text = rows(view({ status }).v).map(x => x.desc).join(' ')
-      expect(text, status).toContain("Your Inhouse agent's updates appear under the bell in Inhouse. System alerts, like a failed routine, still post to your alerts channel.")
-      expect(text, status).toContain('Notifications pause if Slack is paused or disconnected.')
-      expect(text, status).toContain('Anyone in a listed channel, including Slack guests, can see messages posted there.')
+      const e = env(view({ status }).v)
+      const p = settingsPage('team-slack', { ...e, open: { ...e.open, tool: k => opened.push(k) } })
+      expect(p.lead, status).toContain('Approvals and problems always show under the bell.')
+      const foot = p.sections.find(s => s.foot)
+      expect(foot?.foot?.startsWith("Everyone in a channel can read what's posted, guests included."), status).toBe(status === 'ready' ? true : undefined)
+      foot?.footLink?.onClick()
     }
+    expect(opened).toEqual(['slack'])
   })
 
-  it('the product and the demo (no stages: M2-I, A13) say where alerts go now with no stage word, in every state', () => {
-    for (const product of [true, false]) for (const status of ['loading', 'error', 'ready'] as const) {
-      const p = settingsPage('team-slack', { ...env(view({ status }).v), product })
-      const text = p.sections.flatMap(s => [s.label, ...s.rows.flatMap(x => [x.title, x.desc, x.value])]).join(' ')
-      expect(text, status).toContain("Your Inhouse agent's updates appear under the bell in Inhouse. System alerts, like a failed routine, still post to your alerts channel.")
-      expect(text, status).toContain('Notifications pause if Slack is paused or disconnected.')
-    }
-  })
-
-  it('says when Slack is not connected, offers a retry, and an empty list says where posts go', () => {
-    const { v, calls } = view({ pickerError: 'disconnected', list: { rev: 0, channels: [], posting: { on: false } } })
-    const p = page(v)
-    expect(p.sections[0]!.empty).toBe('No channels added yet. Your Inhouse agent can only post to channels listed here.')
-    const add = p.sections.flatMap(s => s.rows).find(x => x.title === 'Add a channel')!
-    expect([add.kind, add.desc]).toEqual(['button', "Slack isn't connected, or it's paused or needs a reconnect on the Connectors page."])
-    add.onClick!()
+  it("says when the channels couldn't be read, with a way to try again, and offers no choice", () => {
+    const { v, calls } = view({ status: 'error', list: null })
+    const r = rows(v)
+    expect(r.map(x => [x.title, x.value])).toEqual([["Couldn't load the channels", 'Try again']])
+    r[0]!.onClick!()
     expect(calls).toEqual(['retry'])
-    expect(p.sections.flatMap(s => s.rows).some(x => x.title === 'Alerts channel')).toBe(false)
+    expect(rows(view({ status: 'loading', list: null }).v)).toEqual([])
+  })
+
+  it("says when Slack isn't working or didn't answer, and what to do about each; the listed channels stay to choose from", () => {
+    const opened: string[] = []
+    const of = (pickerError: View['pickerError']) => {
+      const { v, calls } = view({ pickerError, available: null })
+      const e = env(v)
+      const r = settingsPage('team-slack', { ...e, open: { ...e.open, tool: k => opened.push(k) } }).sections.flatMap(s => s.rows)
+      expect(r.find(x => x.title === 'Alerts')!.options).toEqual(['Off', '#ops-alerts', '#general'])
+      r.at(-1)!.onClick!()
+      return { said: [r.at(-1)!.title, r.at(-1)!.value], calls }
+    }
+    expect(of('disconnected')).toEqual({ said: ["Slack isn't working", 'Open Slack'], calls: [] })
+    expect(opened).toEqual(['slack'])
+    expect(of('unavailable')).toEqual({ said: ["Couldn't read your other channels", 'Try again'], calls: ['retry'] })
   })
 })
 
@@ -100,23 +101,28 @@ describe("the demo agent's channel list", () => {
   })
 })
 
-describe('Slack notices only with Slack connected (CI round)', async () => {
-  const { SECTIONS, hasSlack, menuFor } = await import('./menu')
-  const tabs = (m: typeof SECTIONS) => m.flatMap(s => s.pages.map(p => p.id))
-  const none = { connected: ['shopify'], channels: [] }
-  it('a brand without Slack gets no menu row and no page; with it as a tool or a channel, both show', () => {
+describe('without Slack', () => {
+  const at = (tools: { connected: string[]; channels: { key: string }[] }) => {
+    const opened: string[] = []
+    const e = env(view().v)
+    return { page: settingsPage('team-slack', { ...e, data: { ...e.data, tools: { ...e.data.tools, ...tools } as typeof e.data.tools }, open: { ...e.open, tool: k => opened.push(k) } }), opened }
+  }
+  it('a brand without Slack is offered to connect it, and no channel; with it as a tool or a channel, the choices show', () => {
+    const none = { connected: ['shopify'], channels: [] }
     expect(hasSlack(none)).toBe(false)
-    expect(tabs(menuFor(none))).not.toContain('team-slack')
-    expect(tabs(menuFor(none))).toEqual(tabs(SECTIONS).filter(id => id !== 'team-slack'))
+    const { page: p, opened } = at(none)
+    const [connect, ...others] = p.sections.flatMap(s => s.rows)
+    expect([connect!.title, connect!.value, others]).toEqual(["Slack isn't connected", 'Connect Slack', []])
+    connect!.onClick!()
+    expect(opened).toEqual(['slack'])
     for (const t of [{ connected: ['slack'], channels: [] }, { connected: [], channels: [{ key: 'slack' }] }]) {
       expect(hasSlack(t)).toBe(true)
-      expect(tabs(menuFor(t))).toContain('team-slack')
+      expect(at(t).page.sections.flatMap(s => s.rows).map(r => r.title)).toContain('Alerts')
     }
+  })
+  it("before the tools are read, says nothing of whether it's connected", () => {
     const e = env(view().v)
-    const noSlack = { ...e, data: { ...e.data, tools: { ...e.data.tools, connected: ['shopify'], channels: [] } } }
-    const p = settingsPage('team-slack', noSlack)
-    expect(p.title).not.toBe('Slack notifications')
-    expect(JSON.stringify(p)).not.toContain('Slack')
-    expect(settingsPage('team-slack', e).title).toBe('Slack notifications')
+    const p = settingsPage('team-slack', { ...e, data: { ...e.data, resources: { ...e.data.resources, tools: { status: 'loading' } } } })
+    expect(p.sections.map(s => [s.needs, s.rows])).toEqual([[['tools'], []]])
   })
 })

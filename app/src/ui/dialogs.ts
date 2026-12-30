@@ -15,12 +15,12 @@ export const escapeClosesMenuOnly = (e: KeyboardEvent) => {
   if (e.target instanceof Element && e.target.closest('[role="menu"][data-state="open"]')) e.stopPropagation()
 }
 /**
- * A menu's `onInteractOutside`: a press on the menu's own trigger (a CSS selector) isn't a press outside it, since the
+ * A menu's `onInteractOutside`: a press on the menu's own trigger (its ref) isn't a press outside it, since the
  * trigger opens and closes the menu itself. A menu that's fading out still hears presses, so without this a press on
  * the trigger in that moment reopens the menu and closes it again at once, and nothing opens.
  */
-export const triggerTogglesMenu = (trigger: string) => (e: Event) => {
-  if (e.target instanceof Element && e.target.closest(trigger)) e.preventDefault()
+export const triggerTogglesMenu = (trigger: { readonly current: HTMLElement | null }) => (e: Event) => {
+  if (e.target instanceof Node && trigger.current?.contains(e.target)) e.preventDefault()
 }
 /**
  * A menu's `onCloseAutoFocus`, for a menu beside a field: Radix gives focus back to the menu's button a moment after the

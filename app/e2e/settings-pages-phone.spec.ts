@@ -1,6 +1,5 @@
-// Phone (390): your own pages (Settings' General, and Memory; Notifications left with decision A13) keep their controls and a
-// change survives a reload; the
-// team pages Inhouse agent, Data and privacy and Audit log read as text (decision D4) while their buttons still work;
+// Phone (390): your own pages (Settings' Account, and Memory) keep their controls and a change survives a reload; the
+// team pages General, Web access, Data and privacy and Change history read as text (decision D4) while their buttons still work;
 // Help opens from the account menu and fits. The desktop flows are in settings-your-pages.spec.ts,
 // settings-agent-data.spec.ts and help-account-menu.spec.ts.
 import { expect, test, type Fx } from './support/fx.js'
@@ -33,13 +32,13 @@ async function openFromMenu(page: Page, name: string) {
   await expect(h1(page, name)).toBeVisible()
 }
 
-test('Phone: General and Memory keep their controls, and a change survives a reload', async ({ fx, page }) => {
+test('Phone: Account and Memory keep their controls, and a change survives a reload', async ({ fx, page }) => {
   await start(page, fx, '#/today')
-  await openFromMenu(page, 'General')
+  await openFromMenu(page, 'Account')
   await expect(page.getByRole('note')).toHaveCount(0)
-  await main(page).getByRole('combobox', { name: 'Language: English (US)', exact: true }).click()
-  await page.getByRole('option', { name: 'English (UK)' }).click()
-  await expect(main(page).getByRole('combobox', { name: 'Language: English (UK)', exact: true })).toBeVisible()
+  await main(page).getByRole('combobox', { name: /^Theme: / }).click()
+  await page.getByRole('option', { name: 'Dark', exact: true }).click()
+  await expect(main(page).getByRole('combobox', { name: 'Theme: Dark', exact: true })).toBeVisible()
   await noSidewaysScroll(page)
 
   // Memory is under Plugins.
@@ -57,38 +56,40 @@ test('Phone: General and Memory keep their controls, and a change survives a rel
   await page.reload()
   await expect(forgets).toHaveCount(3)
   await expect(learn).not.toBeChecked()
-  await openFromMenu(page, 'General')
-  await expect(main(page).getByRole('combobox', { name: 'Language: English (UK)', exact: true })).toBeVisible()
+  await openFromMenu(page, 'Account')
+  await expect(main(page).getByRole('combobox', { name: 'Theme: Dark', exact: true })).toBeVisible()
 })
 
-test('Phone: Inhouse agent, Data and privacy and Audit log read as text, and their buttons still work', async ({ fx, page }) => {
+test('Phone: General, Web access, Data and privacy and Change history read as text, and their buttons still work', async ({ fx, page }) => {
   await start(page, fx, '#/today')
-  await openFromMenu(page, 'Inhouse agent')
+  await openFromMenu(page, 'General')
+  await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
+  await expect(main(page).getByRole('combobox')).toHaveCount(0)
+  await expect(main(page).getByRole('textbox')).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Pause Inhouse', exact: true })).toBeVisible()
+
+  await openFromMenu(page, 'Web access')
   await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
   await expect(main(page).getByRole('combobox')).toHaveCount(0)
   // The only field is the websites list's Add (Wasim's pick 2B: an admin adds and removes websites on a phone too).
   await expect(main(page).getByRole('textbox')).toHaveCount(1)
   await expect(main(page).getByRole('textbox', { name: 'Add a website', exact: true })).toBeVisible()
-  await main(page).getByRole('button', { name: 'Open skills', exact: true }).click()
-  await expect(main(page).getByRole('radio', { name: 'Skills', exact: true, checked: true })).toBeVisible()
-  await expect(page).toHaveURL(/#\/skills$/)
 
   await openFromMenu(page, 'Data and privacy')
   await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
   await expect(main(page).getByRole('switch')).toHaveCount(0)
   await expect(main(page).getByRole('combobox')).toHaveCount(0)
   // Retention reads as its value.
-  await expectRow(page, 'Tasks', '12 months', 'Activity history')
-  await expectRow(page, 'Activity history', '12 months', 'Tasks')
+  await expectRow(page, 'Tasks', '12 months', 'Activity')
+  await expectRow(page, 'Activity', '12 months', 'Tasks')
   await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
-  await expectRow(page, 'Next cleanup', /at \d{1,2}:\d{2}\s?[AP]M$/, 'Audit log')
   const [file] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Export data', exact: true }).click()])
   expect(file.suggestedFilename()).toMatch(/^inhouse-export-\d{4}-\d{2}-\d{2}\.ndjson$/)
   await expect(toast(page, 'Sample export downloaded. The demo uses invented data.')).toBeVisible()
   await noSidewaysScroll(page)
 
-  // The audit log is facts and a button: no note, the rows show, Download CSV is there.
-  await openFromMenu(page, 'Audit log')
+  // The change history is facts and a button: no note, the rows show, Download CSV is there.
+  await openFromMenu(page, 'Change history')
   await expect(page.getByRole('note')).toHaveCount(0)
   await expect(main(page).getByText('Sam Mercer changed an approval rule', { exact: true })).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Download CSV', exact: true })).toBeVisible()

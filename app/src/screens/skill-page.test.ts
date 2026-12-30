@@ -118,7 +118,7 @@ test("the Images skill says whether images can be made, and its link opens the s
   await openOurs('images', {}, false)
   expect(making()!.textContent).toBe(`On, but not set up for this workspace yet${SUPPORT_LINE}Open image settings`)
   await act(async () => { making()!.querySelector('button')!.click() })
-  expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-agent', setGroup: 'Images' })
+  expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-modes', setGroup: 'Image Models' })
 })
 
 test('the Images skill says the provider refused, why, and who to write to; an Admin still gets the link', async () => {

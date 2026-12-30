@@ -10,6 +10,7 @@ import { useResetOnRestore } from '../../../lib/use-reset-on-restore'
 import { toolDetail, toolView } from '../../../state/derive'
 import { display } from '../../../state/display'
 import { useCtx, useUi } from '../../../state/store'
+import { useToolTab } from './tool-tab'
 import { Button, Icon, LogoTile } from '../../../ui'
 import type { DetailFact } from '../../../ui/detail'
 import { LoadError } from '../../../ui/retry'
@@ -22,7 +23,7 @@ import { ASK_FIRST_MEANS, levelOf, ShopifyPermissions, useShopifyActions } from 
 import type { UsedBy } from './skills-using'
 import { useControls } from './use-controls'
 import { pausedNotice, signInEnded } from './view'
-import type { Notice, ToolTab } from './view'
+import type { Notice } from './view'
 
 /** How Shopify is connected: ours to set up, so there's no sign-in to renew here. */
 const SHOPIFY_NOTE = 'Connected through a custom app on your store, set up by Inhouse support.'
@@ -36,7 +37,7 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
   const view = toolView(ctx, toolKey)
   const { name } = tool
   const who = manage ? 'admin' : 'member'
-  const [tab, setTab] = useState<ToolTab>('overview')
+  const [tab, setTab] = useToolTab()
   const paused = !!ctx.agent.toolPaused[toolKey]
   // A person's pause speaks first, even while the login is also broken (view.ts `noticeOf`): that shows once it's resumed.
   const held = paused && (view.state === 'paused' || view.state === 'disconnected')
@@ -101,7 +102,7 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
         permissions={!isShopify ? undefined : {
           count: list === null || !usable ? undefined : list.reads.length + list.writes.length,
           edits: list?.can.edit === true, ask: list === null || list.can.edit ? null : askAdmins(admins, 'change one'), asksFirst: ASK_FIRST_MEANS,
-          body: unread ?? <ShopifyPermissions list={list!} busy={shopify.busy} pick={shopify.pick} readTag={held ? 'Paused' : reads.tag} />,
+          body: unread ?? <ShopifyPermissions list={list!} busy={shopify.busy} pick={shopify.pick} limit={shopify.limit} onForm={shopify.onForm} readTag={held ? 'Paused' : reads.tag} />,
         }} />
       {shopify.question}
       {confirm}

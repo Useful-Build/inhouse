@@ -1,4 +1,4 @@
-import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { chunk, lazyRoute, type Chunk } from './lib/lazy-route'
 import { chatListChunk } from './screens/chat/list-chunk'
@@ -8,7 +8,7 @@ import type { AgentErrorCode } from './agent/types'
 import type { MemoryOf, Page } from './state/store'
 import { readOnOpen } from './state/page-reads'
 import { PAGE_SLUG } from './shell/page-slug'
-import { memoryOfTab } from './shell/memory-route'
+import { settingsRoute } from './shell/settings-route'
 import { reloadsForChunk, reloadsForVisit } from './shell/chunk-reload'
 import { setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
@@ -17,6 +17,7 @@ import { KEEP_AHEAD } from './state/history-keep'
 import { AppSplit } from './shell/split'
 import { usePanelFull } from './shell/panel-full'
 import { isPluginsPage } from './shell/nav'
+import { isRail } from './shell/rail'
 import { Banner, TopBar } from './shell/TopBar'
 import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
@@ -45,7 +46,7 @@ import { fanChunk, setsChunk } from './screens/chat/fan-chunk'
 import { mediaChunk } from './screens/chat/media-chunk'
 import { madeCode } from './screens/chat/card-code'
 import { menuPanels } from './overlays/menu-panels'
-import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
+import { SETTINGS_PAGES, settingsTabs, tabFor } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 import { FramePage, PageFallback } from './shell/frame-page'
 import { painted } from './lib/marks'
@@ -244,7 +245,7 @@ const settingsLabel = (tab: string) => SETTINGS_PAGES.find(p => p.id === tab)?.l
 /** The hash names something (as opposed to an empty hash). */
 const hasSlug = (hash: string) => hash.startsWith('#/') && !!hash.slice(2).split('/')[0]
 /** `chat` is `all` (See all), `new` (a chat with nothing asked yet) or a chat id. */
-type Route = Partial<{ page: Page; appKey: string; connectKey: string; skillKey: string; memoryOf: MemoryOf; setTab: string; chat: string; setMenu: boolean }>
+type Route = Partial<{ page: Page; appKey: string; connectKey: string; skillKey: string; memoryOf: MemoryOf; toolTab: 'permissions'; setTab: string; chat: string; setMenu: boolean }>
 /** A chat id as written in the hash: percent-encoded, like Copy link's URL. A malformed escape is read as typed, and names no chat. */
 function chatIdFrom(raw: string | undefined): string | undefined {
   if (!raw) return raw
@@ -266,9 +267,7 @@ function fromHash(hash: string): Route | null {
   if (slug === 'tools') return sub ? { page: 'app', appKey: sub } : { page: 'apps' }
   if (slug === 'skills') return sub ? { page: 'skill', skillKey: sub } : { page: 'skills' }
   if (slug === 'memory') return { page: 'memory', memoryOf: sub === 'you' ? 'you' : 'team' }
-  const memoryOf = slug === 'settings' && sub ? memoryOfTab(sub) : null
-  if (memoryOf) return { page: 'memory', memoryOf }
-  if (slug === 'settings') return sub ? { page: 'settings', setTab: sub, setMenu: false } : { page: 'settings', setMenu: true }
+  if (slug === 'settings') return sub ? settingsRoute(sub) : { page: 'settings', setMenu: true }
   if (slug === 'chats') return sub ? { page: 'chats', chat: sub } : { page: 'chats' }
   const page = (Object.keys(PAGE_SLUG) as Page[]).find(p => PAGE_SLUG[p] === slug)
   return page ? { page } : null
@@ -358,6 +357,8 @@ function useHashRoute() {
   const menu = phone && setMenu
   const data = useAgentData()
   const agentState = useAgentState()
+  // Null while signing in: a workspace page's address waits for the person's role.
+  const role = useSyncExternalStore(agent.subscribe, () => agent.me()?.role ?? null)
   const openKey = openChatKey({ fresh, chatId }, data)
   const chatKey = chatList ? 'all' : openKey ?? 'new'
   // Unknown also covers a deleted chat, and the newest sample chat (`#/chats`) once it was deleted.
@@ -431,10 +432,17 @@ function useHashRoute() {
       notFound(settingsLabel(SETTINGS_DEFAULT))
       return
     }
+    // A workspace page is an Admin's: a Member who follows a link to one lands on what they can read of it.
+    if (page === 'settings' && tabFor(setTab, role) !== setTab) {
+      const own = tabFor(setTab, role)
+      hashBar.replace(toHash('settings', appKey, own, chatKey, menu))
+      useUi.getState().patch({ setTab: own })
+      return
+    }
     if (chatUnknown) return // replaced above
     // The hash follows the app unless someone else just set one (see shell/route-sync.ts).
     hashSync.sync({ page, appKey, connectKey, skillKey, memoryOf, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
-  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, memoryOf, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
+  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, memoryOf, setTab, role, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
 }
 
 /**
@@ -491,7 +499,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const skillKey = useUi(s => s.skillKey)
   const skill = skillBySlug(shellData, useAgentState(), skillKey)
   const phone = useUi(s => s.phone)
-  const sideCollapsed = useUi(s => s.sideCollapsed)
+  const rail = useUi(isRail)
   const chatList = useUi(s => s.chatList)
   const traceId = useUi(s => s.traceId)
   const problemOpen = useUi(s => s.openId) !== null
@@ -570,7 +578,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   // Full-shell Turrell Skyspace behind both the sidebar and main: hero on Today and blank New chat, softly quieted in an active chat, off on other pages.
   const plugins = isPluginsPage(page)
   const skyspace = page === 'today' || (page === 'chats' && !chatList && chatBlank) ? 'hero' : page === 'chats' && !chatList ? 'subtle' : null
-  const skyspaceOffset = phone ? 'none' : sideCollapsed ? 'rail' : 'full'
+  const skyspaceOffset = phone ? 'none' : rail ? 'rail' : 'full'
   return (
     <PanelSlot value={panelSlot}>
     <BannerSlot value={<Banner />}>
@@ -586,14 +594,14 @@ function Shell({ frame = false }: { frame?: boolean }) {
       <AppSplit panel={panelShown} slot={setPanelSlot} column={
       // On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line.
       <div data-page-column inert={panelFull || undefined} className={cn('relative flex h-full min-w-0 flex-col', !phone && 'side-rule pt-2', panelFull && 'invisible')}>
-        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. On Today and the
-            Plugins pages on a computer it floats over the page with no title (their own headers start at the top, as the
+        {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. On Today, Settings and
+            the Plugins pages on a computer it floats over the page with no title (their own headers start at the top, as the
             approved boards draw them); only its buttons take the pointer. */}
-        <div className={!phone && (page === 'today' || plugins) ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
+        <div className={!phone && (page === 'today' || page === 'settings' || plugins) ? 'pointer-events-none absolute inset-x-0 top-2 z-raised [&_button]:pointer-events-auto' : 'flex-none'}><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
           {/* On a computer, Today shows the banner under its own header (TodayHeader). */}
-          {/* On a Plugins page the banner starts under the floating bar's buttons. */}
-          {(phone || page !== 'today') && <div className={cn('flex-none', !phone && plugins && 'not-empty:pt-14.5')}><Banner /></div>}
+          {/* On a Plugins page and in Settings the banner starts under the floating bar's buttons. */}
+          {(phone || page !== 'today') && <div className={cn('flex-none', !phone && (plugins || page === 'settings') && 'not-empty:pt-14.5')}><Banner /></div>}
           {/* Chats, and on desktop Settings, the Library, Approvals and Today, fill what is left under the banner and scroll inside (their
               side menus and Today's docked composer stay put); other pages scroll in main. */}
           <div className={cn(page === 'chats' || (!phone && (page === 'settings' || page === 'library' || page === 'today' || page === 'approvals')) ? 'flex min-h-0 flex-1 basis-0 flex-col' : 'flex-none')}>

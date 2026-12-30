@@ -466,6 +466,27 @@ describe('a picture given by address (failure 7)', () => {
     expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['unsaved'])
     expect(w.fetched).toEqual([])
   })
+  /** A world whose picture address hands the download on to `to`. */
+  const handedOn = (to: string) => {
+    const w = world(async () => Response.json({ data: [{ url: 'https://pics.provider.example/a.jpg?sig=1' }] }))
+    const fetchPicture = w.d.fetch
+    w.d.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => String(input).startsWith('https://pics.provider.example/')
+      ? (w.fetched.push(String(input)), new Response(null, { status: 302, headers: { location: to } }))
+      : fetchPicture(input, init)) as typeof fetch
+    return w
+  }
+  it('is followed to the store it hands the download on to, and each hop is recorded', async () => {
+    const w = handedOn('https://store.provider.example/v1/a.jpg?sig=2')
+    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    expect(w.fetched).toEqual(['https://pics.provider.example/a.jpg?sig=1', 'https://store.provider.example/v1/a.jpg?sig=2'])
+    expect(w.recorded).toEqual(['allowed pics.provider.example', 'allowed store.provider.example'])
+  })
+  it.each(['http://store.provider.example/a.jpg', 'https://app.brand.example/a.jpg', 'https://10.0.0.8/a.jpg'])('is not followed to %s', async to => {
+    const w = handedOn(to)
+    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['unsaved'])
+    expect(w.fetched).toEqual(['https://pics.provider.example/a.jpg?sig=1'])
+    expect(w.logs).toContainEqual({ event: 'image_download_refused', why: 'redirect' })
+  })
 })
 
 it('a name is the prompt\'s first words in plain letters, never a path', () => {

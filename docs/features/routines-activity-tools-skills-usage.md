@@ -664,10 +664,10 @@ Tools: Shopify's page lists each tool (route 152)
             a change that moves money or reaches a customer always asks. The group's switch sets every write that isn't
             there yet, one after the other, stops at the first refusal and says how many it set, and reads Mixed when they differ. While the tool
             is paused or not connected every row says that (Paused, Off, Not yet) in place of its level. "Edit limits"
-            opens Actions and limits; route 151 still refuses a Member; a stale change shows the row as it is now;
+            opens the form under the row ("Action limits, on each tool's page" in settings.md); route 151 still refuses a Member; a stale change shows the row as it is now;
             a page whose login ended says "Shopify's sign-in ended" with an Admin's "Sign in again", and never claims
             the agent can read it
-  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the way to the limits, a
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch read back, a
             Member's switch refused), e2e/api/matrix.spec.ts through e2e/api/cases.ts, server/api/tool-list.test.ts,
@@ -1915,8 +1915,8 @@ Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's
             moment the policy is off, before any list. Slack's era is pinned to the 2025 protocol on every call, list
             and the sign-in's check (never probed with `server/discover`). Since T3b this connection is the brand's
             Slack, the only one: the hub names it in its accounts answer (connector `slack`), and `slack.channel.post`,
-            notify-Slack, the alerts mark's brand grant, the channel list and its daily limit, Settings > Slack
-            notifications, the ceiling's channel list and the Tools page's Slack channel all run on it
+            notify-Slack, the alerts mark's brand grant, the channel list and its daily limit, Settings >
+            Notifications, the ceiling's channel list and the Tools page's Slack channel all run on it
             (`hub/connectors/slack/outbox.ts` and `delivery.ts` post through `postToSlack` with the connection's token,
             after the account and channel checks). With more than one Slack connection, the brand's is the signed-in one
             with the oldest login (paused or not, so a pause stops the posts and never hands them on); one waiting for a
@@ -1968,8 +1968,8 @@ Tools: Slack (Inhouse in Slack, and your own link to it)
             another Admin's shows the latest and says so, a refused channel says why by name. Not set up: our team sets it
             up, with no switch. On while Slack refuses the app or can't be reached: a row says so with Try again, and only
             the switch works. A change in another tab or by another Admin shows by itself. The Connection column also
-            has the day, the way to the connection's own page and its website, and "Sent to <channel>" lists what that
-            connection sends. All of it shows once the settings have been read or failed, so nothing is pushed down.
+            has the day, the way to the connection's own page and its website. Where Inhouse posts is in settings.md
+            ("Settings: Notifications, and where Inhouse posts in Slack"). All of it shows once the settings have been read or failed, so nothing is pushed down.
             The demo does it all on invented channels:
             it starts on with #ops picked and the person linked, and linking finishes on the page; a scenario with no Slack
             reads "Not set up"; it starts again with a reload

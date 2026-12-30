@@ -35,7 +35,7 @@ export const RemoveBackgroundInputSchema = z.strictObject({
   images: z.array(PictureSchema).min(1).max(CALL_IMAGES_MAX).describe(`The pictures to cut out, 1 to ${CALL_IMAGES_MAX}, ${PICTURE_WORDS}`),
 })
 
-export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Inhouse agent. Tell the person, and carry on without one.'
+export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Models. Tell the person, and carry on without one.'
 const NOTHING = 'No picture was made'
 const LESS = 'Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those.'
 /** A cut-out has one price, whatever its size, so only the number can come down. */
@@ -56,7 +56,7 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'answer_full': return refusal(r.refused, `${NOTHING}: this answer already holds as many files as one answer can. Finish it, and make the rest in your next one.`)
     case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's monthly spending limit. ${less} An Admin can raise the limit in Settings.`)
     case 'answer_limit': return refusal(r.refused, `${NOTHING}: it would pass the spending limit for one answer. ${less} Your next answer has a limit of its own.`)
-    case 'job_limit': return refusal(r.refused, `${NOTHING}: it would pass this background job's spending limit. ${less} This job's limit can't be raised: a new per-job limit in Settings counts for jobs started after it.`)
+    case 'job_limit': return refusal(r.refused, `${NOTHING}: it would pass this background job's spending limit. ${less} This job's limit can't be raised: a new limit for one background job in Settings counts for jobs started after it.`)
     case 'money_held': return refusal(r.refused, `${NOTHING}: other work that's still running holds the rest of the spending limit. ${less} Some of it may be free again once that work ends.`)
     case 'busy': return refusal(r.refused, `${NOTHING}: several calls of this answer are running. Try once more; if it fails again, tell the person.`)
     case 'stopped': return refusal(r.refused, `${NOTHING}: the task was stopped.`)

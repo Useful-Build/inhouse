@@ -520,9 +520,9 @@ async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayB
   }
   const signal = d.timeout(DOWNLOAD_MS)
   const url = new URL(address)
-  // Which host OpenRouter serves its pictures from isn't promised, so the address is held to the rules every fetch
-  // here is (https, a public host, never one of Inhouse's own) with its own host as the list, and each request is recorded.
-  const res = await fetchChecked(url, [url.hostname], signal, d)
+  // Which host OpenRouter serves its pictures from isn't promised, and its address hands the download on to its store, so
+  // every hop is held to the rules every fetch here is (https, a public host by name, never one of Inhouse's own) and recorded.
+  const res = await fetchChecked(url, null, signal, d)
   if (typeof res === 'string' || !res.ok || res.body === null) {
     d.log({ event: 'image_download_refused', why: typeof res === 'string' ? res : res.status })
     if (typeof res !== 'string') await res.body?.cancel()

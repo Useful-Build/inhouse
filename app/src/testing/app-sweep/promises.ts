@@ -3,6 +3,8 @@
 // adding a promise, find where the server keeps it and name that file; when nothing keeps it, the app has a bug or the
 // schema is looser than the truth, and that is what to fix.
 import type { z } from 'zod'
+import { CAN_KEYS } from '../../../shared/contract/keys'
+import type { Can, Role } from '../../../shared/contract/me'
 import { TOOL_CATALOG } from '../../../server/api/tools-catalog'
 import { PLACES } from '../../agent/http/library'
 import { ANSWERS } from '../../agent/http/schemas'
@@ -58,14 +60,18 @@ const PROMISES: Promises = {
   },
 }
 
-/** A server whose every answer is made by `choose`. */
-export function serverOf(choose: Choose): Server {
+/** Who asks, for a page only one role has: an Admin may do everything `can` names and a Member nothing (server/auth/matrix.test.ts). */
+const seenAs = (me: Body<'me'>, role: Role): Body<'me'> => ({ ...me, role, can: Object.fromEntries(CAN_KEYS.map(k => [k, role === 'admin'])) as Can })
+
+/** A server whose every answer is made by `choose`. `role`: the person asking has this one, whatever `choose` says. */
+export function serverOf(choose: Choose, role?: Role): Server {
   const given = new Map<string, unknown>()
   const server = (path: string, schema: Answer): unknown => {
     if (given.has(path)) return given.get(path)
     const made = answer(ANSWERS[schema], schema, (at, of, hides) => (NEVER_EMPTY.has(at) ? 0 : choose(at, of, hides)))
     const keep = PROMISES[schema] as ((body: unknown, path: string, server: Server) => unknown) | undefined
-    const body = keep ? keep(made, path, server as Server) : made
+    const kept = keep ? keep(made, path, server as Server) : made
+    const body = schema === 'me' && role ? seenAs(kept as Body<'me'>, role) : kept
     // A list ends: the page after the first is the last, and holds nothing the first one did.
     given.set(path, /[?&](?:cursor=|after=[1-9])/.test(path)
       ? { ...Object.fromEntries(Object.entries(body as object).map(([k, v]) => [k, Array.isArray(v) ? [] : v as unknown])), nextCursor: null, next: undefined } : body)

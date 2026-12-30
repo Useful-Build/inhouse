@@ -304,17 +304,17 @@ Chat: long jobs and helpers (Stage 1 M1-P, product; demo PR 2, demo)
             live carry-on runs on the demo clock
 
 Backend core: photo (P2, test build)
-  Path:     Settings -> General -> Photo
+  Path:     Settings -> Account -> Photo
   Selector: file input "Photo file", Remove, the avatar in the account menu
   Expected: a PNG, JPEG or WebP under the cap uploads to R2 and shows in the avatar after a reload; the Worker serves it
             with `nosniff`
   Covered:  e2e/ship/backend-core.spec.ts (S4), e2e/api/photo.spec.ts
 
 Backend core: audit log and its CSV (P2, test build)
-  Path:     Settings -> Audit log -> Download CSV
+  Path:     Settings -> Change history -> Download CSV
   Selector: rows (person, what, detail, time), button "Download CSV"
   Expected: a change shows as a line with the person's name and the time; the CSV has the header When, Who, What, Detail
-            and the same lines; the download is offered to a Member too (matrix rows 19 and 20); nothing can edit or
+            and the same lines; the page is an Admin's, while the server still answers a Member (matrix rows 19 and 20); nothing can edit or
             delete a line
   Covered:  e2e/ship/backend-core.spec.ts (S3, S5, S7), e2e/api/audit.spec.ts
 
@@ -426,7 +426,8 @@ Sidebar
             group 2 and the avatar; the account row is selected on Settings and Usage; its avatar shows the person's own
             initials from the first paint, before the members list is read (`avatarName`,
             `src/state/avatar-name.test.ts`), never the first letter of their id; a skill's page keeps Skills selected;
-            collapses to a rail with focus kept on the button, stays collapsed after a reload, expands with the
+            collapses to a rail with focus kept on the button, stays collapsed after a reload, shows as the rail on Settings
+            whatever the person chose (no expand button there; `src/shell/rail.ts`), expands with the
             shortcut; on desktop the full sidebar's right edge resizes it (the split's first handle,
             `src/shell/split.tsx`: a `col-resize` cursor and a soft line on hover (`border-strong`; a little stronger,
             `faint`, while dragging; both handles' line is one rule in `src/index.css`), a drag, ArrowLeft and ArrowRight by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel

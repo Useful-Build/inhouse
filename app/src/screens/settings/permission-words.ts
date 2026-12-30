@@ -7,19 +7,22 @@ import { display } from '../../state/display'
 import { unitsText } from '../chat/ask-card'
 
 /**
- * The line under a permission's title: the tool, where it applies, its limits and, for someone else's, whose it is. The
- * limits are what really applies: the day's count under the ceiling, and the largest
- * single call ("Up to 50 orders a day, 5 per action (within the team's daily limit)").
+ * The line under a permission's title: where it applies and its limits, which are what really applies (the day's count under
+ * the ceiling, and the largest single call): "#ops-alerts · Up to 50 posts a day, 5 at a time". Someone else's starts with
+ * whose it is.
  */
 export function permissionDesc(p: Permission, meId: string | undefined, nameOf: (id: string) => string | undefined): string {
   const { effectivePerDay, unitsMax, unitsLabel } = p.limits
-  const parts = [p.tool.label, p.scope, `Up to ${unitsText(effectivePerDay, unitsLabel)} a day, ${fmtCount(unitsMax, display())} per action (within the team's daily limit)`]
+  const parts = [p.scope, `Up to ${unitsText(effectivePerDay, unitsLabel)} a day, ${fmtCount(unitsMax, display())} at a time`]
   // A routine grant covers that routine's runs only.
-  if (p.routine) parts.push(`Only in “${p.routine.name}” routine`)
-  if (p.holder.kind === 'brand') parts.push('Whole team')
-  else if (p.holder.memberId !== meId) parts.push(nameOf(p.holder.memberId) ?? 'A teammate')
+  if (p.routine) parts.push(`Only in the routine “${p.routine.name}”`)
+  if (p.holder.kind === 'brand') parts.unshift('Whole team')
+  else if (p.holder.memberId !== meId) parts.unshift(nameOf(p.holder.memberId) ?? 'A teammate')
   return parts.join(' · ')
 }
+
+/** Whether a permission is this person's own: the rest are the team's, which only an Admin sees. */
+export const isOwn = (p: Permission, meId: string | undefined): boolean => p.holder.kind === 'member' && p.holder.memberId === meId
 
 /** What a refused Remove says. A stale one shows the permission as it is now (the list is read again). */
 export function removeRefusal(e: unknown): string {

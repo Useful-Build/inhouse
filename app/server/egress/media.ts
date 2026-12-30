@@ -175,14 +175,17 @@ export async function saveToolMedia(grant: Pick<RunGrant, 'chatId' | 'turnId'>, 
   return out
 }
 
-/** The response for `url` after its redirects, each hop checked and recorded before it is sent; or why there is none. */
-export async function fetchChecked(url: URL, hosts: readonly string[], signal: AbortSignal, d: Pick<MediaDeps, 'fetch' | 'ownHosts' | 'record'>): Promise<Response | MediaRefusal> {
+/**
+ * The response for `url` after its redirects, each hop checked and recorded before it is sent; or why there is none. `hosts`
+ * null takes any public host by name, and then a redirect may move to another one, held to the same checks.
+ */
+export async function fetchChecked(url: URL, hosts: readonly string[] | null, signal: AbortSignal, d: Pick<MediaDeps, 'fetch' | 'ownHosts' | 'record'>): Promise<Response | MediaRefusal> {
   const own = d.ownHosts()
   // The DNS lookups are held to the same time as the request: one that hangs can't hold the tool's answer.
   const timed = ((input: RequestInfo | URL, init?: RequestInit) => d.fetch(input, { ...init, signal })) as typeof fetch
   let at = url
   for (let hop = 0; ; hop++) {
-    const refused = await checkUrl(at, [...hosts], own, timed)
+    const refused = await checkUrl(at, hosts === null ? null : [...hosts], own, timed)
     if (refused !== null) return refused === 'dns' ? 'dns' : hop === 0 ? 'address' : 'redirect'
     await d.record({ host: at.hostname.replace(/\.$/, '').toLowerCase(), verdict: 'allowed', code: null })
     const res = await timed(at.href, { method: 'GET', redirect: 'manual', headers: MEDIA_HEADERS })
@@ -197,7 +200,7 @@ export async function fetchChecked(url: URL, hosts: readonly string[], signal: A
       return 'redirect'
     }
     // A file's redirect stays on the host that sent it: a listed host can't hand the request to another one.
-    if (next.hostname !== at.hostname) return 'redirect'
+    if (hosts !== null && next.hostname !== at.hostname) return 'redirect'
     at = next
   }
 }

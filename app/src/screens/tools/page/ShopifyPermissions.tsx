@@ -3,21 +3,21 @@
 // one that is off is Blocked. Always allow isn't a level an Admin sets for a change: a person turns it on from an approval
 // card, for one exact kind of change, and a change that moves money or reaches a customer always asks. So the switch
 // shows it greyed with why. An Admin sets a row or a whole group; a Member reads the same levels. A change's limits are
-// behind its arrow, and set on Settings > Actions and limits. The page holds the list (`useShopifyActions`), since its
+// behind its arrow, and an Admin sets them there. The page holds the list (`useShopifyActions`), since its
 // Overview and the tab's count read it too.
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import { agent } from '../../../agent'
-import type { AgentErrorCode, CeilingRow, ToolList } from '../../../agent/types'
+import type { AgentErrorCode, CeilingRow, CeilingValues, ToolList } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
-import { CONFLICT } from '../../../../shared/contract/error-codes'
 import { useUi } from '../../../state/store'
 import { useLiveRead } from '../../../state/store-hooks'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '../../../ui'
 import { Confirm } from '../../../ui/fields'
-import { approvalFact, changeRefusal, valuesOf } from '../../settings/ceiling-words'
-import { ActionGroup, ActionRow, RowFacts } from './ActionRows'
-import { limitFacts, shortLimit } from './limit-words'
+import { ActionGroup, ActionRow } from './ActionRows'
+import { approvalFact, valuesOf } from './ceiling-words'
+import { Limits, useOpenForms } from './Limits'
+import { shortLimit } from './limit-words'
+import { saveCeiling, saveLimits } from './save-limits'
 import { LevelSwitch, LevelText } from './LevelSwitch'
 import type { LevelNotes } from './LevelSwitch'
 import { heldOf, SHOWN } from './levels'
@@ -61,8 +61,9 @@ export function useShopifyActions(on: boolean) {
   // Another role's list is never kept behind a failed read: a new role starts from nothing shown.
   const [readAs, setReadAs] = useState(role)
   if (readAs !== role) { setReadAs(role); setState({ status: 'loading' }) }
-  // Read again when a limit or the connection changes elsewhere; never under a level that is still saving.
-  useLiveRead(['permissions', 'tools'], read, { on, key: role, hold: blocking !== null || busy })
+  const { typing, onForm } = useOpenForms()
+  // Read again when a limit or the connection changes elsewhere; never under a level that is still saving or limits being typed.
+  useLiveRead(['permissions', 'tools'], read, { on, key: role, hold: blocking !== null || busy || typing })
 
   /** The row as the server has it now. */
   const put = (row: CeilingRow) => setState(s => (s.status === 'ready' ? { status: 'ready', list: { ...s.list, writes: s.list.writes.map(w => (w.operation === row.operation ? row : w)) } } : s))
@@ -74,18 +75,9 @@ export function useShopifyActions(on: boolean) {
     setBusy(true)
     try {
       for (const [done, row] of rows.entries()) {
-        try {
-          const saved = await agent.setCeiling(row.operation, { ...valuesOf(row), enabled, ifRev: row.rev })
-          put(saved); now.push(saved)
-        }
-        catch (e) {
-          const current = e instanceof AgentError && e.code === CONFLICT && e.current ? (e.current as unknown as CeilingRow) : null
-          if (current) put(current)
-          else if (e instanceof AgentError && e.code === CONFLICT) void read()
-          const before = done > 0 ? `${done} of ${rows.length} actions ${enabled ? 'ask first' : 'are blocked'}. Stopped at ${row.title}: ` : ''
-          showToast(before + changeRefusal(e), { icon: 'info', tier: 'error' })
-          return
-        }
+        const saved = await saveCeiling(row, { ...valuesOf(row), enabled }, { put, read }, done > 0 ? `${done} of ${rows.length} actions ${enabled ? 'ask first' : 'are blocked'}. Stopped at ${row.title}: ` : '')
+        if (!saved) return
+        now.push(saved)
       }
       const what = rows.length === 1 ? `${rows[0]!.title} ${enabled ? 'asks first' : 'is blocked'}.` : `${rows.length} actions ${enabled ? 'ask first' : 'are blocked'}.`
       // Blocking also removes the auto-approvals under it, which nothing here can bring back, so only the other way has an undo.
@@ -99,6 +91,11 @@ export function useShopifyActions(on: boolean) {
     else void save(changed, level)
   }
 
+  const limit = async (row: CeilingRow, next: CeilingValues): Promise<boolean> => {
+    setBusy(true)
+    try { return await saveLimits(row, next, { put, read }) } finally { setBusy(false) }
+  }
+
   const retry = () => { setState({ status: 'loading' }); void read() }
   const question = blocking !== null && (() => {
     const one = blocking.length === 1 ? blocking[0]! : null
@@ -110,15 +107,15 @@ export function useShopifyActions(on: boolean) {
       </Confirm>
     )
   })()
-  return { state, retry, busy, pick, question }
+  return { state, retry, busy, pick, limit, onForm, question }
 }
 
 /** `readTag`: Shopify's own state as its reads show it ("On", "Paused"). */
-export function ShopifyPermissions({ list, busy, pick, readTag }: { list: ToolList; busy: boolean; pick: (rows: readonly CeilingRow[], level: Level) => void; readTag: string }) {
-  const openSettings = useUi(s => s.openSettings)
+export function ShopifyPermissions({ list, busy, pick, limit, onForm, readTag }: { list: ToolList; busy: boolean; pick: (rows: readonly CeilingRow[], level: Level) => void; limit: (row: CeilingRow, next: CeilingValues) => Promise<boolean>; onForm: (by: 1 | -1) => void; readTag: string }) {
   const [all, setAll] = useState(false)
   const { reads, writes, can } = list
-  // Shopify paused or not connected: nothing runs, whatever a change's own level says, so every row shows that instead.
+  // Shopify paused or not connected: nothing runs, whatever a level says, so a row shows that instead. An Admin's changes keep
+  // their switch: what must not run once it's back is blocked before it is.
   const held = heldOf(readTag)
   const heldBadge = held !== null && <Badge variant="outline" size="lg" data-ability-held>{held}</Badge>
   const levels = new Set(writes.map(levelOf))
@@ -132,16 +129,13 @@ export function ShopifyPermissions({ list, busy, pick, readTag }: { list: ToolLi
             end={heldBadge || (can.edit ? <LevelSwitch value="allow" label={`Permission for ${r.title}`} busy={false} onPick={NOTHING} notes={READ_NOTES} /> : <LevelText level="allow" />)} />
         ))}
       </ActionGroup>
-      <ActionGroup kind="write" count={String(writes.length)} level={held === null ? writeLevel : null} busy={busy} onPick={can.edit ? l => pick(writes, l) : undefined} notes={GROUP_NOTES}
+      <ActionGroup kind="write" count={String(writes.length)} level={held === null || can.edit ? writeLevel : null} busy={busy} onPick={can.edit ? l => pick(writes, l) : undefined} notes={GROUP_NOTES}
         fold={folds ? { total: writes.length, all, toggle: () => setAll(a => !a) } : undefined}>
         {(folds && !all ? writes.slice(0, SHOWN) : writes).map(w => (
           <ActionRow key={w.operation} hooks={{ 'data-ability': w.operation }} title={w.title} text={shortLimit(w)}
-            end={heldBadge || (can.edit ? <LevelSwitch value={levelOf(w)} label={`Permission for ${w.title}`} busy={busy} onPick={l => pick([w], l)} notes={notesOf(w)} /> : <LevelText level={levelOf(w)} />)}
+            end={can.edit ? <LevelSwitch value={levelOf(w)} label={`Permission for ${w.title}`} busy={busy} onPick={l => pick([w], l)} notes={notesOf(w)} /> : heldBadge || <LevelText level={levelOf(w)} />}
             what={`limits for ${w.title}`}
-            detail={<div data-limits>
-              <RowFacts facts={limitFacts(w)} action={can.edit && <Button variant="outline" aria-label={`Edit limits: ${w.title}`} onClick={() => openSettings('team-ceiling')}>Edit limits</Button>} />
-              <p data-approval-fact className="mt-3 text-sm text-pretty text-muted-foreground">{approvalFact(w).long}</p>
-            </div>} />
+            detail={<Limits row={w} busy={busy} onForm={onForm} onSave={can.edit ? next => limit(w, next) : undefined} />} />
         ))}
       </ActionGroup>
     </div>

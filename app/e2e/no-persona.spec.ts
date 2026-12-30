@@ -25,9 +25,9 @@ const noTools = (s: Scenario) => dayOne(s) || s === 'Tools unreadable'
 const nothingYet = (s: Scenario) => dayOne(s) || s === 'Loading'
 
 const SETTINGS: [string, string][] = [
-  ['you-general', 'General'], ['you-permissions', 'Auto-approvals'],
-  ['team-agent', 'Inhouse agent'], ['team-modes', 'Models'], ['team-members', 'Members'],
-  ['team-spend', 'Spending limits'], ['team-data', 'Data and privacy'], ['team-audit', 'Audit log'],
+  ['you-general', 'Account'], ['you-permissions', 'Auto-approvals'],
+  ['team-general', 'General'], ['team-members', 'Members'], ['team-modes', 'Models'], ['team-web', 'Web access'],
+  ['team-slack', 'Notifications'], ['team-spend', 'Spending'], ['team-data', 'Data and privacy'], ['team-audit', 'Change history'],
 ]
 /** Each route with the marker that proves that route has rendered (not the page before it). */
 const ROUTES: [string, (p: Page) => Locator][] = [

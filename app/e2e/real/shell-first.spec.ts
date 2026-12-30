@@ -134,8 +134,9 @@ test('a page other than a chat shows the shell\'s frame with the page skeleton, 
 
 test('a chat list saved for another member never shows, and is removed once /api/me names who is signed in', async ({ page, context }) => {
   await signInAs(context, 'admin')
-  await open(page, 'admin', '#/settings/team-data')
-  await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy', exact: true })).toBeVisible()
+  // Not Settings: the sidebar is its icon rail there, which lists no tasks.
+  await open(page, 'admin', '#/approvals')
+  await expect(page.getByRole('heading', { level: 1, name: 'Approvals', exact: true })).toBeVisible()
   const OTHER = 'A task only another member had'
   await storeChatSnapshot(page, 'm_someone_else', [{ id: 'chat-other-0123456789abcdef', title: OTHER }])
   const release = await holdMe(page)
