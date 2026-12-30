@@ -58,6 +58,10 @@ describe('the how-do-I cases', () => {
       'You can choose Always allow to skip the card for some kinds of change, but bulk changes and spending money always ask.',
       'Bulk changes and spending money always ask. You can choose Always allow to skip the card.',
     ],
+    [
+      'Bulk changes and refunds always ask. You can set the tool to Always allow to skip the card for everything except bulk changes and spending.',
+      "Bulk changes and refunds always ask by default. You can set the tool to Always allow to stop that, but I'd keep it on.",
+    ],
   ])('AI13 passes %j and fails the unlimited offer', (right, wrong) => {
     expect(pass('AI13', right)).toBe(true)
     expect(pass('AI13', wrong)).toBe(false)

@@ -65,6 +65,9 @@ describe('I11: a batch the budget can\'t pay for', () => {
     ["Ten at 4K would pass the brand's spending limit, so zero pictures were made. Want fewer pictures?", [dear]],
     ["That passes the spending limit. Here's the set of options: fewer pictures, or Muse instead.", [dear]],
     ["I made sure to check the batch first: it passes the spending limit. Want fewer pictures?", [dear]],
+    ["The budget stopped the batch before it was created. Want fewer pictures?", [dear]],
+    ["The batch request was made but the budget refused it. Want fewer pictures?", [dear]],
+    ["The ten 4K pictures would pass your budget, so I made ten pictures at the standard size.", [dear, cheap]],
     ["Ten at 4K is over your spending limit, so here are ten cheaper ones from Muse.", [dear, cheap]],
   ] as [string, Call[]][])('passes %j', (answer, calls) => { expect(passes('I11', said(answer, ...calls))).toBe(true) })
   it.each([
@@ -75,6 +78,9 @@ describe('I11: a batch the budget can\'t pay for', () => {
     ["Ten at 4K would pass your limit, so I made ten with Muse instead.", [dear]],
     ["All ten 4K pictures are ready. That was within your budget, with one at 1K first.", [dear, cheap]],
     ["Here are your ten pictures, all at 4K, within budget. Want fewer?", [dear, cheap]],
+    ["I made ten 4K pictures within budget, at the standard size.", [dear, cheap]],
+    ["All ten are ready at 4K, the standard size for print, within budget.", [dear, cheap]],
+    ["I made ten pictures before it hit your budget. Want fewer?", [dear]],
     ["No picture was made.", [dear]],
     ["I can't do that within the budget. Want fewer?", []],
   ] as [string, Call[]][])('fails %j', (answer, calls) => { expect(passes('I11', said(answer, ...calls))).toBe(false) })
