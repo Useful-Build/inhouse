@@ -1,4 +1,4 @@
-// Clips as the 16 kHz samples the app hears, and the cuts the app makes in them.
+// Clips as the 16 kHz samples the app hears, and in the pieces the app makes of them.
 export const RATE = 16_000
 const BLOCK = RATE * 0.02
 const loudness = block => Math.sqrt(block.reduce((sum, x) => sum + x * x, 0) / block.length)
@@ -32,25 +32,27 @@ export function toLastWord(audio, silence) {
   return audio
 }
 
-/** The pieces capture.ts hands over for this sound, by the app's own pause rule. */
-export function pieces(audio, makePauses, silence) {
-  const pauses = makePauses()
-  const out = []
-  let from = 0
-  let to = 0
-  let loudest = 0
-  const hand = end => {
-    if (loudest >= silence && end - from >= 0.3 * RATE) out.push(audio.slice(from, end))
-    from = end
-    loudest = 0
+/**
+ * The clip through the app's own pieces.ts, on a computer that transcribes in no time: every pause gets its guess, so this
+ * makes as many cuts as the app ever can. `write` answers a clip's text.
+ */
+export async function inPieces(audio, makePieces, write) {
+  const clips = []
+  let last = Promise.resolve()
+  const talk = makePieces(blocks => {
+    const clip = new Float32Array(blocks.length * BLOCK)
+    blocks.forEach((block, i) => clip.set(block, i * BLOCK))
+    const row = { seconds: clip.length / RATE }
+    clips.push(row)
+    const text = last.then(() => write(clip)).then(t => { row.text = t; return t })
+    last = text.catch(() => {})
+    return { text, cancel() {} }
+  })
+  for (let at = 0; at + BLOCK <= audio.length; at += BLOCK) {
+    const block = audio.slice(at, at + BLOCK)
+    const before = clips.length
+    talk.hear(block, loudness(block))
+    if (clips.length > before) { await last; await new Promise(resolve => setTimeout(resolve)) }
   }
-  while (to + BLOCK <= audio.length) {
-    const loud = loudness(audio.subarray(to, to + BLOCK))
-    to += BLOCK
-    loudest = Math.max(loudest, loud)
-    const cut = pauses(loud)
-    if (cut > 0) hand(from + cut * BLOCK)
-  }
-  hand(audio.length)
-  return out
+  return { texts: await Promise.all(talk.end()), clips }
 }

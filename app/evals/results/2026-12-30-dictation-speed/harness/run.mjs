@@ -6,11 +6,12 @@
 //     --code now=worktree,before=<commit>   the sides to compare, taking turns (default: now=worktree)
 //     --only stages,live,texts              the parts to run (default: all)
 //     --rounds 3                            how often each part repeats
+//     --whole                               also hears the long clips whole, to compare (the texts never change)
 //     --check                               only checks the inputs: no build, server or browser
 import { execFileSync } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
-import { loadavg, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { DICTATION_MODEL_FILES } from '../../../../shared/dictation/model.ts'
@@ -22,7 +23,7 @@ const APP = resolve(HERE, '../../../..')
 const { values: opts } = parseArgs({
   options: {
     model: { type: 'string' }, clips: { type: 'string' }, out: { type: 'string' }, code: { type: 'string', default: 'now=worktree' },
-    only: { type: 'string', default: 'stages,live,texts' }, rounds: { type: 'string', default: '3' }, check: { type: 'boolean', default: false },
+    only: { type: 'string', default: 'stages,live,texts' }, rounds: { type: 'string', default: '3' }, whole: { type: 'boolean', default: false }, check: { type: 'boolean', default: false },
   },
 })
 if (!opts.model || !opts.clips || !opts.out) throw new Error('Needs --model, --clips and --out.')
@@ -55,12 +56,23 @@ for (const side of sides) {
   })
 }
 
-// The clock means nothing while other builds or test runs share the cores.
-const QUIET = 4
-for (let waited = 0; loadavg()[0] > QUIET; waited += 15) {
-  if (waited >= 1200) throw new Error(`The machine is still busy after 20 minutes (load ${loadavg()[0].toFixed(1)}).`)
-  if (waited % 60 === 0) console.error(`Waiting for a quiet machine: load ${loadavg()[0].toFixed(1)}, needs ${QUIET}.`)
-  await new Promise(done => setTimeout(done, 15_000))
+/** How many cores everything but this run is using. */
+function othersBusy() {
+  const rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,%cpu='], { encoding: 'utf8' }).trim().split('\n').map(l => l.trim().split(/\s+/).map(Number))
+  const ours = new Set([process.pid])
+  for (let size = 0; size !== ours.size;) { size = ours.size; for (const [pid, parent] of rows) if (ours.has(parent)) ours.add(pid) }
+  return rows.reduce((sum, [pid, , cpu]) => sum + (ours.has(pid) ? 0 : cpu), 0) / 100
+}
+/** The clock means nothing while other builds or test runs share the cores: every timed part waits for them to end. */
+const QUIET = 1.5
+async function quiet() {
+  for (let waited = 0; ; waited += 10) {
+    const busy = othersBusy()
+    if (busy <= QUIET) return
+    if (waited >= 900) throw new Error(`Other programs still use ${busy.toFixed(1)} cores after 15 minutes.`)
+    if (waited % 60 === 0) console.error(`  waiting for a quiet machine: other programs use ${busy.toFixed(1)} cores`)
+    await new Promise(done => setTimeout(done, 10_000))
+  }
 }
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm' }
@@ -81,16 +93,19 @@ const base = `http://127.0.0.1:${server.address().port}`
 const RAW = join(HERE, '../raw')
 mkdirSync(RAW, { recursive: true })
 const machine = execFileSync('sysctl', ['-n', 'machdep.cpu.brand_string', 'hw.ncpu'], { encoding: 'utf8' }).trim().split('\n')
-const results = { at: new Date().toISOString(), machine, sides: sides.map(s => ({ ...s, commit: execFileSync('git', ['rev-parse', s.ref === 'worktree' ? 'HEAD' : s.ref], { cwd: APP, encoding: 'utf8' }).trim() })), load: [], stages: [], live: [], texts: [], console: [], errors: [] }
+const results = { at: new Date().toISOString(), machine, sides: sides.map(s => ({ ...s, commit: execFileSync('git', ['rev-parse', s.ref === 'worktree' ? 'HEAD' : s.ref], { cwd: APP, encoding: 'utf8' }).trim() })), busy: [], stages: [], live: [], texts: [], console: [], errors: [] }
 const save = () => writeFileSync(join(RAW, `${opts.out}.json`), `${JSON.stringify(results, null, 1)}\n`)
 
 const { chromium } = await import('playwright')
 const profile = mkdtempSync(join(tmpdir(), 'dictation-speed-'))
 let browser
 /** Opens a fresh page, runs `job` in it and closes it. A part that fails is written down, and the run goes on. */
-async function onPage(what, path, job) {
+async function onPage(what, path, job, timed = true) {
   console.error(`${new Date().toISOString().slice(11, 19)} ${what}`)
-  results.load.push({ what, load: loadavg()[0] })
+  if (timed) await quiet()
+  const cores = [othersBusy()]
+  // Sampled while it runs too, so a build that started halfway shows in the results.
+  const watch = setInterval(() => cores.push(othersBusy()), 5000)
   const page = await browser.newPage()
   page.on('pageerror', e => results.errors.push({ what, error: `page: ${e.message}` }))
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') results.console.push({ what, text: m.text() }) })
@@ -102,7 +117,9 @@ async function onPage(what, path, job) {
     console.error(`  FAILED: ${e.message}`)
     results.errors.push({ what, error: String(e.message) })
   } finally {
+    clearInterval(watch)
     await page.close()
+    results.busy.push({ what, cores: cores.map(c => Math.round(c * 10) / 10) })
     save()
   }
 }
@@ -120,13 +137,13 @@ try {
     }
   }
   if (only.has('live')) {
-    await onPage('set up', `/${last.label}/index.html`, async page => { results.setUp = await page.evaluate(() => window.harness.setUp()) })
+    await onPage('set up', `/${last.label}/index.html`, async page => { results.setUp = await page.evaluate(() => window.harness.setUp()) }, false)
     const session = (side, round, threads, clips) => onPage(`live: ${side.label}, round ${round + 1}, ${threads} thread${threads > 1 ? 's' : ''}`, `/${side.label}/${threads > 1 ? 'index' : 'one'}.html`, async page => {
       for (const [i, clip] of clips.entries()) {
         const row = await page.evaluate(c => window.harness.dictate(c), clip)
         if (row.isolated !== threads > 1) throw new Error('The page has the wrong number of threads')
         // The first dictation after a page load is the cold one.
-        results.live.push({ side: side.label, round, threads, cold: i === 0, clip: clip.name, kind: clip.kind, ...row })
+        results.live.push({ side: side.label, others: othersBusy(), round, threads, cold: i === 0, clip: clip.name, kind: clip.kind, ...row })
         console.error(`  ${i === 0 ? 'cold' : 'warm'} ${clip.name}, Stop ${clip.lag} s after the last word: ${Math.round(row.ms)} ms`)
       }
     })
@@ -137,8 +154,8 @@ try {
   }
   if (only.has('texts')) {
     await onPage(`texts: ${last.label}`, `/${last.label}/index.html`, async page => {
-      results.texts = (await bench(page, { threads: 4, texts: [...SHORT, ...LONG, ...LONG.map(c => ({ ...c, whole: true }))] })).texts
-    })
+      results.texts = (await bench(page, { threads: 4, texts: [...SHORT, ...LONG, ...(opts.whole ? LONG.map(c => ({ ...c, whole: true })) : [])] })).texts
+    }, false)
   }
 } finally {
   await browser?.close()

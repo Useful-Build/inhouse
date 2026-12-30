@@ -21,7 +21,7 @@ function corpus(pairs) {
 }
 
 export function summary(results) {
-  const out = [`# ${results.at}, ${results.machine.join(', ')} cores, Chrome ${results.browser}`, `Load average: ${results.load.map(l => l.load.toFixed(1)).join(' ')}`]
+  const out = [`# ${results.at}, ${results.machine.join(', ')} cores, Chrome ${results.browser}`, ...(results.load ? [`Load average: ${results.load.map(l => l.load.toFixed(1)).join(' ')}`] : []), ...(results.busy ?? []).map(b => `Cores other programs used, ${b.what}: median ${median(b.cores)}, most ${Math.max(...b.cores)}`)]
   if (results.stages.length > 0) {
     out.push('', '## Where the time goes (median)', '')
     out.push(...table(['Setup', 'Clip', 'All', 'Picture', 'Encoder', 'Bridge', 'Decoder', 'First step', 'Steps', 'Each step', 'First round, all'], results.stages.flatMap(s =>
@@ -57,7 +57,9 @@ export function summary(results) {
     const people = [...REFERENCES.values()].filter(r => r.set !== 'ecommerce')
     out.push(`Real speech, repo scorer: ${corpus(people.map(r => [r.reference, textOf(r.file)]))} over ${people.length} clips`)
     const long = whole => LONG.map(c => [c.files.map(f => REFERENCES.get(f).reference).join(' '), results.texts.find(t => t.name === c.name && t.whole === whole)?.text ?? ''])
-    out.push(`Long clips, repo scorer: ${corpus(long(false))} in the app's pieces, ${corpus(long(true))} heard whole, over ${LONG.length} clips`)
+    out.push(`Long clips, repo scorer: ${corpus(long(false))} in the app's pieces${results.texts.some(t => t.whole) ? `, ${corpus(long(true))} heard whole` : ''}, over ${LONG.length} clips`)
+    const cut = results.texts.filter(t => t.texts?.length > 1)
+    out.push(`Cut into pieces: ${cut.length} clips, ${cut.reduce((n, t) => n + t.texts.length - 1, 0)} cuts`)
   }
   if (results.errors.length > 0) out.push('', '## Errors', '', ...results.errors.map(e => `- ${e.what}: ${e.error}`))
   return out.join('\n') + '\n'

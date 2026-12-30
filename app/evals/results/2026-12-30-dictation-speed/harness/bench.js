@@ -2,11 +2,13 @@
 // every decoder step. The same worker writes the texts for the accuracy scores.
 import { DICTATION_MODEL_FILES, modelFilePath } from '@code/shared/dictation/model.ts'
 import { readTables } from '@code/src/dictation/features.ts'
-import { makePauses, SILENCE } from '@code/src/dictation/pauses.ts'
 import { readTokenizer } from '@code/src/dictation/tokens.ts'
 import { transcribe } from '@code/src/dictation/transcribe.ts'
 import { unpack } from '@code/src/dictation/unpack.ts'
-import { joined, pieces, RATE } from './sound.js'
+import { inPieces, joined, RATE } from './sound.js'
+
+/** Not there in the code before this change, which can only be timed. */
+const [now] = Object.values(import.meta.glob('@code/src/dictation/pieces.ts', { eager: true }))
 
 const get = async name => {
   const answer = await fetch(modelFilePath(name))
@@ -67,11 +69,12 @@ export function serve(ort, wasmPaths, encoderOn) {
         out.texts = []
         for (const clip of job.texts) {
           const audio = await joined(clip.files, clip.gap)
-          const parts = clip.whole ? [audio] : pieces(audio, makePauses, SILENCE)
-          const row = { name: clip.name, whole: Boolean(clip.whole), seconds: audio.length / RATE, pieces: parts.map(p => p.length / RATE) }
+          const row = { name: clip.name, whole: Boolean(clip.whole), seconds: audio.length / RATE }
           try {
-            const texts = []
-            for (const part of parts) texts.push((await run(model, part)).text)
+            const write = async part => (await run(model, part)).text
+            const { texts, clips } = clip.whole ? { texts: [await write(audio)], clips: [] } : await inPieces(audio, now.makePieces, write)
+            row.texts = texts
+            row.clips = clips
             row.text = texts.filter(t => t !== '').join(' ')
           } catch (e) { row.error = String(e) }
           out.texts.push(row)
