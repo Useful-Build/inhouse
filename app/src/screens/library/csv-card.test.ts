@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A CSV card's columns. Ways it can fail: a header or a number is cut while a column that doesn't fit is still drawn; the widths don't
+// A CSV card's columns. Ways it can fail: a header, a number or a short value is cut while a column that doesn't fit is still drawn; the widths don't
 // fill the sheet; the sizes the widths are worked out from aren't the ones the table is drawn at; or a file with one very
 // long header shows a single column, or none.
 import { fc, test as prop } from '@fast-check/vitest'
@@ -30,7 +30,8 @@ function drawn(text: string) {
 
 test('every header a card shows fits whole, and a column with no room is left out', () => {
   const d = drawn('date,day,orders,sales_total,cancelled\n2026-12-21,Monday,5,438.00,1\n2026-12-24,Thursday,8,765.50,0\n')
-  expect(d.heads).toEqual(['date', 'day', 'orders', 'sales_total'])
+  // Whole dates and days leave no room for the fourth column.
+  expect(d.heads).toEqual(['date', 'day', 'orders'])
   expect(d.cells).toBe(d.heads.length)
   d.heads.forEach((h, i) => expect(fits(h, d.widths[i]!), h).toBe(true))
   expect(d.widths.reduce((a, b) => a + b, 0)).toBeCloseTo(100)
@@ -50,6 +51,16 @@ test('a number is never cut: its column takes the room it needs, before words an
   expect(fits(long, short[1]!)).toBe(true)
   expect(columnWidths(['A header long enough to need the room', 'Rate'], [['A1', long]])).toHaveLength(1)
   expect(columnWidths(['Id'], [['1'.repeat(80)]])).toEqual([100])
+})
+
+test('a short date or day is never cut beside a long header', () => {
+  const head = ['date', 'day', 'orders', 'order_total_usd']
+  const rows = [['2026-12-21', 'Monday', '5', '438.00'], ['2026-12-23', 'Wednesday', '8', '765.50']]
+  const w = columnWidths(head, rows)
+  expect(w.length).toBeGreaterThanOrEqual(3)
+  // Widths in ems of the longest values, read from the app's Geist file.
+  expect(w[0]).toBeGreaterThanOrEqual(2 * TABLE_PAD + TABLE_TEXT * 5.9)
+  expect(w[1]).toBeGreaterThanOrEqual(2 * TABLE_PAD + TABLE_TEXT * 5.4)
 })
 
 prop.prop([fc.array(fc.string({ maxLength: 60 }), { minLength: 1, maxLength: 6 }), fc.array(fc.array(fc.string({ maxLength: 60 }), { maxLength: 6 }), { maxLength: 4 })])(

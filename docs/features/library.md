@@ -5,7 +5,9 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Library: browse and filter
   Path:     Library (`#/library`)
   Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
-  Expected: file types wrap on narrow desktops and All files has no title tooltip. Tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
+  Expected: a type the Library holds no file of (in Recently deleted: no deleted file) has no tab, unless it's the picked one; the
+            search and the place change the counts, never which tabs show. The tabs wrap when they don't fit one line, and All
+            files has no title tooltip. Tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
             show the same files; the view picked is kept across a reload, and a view saved before the gallery
             ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list.
             In the product the files are read when the page opens and again on each change while it shows; with the page
@@ -19,6 +21,8 @@ Library: browse and filter
             e2e/real/library-on-demand.spec.ts (the reads a real browser makes: none on Today, one each visit),
             server/files/store.test.ts (a page of the list, live or deleted, reads a page of rows whatever the Library
             holds, in order with ties by id)
+  Gaps:     a Library that holds all five types still wraps "Other" onto a second line at 1100 px; the phone's filter
+            sheet lists every type
 
 Library: gallery cards
   Path:     Library (`#/library`), the Gallery view (the default on a desktop; a phone shows the list)
@@ -31,7 +35,8 @@ Library: gallery cards
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
             "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
             written), CSV a table (header and first rows, columns sized to their
-            headers and numbers and only as many as fit with those whole) with
+            headers, numbers and short values (no wider than a date, so a date or a day is never cut) and only as many as fit
+            with those whole) with
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured
             (keys, strings, numbers) and laid out, text and code as written, (in the product the list comes without the files' text:

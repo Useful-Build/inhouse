@@ -87,17 +87,20 @@ const ems = (text: string): number => [...text].reduce((w, c) =>
   w + (/[fijlrt1I|.,:;'!()[\] -]/.test(c) ? 0.43 : /[mwMW@%]|[^ -~]/.test(c) ? 1 : /[A-Z]/.test(c) ? 0.77 : /[\d$&]/.test(c) ? 0.69 : 0.63), 0)
 const whole = (text: string): number => 2 * TABLE_PAD + TABLE_TEXT * ems(text)
 const columnFor = (text: string): number => Math.min(COLUMN_MAX, whole(text))
+/** A value no wider than a date ("Wednesday", "cancelled") says nothing once cut, so its column is never narrower. */
+const SHORT = whole('0000-00-00')
+const floorFor = (cell: string): number => (isNumberCell(cell) || whole(cell) <= SHORT ? whole(cell) : 0)
 
 /**
- * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers
- * and numbers whole (a cut number reads as another one). The room left goes to the columns whose words need more, then to all of them evenly.
+ * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers,
+ * numbers and short values whole (a cut number reads as another one). The room left goes to the columns whose words need more, then to all of them evenly.
  * The first column always shows, so only a number wider than the whole sheet is cut.
  */
 export function columnWidths(head: readonly string[], rows: readonly (readonly string[])[]): number[] {
   const need: number[] = []
   let left = 100
   for (const [c, h] of head.entries()) {
-    const w = Math.max(columnFor(h), ...rows.map(r => (isNumberCell(r[c] ?? '') ? whole(r[c]!) : 0)))
+    const w = Math.max(columnFor(h), ...rows.map(r => floorFor(r[c] ?? '')))
     if (c > 0 && w > left) break
     need.push(Math.min(w, left))
     left -= need[c]!

@@ -250,6 +250,9 @@ export function Library() {
   // No files at all (first day): the controls have nothing to act on, so they aren't shown.
   const pool = inDeleted ? deletedFiles : files
   const empty = !loading && pool.length === 0
+  // A type the Library holds none of takes room in the row for nothing. Judged on all of it, not the search or place, so
+  // the row doesn't shift while those change; the picked type stays.
+  const heldTabs = TABS.filter(([k]) => loading || k === 'all' || k === tab || pool.some(f => f.kind === k))
   // A phone shows one list, whatever view was picked on a desktop.
   const shownView = phone ? 'list' : view
   const mayUpload = demo === null
@@ -302,7 +305,7 @@ export function Library() {
         {!phone && !empty && (
           // On desktop the tab bar is a nav row's 36px, level with the selected place beside it.
           <Segmented label="File type" value={tab} onChange={pickTab} className="mt-3.5 min-h-9 w-fit max-w-full flex-none flex-wrap self-start *:min-h-7.5"
-            options={TABS.map(([k, t]) => [k, <>{t}{!loading && <> <span className="font-book text-muted-foreground tabular-nums">{count(k)}</span></>}</>] as [Tab, ReactNode])} />
+            options={heldTabs.map(([k, t]) => [k, <>{t}{!loading && <> <span className="font-book text-muted-foreground tabular-nums">{count(k)}</span></>}</>] as [Tab, ReactNode])} />
         )}
 
         <div ref={paged.box} data-files-scroll className={phone ? undefined : '-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1 pb-24'}>
