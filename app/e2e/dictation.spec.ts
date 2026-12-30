@@ -278,8 +278,14 @@ test('A second press or leaving while the browser asks leaves no microphone on',
 test('A first press still loading does not turn the microphone on in the next task', async ({ page }) => {
   await openToday(page)
   const tasks = page.getByRole('group', { name: 'Recent tasks' }).locator('[data-chat-open]')
+  // The next task has cards, whose code the page waits for without a composer. Opened once already, it keeps the composer
+  // that was pressed, which is the one that could carry the press along.
+  await tasks.nth(1).click()
+  await expect(tasks.nth(1)).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('log', { name: 'Conversation' })).toBeVisible()
   await tasks.nth(0).click()
-  await expect(mic(page)).toBeVisible()
+  await expect(tasks.nth(0)).toHaveAttribute('aria-current', 'page')
+  await composer(page).evaluate(el => { el.setAttribute('data-pressed-here', '') })
   await holdMicrophone(page)
   await allowMicrophone(page)
   // Dictation's own code, held back until they've moved on.
@@ -292,8 +298,10 @@ test('A first press still loading does not turn the microphone on in the next ta
   const before = page.url()
   await tasks.nth(1).click()
   await expect(page).not.toHaveURL(before)
-  // The engine comes last, with or without a press to serve. Once it has run and the page has drawn, a press that had
-  // followed them here would have asked for the microphone.
+  await expect(tasks.nth(1)).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-composer][data-pressed-here]')).toBeVisible()
+  // That composer loads the engine last, with or without a press to serve. Once it has run and the page has drawn, a
+  // press that had followed them here would have asked for the microphone.
   const engine = page.waitForResponse(/\/assets\/scripted-engine/)
   release()
   await page.evaluate(async url => {
