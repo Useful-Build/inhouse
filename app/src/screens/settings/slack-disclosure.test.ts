@@ -71,7 +71,7 @@ describe("the alerts channel's row (failure 4)", () => {
   })
   it('without one: says Inhouse asks first while posting is on, and nothing while it is off', () => {
     const asks = post(list(ON))!
-    expect([asks.kind, asks.def, asks.desc]).toEqual(['toggle', false, 'Inhouse asks before it sends its own messages to #ops-alerts.'])
+    expect([asks.kind, asks.def, asks.desc]).toEqual(['toggle', false, 'Inhouse asks before it sends its own messages to #ops-alerts, unless someone chose Always allow.'])
     expect(post(list(OFF))).toBeUndefined()
   })
 })

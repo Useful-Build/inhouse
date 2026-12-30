@@ -294,7 +294,7 @@ function notifyPage(env: Env): Page {
   }]
   if (alerts && posting.on) {
     rows.push({
-      ...R('Post there without asking', alerts.permission ? `Inhouse can also send its own messages to #${alerts.name}, up to ${alerts.permission.perDay} a day.` : `Inhouse asks before it sends its own messages to #${alerts.name}.`, 'toggle'),
+      ...R('Post there without asking', alerts.permission ? `Inhouse can also send its own messages to #${alerts.name}, up to ${alerts.permission.perDay} a day.` : `Inhouse asks before it sends its own messages to #${alerts.name}, unless someone chose Always allow.`, 'toggle'),
       key: 'nc:post', def: !!alerts.permission, can: 'editBrandSettings', busy: nv.busy, keywords: 'auto-approval permission', save: v => nv.setPost(v === 'on'),
     })
   }
