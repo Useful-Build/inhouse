@@ -1,13 +1,15 @@
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { err } from '../../index/errors'
-import { buildRegistry, callReadTool, listReadTools, MAX_DESCRIPTION } from '../../registry/registry'
+import { buildRegistry, callReadTool, listReadTools, listReadyTools, MAX_DESCRIPTION } from '../../registry/registry'
 import { checkGrantedScopes } from '../../scope/scopes'
 import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.ts'
-import { SHOPIFY_READ_SCOPES } from './documents'
+import { codeModeConnector } from '../../codemode/route'
+import { ORDER_HISTORY_SCOPE, SHOPIFY_READ_SCOPES } from './documents'
 import { shopifyConnector } from './route'
 import { RefundCreateArgsSchema } from './write/ops/refund-create'
-import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset, usd, value } from './test-kit'
+import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset, usd, value, iso, orderNode } from './test-kit'
+import { START_MS } from '../../signin/testing/kit'
 import type { Dataset } from '../../../test/upstreams/shopify/dataset'
 import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 
@@ -38,8 +40,8 @@ describe('registration', () => {
     expect(ECOMMERCE_SHOPIFY.reads.map(r => r.key).sort()).toEqual([...agentReads].sort())
   })
 
-  it('read and required are exactly the five scopes, with no write_* and no read_customers', () => {
-    expect([...shopifyConnector.scopes.read]).toEqual([...SHOPIFY_READ_SCOPES])
+  it('required is exactly the five scopes and read adds only read_all_orders, with no write_* and no read_customers', () => {
+    expect([...shopifyConnector.scopes.read]).toEqual([...SHOPIFY_READ_SCOPES, 'read_all_orders'])
     expect([...shopifyConnector.scopes.required]).toEqual([...SHOPIFY_READ_SCOPES])
     expect(SHOPIFY_READ_SCOPES).toEqual(['read_orders', 'read_products', 'read_inventory', 'read_locations', 'read_returns'])
     expect(shopifyConnector.apiVersion).toBe('2026-10')
@@ -52,9 +54,41 @@ describe('registration', () => {
     ['read_orders,read_products,read_inventory,read_locations,read_returns,read_customers', false],
     ['read_orders,read_products,read_inventory,read_locations,read_returns,write_orders', false],
     ['read_orders,read_products,read_inventory,read_locations', false],
-    ['read_orders,read_products,read_inventory,read_locations,read_returns,read_all_orders', false],
+    ['read_orders,read_products,read_inventory,read_locations,read_returns,read_all_orders', true],
+    ['read_products,read_inventory,read_locations,read_returns,read_all_orders', false], // it adds to read_orders, never stands in for it
   ])('a grant of %s passes: %s', (granted, pass) => {
     expect(checkGrantedScopes(granted, shopifyConnector.scopes).ok).toBe(pass)
+  })
+})
+
+describe('orders older than 60 days', () => {
+  const registry = buildRegistry([shopifyConnector, codeModeConnector])
+  const ORDER_READS = ['code_run', 'order_get', 'orders_search', 'refunds_search', 'returns_search']
+  /** The tools a connection lists after its first grant of `scope`, and the core that holds it. */
+  async function connected(scope: readonly string[]) {
+    const old = orderNode({ id: 'gid://shopify/Order/7000000001', name: '#7001', processedAt: iso(START_MS - 400 * 86_400_000) })
+    const { client, core } = signInClient(createShopifyUpstream({ ...(handDataset as Dataset), orders: [old] }, { scope }))
+    const read = await call('orders_search', { processedTo: iso(START_MS - 365 * 86_400_000) }, client)
+    const tools = await listReadyTools({
+      registry, isConfigured: () => true, isReady: async () => ({ ready: true }), shopifyFor: () => client, nowMs: () => START_MS,
+      grantedScopes: async id => {
+        const s = core.status(id)
+        return s.ok ? s.value.scopes : []
+      },
+    })
+    return { read, limited: tools.filter(t => t.description.includes('60 days')).map(t => t.name).sort() }
+  }
+
+  it('a connection with read_all_orders reads one, and none of its tools claims a 60-day limit', async () => {
+    const c = await connected([...SHOPIFY_READ_SCOPES, ORDER_HISTORY_SCOPE])
+    expect(c.read).toMatchObject({ ok: true, value: { items: [{ name: '#7001' }] } })
+    expect(c.limited).toEqual([])
+  })
+
+  it('a connection without it still reads, and every tool that reads orders says the limit', async () => {
+    const c = await connected(SHOPIFY_READ_SCOPES)
+    expect(c.read.ok).toBe(true)
+    expect(c.limited).toEqual(ORDER_READS)
   })
 })
 

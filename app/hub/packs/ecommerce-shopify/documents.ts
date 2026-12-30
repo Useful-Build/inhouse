@@ -7,11 +7,14 @@
 
 export const SHOPIFY_API_VERSION = '2026-10'
 
-/** The connector's read and required scopes (route.ts), the recorder's scope check and the recorded upstream's grant. */
+/** The connector's required read scopes (route.ts), the recorder's scope check and the recorded upstream's grant. */
 export const SHOPIFY_READ_SCOPES = ['read_orders', 'read_products', 'read_inventory', 'read_locations', 'read_returns'] as const
 
+/** Optional: with it, `read_orders` reaches every order; without it, those of the last 60 days. A grant passes either way. */
+export const ORDER_HISTORY_SCOPE = 'read_all_orders'
+
 /**
- * Said by every tool that reads orders. Without `read_all_orders` Shopify leaves out orders older than 60 days with no
+ * Said by every tool that reads orders, unless the connection holds ORDER_HISTORY_SCOPE. Without it Shopify leaves out orders older than 60 days with no
  * sign of it, so a longer period would otherwise read as complete.
  */
 export const ORDER_WINDOW_NOTE = 'Only orders from the last 60 days can be read: anything older is unread, not zero, so say so.'

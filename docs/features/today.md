@@ -223,7 +223,7 @@ Today and New Task: sample questions
   Expected: one table for the product and the demo (src/state/sample-questions.ts): no store gives the three no-tools
             questions and no routine; Shopify gives three questions from its pool, turning by the brand's local date
             (never random), skipping a topic that has a card today, and Slack takes the last place; a helpdesk or 3PL
-            adds nothing yet; no store question asks past the 60 days of orders the connection can read; the weekly
+            adds nothing yet; no store question asks past the 60 days of orders every connection can read; the weekly
             routine opens as an editable draft in a new chat, never a scheduled job;
             Today's composer reads "Ask about orders, stock, refunds or sales" with Shopify connected and "Message
             Inhouse" with none. Tool pages keep their own example questions
@@ -358,7 +358,7 @@ Today: the store's figures (product, Today build 2 PR 3)
             KWD), server/today/today.test.ts, server/today/checks.test.ts,
             hub/packs/ecommerce-shopify/figures-store.test.ts, src/agent/http/today.test.ts, e2e/api/today.spec.ts,
             e2e/real/today-figures.spec.ts (the stored summary on the product's Today)
-  Gaps:     a refund on an order more than 60 days old isn't visible to this access (Shopify's limit), so refunds can be
+  Gaps:     without `read_all_orders`, a refund on an order more than 60 days old isn't visible (Shopify's limit), so refunds can be
             short as the waiting orders can; an order cancelled later on the day a check read its day's sales stays in until
             the next day's first check; in a store too big for one run, cancellations found by a later run change the figures and
             not the picks already dealt; a refund counted on an earlier day than its order was cancelled stays in; a brand pointed at another shop with no check in between keeps the old shop's days

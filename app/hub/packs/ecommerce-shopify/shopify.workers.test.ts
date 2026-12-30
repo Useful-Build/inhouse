@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult, ToolInfo } from '../../index/contract'
 import { testUpstreams } from '../../testing/index'
 import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
-import { SHOPIFY_READ_SCOPES } from './documents'
+import { ORDER_HISTORY_SCOPE, SHOPIFY_READ_SCOPES } from './documents'
 import { call, fakeClient, handDataset } from './test-kit'
 
 // The Shopify tools through the Worker's ReadGateway, under workerd, against the recorded upstream (CI only). Each test
@@ -50,6 +50,24 @@ describe('the Shopify tools through ReadGateway', () => {
       expect(await exports.ReadGateway.callTool(run, name, input)).toEqual({ ok: true, value: { data: expected.value } })
     })
   }
+
+  it('the 60-day note goes once a grant holds read_all_orders, and stays without it', async () => {
+    const limited = async () => {
+      const r = (await exports.ReadGateway.listTools(run)) as HubResult<ToolInfo[]>
+      if (!r.ok) throw new Error(`listTools failed: ${r.error.code}`)
+      return r.value.filter(t => t.description.includes('60 days')).map(t => t.name).sort()
+    }
+    const all = ['code_run', 'order_get', 'orders_search', 'refunds_search', 'returns_search']
+    testUpstreams.set(HOST, createShopifyUpstream(handDataset, { scope: [...SHOPIFY_READ_SCOPES, ORDER_HISTORY_SCOPE] }))
+    // Before the first grant nothing is known, so the narrower claim stands.
+    expect(await limited()).toEqual(all)
+    expect(await exports.ReadGateway.callTool(run, 'orders_search', {})).toMatchObject({ ok: true })
+    expect(await limited()).toEqual([])
+    await reset()
+    testUpstreams.set(HOST, createShopifyUpstream(handDataset))
+    expect(await exports.ReadGateway.callTool(run, 'orders_search', {})).toMatchObject({ ok: true })
+    expect(await limited()).toEqual(all)
+  })
 
   it('a write-scoped grant is scope_mismatch', async () => {
     testUpstreams.set(HOST, createShopifyUpstream(handDataset, { scope: [...SHOPIFY_READ_SCOPES, 'write_orders'] }))

@@ -625,14 +625,18 @@ Tools: what Shopify's reads tell the agent
             `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
             failed (null when nothing has shipped), and `owed`, what is still unpaid of the order's `total` (below 0
             when the store owes the customer). Every read of orders, refunds and returns, and `code_run`, says that
-            only the last 60 days of orders can be read (the access has no `read_all_orders`): an older period is unread,
-            not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
+            only the last 60 days of orders can be read: an older period is unread, not zero, and `order_get` never says
+            an order it can't find doesn't exist. A connection whose grant holds the optional `read_all_orders` reads
+            orders of any age: its tools drop that note, and `code_run` says to split a long period into a script per
+            part, about 4,000 orders each. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units)
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
-  Gaps:     what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
+  Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
+            token's life, about 12 hours); a change or refund on an order older than 60 days is refused, since the write app reads only
+            the last 60 days; what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
             order's total; the recorded fixture
             predates the new fields, so its orders show no shipment
 
