@@ -1,0 +1,87 @@
+# 2026-12-30T08:45:05.233Z, Apple M4, 10 cores, Chrome 159.0.8154.113
+Cores other programs used, set up: median 1.1, most 1.1
+Cores other programs used, live: before, round 1, 4 threads: median 0.6, most 2.2
+Cores other programs used, live: sentence, round 1, 4 threads: median 0.5, most 5.7
+Cores other programs used, live: clause, round 1, 4 threads: median 0.9, most 6.7
+Cores other programs used, live: clause, round 2, 4 threads: median 0.6, most 5.7
+Cores other programs used, live: sentence, round 2, 4 threads: median 0.5, most 5
+Cores other programs used, live: before, round 2, 4 threads: median 0.9, most 4.7
+Cores other programs used, live: before, round 3, 4 threads: median 0.5, most 3.3
+Cores other programs used, live: sentence, round 3, 4 threads: median 0.5, most 2.5
+Cores other programs used, live: clause, round 3, 4 threads: median 1, most 4.6
+Cores other programs used, live: before, round 1, 1 thread: median 0.6, most 2.5
+Cores other programs used, live: sentence, round 1, 1 thread: median 0.4, most 1.7
+Cores other programs used, live: clause, round 1, 1 thread: median 0.8, most 4.9
+Cores other programs used, texts: before: median 0.6, most 3
+Cores other programs used, texts: sentence: median 0.6, most 3.7
+Cores other programs used, texts: clause: median 0.3, most 0.4
+
+## From Stop to text, on the app's own path
+
+| Side | Threads | Start | Clip | Runs | p50 | p95 | Worst | Stop after 0.3 s | 0.6 s | 1 s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | 4 | cold | 10 s | 2 | 954 ms | 954 ms | 954 ms | - | 954, 954 | - |
+| before | 4 | warm | 10 s | 9 | 839 ms | 1415 ms | 1415 ms | 824, 942, 762 | 740, 918, 815 | 839, 1415, 908 |
+| before | 4 | warm | 30 s | 6 | 785 ms | 2224 ms | 2224 ms | 785, 850 | 478, 2224 | 700, 1018 |
+| sentence | 4 | cold | 10 s | 2 | 190 ms | 631 ms | 631 ms | - | 190, 631 | - |
+| sentence | 4 | warm | 10 s | 9 | 456 ms | 919 ms | 919 ms | 744, 620, 662 | 919, 394, 456 | 0, 0, 410 |
+| sentence | 4 | warm | 30 s | 6 | 75 ms | 997 ms | 997 ms | 779, 815 | 70, 997 | 9, 75 |
+| clause | 4 | cold | 10 s | 2 | 218 ms | 646 ms | 646 ms | - | 218, 646 | - |
+| clause | 4 | warm | 10 s | 9 | 406 ms | 850 ms | 850 ms | 781, 226, 680 | 850, 378, 406 | 0, 41, 443 |
+| clause | 4 | warm | 30 s | 6 | 60 ms | 1646 ms | 1646 ms | 711, 772 | 60, 1646 | 1, 51 |
+| before | 4 | cold | 3 s | 1 | 538 ms | 538 ms | 538 ms | - | 538 | - |
+| sentence | 4 | cold | 3 s | 1 | 149 ms | 149 ms | 149 ms | - | 149 | - |
+| clause | 4 | cold | 3 s | 1 | 135 ms | 135 ms | 135 ms | - | 135 | - |
+| before | 1 | cold | 10 s | 1 | 2482 ms | 2482 ms | 2482 ms | - | - | 2482 |
+| before | 1 | warm | 10 s | 3 | 2511 ms | 2519 ms | 2519 ms | 2519 | 2314 | 2511 |
+| sentence | 1 | cold | 10 s | 1 | 1461 ms | 1461 ms | 1461 ms | - | - | 1461 |
+| sentence | 1 | warm | 10 s | 3 | 2367 ms | 2949 ms | 2949 ms | 2367 | 1823 | 2949 |
+| clause | 1 | cold | 10 s | 1 | 1548 ms | 1548 ms | 1548 ms | - | - | 1548 |
+| clause | 1 | warm | 10 s | 3 | 2395 ms | 3123 ms | 3123 ms | 2395 | 1949 | 3123 |
+With under 20 runs the p95 is the slowest one.
+Different text for 30 s 1: "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2% and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21." (before) and "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also the first full year strengthening the ASPU. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation with third countries. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21." (clause)
+Different text for 30 s 2: "Moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Lanic. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where. One third of the performance in health and nutrition." (before) and "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where. One third of the performance in health and nutrition." (clause)
+Different text for real/route-earnings22-684.wav: "And if you see any major impact to the product that you and your peers are are providing to insurance clients." (sentence) and "And if you see any major impact to the product that you and your peers are providing to insurance clients." (clause)
+Different text for real/route-voxpopuli-835.wav: "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries." (sentence) and "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation with third countries." (clause)
+Different text for real/route-earnings22-705.wav: "So on the plant health, I think you mentioned overall the one-offs where one-third of the performance in health and nutrition." (sentence) and "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition." (clause)
+Different text for 30 s 4: "And if you see any major impact to the product that you and your peers are providing to insurance clients. Young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO." (sentence) and "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation cannot wait anymore for those people to wake up and realize that without action we condemn our future generations to poverty. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the ASPO." (clause)
+Different text for real/route-earnings22-675.wav: "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic and" (before) and "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic." (clause)
+Different text for 30 s 5: "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries." (before) and "They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Anarch. The sharing of our fundamental values and the respect of for human rights must be an essential condition in our relation with third countries." (clause)
+Different text for 30 s 6: "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but the tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21." (before) and "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDA for 2022 compared to 21." (clause)
+
+## Accuracy, before
+
+Failed clips: 0
+Store phrases: 105 of 110 names and numbers exact, WER 1.82%
+  missed Hand poured soy candle in aura/luna-product-9.wav: Write a description for the hand-poured soy candle.
+  missed Titanium camp mug in aura/luna-product-10.wav: Compare returns on the titanium camp mud.
+  missed Merino wool beanie in aura/luna-mixed-3.wav: Add the Marina Wool Beanie to order 77019.
+  missed Ceramic pour over set in aura/orion-product-4.wav: Write a description for the ceramic pour overset.
+  missed #204 in aura/orion-mixed-4.wav: Order 30586 has a hash 204 in the note.
+Real speech, repo scorer: 10.71% over 120 clips
+Long clips, repo scorer: 10.62% in the app's pieces, over 32 clips
+Cut into pieces: 35 clips, 42 cuts. Sentence ends in the long clips: 118
+
+## Accuracy, sentence
+
+Failed clips: 0
+Store phrases: 106 of 110 names and numbers exact, WER 1.49%
+  missed Hand poured soy candle in aura/luna-product-9.wav: Write a description for the hand-poured soy candle.
+  missed Titanium camp mug in aura/luna-product-10.wav: Compare returns on the titanium camp mud.
+  missed Merino wool beanie in aura/luna-mixed-3.wav: Add the Marina Wool Beanie to order 77019.
+  missed Ceramic pour over set in aura/orion-product-4.wav: Write a description for the ceramic pour overset.
+Real speech, repo scorer: 11.88% over 120 clips
+Long clips, repo scorer: 11.29% in the app's pieces, over 32 clips
+Cut into pieces: 42 clips, 70 cuts. Sentence ends in the long clips: 117
+
+## Accuracy, clause
+
+Failed clips: 0
+Store phrases: 106 of 110 names and numbers exact, WER 1.49%
+  missed Hand poured soy candle in aura/luna-product-9.wav: Write a description for the hand-poured soy candle.
+  missed Titanium camp mug in aura/luna-product-10.wav: Compare returns on the titanium camp mud.
+  missed Merino wool beanie in aura/luna-mixed-3.wav: Add the Marina Wool Beanie to order 77019.
+  missed Ceramic pour over set in aura/orion-product-4.wav: Write a description for the ceramic pour overset.
+Real speech, repo scorer: 11.84% over 120 clips
+Long clips, repo scorer: 11.20% in the app's pieces, over 32 clips
+Cut into pieces: 52 clips, 94 cuts. Sentence ends in the long clips: 115
