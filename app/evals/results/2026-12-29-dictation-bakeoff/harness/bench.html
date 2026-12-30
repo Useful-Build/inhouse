@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><title>moonshine browser bench</title><pre id="log"></pre>
+<script type="module">
+// Browser bench: the official @moonshine-ai/moonshine-wasm build (threaded, SIMD) on the main thread, streaming each clip
+// in 100 ms chunks and asking for a pass after each chunk (the stream's own interval rule decides whether one runs).
+import { Transcriber, ModelArch, TranscribeFlags } from '/pkg/index.js'
+const log = s => { document.getElementById('log').textContent += s + '\n' }
+const P = new URLSearchParams(location.search); const sizes = (P.get('sizes') ?? 'tiny,small,medium').split(',')
+const ARCH = { tiny: ModelArch.TinyStreaming, small: ModelArch.SmallStreaming, medium: ModelArch.MediumStreaming }
+const DIR = { tiny: 'tiny-streaming-en', small: 'small-streaming-en', medium: 'medium-streaming-en' }
+// The npm build (0.1.6) recognises only the 26_07_30 file layout (a single frontend.ort); the Python 0.1.6 build uses 26_11_02.
+const FILES = ['frontend.ort', 'encoder.ort', 'adapter.ort', 'cross_kv.ort', 'decoder_kv.ort', 'streaming_config.json', 'tokenizer.bin']
+const rows = (await (await fetch('/out/whisper.json')).json()).rows
+const keyterms = await (await fetch('/out/keyterms.json')).json()
+async function pcm(file) {
+  const buf = await (await fetch('/clips/' + file)).arrayBuffer(); const v = new DataView(buf)
+  let off = 12; while (off < buf.byteLength) { const id = String.fromCharCode(...new Uint8Array(buf, off, 4)); const n = v.getUint32(off + 4, true); if (id === 'data') { off += 8; const out = new Float32Array(n / 2); for (let i = 0; i < out.length; i++) out[i] = v.getInt16(off + i * 2, true) / 32768; return out } off += 8 + n }
+  throw new Error('no data chunk in ' + file)
+}
+function run(tr, audio) {
+  const st = tr.createStream({ updateInterval: 0.25 }); const passes = []; st.start(); const n = 1600; const c0 = performance.now()
+  for (let i = 0; i < audio.length; i += n) {
+    st.addAudio(audio.subarray(i, i + n), 16000); const before = st.lastPass; const t0 = performance.now(); const tx = st.transcribe(); const ms = performance.now() - t0
+    if (ms > 1 || st.lastPass !== before) passes.push({ at: +(Math.min(audio.length, i + n) / 16000).toFixed(2), ms: +ms.toFixed(1), text: tx.lines.map(l => l.text).join(' ').trim() })
+  }
+  const t0 = performance.now(); st.stop(); const stopMs = performance.now() - t0; const computeMs = performance.now() - c0
+  const text = st.latest.lines.map(l => l.text).join(' ').trim(); st.close(); const secs = audio.length / 16000
+  return { text, stopMs: +stopMs.toFixed(1), computeMs: +computeMs.toFixed(1), rtf: +(computeMs / 1000 / secs).toFixed(4), audioSeconds: +secs.toFixed(2), passes }
+}
+const out = { at: new Date().toISOString(), userAgent: navigator.userAgent, threads: navigator.hardwareConcurrency, crossOriginIsolated, models: {} }
+log('isolated ' + crossOriginIsolated + ' threads ' + navigator.hardwareConcurrency)
+for (const size of sizes) {
+  const base = `/models/download.moonshine.ai/model/${DIR[size]}/quantized_26_07_30/`; const files = {}
+  const f0 = performance.now(); for (const f of FILES) files[f] = new Uint8Array(await (await fetch(base + f)).arrayBuffer()); const fetchMs = performance.now() - f0
+  const l0 = performance.now(); const tr = await Transcriber.load({ files, modelArch: ARCH[size] }); const loadMs = performance.now() - l0
+  const audios = []; for (const r of rows) audios.push(await pcm(r.file))
+  run(tr, audios[0])
+  const results = []
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]; const arms = { plain: run(tr, audios[i]) }
+    if (r.set === 'ecommerce') { tr.setKeyterms(keyterms); arms.keyterms = run(tr, audios[i]); tr.setKeyterms([]) }
+    results.push({ file: r.file, set: r.set, arms })
+    if (i % 20 === 0) log(`${size} ${i} ${arms.plain.stopMs}ms ${arms.plain.text.slice(0, 60)}`)
+  }
+  tr.close(); out.models[size] = { fetchMs: Math.round(fetchMs), loadMs: Math.round(loadMs), results }
+  log(`${size} done load ${Math.round(loadMs)}ms`)
+}
+await fetch('/result', { method: 'POST', body: JSON.stringify(out) }); window.__done = true; log('posted')
+</script>
