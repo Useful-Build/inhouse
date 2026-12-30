@@ -43,8 +43,9 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
   await expect(effort(page, 'Fast', 'Medium')).toBeVisible()
   await expect(effort(page, 'Instant', 'Low')).toBeVisible()
   for (const m of ['Max', 'Smart', 'Fast', 'Instant']) await expect(modeSwitch(page, m)).toHaveAttribute('aria-checked', 'true')
-  await expect(page.locator('[data-model]')).toHaveCount(4)
-  for (const [i, m] of ['Max', 'Smart', 'Fast', 'Instant'].entries()) await expect(page.locator('[data-model]').nth(i)).toHaveAttribute('data-setting', m)
+  const tasks = page.getByRole('radiogroup', { name: 'Default task model', exact: true })
+  await expect(tasks.locator('[data-model]')).toHaveCount(4)
+  for (const [i, m] of ['Max', 'Smart', 'Fast', 'Instant'].entries()) await expect(tasks.locator('[data-model]').nth(i)).toHaveAttribute('data-setting', m)
   await expect(defaultDot(page, 'Smart')).toBeChecked()
   await keep(page, '1440-thinking-modes-page')
 
@@ -61,7 +62,7 @@ test('Models: Max, Smart, Fast and Instant with Smart default; switching one off
   // Switch Instant off: it leaves the picker, and can't be the default.
   await modeSwitch(page, 'Instant').click()
   await expect(modeSwitch(page, 'Instant')).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByRole('radio', { name: /^Make .+ the default$/ })).toHaveCount(3)
+  await expect(tasks.getByRole('radio', { name: /^Make .+ the default$/ })).toHaveCount(3)
   await expect(defaultDot(page, 'Instant')).toHaveCount(0)
   // Another default: turning that one off is what asks now.
   await defaultDot(page, 'Fast').click()
@@ -121,7 +122,8 @@ test('Scrolling at 1440: the settings menu, the Library places panel and the sid
   const first = nav.getByRole('button', { name: 'Account' })
   const content = page.locator('[data-settings-content]')
   const last = page.locator('[data-setting="Background removal"]')
-  await expect(page.locator('[data-model]')).toHaveCount(4)
+  // Four for tasks and four for images.
+  await expect(page.locator('[data-model]')).toHaveCount(8)
   await expect(last).toBeAttached()
   await atRest(page)
   const sidebar = page.getByRole('complementary', { name: 'Sidebar' })

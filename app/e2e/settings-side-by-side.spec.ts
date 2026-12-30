@@ -85,7 +85,7 @@ test('The Settings menu and the page each scroll on their own', async ({ fx, pag
   // A window too short for either.
   await page.setViewportSize({ width: 1440, height: 420 })
   await start(fx, '#/settings/team-modes')
-  await expect(page.locator('[data-model]')).toHaveCount(4)
+  await expect(page.locator('[data-model]')).toHaveCount(8)
   const top = (el: Element) => el.scrollTop
   const menu = nav(page).locator('xpath=./div[last()]')
   /** How far from its end. */
