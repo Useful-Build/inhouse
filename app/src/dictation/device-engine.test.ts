@@ -255,6 +255,14 @@ describe('listening', () => {
     await t.engine.listen(() => {})
     expect(t.worker().heard.filter(m => m.type === 'load')).toHaveLength(2)
   })
+  it('says a download failed when the model it brought cannot load, and leaves it at that', async () => {
+    const t = setUp()
+    t.engine.download()
+    t.worker().say({ type: 'downloaded' })
+    t.worker().say({ type: 'load-failed', error: 'out of memory' })
+    await vi.waitFor(() => expect(t.engine.status().state).toBe('failed'))
+    expect(t.worker().heard.filter(m => m.type === 'check')).toHaveLength(0)
+  })
   it('looks again when the model cannot load, since another tab may have removed it', async () => {
     const t = setUp()
     void t.engine.ready()
