@@ -37,7 +37,7 @@ Chat: ask a question
             card another message still waits on, not stopped, still gets its result, and an answer asked for in that result's
             turn stands. That follow-up finishes its own task only: its start tells the agent that something else in the chat
             was stopped, also when the Stop came while the follow-up waited. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
-            written in Slack counts from when it was written) begins work of its own: what it asks for is followed up, and a
+            written in Slack counts from when it was written, whoever hands it on; one written before the Stop starts nothing, and Slack tells them to ask again) begins work of its own: what it asks for is followed up, and a
             second Stop on what was left of the old task leaves it, and any long job it became, alone; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
@@ -54,7 +54,7 @@ Chat: ask a question
             starts; a Delete still on its way; a change asked for after the Stop; check-backs; one note; what a Stop leaves
             alone), server/do/brand-agent/stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), server/do/brand-agent/stop-held-call.test.ts (a Stop
             after a turn worked past the answer and crashed), server/mcp/tools/questions/questions.test.ts (what the
-            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again), server/do/brand-agent/saved-notes.test.ts (the notes after that Stop) and server/do/brand-agent/asks-owed.test.ts beside it (what the
+            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again, by its own delivery or by the question list), server/do/brand-agent/saved-notes.test.ts (the notes after that Stop) and server/do/brand-agent/asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
             server/questions/library-delete.test.ts (Delete on a card, then Stop),

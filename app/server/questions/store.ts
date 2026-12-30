@@ -61,9 +61,10 @@ export interface QuestionStore {
   create(q: NewQuestion, at: QuestionAt): Promise<boolean>
   /**
    * The first answer: `open` to `answered`, with its `question.answered` line. `answers`: one per question of a card of
-   * several (the first is stored as `answer` too); one answer for a card of one. `false` when it wasn't open.
+   * several (the first is stored as `answer` too); one answer for a card of one. `givenAtMs`: when
+   * the person gave it, if that was before now (a Slack message read later). `false` when it wasn't open.
    */
-  answer(id: string, answers: readonly string[], at: QuestionAt): Promise<boolean>
+  answer(id: string, answers: readonly string[], at: QuestionAt, givenAtMs?: number): Promise<boolean>
   /** `open` to `expired`, with its `question.expired` line. `false` when it wasn't open. */
   expire(id: string, at: QuestionAt): Promise<boolean>
   /** The bell's "A question was closed" for an expired question, once (its id is the question's). */
@@ -125,11 +126,11 @@ export function questionStore(d: { db: D1Database }): QuestionStore {
       const notice = addNotice(db, { id: `qw_${q.id}`, ...audienceOf(q.askedOf), template: 'question_waiting', fields: {}, icon: 'help', waiting: true, link: LINK, atMs: at.nowMs })
       return changed([insert, line], [notice])
     },
-    async answer(id, answers, at) {
+    async answer(id, answers, at, givenAtMs = at.nowMs) {
       if (answers.length === 0) throw new Error('answer: no answer')
       const update = stmt(
         `UPDATE questions SET state = 'answered', answer = ?, answers_json = ?, answered_by = ?, answered_at_ms = ?, ended_at_ms = ?, req_id = ?
-          WHERE id = ? AND state = 'open'`, answers[0]!, answers.length > 1 ? JSON.stringify(answers) : null, at.actorId, at.nowMs, at.nowMs, at.requestId, id)
+          WHERE id = ? AND state = 'open'`, answers[0]!, answers.length > 1 ? JSON.stringify(answers) : null, at.actorId, givenAtMs, at.nowMs, at.requestId, id)
       const line = auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'question.answered', questionId: id }, target: null, requestId: at.requestId },
         { table: 'questions', where: "id = ? AND state = 'answered'", params: [id], stamp: at.requestId })
       return changed([update, line, ...questionNoticeSettled(id, at.nowMs)])
