@@ -203,7 +203,7 @@ Settings: Members
 
 Settings: Notifications, and where Inhouse posts in Slack
   Path:     Settings -> Notifications (always there); Plugins -> Connectors -> Slack -> Where Inhouse posts
-  Selector: on Notifications, dropdowns "Alerts" and "Morning summary" and the row "Post there without asking", or
+  Selector: on Notifications, dropdowns "Alerts" and "Morning summary" and the switch "Post there without asking", or
             "Slack isn't connected" with "Connect Slack"; on Slack's page, `[data-slack-posting]`: the posting action with
             its switch and "Edit limits" (an Admin's), a row per channel with Remove, "Add a channel to post in"
   Expected: an Admin adds a public channel the connected Slack account is in and removes one (asks first) on Slack's
@@ -228,8 +228,9 @@ Settings: Notifications, and where Inhouse posts in Slack
             grant's own 50 and the ceiling's daily maximum); picking an alerts channel asks "Send alerts to #<name>?" and
             says before it saves that everyone there can read them and that Inhouse can also post there without asking, up
             to N messages a day, or, while posting is off, once posting to Slack is turned on (no limit shown);
-            the row "Post there without asking" then says whether that permission exists now, with its daily limit and a
-            button "See auto-approvals", where it is taken back. In the demo the page says
+            the switch "Post there without asking" (shown while posting is on and alerts have a channel) then turns that
+            permission off and on again, with its daily limit while it is on: the alerts and the morning summary stay as
+            they are, and Auto-approvals lists it and can remove it too. With Slack not connected it says it couldn't. In the demo the page says
             the same: the demo's list carries `posting` (on, 50 a day) and the alerts channel's `permission`, and the
             person is an admin, so their pick gives the permission for
             the whole team, which Auto-approvals lists and Remove takes off the channel again;
@@ -250,7 +251,7 @@ Settings: Notifications, and where Inhouse posts in Slack
             server/outbox/write-safety.property.test.ts (the notice steps), shared/notify/bound.test.ts and
             hub/connectors/slack/delivery.test.ts (where each link goes), e2e/api/notify-slack.spec.ts,
             e2e/api/ceiling.spec.ts (the list's `posting`), e2e/real/ceiling-ui.spec.ts (the question,
-            the permission row and Slack's own page, axe in both themes),
+            the posting switch and Slack's own page, axe in both themes),
             src/agent/mock.questions-ceiling.test.ts (the demo's disclosure, the mark and the permission it gives;
             desktop, axe), e2e/visual.spec.ts (act-settings-slack)
   Gaps:     on a phone the Alerts dropdown is read-only (a team setting), so its question is checked on desktop
