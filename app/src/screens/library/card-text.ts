@@ -87,13 +87,15 @@ const ems = (text: string): number => [...text].reduce((w, c) =>
   w + (/[fijlrt1I|.,:;'!()[\] -]/.test(c) ? 0.43 : /[mwMW@%]|[^ -~]/.test(c) ? 1 : /[A-Z]/.test(c) ? 0.77 : /[\d$&]/.test(c) ? 0.69 : 0.63), 0)
 const whole = (text: string): number => 2 * TABLE_PAD + TABLE_TEXT * ems(text)
 const columnFor = (text: string): number => Math.min(COLUMN_MAX, whole(text))
-/** A value no wider than a date ("Wednesday", "cancelled") says nothing once cut, so its column is never narrower. */
-const SHORT = whole('0000-00-00')
-const floorFor = (cell: string): number => (isNumberCell(cell) || whole(cell) <= SHORT ? whole(cell) : 0)
+const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
+const WEEKDAY = '(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?'
+const DATE_OR_DAY = new RegExp(String.raw`^(?:\d{4}-\d{2}-\d{2}|${WEEKDAY}|${MONTH}(?: \d{1,2}(?:, \d{4})?)?)$`, 'i')
+/** A cut number reads as another one, and a cut date or day says nothing, so their columns are never narrower. Other words may be cut. */
+const floorFor = (cell: string): number => (isNumberCell(cell) || DATE_OR_DAY.test(cell.trim()) ? whole(cell) : 0)
 
 /**
  * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers,
- * numbers and short values whole (a cut number reads as another one). The room left goes to the columns whose words need more, then to all of them evenly.
+ * numbers, dates and day or month names whole. The room left goes to the columns whose words need more, then to all of them evenly.
  * The first column always shows, so only a number wider than the whole sheet is cut.
  */
 export function columnWidths(head: readonly string[], rows: readonly (readonly string[])[]): number[] {

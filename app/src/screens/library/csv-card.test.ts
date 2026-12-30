@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A CSV card's columns. Ways it can fail: a header, a number or a short value is cut while a column that doesn't fit is still drawn; the widths don't
+// A CSV card's columns. Ways it can fail: a header, a number, a date or a day is cut while a column that doesn't fit is still drawn; the widths don't
 // fill the sheet; the sizes the widths are worked out from aren't the ones the table is drawn at; or a file with one very
 // long header shows a single column, or none.
 import { fc, test as prop } from '@fast-check/vitest'
@@ -61,6 +61,11 @@ test('a short date or day is never cut beside a long header', () => {
   // Widths in ems of the longest values, read from the app's Geist file.
   expect(w[0]).toBeGreaterThanOrEqual(2 * TABLE_PAD + TABLE_TEXT * 5.9)
   expect(w[1]).toBeGreaterThanOrEqual(2 * TABLE_PAD + TABLE_TEXT * 5.4)
+})
+
+test('order ids and product names may be cut, so the money column stays', () => {
+  const d = drawn('Order,Product,Units,Fee charged\n114-2231,Ridge 30L Pack,4,$96.30\n114-2247,Trail Shell Jacket,3,$72.20\n')
+  expect(d.heads).toEqual(['Order', 'Product', 'Units', 'Fee charged'])
 })
 
 prop.prop([fc.array(fc.string({ maxLength: 60 }), { minLength: 1, maxLength: 6 }), fc.array(fc.array(fc.string({ maxLength: 60 }), { maxLength: 6 }), { maxLength: 4 })])(
