@@ -1,0 +1,88 @@
+# 2026-12-30T09:30:57.135Z, Apple M4, 10 cores, Chrome 159.0.8154.113
+Cores other programs used, set up: median 1.3, most 1.3
+Cores other programs used, live: before, round 1, 4 threads: median 0.5, most 2.2
+Cores other programs used, live: early, round 1, 4 threads: median 0.5, most 0.9
+Cores other programs used, live: now, round 1, 4 threads: median 0.5, most 0.7
+Cores other programs used, live: now, round 2, 4 threads: median 0.7, most 2.1
+Cores other programs used, live: early, round 2, 4 threads: median 0.8, most 2.5
+Cores other programs used, live: before, round 2, 4 threads: median 0.8, most 2.5
+Cores other programs used, live: before, round 3, 4 threads: median 0.8, most 2.5
+Cores other programs used, live: early, round 3, 4 threads: median 0.9, most 2.3
+Cores other programs used, live: now, round 3, 4 threads: median 0.6, most 1.5
+Cores other programs used, live: before, round 1, 1 thread: median 0.5, most 1.3
+Cores other programs used, live: early, round 1, 1 thread: median 0.6, most 1.9
+Cores other programs used, live: now, round 1, 1 thread: median 0.5, most 1.1
+Cores other programs used, texts: before: median 0.5, most 1.9
+Cores other programs used, texts: early: median 0.7, most 5.9
+Cores other programs used, texts: now: median 4, most 5.2
+
+## From Stop to text, on the app's own path
+
+| Side | Threads | Start | Clip | Runs | p50 | p95 | Worst | Stop after 0.3 s | 0.6 s | 1 s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | 4 | cold | 10 s | 2 | 931 ms | 959 ms | 959 ms | - | 959, 931 | - |
+| before | 4 | warm | 10 s | 9 | 808 ms | 871 ms | 871 ms | 829, 755, 759 | 791, 808, 821 | 811, 800, 871 |
+| before | 4 | warm | 30 s | 6 | 841 ms | 2194 ms | 2194 ms | 841, 845 | 457, 2194 | 823, 1210 |
+| early | 4 | cold | 10 s | 2 | 605 ms | 835 ms | 835 ms | - | 835, 605 | - |
+| early | 4 | warm | 10 s | 9 | 424 ms | 825 ms | 825 ms | 754, 245, 667 | 324, 393, 424 | 0, 825, 453 |
+| early | 4 | warm | 30 s | 6 | 319 ms | 2047 ms | 2047 ms | 732, 1468 | 85, 2047 | 319, 61 |
+| now | 4 | cold | 10 s | 2 | 623 ms | 966 ms | 966 ms | - | 966, 623 | - |
+| now | 4 | warm | 10 s | 9 | 495 ms | 847 ms | 847 ms | 795, 624, 660 | 376, 407, 429 | 0, 847, 495 |
+| now | 4 | warm | 30 s | 6 | 328 ms | 1819 ms | 1819 ms | 736, 902 | 72, 1819 | 328, 73 |
+| before | 4 | cold | 3 s | 1 | 508 ms | 508 ms | 508 ms | - | 508 | - |
+| early | 4 | cold | 3 s | 1 | 136 ms | 136 ms | 136 ms | - | 136 | - |
+| now | 4 | cold | 3 s | 1 | 133 ms | 133 ms | 133 ms | - | 133 | - |
+| before | 1 | cold | 10 s | 1 | 2448 ms | 2448 ms | 2448 ms | - | - | 2448 |
+| before | 1 | warm | 10 s | 3 | 2470 ms | 2497 ms | 2497 ms | 2497 | 2340 | 2470 |
+| early | 1 | cold | 10 s | 1 | 3352 ms | 3352 ms | 3352 ms | - | - | 3352 |
+| early | 1 | warm | 10 s | 3 | 2395 ms | 2960 ms | 2960 ms | 2395 | 1801 | 2960 |
+| now | 1 | cold | 10 s | 1 | 3457 ms | 3457 ms | 3457 ms | - | - | 3457 |
+| now | 1 | warm | 10 s | 3 | 2413 ms | 2912 ms | 2912 ms | 2413 | 1856 | 2912 |
+With under 20 runs the p95 is the slowest one.
+Different text for 30 s 2: "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where One third of the performance in health and nutrition." (before) and "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Annex. They have continually reinterpreted, misinterpreted, and ignored the Good Friday Agreement to suit their own domestic political agenda. So, on the plant health, I think you mentioned overall the one offs where. One third of the performance in health and nutrition." (now)
+Different text for real/route-earnings22-684.wav: "And if you see any major impact to the product that you and your peers are, are providing to insurance clients." (early) and "And if you see any major impact to the product that you and your peers are providing to insurance clients." (now)
+Different text for real/route-voxpopuli-835.wav: "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relation with third countries." (early) and "The sharing of our fundamental values and the respect for human rights must be an essential condition in our relations with third countries." (now)
+Different text for real/route-earnings22-652.wav: "We do not have here Dariusz Widerski, but we will also address production matters and the ones related to our national domestic operations." (early) and "We do not have here Dariusz Fiderski, but we will also address production matters and the ones related to our national domestic operations." (now)
+Different text for 30 s 3: "Votes should not be gained by playing on people's fears and traumas because elections pass but tensions remain. We don't have any breakdown of democratized products for you. In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed." (early) and "Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We don't have any breakdown of democratized products for you. In terms of where we think that number could grow, there is consequently a need for improved spatial analysis and the development of indicators against which policies can be designed and their impact assessed." (now)
+Different text for 30 s 4: "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2%, and actually also with the first full year strengthening the ASPO." (early) and "And if you see any major impact to the product that you and your peers are providing to insurance clients, young people, my generation, cannot wait anymore for those people to wake up and realize that without action, we condemn our future generations to poverty. If you look at the underlying ASPO in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPO." (now)
+Different text for real/route-voxpopuli-834.wav: "Votes should not be gained by playing on people's fears and traumas, because elections pass, but tensions remain." (before) and "Votes should not be gained by playing on people's fears and traumas, because elections pass but tensions remain." (now)
+Different text for real/route-earnings22-675.wav: "moment. I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic and" (before) and "I was wondering if you could let us know what is your rate assumption that you have that sort of supports your sort of 12 to 13% ROE for Global Atlantic and" (now)
+Different text for 30 s 6: "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but the tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21." (before) and "So on the plant health, I think you mentioned overall the one-offs were one-third of the performance in health and nutrition. Votes should not be gained by playing on people's fears and traumas because elections pass, but tensions remain. We expect low single digit growth in end user service revenue and mid single digit growth in underlying EBITDAL for 2022 compared to 21." (now)
+Different text for real/route-earnings22-695.wav: "If you look at the underlying SPO in the quarter versus last year, we've been growing by 2% and actually also versus full year strengthening the SPO." (before) and "If you look at the underlying ASPU in the quarter versus last year, we've been growing by 2%, and actually also versus full year strengthening the ASPU." (now)
+
+## Accuracy, before
+
+Failed clips: 0
+Store phrases: 105 of 110 names and numbers exact, WER 1.82%
+  missed Hand poured soy candle in aura/luna-product-9.wav: Write a description for the hand-poured soy candle.
+  missed Titanium camp mug in aura/luna-product-10.wav: Compare returns on the titanium camp mud.
+  missed Merino wool beanie in aura/luna-mixed-3.wav: Add the Marina Wool Beanie to order 77019.
+  missed Ceramic pour over set in aura/orion-product-4.wav: Write a description for the ceramic pour overset.
+  missed #204 in aura/orion-mixed-4.wav: Order 30586 has a hash 204 in the note.
+Real speech, repo scorer: 10.71% over 120 clips
+Long clips, repo scorer: 10.62% in the app's pieces, over 32 clips
+Cut into pieces: 35 clips, 42 cuts. Sentence ends in the long clips: 118
+
+## Accuracy, early
+
+Failed clips: 0
+Store phrases: 106 of 110 names and numbers exact, WER 1.49%
+  missed Hand poured soy candle in aura/luna-product-9.wav: Write a description for the hand-poured soy candle.
+  missed Titanium camp mug in aura/luna-product-10.wav: Compare returns on the titanium camp mud.
+  missed Merino wool beanie in aura/luna-mixed-3.wav: Add the Marina Wool Beanie to order 77019.
+  missed Ceramic pour over set in aura/orion-product-4.wav: Write a description for the ceramic pour overset.
+Real speech, repo scorer: 11.11% over 120 clips
+Long clips, repo scorer: 10.89% in the app's pieces, over 32 clips
+Cut into pieces: 42 clips, 57 cuts. Sentence ends in the long clips: 120
+
+## Accuracy, now
+
+Failed clips: 0
+Store phrases: 106 of 110 names and numbers exact, WER 1.49%
+  missed Hand poured soy candle in aura/luna-product-9.wav: Write a description for the hand-poured soy candle.
+  missed Titanium camp mug in aura/luna-product-10.wav: Compare returns on the titanium camp mud.
+  missed Merino wool beanie in aura/luna-mixed-3.wav: Add the Marina Wool Beanie to order 77019.
+  missed Ceramic pour over set in aura/orion-product-4.wav: Write a description for the ceramic pour overset.
+Real speech, repo scorer: 10.85% over 120 clips
+Long clips, repo scorer: 10.54% in the app's pieces, over 32 clips
+Cut into pieces: 35 clips, 42 cuts. Sentence ends in the long clips: 117
