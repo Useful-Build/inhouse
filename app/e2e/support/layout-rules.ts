@@ -187,6 +187,28 @@ function read({ popups, controls }: { popups: string; controls: string }): Fault
 /** Every break of the rules on the page as it is now. Read it once the layout is still (`layoutStill`). */
 export const layoutFaults = (page: Page): Promise<Fault[]> => page.evaluate(read, { popups: POPUPS, controls: CONTROLS })
 
+/**
+ * What still has its place from before a window resize (`window` what it is, empty once all is placed). The sidebar's
+ * rows take their width from their pane (shell/split.tsx), and a pop-up anchored to a control is placed again to stay in
+ * the window; both come after the resize event, and frames can be still before either.
+ */
+export const notResized = (page: Page): Promise<string[]> => page.evaluate(popups => {
+  const behind: string[] = []
+  const sidebar = document.getElementById('sidebar')
+  for (const rows of sidebar?.children ?? []) {
+    const has = rows.getBoundingClientRect().width, pane = sidebar!.getBoundingClientRect().width
+    if (has && Math.abs(has - pane) > 1) behind.push(`sidebar rows ${has}px wide in a ${pane}px pane`)
+  }
+  for (const wrapper of document.querySelectorAll('[data-radix-popper-content-wrapper]')) {
+    const popup = wrapper.querySelector(popups)
+    if (!popup) continue
+    const r = popup.getBoundingClientRect()
+    const past = Math.max(-r.left, -r.top, r.right - innerWidth, r.bottom - innerHeight)
+    if (past > 2) behind.push(`a ${popup.getAttribute('role')} ${Math.round(past)}px past the window`)
+  }
+  return behind
+}, POPUPS)
+
 /** Waits until every element's box and every scroller's place have held for 3 frames (but what turns or pulses for ever). */
 export async function layoutStill(page: Page): Promise<void> {
   await page.waitForFunction(() => {

@@ -5,7 +5,7 @@
 import { expect, test } from './csp.js'
 import { openState, pointerAway, STATES } from './states.js'
 import { mockClient } from './support/clients/mock.js'
-import { layoutFaults, layoutStill, POPUPS, recordMoves } from './support/layout-rules.js'
+import { layoutFaults, layoutStill, notResized, POPUPS, recordMoves } from './support/layout-rules.js'
 import type { Fault } from './support/layout-rules.js'
 
 const WINDOWS = [{ width: 1440, height: 900 }, { width: 1100, height: 700 }, { width: 1280, height: 800 }, { width: 1920, height: 1080 }]
@@ -47,6 +47,7 @@ for (const s of STATES) {
       const at = `${size.width}x${size.height}`
       await page.setViewportSize(size)
       await pointerAway(page)
+      await expect.poll(() => notResized(page), { message: `the resize to ${at} is handled` }).toEqual([])
       await layoutStill(page)
       // A select closes its list when the window changes size: start the state over at this one.
       if (await popups.count() < opened) {
