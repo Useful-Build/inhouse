@@ -25,13 +25,14 @@
 import { readFileSync } from 'node:fs'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { createChat } from '../api/chat-kit.ts'
-import { hook } from '../api/fakes-kit.ts'
+import { hook, hubCall } from '../api/fakes-kit.ts'
 import { actor, call } from '../api/kit.ts'
 import type { Actor } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { settleAnimations } from '../support/settle-animations.js'
 import { expect, test } from '../support/test-build/index.js'
+import { SHOPIFY_READ } from '../support/test-build/shopify-read.ts'
 
 const admin = actor('admin')
 const dana = actor('memberA')
@@ -348,6 +349,8 @@ const perDay = 1000 + Math.floor(Math.random() * 9000)
 const limitOff = async (request: APIRequestContext, max: number) => { expect((await hook(request, { op: 'ceiling', operation: OP, enabled: false, perDayMax: max })).status).toBe(200) }
 
 test('S8: A limit an Admin switches in one tab shows in their other tab with no reload, and the audit log there gains its line', async ({ page, context, request }) => {
+  // Until its first read Shopify isn't connected, and each action says so in place of its level.
+  expect((await hubCall(request, SHOPIFY_READ.method, SHOPIFY_READ.name, SHOPIFY_READ.args)).ok).toBe(true)
   await limitOff(request, perDay)
   try {
     await watchSocket(context)
@@ -355,38 +358,39 @@ test('S8: A limit an Admin switches in one tab shows in their other tab with no 
     const other = await context.newPage()
     await open(other, 'admin', '#/settings/team-ceiling')
     await open(page, 'admin', '#/settings/team-ceiling')
-    const switchOn = (p: Page) => main(p).locator(`[data-ceiling="${OP}"]`).getByRole('switch', { name: TITLE })
-    await expect(switchOn(page)).not.toBeChecked()
-    await expect(switchOn(other)).not.toBeChecked()
+    const levelOf = (p: Page, name: 'Ask first' | 'Block') =>
+      main(p).getByRole('radiogroup', { name: `Permission for ${TITLE}`, exact: true }).getByRole('radio', { name, exact: true })
+    await expect(levelOf(page, 'Block')).toBeChecked()
+    await expect(levelOf(other, 'Block')).toBeChecked()
     await listening(other)
     await mark(other)
     const toldBefore = await toldSoFar(other)
     const wokeBefore = await wakes(other)
 
-    await switchOn(page).click()
-    await expect(switchOn(page)).toBeChecked()
+    await levelOf(page, 'Ask first').click()
+    await expect(levelOf(page, 'Ask first')).toBeChecked()
     await shot(page, 'S8-switched-on-here')
     // On in the other tab by the notice alone: before it is brought to the front (a focus reads every list again).
     await told(other, 'permissions', toldBefore)
-    await expect(switchOn(other)).toBeChecked()
-    expect(await wakes(other), 'the other tab was not focused or shown before the switch showed on').toBe(wokeBefore)
+    await expect(levelOf(other, 'Ask first')).toBeChecked()
+    expect(await wakes(other), 'the other tab was not focused or shown before the level changed').toBe(wokeBefore)
     await other.bringToFront()
-    await switchOn(other).hover()
+    await levelOf(other, 'Ask first').hover()
     await shot(other, 'S8-on-in-the-other-tab')
 
-    // The other tab moves to the audit log (the same load), which has the line of the switch.
-    await other.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Audit log' }).click()
-    await expect(other.getByRole('heading', { level: 1, name: 'Audit log', exact: true })).toBeVisible()
+    // The other tab moves to the change history (a hash route: the same load), which has the line of the switch.
+    await other.evaluate(() => { location.hash = '#/settings/team-audit' })
+    await expect(other.getByRole('heading', { level: 1, name: 'Change history', exact: true })).toBeVisible()
     const lines = main(other).getByText(`up to ${perDay.toLocaleString('en-US')} a day`)
     await expect(lines).toHaveCount(1)
     // Off again in the first tab: its line joins the log open in the other, again before that tab is in front.
     await page.bringToFront()
     const toldOff = await toldSoFar(other)
     const wokeOff = await wakes(other)
-    await switchOn(page).click()
-    const ask = `Turn off “${TITLE}”?`
-    await page.getByRole('dialog', { name: ask }).or(page.getByRole('alertdialog', { name: ask })).getByRole('button', { name: 'Turn off' }).click()
-    await expect(switchOn(page)).not.toBeChecked()
+    await levelOf(page, 'Block').click()
+    const ask = `Block "${TITLE}"?`
+    await page.getByRole('dialog', { name: ask }).or(page.getByRole('alertdialog', { name: ask })).getByRole('button', { name: 'Block', exact: true }).click()
+    await expect(levelOf(page, 'Block')).toBeChecked()
     await told(other, 'permissions', toldOff)
     await expect(lines).toHaveCount(2)
     expect(await wakes(other), 'the other tab was not focused or shown before the line arrived').toBe(wokeOff)

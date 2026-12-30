@@ -35,7 +35,8 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await expect(page.locator('[data-tool-status]')).toHaveText('Paused')
     await permissions(page)
     await expect(ability(page, 'orders_search')).toContainText('Paused')
-    await expect(ability(page, 'shopify.order.tag_add')).toContainText('Paused')
+    // An admin's change keeps its switch, so it can be blocked before Shopify is back.
+    await expect(ability(page, 'shopify.order.tag_add').getByRole('radio', { name: 'Ask first', checked: true })).toBeEnabled()
     await overview(page)
     // Paused, it claims nothing Inhouse can do now.
     await expect(page.locator('[data-can], [data-try-asking]')).toHaveCount(0)
@@ -110,10 +111,10 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
       await go(page, '#/activity')
       if (firstDay) await expect(main).toContainText('Nothing yet. Lines show here once your Inhouse agent starts working.')
       else await expect(main.locator('[data-list-loading]')).toBeVisible()
-      // The audit log.
+      // The change history.
       await go(page, '#/settings/team-audit')
-      await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible()
-      if (firstDay) await expect(main).toContainText('No changes yet. Changes to settings, rules and members appear here.')
+      await expect(page.getByRole('heading', { level: 1, name: 'Change history' })).toBeVisible()
+      if (firstDay) await expect(main).toContainText('No changes yet.')
       else await expect(main.locator('[data-list-loading]')).toBeVisible()
       await expect.poll(() => noSideways(page)).toBe(true)
       expect(errors, errors.join('\n')).toEqual([])

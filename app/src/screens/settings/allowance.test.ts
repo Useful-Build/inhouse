@@ -11,7 +11,8 @@ import { allowance, mayEditNotify, pageResources, showsRemove } from './allowanc
 import { settingsTabs } from './menu'
 import { nowIs } from './now-is'
 
-const row = (r: Partial<Row>): Row => ({ title: 't', desc: '', kind: 'select', value: '', need: 0, ...r })
+const model = (on: boolean): Row['mode'] => ({ id: 'fable', isDefault: false, switchKey: 'tm:fable:on', on })
+const row = (r: Partial<Row>): Row => ({ title: 't', desc: '', kind: 'select', value: '', ...r })
 const canOf = (on: readonly string[]): Can => Object.fromEntries(CAN_KEYS.map(k => [k, on.includes(k)])) as Can
 const KEYS = ['g:name', 'g:tz', 's:cap', 'm:ask', 't:webfetch_mode', 'l:daily', 'd:chats', 'tm:fable:effort', 'a:0']
 
@@ -27,13 +28,13 @@ describe('allowance', () => {
     for (const k of CAN_KEYS) expect(allowance(row({ key: 'p:m_x', can: k }), can)).toBe(can[k])
   })
   test.prop([fc.boolean(), fc.boolean()])('a model row: its switch and its effort both follow technical, whether the model is on or off', (tech, on) => {
-    const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn: on }), canOf(tech ? ['editTechnical'] : []))
+    const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', mode: model(on) }), canOf(tech ? ['editTechnical'] : []))
     expect(a).toBe(tech)
   })
   test('an Admin (editTechnical) gets the switch and the effort picker on a model, on or off', () => {
-    for (const switchOn of [true, false]) {
-      const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', switchOn }), canOf(['editTechnical', 'editBrandSettings', 'invite']), true)
-      expect(a, String(switchOn)).toBe(true)
+    for (const on of [true, false]) {
+      const a = allowance(row({ kind: 'mode', key: 'tm:fable:effort', mode: model(on) }), canOf(['editTechnical', 'editBrandSettings', 'invite']), true)
+      expect(a, String(on)).toBe(true)
     }
   })
   const PERSONAL = Object.keys(EXACT_ROWS).filter(k => EXACT_ROWS[k].scope === 'personal')

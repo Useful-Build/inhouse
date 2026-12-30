@@ -1,4 +1,4 @@
-// Team memory (Plugins > Memory) and Spending limits' Pause (desktop: on a phone that team page is read-only). Each control does
+// Team memory (Plugins > Memory) and Pause on Settings > General (desktop: on a phone that page is read-only). Each control does
 // what it says; the picks the app keeps (forgotten lines, pause) survive a reload and Reset demo clears
 // them. Stage and plan and Run limits left the demo with its stages (decision A13, option B), as they left the product.
 import { expect, test, type Fx } from './support/fx.js'
@@ -88,10 +88,10 @@ test('Team memory: what waits on the team\'s rules shows beside them; approving 
 })
 
 test('Spending cap: Pause works, survives a reload and Reset demo clears it', async ({ fx, page }) => {
-  await start(page, fx, '#/settings/team-spend')
+  await start(page, fx, '#/settings/team-general')
   const status = (what: 'paused' | 'running') => page.getByRole('status', { name: `Inhouse agent is ${what}`, exact: true })
-  const pause = main(page).getByRole('button', { name: 'Pause Inhouse agent', exact: true })
-  const resume = main(page).getByRole('button', { name: 'Resume Inhouse agent', exact: true })
+  const pause = main(page).getByRole('button', { name: 'Pause Inhouse', exact: true })
+  const resume = main(page).getByRole('button', { name: 'Resume Inhouse', exact: true })
 
   // Pause stops the agent, says so in the top bar and flips the button; Resume undoes it.
   await pause.click()
@@ -112,7 +112,7 @@ test('Spending cap: Pause works, survives a reload and Reset demo clears it', as
 
   // Reset demo puts it back to running, and a reload keeps that.
   await resetDemo(page)
-  await goTo(page, 'team-spend')
+  await goTo(page, 'team-general')
   await expect(pause).toBeVisible()
   await expect(status('paused')).toHaveCount(0)
   await page.reload()

@@ -127,7 +127,7 @@ async function waiting(admin: Page): Promise<{ key: string; text: string; propos
   return r.json.facts
 }
 
-const row = (page: Page, title: string | RegExp) => main(page).locator('div.py-4').filter({ hasText: title })
+const row = (page: Page, title: string | RegExp) => main(page).locator('[data-setting]').filter({ hasText: title })
 /** A line on the Memory page, or a card that waits there. */
 const memoryRow = (page: Page, text: string) => main(page).locator('[data-memory-line], [data-waiting]').filter({ hasText: text })
 /** A switch by its name. */
@@ -256,7 +256,7 @@ test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows th
   await expect(main(admin)).not.toContainText(rejectedFact)
   await shot(admin, 'S3-rejected-is-gone')
   // The audit log (read when the app loads, which the reload did) names the Admin on both decisions, newest first.
-  await settingsPage(admin, 'Team settings', 'Audit log')
+  await settingsPage(admin, 'Team settings', 'Change history')
   await expect(row(admin, 'rejected a team memory').first()).toContainText(`${people.admin.name} rejected a team memory`)
   await expect(row(admin, 'approved a team memory').first()).toContainText(`${people.admin.name} approved a team memory`)
   await shot(admin, 'S3-audit-log')

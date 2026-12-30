@@ -18,8 +18,8 @@ test('Slack row opens its page with the channel details, no tool abilities, and 
   await expect(page.getByText('Linked as Sam Mercer')).toBeVisible()
   const details = page.locator('main dl')
   await expect(details.getByText('Nov 2', { exact: true })).toBeVisible()
-  // Where its notices go, and what they are.
-  await expect(page.getByRole('region', { name: 'Sent to #ops' }).getByRole('listitem').first()).toBeVisible()
+  // Where it posts: the channels an Admin listed.
+  await expect(page.getByRole('region', { name: 'Where Inhouse posts' }).getByText('#ops-alerts', { exact: true })).toBeVisible()
   await shot(page, 'slack-act')
 
   await page.locator('main').getByRole('button', { name: 'Connectors', exact: true }).click()

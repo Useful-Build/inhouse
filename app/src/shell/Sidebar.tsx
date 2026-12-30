@@ -12,6 +12,7 @@ import { ChatRow, ChatRowsLoading } from '../ui/chat'
 import { intent } from '../lib/intent'
 import { preloadPage } from './page-chunks'
 import { itemOf, mac, SHORTCUTS, SIDEBAR } from './nav'
+import { isRail } from './rail'
 import type { NavDef } from './nav'
 import { TAP } from '../ui/fields'
 
@@ -63,7 +64,7 @@ export function Sidebar() {
   const runs = useUi(s => s.runs)
   const views = useUi(s => s.views)
   // The icon rail is desktop only: the phone drawer always shows the full sidebar.
-  const rail = useUi(s => s.sideCollapsed) && !phone
+  const rail = useUi(isRail)
   // Windows portal to body and center in the room right of the sidebar: tell them how wide it is (index.css, --app-side-offset).
   const side = phone ? 'none' : rail ? 'rail' : 'full'
   useLayoutEffect(() => {
@@ -184,7 +185,8 @@ export function Sidebar() {
       </nav>
       <div className="grow shrink-0 basis-3" />
       <div className="flex flex-none flex-col items-center gap-1.5">
-        {toggle}
+        {/* Settings keeps the rail, so there's nothing to expand there. */}
+        {page !== 'settings' && toggle}
         <AccountMenu>
           <NavItem side hush rail tone="quiet" label={name} tip={name} aria-label={`${name}, account and settings`} active={meActive} className={OPEN_ROW} {...settingsAhead}
             leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />} />

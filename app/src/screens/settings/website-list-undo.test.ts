@@ -27,7 +27,7 @@ beforeEach(() => {
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
-const mount = (saved: string) => act(async () => root.render(createElement(WebsiteList, { saved, editable: true, open: false })))
+const mount = (saved: string) => act(async () => root.render(createElement(WebsiteList, { saved, editable: true })))
 /** Removes a.com (the write resolves), and returns the Undo the toast offers. */
 async function removeA(): Promise<() => void> {
   await mount('a.com\nb.com')

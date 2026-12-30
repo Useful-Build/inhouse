@@ -8,6 +8,7 @@
 import { act } from 'react'
 import { beforeAll, expect, test, vi } from 'vitest'
 import type { Answer } from './agent/http/transport'
+import { settingsTabs } from './screens/settings/menu'
 import { setsOf } from './state/new-task-sets'
 import { plainly } from './testing/app-sweep/answers'
 import { openApp, stubBrowser } from './testing/app-sweep/app'
@@ -15,7 +16,7 @@ import type { Fate } from './testing/app-sweep/app'
 import { serverOf } from './testing/app-sweep/promises'
 import { PAGES } from './testing/app-sweep/sweep'
 
-const FAILED = /[Cc]ouldn't (?:load|read|reach|open|be reached)\b/
+const FAILED = /[Cc]ouldn't (?:load|read|reach|open|be reached)\b|\bdidn't answer\b/
 /** A line that says an answer is on its way or couldn't be read, Today's own panel for it included. */
 const TELLS = new RegExp(`^(?:Loading|Reading|Opening)\\b|${FAILED.source}|^Something went wrong\\. Try again\\.$|^(?:Retry|Try again|Dismiss)$|^(?:today's cards|your tools|your routines)$|^Your connection dropped while reading them\\.|^Check your connection and try again\\.$`)
 /** The first button that asks again for what couldn't be read: it stands beside the words that say so. */
@@ -40,7 +41,7 @@ interface Fine {
   why: string
 }
 const FINE: Fine[] = [
-  { missing: ['actions', 'questions', 'today', 'routines', 'tools'], line: /^\d+(?: waiting.*)?$|^,$/, why: "the Approvals badge and Today's line count what is read so far (shell/asks-count.ts)" },
+  { missing: ['actions', 'questions', 'today', 'routines', 'tools'], line: /^(?:Approvals, )?\d+(?: waiting.*)?$|^,$|^Approvals$/, why: "the Approvals badge and Today's line count what is read so far (shell/asks-count.ts)" },
   { missing: ['notifications'], line: /^(?:Notifications.*|\d+)$/, why: 'the bell has no number without its list, and says why once opened' },
   { missing: ['tools'], line: /tools connected$|^Tools read in this task$/, why: "the composer's tools button has no count without the list" },
   { missing: ['tools'], pages: ['New Task'], line: { test: l => CARDS.has(l) || BESIDE_CARDS.test(l) }, why: 'the ideas are then the starters for any tool, with no line about which are connected' },
@@ -49,10 +50,9 @@ const FINE: Fine[] = [
   { missing: ['tools'], pages: ['Routines', 'a routine'], line: /^(?:Uses .*|(?:1 tool · )?Read only)$/, why: 'that it only reads is right; which tool it reads comes with the list' },
   { missing: ['connection'], pages: ['a tool being connected'], line: /^(?:Address|Today at|\d+:\d\d\s[AP]M|Copy details)$/, why: 'a screen reader hears the first step until the connection says which it is at; a failure says when, and gives its details' },
   { missing: ['connection'], pages: ['a tool being connected'], line: /^Add a connector$/, why: "the dialog's title is the step someone is on, and names the tool (Connect <name>) once the connection says which" },
-  { missing: ['members'], pages: ['Usage'], line: /^[A-Z]{2}$/, why: 'initials stand in for the photos the team list has' },
-  { missing: ['members'], pages: ['Settings, you-general'], line: /(?:^| · )Member$/, why: 'the role is right; only the job title beside it is missing' },
+  { missing: ['members'], pages: ['Usage', ...settingsTabs.map(t => `Settings, ${t}`)], line: /^[A-Z]{2}$/, why: 'initials stand in for the photos the team list has' },
+  { missing: ['members'], pages: ['Settings, you-general'], line: /^(?:\w+ ){2}\d{5}$/, why: 'only the job title under the name is missing' },
   { missing: ['models'], pages: ['Today'], line: /^(?:Model: )?(?:\w+ ){2}\d{5}$|^Send$/, why: 'Send says why it waits; the bar with Retry shows once the composer is open' },
-  { missing: ['tools'], line: /^Slack notifications$/, why: 'the Settings menu offers it once the tools say Slack is connected' },
   { missing: ['trace'], pages: ['a routine'], line: /^Steps$/, why: "steps that couldn't be read aren't offered (screens/chat/traces.ts)" },
 ]
 
@@ -74,15 +74,17 @@ beforeAll(() => vi.dynamicImportSettled())
 
 /** The words of a page with everything in. */
 async function wholeOf(page: string) {
-  const hash = PAGES.find(([name]) => name === page)![1](serverOf(plainly))
+  const link = PAGES.find(([name]) => name === page)![1]
+  const server = () => serverOf(plainly, link.role)
+  const hash = link(server())
   if (hash === null) return expect.fail(`the plain answers hold nothing for "${page}" to open: fix its link (testing/app-sweep/sweep.ts)`)
-  const { lines, reads, problems } = await openApp(hash, serverOf(plainly))
+  const { lines, reads, problems } = await openApp(hash, server())
   expect(problems).toEqual([])
-  return { hash, lines, reads: [...new Set(reads.map(r => r.schema))] }
+  return { hash, server, lines, reads: [...new Set(reads.map(r => r.schema))] }
 }
 
 /** Opens the page with `missing` held, then failed, then given again: what's wrong with what it says, a line each. */
-async function without(page: string, hash: string, whole: readonly string[], missing: readonly Answer[], standIn: readonly string[]): Promise<string[]> {
+async function without(page: string, { hash, server, lines: whole }: Awaited<ReturnType<typeof wholeOf>>, missing: readonly Answer[], standIn: readonly string[]): Promise<string[]> {
   const wrong: string[] = []
   const fine = (line: string) => FINE.some(f => f.missing.some(a => missing.includes(a)) && (f.pages?.includes(page) ?? true) && f.line.test(line) && used.add(f))
   const beyond = (lines: readonly string[]) => [...new Set(lines)].filter(l => !whole.includes(l) && !standIn.includes(l) && !TELLS.test(l) && !fine(l))
@@ -91,7 +93,7 @@ async function without(page: string, hash: string, whole: readonly string[], mis
   const what = missing.length > 1 ? 'every answer' : missing[0]!
 
   let fate: Fate = 'held'
-  await openApp(hash, serverOf(plainly), r => (missing.includes(r.schema) ? fate : 'answered'), async ({ lines, settle }) => {
+  await openApp(hash, server(), r => (missing.includes(r.schema) ? fate : 'answered'), async ({ lines, settle }) => {
     const early = beyond(lines())
     if (early.length) wrong.push(`while ${what} is on its way, it already says ${list(early)}`)
 
@@ -117,11 +119,12 @@ async function without(page: string, hash: string, whole: readonly string[], mis
 }
 
 test.each(PAGES)('%s says nothing false while an answer is missing', async name => {
-  const { hash, lines, reads } = await wholeOf(name)
+  const whole = await wholeOf(name)
+  const { reads } = whole
   const standIn = STAND_IN[name]
   const itsLines = standIn ? (await wholeOf(standIn.page)).lines : []
   const wrong: string[] = []
-  for (const missing of [...reads.map(r => [r]), reads.filter(r => !START.includes(r))]) wrong.push(...await without(name, hash, lines, missing, standIn && missing.includes(standIn.missing) ? itsLines : []))
+  for (const missing of [...reads.map(r => [r]), reads.filter(r => !START.includes(r))]) wrong.push(...await without(name, whole, missing, standIn && missing.includes(standIn.missing) ? itsLines : []))
   if (wrong.length > 0) expect.fail(wrong.join('\n'))
 }, 120_000)
 

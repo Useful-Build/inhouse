@@ -53,7 +53,7 @@ test('Palette: open a task and a settings page, run New task, Escape gives focus
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Members')
 
   // A page is still found by the name it had: each earlier name leads to its renamed page.
-  for (const [old, now] of [['always allowed', 'Auto-approvals'], ['ceiling', 'Actions and limits'], ['budget', 'Spending limits'], ['access', 'Data and privacy']] as const) {
+  for (const [old, now] of [['always allowed', 'Auto-approvals'], ['budget', 'Spending'], ['access', 'Data and privacy'], ['audit log', 'Change history'], ['slack', 'Notifications']] as const) {
     await page.keyboard.press('ControlOrMeta+k')
     await paletteInput(page).fill(old)
     await expect(palette(page).getByRole('option', { name: now })).toBeVisible()

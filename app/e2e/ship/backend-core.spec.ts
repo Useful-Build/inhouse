@@ -1,5 +1,5 @@
 // Ship spec for the backend core: sign in, see your own name and role, change a setting, reload and it's there, the
-// audit log shows it, a photo, a Member's limits, two tabs in conflict, an invite and a refused
+// change history shows it, a photo, a Member's limits, two tabs in conflict, an invite and a refused
 // person. S1 to S9 run on the TEST BUILD (`ship.yml` with build=test): the test issuer signs each seeded person in
 // (e2e/support/clients/real.ts), so nothing here is a secret and no run touches a house or brand account.
 // S10 (the demo preview is unchanged) is NOT in this file: the test build has no demo to open. It is a separate run, P1's whole
@@ -33,8 +33,8 @@ import { phone, ready, api } from '../support/ship.js'
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
-/** A settings row by its title (rows are the `py-4` blocks of a settings card). */
-const row = (page: Page, title: string) => main(page).locator('div.py-4').filter({ has: page.getByText(title, { exact: true }) })
+/** A settings row by its title. */
+const row = (page: Page, title: string) => main(page).locator(`[data-setting="${title}"]`)
 
 /** Opens the account menu (on a phone the drawer first). */
 async function accountMenu(page: Page) {
@@ -124,7 +124,7 @@ async function findMember(page: Page, email: string): Promise<{ id: string; rev:
   return found
 }
 
-/** The time zones the specs pick between (a Settings > General dropdown: its label, and the id the audit log shows). */
+/** The time zones the specs pick between (a Settings > General dropdown: its label, and the id the change history shows). */
 const ZONES = [
   { id: 'Europe/London', label: 'UK Time (London)' },
   { id: 'Europe/Dublin', label: 'Irish Time (Dublin)' },
@@ -151,8 +151,8 @@ async function pickZone(page: Page, zone: Zone, status = 200) {
 
 /** Opens the Invite window and sends it. */
 async function invite(page: Page, who: { name: string; email: string }) {
-  await main(page).getByRole('button', { name: 'Invite member', exact: true }).click()
-  const win = page.getByRole('dialog', { name: 'Invite a member' })
+  await main(page).getByRole('button', { name: 'Invite someone', exact: true }).click()
+  const win = page.getByRole('dialog', { name: 'Invite someone' })
   await win.getByLabel('Name', { exact: true }).fill(who.name)
   await win.getByLabel('Work email').fill(who.email)
   await win.getByRole('button', { name: 'Send invite', exact: true }).click()
@@ -194,30 +194,30 @@ test('S1: Open the app as the Admin and see your own name and role in the accoun
 
 test('S2: Change the time zone in Settings, reload, and it\'s still set', async ({ context, page }) => {
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Your settings', 'General')
+  await settingsPage(page, 'Team settings', 'General')
   const zone = await otherZone(page)
   await pickZone(page, zone)
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Your settings', 'General')
+  await settingsPage(page, 'Team settings', 'General')
   await expect(zoneBox(page)).toHaveAttribute('aria-label', `Time zone: ${zone.label}`)
 })
 
-test('S3: The audit log shows that change with your name and the time; Export CSV downloads it', async ({ context, page }) => {
+test('S3: The change history shows that change with your name and the time; Export CSV downloads it', async ({ context, page }) => {
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Your settings', 'General')
+  await settingsPage(page, 'Team settings', 'General')
   const zone = await otherZone(page)
   await pickZone(page, zone)
-  // The audit list is read when the app loads (the plan's own measure is "change a setting, reload, the audit log shows it").
+  // The list is read when the app loads.
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Team settings', 'Audit log')
+  await settingsPage(page, 'Team settings', 'Change history')
   // The newest setting line first (the log runs newest first): this write, not an older one. The zone just picked differs
   // from the one before it, so an older line can't pass for this one: the person, what they did, the setting and its value, and the time of day.
-  const line = main(page).locator('div.py-4').filter({ hasText: 'changed a setting' }).first()
+  const line = row(page, `${people.admin.name} changed a setting`).first()
   await expect(line).toContainText(`${people.admin.name} changed a setting`)
   await expect(line).toContainText(`Time zone: ${zone.id}`)
-  await expect(line).toContainText(new RegExp(`Time zone: ${zone.id.replace('/', '\\/')}\\s*·\\s*\\d{1,2}:\\d{2}\\s*[AP]M`))
+  await expect(line).toContainText(/Today, \d{1,2}:\d{2}\s*[AP]M/)
   // The button on the page is "Download CSV" (the plan's "Export CSV"). The file is the log as the server writes it.
   const [download] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('button', { name: 'Download CSV' }).click()])
   expect(download.suggestedFilename()).toBe('inhouse-audit-log.csv')
@@ -231,55 +231,61 @@ test('S3: The audit log shows that change with your name and the time; Export CS
 
 test('S4: Upload a profile photo, reload, and it shows in your avatar', async ({ context, page }) => {
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Your settings', 'General')
   // Start with none: an earlier run's photo would show the avatar before the upload does.
-  const photoCall = (method: string) => page.waitForResponse(r => r.request().method() === method && new URL(r.url()).pathname === '/api/photo' && r.ok())
-  const removed = photoCall('DELETE')
-  await row(page, 'Photo').getByRole('button', { name: 'Remove', exact: true }).click()
-  await removed
-  await expect(main(page).locator('img')).toHaveCount(0)
+  expect((await api(page, 'DELETE', '/api/photo')).status).toBe(200)
+  await page.reload()
+  await ready(page)
+  await settingsPage(page, 'Your settings', 'Account')
+  const photo = row(page, 'Photo')
+  await expect(photo.getByRole('button', { name: 'Add a photo', exact: true })).toBeVisible()
+  await expect(photo.locator('img')).toHaveCount(0)
   // The photo shows at once and is saved after: the reload waits for the Worker's answer.
+  const photoCall = (method: string) => page.waitForResponse(r => r.request().method() === method && new URL(r.url()).pathname === '/api/photo' && r.ok())
   const uploaded = photoCall('PUT')
-  await page.locator('input[type="file"][aria-label="Photo file"]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png(48, [36, 99, 235]) })
+  await photo.locator('input[type="file"][aria-label="Photo file"]').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png(48, [36, 99, 235]) })
   await uploaded
-  const avatar = main(page).locator('img')
-  await expect(avatar).toHaveJSProperty('complete', true)
-  await expect(avatar).toHaveCount(1)
+  await expect(photo.locator('img')).toHaveJSProperty('complete', true)
   await page.reload()
   await ready(page)
   // The account menu's avatar, on both sizes: it is the image the Worker serves, decoded (a broken image has no width).
   const menu = await accountMenu(page)
   await expect(menu.locator('img')).toHaveJSProperty('naturalWidth', 256)
+  await closeMenu(page)
+  // And it comes off again.
+  await settingsPage(page, 'Your settings', 'Account')
+  const removed = photoCall('DELETE')
+  await photo.getByRole('button', { name: 'Change photo', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Remove photo', exact: true }).click()
+  await removed
+  await expect(photo.locator('img')).toHaveCount(0)
 })
 
-test('S5: As a Member, the team pages are read-only and an admin-only action isn\'t offered', async ({ context, page }) => {
+test('S5: As a Member, you read about the workspace and an admin-only action isn\'t offered', async ({ context, page }) => {
   await openAs(context, page, 'dana')
   const menu = await accountMenu(page)
   await expect(menu).toContainText(`${people.dana.name}`)
   await expect(menu).toContainText(people.dana.email)
   await expect(menu.getByText('Member', { exact: true })).toBeVisible()
   await closeMenu(page)
-  // A team setting is text for a Member, not a control; a personal one is theirs to change.
-  await settingsPage(page, 'Your settings', 'General')
+  // A personal setting is theirs to change; the workspace's own pages aren't in the menu.
+  await settingsPage(page, 'Your settings', 'Account')
   await expect(main(page).getByRole('textbox', { name: 'Name', exact: true })).toBeEnabled()
-  await expect(zoneBox(page)).toHaveCount(0)
-  await settingsPage(page, 'Team settings', 'Spending limits')
-  await expect(main(page).getByText('Monthly spending limit', { exact: true })).toBeVisible()
-  await expect(main(page).getByRole('textbox', { name: 'Monthly spending limit' })).toHaveCount(0)
-  // The admin-only actions aren't offered: Invite, Remove and the support grant.
-  await settingsPage(page, 'Team settings', 'Members')
-  // First prove the list loaded (the seeded Admin and the Member themself are on it, and nothing failed), so the absences below mean something.
-  await expect(main(page).getByText(people.admin.name, { exact: true })).toBeVisible()
-  await expect(main(page).getByText(people.dana.name, { exact: true })).toBeVisible()
+  const pages = page.getByRole('navigation', { name: 'Settings' }).getByRole('group').getByRole('button')
+  if (!phone()) await expect(pages).toHaveText([/Account$/, /Auto-approvals$/, /About this workspace$/])
+  // What a Member reads of the workspace: how it's set up and who is on the team, with nothing to press.
+  await settingsPage(page, 'Team settings', 'About this workspace')
+  await expect(row(page, 'Time zone')).toBeVisible()
+  await expect(row(page, people.admin.name)).toContainText('Admin')
+  await expect(row(page, people.dana.name)).toContainText('Member')
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(main(page).getByRole('button', { name: 'Invite member', exact: true })).toHaveCount(0)
-  await expect(main(page).getByRole('button', { name: /^Remove / })).toHaveCount(0)
-  await settingsPage(page, 'Team settings', 'Data and privacy')
-  await expect(main(page).getByText('Data storage', { exact: true })).toBeVisible()
-  await expect(main(page).getByText('Inhouse team access', { exact: true })).toHaveCount(0)
-  // The audit log is brand data a Member may read and export (access matrix rows 19 and 20), so its download is offered.
-  await settingsPage(page, 'Team settings', 'Audit log')
-  await expect(main(page).getByRole('button', { name: 'Download CSV' })).toBeVisible()
+  // A link to a workspace page lands there too: no limit to change, nobody to invite or remove, no download.
+  for (const tab of ['team-general', 'team-spend', 'team-members', 'team-data', 'team-audit']) {
+    await page.evaluate(t => { location.hash = `#/settings/${t}` }, tab)
+    await expect(page).toHaveURL(/#\/settings\/team-about$/)
+    await expect(h1(page)).toHaveText('About this workspace')
+    const content = main(page).locator('[data-settings-content]')
+    for (const role of ['textbox', 'combobox', 'switch', 'button'] as const) await expect(content.getByRole(role)).toHaveCount(0)
+  }
   // And nothing is checked only in the page: the same invite, sent straight to the Worker as a Member, is refused.
   const refusedEmail = `refused-${crypto.randomUUID().slice(0, 8)}@example.test`
   const refused = await api(page, 'POST', '/api/members/invites', { name: 'Ship refused', email: refusedEmail, role: 'member' })
@@ -292,11 +298,11 @@ test('S5: As a Member, the team pages are read-only and an admin-only action isn
 
 test('S6: Two tabs edit the same setting; the second save shows a conflict with the current value', async ({ context, page }) => {
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Your settings', 'General')
+  await settingsPage(page, 'Team settings', 'General')
   const second = await context.newPage()
   await second.goto(`${originFor('admin')}/`)
   await ready(second)
-  await settingsPage(second, 'Your settings', 'General')
+  await settingsPage(second, 'Team settings', 'General')
   // Both tabs hold the same record. The first saves a new zone; the second still holds the old record.
   const first = await otherZone(page)
   const later = await otherZone(second, [first])
@@ -312,9 +318,7 @@ test('S8: The Admin invites a person; their first sign-in lands as a Member with
   await openAs(context, page, 'admin')
   await settingsPage(page, 'Team settings', 'Members')
   await invite(page, who)
-  // The list names them; the "Invited" tag is on the role control, which a phone doesn't show.
-  await expect(main(page).getByText(who.name, { exact: true })).toBeVisible()
-  if (!phone()) await expect(row(page, who.name)).toContainText('Invited')
+  await expect(row(page, who.name)).toContainText('Invited')
 
   const theirs = await pageForSubject(browser, who.subject, 'invitee')
   await ready(theirs)
@@ -350,9 +354,10 @@ test('S9: A person who wasn\'t invited sees "You\'re not on this team". A remove
     const found = await findMember(page, leaver.email)
     expect((await api(page, 'DELETE', `/api/members/${found.id}?ifRev=${found.rev}`)).status).toBe(200)
   } else {
-    await main(page).getByRole('button', { name: `Remove ${leaver.name}` }).click()
+    await main(page).getByRole('button', { name: `More for ${leaver.name}`, exact: true }).click()
+    await page.getByRole('menuitem', { name: /^Remove .+ from the team$/ }).click()
     await page.getByRole('dialog', { name: `Remove ${leaver.name}?` }).getByRole('button', { name: 'Remove', exact: true }).click()
-    await expect(main(page).getByText(leaver.name, { exact: true })).toHaveCount(0)
+    await expect(row(page, leaver.name)).toHaveCount(0)
   }
 
   // Their very next request is refused, and the page says so.

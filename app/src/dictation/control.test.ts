@@ -10,7 +10,7 @@ vi.mock('../agent', () => ({
   agent: {
     dictation: async (): Promise<DictationEngine> => ({
       canRun: () => true, slow: () => env.slow, ready: async () => {}, status: () => ({ state: 'ready', share: 1, left: '' }), subscribe: () => () => {},
-      download() {}, cancelDownload() {},
+      download() {}, cancelDownload() {}, remove: async () => {},
       listen: async () => ({ level: () => 0, cancel() {}, finish: () => new Promise<string>(done => { env.answers.push(done) }) }),
     }),
   },

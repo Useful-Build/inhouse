@@ -21,7 +21,7 @@ import { auditRoute } from './audit.ts'
 import type { EgressDeps, EgressRpc } from './deps.ts'
 import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
-import { gatewayUpstream, imageUpstream, scriptedImageUpstream, scriptedUpstream, type ImageBinding } from './gateway.ts'
+import { gatewayUpstream, imageUpstream, scriptedImageUpstream, scriptedUpstream } from './gateway.ts'
 import { handleHub, HUB_MAX_BODY_BYTES, HUB_PATH, hubCaptureSource, hubListCapture, hubRouteDeps, hubUnlisted, isolateTurnCache, type HubListCapture, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, actionsUnknownTool, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
@@ -418,7 +418,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
   // The image tools' models, the media save's own fetch rules and the chat's file store.
   const imageDeps: ImageDeps = {
     ...mediaDeps, files: fileStore({ db: env.DB, bucket: env.FILES }), library: libraryStore({ db: env.DB, bucket: env.FILES }), rpc,
-    upstream: usesScriptedModel(env) ? scriptedImageUpstream() : imageUpstream(env as { AI?: ImageBinding; AI_GATEWAY_ID?: string }),
+    upstream: usesScriptedModel(env) ? scriptedImageUpstream() : imageUpstream(env),
     noteRefusal: refusal => noteImageRefusal(refusal, { db: env.DB, rpc, nowMs: Date.now() }),
     newCallId: () => `i_${crypto.randomUUID()}`, setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: t => clearInterval(t),
   }

@@ -1,8 +1,8 @@
-// Data and access: the retention row and Export everything, as each kind of viewer sees them. Ways it can fail:
-//  1. a Member gets a retention dropdown, or isn't told who sets the periods;
+// Data and privacy: how long things are kept and Export, as each kind of viewer sees them. Ways it can fail:
+//  1. a Member gets a retention dropdown;
 //  2. an Admin gets the periods as a dropdown;
-//  3. Next cleanup isn't the nightly cleanup's time (03:30 UTC) shown in the brand's time, or shows a past time;
-//  4. a Member is offered Export everything (route 95 is Admins);
+//  3. a shorter period, which deletes what is older for good, is saved without asking, or a longer one asks;
+//  4. a Member is offered Export (route 95 is Admins);
 //  5. the product's Export builds a file in the page instead of starting the server's download, or the demo's reaches a
 //     server or holds no sample;
 //  5b. the product says the export is downloading before its check (route 96) passed, or a refusal (too big, a grant
@@ -12,7 +12,6 @@ import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../../shared/support-contact'
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CAN_KEYS } from '../../../shared/contract/keys'
-import { nextCleanupMs } from '../../../shared/contract/data-access'
 import type { Can, Me, MemberRecord } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { testEnv } from './testing/env'
@@ -22,8 +21,6 @@ const { agent } = await import('../../agent')
 const { exportRefused, settingsPage } = await import('./content')
 const { allowance } = await import('./allowance')
 const { demoExport } = await import('./demo-export')
-const { fmtTime } = await import('../../lib/format')
-const { display, nowOf } = await import('../../state/display')
 type Env = Parameters<typeof settingsPage>[1]
 
 const env = (over: Partial<Env> = {}) => testEnv(agent, over)
@@ -42,31 +39,34 @@ const MEMBER = viewer('member', [])
 
 describe('the retention row', () => {
   it('a Member reads both periods as text', () => {
-    for (const title of ['Tasks', 'Activity history']) {
+    for (const title of ['Tasks', 'Activity']) {
       const r = row(env({ me: MEMBER }), title)
       expect(allowance(r, MEMBER.can, true), title).toBe(false)
     }
   })
   it('an Admin gets both dropdowns, with the five periods', () => {
     const me = ADMIN
-    for (const title of ['Tasks', 'Activity history']) {
+    for (const title of ['Tasks', 'Activity']) {
       const r = row(env({ me }), title)
       expect(allowance(r, me.can, true), title).toBe(true)
       expect(r.options).toEqual(['3 months', '6 months', '12 months', '24 months', 'Until deleted'])
     }
   })
-  it('shows the next nightly cleanup, at 03:30 UTC in the brand\'s time, still to come', () => {
-    const r = row(env(), 'Next cleanup')
-    expect(r.kind).toBe('value')
-    const at = nextCleanupMs(nowOf())
-    expect(at).toBeGreaterThan(nowOf())
-    expect(r.value.endsWith(` at ${fmtTime(at, display())}`)).toBe(true)
+  it('a shorter period asks before it deletes what is older, for the period in force; a longer one or the same is saved at once', () => {
+    const settings = { ...agent.getSnapshot().settings, 'd:chats': '6 months' }
+    const ask = row(env({ agent: { ...agent.getSnapshot(), settings } }), 'Tasks').confirm!
+    expect(ask('3 months')).toMatchObject({ title: 'Delete tasks older than 3 months?', text: expect.stringContaining("can't be undone"), action: 'Delete older tasks' })
+    for (const v of ['6 months', '12 months', '24 months', 'Until deleted']) expect(ask(v), v).toBeNull()
+    // Nothing saved yet is 12 months.
+    const fresh = row(env({ agent: { ...agent.getSnapshot(), settings: {} } }), 'Activity')
+    expect(fresh.value).toBe('12 months')
+    expect([fresh.confirm!('6 months')?.action, fresh.confirm!('24 months')]).toEqual(['Delete older activity', null])
   })
 })
 
 describe('Export workspace data', () => {
   it('is offered to an Admin, never to a Member', () => {
-    const r = row(env(), 'Export workspace data')
+    const r = row(env(), 'Export')
     expect(r.can).toBe('exportData')
     expect(allowance(r, ADMIN.can, true)).toBe(true)
     expect(allowance(r, MEMBER.can, true)).toBe(false)
@@ -74,7 +74,7 @@ describe('Export workspace data', () => {
   it('in the product, starts the server download and says it can take a while once it has started; nothing is built here', async () => {
     let started!: () => void
     const server = vi.fn(() => new Promise<void>(r => { started = r })), download = vi.fn(), toast = vi.fn()
-    row(env({ exportDataFromServer: server, download, toast }), 'Export workspace data').onClick!()
+    row(env({ exportDataFromServer: server, download, toast }), 'Export').onClick!()
     expect(server).toHaveBeenCalledOnce()
     expect(download).not.toHaveBeenCalled()
     // The check hasn't answered yet: nothing claims a download.
@@ -91,14 +91,14 @@ describe('Export workspace data', () => {
     ['no connection', new AgentError('offline', 'x'), "The export didn't start. Try again in a minute."],
   ])('in the product, a check refused as %s says so plainly and never that it is downloading', async (_, err, text) => {
     const toast = vi.fn()
-    row(env({ exportDataFromServer: () => Promise.reject(err), toast }), 'Export workspace data').onClick!()
+    row(env({ exportDataFromServer: () => Promise.reject(err), toast }), 'Export').onClick!()
     await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce())
     expect(toast.mock.calls[0][0]).toBe(text)
     expect(exportRefused(err)).toBe(text)
   })
   it('in the demo, downloads an invented sample in the export\'s shape and says so', () => {
     const download = vi.fn(), toast = vi.fn()
-    row(env({ download, toast }), 'Export workspace data').onClick!()
+    row(env({ download, toast }), 'Export').onClick!()
     expect(download).toHaveBeenCalledOnce()
     const [file, text, type] = download.mock.calls[0] as [string, string, string]
     expect(file).toMatch(/^inhouse-export-\d{4}-\d{2}-\d{2}\.ndjson$/)

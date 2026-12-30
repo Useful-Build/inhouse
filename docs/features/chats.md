@@ -628,14 +628,18 @@ Chat: pictures the agent makes
             from Slack. A Stop leaves only the pictures that came. A
             reload shows the same places, pictures and reasons. Pictures whose price doesn't fit what's left of a spending
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
-            which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on
+            which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
+            and cut-out is made through OpenRouter, with the key stored on the brand's AI Gateway, and booked at what
+            OpenRouter says it billed. An edit with no shape asked for takes the shape nearest to its first picture's that the
+            model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
             src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            the bytes kept as they came), server/model/image-models.test.ts (prices and request shapes),
+            what each OpenRouter error reads as, the bytes kept as they came), server/egress/images.test.ts (the request to the gateway), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     no test asks a live model for a picture (it costs money)
+  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, and which file
+            type Nano Banana returns (it's named .png), are only known from its docs
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")
@@ -867,8 +871,8 @@ Lists while read, after a failed read (U-03, U-04, U-05)
             (Send waits; models already known, as in the demo's Loading scenario, send as usual), and says "Couldn't load
             your models." with Retry when they can't be read; the sidebar says "Couldn't load your tasks." with Retry; no
             page says the spending limit is reached before the usage is read; a settings page shows the counts and
-            choices of its lists (members, saved lines, skills, models, this month's spend, the audit log's "No changes
-            yet") once they're read, and Slack notifications keeps its own page while the tools are; Activity
+            choices of its lists (members, saved lines, skills, models, this month's spend, the change history's "No changes
+            yet") once they're read, and Notifications keeps its own page while the tools are; Activity
             says when today's drafts couldn't load; a link to a skill or a file keeps its address while the list can't
             be read, and Retry opens it; a stored chat, and a
             chat the address names that the list doesn't hold (yet), shows a quiet loading state in the thread's rhythm (a

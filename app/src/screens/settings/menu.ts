@@ -7,63 +7,56 @@ export interface SettingsPage {
   id: string
   icon: string
   label: string
+  /** The menu leaves a small gap above it: a new group of pages within the section. */
+  gap?: true
 }
 
 export interface SettingsSection {
-  /** Stable, so a section can be found and labelled whatever its heading says. */
-  id: 'you' | 'agent' | 'limits' | 'team' | 'workspace'
+  /** `you`: a person's own. `workspace`: the brand's, for Admins. `about`: what a Member reads of it. */
+  id: 'you' | 'workspace' | 'about'
+  /** The line under the section's name. */
   label: string
-  /** A team section: brand settings only an Admin changes (`editBrandSettings`). Its heading shows a lock for anyone else. */
-  team: boolean
   pages: SettingsPage[]
 }
 
-export const SECTIONS: SettingsSection[] = [
-  { id: 'you', label: 'You', team: false, pages: [
-    { id: 'you-general', icon: 'person', label: 'General' },
-    { id: 'you-permissions', icon: 'task_alt', label: 'Auto-approvals' },
-  ] },
-  { id: 'agent', label: 'Agent', team: true, pages: [
-    { id: 'team-agent', icon: 'badge', label: 'Inhouse agent' },
-    { id: 'team-modes', icon: 'auto_awesome', label: 'Models' },
-    { id: 'team-ceiling', icon: 'tune', label: 'Actions and limits' },
-  ] },
-  { id: 'limits', label: 'Spending', team: true, pages: [
-    { id: 'team-spend', icon: 'account_balance_wallet', label: 'Spending limits' },
-  ] },
-  { id: 'team', label: 'Team', team: true, pages: [
-    { id: 'team-members', icon: 'group', label: 'Members' },
-    { id: 'team-slack', icon: 'notifications', label: 'Slack notifications' },
-  ] },
-  { id: 'workspace', label: 'Workspace', team: true, pages: [
-    { id: 'team-data', icon: 'shield_lock', label: 'Data and privacy' },
-    { id: 'team-audit', icon: 'receipt_long', label: 'Audit log' },
-  ] },
-]
+const YOU: SettingsSection = { id: 'you', label: 'Personal', pages: [
+  { id: 'you-general', icon: 'person', label: 'Account' },
+  { id: 'you-permissions', icon: 'task_alt', label: 'Auto-approvals' },
+] }
+const WORKSPACE: SettingsSection = { id: 'workspace', label: 'Workspace, admins only', pages: [
+  { id: 'team-general', icon: 'storefront', label: 'General' },
+  { id: 'team-members', icon: 'group', label: 'Members' },
+  { id: 'team-modes', icon: 'auto_awesome', label: 'Models', gap: true },
+  { id: 'team-web', icon: 'web_asset', label: 'Web access' },
+  { id: 'team-slack', icon: 'notifications', label: 'Notifications' },
+  { id: 'team-spend', icon: 'payments', label: 'Spending', gap: true },
+  { id: 'team-data', icon: 'shield_lock', label: 'Data and privacy' },
+  { id: 'team-audit', icon: 'history', label: 'Change history' },
+] }
+const ABOUT: SettingsSection = { id: 'about', label: 'Workspace', pages: [
+  { id: 'team-about', icon: 'info', label: 'About this workspace' },
+] }
 
 /** Every settings page, in menu order. */
-export const SETTINGS_PAGES: SettingsPage[] = SECTIONS.flatMap(s => s.pages)
+export const SETTINGS_PAGES: SettingsPage[] = [YOU, WORKSPACE, ABOUT].flatMap(s => s.pages)
 
-/** The tools data the menu reads: the tools the agent reads and the channels it talks on. */
-type SlackSignals = { connected: readonly string[]; channels: readonly { key: string }[] }
-
-/** Whether the brand has Slack connected (a tool it reads, or its chat channel). Slack notifications shows only then. */
-export const hasSlack = (tools: SlackSignals): boolean => tools.connected.includes('slack') || tools.channels.some(c => c.key === 'slack')
-
-/** Where the account menu's Team settings opens: the first team page. */
-export const TEAM_SETTINGS_TAB = 'team-agent'
+/** Where the account menu's Team settings opens: the first workspace page. */
+export const TEAM_SETTINGS_TAB = 'team-general'
 /** The ids a `#/settings/<id>` link may name. Settings stored for pages that are gone (`a:<n>`, `l:*`, `stage`) stay, unread by any page. */
 export const settingsTabs: string[] = SETTINGS_PAGES.map(p => p.id)
 
-/**
- * The menu as this brand sees it: Slack notifications only with Slack connected.
- * `role`: the viewer's (unknown while signing in): a member has no Actions and limits (route 150 lets only admins read it).
- */
-export const menuFor = (tools: SlackSignals, role?: string | null): SettingsSection[] => {
-  const slack = hasSlack(tools)
-  return SECTIONS.map(s => {
-    const pages = s.pages.filter(p => (slack || p.id !== 'team-slack')
-      && !(role === 'member' && p.id === 'team-ceiling'))
-    return { ...s, pages }
-  })
+/** The menu as this person sees it (`role` is unknown while signing in): an Admin changes the workspace, a Member reads about it. */
+export const menuFor = (role?: string | null): SettingsSection[] => [YOU, role === 'member' ? ABOUT : WORKSPACE]
+
+/** The page this person gets for a page's id: a Member following a link to a workspace page reads about the workspace instead. */
+export function tabFor(tab: string, role?: string | null): string {
+  if (role === 'member' && WORKSPACE.pages.some(p => p.id === tab)) return 'team-about'
+  return role !== 'member' && tab === 'team-about' ? TEAM_SETTINGS_TAB : tab
 }
+
+/** The image section's title on Models: a link to it names it (`setGroup`). */
+export const IMAGE_MODELS_TITLE = 'Image Models'
+
+/** Whether Slack is part of this brand's Inhouse: a connected tool, or a channel where people can ask it. */
+export const hasSlack = (tools: { connected: readonly string[]; channels: readonly { key: string }[] }): boolean =>
+  tools.connected.includes('slack') || tools.channels.some(c => c.key === 'slack')

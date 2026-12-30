@@ -1,18 +1,19 @@
-// Settings > Actions and limits: its words and its editor's checks. Ways it can fail:
+// An action's limits on its tool's page: the words and the editor's checks. Ways it can fail:
 //  1. the window's bounds drift from the server's, so it offers a value the server refuses (or refuses one it takes);
 //  2. a value that doesn't apply to the operation (a daily count where no grant can cover it, a batch size where calls
 //     never collect) shows or gets checked;
 //  3. the window's "removes existing auto-approvals" note disagrees with the server's rule for raising `lowered_rev`;
-//  4. the menu offers the page to a member (route 150 refuses them).
+//  4. a saved link to the settings page these limits used to have goes nowhere.
 import fc from 'fast-check'
 import { describe, expect, it, vi } from 'vitest'
-import { BULK_THRESHOLD_MAX, LIMIT_MAX } from '../../../shared/contract/ceiling'
-import type { CeilingRow, CeilingValues } from '../../../shared/contract/ceiling'
-import { BATCH_ITEMS_MAX } from '../../../shared/contract/actions'
+import { BULK_THRESHOLD_MAX, LIMIT_MAX } from '../../../../shared/contract/ceiling'
+import type { CeilingRow, CeilingValues } from '../../../../shared/contract/ceiling'
+import { BATCH_ITEMS_MAX } from '../../../../shared/contract/actions'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 const { CEILING_BOUNDS, GUARDRAIL_WORDS, approvalFact, changes, fieldsOf, limitParts, lowers, readValues } = await import('./ceiling-words')
-const { menuFor } = await import('./menu')
+const { menuFor } = await import('../../settings/menu')
+const { settingsRoute } = await import('../../../shell/settings-route')
 
 const row = (o: Partial<CeilingRow> = {}): CeilingRow => ({
   operation: 'shopify.order.tag_add', title: 'Add tags to orders', description: 'Add 1 to 5 tags to orders in Shopify.', tool: 'Shopify',
@@ -162,11 +163,9 @@ describe('lowering (failure 3)', () => {
   })
 })
 
-describe('the menu (failure 4)', () => {
-  const ids = (role?: 'admin' | 'member') => menuFor({ connected: [], channels: [] }, role).flatMap(s => s.pages).map(p => p.id)
-  it('offers Actions and limits to admins, in the product and the demo, never to a member', () => {
-    expect(ids()).toContain('team-ceiling')
-    expect(ids('admin')).toContain('team-ceiling')
-    expect(ids('member')).toEqual(ids('admin').filter(id => id !== 'team-ceiling'))
+describe('the old page (failure 4)', () => {
+  it("a link to Actions and limits opens Shopify's Permissions, and the settings menu offers no such page to anyone", () => {
+    expect(settingsRoute('team-ceiling')).toEqual({ page: 'app', appKey: 'shopify', toolTab: 'permissions' })
+    for (const role of ['admin', 'member'] as const) expect(menuFor(role).flatMap(s => s.pages).map(p => p.id)).not.toContain('team-ceiling')
   })
 })

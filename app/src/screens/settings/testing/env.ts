@@ -4,14 +4,15 @@ import type { AgentClient } from '../../../agent/types'
 import type { Env } from '../content'
 
 const noop = () => {}
+const saved = () => Promise.resolve(true)
 
 export function testEnv(agent: Pick<AgentClient, 'getSnapshot' | 'read' | 'me'>, over: Partial<Env> = {}): Env {
   return {
     agent: agent.getSnapshot(), data: agent.read(), spent: agent.read().usage.total,
-    openSettings: noop, goSkills: noop, togglePause: noop,
+    open: { settings: noop, usage: noop, tool: noop }, togglePause: noop, copy: noop, setWeb: noop,
     theme: 'system', setTheme: noop, toast: noop, download: noop, setRole: noop,
-    me: agent.me(), invite: noop, removeMember: noop, product: false, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-    notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: noop, remove: noop, setAlerts: noop, setSummary: noop, retry: noop },
+    me: agent.me(), invite: noop, removeMember: noop, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
+    notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: saved, remove: saved, setAlerts: saved, setSummary: saved, retry: noop },
     ...over,
   }
 }

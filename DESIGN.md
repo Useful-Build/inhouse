@@ -16,6 +16,10 @@ One count badge (`CountBadge` in `app/src/ui/chrome.tsx`, a sapphire tint pill) 
 
 The sidebar: the header holds the Inhouse mark (`InhouseMark`, a house in its own sapphire tile, artwork in `brand/lights-on/`) with "Inhouse" on its line (the brand or agent name under it), then Search and the bell; under it "+ New Task" is a full-width soft button (card fill, hairline). A hovered row takes `bg-side-hover`; the selected row takes the soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same outline icon, with no edge marker.
 
+Whatever is switched on, picked or open is ink (`--primary`), never sapphire: every switch, round choice, picked card and open file card, on every page. Build a control from `src/ui`, so it behaves as shadcn/ui on Radix does; only its look is ours.
+
+Settings opens beside the app: the sidebar shows as its icon rail, then Settings' own menu, then the page. It is never a full page of its own or a window.
+
 ## 3. Ownership: ui-base vs Inhouse
 
 Inhouse runs on `Useful-Build/ui-base` (shadcn/ui on Radix + Tailwind v4).
@@ -39,7 +43,7 @@ Dark is decided per token, never inverted. Every `:root` override in `src/index.
 ## 6. UI copy and house voice
 
 - Short, plain, declarative sentences. Use contractions (`it's`, `don't`, `you're`).
-- Sentence case for all headings, buttons, labels, nav items, and dialog titles. One exception: "New Task" (the action and a new task's name) is capitalised (Wasim, 2026-12-14).
+- Sentence case for all headings, buttons, labels, nav items, and dialog titles. Exceptions: "New Task" (the action and a new task's name; Wasim, 2026-12-14), and the two section titles "Task Models" and "Image Models" on Settings > Models (Wasim, 2026-12-30).
 - Buttons are verb plus object ("Save changes", "Approve draft", never "Submit", "Click Here", or "Get Started").
 - Inhouse is an agent, not a chatbot: on screen it's a "task", never a "chat" (New Task, Recent tasks). Code identifiers, routes and tables keep their chat names.
 - No em or en dashes, no exclamation marks, no emoji, no Oxford comma in UI copy ("X, Y and Z"), and no AI hype words (`seamless`, `supercharge`, `unleash`, `effortless`, `elevate`).

@@ -13,6 +13,7 @@ import { AgentError } from '../../../agent/types'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
+import { useToolTab } from './tool-tab'
 import { Button, Icon } from '../../../ui'
 import { DetailSection, PANEL } from '../../../ui/detail'
 import type { DetailFact } from '../../../ui/detail'
@@ -37,7 +38,6 @@ import type { PageNotice } from './ConnectorPage'
 import { canLines, permissionGroups } from './levels'
 import type { UsedBy } from './skills-using'
 import { useControls } from './use-controls'
-import type { ToolTab } from './view'
 
 /** The page while a read is on its way. */
 const Waiting = ({ w }: { w: string }) => <Skeleton aria-hidden="true" data-conn-loading className={`h-4 ${w} animate-none rounded-sm`} />
@@ -73,8 +73,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
   // Why the tools couldn't be read (its code, for the retry line), or null while they're read or were.
   const [toolsFailed, setToolsFailed] = useState<{ code?: AgentErrorCode } | null>(null)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
-  const [tab, setTab] = useState<ToolTab>(() => useUi.getState().toolTab ?? 'overview')
-  useEffect(() => { if (useUi.getState().toolTab !== null) useUi.getState().patch({ toolTab: null }) }, [])
+  const [tab, setTab] = useToolTab()
   // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
   // save goes at the hub's revision, never a stale one.
   const [reread, setReread] = useState(0)

@@ -424,6 +424,10 @@ async function fixture(request: APIRequestContext, name: string, turns: number, 
 /** Clicks the chat's row in the sidebar and waits for its thread to settle (`chat-settled`, which waits for `chat-painted`). */
 async function openFromSidebar(page: Page, title: string): Promise<void> {
   await page.getByRole('group', { name: 'Recent tasks' }).getByText(title, { exact: true }).click()
+  await threadSettled(page)
+}
+/** The chat just opened has settled and shows its last message. */
+async function threadSettled(page: Page): Promise<void> {
   await hasMark(page, 'chat-settled', MINUTE)
   await expect(page.locator('[data-chat-msg]').last()).toBeVisible()
 }
@@ -757,12 +761,20 @@ test('S10 page navigation: chat to Routines to Settings and back to the chat', a
         const routines = await step('to_routines', 'nav-start', 'nav-painted', () => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Routines' }).click())
         // Settings by its address, as a link or Back would reach it: the account menu adds only its own click.
         const settings = await step('to_settings', 'nav-start', 'nav-painted', () => page.evaluate(() => { location.hash = '#/settings/you-general' }))
-        const back = await step('back_to_chat', 'chat-open', 'chat-painted', () => openFromSidebar(page, chat.title))
+        // By its address too: beside Settings the sidebar is its icon rail, which lists no tasks. The app's own listener has run
+        // once ours does, so the marks waited for next are this open's, never the first one's.
+        const back = await step('back_to_chat', 'chat-open', 'chat-painted', async () => {
+          await page.evaluate(id => new Promise<void>(done => {
+            window.addEventListener('hashchange', () => done(), { once: true })
+            location.hash = `#/chats/${encodeURIComponent(id)}`
+          }), chat.id)
+          await threadSettled(page)
+        })
         runs.push({ ...routines, ...settings, ...back, ...defined({ back_to_chat_settled_ms: between(await marksOf(page), 'chat-open', 'chat-settled') }) })
         colos.push(await coloOf(page))
       })
     }
-    report('S10', 'page navigation: chat to Routines to Settings and back to the chat', runs, ['Settings is entered by its address, not through the account menu'], false, colos)
+    report('S10', 'page navigation: chat to Routines to Settings and back to the chat', runs, ['Settings, and the chat after it, are entered by their addresses, not through the account menu or the sidebar'], false, colos)
   } finally {
     await deleteChats(request, [...fixtures.values()].map(f => f.id))
     fixtures.clear()

@@ -11,6 +11,7 @@ import { TIME_ZONE_IDS } from '../shared/contract/settings-table.ts'
 import { draftRows } from './support/approvals.js'
 import { settleAnimations } from './support/settle-animations.js'
 import { showAll } from './support/show-all.js'
+import { savedMark } from './support/settings.js'
 
 async function start(fx: Fx, hash = '#/today') {
   await fx.seed({ demo: { ambient: 'Always' } })
@@ -33,7 +34,7 @@ const settingsPage = async (page: Page, label: string) => {
 }
 
 test('Settings: a dropdown opens a real list, the pick survives a reload and Reset demo clears it', async ({ page, fx }) => {
-  await start(fx, '#/settings/you-general')
+  await start(fx, '#/settings/team-general')
   // New York is the default zone, shown by its name (the saved value stays the zone's id).
   const zone = page.getByRole('combobox', { name: 'Time zone: Eastern Time (New York)' })
   await zone.click()
@@ -64,24 +65,24 @@ test('Settings: a dropdown opens a real list, the pick survives a reload and Res
 
 test('Settings: a dropdown works from the keyboard', async ({ page, fx }) => {
   await start(fx, '#/settings/team-spend')
-  const send = page.getByRole('combobox', { name: 'Display currency: USD ($)' })
-  await send.focus()
+  await page.getByRole('combobox', { name: 'Alert: 80%' }).focus()
   await page.keyboard.press('ArrowDown')
-  const list = page.getByRole('listbox', { name: 'Display currency' })
+  const list = page.getByRole('listbox', { name: 'Alert' })
   // Focus moves into the list, onto the current value.
-  await expect(list.getByRole('option', { name: 'USD ($)', exact: true })).toBeFocused()
+  await expect(list.getByRole('option', { name: '80%', exact: true })).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await expect(list.getByRole('option', { name: 'GBP (£)' })).toBeFocused()
+  await expect(list.getByRole('option', { name: '90%', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('combobox', { name: 'Display currency: GBP (£)' })).toBeFocused()
+  await expect(page.getByRole('combobox', { name: 'Alert: 90%' })).toBeFocused()
 })
-
 
 test('Settings: a text field is editable, saved, shown in the account menu and cleared by Reset demo', async ({ page, fx }) => {
   await start(fx, '#/settings/you-general')
   const name = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(name).toHaveValue('Sam Mercer')
   await name.fill('Samuel Mercer')
+  await name.press('Enter')
+  await expect(savedMark(page, 'Name')).toBeVisible()
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Samuel Mercer')
   await side(page).getByRole('button', { name: /account and settings/i }).click()
@@ -89,39 +90,49 @@ test('Settings: a text field is editable, saved, shown in the account menu and c
   await expect(page.getByRole('menu', { name: 'Account' }).getByText('Samuel Mercer', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Spending limits' }).click()
-  await page.getByRole('textbox', { name: 'Monthly spending limit' }).fill('$400')
-  await expect(page.getByRole('textbox', { name: 'Monthly spending limit' })).toHaveValue('$400')
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Spending' }).click()
+  const limit = page.getByRole('textbox', { name: 'Monthly limit' })
+  await limit.fill('$400')
+  await limit.press('Enter')
+  await expect(savedMark(page, 'Monthly limit')).toBeVisible()
+  await expect(limit).toHaveValue('$400')
 
   await resetDemo(page)
-  await settingsPage(page, 'General')
+  await settingsPage(page, 'Account')
   await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Sam Mercer')
 })
 
 test('Settings: search filters the menu to matching pages and rows', async ({ page, fx }) => {
   await start(fx, '#/settings/you-general')
   const nav = page.getByRole('navigation', { name: 'Settings' })
-  const menu = nav.locator('button[data-nav-row]')
+  const menu = nav.locator('button[data-nav-row]:not([data-setting-hit])')
+  const hits = nav.locator('button[data-setting-hit]')
   const search = page.getByRole('searchbox', { name: 'Search settings' })
-  // An admin's pages, Slack notifications among them (the sample brand has Slack connected).
+  // An admin's pages: two of their own and eight of the workspace's.
   await expect(menu).toHaveCount(10)
+  await expect(hits).toHaveCount(0)
 
+  // Each page that matches stays, with the settings the words are in under it.
   await search.fill('time zone')
   await expect(menu).toHaveCount(1)
-  await expect(menu.filter({ hasText: /General/ })).toContainText('Time zone')
+  await expect(menu).toContainText('General')
+  await expect(hits).toHaveText(['Time zone'])
 
-  // Matches on a row's text, across pages: "retention" is in Next cleanup's line (the locked wording), on Data and privacy only.
+  // A setting is found by a word people use for it, and by what its line says.
   await search.fill('retention')
   await expect(menu).toHaveCount(1)
-  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Next cleanup')
-  await search.fill('Tasks older than this')
-  await expect(menu.filter({ hasText: /Data and privacy/ })).toContainText('Tasks')
+  await expect(menu).toContainText('Data and privacy')
+  await expect(hits).toHaveText(['Tasks', 'Activity'])
+  await search.fill('Older ones are deleted')
+  await expect(menu).toHaveCount(1)
+  await expect(hits).toHaveText(['Tasks'])
   await menu.filter({ hasText: /Data and privacy/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Data and privacy' })).toBeVisible()
   await shot(page, 'settings-search')
 
   await search.fill('zzzz')
   await expect(menu).toHaveCount(0)
+  await expect(hits).toHaveCount(0)
   await expect(page.getByText('No settings match "zzzz".')).toBeVisible()
   // Escape clears the box and the whole menu comes back.
   await search.press('Escape')
@@ -399,7 +410,7 @@ test('A finding says it was read only; the audit CSV has plain spaces', async ({
   await expect(card.locator('[data-ring-back]')).toContainText('Read only, nothing was changed.')
   await card.getByRole('button', { name: 'Back to the card', exact: true }).click()
 
-  // The audit log's download: its times have a plain space, not the screen's no-break space.
+  // The change history's download: its times have a plain space, not the screen's no-break space.
   await page.evaluate(() => { location.hash = '#/settings/team-audit' })
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download CSV' }).click()])
   const csv = readFileSync(await download.path(), 'utf8')

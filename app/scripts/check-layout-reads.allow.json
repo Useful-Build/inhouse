@@ -20,7 +20,6 @@
   "e2e/real/connected-write-card-ui.spec.ts": 2,
   "e2e/real/run-status.spec.ts": 1,
   "e2e/sample-data.spec.ts": 5,
-  "e2e/settings-agent-data.spec.ts": 1,
   "e2e/ship/setup-gaps.spec.ts": 1,
   "e2e/ship/split-view.spec.ts": 2,
   "e2e/slack-channel-phone.spec.ts": 1,

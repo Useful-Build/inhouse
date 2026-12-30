@@ -28,7 +28,7 @@ const controls = new Set<DictationControl>()
 let engine: Promise<DictationEngine> | null = null
 
 /** One engine for the page. The first call also starts telling every composer how the download goes. */
-function theEngine(): Promise<DictationEngine> {
+export function theEngine(): Promise<DictationEngine> {
   engine ??= agent.dictation().then(e => {
     let was = e.status().state
     e.subscribe(() => {

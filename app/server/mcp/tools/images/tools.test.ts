@@ -115,7 +115,7 @@ describe('what the agent reads', () => {
     [{ refused: 'day_limit', left: 1 }, /and 1 is left today, not 3/],
     [{ refused: 'spending_limit' }, /would pass the brand's monthly spending limit\. Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those\. An Admin can raise the limit in Settings\.$/],
     [{ refused: 'answer_limit' }, /would pass the spending limit for one answer\. Fewer, smaller or cheaper .*offer those\. Your next answer has a limit of its own\.$/],
-    [{ refused: 'job_limit' }, /would pass this background job's spending limit\. Fewer, smaller or cheaper .*This job's limit can't be raised: a new per-job limit in Settings counts for jobs started after it\.$/],
+    [{ refused: 'job_limit' }, /would pass this background job's spending limit\. Fewer, smaller or cheaper .*This job's limit can't be raised: a new limit for one background job in Settings counts for jobs started after it\.$/],
     [{ refused: 'money_held' }, /other work that's still running holds the rest of the spending limit\. Fewer, smaller or cheaper/],
     [{ refused: 'busy' }, /Try once more/],
     [{ refused: 'answer_full' }, /as many files as one answer can/],
@@ -141,8 +141,8 @@ describe('remove_background', () => {
     const d = door({ made: [made(1), made(2)], failed: [] })
     const r = await d.cut({ images: [REF, 'outputs/shot.jpg'] })
     expect(d.cuts).toEqual([[REF, 'outputs/shot.jpg']])
-    expect(dataOf(r)).toMatchObject({ model: 'bria/rmbg-3.0', images: [{ path: 'inputs/mug-abc123-1.jpg' }, {}] })
-    expect(r.content[0]!.text).toContain('Cut out 2 pictures with RMBG 3.0.')
+    expect(dataOf(r)).toMatchObject({ model: 'recraft/remove-background', images: [{ path: 'inputs/mug-abc123-1.jpg' }, {}] })
+    expect(r.content[0]!.text).toContain('Cut out 2 pictures with Recraft Remove Background.')
     for (const bad of [{ images: [] }, { images: Array(11).fill(REF) }, { images: [REF], prompt: 'p' }, {}]) expect(RemoveBackgroundInputSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
   })
   it('a cut-out that failed says which picture it was of', async () => {

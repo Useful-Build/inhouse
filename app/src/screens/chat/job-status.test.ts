@@ -68,7 +68,7 @@ describe('job words', () => {
     for (const shown of [jobShown(live({ ...end, cause: 'month_cap' }), null, []), jobShown(null, stored({ ...end, cause: 'month_cap' }), [])]) {
       expect(words(shown)).toBe('Your team reached its monthly spending limit. An admin can raise the monthly spending limit in Settings.')
     }
-    for (const shown of [jobShown(live(end), null, []), jobShown(null, stored(end), [])]) expect(words(shown)).toContain('per-job limit')
+    for (const shown of [jobShown(live(end), null, []), jobShown(null, stored(end), [])]) expect(words(shown)).toContain('limit for one background job')
   })
   test.each([[30_000, 'under a minute'], [12 * 60_000, '12 min'], [2 * 3_600_000, '2 h'], [2 * 3_600_000 + 5 * 60_000, '2 h 5 min']])('%d ms is "%s"', (ms, text) => {
     expect(durationText(ms)).toBe(text)

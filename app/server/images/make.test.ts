@@ -16,6 +16,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer } from '../do/brand-agent/ports.ts'
+import type { ImageNotMade } from '../../shared/contract/images.ts'
 import { FakeEgressRpc, until } from '../egress/testing/harness.ts'
 import type { ImageUpstream } from '../egress/gateway.ts'
 import { newFileId } from '../files-io/bytes.ts'
@@ -51,7 +52,7 @@ const picture = () => png([tEXt('n', String(++n))])
 interface World {
   d: ImageDeps
   rpc: FakeEgressRpc
-  sent: { model: string; body: Record<string, unknown>; signal: AbortSignal; meta: unknown }[]
+  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown }[]
   fetched: string[]
   recorded: string[]
   renew: (() => void)[]
@@ -62,8 +63,8 @@ interface World {
 function world(upstream: (body: Record<string, unknown>, signal: AbortSignal, i: number) => Promise<Response>, over: Partial<ImageDeps> = {}): World {
   const rpc = new FakeEgressRpc()
   const w: World = { rpc, sent: [], fetched: [], recorded: [], renew: [], logs: [], refusals: [], timers: [], d: undefined as unknown as ImageDeps }
-  const call: ImageUpstream = (model, body, init) => {
-    w.sent.push({ model, body, ...init })
+  const call: ImageUpstream = (body, init) => {
+    w.sent.push({ body, ...init })
     return upstream(body, init.signal, w.sent.length - 1)
   }
   w.d = {
@@ -85,12 +86,15 @@ function world(upstream: (body: Record<string, unknown>, signal: AbortSignal, i:
   }
   return w
 }
-const muse = async (body: Record<string, unknown>) => {
-  const images = await Promise.all(Array.from({ length: body.n as number }, async () => dataUrl(await picture())))
-  return Response.json({ state: 'Completed', result: { image: images[0], images } })
-}
-const flux = async () => Response.json({ image: dataUrl(await picture()) })
-const refusedPrompt = async () => Response.json({ errors: [{ code: 7003, message: 'content_policy_violation: no' }] }, { status: 400 })
+/** An answer of the Images API with these pictures inline, and what it billed when it says so. */
+const answered = (pictures: Uint8Array[], cost?: number) =>
+  Response.json({ created: 1, data: pictures.map(p => ({ b64_json: btoa(String.fromCharCode(...p)), media_type: 'image/png' })), ...(cost === undefined ? {} : { usage: { prompt_tokens: 0, completion_tokens: 4175, total_tokens: 4175, cost } }) })
+const muse = async (body: Record<string, unknown>) => answered(await Promise.all(Array.from({ length: body.n as number }, picture)))
+const flux = async () => answered([await picture()])
+/** An error of OpenRouter's own. */
+const orError = (code: number, message: string, metadata?: Record<string, unknown>, status = code) => async () => Response.json({ error: { code, message, ...(metadata === undefined ? {} : { metadata }) } }, { status })
+const refusedPrompt = orError(403, 'Provider returned error', { error_type: 'content_policy_violation' })
+const refsOf = (body: Record<string, unknown>) => (body.input_references as { type: string; image_url: { url: string } }[]).map(r => r.image_url.url)
 const ask = (over: Partial<ImagesAsk> = {}): ImagesAsk => ({ model: MUSE, prompt: 'A steel bottle on wet slate', count: 1, references: [], ...over })
 const run = (signal?: AbortSignal) => ({ chatId, turnId: TURN, requestId: 'req-1', ...(signal ? { signal } : {}) })
 const rows = async () => (await db.prepare('SELECT id, name, path, state, bytes, sha256, content_type, ai_model, turn_id, r2_key FROM chat_files WHERE chat_id = ? ORDER BY path').bind(chatId).all<Record<string, string | number>>()).results
@@ -106,12 +110,12 @@ describe('a call that works (failures 1 and 5)', () => {
     const sent: string[] = []
     const w = world(async body => {
       const res = await muse(body)
-      sent.push(...((await res.clone().json()) as { result: { images: string[] } }).result.images)
+      sent.push(...((await res.clone().json()) as { data: { b64_json: string }[] }).data.map(p => `data:image/png;base64,${p.b64_json}`))
       return res
     })
     const r = madeOf(await makeImages(run(), ask({ count: 3 }), w.d))
     expect(r.failed).toEqual([])
-    expect(w.sent.map(s => [s.model, s.body.n, s.meta])).toEqual([['meta/muse-image-2.0', 3, { turnId: TURN, requestId: 'req-1' }]])
+    expect(w.sent.map(s => [s.body.model, s.body.n, s.meta])).toEqual([['meta/muse-image-2', 3, { turnId: TURN, requestId: 'req-1' }]])
     expect(w.rpc.callsOf('admitModelCall').map(c => c.args)).toEqual([[TURN, 'i_1', { model: 'meta/muse-image-2.0', inputTokens: 0, maxTokens: 0, modifiers: {}, micro: 30_000, tool: true }]])
     expect(booked(w)).toEqual([[30_000, false]])
     // Of the money's, the gate's calls only, in order.
@@ -131,6 +135,18 @@ describe('a call that works (failures 1 and 5)', () => {
       expect((await files.currentAt(chatId, x.path as string))?.id).toBe(x.id)
     }
   })
+  it('a large picture sent inline is kept byte for byte', async () => {
+    const small = await picture()
+    const large = new Uint8Array(3_000_001)
+    large.set(small)
+    for (let i = small.length; i < large.length; i++) large[i] = (i * 31) & 255
+    let text = ''
+    for (let i = 0; i < large.length; i += 0x8000) text += String.fromCharCode(...large.subarray(i, i + 0x8000))
+    const w = world(async () => Response.json({ data: [{ b64_json: btoa(text) }] }))
+    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', large))].map(x => x.toString(16).padStart(2, '0')).join('')
+    expect((await rows()).map(x => [x.bytes, x.sha256])).toEqual([[3_000_001, sha256]])
+  })
   it('a model that makes one at a time gets one request each, at most five out at once', async () => {
     let out = 0
     let most = 0
@@ -146,16 +162,21 @@ describe('a call that works (failures 1 and 5)', () => {
     expect(booked(w)).toEqual([[150_000, false]])
   })
   it('a model paid by the token is held at its worst and booked at the usage its answer gives', async () => {
-    const usage = { input_tokens: 40, input_tokens_details: { text_tokens: 40, image_tokens: 0 }, output_tokens: 700 }
-    const w = world(async () => Response.json({ result: { image: dataUrl(await picture()) }, usage }))
+    const w = world(async () => answered([await picture()], 0.0212))
     madeOf(await makeImages(run(), ask({ model: GPT, count: 2, quality: 'high', prompt: 'mug' }), w.d))
     expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ model: 'openai/gpt-image-2.6-flare', micro: 2 * 52_695 })
-    expect(booked(w)).toEqual([[2 * (200 + 21_000), false]])
+    expect(booked(w)).toEqual([[2 * 21_200, false]])
   })
   it('one whose answer gives no usage is booked at what was held for it, never less', async () => {
     const w = world(flux)
     madeOf(await makeImages(run(), ask({ model: NANO, prompt: 'mugs' }), w.d))
     expect(booked(w)).toEqual([[41_106, false]])
+  })
+  it('one request for several pictures is booked once, at what the answer says it billed', async () => {
+    const w = world(async () => answered(await Promise.all([picture(), picture(), picture()]), 0.027))
+    expect(madeOf(await makeImages(run(), ask({ count: 3 }), w.d)).made).toHaveLength(3)
+    expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ micro: 30_000 })
+    expect(booked(w)).toEqual([[27_000, false]])
   })
   it('large pictures are made three at a time and held at 16 MiB each', async () => {
     let out = 0
@@ -222,7 +243,7 @@ describe('failures (failures 1 and 3)', () => {
     expect([r.made.length, r.failed]).toEqual([2, ['service']])
     expect(booked(w)).toEqual([[30_000, false]])
     expect((await rows()).length).toBe(2)
-    const short = world(async () => Response.json({ image: dataUrl(await picture()), images: [dataUrl(await picture())] }))
+    const short = world(flux)
     expect(madeOf(await makeImages(run(), ask({ count: 3 }), short.d)).failed).toEqual(['service', 'service'])
     expect(booked(short)).toEqual([[10_000, false]])
   })
@@ -281,10 +302,58 @@ describe('failures (failures 1 and 3)', () => {
     expect(await rows()).toEqual([])
   })
   it('an answer that is not a picture is not kept, though it was paid for', async () => {
-    const w = world(async () => Response.json({ image: `data:image/png;base64,${btoa('<html>no</html>')}` }))
+    const w = world(async () => answered([new TextEncoder().encode('<html>no</html>')]))
     expect(madeOf(await makeImages(run(), ask(), w.d))).toEqual({ made: [], failed: ['unsaved'] })
     expect(booked(w)).toEqual([[10_000, false]])
     expect(await rows()).toEqual([])
+  })
+})
+
+// OpenRouter's documented errors (its errors and limits pages). Ways these can fail: one bad prompt reads as image making that
+// isn't set up, words quoted from the prompt are taken for the reason, a limit that passes reads as no credits, or a key with
+// no credits is only noticed when the default model is asked.
+describe("what OpenRouter's own errors mean (failures 1, 3 and 8)", () => {
+  const LIMIT = (limit_source: string) => ({ limit_source, remedy_hint: 'x' })
+  it.each<[string, () => Promise<Response>, ImageNotMade, string[]]>([
+    ['a key it does not know', orError(401, 'User not found.'), 'setup', ['login']],
+    ['no credits left', orError(402, 'Insufficient credits. Add more using https://openrouter.ai/credits'), 'setup', ['credits']],
+    ['a request dearer than the balance', orError(402, 'Too much', LIMIT('openrouter_credits')), 'setup', ['credits']],
+    ["the key's own cap", orError(403, 'Key limit exceeded', LIMIT('openrouter_key_limit')), 'setup', ['credits']],
+    ["the account's budget", orError(403, 'Budget limit exceeded (weekly limit).', LIMIT('openrouter_guardrail_budget')), 'setup', ['credits']],
+    ['too many requests out for the balance', orError(402, 'This request would exceed your available credits given your current in-flight requests.', LIMIT('openrouter_in_flight_budget')), 'busy', []],
+    ['a rate limit', orError(429, 'Rate limit exceeded', { error_type: 'rate_limit_exceeded' }), 'busy', []],
+    ['a limit on how often', orError(429, 'Slow down', LIMIT('openrouter_guardrail_rate_limit')), 'busy', []],
+    ['a full provider', orError(529, 'Provider returned error'), 'busy', []],
+    ["one provider's own key trouble, passed on", orError(401, 'Provider returned error', { provider_name: 'Black Forest Labs', provider_code: 'invalid_api_key' }), 'setup', []],
+    ["one provider's own account out of quota, passed on", orError(429, 'You exceeded your current quota.', { provider_code: 'insufficient_quota' }), 'setup', []],
+    ['a prompt the filter flagged', orError(403, 'Provider returned error', { error_type: 'content_policy_violation' }), 'policy', []],
+    ['a prompt the model declined', orError(403, 'No', { error_type: 'refusal' }), 'policy', []],
+    ['a flagged prompt whose own words are of money', orError(403, 'Input flagged', { reasons: ['violence'], flagged_input: 'insufficient funds', provider_name: 'OpenAI' }), 'policy', []],
+    ['a prompt a guardrail blocked', orError(403, 'Request blocked: prompt injection patterns detected', { patterns: ['x'] }), 'policy', []],
+    ["a provider's safety check, in its own words", orError(400, 'Your request was rejected by the safety system.'), 'policy', []],
+    ['a model not served here', orError(403, 'This model is not available in your region.'), 'service', []],
+    ['a request it can not read', orError(400, 'Invalid request parameters', { error_type: 'invalid_request' }), 'rejected', []],
+    ['a provider that is down', orError(502, 'Provider returned error', { error_type: 'provider_unavailable' }), 'service', []],
+  ])('%s: the reason in the chat, what Settings keeps from a model that is not the default, and nothing is charged', async (_what, upstream, why, kept) => {
+    const w = world(upstream)
+    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).failed).toEqual([why])
+    expect(w.refusals).toEqual(kept)
+    expect(booked(w)).toEqual([[0, false]])
+  })
+  it('an error under a 200 reads by its own code and is free; one with no number is a failure of the service', async () => {
+    for (const [upstream, why] of [
+      [orError(429, 'Rate limit exceeded', undefined, 200), 'busy'], [orError(403, 'x', { error_type: 'content_policy_violation' }, 200), 'policy'],
+      [async () => Response.json({ error: { code: 'server_error', message: 'Generation failed' } }), 'service'],
+    ] as const) {
+      const w = world(upstream)
+      expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual([why])
+      expect(booked(w)).toEqual([[0, false]])
+    }
+  })
+  it('one that timed out on the way is late and counted whole', async () => {
+    const w = world(orError(524, 'Request timed out. Please try again later.'))
+    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['late'])
+    expect(booked(w)).toEqual([[10_000, false]])
   })
 })
 
@@ -371,7 +440,7 @@ describe('references (failure 6)', () => {
     if (!('ok' in upload)) throw new Error('upload')
     const w = world(muse)
     madeOf(await makeImages(run(), ask({ references: [upload.ok.id, mine] }), w.d))
-    expect(w.sent[0]!.body.images).toEqual([dataUrl(b), dataUrl(a)])
+    expect(refsOf(w.sent[0]!.body)).toEqual([dataUrl(b), dataUrl(a)])
   })
   it("another chat's attachment, an unknown id and a file that isn't a picture are named, and nothing is made", async () => {
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_img', 'Other', 1, 1)").bind(`${chatId}-b`).run()
@@ -387,15 +456,36 @@ describe('references (failure 6)', () => {
 
 describe('a picture given by address (failure 7)', () => {
   it('is fetched at once over https from the public host the model named, and the request is recorded', async () => {
-    const w = world(async () => Response.json({ image: 'https://pics.provider.example/a.jpg?sig=1' }))
+    const w = world(async () => Response.json({ data: [{ url: 'https://pics.provider.example/a.jpg?sig=1', media_type: 'image/jpeg' }] }))
     expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
     expect(w.fetched).toEqual(['https://pics.provider.example/a.jpg?sig=1'])
     expect(w.recorded).toEqual(['allowed pics.provider.example'])
   })
   it.each(['http://pics.provider.example/a.jpg', 'https://app.brand.example/a.jpg', 'https://127.0.0.1/a.jpg', 'https://pics.provider.example:8443/a.jpg', 'not an address'])('%s is not fetched', async address => {
-    const w = world(async () => Response.json({ image: address }))
+    const w = world(async () => Response.json({ data: [{ url: address }] }))
     expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['unsaved'])
     expect(w.fetched).toEqual([])
+  })
+  /** A world whose picture address hands the download on to `to`. */
+  const handedOn = (to: string) => {
+    const w = world(async () => Response.json({ data: [{ url: 'https://pics.provider.example/a.jpg?sig=1' }] }))
+    const fetchPicture = w.d.fetch
+    w.d.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => String(input).startsWith('https://pics.provider.example/')
+      ? (w.fetched.push(String(input)), new Response(null, { status: 302, headers: { location: to } }))
+      : fetchPicture(input, init)) as typeof fetch
+    return w
+  }
+  it('is followed to the store it hands the download on to, and each hop is recorded', async () => {
+    const w = handedOn('https://store.provider.example/v1/a.jpg?sig=2')
+    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    expect(w.fetched).toEqual(['https://pics.provider.example/a.jpg?sig=1', 'https://store.provider.example/v1/a.jpg?sig=2'])
+    expect(w.recorded).toEqual(['allowed pics.provider.example', 'allowed store.provider.example'])
+  })
+  it.each(['http://store.provider.example/a.jpg', 'https://app.brand.example/a.jpg', 'https://10.0.0.8/a.jpg'])('is not followed to %s', async to => {
+    const w = handedOn(to)
+    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['unsaved'])
+    expect(w.fetched).toEqual(['https://pics.provider.example/a.jpg?sig=1'])
+    expect(w.logs).toContainEqual({ event: 'image_download_refused', why: 'redirect' })
   })
 })
 
@@ -410,6 +500,8 @@ const sized = async (width: number, height: number) => {
   const u32 = (v: number) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]
   return concat([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], pngChunk('IHDR', [...u32(width), ...u32(height), 8, 0, 0, 0, 0]), tEXt('n', String(++n)), pngChunk('IDAT', await zlib(new Uint8Array((width + 1) * height))), pngChunk('IEND', []))
 }
+/** A phone's photo stored on its side: a JPEG's EXIF note to turn it, and a frame of 9 by 9. */
+const sideways = concat([0xff, 0xd8, 0xff, 0xe1, 0, 30], new TextEncoder().encode('Exif'), [0, 0, 0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0xff, 0xc0, 0, 17, 8, 0, 9, 0, 9, 1, 1, 1])
 /** A file the runner sent for a call: its bytes in, never confirmed (egress/files.ts PUT). */
 async function lent(path: string, body: Uint8Array<ArrayBuffer>, turnId = TURN): Promise<string> {
   const id = newFileId()
@@ -428,7 +520,7 @@ describe("the agent's own files and a mask", () => {
     const id = await lent('outputs/crop.png', newest)
     const w = world(muse)
     madeOf(await makeImages(run(), ask({ references: ['outputs/crop.png'] }), w.d))
-    expect(w.sent[0]!.body.images).toEqual([dataUrl(newest)])
+    expect(refsOf(w.sent[0]!.body)).toEqual([dataUrl(newest)])
     expect(await files.outputState(id)).toBe('pending')
     await lent('outputs/old.png', await picture(), 't_other')
     expect(await makeImages(run(), ask({ references: ['outputs/old.png'] }), w.d)).toEqual({ refused: 'reference_not_found', fileIds: ['outputs/old.png'] })
@@ -439,9 +531,20 @@ describe("the agent's own files and a mask", () => {
     await lent('outputs/mask.png', mask)
     const w = world(flux)
     madeOf(await makeImages(run(), ask({ model: FLUX, references: ['outputs/photo.png'], mask: 'outputs/mask.png' }), w.d))
-    expect(w.sent[0]!.body).toMatchObject({ images: [dataUrl(photo)], mask: dataUrl(mask), resolution: 'match_first_image', output_format: 'png' })
+    expect(refsOf(w.sent[0]!.body)).toEqual([dataUrl(photo)])
+    expect(w.sent[0]!.body).toMatchObject({ provider: { options: { 'black-forest-labs': { mask: dataUrl(mask) } } }, resolution: '1.5K', output_format: 'png' })
     expect(booked(w)).toEqual([[24_000, false]])
     expect(w.rpc.callsOf('imagesNoted')[0]!.args[1]).toEqual({ call: 'i_1', count: 1, width: 2000, height: 1000, notMade: [] })
+  })
+  it("an edit without a mask asks for the shape nearest to the first reference's, at the 1K price whatever the photo's size", async () => {
+    await lent('outputs/photo.png', await sized(1300, 1000))
+    await lent('outputs/wide.png', await sized(2000, 500))
+    const w = world(flux)
+    madeOf(await makeImages(run(), ask({ model: FLUX, references: ['outputs/photo.png', 'outputs/wide.png'] }), w.d))
+    madeOf(await makeImages(run(), ask({ model: FLUX, references: ['outputs/photo.png'], aspect: '9:16' }), w.d))
+    madeOf(await makeImages(run(), ask({ model: GPT, references: ['outputs/photo.png'] }), w.d))
+    expect(w.sent.map(s => s.body.aspect_ratio)).toEqual(['4:3', '9:16', '1:1'])
+    expect(booked(w)[0]).toEqual([15_000, false])
   })
   it('a mask of another size, or not a PNG, is refused before anything is paid', async () => {
     await lent('outputs/photo.png', await sized(200, 100))
@@ -464,20 +567,19 @@ describe('cutting out', () => {
     await lent('outputs/b.png', b)
     const w = world(flux)
     const r = madeOf(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png'], w.d))
-    expect(w.sent.map(s => [s.model, s.body])).toEqual([a, b].map(x => ['bria/rmbg-3.0', { image: dataUrl(x), visual_input_content_moderation: false }]))
+    expect(w.sent.map(s => s.body)).toEqual([a, b].map(x => ({ model: 'recraft/remove-background', response_format: 'url', provider: { data_collection: 'deny' }, input_references: [{ type: 'image_url', image_url: { url: dataUrl(x) } }] })))
     expect(r.made.map(m => m.name)).toEqual([expect.stringMatching(/^cut-out-[0-9a-f]{6}-1\.png$/), expect.stringMatching(/-2\.png$/)])
-    expect(booked(w)).toEqual([[36_000, false]])
-    expect((await db.prepare("SELECT COUNT(*) AS n FROM chat_files WHERE ai_model = 'bria/rmbg-3.0' AND state = 'saved'").first<{ n: number }>())!.n).toBe(2)
+    expect(booked(w)).toEqual([[20_000, false]])
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM chat_files WHERE ai_model = 'recraft/remove-background' AND state = 'saved'").first<{ n: number }>())!.n).toBe(2)
   })
   it('one that is refused costs the others nothing', async () => {
     for (const x of ['a', 'b', 'c']) await lent(`outputs/${x}.png`, await picture())
     const w = world(async (_b, _s, i) => (i === 0 ? refusedPrompt() : flux()))
     const r = madeOf(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/b.png', 'outputs/c.png'], w.d))
     expect([r.made.length, r.failed]).toEqual([2, ['policy']])
-    expect(booked(w)).toEqual([[36_000, false]])
+    expect(booked(w)).toEqual([[20_000, false]])
   })
   it('a photo stored sideways is refused before it is paid for, by name, and so is one a mask is for', async () => {
-    const sideways = concat([0xff, 0xd8, 0xff, 0xe1, 0, 30], new TextEncoder().encode('Exif'), [0, 0, 0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0xff, 0xc0, 0, 17, 8, 0, 9, 0, 9, 1, 1, 1])
     await lent('outputs/a.png', await picture())
     await lent('outputs/phone.jpg', sideways)
     await lent('outputs/mask.png', await sized(9, 9))
@@ -485,6 +587,14 @@ describe('cutting out', () => {
     expect(await removeBackgrounds(run(), ['outputs/a.png', 'outputs/phone.jpg'], w.d)).toEqual({ refused: 'reference_turned', fileIds: ['outputs/phone.jpg'] })
     expect(await makeImages(run(), ask({ model: FLUX, references: ['outputs/phone.jpg'], mask: 'outputs/mask.png' }), w.d)).toEqual({ refused: 'reference_turned', fileIds: ['outputs/phone.jpg'] })
     expect([w.sent, w.rpc.calls]).toEqual([[], []])
+  })
+  it("an edit of a photo stored sideways that would take the photo's shape is refused before it is paid for, and goes ahead with a shape of its own", async () => {
+    await lent('outputs/phone.jpg', sideways)
+    const w = world(muse)
+    expect(await makeImages(run(), ask({ references: ['outputs/phone.jpg'] }), w.d)).toEqual({ refused: 'reference_turned', fileIds: ['outputs/phone.jpg'] })
+    expect([w.sent, w.rpc.calls]).toEqual([[], []])
+    expect(madeOf(await makeImages(run(), ask({ references: ['outputs/phone.jpg'], aspect: '4:5' }), w.d)).made).toHaveLength(1)
+    expect(madeOf(await makeImages(run(), ask({ model: GPT, references: ['outputs/phone.jpg'] }), world(flux).d)).made).toHaveLength(1)
   })
   it('counts toward the same 200 a day', async () => {
     await files.reserveImages(Array.from({ length: 199 }, (_, i) => ({ id: newFileId(), chatId, turnId: 't_old', path: `outputs/d${i}.jpg`, name: `d${i}.jpg`, r2Key: `files/y/${chatId}/${i}`, nowMs: NOW })), { model: 'meta/muse-image-2.0', call: 'i_old' }, { perTurn: 1000, answerBytes: 1e12, perDay: 1000, dayFrom: 0 })
