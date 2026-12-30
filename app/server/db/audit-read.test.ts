@@ -3,10 +3,12 @@
 //    (50 lines) says "Former member" where the CSV (200 lines) names them, whenever no other line on the page names
 //    them too: a bell notice's recipient and a restore's approver were such ids (found by e2e/api/audit.spec.ts
 //    "the CSV is the page" once the admin cards rang admins' bells).
+//  - a connected tool Inhouse reviewed reads as not reviewed yet, where its approval card says no such thing.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { auditText } from '../../shared/audit-text.ts'
 import type { AuditArgs } from '../../shared/contract/audit.ts'
+import { pageLines } from '../api/audit.ts'
 import { auditReader, memberIdsIn } from './audit-read.ts'
 
 const db = env.DB
@@ -63,5 +65,23 @@ describe('the page names whom its lines name', () => {
     expect(page.lines.map(l => l.args.action)).toEqual(['restore.confirmed', 'notify.send'])
     expect(page.names).toMatchObject({ [BELL]: 'Bea Bell', [APPROVER]: 'Abe Approver' })
     expect(page.lines.map(l => auditText(l.args, id => page.names[id] ?? null).detail)).toEqual(['Approved by Abe Approver', 'Bea Bell’s bell'])
+  })
+  it('a connected tool\'s ask says it isn\'t reviewed yet only when its card does', async () => {
+    const ask = async (id: string, reviewed: boolean, atMs: number) => {
+      const card = JSON.stringify({ title: 'T', lines: [], label: 'Notion', nudge: false, ...(reviewed ? { reviewed: true } : {}) })
+      await db.prepare(
+        `INSERT INTO outbox_actions (id, rev, state, verdict, origin, via, asked_by, approver, chat_id, account_id, account_gen, operation,
+           policy_rev, scope_json, scope_key, args_json, payload_hash, records, units, card_json, expires_at_ms, created_at_ms, updated_at_ms)
+         VALUES (?, 1, 'waiting', 'exact', 'chat', 'tool', ?, ?, 'c_ar', 'mcp:notion', 1000, 'mcp.tool.call', 3, '{}', ?, '{}', ?, 1, 1, ?, 9, 1, 1)`,
+      ).bind(id, ACTOR, ACTOR, `k_${id}`, `h_${id}`, card).run()
+      await line({ action: 'action.requested', actionId: id, operation: 'mcp.tool.call', verdict: 'exact', guardrail: 'unreviewed', origin: 'chat', records: 1, units: 1 }, atMs)
+    }
+    await ask('ac_ARreviewedAAAAAAAAAAAA', true, 9_000_000_000_003)
+    await ask('ac_ARcustomAAAAAAAAAAAAAA', false, 9_000_000_000_004)
+    const page = await auditReader({ db }).page({ limit: 2, beforeId: null })
+    expect(pageLines(page.lines, page).map(l => l.detail)).toEqual([
+      'Use a write tool in a connected tool: needs an exact approval, it isn’t reviewed yet',
+      'Use a write tool in a connected tool: needs an exact approval',
+    ])
   })
 })

@@ -456,9 +456,9 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
             under Sam's Add stock permission)
   Selector: rows `[data-activity-action="<state>"]` in their day ("{what it did}. {where it got to}", the time), button
             "Stop allowing this: {what it did}"
-  Expected: the newest 20 actions, under All and Changes and narrowed by the search; a connected tool's call reads in
-            plain words from the tool's own name ("Close ticket in Larkdesk. Sent."), never its id (the card's
-            `plain`, shared/plain-tool-call.ts; its approval card keeps its exact title), a built-in write names an order
+  Expected: the newest 20 actions, under All and Changes and narrowed by the search; a connected tool's call reads as
+            its approval card's title does ("Refund in Stripe. Sent."), never the tool's id: a title that holds one gives
+            way to plain words from the tool's own name (the card's `plain`, shared/plain-tool-call.ts), a built-in write names an order
             as its card does ("Add a tag to order #1311. Done", not Shopify's id), and a call whose name says it
             only reads ("list_customers", "whoami") isn't listed while nothing came of it (waiting, approved or
             expired; the name is the server's, so once it ran, failed, was refused or was taken back it's listed; the
@@ -625,14 +625,18 @@ Tools: what Shopify's reads tell the agent
             `oversell`. `orders_search` and `order_get` give `shippedAt`, the first shipment that wasn't cancelled or
             failed (null when nothing has shipped), and `owed`, what is still unpaid of the order's `total` (below 0
             when the store owes the customer). Every read of orders, refunds and returns, and `code_run`, says that
-            only the last 60 days of orders can be read (the access has no `read_all_orders`): an older period is unread,
-            not zero, and `order_get` never says an order it can't find doesn't exist. `orders_search`,
+            only the last 60 days of orders can be read: an older period is unread, not zero, and `order_get` never says
+            an order it can't find doesn't exist. A connection whose grant holds the optional `read_all_orders` reads
+            orders of any age: its tools drop that note, and `code_run` says to split a long period into a script per
+            part, about 4,000 orders each. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units)
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
-  Gaps:     what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
+  Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
+            token's life, about 12 hours); a change or refund on an order older than 60 days is refused, since the write app reads only
+            the last 60 days; what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
             order's total; the recorded fixture
             predates the new fields, so its orders show no shipment
 
@@ -2071,7 +2075,7 @@ Skills: list
             agent's Skill Creator makes it with the person and saves it with `skill_save`, private to them until they
             share it); who made a skill is on its page ("Made by <name>", or "a former member" once the maker's personal
             data is deleted); a suggestion's "+" (shown to anyone who can chat) opens a new chat holding
-            `Create a skill that <its description>`; the product lists the eleven built-ins (PDF, Word, Spreadsheet,
+            `Create a skill that <its description>`; a press anywhere on that idea's card does the same; the product lists the eleven built-ins (PDF, Word, Spreadsheet,
             Slides, Images, Skill creator, About Inhouse, which answers questions about Inhouse itself and loads only for
             those; it names every page under `src/screens/`, every Settings page and every one-click catalog server, the closed ones as not
             available yet, so a new page or server fails its test until the skill says it; it also says where image making is

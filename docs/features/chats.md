@@ -37,7 +37,7 @@ Chat: ask a question
             card another message still waits on, not stopped, still gets its result, and an answer asked for in that result's
             turn stands. That follow-up finishes its own task only: its start tells the agent that something else in the chat
             was stopped, also when the Stop came while the follow-up waited. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
-            written in Slack counts from when it was written) begins work of its own: what it asks for is followed up, and a
+            written in Slack counts from when it was written, whoever hands it on; one written before the Stop starts nothing, and Slack tells them to ask again) begins work of its own: what it asks for is followed up, and a
             second Stop on what was left of the old task leaves it, and any long job it became, alone; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
@@ -54,7 +54,7 @@ Chat: ask a question
             starts; a Delete still on its way; a change asked for after the Stop; check-backs; one note; what a Stop leaves
             alone), server/do/brand-agent/stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), server/do/brand-agent/stop-held-call.test.ts (a Stop
             after a turn worked past the answer and crashed), server/mcp/tools/questions/questions.test.ts (what the
-            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again), server/do/brand-agent/saved-notes.test.ts (the notes after that Stop) and server/do/brand-agent/asks-owed.test.ts beside it (what the
+            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again, by its own delivery or by the question list), server/do/brand-agent/saved-notes.test.ts (the notes after that Stop) and server/do/brand-agent/asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
             server/questions/library-delete.test.ts (Delete on a card, then Stop),
@@ -212,7 +212,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             src/screens/chat/step-data.test.ts (work and tool, old labels, running and finished, finding a tool left out),
             src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             server/do/brand-agent/reload.property.test.ts (random tasks on the real engine: a tab that watched, one that
-            reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end),
+            reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end;
+            its fixed scripts include a late question card in a turn that only left a note and its end line),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question,
             a browser clock ahead of the server's, a demo reload, and a corrected browser clock; property:
@@ -597,8 +598,7 @@ Chat: what the agent made (S-50, S-51)
             src/screens/chat/PictureGrid.test.ts (a tool's one picture), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
             agent can't save one itself (MP4 and WebM are not on that list); the demo's Worker
-            answers byte ranges for its MP4 samples only, so its WebM sample is a static asset that answers a range with
-            the whole file: it plays but may not seek (seeking is the file routes', proven by their range tests); CI
+            answers byte ranges for its sample videos and recording (server/demo-video-range.test.ts); CI
             plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
             an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
             only): H.264 playback in real browsers is live QA's
@@ -616,7 +616,7 @@ Chat: pictures the agent makes
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
             first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
             Edit (on hover, focus or touch) and Download; no file card repeats a picture. The viewer adds the place in
-            the set ("2 of 3"), the shape and the model that made it ("4:5 · Muse Image 2.0") and "Use as reference";
+            the set ("2 of 3"), the shape and the model that made it ("4:5 · FLUX 3.1") and "Use as reference";
             that and Edit attach the picture to the person's next message and put the caret in the box. A picture that
             doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
             busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try the image
@@ -630,7 +630,8 @@ Chat: pictures the agent makes
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
             and cut-out is made through OpenRouter, with the key stored on the brand's AI Gateway, and booked at what
-            OpenRouter says it billed. Muse alone goes straight to OpenRouter over the account's public egress, with a key
+            OpenRouter says it billed. The brand's default model makes them (FLUX 3.1 until an Admin picks another) unless the agent picks one that suits the job better;
+            on FLUX, a photo over 16.7 megapixels or under 256 pixels on a side is refused before it's paid for, and the agent makes a copy that fits. Muse alone goes straight to OpenRouter over the account's public egress, with a key
             of the Worker's own (OpenRouter refuses Muse through the gateway); on an account without that binding or key no
             Muse picture is started, nothing is charged, no place shows and the agent is told Muse isn't set up and to use
             another model. A refusal of Muse's own key (wrong, out of credits or at its limit) is Muse's alone: the agent
@@ -646,7 +647,7 @@ Chat: pictures the agent makes
   Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, and which file
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
-            still leads the tool's list and is the default, so the agent's first try is refused. When Muse's own key is
+            is still in the tool's list, so a try with it is refused first. When Muse's own key is
             refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings
 
 Chat: a saved file's card
@@ -2552,7 +2553,8 @@ Chat: what the agent says about searches, files, paid steps and its own work
             one sentence what it's about to do, with the price when it costs anything, and open the approval card in the
             same turn, so the person approves once, on the card, and is never asked to type an OK first; to announce a
             finished file in one or two short sentences (its name, its main finding and the one thing most worth
-            checking), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
+            checking), saying within the same word limit when a picture in it was made and isn't a photo, or a number
+            was assumed (v34), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
             what the person reads
   Covered:  server/prompt/system.test.ts (the rules' words), server/freeze (the whole prompt, byte for byte),
             evals/agent-e2e (the paid evals, checked at no cost by evals/agent-e2e/set.test.ts: E2E-A7 a file request, E2E-C3 an empty

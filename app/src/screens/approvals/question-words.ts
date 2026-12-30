@@ -10,10 +10,11 @@ export function questionOutcome(q: Question, mine: boolean): string | null {
     // A connect card says what was chosen: Connect, or Not now (its connected line is the card's own, ConnectBody.tsx).
     case 'answered': if (q.connect !== undefined) return mine && q.answer === 'Connect' ? null : q.answer === 'Connect' ? 'An Admin chose Connect.' : q.answer === 'Not now' ? 'Not connected: Not now was chosen.' : 'This card was answered.'
       // A Library delete card says the choice, never that the files are gone: the delete can still be refused after it (a
-      // file changed since the card was made), and only the agent's own words in the task say how it went.
+      // file changed since the card was made), and only the agent's own words in the task say how it went. Nor does it
+      // promise those words: a Stop after the choice ends the task without them.
       if (q.libraryDelete !== undefined && mine && q.answer !== null) {
         const files = q.libraryDelete.files.length === 1 ? 'this file' : 'these files'
-        return q.answer === LIBRARY_DELETE ? `You chose to delete ${files}. Your Inhouse agent says in this task if it worked.` : `You kept ${files}.`
+        return q.answer === LIBRARY_DELETE ? `You chose to delete ${files}.` : `You kept ${files}.`
       }
       return mine ? `You answered: ${answerWords(q) ?? ''}` : q.answer === null ? 'This question was answered.' : `Someone answered first: ${answerWords(q)}`
     case 'expired': return 'No one answered in 7 days, so your Inhouse agent stopped waiting.'

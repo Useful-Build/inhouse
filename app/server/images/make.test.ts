@@ -13,9 +13,8 @@
 //  7. a picture is fetched from an address inside, over plain http, or with no record of it;
 //  8. a refusal of the account isn't kept, is kept for one bad prompt or a short outage, outlives a picture that worked, or
 //     carries the provider's own words;
-//  9. a model goes out by another model's route, or a model whose route isn't set up here is paid for, takes a place of
-//     the day's, or stops the other models; a refusal of the direct route's own key reads as every model's, or a picture
-//     it made hides a refusal of the gateway's.
+//  9. a model goes out by another's route; one whose route isn't set up is paid for, takes a place or stops the others;
+//     a refusal of the direct route's own key reads as every model's, or its picture hides a refusal of the gateway's.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer } from '../do/brand-agent/ports.ts'
@@ -164,6 +163,8 @@ describe('a call that works (failures 1 and 5)', () => {
     const r = madeOf(await makeImages(run(), ask({ model: FLUX, count: 10 }), w.d))
     expect(r.made).toHaveLength(10)
     expect([w.sent.length, most]).toEqual([10, 5])
+    // Held once, for all ten.
+    expect(w.rpc.callsOf('admitModelCall').map(c => c.args[2])).toEqual([expect.objectContaining({ model: 'black-forest-labs/flux-3.1-image', micro: 150_000 })])
     expect(booked(w)).toEqual([[150_000, false]])
   })
   it('a model paid by the token is held at its worst and booked at the usage its answer gives', async () => {
@@ -226,30 +227,23 @@ describe('the way out (failure 9)', () => {
   it('on an account not set up for it, Muse is refused before a place, the gate or the service is asked, and the others work', async () => {
     const w = world(flux, { directReady: false })
     expect(await makeImages(run(), ask({ count: 3 }), w.d)).toEqual({ refused: 'model_not_set_up', model: 'Muse Image 2.0' })
-    expect([w.sent, w.rpc.calls, await rows(), w.refusals]).toEqual([[], [], [], []])
-    expect(await files.imagesMadeSince(dayFrom(NOW))).toBe(0)
+    expect([w.sent, w.rpc.calls, await rows(), w.refusals, await files.imagesMadeSince(dayFrom(NOW))]).toEqual([[], [], [], [], 0])
     expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).made).toHaveLength(1)
     expect(w.sent.map(s => s.route)).toEqual(['gateway'])
   })
   it('a route that turns out not to be set up when the request is made costs nothing, keeps no file and says so', async () => {
     const w = world(async () => { throw new PreSendError('the direct image route is not set up on this account') })
     expect(madeOf(await makeImages(run(), ask({ count: 2 }), w.d))).toEqual({ made: [], failed: ['setup', 'setup'] })
-    expect(booked(w)).toEqual([[0, false]])
-    expect(await rows()).toEqual([])
+    expect([booked(w), await rows(), w.refusals]).toEqual([[[0, false]], [], []])
     expect(w.logs).toContainEqual({ event: 'image_call_failed', model: MUSE.id, route: 'direct', error: expect.stringContaining('PreSendError'), ms: 0 })
-    expect(w.refusals).toEqual([])
   })
-  it("a refusal of Muse's own key is Muse's alone, though it's the default: nothing of it is kept for Settings, and nothing is charged", async () => {
+  it("a refusal of Muse's own key is Muse's alone, even where it's the brand's default: nothing of it is kept for Settings, and nothing is charged", async () => {
     const ownKey = [orError(401, 'User not found.'), orError(402, 'Insufficient credits. Add more using https://openrouter.ai/credits'), orError(403, 'Key limit exceeded', { limit_source: 'openrouter_key_limit', remedy_hint: 'x' })]
     for (const upstream of ownKey) {
-      const w = world(upstream)
+      const w = world(upstream, { choices: { ...NO_IMAGE_CHOICES, default: 'muse' } })
       expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['setup'])
       expect(w.refusals).toEqual([])
       expect(booked(w)).toEqual([[0, false]])
-      // The same answer from the gateway's key is every model's.
-      const shared = world(upstream)
-      await makeImages(run(), ask({ model: FLUX }), shared.d)
-      expect(shared.refusals).toHaveLength(1)
     }
   })
   it("a Muse picture says nothing of the gateway's key: a refusal kept for Settings stays until a model on the gateway makes one", async () => {
@@ -390,15 +384,17 @@ describe("what OpenRouter's own errors mean (failures 1, 3 and 8)", () => {
     ['a provider that is down', orError(502, 'Provider returned error', { error_type: 'provider_unavailable' }), 'service', []],
   ])('%s: the reason in the chat, what Settings keeps from a model that is not the default, and nothing is charged', async (_what, upstream, why, kept) => {
     const w = world(upstream)
-    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).failed).toEqual([why])
+    // On the gateway and not the default: Muse's answers say nothing of the key the others share.
+    expect(madeOf(await makeImages(run(), ask({ model: NANO }), w.d)).failed).toEqual([why])
     expect(w.refusals).toEqual(kept)
     expect(booked(w)).toEqual([[0, false]])
   })
   it("a refusal that can be one model's alone is kept from the brand's own default, and no longer from Muse", async () => {
-    const choices = { ...NO_IMAGE_CHOICES, default: 'flux' as const }
+    // Not FLUX: that's also the default of a brand that chose none, so it wouldn't show the choice is followed.
+    const choices = { ...NO_IMAGE_CHOICES, default: 'gpt' as const }
     const ownKey = orError(401, 'Provider returned error', { provider_name: 'x', provider_code: 'invalid_api_key' })
     const [fromDefault, fromMuse] = [world(ownKey, { choices }), world(ownKey, { choices })]
-    await makeImages(run(), ask({ model: FLUX }), fromDefault.d)
+    await makeImages(run(), ask({ model: GPT }), fromDefault.d)
     await makeImages(run(), ask(), fromMuse.d)
     expect([fromDefault.refusals, fromMuse.refusals]).toEqual([['login'], []])
   })
@@ -616,6 +612,18 @@ describe("the agent's own files and a mask", () => {
     expect(w.sent.map(s => s.body.aspect_ratio)).toEqual(['4:3', '9:16', '1:1'])
     expect(booked(w)[0]).toEqual([15_000, false])
   })
+  it('a reference larger or smaller than FLUX lists is refused by name before anything is paid, at any place, and goes to a model with no such limit', async () => {
+    // Only the header says the size: 4096 by 4096 is the most.
+    const header = (width: number, height: number) => concat([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], pngChunk('IHDR', [width >> 8, height >> 8].flatMap((v, i) => [0, 0, v, (i === 0 ? width : height) & 255]).concat(8, 0, 0, 0, 0)))
+    const files = { most: [4096, 4096], large: [4097, 4096], least: [256, 256], small: [1000, 255] } as const
+    for (const [name, [width, height]] of Object.entries(files)) await lent(`outputs/${name}.png`, header(width, height))
+    const w = world(flux)
+    const call = (model: typeof FLUX, ...names: string[]) => makeImages(run(), ask({ model, references: names.map(x => `outputs/${x}.png`), aspect: '1:1' }), w.d)
+    expect(await call(FLUX, 'most', 'large', 'small')).toEqual({ refused: 'reference_size', fileIds: ['outputs/large.png', 'outputs/small.png'], takes: { minEdge: 256, maxPixels: 16_777_216 } })
+    expect([w.sent, w.rpc.calls]).toEqual([[], []])
+    expect(madeOf(await call(FLUX, 'most', 'least')).made).toHaveLength(1)
+    expect(madeOf(await call(GPT, 'large', 'small')).made).toHaveLength(1)
+  })
   it('a mask of another size, or not a PNG, is refused before anything is paid', async () => {
     await lent('outputs/photo.png', await sized(200, 100))
     await lent('outputs/mask.png', await sized(100, 200))
@@ -744,12 +752,10 @@ describe('what is kept of a refusal (failure 8)', () => {
     [403, 2054, 'Permission denied by the provider', 'access'],
     [403, 0, 'Model access denied', 'access'],
   ])('%i, code %s, "%s" can be one model\'s alone: kept as %s from the default model, and not from another or a cut-out', async (status, code, message, kind) => {
-    // A default on the gateway: Muse, the default of a brand that chose none, has a key of its own.
-    const choices = { ...NO_IMAGE_CHOICES, default: 'flux' as const }
-    const usual = world(answers(status, code, message), { choices })
+    const usual = world(answers(status, code, message))
     await makeImages(run(), ask({ model: FLUX }), usual.d)
     expect(usual.refusals).toEqual([kind])
-    const other = world(answers(status, code, message), { choices })
+    const other = world(answers(status, code, message))
     // The chat still says why its own picture isn't there.
     expect(madeOf(await makeImages(run(), ask({ model: NANO }), other.d)).failed).toEqual(['setup'])
     expect(other.refusals).toEqual([])

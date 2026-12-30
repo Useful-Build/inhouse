@@ -61,11 +61,16 @@ export type AnswerOutcome =
   /** The answer is kept but the waiting turn couldn't be reached; the same answer again resumes it. */
   | { unavailable: QuestionRow }
 
-/** A person answers a question asked of them. Idempotent for the same person and answer. */
+/**
+ * A person answers a question asked of them. Idempotent for the same person and answer. `givenAtMs`: when they gave it,
+ * if not just now; it is kept as the answer's time, so whoever hands the answer on later sees it as before or after a
+ * Stop as they meant it. The expiry goes by `at.nowMs`.
+ */
 export async function answerQuestion(
   store: QuestionStore, agent: QuestionAgent,
-  p: { id: string; answer: QuestionAnswer; viewer: QuestionViewer; at: QuestionAt },
+  p: { id: string; answer: QuestionAnswer; viewer: QuestionViewer; at: QuestionAt; givenAtMs?: number },
 ): Promise<AnswerOutcome> {
+  const givenAtMs = p.givenAtMs ?? p.at.nowMs
   let row = await store.get(p.id)
   if (!row || !askedOfViewer(row, p.viewer)) return { refused: 'not_found' }
   // Own words go only into a chat that is the answerer's to read (decision 0032): their own, or the run chat of a
@@ -85,7 +90,7 @@ export async function answerQuestion(
       await store.withdraw(row.id, p.at.nowMs)
       return { refused: 'closed', current: (await store.get(row.id))! }
     }
-    await store.answer(row.id, answers, p.at)
+    await store.answer(row.id, answers, p.at, givenAtMs)
     row = (await store.get(row.id))!
   }
   // Answered (by this call, or before it), expired or closed.
@@ -96,7 +101,7 @@ export async function answerQuestion(
     let out: 'delivered' | 'later' | 'closed'
     try {
       // This press counts, not the first one: they may have stopped the task in between, and want the answer to go ahead.
-      out = await deliver(store, agent, row, p.at.nowMs, p.at.nowMs)
+      out = await deliver(store, agent, row, p.at.nowMs, givenAtMs)
     } catch (err) {
       console.error({ event: 'question_resume_failed', questionId: row.id, error: err instanceof Error ? err.name : 'unknown' })
       return { unavailable: row }

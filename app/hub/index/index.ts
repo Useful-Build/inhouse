@@ -17,8 +17,8 @@ import type { AccountStatus, CallerScope, CallToolOptions, CallToolValue, HubRes
 import { err } from './errors'
 import { log } from './log'
 import { AccountIdSchema, CallerScopeSchema, ListToolsOptionsSchema, ToolNameSchema } from './schemas'
-import { callReadyTool, listReadyTools, toolNameForLog } from '../registry/registry'
-import { flushTestLogs, loadRegistry, readyGatewayDeps, signInFor } from '../signin/signin'
+import { callReadyTool, listReadyTools, toolNameForLog, type ReadyGatewayDeps } from '../registry/registry'
+import { flushTestLogs, loadRegistry, readyGatewayDeps, signInFor, signInName } from '../signin/signin'
 import { codeModeFor } from '../codemode/run'
 import { decideTestShop } from './test-shop'
 import { settledAnswer } from '../../shared/rpc-answer'
@@ -66,6 +66,20 @@ async function shopFor(env: HubEnv, options: unknown): Promise<HubResult<{ shop:
   return decideTestShop(options, false, () => false)
 }
 
+/**
+ * The ready gateway's deps, plus the scopes an account's live grant holds. None are known before the first grant or when
+ * the status can't be read: a tool then lists its plain description, which only ever claims less.
+ */
+async function gatewayDeps(env: Env, testShop: string | null = null): Promise<ReadyGatewayDeps> {
+  return {
+    ...(await readyGatewayDeps(env, testShop)),
+    grantedScopes: async accountId => {
+      const r = (await settledAnswer(signInFor(env, signInName(accountId, testShop)).status(accountId))) as HubResult<AccountStatus>
+      return r.ok && r.value.state === 'active' ? r.value.scopes : []
+    },
+  }
+}
+
 /** The accounts (connections and built-in tools) a run's scope switched off for its turn; none for any other caller. */
 const offOf = (scope: CallerScope): ReadonlySet<string> => new Set(scope.kind === 'run' ? scope.connectionsOff ?? [] : [])
 
@@ -86,7 +100,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       const off = offOf(parsedScope.data)
       let short = false
       const connections = connectionReads(await connectionDeps(this.env), acting, off, undefined, () => { short = true })
-      const deps = { ...(await readyGatewayDeps(this.env)), connections, off }
+      const deps = { ...(await gatewayDeps(this.env)), connections, off }
       const value = await listReadyTools(deps, name === undefined ? { scope } : { name, scope })
       if (name === undefined) return { ok: true, value, ...(short ? { partial: true as const } : {}) }
       // The per-call check found nothing: why, when the name is a connection's read tool the hub can speak of.
@@ -127,7 +141,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // Also the tools connected by address (connections/read.ts), each run inside its own object.
       // As the run's acting member (a script's reads and proposals too): someone else's personal connection is not there.
       const off = offOf(parsedScope.data)
-      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, off, parsedScope.data.requestId, undefined, n => { held ||= n === parsedName.data }), off }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
+      return callReadyTool({ ...(await gatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, off, parsedScope.data.requestId, undefined, n => { held ||= n === parsedName.data }), off }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
     }, scope)
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)

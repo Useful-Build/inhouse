@@ -97,6 +97,8 @@ export const PROPOSING_TOOLS: ReadonlySet<string> = new Set(['code_run'])
 export type ToolDef<I> = {
   name: string
   description: string
+  /** The description listed instead while the account's grant holds `scope`, one its connector reads but doesn't require. */
+  withScope?: { scope: string; description: string }
   mode: 'read'
   /**
    * Today build 2: `'server'` marks a tool for product server code only (it reads sums, never records). It is never
@@ -135,6 +137,7 @@ export type HubConnector = ConnectorModule
 export type RegisteredTool = {
   name: string
   description: string
+  withScope?: { scope: string; description: string }
   /** Read from the module at runtime. buildRegistry admits only 'read'; the gateway checks again (modes may be added). */
   mode: string
   /** `'server'`: product server code only (ToolDef.audience). */
@@ -192,6 +195,11 @@ export function buildRegistry(modules: readonly HubConnector[]): Registry {
       if (typeof t.description !== 'string' || t.description.length === 0 || t.description.length > MAX_DESCRIPTION) {
         throw new Error(`hub registry: tool "${t.name}" description must be 1 to ${MAX_DESCRIPTION} characters`)
       }
+      if (t.withScope !== undefined) {
+        const { scope, description } = t.withScope
+        if (!read.includes(scope) || required.includes(scope)) throw new Error(`hub registry: tool "${t.name}" describes itself by "${scope}", not an optional scope of its connector`)
+        if (description.length === 0 || description.length > MAX_DESCRIPTION) throw new Error(`hub registry: tool "${t.name}" description with ${scope} must be 1 to ${MAX_DESCRIPTION} characters`)
+      }
       if (!isStrictObject(t.input)) throw new Error(`hub registry: tool "${t.name}" input isn't a strict z.object`)
       if (t.audience !== undefined && t.audience !== 'server') throw new Error(`hub registry: tool "${t.name}" audience must be server or left out`)
       let inputSchema: Record<string, unknown>
@@ -203,6 +211,7 @@ export function buildRegistry(modules: readonly HubConnector[]): Registry {
       tools.set(t.name, {
         name: t.name,
         description: t.description,
+        ...(t.withScope === undefined ? {} : { withScope: t.withScope }),
         mode: t.mode,
         ...(t.audience === undefined ? {} : { audience: t.audience }),
         input: t.input,
@@ -238,6 +247,8 @@ export type Readiness = { ready: true } | { ready: false; code: 'not_configured'
 export type ReadyGatewayDeps = GatewayDeps & {
   /** Asks the account's SignIn: not paused. */
   isReady(accountId: string): Promise<Readiness>
+  /** The scopes the account's live grant holds; empty when none is known. Absent: every tool lists its plain description. */
+  grantedScopes?(accountId: string): Promise<readonly string[]>
   /** The tools connected by address (index.ts passes connections/read.ts's). Absent: none are listed or run. */
   connections?: ConnectionReads
   /**
@@ -272,7 +283,7 @@ export function listReadTools(deps: GatewayDeps, scope?: CallerScope): ToolInfo[
 }
 
 /** A compiled tool as listed: its account is the brand's own, so `trust` is `own`. */
-const compiledInfo = (t: RegisteredTool): ToolInfo => ({ name: t.name, connector: t.connector.id, description: t.description, inputSchema: t.inputSchema, source: t.connector.accountId, trust: 'own' })
+const compiledInfo = (t: RegisteredTool, granted: readonly string[] = []): ToolInfo => ({ name: t.name, connector: t.connector.id, description: t.withScope && granted.includes(t.withScope.scope) ? t.withScope.description : t.description, inputSchema: t.inputSchema, source: t.connector.accountId, trust: 'own' })
 
 /** A connection's tool as listed: `connector` and `source` are its account (`mcp:<slug>`), `trust` the hub's record's. */
 const connectionInfo = (t: ConnectionReadTool): ToolInfo => ({ name: t.name, connector: t.accountId, description: t.description, inputSchema: t.inputSchema, source: t.accountId, trust: t.trusted ? 'trusted' : 'untrusted' })
@@ -330,6 +341,12 @@ async function readinessByAccount(deps: ReadyGatewayDeps, accounts: Iterable<str
   return new Map(ids.map((id, i) => [id, answers[i]!]))
 }
 
+/** The scopes each account's grant holds, asked once per account; an account switched off for the turn isn't asked. */
+async function grantedByAccount(deps: ReadyGatewayDeps, accounts: Iterable<string>): Promise<Map<string, readonly string[]>> {
+  const ids = deps.grantedScopes ? [...new Set(accounts)].filter(id => !deps.off?.has(id)) : []
+  return new Map(await Promise.all(ids.map(async id => [id, await deps.grantedScopes!(id)] as const)))
+}
+
 /**
  * ReadGateway.listTools: read tools whose account is configured and ready, and
  * code mode's while a trusted connection lists a read tool, whatever its own account's state.
@@ -348,7 +365,8 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
   const every = deps.connections && (name === undefined || candidates.some(t => orTrustedConnection(t.connector))) ? deps.connections.list() : null
   // Started before anyone waits on it: a failure is thrown where it is awaited below, never as an unhandled rejection.
   every?.catch(() => undefined)
-  const ready = await readinessByAccount(deps, configured.map(t => t.connector.accountId))
+  const accounts = configured.filter(t => t.withScope).map(t => t.connector.accountId)
+  const [ready, granted] = await Promise.all([readinessByAccount(deps, configured.map(t => t.connector.accountId)), grantedByAccount(deps, accounts)])
   const out: ToolInfo[] = []
   for (const t of candidates) {
     const r = deps.isConfigured(t.connector) ? ready.get(t.connector.accountId) : undefined
@@ -357,7 +375,7 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
       if (orTrustedConnection(t.connector) && every && trustedReadIn(deps, await every)) out.push(compiledInfo(t))
       continue
     }
-    out.push(compiledInfo(t))
+    out.push(compiledInfo(t, granted.get(t.connector.accountId)))
   }
   if (!deps.connections || (name !== undefined && deps.registry.tools.has(name))) return out
   for (const t of every ? await every : await deps.connections.list(name)) {

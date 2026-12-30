@@ -12,7 +12,7 @@
 // A Stop closes the agent's request, which ends the work here: requests out are dropped, and a picture that lands after
 // its turn is over is deleted.
 import { z } from 'zod'
-import type { ImageAsk, ImageModel, ImageRoute } from '../model/image-models.ts'
+import type { ImageAsk, ImageModel, ImageRoute, ReferenceSize } from '../model/image-models.ts'
 import { billedMicro, CUTOUT_MODEL, endingOf, IMAGE_MODEL_OF, picturesOf } from '../model/image-models.ts'
 import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
@@ -68,6 +68,8 @@ export interface ImageFailure { n: number; name: string; why: ImageNotMade; inpu
 export type ImagesRefused =
   /** `reference_turned`: its pixels lie on their side or upside down, with a note to turn them (`isTurned`). */
   | { refused: 'reference_not_found' | 'reference_type' | 'reference_turned'; fileIds: string[] }
+  /** Smaller or larger than the model takes (`ImageModel.referenceSize`). */
+  | { refused: 'reference_size'; fileIds: string[]; takes: ReferenceSize }
   /** `fileIds`: each of these alone; absent: all of them together. */
   | { refused: 'references_too_large'; fileIds?: string[] }
   | { refused: 'mask_type' }
@@ -276,6 +278,14 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
     if (found.at(-1)!.type !== 'image/png') return { refused: 'mask_type' }
     const mask = pixelSize(bytes.at(-1)!)
     if (first === null || mask === null || first.width !== mask.width || first.height !== mask.height) return { refused: 'mask_size', mask, picture: first }
+  }
+  const takes = model.referenceSize
+  if (takes !== undefined) {
+    const unfit = ask.references.filter((_, i) => {
+      const size = pixelSize(bytes[i]!)
+      return size !== null && (Math.min(size.width, size.height) < takes.minEdge || size.width * size.height > takes.maxPixels)
+    })
+    if (unfit.length > 0) return { refused: 'reference_size', fileIds: unfit, takes }
   }
   const data = found.map((f, i) => dataAddress(f, bytes[i]!))
   const { mask, ...asked } = ask

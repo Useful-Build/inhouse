@@ -37,12 +37,12 @@ function door(result: ImagesMade | ImagesRefused = { made: [made(1)], failed: []
 }
 
 describe('the call', () => {
-  it('a prompt alone is one picture from Muse', async () => {
+  it('a prompt alone is one picture from FLUX', async () => {
     const d = door()
     await d.call({ prompt: '  A mug on slate ' })
     expect(d.asks).toHaveLength(1)
     expect(d.asks[0]!.scope).toBe(SCOPE)
-    expect(d.asks[0]!.ask).toMatchObject({ prompt: 'A mug on slate', count: 1, references: [], model: { id: 'meta/muse-image-2.0' } })
+    expect(d.asks[0]!.ask).toMatchObject({ prompt: 'A mug on slate', count: 1, references: [], model: { id: FLUX } })
   })
   it('every option reaches the model that has it', async () => {
     const d = door()
@@ -54,13 +54,14 @@ describe('the call', () => {
     expect(d.asks[2]!.ask).toMatchObject({ references: [REF, 'outputs/crop.png'], mask: 'outputs/masks/bottle.png' })
   })
   it.each([
-    [{ quality: 'high' }, /meta\/muse-image-2\.0 has no quality, only openai\/gpt-image-2\.6-flare does/],
+    [{ quality: 'high' }, /black-forest-labs\/flux-3\.1-image has no quality, only openai\/gpt-image-2\.6-flare does/],
     [{ background: 'transparent' }, /has no background, only openai\/gpt-image-2\.6-flare and google\/nano-banana-3 do/],
     [{ model: 'black-forest-labs/flux-3.1-image', resolution: '2K' }, /has no resolution, only google\/nano-banana-3 does/],
     [{ model: 'openai/gpt-image-2.6-flare', aspect: '16:9' }, /makes 1:1, 3:2, 2:3, not 16:9/],
+    [{ aspect: '4:1' }, /not 4:1\. Pick one of those, or a model that makes 4:1: google\/nano-banana-3 or meta\/muse-image-2\.0\.$/],
     [{ references: Array(11).fill(REF) }, /takes up to 10 references, not 11/],
     [{ model: 'google/nano-banana-3', references: Array(15).fill(REF) }, /takes up to 14 references, not 15/],
-    [{ references: [REF], mask: 'outputs/mask.png' }, /meta\/muse-image-2\.0 has no mask, only black-forest-labs\/flux-3\.1-image does/],
+    [{ model: 'meta/muse-image-2.0', references: [REF], mask: 'outputs/mask.png' }, /meta\/muse-image-2\.0 has no mask, only black-forest-labs\/flux-3\.1-image does/],
     [{ model: FLUX, mask: 'outputs/mask.png' }, /Pass that picture as the first of the references/],
     [{ model: FLUX, references: [REF], mask: 'outputs/mask.png', aspect: '1:1' }, /Leave aspect out/],
     [{ model: FLUX, references: Array(10).fill(REF), mask: 'outputs/mask.png' }, /takes up to 9 references with a mask, not 10/],
@@ -101,11 +102,16 @@ describe("what the brand's Admins chose", () => {
     const d = door(undefined, imageChoices({ 'im:flux:on': 'off', 'im:nano:on': 'off' }))
     const r = await d.call({ prompt: 'p', model: FLUX, references: [REF], mask: 'outputs/mask.png' })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'model_off' } })
-    expect(r.content[0]!.text).toContain(`an Admin has turned off FLUX 3.1 in Settings, Models. Use meta/muse-image-2.0 or ${GPT} instead`)
+    expect(r.content[0]!.text).toContain(`an Admin has turned off FLUX 3.1 in Settings, Models. Use ${GPT} or meta/muse-image-2.0 instead`)
     // An option only a model that's off takes names no model to go to.
     expect((await d.call({ prompt: 'p', references: [REF], mask: 'outputs/mask.png' })).content[0]!.text).toMatch(/has no mask, and no model that's on does\. Leave it out/)
-    expect((await d.call({ prompt: 'p', background: 'transparent' })).content[0]!.text).toMatch(new RegExp(`only ${GPT} does`))
+    expect((await d.call({ prompt: 'p', model: 'meta/muse-image-2.0', background: 'transparent' })).content[0]!.text).toMatch(new RegExp(`only ${GPT} does`))
     expect(d.asks).toEqual([])
+  })
+  it('a shape the model lacks names only the models that are on and make it, or says none does', async () => {
+    const says = async (off: Record<string, string>) => (await door(undefined, imageChoices(off)).call({ prompt: 'p', aspect: '4:1' })).content[0]!.text
+    expect(await says({ 'im:muse:on': 'off' })).toMatch(/Pick one of those, or a model that makes 4:1: google\/nano-banana-3\.$/)
+    expect(await says({ 'im:muse:on': 'off', 'im:nano:on': 'off' })).toMatch(/Pick one of those: no model that's on makes 4:1\.$/)
   })
   it('with every model off nothing is made, and a cut-out, which has a model of its own, still is', async () => {
     const d = door(undefined, imageChoices(Object.fromEntries(['muse', 'flux', 'gpt', 'nano'].map(k => [`im:${k}:on`, 'off']))))
@@ -118,21 +124,24 @@ describe("what the brand's Admins chose", () => {
     const listed = (c: ImageChoices) => z.toJSONSchema(makeImageInput(c), { io: 'input' }) as { properties: Record<string, { enum?: string[]; default?: string; description?: string }>; additionalProperties?: boolean; required?: string[] }
     const usual = listed(NO_IMAGE_CHOICES)
     expect(Object.keys(usual.properties)).toEqual(Object.keys(MakeImageInputSchema.shape))
-    expect(usual.properties.model).toMatchObject({ default: 'meta/muse-image-2.0', enum: ['meta/muse-image-2.0', FLUX, GPT, NANO] })
+    expect(usual.properties.model).toMatchObject({ default: FLUX, enum: [FLUX, GPT, NANO, 'meta/muse-image-2.0'] })
     expect(usual.properties.quality!.description).toBe('GPT Image only: low unless you say (about 2 cents), medium (4) or high (5).')
     expect(usual.properties.resolution!.description).toBe('Nano Banana only: 1K unless you say (about 4 cents), 2K (6) or 4K (12), for print or a very large screen.')
 
+    expect(usual.properties.aspect!.description).toMatch(/FLUX makes no 3:1, 4:1 or 1:4\. GPT Image makes 1:1, 3:2 and 2:3 only\.$/)
+
     const c = imageChoices({ 'im:default': 'gpt', 'im:gpt:quality': 'medium', 'im:flux:on': 'off', 'im:nano:on': 'off' })
     const own = listed(c)
-    expect(own.properties.model).toMatchObject({ default: GPT, enum: ['meta/muse-image-2.0', GPT] })
+    expect(own.properties.model).toMatchObject({ default: GPT, enum: [GPT, 'meta/muse-image-2.0'] })
     expect(own.properties.quality!.description).toBe('GPT Image only: medium unless you say (about 4 cents), low (2) or high (5).')
+    expect(own.properties.aspect!.description).not.toMatch(/FLUX/)
     expect(own.properties).not.toHaveProperty('mask')
     expect(own.properties).not.toHaveProperty('resolution')
     expect(own.properties).toHaveProperty('background')
     expect([own.additionalProperties, own.required]).toEqual([usual.additionalProperties, usual.required])
     const words = makeImageWords(c)
-    expect(words).toContain(`Models, GPT Image unless the task needs what another does better: \`meta/muse-image-2.0\` is about 1 cent a picture`)
-    expect(words).toContain(`\`${GPT}\` is the default, about 2 cents`)
+    expect(words).toContain(`Models, GPT Image unless the task needs what another does better: \`${GPT}\` is the default, about 2 cents`)
+    expect(words).toContain('; `meta/muse-image-2.0` is about 1 cent a picture')
     expect(words).not.toMatch(/FLUX|flux|nano/)
   })
 })
@@ -142,11 +151,11 @@ describe('what the agent reads', () => {
     const r = await door({ made: [made(1), made(2)], failed: [] }).call({ prompt: 'p', count: 2 })
     expect(r.isError).toBeUndefined()
     expect(dataOf(r)).toEqual({
-      model: 'meta/muse-image-2.0',
+      model: FLUX,
       images: [1, 2].map(n => ({ file_id: `f_${n}`, name: `mug-abc123-${n}.jpg`, path: `inputs/mug-abc123-${n}.jpg`, type: 'JPG', bytes: 204_800, size: '200 KB' })),
     })
     expect(r.content.every(c => c.type === 'text')).toBe(true)
-    expect(r.content[0]!.text).toContain('Made 2 pictures with Muse Image 2.0.')
+    expect(r.content[0]!.text).toContain('Made 2 pictures with FLUX 3.1.')
     expect(r.content[0]!.text).toContain('- inputs/mug-abc123-1.jpg (file_id: f_1, JPG, 200 KB)')
     expect(JSON.stringify(r)).not.toMatch(/base64|https:/)
   })
@@ -167,7 +176,7 @@ describe('what the agent reads', () => {
     expect(r.content[0]!.text).toBe("No picture was made. Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that.")
   })
   it("Muse, whose key is its own, says only that Muse isn't working, and sends the agent to another model", async () => {
-    const none = await door({ made: [], failed: [failed(1, 'setup'), failed(2, 'setup')] }).call({ prompt: 'p', count: 2 })
+    const none = await door({ made: [], failed: [failed(1, 'setup'), failed(2, 'setup')] }).call({ prompt: 'p', count: 2, model: 'meta/muse-image-2.0' })
     expect(none).toMatchObject({ isError: true, structuredContent: { error: 'setup' } })
     expect(none.content[0]!.text).toBe("No picture was made. Muse Image 2.0 isn't working on this account right now (its own key was refused or has reached its limit). Make it with another of the models, and tell the person.")
     // The gateway's own models and the cut-out keep the sentence for an account that can't pay.
@@ -190,6 +199,7 @@ describe('what the agent reads', () => {
     [{ refused: 'reference_turned', fileIds: ['f_1'] }, /"f_1" is stored sideways.*exif_transpose/],
     [{ refused: 'mask_type' }, /the mask isn't a PNG/],
     [{ refused: 'mask_size', mask: { width: 800, height: 600 }, picture: { width: 1000, height: 750 } }, /the mask is 800x600 and the first reference 1000x750/],
+    [{ refused: 'reference_size', fileIds: ['f_1'], takes: { minEdge: 256, maxPixels: 16_777_216 } }, /at least 256 pixels on each side and at most 16\.7 megapixels, and "f_1" isn't\. Write a copy that fits to outputs\//],
     [{ refused: 'mask_size', mask: null, picture: null }, /a size that can't be read/],
     [{ refused: 'stopped' }, /the task was stopped/],
     [{ refused: 'model_not_set_up', model: 'Muse Image 2.0' }, /Muse Image 2\.0 isn't set up on this account\. Make it with another of the models/],

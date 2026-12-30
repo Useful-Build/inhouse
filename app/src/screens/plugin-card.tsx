@@ -113,10 +113,11 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
 
 /** The "+" at the end of a card that isn't in use yet. `cover`: the card has nothing else to open, so a press anywhere on it adds. */
 export function AddButton({ label, tip, cover, className, ...rest }: Omit<ComponentProps<typeof IconButton>, 'icon'> & { cover: boolean }) {
+  // A button that covers its card never scales: a transformed button holds its own `after:` cover, so the cover shrinks to it mid-press.
   return (
     <span className={cn('flex flex-none', !cover && CARD_END)}>
       <IconButton icon="add" label={label} tip={tip} {...rest}
-        className={cn('rounded-lg bg-plus text-brand-text transition active:scale-97 hover:bg-brand hover:text-background', cover && cn('after:absolute after:inset-0 after:rounded-plugin-card', COVER_REACH), className)} />
+        className={cn('rounded-lg bg-plus text-brand-text transition hover:bg-brand hover:text-background', cover ? cn('after:absolute after:inset-0 after:rounded-plugin-card', COVER_REACH) : 'active:scale-97', className)} />
     </span>
   )
 }

@@ -111,7 +111,7 @@ Library: viewer
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
   Covered:  e2e/library.spec.ts (the players' markup, Enlarge for a picture and a video, a recording has none, a byte
-            range on the demo's sample video), server/demo-video-range.test.ts (the demo Worker's ranges),
+            range on the demo's MP4, WebM and M4A samples), server/demo-video-range.test.ts (the demo Worker's ranges),
             src/ui/z-layers.test.ts (the stacking order, the media viewer over the file window),
             e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
@@ -122,8 +122,7 @@ Library: viewer
             e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
   Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
             runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
-            live QA; the demo's Worker answers byte ranges for its MP4 samples only, so its WebM and M4A samples are
-            static assets that answer a range with the whole file: they play but may not seek; the product keeps a video only as
+            live QA; the product keeps a video only as
             a connected tool's saved file (chats.md, "a connected tool's pictures and videos are kept") and no audio type, so its Library shows a recording only in the demo
 
 Library: HTML and SVG files (S-20)
@@ -310,8 +309,8 @@ Library: the agent deletes Library files, on the person's Delete
             written, also when a later turn had picked the call up after a crash or a message: the files stay, and the chat's next message doesn't bring the delete back (nor after a Pause that ended the long job). A Stop on any turn of the task does it, also while the saved answer is still on its way to the agent.
             Delete chosen after an earlier Stop of the task goes ahead, also one pressed again because the first never reached the agent. When
             the files went just before the Stop, the agent is told they were already deleted. Answered, the card folds into its turn's steps row; its step still lists every file, and says "You
-            chose to delete these files. Your Inhouse agent says in this task if it worked." (the answer alone doesn't
-            prove the delete) or "You kept these files." ("this file" for one). Keep, no answer (the card closes after 7 days), a withdrawn card, a card for other files than the
+            chose to delete these files." (only the choice: the answer alone doesn't prove the delete, and after a Stop
+            no line in the task says how it went) or "You kept these files." ("this file" for one). Keep, no answer (the card closes after 7 days), a withdrawn card, a card for other files than the
             call names, and a call run again after its delete all delete nothing more. Never in a routine's run (said
             to the agent, no card). A copy `library_get` was making of a file when it is deleted publishes nothing.
             Prompt v19 says to use it when the person asks. Demo: "delete the price list from the Library" shows the
@@ -329,8 +328,7 @@ Library: the agent deletes Library files, on the person's Delete
             keyboard staying in the task after a keyboard answer),
             e2e/api/library-delete.spec.ts (sandbox: the deferred turn's card, who may answer it and with what, Delete
             then restore, Keep)
-  Gaps:     a Stop that lands while the delete is being written doesn't take it back, nor does one in the very millisecond of a Delete still on its way (the Library's restore does); after Delete, then Stop,
-            the card still says the agent says in this task if it worked, and no line follows (#2738); no
+  Gaps:     a Stop that lands while the delete is being written doesn't take it back, nor does one in the very millisecond of a Delete still on its way (the Library's restore does); no
             update or rename tool; no real-browser spec of the card on a product turn (the sandbox
             spec drives the routes)
 

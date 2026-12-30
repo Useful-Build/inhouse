@@ -1,4 +1,4 @@
-// The demo Worker's byte ranges for its sample videos (worker/index.ts). Static assets answer a `Range` request with
+// The demo Worker's byte ranges for its sample videos and recording (worker/index.ts). Static assets answer a `Range` request with
 // the whole file, so a player can't seek unless the Worker cuts the range itself, and the cut answer must not lose the
 // headers the asset came with.
 import { describe, expect, it } from 'vitest'
@@ -9,17 +9,18 @@ const VIDEO = '/library/walkthrough.mp4'
 const BYTES = Uint8Array.from({ length: 100 }, (_, i) => i)
 const HEADERS = { 'Content-Type': 'video/mp4', ETag: '"v1"', 'Content-Security-Policy': 'sandbox', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=0, must-revalidate' }
 
-/** ASSETS as it behaves: the one video and the app's page, with no ranges. */
-async function ask(init: RequestInit = {}, path = VIDEO) {
+/** ASSETS as it behaves: the one file and the app's page, with no ranges. */
+async function ask(init: RequestInit = {}, path = VIDEO, file = { path: VIDEO, type: HEADERS['Content-Type'] }) {
+  const headers = { ...HEADERS, 'Content-Type': file.type }
   const asked: Request[] = []
   const ASSETS = {
     async fetch(request: Request) {
       asked.push(request)
       const { pathname } = new URL(request.url)
       if (pathname === '/') return new Response('the app', { headers: { 'Content-Type': 'text/html' } })
-      if (pathname !== VIDEO) return new Response(null, { status: 404 })
-      if (request.headers.get('If-None-Match') === '"v1"') return new Response(null, { status: 304, headers: HEADERS })
-      return new Response(request.method === 'HEAD' ? null : BYTES, { headers: HEADERS })
+      if (pathname !== file.path) return new Response(null, { status: 404 })
+      if (request.headers.get('If-None-Match') === '"v1"') return new Response(null, { status: 304, headers })
+      return new Response(request.method === 'HEAD' ? null : BYTES, { headers })
     },
   }
   const res = await worker.fetch(new Request(`https://demo.example${path}`, init) as never, { ASSETS } as never)
@@ -39,6 +40,16 @@ describe('the demo Worker\'s sample videos', () => {
     expect(body).toEqual(BYTES.slice(start, end + 1))
     expect(headersOf(res)).toEqual(HEADERS)
     expect(asked[0].headers.has('Range')).toBe(false)
+  })
+
+  it.each([
+    ['/library/clip.webm', 'video/webm'], ['/library/call.m4a', 'audio/mp4'],
+  ])('%s answers a range as %s', async (path, type) => {
+    const { res, body } = await ask({ headers: { Range: 'bytes=10-19' } }, path, { path, type })
+    expect(res.status).toBe(206)
+    expect(res.headers.get('Content-Type')).toBe(type)
+    expect(res.headers.get('Content-Range')).toBe('bytes 10-19/100')
+    expect(body).toEqual(BYTES.slice(10, 20))
   })
 
   it('a range past the end is 416 with the file\'s size, under the same headers', async () => {
@@ -79,6 +90,6 @@ describe('the demo Worker\'s sample videos', () => {
 
   // Every path listed here runs the Worker before its static file, so the list stays this narrow.
   it('only the API and the sample videos reach the Worker before the assets', () => {
-    expect(/"run_worker_first":\s*(\[[^\]]*\])/.exec(config)?.[1]).toBe('["/api/*", "/library/*.mp4"]')
+    expect(/"run_worker_first":\s*(\[[^\]]*\])/.exec(config)?.[1]).toBe('["/api/*", "/library/*.mp4", "/library/*.webm", "/library/*.m4a"]')
   })
 })

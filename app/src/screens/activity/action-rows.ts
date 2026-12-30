@@ -33,14 +33,24 @@ export function stopAllowing(card: ActionCard, permissions: readonly Permission[
   return permissions.find(p => p.id === card.permissionId && p.can.remove) ?? null
 }
 
+/** A connected tool's card title that says our id for the tool ("Use larkdesk_x9 in Larkdesk"): its name couldn't be said as words, or the card is from before titles were. */
+const SAYS_TOOL_ID = /^Use [a-z][a-z0-9]*_[a-z0-9_]* in /
+
 /**
- * The row's one line: what it did in plain words, then where it got to. A connected tool's call says it in plain words
- * (`plain`), never the tool's id, which its card's title and its sent result both carry. A built-in write names an order
- * as its card does (`cardTitle`: the shop's "#1311", not Shopify's id).
+ * What the action does, in its card's own words, so the two never read apart. A connected tool's title that holds the
+ * tool's id gives way to the plain words made from its name (`plain`). The server's title is taken as it is there: it
+ * never holds a price, which could be out of date here. A built-in write names an order as its card does (`cardTitle`:
+ * the shop's "#1311", not Shopify's id).
  */
+export function actionTitle(card: ActionCard): string {
+  if (!card.plain) return cardTitle(card)
+  return SAYS_TOOL_ID.test(card.title) ? card.plain.title : card.title
+}
+
+/** The row's one line: what it did, then where it got to. A connected tool's sent result carries the tool's id, so its plain one stands in. */
 export function actionLine(card: ActionCard, whose: Whose = null): string {
   const c = card.plain
-    ? { ...card, title: card.plain.title, result: card.plain.result ?? (card.state === 'sent' ? 'Sent.' : card.result) }
-    : { ...card, title: cardTitle(card) }
-  return `${c.title}. ${outcomeOf(c, whose) ?? kickerOf(c, whose)}`
+    ? { ...card, result: card.plain.result ?? (card.state === 'sent' ? 'Sent.' : card.result) }
+    : card
+  return `${actionTitle(card)}. ${outcomeOf(c, whose) ?? kickerOf(c, whose)}`
 }

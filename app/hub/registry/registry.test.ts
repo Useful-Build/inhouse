@@ -185,6 +185,28 @@ describe('the read gateway logic (property 9)', () => {
   })
 })
 
+describe('a tool described by an optional scope', () => {
+  const scopes = { read: ['read_orders', 'read_returns', 'read_all_orders'], required: ['read_orders', 'read_returns'] }
+  const withScope = { scope: 'read_all_orders', description: 'Lists every order.' }
+
+  it('is refused at startup unless its connector reads the scope without requiring it, and the text fits', () => {
+    expect(() => buildRegistry([mod({ scopes, tools: [tool({ withScope })] })])).not.toThrow()
+    for (const bad of [{ ...withScope, scope: 'read_products' }, { ...withScope, scope: 'read_orders' }, { ...withScope, description: '' }, { ...withScope, description: 'x'.repeat(1025) }])
+      expect(() => buildRegistry([mod({ scopes, tools: [tool({ withScope: bad })] })]), JSON.stringify(bad).slice(0, 80)).toThrow(/orders_list/)
+  })
+
+  it('an account switched off for the turn is not asked for its scopes', async () => {
+    const asked: string[] = []
+    const base = {
+      registry: buildRegistry([mod({ scopes, tools: [tool({ withScope })] })]), isConfigured: () => true, shopifyFor: () => ({ graphql: async () => err('internal') }), nowMs: () => 0,
+      isReady: async (): Promise<Readiness> => ({ ready: true }), grantedScopes: async (id: string) => { asked.push(id); return ['read_all_orders'] },
+    }
+    expect(await listReadyTools({ ...base, off: new Set(['shopify:store']) })).toEqual([])
+    expect(asked).toEqual([])
+    expect((await listReadyTools(base)).map(t => t.description)).toEqual(['Lists every order.'])
+  })
+})
+
 describe('refusedArgDetail: a connection read\'s refusal keeps our name and an argument\'s name only', () => {
   it('keeps `<name>; argument <key>` for the same name; anything else is the name alone', () => {
     expect(refusedArgDetail('team_slack_read', 'invalid arguments: team_slack_read; argument channel_id')).toBe('team_slack_read; argument channel_id')
