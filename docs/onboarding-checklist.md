@@ -9,7 +9,12 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
 ## 1. Accounts and apps
 
 - [ ] **Two Shopify apps for `<brand>`, one read and one write.** Create both in the Dev Dashboard, in the brand's
-      own merchant organization (not ours). The read app asks only for read scopes. The write app is created now but
+      own merchant organization (not ours). The read app asks only for read scopes:
+      `read_orders`, `read_all_orders`, `read_products`, `read_inventory`, `read_locations` and `read_returns`, and no
+      others (the hub refuses a grant with any other). `read_all_orders` lets Inhouse read orders older than 60 days; an
+      app in the brand's own organization
+      [needs no approval for it](https://shopify.dev/docs/api/usage/access-scopes#orders-permissions). It's optional:
+      without it everything works on the last 60 days. The write app is created now but
       stays unused until a later phase turns writes on. Install each on the brand's store.
 - [ ] **Compliance webhooks, per app.** Shopify doesn't allow these through the Admin API. Subscribe each app to
       the three topics through its CLI app config.
