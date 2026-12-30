@@ -21,17 +21,19 @@ import { Row } from './row'
 /** Slack's own actions, for an Admin: today there is one, posting a message. */
 function useSlackActions(on: boolean) {
   const [rows, setRows] = useState<CeilingRow[]>([])
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const { typing, onForm } = useOpenForms()
-  const read = useCallback(() => agent.ceiling().then(list => setRows(list.items.filter(r => r.tool === 'Slack')), (e: unknown) => {
-    // The channels under it still show; the actions join them at the next read.
+  const read = useCallback(() => agent.ceiling().then(list => { setRows(list.items.filter(r => r.tool === 'Slack')); setFailed(false) }, (e: unknown) => {
+    setFailed(true)
     console.warn("Inhouse: could not read Slack's limits.", e)
   }), [])
   useLiveRead(['permissions'], read, { on, hold: busy || typing })
   const put = (row: CeilingRow) => setRows(all => all.map(r => (r.operation === row.operation ? row : r)))
   const during = async <T,>(work: Promise<T>): Promise<T> => { setBusy(true); try { return await work } finally { setBusy(false) } }
   return {
-    rows, busy, onForm,
+    // An Admin made a Member keeps none of an Admin's controls.
+    rows: on ? rows : [], failed: on && failed && rows.length === 0, busy, onForm, retry: () => void read(),
     turn: (row: CeilingRow, enabled: boolean) => during(saveCeiling(row, { ...valuesOf(row), enabled }, { put, read })),
     limit: (row: CeilingRow, next: Parameters<typeof saveLimits>[1]) => during(saveLimits(row, next, { put, read })),
   }
@@ -57,6 +59,7 @@ export function Posting({ manage }: { manage: boolean }) {
             ))}
           </ul>
         )}
+        {actions.failed && <Row sub control={<Button variant="outline" className={tap} onClick={actions.retry}>Try again</Button>}>We couldn't read whether Inhouse may post.</Row>}
         {notify.status === 'error' && <Row sub control={<Button variant="outline" className={tap} onClick={notify.retry}>Try again</Button>}>We couldn't read the channels.</Row>}
         {notify.status === 'loading' && <Row sub>Reading the channels.</Row>}
         {notify.status === 'ready' && channels.length === 0 && <Row sub title="No channels yet">Inhouse can only post in channels listed here.</Row>}

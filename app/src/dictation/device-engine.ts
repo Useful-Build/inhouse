@@ -113,6 +113,8 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
       case 'load-failed':
         loaded?.failed(new Error(message.error))
         loaded = null
+        // It may have been removed in another tab: look again, so the next press offers to set it up.
+        if (!asked) void ask({ type: 'check' }).catch(() => {})
         return
       case 'text': case 'text-failed': {
         const waiting = texts.get(message.id)

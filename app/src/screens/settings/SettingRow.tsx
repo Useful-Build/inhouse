@@ -25,14 +25,15 @@ export const CARD = 'rounded-2xl border border-border bg-card'
 export const ROW_TITLE = 'text-base font-medium wrap-anywhere'
 export const ROW_TEXT = 'mt-0.5 text-sm text-pretty text-muted-foreground'
 
-/** Saves a row's value and says so in the row. */
-export function saveRow(row: Row, value: string): void {
+/** Saves a row's value and says so in the row. Returns the write, when it is one. */
+export function saveRow(row: Row, value: string): Promise<unknown> | undefined {
   const write = row.save ? row.save(value) : agent.setSetting(row.key!, value)
   if (write) {
     tell(write, row)
     sayWhenSaved(row.key!, write)
   }
   row.onChange?.(value)
+  return write || undefined
 }
 
 /** "Saved", in the room kept for it beside the control. Drawn only: the page's status line reads it out. */
@@ -54,8 +55,8 @@ export function RowSelect({ row, disabled, onAsk, label = row.title, minWidth, c
   return <Select size={field} label={label} minWidth={minWidth} className={className} value={shown(row.value)} options={(row.options ?? []).map(shown)} disabled={disabled || !row.key || row.busy} display={row.display} onChange={l => {
     const v = valueOf(l)
     const q = row.confirm?.(v)
-    if (q) onAsk({ ...q, go: () => saveRow(row, v) })
-    else saveRow(row, v)
+    if (q) onAsk({ ...q, go: () => { void saveRow(row, v) } })
+    else void saveRow(row, v)
   }} />
 }
 

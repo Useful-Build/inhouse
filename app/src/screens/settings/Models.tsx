@@ -40,7 +40,7 @@ export function TaskModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: A
   }
   return (
     <>
-      <RadioGroup value={current?.title ?? ''} onValueChange={pick} aria-label="Default task model" className={cn(CARD, 'gap-0')}>
+      <RadioGroup value={current?.title ?? ''} onValueChange={pick} aria-label="Default task model" data-setting="Default model" className={cn(CARD, 'gap-0')}>
         <div aria-hidden="true" className={cn(HEAD, 'grid-cols-models')}><span>Default</span><span /><span className="pl-3">Thinking</span><span className="text-right">On</span></div>
         {models.map(m => (
           <div key={m.mode.id} data-setting={m.title} data-model={m.mode.id} className={cn(LINE, 'grid-cols-models')}>
@@ -58,7 +58,7 @@ export function TaskModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: A
           </div>
         ))}
       </RadioGroup>
-      {leaving && <ReplaceDefault leaving={leaving} rest={on.filter(m => m !== leaving)} onClose={() => setLeaving(null)} />}
+      {leaving && <ReplaceDefault leaving={leaving} rest={on.filter(m => m.mode.id !== leaving.mode.id)} onClose={() => setLeaving(null)} />}
     </>
   )
 }

@@ -125,6 +125,7 @@ export function Settings() {
   // The export's check-then-download, one at a time: a second click while route 96 is still planning shares the first
   // click's promise, so it never starts a second export (and a second line in the change history).
   const exportInFlight = useRef<Promise<void> | null>(null)
+  const webWrites = useRef<Promise<void>>(Promise.resolve())
   const env: Env = {
     agent: st, data,
     spent: data.usage.total,
@@ -135,11 +136,17 @@ export function Settings() {
     copy: copyText,
     download,
     setRole: (id, role) => agent.setMemberRole(id, role),
-    // Two settings behind one choice. The reach first, then the switch: it never opens wider than what was picked.
-    setWeb: async reach => {
-      if (reach === 'none') return agent.setToggle('t:webfetch_on', false)
-      if (webFetchMode(st.settings['t:webfetch_mode']) !== reach) await agent.setSetting('t:webfetch_mode', reach)
-      if (st.toggles['t:webfetch_on'] === false) await agent.setToggle('t:webfetch_on', true)
+    // Two settings behind one choice. The reach first, then the switch: it never opens wider than what was picked. One pick
+    // at a time, in the order they were made, so the last one is what stays.
+    setWeb: reach => {
+      const write = webWrites.current.then(async () => {
+        if (reach === 'none') return agent.setToggle('t:webfetch_on', false)
+        const now = agent.getSnapshot()
+        if (webFetchMode(now.settings['t:webfetch_mode']) !== reach) await agent.setSetting('t:webfetch_mode', reach)
+        if (now.toggles['t:webfetch_on'] === false) await agent.setToggle('t:webfetch_on', true)
+      })
+      webWrites.current = write.catch(() => undefined)
+      return write
     },
     me,
     invite: () => setInviting(true),

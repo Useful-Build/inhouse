@@ -150,6 +150,26 @@ test('an Admin turns posting off only after reading what that does, and back on 
   expect(isOn()).toBe('true')
 })
 
+test("an Admin made a Member keeps none of an Admin's controls", async () => {
+  postsIn(LIST)
+  await draw({ manage: true })
+  expect(posting()!.querySelector('[role=switch]')).not.toBeNull()
+  await act(async () => root!.render(createElement(TooltipProvider, null, createElement(SlackPage, { manage: false }))))
+  await settle()
+  expect(posting()!.querySelectorAll('button')).toHaveLength(0)
+})
+
+test('when whether it may post cannot be read, it says so and an Admin tries again', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  postsIn(LIST)
+  vi.spyOn(agent, 'ceiling').mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+  await draw({ manage: true })
+  expect(posting()!.textContent).toContain("We couldn't read whether Inhouse may post.")
+  await press('Try again')
+  expect(posting()!.textContent).not.toContain("We couldn't read")
+  expect(posting()!.querySelector('[role=switch]')).not.toBeNull()
+})
+
 test("when Slack doesn't give its channels, the listed ones stay and an Admin can try again; the section links to Notifications", async () => {
   const picker = postsIn(LIST).mockRejectedValue(new AgentError('unavailable', 'x'))
   await draw({ manage: true })

@@ -4,7 +4,9 @@
 //  - a name's trailing space goes as its last word is deleted, so the next word joins the one before ("DanaLee");
 //  - a name changed somewhere else doesn't show in the field;
 //  - "Saved" follows the person to another page, or the page's own switch says it before the server took it;
-//  - picking which websites may open opens them wider on the way than what was picked;
+//  - picking which websites may open opens them wider on the way than what was picked, or loses a second pick made while the
+//    first is saving;
+//  - the default model is offered as its own replacement;
 //  - Forget says "Forgotten" before the write is saved, or after it was refused.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -78,6 +80,42 @@ test('a switch says "Saved" once the server took it, and not on the page the per
   expect(status()).toBe('')
 })
 
+/** Picks a round choice by its name. */
+const pick = (name: string) => act(async () => { [...document.body.querySelectorAll<HTMLElement>('[role=radio]')].find(r => r.closest('label')?.textContent?.includes(name) || r.getAttribute('aria-label') === name)!.click() })
+const picked = () => [...document.body.querySelectorAll<HTMLElement>('[role=radio][aria-checked=true]')].map(r => r.closest('label')?.textContent ?? r.getAttribute('aria-label'))
+
+test('None picked while a wider choice is still saving is what stays', async () => {
+  await agent.setSetting('t:webfetch_mode', 'list')
+  await agent.setToggle('t:webfetch_on', false)
+  const set = agent.setSetting.bind(agent)
+  let answer!: () => void
+  vi.spyOn(agent, 'setSetting').mockImplementation((k, v) => new Promise<void>((ok, no) => { answer = () => { set(k, v).then(ok, no) } }))
+  await open('team-web')
+  await pick('Any public website')
+  expect(picked().join()).toContain('Any public website')
+  await pick('None')
+  expect(picked().join()).toContain('None')
+  await act(async () => { answer() })
+  await act(async () => { await vi.dynamicImportSettled() })
+  expect(agent.getSnapshot().toggles['t:webfetch_on']).toBe(false)
+  expect(picked().join()).toContain('None')
+})
+
+test('turning the default model off offers only the others to take over, also when the page draws again under the question', async () => {
+  await open('team-modes')
+  await flip('Smart')
+  const offered = () => [...document.body.querySelectorAll('[role=radiogroup][aria-label="New default"] [role=radio]')].map(r => r.closest('label')!.textContent)
+  expect(offered()).toHaveLength(3)
+  await act(async () => { await agent.setSetting('b:name', 'Fernhill') })
+  expect(offered()).toHaveLength(3)
+  expect(offered().join()).not.toContain('Smart')
+  await pick('Instant')
+  await act(async () => { [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Turn off Smart')!.click() })
+  await act(async () => { await vi.dynamicImportSettled() })
+  expect(host.querySelector('[role=radio][aria-label="Make Instant the default"]')!.getAttribute('aria-checked')).toBe('true')
+  expect(host.querySelector('[role=switch][aria-label="Smart"]')!.getAttribute('aria-checked')).toBe('false')
+})
+
 test('picking which websites may open saves how far first, then switches it on; None only switches it off', async () => {
   await agent.setSetting('t:webfetch_mode', 'open')
   await agent.setToggle('t:webfetch_on', false)
@@ -86,7 +124,6 @@ test('picking which websites may open saves how far first, then switches it on; 
   vi.spyOn(agent, 'setSetting').mockImplementation((k, v) => { saves.push([k, v]); return set(k, v) })
   vi.spyOn(agent, 'setToggle').mockImplementation((k, v) => { saves.push([k, v]); return toggle(k, v) })
   await open('team-web')
-  const pick = (name: string) => act(async () => { [...host.querySelectorAll<HTMLElement>('[role=radio]')].find(r => r.closest('label')?.textContent?.includes(name) || r.getAttribute('aria-label') === name)!.click() })
   await pick('Only websites you list')
   expect(saves).toEqual([['t:webfetch_mode', 'list'], ['t:webfetch_on', true]])
   await pick('None')

@@ -33,7 +33,7 @@ const PICTURES = {
 
 export function Themes({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
   return (
-    <RadioGroup value={theme} onValueChange={v => setTheme(v as Theme)} aria-label="Theme" className="grid-cols-3">
+    <RadioGroup value={theme} onValueChange={v => setTheme(v as Theme)} aria-label="Theme" data-setting="Theme" className="grid-cols-3">
       {(Object.keys(THEME_LABELS) as Theme[]).map(t => <RadioCard key={t} value={t} title={THEME_LABELS[t]} picture={<span aria-hidden="true" className="block">{PICTURES[t]}</span>} />)}
     </RadioGroup>
   )
