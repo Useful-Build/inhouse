@@ -114,6 +114,21 @@ test("A skill's page: Try in a task starts a task holding the skill; one of ours
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue('Use the "Reorder check" skill: ')
 })
 
+test("Ideas for you: a press on a card's body, away from its \"+\", starts the task", async ({ fx, page }) => {
+  await start(page, fx, '#/skills')
+  const card = page.getByRole('main').locator('[data-card-face]').filter({ has: page.getByRole('button', { name: /^Create, / }) }).first()
+  await card.scrollIntoViewIfNeeded()
+  const box = (await card.boundingBox())!
+  // The card lifts under the pointer, and a press that changes the button changes it over time: each settles first.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await settleAnimations(page)
+  await page.mouse.down()
+  await settleAnimations(page)
+  await page.mouse.up()
+  await expect(page).toHaveURL(/#\/chats\/new$/)
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toHaveValue(/^Create a skill that /)
+})
+
 test('Brand skills: Create a skill starts a task; a brand skill shows its maker, a team skill has no Edit in a task while your private one does, and deletes after a confirmation in the page', async ({ fx, page }) => {
   await start(page, fx, '#/skills')
   await page.getByRole('button', { name: 'Create in a task' }).click()
