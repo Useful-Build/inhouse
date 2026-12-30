@@ -111,7 +111,7 @@ Library: viewer
             ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
             ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
   Covered:  e2e/library.spec.ts (the players' markup, Enlarge for a picture and a video, a recording has none, a byte
-            range on the demo's sample video), server/demo-video-range.test.ts (the demo Worker's ranges),
+            range on the demo's MP4, WebM and M4A samples), server/demo-video-range.test.ts (the demo Worker's ranges),
             src/ui/z-layers.test.ts (the stacking order, the media viewer over the file window),
             e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts, e2e/api/attachments.spec.ts,
             server/files/kinds.test.ts, server/files/view.test.ts (a video row carries its address and its mark),
@@ -122,8 +122,7 @@ Library: viewer
             e2e/real/library-pdf-card.spec.ts (opening the PDF's viewer shows its drawn pages)
   Gaps:     the demo's video and recording are an MP4 (H.264) and an M4A (AAC), which not every browser build CI
             runs can decode: CI checks the players' markup, and playback is proven on the chat's WebM sample and by
-            live QA; the demo's Worker answers byte ranges for its MP4 samples only, so its WebM and M4A samples are
-            static assets that answer a range with the whole file: they play but may not seek; the product keeps a video only as
+            live QA; the product keeps a video only as
             a connected tool's saved file (chats.md, "a connected tool's pictures and videos are kept") and no audio type, so its Library shows a recording only in the demo
 
 Library: HTML and SVG files (S-20)
