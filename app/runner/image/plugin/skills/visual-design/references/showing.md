@@ -4,7 +4,7 @@ Here the picture does the work. A page of tidy cards about a product nobody can 
 
 ## Pictures, in this order
 
-1. **Their photos**: attached (in `inputs/`), in the Library (find with `library_search`, bring in with `library_get`) or from an app they connected. Look before you make one. Crop them well and large.
+1. **Their photos**, unless they asked for a made picture: attached (in `inputs/`), in the Library (find with `library_search`, bring in with `library_get`) or from an app they connected. Look before you make one. A Library picture "made by the agent" isn't proof of the product: prefer an uploaded one, and if you use it, say what it is. Crop them well and large.
 2. **A made picture**: for a photo or an illustration, load the `images` skill and use `make_image`, then use the file it puts in `inputs/`. That skill says when a picture needs their photo and when their description is enough.
 3. **A drawing of the real thing**, when image making isn't there, in its real colours, with `material.py`:
 

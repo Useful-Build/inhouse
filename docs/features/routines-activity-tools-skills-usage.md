@@ -2082,9 +2082,9 @@ Skills: list
             customer replies in the brand's voice from its saved facts, and names what it couldn't confirm; it shipped
             before its with/without eval, Design polish (`design-taste`), which styles a Word file, spreadsheet, plain PDF or attached deck,
             and Visual design, which builds new dashboards, pages, emails, decks and reports with numbers, so Slides now
-            reads or edits an attached deck and PDF makes plain documents; Visual design takes the person's own photos,
-            attached or in the Library, before it makes or draws a picture; both shipped after a with/without eval,
-            app/evals/results/2026-12-29-design-skills.md), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
+            reads or edits an attached deck and PDF makes plain documents; both shipped after a with/without eval,
+            app/evals/results/2026-12-29-design-skills.md; Visual design now also takes the person's own photos,
+            attached or in the Library, before it makes or draws a picture, which no eval has run on yet), built from the plugin's `SKILL.md` files (`server/skills/built-in.ts`, a Vite glob, so a new folder
             shows up with no code change), each with a title and one plain line written for people (`WORDS` in
             `server/skills/list.ts`, sent as `title` and `line`; the file's name stays the id in links, Use and the runner, and
             its `description` is the agent's; search finds a skill by its title, id, line or that description, so "docx" works) and three short example requests
