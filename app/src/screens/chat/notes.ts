@@ -62,9 +62,9 @@ export function upsert(messages: ChatMessage[], m: ChatMessage, endedUnder?: str
   const [turn, row] = m.id.split('.')
   // The turn's lines that stay under this one: its notes (r, l) and its end line (x, f).
   const under = row === 'q' ? 'rlxf' : row === 'r' ? 'xf' : ''
-  const last = (stays: boolean) => messages.findLastIndex(x => x.id.startsWith(`${turn}.`) && under.includes(x.id.split('.')[1]!) === stays)
-  // Under the last line above it, or right above the end line of a turn that has no other.
-  let at = under ? last(false) + 1 || last(true) : -1
+  const line = (stays: boolean) => (x: ChatMessage) => x.id.startsWith(`${turn}.`) && under.includes(x.id.split('.')[1]!) === stays
+  // Under the last line above it, or, in a turn with none, right above the first line that stays under.
+  let at = under ? messages.findLastIndex(line(false)) + 1 || messages.findIndex(line(true)) : -1
   // A card of a turn with no line at all goes where the thread ended when its turn did (view.ts; null: at the top).
   if (at < 0 && row === 'q' && endedUnder !== undefined) at = messages.findIndex(x => x.id === endedUnder) + 1
   return messages.toSpliced(at < 0 ? messages.length : at, 0, m)

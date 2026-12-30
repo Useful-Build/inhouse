@@ -212,7 +212,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             src/screens/chat/step-data.test.ts (work and tool, old labels, running and finished, finding a tool left out),
             src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             server/do/brand-agent/reload.property.test.ts (random tasks on the real engine: a tab that watched, one that
-            reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end),
+            reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end;
+            its fixed scripts include a late question card in a turn that only left a note and its end line),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question,
             a browser clock ahead of the server's, a demo reload, and a corrected browser clock; property:
