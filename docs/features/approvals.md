@@ -449,7 +449,7 @@ Approvals: hold an order and release our hold
             server/outbox/hub-call.test.ts, server/outbox/words.test.ts, server/outbox/operations/operations.test.ts,
             server/outbox/demo-parity.test.ts, server/outbox/part-done.test.ts,
             server/mcp/tools/approvals/tools.test.ts, src/screens/chat/ask-card.test.ts,
-            src/screens/settings/ceiling-words.test.ts
+            src/screens/tools/page/ceiling-words.test.ts
   Gaps:     an order with
             more than 10 parts is refused; the agent's order reads don't show holds; no E2E drives these two
 
