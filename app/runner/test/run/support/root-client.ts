@@ -5,6 +5,7 @@ import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, 
 import { createRoot, type Root } from '../../../src/server/app.ts'
 import { realTimers, type PushFetch, type Timers } from '../../../src/server/pusher.ts'
 import type { SpawnSession } from '../../../src/server/session-host.ts'
+import { nextLook } from './cli-harness.ts'
 import { cleanup, testSessionUsers, type TestUsers } from './test-seams.ts'
 
 /**
@@ -291,11 +292,11 @@ export function heldRunTimeout() {
   }
 }
 
-/** Polls a condition on the event loop (no fixed sleep): resolves as soon as it holds, fails after 10 s. */
+/** Polls a condition (no fixed sleep): resolves as soon as it holds, fails after 10 s. */
 export async function waitFor(cond: () => boolean, what = 'condition') {
   const deadline = Date.now() + 10_000
   while (!cond()) {
     if (Date.now() > deadline) throw new Error(`${what} not met`)
-    await new Promise((r) => setImmediate(r))
+    await nextLook()
   }
 }
