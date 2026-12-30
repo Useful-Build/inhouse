@@ -53,6 +53,17 @@
 	// check-product-config.mjs refuses it there), and the product e2e server runs `wrangler dev --local` (playwright.config.ts).
 	// https://developers.cloudflare.com/ai-gateway/integrations/worker-binding-methods/ (read 2026-11-20)
 	"ai": { "binding": "AI" },
+	// One image model's way out (server/egress/gateway.ts `imageUpstream` says why): a `fetch` through this binding leaves by
+	// the account's Cloudflare Gateway from an egress address of its own, where the Worker's own `fetch` leaves from Workers'
+	// shared one. Only that model's request to OpenRouter uses it; WebFetch and every other call keep the global `fetch`.
+	// `cf1:network` is the account's whole Cloudflare One network, so the binding could also reach a private network the
+	// account has connected: the code names one public host, and nothing the agent says picks where it goes.
+	// It needs a Zero Trust organisation with the Gateway proxy on. In beta, free on every Workers plan while it is.
+	// `remote`: the binding only exists remotely, and wrangler dev warns unless the config says so; the e2e server runs
+	// `--local`, where it's off like `ai` above. The eval build doesn't have it (the model is refused there before anything
+	// is sent), nor the test build, which plays a scripted model.
+	// https://developers.cloudflare.com/workers-vpc/configuration/vpc-networks/ (read 2026-12-30)
+	"vpc_networks": [{ "binding": "PUBLIC_EGRESS", "network_id": "cf1:network", "remote": true }],
 	// Cloudflare Images, for the small copies of the Library's pictures (server/files/small-picture.ts). Each picture is
 	// transformed once and kept in R2; without this binding the Library draws the originals. 5,000 transformed pictures a
 	// month are included, then $0.50 per 1,000 on the Images Paid plan (the Free plan stops there instead).
@@ -103,6 +114,8 @@
 	// https://developers.cloudflare.com/workers/wrangler/configuration/ (secrets, read 2026-11-20)
 	// P8a F2: SHOPIFY_WEBHOOK_SECRETS, a JSON array of the brand's Shopify app client secrets (the read and the write
 	// app), which sign Shopify's privacy webhooks (server/webhooks/shopify-privacy).
+	// Not required, so a deploy goes through without them (server/trace/env.d.ts lists them): among them OPENROUTER_MUSE_KEY,
+	// the OpenRouter key the one image model above is paid from. Without it that model is refused and the others work.
 	"secrets": { "required": ["AUDIT_HASH_KEY", "AI_GATEWAY_TOKEN", "SHOPIFY_WEBHOOK_SECRETS"] },
 	"vars": {
 		// JSON text, filled by the ops repo: { teamDomain, origin, aud, serviceTokens }, one Access app on the brand host (decision 0032).

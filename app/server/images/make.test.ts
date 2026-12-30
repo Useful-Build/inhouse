@@ -26,13 +26,15 @@ import { libraryStore } from '../files/store.ts'
 import { IMAGE_MODELS } from '../model/image-models.ts'
 import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { dayFrom } from './day.ts'
-import { IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, type ImageDeps, type ImagesAsk } from './make.ts'
+import { INHOUSE_CALL_MS } from '../../runner/src/session/call-ms.ts'
+import { ADMIT_MS, DOWNLOAD_MS, IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, WORK_MS, type ImageDeps, type ImagesAsk } from './make.ts'
 
 const db = env.DB
 const files = fileStore({ db, bucket: env.FILES })
 const MUSE = IMAGE_MODELS['meta/muse-image-2.0']
 const FLUX = IMAGE_MODELS['black-forest-labs/flux-3.1-image']
 const GPT = IMAGE_MODELS['openai/gpt-image-2.6-flare']
+const SUNBURST = IMAGE_MODELS['openai/gpt-image-2.6-sunburst']
 const NANO = IMAGE_MODELS['google/nano-banana-3']
 const NOW = Date.UTC(2026, 11, 29, 12)
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -54,7 +56,7 @@ const picture = () => png([tEXt('n', String(++n))])
 interface World {
   d: ImageDeps
   rpc: FakeEgressRpc
-  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown }[]
+  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown; route: string; timeoutMs: number }[]
   fetched: string[]
   recorded: string[]
   renew: (() => void)[]
@@ -70,7 +72,7 @@ function world(upstream: (body: Record<string, unknown>, signal: AbortSignal, i:
     return upstream(body, init.signal, w.sent.length - 1)
   }
   w.d = {
-    files, library: libraryStore({ db, bucket: env.FILES }), rpc, upstream: call,
+    files, library: libraryStore({ db, bucket: env.FILES }), rpc, upstream: call, directReady: true,
     fetch: (async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input)
       if (url.startsWith('https://cloudflare-dns.com/')) return Response.json(ONE_IP)
@@ -170,6 +172,24 @@ describe('a call that works (failures 1 and 5)', () => {
     madeOf(await makeImages(run(), ask({ model: GPT, count: 2, quality: 'high', prompt: 'mug' }), w.d))
     expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ model: 'openai/gpt-image-2.6-flare', micro: 2 * 52_695 })
     expect(booked(w)).toEqual([[2 * 21_200, false]])
+  })
+  it('a Max picture is held at the most OpenAI charges for one, and has the minutes it needs, here and at the gateway', async () => {
+    const w = world(async () => answered([await picture()], 0.210735))
+    madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 5, quality: 'max', prompt: 'mug' }), w.d))
+    expect(w.rpc.callsOf('admitModelCall')[0]!.args[2]).toMatchObject({ model: 'openai/gpt-image-2.6-sunburst', micro: 5 * 210_735 })
+    expect(booked(w)).toEqual([[5 * 210_735, false]])
+    expect(w.sent.map(s => s.timeoutMs)).toEqual(Array(5).fill(240_000))
+    expect(w.timers.filter(t => t.ms === 240_000)).toHaveLength(5)
+  })
+  it('more slow pictures than one call has time for are refused before any is paid for, and the same number at a quick quality is made', async () => {
+    const w = world(flux)
+    expect(await makeImages(run(), ask({ model: SUNBURST, count: 6, quality: 'max' }), w.d)).toEqual({ refused: 'too_slow', most: 5 })
+    expect([w.sent, w.rpc.calls, await rows()]).toEqual([[], [], []])
+    expect(madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 6, quality: 'medium' }), w.d)).made).toHaveLength(6)
+    // Ten need two rounds, each with its save in between, and both fit.
+    expect(madeOf(await makeImages(run(), ask({ model: SUNBURST, count: 10, quality: 'medium' }), w.d)).made).toHaveLength(10)
+    expect(w.sent.at(-1)!.timeoutMs).toBe(120_000)
+    expect(ADMIT_MS + WORK_MS + DOWNLOAD_MS).toBeLessThan(INHOUSE_CALL_MS)
   })
   it('one whose answer gives no usage is booked at what was held for it, never less', async () => {
     const w = world(flux)
@@ -340,7 +360,8 @@ describe("what OpenRouter's own errors mean (failures 1, 3 and 8)", () => {
     ['a provider that is down', orError(502, 'Provider returned error', { error_type: 'provider_unavailable' }), 'service', []],
   ])('%s: the reason in the chat, what Settings keeps from a model that is not the default, and nothing is charged', async (_what, upstream, why, kept) => {
     const w = world(upstream)
-    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual([why])
+    // On the gateway and not the default: Muse's answers say nothing of the key the others share.
+    expect(madeOf(await makeImages(run(), ask({ model: NANO }), w.d)).failed).toEqual([why])
     expect(w.refusals).toEqual(kept)
     expect(booked(w)).toEqual([[0, false]])
   })
@@ -546,6 +567,14 @@ describe("the agent's own files and a mask", () => {
     await lent('outputs/old.png', await picture(), 't_other')
     expect(await makeImages(run(), ask({ references: ['outputs/old.png'] }), w.d)).toEqual({ refused: 'reference_not_found', fileIds: ['outputs/old.png'] })
   })
+  it('with over 4 MB to work from fewer go out at once, so one call has time for fewer slow pictures', async () => {
+    const id = await lent('outputs/photo.png', await picture())
+    await db.prepare('UPDATE chat_files SET bytes = 5000000 WHERE id = ?').bind(id).run()
+    const w = world(flux)
+    const call = (quality: 'max' | 'high', count: number) => makeImages(run(), ask({ model: SUNBURST, references: ['outputs/photo.png'], quality, count }), w.d)
+    expect([await call('max', 4), await call('high', 7)]).toEqual([{ refused: 'too_slow', most: 3 }, { refused: 'too_slow', most: 6 }])
+    expect(w.rpc.calls).toEqual([])
+  })
   it('a mask goes beside the references, and the edit is held and booked at the price of its size', async () => {
     const [photo, mask] = [await sized(2000, 1000), await sized(2000, 1000)]
     await lent('outputs/photo.png', photo)
@@ -692,7 +721,7 @@ describe('what is kept of a refusal (failure 8)', () => {
     [403, 2042, 'AI Gateway is not enabled for this account', 'access'],
     [403, 2036, 'This feature is not enabled for this gateway', 'access'],
   ])('%i, code %s, "%s" holds for every model: kept as %s whichever was asked, once for the whole call', async (status, code, message, kind) => {
-    for (const model of [MUSE, FLUX]) {
+    for (const model of [NANO, FLUX]) {
       const w = world(answers(status, code, message))
       await makeImages(run(), ask({ model, count: 3 }), w.d)
       expect(w.refusals, model.id).toEqual([kind])
@@ -712,7 +741,7 @@ describe('what is kept of a refusal (failure 8)', () => {
     expect(usual.refusals).toEqual([kind])
     const other = world(answers(status, code, message))
     // The chat still says why its own picture isn't there.
-    expect(madeOf(await makeImages(run(), ask(), other.d)).failed).toEqual(['setup'])
+    expect(madeOf(await makeImages(run(), ask({ model: NANO }), other.d)).failed).toEqual(['setup'])
     expect(other.refusals).toEqual([])
     await lent('outputs/a.png', await picture())
     const cut = world(answers(status, code, message))
@@ -748,8 +777,8 @@ describe('what is kept of a refusal (failure 8)', () => {
     expect(w.refusals).toEqual(['credits'])
   })
   it('one that can\'t be kept is only logged: the pictures stay', async () => {
-    const w = world(muse, { noteRefusal: async () => { throw new Error('down') } })
-    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    const w = world(flux, { noteRefusal: async () => { throw new Error('down') } })
+    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).made).toHaveLength(1)
     expect(w.logs.some(l => l.event === 'image_refusal_note_failed')).toBe(true)
   })
 })

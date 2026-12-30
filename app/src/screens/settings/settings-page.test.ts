@@ -136,7 +136,7 @@ test('an image model: the default moves by its dot, a quality shows its price, a
   expect(saved()).toMatchObject({ 'im:default': 'nano', 'im:flux:on': 'off' })
   expect(saved()['g:mode']).toBe(was)
   // The last one on can't go: its switch says why instead.
-  for (const name of ['Muse Image 2.0', 'GPT Image 2.6 Flare']) await flip(name)
+  for (const name of ['Muse Image 2.0', 'GPT Image 2.6 Flare', 'GPT Image 2.6 Sunburst', 'GPT Image 2.5 Sunburst']) await flip(name)
   await flip('Nano Banana 3')
   expect(host.querySelector('[role=switch][aria-label="Nano Banana 3"]')!.getAttribute('aria-checked')).toBe('true')
   expect(document.body.querySelector('[role=radiogroup][aria-label="New default"]')).toBeNull()

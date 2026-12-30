@@ -12,7 +12,7 @@
 // A Stop closes the agent's request, which ends the work here: requests out are dropped, and a picture that lands after
 // its turn is over is deleted.
 import { z } from 'zod'
-import type { ImageAsk, ImageModel, ReferenceSize } from '../model/image-models.ts'
+import type { ImageAsk, ImageModel, ImageRoute, ReferenceSize } from '../model/image-models.ts'
 import { billedMicro, CUTOUT_MODEL, endingOf, IMAGE_MODEL_OF, picturesOf } from '../model/image-models.ts'
 import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
@@ -45,9 +45,9 @@ const AT_ONCE_HEAVY = 3
 /** The same for large pictures to cut out: each one's bytes are held with its cut-out's. */
 const CUTOUTS_AT_ONCE_HEAVY = 2
 const HEAVY_REFERENCES_BYTES = 4 * 1024 * 1024
-/** The gate's answer, all the requests, then one download: together under the 3 minutes the agent waits for a tool. */
+/** The gate's answer, all the requests, then one download: together under what the agent waits for (`INHOUSE_CALL_MS`, runner/src/session/call-ms.ts). */
 export const ADMIT_MS = 20_000
-export const WORK_MS = 130_000
+export const WORK_MS = 300_000
 export const DOWNLOAD_MS = 20_000
 /** The call's lease at the gate is 60 seconds. */
 const RENEW_EVERY_MS = 20_000
@@ -73,10 +73,14 @@ export type ImagesRefused =
   /** `fileIds`: each of these alone; absent: all of them together. */
   | { refused: 'references_too_large'; fileIds?: string[] }
   | { refused: 'mask_type' }
+  /** More pictures than can all be made in time at this quality; `most` can. */
+  | { refused: 'too_slow'; most: number }
   /** The mask isn't the size of the first reference; null for a size that can't be read. */
   | { refused: 'mask_size'; mask: PixelSize | null; picture: PixelSize | null }
   | { refused: 'day_limit'; perDay: number; left: number }
   | { refused: 'answer_full' | MoneyRefusal | 'busy' | 'stopped' }
+  /** The model's own route isn't set up on this account (`model`: its name): the other models still work. */
+  | { refused: 'model_not_set_up'; model: string }
 /** Which limit the call's price would pass: the brand's month, one answer's, the background job's, or what other running work leaves of them. */
 type MoneyRefusal = 'spending_limit' | 'answer_limit' | 'job_limit' | 'money_held'
 export type ImagesMade = { made: MadeImage[]; failed: ImageFailure[] }
@@ -86,6 +90,8 @@ export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'recor
   library: Pick<LibraryStore, 'live' | 'readObject'>
   rpc: Pick<EgressRpc, 'admitModelCall' | 'giveUpModelCall' | 'renewModelCall' | 'releaseModelCall' | 'emitTurnFile' | 'imagesNoted'>
   upstream: ImageUpstream
+  /** Whether a model on the `direct` route can be called here (egress/gateway.ts `hasDirectRoute`). */
+  directReady: boolean
   /** What the brand's Admins chose: how many pictures a day, and the model most of them come from. */
   choices: Pick<ImageChoices, 'perDay' | 'default'>
   /** Keeps why the provider refuses every picture, or that it no longer does (null). */
@@ -187,9 +193,11 @@ function refusalOf(status: number, body: string, error: OpenRouterError | null):
 }
 
 /**
- * Refusals that hold for every model: the gateway or its billing is off (2036, 2042, 2049), it has no key stored (2044), or
- * the balance they all share is too low (2052, and 2021 in those words); and OpenRouter's own of its key or its credits,
- * which every model is paid from, but not one it passes on from a provider. Any other can be one model's alone.
+ * Refusals that hold for every model on the gateway: the gateway or its billing is off (2036, 2042, 2049), it has no key
+ * stored (2044), or the balance they all share is too low (2052, and 2021 in those words); and OpenRouter's own of the
+ * gateway's key or its credits, which each of them is paid from, but not one it passes on from a provider. Any other can
+ * be one model's alone. A model on the direct route is paid from a key of its own, so none of this is read from its answers
+ * (`spend`).
  */
 const EVERY_MODEL_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2036|2042|2044|2049|2052)\b/
 const SHARED_BALANCE_WORDS = /insufficient balance; add money to your gateway/i
@@ -238,8 +246,12 @@ interface Work {
   large: boolean
   /** Requests out at once. */
   lanes: number
+  /** How long each may take. */
+  callMs: number
   /** One request makes all of them. */
   several: boolean
+  /** The way its requests go out. */
+  route: ImageRoute
   /** All are of one prompt: once it's refused, it isn't sent again. */
   onePrompt: boolean
   /** The body of the request for these pictures (by their place in `names`). Throws when it can't be made: nothing is sent. */
@@ -248,6 +260,8 @@ interface Work {
 
 export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): Promise<ImagesMade | ImagesRefused> {
   const { model, count } = ask
+  // Before a place or any money is held: a call that can't be sent costs nothing and counts toward no limit.
+  if (model.route === 'direct' && !d.directReady) return { refused: 'model_not_set_up', model: model.name }
   const found = await lookUp(run, [...ask.references, ...(ask.mask === undefined ? [] : [ask.mask])], d)
   if ('refused' in found) return found
   const total = found.reduce((sum, f) => sum + f.bytes, 0)
@@ -282,6 +296,12 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   const rest = first === null ? asked : { ...asked, first }
   const sent: ImageAsk = mask === undefined ? { ...rest, references: data } : { ...rest, references: data.slice(0, -1), mask: data.at(-1)! }
   const large = (ask.resolution ?? '1K') !== '1K' || mask !== undefined
+  const lanes = large || total > HEAVY_REFERENCES_BYTES ? AT_ONCE_HEAVY : AT_ONCE
+  const callMs = model.requestMs?.[ask.quality ?? 'low'] ?? IMAGE_CALL_MS
+  // One still out when the time is up is paid for and lost, so a call that may not finish isn't started. A lane saves each
+  // picture before it asks for its next; the last one's save has its own time after the work's.
+  const most = model.several ? count : Math.floor((WORK_MS + DOWNLOAD_MS) / (callMs + DOWNLOAD_MS)) * lanes
+  if (count > most) return { refused: 'too_slow', most }
   const ending = endingOf(model.body(sent, 1))
   const mark = newMark()
   const [w, h] = (ask.aspect ?? '1:1').split(':').map(Number) as [number, number]
@@ -289,7 +309,7 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   return produce(run, {
     shape: kept ?? { width: w, height: h }, model: model.id, price: model.worstMicro({ ...asked, references: ask.references.length, ...(mask === undefined || first === null ? {} : { first }) }),
     names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1, ending)),
-    large, lanes: large || total > HEAVY_REFERENCES_BYTES ? AT_ONCE_HEAVY : AT_ONCE, several: model.several, onePrompt: true,
+    large, lanes, callMs, several: model.several, route: model.route, onePrompt: true,
     body: async these => model.body(sent, these.length),
   }, d)
 }
@@ -314,7 +334,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   return produce(run, {
     shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, price: CUTOUT_MODEL.micro,
     names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')), inputs: refs,
-    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, several: false, onePrompt: false,
+    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, callMs: IMAGE_CALL_MS, several: false, route: CUTOUT_MODEL.route, onePrompt: false,
     body: async ([i]) => {
       const f = found[i!]!
       const bytes = await bytesOfFound(f)
@@ -377,7 +397,7 @@ type Outcome = { made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; 
 
 /** The admitted part: from the gate's word to its close. Null once the pictures were tried. */
 async function spend(run: ImageRun, work: Work, callId: string, places: Place[], out: Outcome, d: ImageDeps): Promise<ImagesRefused | null> {
-  const { model, price } = work
+  const { model, price, route } = work
   const isDefault = d.choices.default !== undefined && model === IMAGE_MODEL_OF[d.choices.default]
   const { turnId } = run
   const stop = new AbortController()
@@ -427,6 +447,9 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
     let halt: ImageNotMade | null = null
     /** What the answers said of image making as a whole: refused, or good for a picture. */
     const account: { refusal: ImageRefusal | null; works: boolean } = { refusal: null, works: false }
+    // Only the gateway's key says anything of it: the direct route's key is one model's own, so its refusal is that
+    // model's alone, and a picture it made doesn't show the gateway's key is good again.
+    const shared = route === 'gateway'
 
     const request = async (these: Place[]) => {
       if (halt !== null) return fail(these, halt)
@@ -437,10 +460,10 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
       let sent = false
       try {
         const input = await work.body(these.map(p => places.indexOf(p)))
-        const signal = AbortSignal.any([ending, d.timeout(IMAGE_CALL_MS)])
+        const signal = AbortSignal.any([ending, d.timeout(work.callMs)])
         spent += cost
         sent = true
-        const res = await d.upstream(input, { signal, meta })
+        const res = await d.upstream(input, { signal, meta, route, timeoutMs: work.callMs })
         const body = res.body === null ? new Uint8Array() : await readCapped(new Response(endsWith(signal, res.body)) as unknown as Request, ANSWER_MAX_BYTES)
         const text = body === null ? '' : new TextDecoder().decode(body)
         const answer = parsed(text)
@@ -452,21 +475,21 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
           const why = failureOf(status, text, error)
           const refusal = refusalOf(status, text, error)
           // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
-          if (refusal !== null && (isDefault || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
+          if (shared && refusal !== null && (isDefault || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
           if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
-          d.log({ event: 'image_call_refused', model, status, why, ms: d.now() - since })
+          d.log({ event: 'image_call_refused', model, route, status, why, ms: d.now() - since })
           return fail(these, why)
         }
         pictures = picturesOf(answer)
-        if (pictures !== null && pictures.length > 0) account.works = true
+        if (shared && pictures !== null && pictures.length > 0) account.works = true
         const told = billedMicro(answer)
         if (told !== null) spent += told - cost
         // Only a picture that was made is billed: one the model left out isn't.
         else if (pictures !== null) spent -= price * Math.max(0, these.length - pictures.length)
-        d.log({ event: 'image_call', model, asked: these.length, made: pictures?.length ?? 0, billed: told !== null, ms: d.now() - since })
+        d.log({ event: 'image_call', model, route, asked: these.length, made: pictures?.length ?? 0, billed: told !== null, ms: d.now() - since })
       } catch (e) {
         if (sent && e instanceof PreSendError) spent -= cost
-        d.log({ event: 'image_call_failed', model, error: safeError(e), ms: d.now() - since })
+        d.log({ event: 'image_call_failed', model, route, error: safeError(e), ms: d.now() - since })
         const late = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
         return fail(these, stop.signal.aborted ? 'stopped' : e instanceof PreSendError ? 'setup' : late ? 'late' : 'service')
       }

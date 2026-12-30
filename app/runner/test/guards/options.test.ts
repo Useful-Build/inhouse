@@ -345,7 +345,7 @@ describe('the guarded options', () => {
     const c = fc.sample(config, 1)[0]!
     const b = base(c)
     const proxy = b.env!.INHOUSE_PROXY_URL!
-    expect(b.mcpServers).toEqual({ inhouse: { type: 'http', url: `${proxy}/mcp/` }, apps: { type: 'http', url: `${proxy}/hub/` } })
+    expect(b.mcpServers).toEqual({ inhouse: { type: 'http', url: `${proxy}/mcp/`, timeout: 360_000 }, apps: { type: 'http', url: `${proxy}/hub/` } })
     const o = guards.apply(b, c, run)
     expect(o.mcpServers).toEqual(b.mcpServers)
     expect(o.allowedTools).toEqual(expect.arrayContaining(['mcp__inhouse', 'mcp__apps']))

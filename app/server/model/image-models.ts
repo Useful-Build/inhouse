@@ -10,8 +10,9 @@
 // - Muse Image 2.0: "output_image" $0.01, any size it makes, references free.
 // - FLUX 3.1: a price a picture by its size tier; the `low` quality is its fast mode. Held at Black Forest Labs' own prices
 //   ($0.015 at 1K, https://bfl.ai/pricing), which OpenRouter's are three quarters of, in case it stops being cheaper.
-// - GPT Image 2.6 Flare: $5 a million tokens of text in, $8 of pictures in, $30 out. The output tokens are OpenAI's cost
-//   table, which holds for a fixed quality at 1024x1024, 1536x1024 and 1024x1536 only, so only those are offered
+// - GPT Image 2.6 Flare, 2.6 Sunburst and 2.5 Sunburst: $5 a million tokens of text in, $8 of pictures in, $30 out. The
+//   output tokens are OpenAI's cost table, one for 2.6 and one for 2.5, which holds for a fixed quality at 1024x1024,
+//   1536x1024 and 1024x1536 only, so only those are offered
 //   (https://developers.openai.com/api/docs/guides/image-generation#calculating-costs).
 // - Nano Banana 3: $1.50 a million tokens in, $30 of pictures out, $7.50 of text out (its entry in /api/v1/models). The
 //   output tokens are Google's table, by resolution alone, and an allowance for its thinking, which has no setting here
@@ -23,12 +24,14 @@ import { z } from 'zod'
 import { IMAGE_QUALITIES, IMAGE_RESOLUTIONS, type ImageModelKey } from '../../shared/contract/settings-table.ts'
 import type { PixelSize } from '../images/size.ts'
 
-export const IMAGE_MODEL_IDS = ['black-forest-labs/flux-3.1-image', 'openai/gpt-image-2.6-flare', 'google/nano-banana-3', 'meta/muse-image-2.0'] as const
+export const IMAGE_MODEL_IDS = ['black-forest-labs/flux-3.1-image', 'openai/gpt-image-2.6-flare', 'openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.5-sunburst', 'google/nano-banana-3', 'meta/muse-image-2.0'] as const
 export type ImageModelId = (typeof IMAGE_MODEL_IDS)[number]
 /** The default of a brand that chose none. */
 export const DEFAULT_IMAGE_MODEL: ImageModelId = 'black-forest-labs/flux-3.1-image'
 /** Each model's id by the short name its settings use. */
-export const IMAGE_MODEL_OF: Readonly<Record<ImageModelKey, ImageModelId>> = { flux: IMAGE_MODEL_IDS[0], gpt: IMAGE_MODEL_IDS[1], nano: IMAGE_MODEL_IDS[2], muse: IMAGE_MODEL_IDS[3] }
+export const IMAGE_MODEL_OF: Readonly<Record<ImageModelKey, ImageModelId>> = {
+  flux: IMAGE_MODEL_IDS[0], gpt: IMAGE_MODEL_IDS[1], sunburst: IMAGE_MODEL_IDS[2], sunburst25: IMAGE_MODEL_IDS[3], nano: IMAGE_MODEL_IDS[4], muse: IMAGE_MODEL_IDS[5],
+}
 
 /** The shapes a picture can be asked in; each model takes some of them. */
 export const IMAGE_ASPECTS = ['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '3:1', '4:1', '1:4'] as const
@@ -38,6 +41,12 @@ export type ImageQuality = (typeof IMAGE_QUALITIES)[number]
 export type ImageResolution = (typeof IMAGE_RESOLUTIONS)[number]
 export const IMAGE_BACKGROUNDS = ['transparent', 'opaque'] as const
 export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number]
+
+/**
+ * How a model's requests reach OpenRouter: through the house AI Gateway, which holds the key, or straight to it over the
+ * account's public egress, with a key of the Worker's own (egress/gateway.ts `imageUpstream` says why one model needs that).
+ */
+export type ImageRoute = 'gateway' | 'direct'
 
 /** The most pictures one call may ask for: the most Muse makes in one request. */
 export const IMAGE_COUNT_MAX = 10
@@ -81,6 +90,9 @@ export interface ImageModel {
   keepsShape: boolean
   /** Whether one request makes several pictures. If not, each picture is a request of its own. */
   several: boolean
+  route: ImageRoute
+  /** How long one request may take at each quality, for a model that needs over the usual `IMAGE_CALL_MS` at some. */
+  requestMs?: Readonly<Record<ImageQuality, number>>
   /** The most one picture is taken to cost: what the gate holds for it, and its price when an answer names none. `first`: only for an edit with a mask. */
   worstMicro(ask: ImageOptions & { prompt: string; references: number; first?: PixelSize }): number
   /** The request's body; `n`: how many pictures it makes (always 1 unless `several`). */
@@ -127,26 +139,48 @@ const NANO_ASPECTS: readonly ImageAspect[] = ['1:1', '5:4', '4:5', '4:3', '3:4',
 interface TokenRates { textIn: number; imageIn: number; imageOut: number; textOut: number }
 
 const GPT_RATES: TokenRates = { textIn: 5, imageIn: 8, imageOut: 30, textOut: 30 }
-/** Output tokens by quality: square, then either oblong. */
-const GPT_TOKENS: Readonly<Record<ImageQuality, readonly [number, number]>> = { low: [824, 664], medium: [1449, 1132], high: [1756, 1372] }
+/** Output tokens by quality: square, then either oblong. The two versions differ at low and medium only. */
+type GptTokens = Readonly<Record<ImageQuality, readonly [number, number]>>
+const GPT_26_TOKENS: GptTokens = { low: [824, 664], medium: [1449, 1132], high: [1756, 1372], xhigh: [3122, 2459], max: [7024, 5488] }
+const GPT_25_TOKENS: GptTokens = { ...GPT_26_TOKENS, low: [196, 158], medium: [439, 343] }
+/**
+ * OpenAI only says a complex prompt "may take up to 2 minutes". Measured by others for a 1024 square: Flare 10 seconds at
+ * high, 23 at xhigh and 41 at max; Sunburst 50, 82 and 135 to 166. A request cut short is paid for and lost, so each has room.
+ */
+const FLARE_MS = { low: 60_000, medium: 60_000, high: 60_000, xhigh: 120_000, max: 120_000 } as const
+const SUNBURST_MS = { low: 60_000, medium: 120_000, high: 120_000, xhigh: 240_000, max: 240_000 } as const
 
 const NANO_RATES: TokenRates = { textIn: 1.5, imageIn: 1.5, imageOut: 30, textOut: 7.5 }
 const NANO_TOKENS: Readonly<Record<ImageResolution, number>> = { '1K': 1120, '2K': 1680, '4K': 3780 }
 /** Google gives no figure for what a picture's thinking comes to: this is ours, at its lowest level. */
 const NANO_THINKING_TOKENS = 1000
 
-/** The most tokens one reference comes to: OpenAI's last published rule for one going in, and Google's for one it enlarges. */
-const GPT_REFERENCE_TOKENS = 6240
+/**
+ * The most tokens one reference comes to: Google's figure for one it enlarges, and an estimate for GPT Image, as OpenAI gives none
+ * for these models. It's the most its last published rule (GPT Image 1) comes to: 6,240, and 65 with 129 for each of 4 tiles.
+ */
+const GPT_REFERENCE_TOKENS = 6821
 const NANO_REFERENCE_TOKENS = 1120
 
 const worstOf = (rates: TokenRates, prompt: string, references: number, eachReference: number, imageOut: number, textOut = 0) =>
   Math.ceil(new TextEncoder().encode(prompt).length * rates.textIn + references * eachReference * rates.imageIn + imageOut * rates.imageOut + textOut * rates.textOut)
 
+/** A GPT Image model: they take the same request and differ in their words, their tokens and how long they take. */
+const gptImage = (m: Pick<ImageModel, 'id' | 'name' | 'best'> & { requestMs: Readonly<Record<ImageQuality, number>> }, tokens: GptTokens): ImageModel => ({
+  ...m, short: m.name,
+  maxReferences: 16, aspects: ['1:1', '3:2', '2:3'], takes: ['quality', 'background'], keepsShape: false, several: false, route: 'gateway',
+  worstMicro: ask => worstOf(GPT_RATES, ask.prompt, ask.references, GPT_REFERENCE_TOKENS, tokens[ask.quality ?? 'low'][(ask.aspect ?? '1:1') === '1:1' ? 0 : 1]),
+  // At these three shapes and no `size`, the pictures are the three sizes above.
+  body: ask => request(m.id, ask.references, {
+    prompt: ask.prompt, quality: ask.quality ?? 'low', aspect_ratio: ask.aspect ?? '1:1', background: ask.background ?? 'auto', output_format: 'png',
+  }),
+})
+
 export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'black-forest-labs/flux-3.1-image': {
     id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', short: 'FLUX',
     best: 'about 1 cent a picture: everyday product scenes, photoreal shots and editorial or film-style photography; and the one with a `mask`, which locks the product as it is in the photo (1.5 to 11 cents by the photo\'s size)',
-    maxReferences: 10, maxWithMask: 9, referenceSize: { minEdge: 256, maxPixels: 16_777_216 }, aspects: FLUX_ASPECTS, takes: ['mask'], keepsShape: true, several: false,
+    maxReferences: 10, maxWithMask: 9, referenceSize: { minEdge: 256, maxPixels: 16_777_216 }, aspects: FLUX_ASPECTS, takes: ['mask'], keepsShape: true, several: false, route: 'gateway',
     worstMicro: ask => fluxTier(ask.first).micro,
     body: ask => request('black-forest-labs/flux-3-1-image', ask.references, {
       prompt: ask.prompt, quality: 'low',
@@ -155,20 +189,22 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
         : { resolution: fluxTier(ask.first).resolution, aspect_ratio: 'auto', output_format: 'png', provider: { options: { 'black-forest-labs': { mask: ask.mask } } } }),
     }),
   },
-  'openai/gpt-image-2.6-flare': {
-    id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', short: 'GPT Image',
-    best: 'about 2 cents at low quality, more with references: a lot of text in the picture, and made objects on a transparent background',
-    maxReferences: 16, aspects: ['1:1', '3:2', '2:3'], takes: ['quality', 'background'], keepsShape: false, several: false,
-    worstMicro: ask => worstOf(GPT_RATES, ask.prompt, ask.references, GPT_REFERENCE_TOKENS, GPT_TOKENS[ask.quality ?? 'low'][(ask.aspect ?? '1:1') === '1:1' ? 0 : 1]),
-    // At these three shapes and no `size`, the pictures are the three sizes above.
-    body: ask => request('openai/gpt-image-2.6-flare', ask.references, {
-      prompt: ask.prompt, quality: ask.quality ?? 'low', aspect_ratio: ask.aspect ?? '1:1', background: ask.background ?? 'auto', output_format: 'png',
-    }),
-  },
+  'openai/gpt-image-2.6-flare': gptImage({
+    id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', requestMs: FLARE_MS,
+    best: 'about 2 cents at low quality, more with references: fast; words in the picture, a designed ad or layout, and made objects on a transparent background',
+  }, GPT_26_TOKENS),
+  'openai/gpt-image-2.6-sunburst': gptImage({
+    id: 'openai/gpt-image-2.6-sunburst', name: 'GPT Image 2.6 Sunburst', requestMs: SUNBURST_MS,
+    best: 'about 2 cents at low quality and 21 at max, more with references: complex layouts and fine detail, for a top-end picture where cost matters less; slow, up to 4 minutes at xhigh or max',
+  }, GPT_26_TOKENS),
+  'openai/gpt-image-2.5-sunburst': gptImage({
+    id: 'openai/gpt-image-2.5-sunburst', name: 'GPT Image 2.5 Sunburst', requestMs: SUNBURST_MS,
+    best: 'about 0.6 cents at low quality and 21 at max, more with references: leads blind tests on commercial design, text and edits over several rounds; slow, up to 4 minutes at xhigh or max',
+  }, GPT_25_TOKENS),
   'google/nano-banana-3': {
     id: 'google/nano-banana-3', name: 'Nano Banana 3', short: 'Nano Banana',
     best: 'about 4 cents at 1K: hard edits, scenes with many products, full-width heroes, 4:1 and 1:4, and up to 4K',
-    maxReferences: 14, aspects: NANO_ASPECTS, takes: ['resolution', 'background'], keepsShape: true, several: false,
+    maxReferences: 14, aspects: NANO_ASPECTS, takes: ['resolution', 'background'], keepsShape: true, several: false, route: 'gateway',
     worstMicro: ask => worstOf(NANO_RATES, ask.prompt, ask.references, NANO_REFERENCE_TOKENS, NANO_TOKENS[ask.resolution ?? '1K'], NANO_THINKING_TOKENS),
     body: ask => request('google/gemini-nano-banana-3', ask.references, {
       prompt: ask.prompt, resolution: ask.resolution ?? '1K', aspect_ratio: aspectOf(ask, NANO_ASPECTS), background: ask.background ?? 'auto',
@@ -177,7 +213,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'meta/muse-image-2.0': {
     id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', short: 'Muse',
     best: 'about 1 cent a picture: everyday product scenes and photoreal shots, and the one that makes 3:1',
-    maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true,
+    maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true, route: 'direct',
     worstMicro: () => 10_000,
     body: (ask, n) => request('meta/muse-image-2', ask.references, { prompt: ask.prompt, n, aspect_ratio: aspectOf(ask, IMAGE_ASPECTS), output_format: 'jpeg' }),
   },
@@ -188,7 +224,7 @@ export const endingOf = (body: Record<string, unknown>): 'jpg' | 'png' => (body.
 
 /** The model `remove_background` calls: one picture in, its cut-out back as a transparent PNG. */
 export const CUTOUT_MODEL = {
-  id: 'recraft/remove-background', name: 'Recraft Remove Background', micro: 10_000,
+  id: 'recraft/remove-background', name: 'Recraft Remove Background', micro: 10_000, route: 'gateway',
   body: (image: string): Record<string, unknown> => request('recraft/remove-background', [image], {}),
 } as const
 

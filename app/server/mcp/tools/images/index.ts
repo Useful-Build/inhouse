@@ -6,9 +6,11 @@ import { FileIdSchema } from '../../../../shared/contract/chat-ids.ts'
 import { CALL_IMAGES_MAX, type ImageNotMade } from '../../../../shared/contract/images.ts'
 import type { PixelSize } from '../../../images/size.ts'
 import { formatSize, kindOf } from '../../../files/kinds.ts'
-import { NO_IMAGE_CHOICES, type ImageChoices } from '../../../../shared/image-models.ts'
+import { GPT_IMAGE_KEYS, type ImageModelKey } from '../../../../shared/contract/settings-table.ts'
+import { IMAGE_MODEL_FACTS, NO_IMAGE_CHOICES, type ImageChoices } from '../../../../shared/image-models.ts'
 import { REFERENCES_MAX_BYTES } from '../../../images/limits.ts'
 import type { ImageFailure, ImagesMade, ImagesRefused } from '../../../images/make.ts'
+import type { ImageRoute } from '../../../model/image-models.ts'
 import { CUTOUT_MODEL, IMAGE_ASPECTS, IMAGE_BACKGROUNDS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../../model/image-models.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { ToolHandler, ToolResult } from '../../server/tool.ts'
@@ -16,14 +18,18 @@ import type { ToolHandler, ToolResult } from '../../server/tool.ts'
 const MOST_REFERENCES = Math.max(...Object.values(IMAGE_MODELS).map(m => m.maxReferences))
 
 const MODEL_WORDS = 'Which model makes it. The tool\'s description says what each is best at.'
-/** An option's values with what each costs in cents: the brand's own first, as what a call that says nothing gets. */
-const valuesWords = (cents: Readonly<Record<string, number>>, own: string) =>
-  `${own} unless you say (about ${cents[own]} cents), ${Object.keys(cents).filter(v => v !== own).map(v => `${v} (${cents[v]})`).join(' or ')}`
-const qualityWords = (c: ImageChoices) => `GPT Image only: ${valuesWords({ low: 2, medium: 4, high: 5 }, c.quality)}.`
-const resolutionWords = (c: ImageChoices) => `Nano Banana only: ${valuesWords({ '1K': 4, '2K': 6, '4K': 12 }, c.resolution)}, for print or a very large screen.`
+/** A model's own values with what each costs in cents, as Settings prices them: the brand's own first, as what a call that says nothing gets. */
+const valuesWords = (key: ImageModelKey, own: string) => {
+  const cents = new Map(IMAGE_MODEL_FACTS.find(m => m.key === key)!.qualities!.map(q => [q.value, Number((Number(q.price.replace('about $', '')) * 100).toFixed(1))]))
+  const others = [...cents].filter(([v]) => v !== own).map(([v, n]) => `${v} (${n})`)
+  return `${own} unless you say (about ${cents.get(own)} cents), ${others.slice(0, -1).join(', ')} or ${others.at(-1)}`
+}
+const gptOn = (c: ImageChoices) => GPT_IMAGE_KEYS.filter(k => c.on.includes(k))
+const qualityWords = (c: ImageChoices) => `GPT Image only, each model with its own. ${gptOn(c).map(k => `${IMAGE_MODELS[IMAGE_MODEL_OF[k]].short}: ${valuesWords(k, c.quality[k])}.`).join(' ')}`
+const resolutionWords = (c: ImageChoices) => `Nano Banana only: ${valuesWords('nano', c.resolution)}, for print or a very large screen.`
 
 const aspectWords = (c: ImageChoices) => ['The shape, width to height. Leave it out for a square, or for the nearest shape to an edited picture\'s own.',
-  ...(c.on.includes('flux') ? ['FLUX makes no 3:1, 4:1 or 1:4.'] : []), ...(c.on.includes('gpt') ? ['GPT Image makes 1:1, 3:2 and 2:3 only.'] : [])].join(' ')
+  ...(c.on.includes('flux') ? ['FLUX makes no 3:1, 4:1 or 1:4.'] : []), ...(gptOn(c).length > 0 ? ['GPT Image makes 1:1, 3:2 and 2:3 only.'] : [])].join(' ')
 
 /** A picture to work from. An `outputs/` path is a file the agent wrote in this answer: the runner sends it just before the call. */
 const PictureSchema = z.union([FileIdSchema, z.string().regex(/^outputs\/[^\\#]+$/).max(1024)])
@@ -81,6 +87,7 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'references_too_large': return refusal(r.refused, `${NOTHING}: ${r.fileIds === undefined ? `the pictures to work from are over ${formatSize(REFERENCES_MAX_BYTES)} together` : `${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is' : 'are'} over ${formatSize(REFERENCES_MAX_BYTES)}`}. Make smaller copies in outputs/ (2,000 pixels on the long side is plenty) and pass those${r.fileIds === undefined ? ', or use fewer' : ''}.`)
     case 'reference_turned': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is stored' : 'are stored'} sideways, with a note to turn ${r.fileIds.length === 1 ? 'it' : 'them'} that the model may not follow. Write an upright copy to outputs/ (Pillow's ImageOps.exif_transpose, saved with the photo's own icc_profile) and pass that.`)
     case 'reference_size': return refusal(r.refused, `${NOTHING}: this model takes pictures of at least ${r.takes.minEdge} pixels on each side and at most ${Math.floor(r.takes.maxPixels / 1e5) / 10} megapixels, and ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't" : "aren't"}. Write a copy that fits to outputs/ (2,000 pixels on the long side is plenty; a mask must be the same size as its picture) and pass that, or use another model.`)
+    case 'too_slow': return refusal(r.refused, `${NOTHING}: at this quality the model is slow, and one call has time for ${r.most} pictures at most, not ${count}. Make them in smaller calls, or at a lower quality.`)
     case 'mask_type': return refusal(r.refused, `${NOTHING}: the mask isn't a PNG. Save it as one.`)
     case 'mask_size': return refusal(r.refused, `${NOTHING}: the mask is ${sizeWords(r.mask)} and the first reference ${sizeWords(r.picture)}. Make the mask exactly the first reference's size.`)
     case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${r.perDay} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
@@ -91,6 +98,7 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'money_held': return refusal(r.refused, `${NOTHING}: other work that's still running holds the rest of the spending limit. ${less} Some of it may be free again once that work ends.`)
     case 'busy': return refusal(r.refused, `${NOTHING}: several calls of this answer are running. Try once more; if it fails again, tell the person.`)
     case 'stopped': return refusal(r.refused, `${NOTHING}: the task was stopped.`)
+    case 'model_not_set_up': return refusal(r.refused, `${NOTHING}: ${r.model} isn't set up on this account. Make it with another of the models, and tell the person that ${r.model} isn't set up yet.`)
   }
 }
 
@@ -105,9 +113,15 @@ const FAILED: Record<ImageNotMade, string> = {
   stopped: 'the task was stopped',
 }
 
+/**
+ * `setup` for a model on the direct route: its key is its own (egress/gateway.ts `imageUpstream`), so the models on the
+ * gateway still work, and the agent is sent to them.
+ */
+const ownKeyWords = (name: string) => `${name} isn't working on this account right now (its own key was refused or has reached its limit). Make it with another of the models, and tell the person`
+
 /** The pictures that failed, each by the name Retry gives, and why. An account that can't pay is one sentence for all. */
-function failedWords(failed: readonly ImageFailure[], asked: number): string {
-  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' ? `${FAILED.setup}.`
+function failedWords(failed: readonly ImageFailure[], asked: number, model: { name: string; route: ImageRoute }): string {
+  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' ? `${model.route === 'direct' ? ownKeyWords(model.name) : FAILED.setup}.`
     : `${failed.filter(f => f.why === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${FAILED[w]}.`))
   const again = failed.every(f => f.why === 'setup' || f.why === 'stopped') ? []
     : [`If the person asks for one again by its name, do only that one: the same call with ${failed[0]!.input === undefined ? '`count` 1' : 'only its picture'}.`]
@@ -115,8 +129,8 @@ function failedWords(failed: readonly ImageFailure[], asked: number): string {
 }
 
 /** What came of a call: the files made, and plainly which of the pictures failed and why. `did`: what it does to a picture. */
-function madeWords(r: ImagesMade, model: { id: string; name: string }, did: string): ToolResult {
-  const why = failedWords(r.failed, r.made.length + r.failed.length)
+function madeWords(r: ImagesMade, model: { id: string; name: string; route: ImageRoute }, did: string): ToolResult {
+  const why = failedWords(r.failed, r.made.length + r.failed.length, model)
   if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
   const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))
   const one = images.length === 1
@@ -159,9 +173,10 @@ export const makeImage: ToolHandler = tool({
     }
     if (ask.mask !== undefined && ask.references.length === 0) return refusal('invalid_arguments', `${NOTHING}: a mask says what may change in a picture. Pass that picture as the first of the references.`)
     if (ask.mask !== undefined && ask.aspect !== undefined) return refusal('invalid_arguments', `${NOTHING}: an edit with a mask keeps the first reference's own shape. Leave aspect out.`)
+    const gpt = GPT_IMAGE_KEYS.find(k => IMAGE_MODEL_OF[k] === model.id)
     const r = await deps.images.make(scope, {
       ...ask, model,
-      ...(model.takes.includes('quality') ? { quality: ask.quality ?? choices.quality } : {}),
+      ...(gpt !== undefined ? { quality: ask.quality ?? choices.quality[gpt] } : {}),
       ...(model.takes.includes('resolution') ? { resolution: ask.resolution ?? choices.resolution } : {}),
     }, choices)
     return 'refused' in r ? refusedWords(r, args.count, LESS) : madeWords(r, model, 'Made')

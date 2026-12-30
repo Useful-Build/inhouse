@@ -1,6 +1,6 @@
 # FLUX 3.1 (`black-forest-labs/flux-3.1-image`)
 
-The default unless an Admin picked another, for everyday product scenes and photoreal shots, and for a film or editorial look: its maker supports film and camera names in a prompt. It's also the mask model: the only one of the four that keeps part of a picture as it is. About 1 cent a picture, and 1.5 to 11 with a mask, by the photo's size.
+For everyday product scenes and photoreal shots, and for a film or editorial look: its maker supports film and camera names in a prompt. It's also the mask model: the only one that keeps part of a picture as it is. About 1 cent a picture, and 1.5 to 11 with a mask, by the photo's size.
 
 ## How to write for it
 
@@ -16,7 +16,7 @@ The default unless an Admin picked another, for everyday product scenes and phot
 
 - **References:** up to 10, or 9 with a mask, called "image 1", "image 2", always in the same words. **Put the base picture first**: it sets the frame, and a mask is for it. Each needs at least 256 pixels on its shorter side and at most 16.7 megapixels: pass a smaller copy of a larger photo (`keep.py resize`).
 - **`mask`:** a black and white PNG the size of image 1. Black is kept, white is painted. Make it with `keep.py` ([product.md](product.md)), pass its `outputs/` path and leave `aspect` out. The result comes back as a PNG in image 1's framing, at the nearest size FLUX makes, not at image 1's exact pixels.
-- **`aspect`:** 1:1, 5:4, 4:5, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16, 2:1, 1:2, 21:9. Nothing wider than 21:9. Without a mask a picture is about 1 megapixel, so it suits a post or a slide, not a full-width hero: for that, use Nano Banana at `2K`, or Muse as a second choice.
+- **`aspect`:** 1:1, 5:4, 4:5, 4:3, 3:4, 3:2, 2:3, 16:9, 9:16, 2:1, 1:2, 21:9. Nothing wider than 21:9. Without a mask a picture is about 1 megapixel, so it suits a post or a slide, not a full-width hero: for that, use Muse, or Nano Banana at `2K`.
 - **Edits without a mask:** leave `aspect` out for the shape nearest to image 1's. Three parts: the target (only one thing should fit the description), what it becomes, what stays.
 - It takes no `quality`, `resolution` or `background`.
 

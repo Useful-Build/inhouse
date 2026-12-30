@@ -1,6 +1,6 @@
 # Muse Image 2.0 (`meta/muse-image-2.0`)
 
-The second look when FLUX's pictures miss, and the one that makes 3:1. About 1 cent a picture at any shape. In one small test on an easy bottle it kept every product detail. It has no transparent background and nothing that locks pixels.
+The best quality for its price in everyday scenes, social posts, heroes, drafts from several references and short headlines. About 1 cent a picture at any shape, 3:1 and 4:1 included, up to about 2.4 megapixels, with up to 10 references at no extra cost. No mask, no transparent background and no `4K` for print. A thin prompt can bring props or logos nobody asked for.
 
 ## How to write for it
 

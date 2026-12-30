@@ -1,5 +1,6 @@
 // Where the model route's calls go (p3-design 8.2): the house AI Gateway in every deployment, the scripted model in the
-// test build only. No other upstream exists, and no worker calls the gateway (the orchestrator's live check proves it).
+// test build only. One other upstream exists, for one image model (`imageUpstream` says why), and no worker calls the gateway
+// (the orchestrator's live check proves it).
 // Besides the model route, one caller: the Worker's own draft of a connection's about line
 // (api/tool-connections/draft-about.ts), a single small call outside any turn.
 //
@@ -27,6 +28,7 @@
 import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
 import { createScriptedModel, routesFor, SCENARIOS, scriptedImage } from '@scripted-model'
 import type { MessagesRequest, ScenarioRoute, ScriptedModel } from '@scripted-model'
+import type { ImageRoute } from '../model/image-models.ts'
 
 export type ModelPath = '/v1/messages' | '/v1/messages/count_tokens'
 
@@ -90,17 +92,57 @@ export function gatewayUpstream(env: GatewayEnv, fetcher: typeof fetch = fetch):
   }
 }
 
-/** One image request upstream (server/model/image-models.ts makes `body`, which names OpenRouter's model). */
-export type ImageUpstream = (body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta }) => Promise<Response>
+/**
+ * One image request upstream (server/model/image-models.ts makes `body`, which names OpenRouter's model, and names its
+ * `route`). `timeoutMs`: how long its answer is waited for, by the gateway on its route and here on the direct one.
+ */
+export type ImageUpstream = (body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta; route: ImageRoute; timeoutMs: number }) => Promise<Response>
 
-/** How long one image request may take, held here and at the gateway. */
+/** How long one image request may take, held here and at the gateway, unless its model says otherwise (`requestMs`). */
 export const IMAGE_CALL_MS = 60_000
 
-/** The image models, through the same gateway. */
-export function imageUpstream(env: GatewayEnv, fetcher: typeof fetch = fetch): ImageUpstream {
-  return async (body, init) => {
+/** OpenRouter's Images API itself, which the gateway's `openrouter/v1/images` stands for. */
+const OPENROUTER_IMAGES = 'https://openrouter.ai/api/v1/images'
+
+/** A Workers VPC network binding: a `fetch` that leaves through the account's Cloudflare Gateway, from an address of its own. */
+export interface PublicEgressBinding {
+  fetch(url: string, init: RequestInit): Promise<Response>
+}
+
+export interface DirectEnv { PUBLIC_EGRESS?: PublicEgressBinding; OPENROUTER_MUSE_KEY?: string }
+
+/** Whether the deployment has what the direct route needs: the binding, and a key that isn't blank. */
+export const hasDirectRoute = (env: DirectEnv): env is Required<DirectEnv> => !!env.PUBLIC_EGRESS && !!env.OPENROUTER_MUSE_KEY?.trim()
+
+/**
+ * The image models, each by its route.
+ *
+ * `gateway`: the house gateway, as the chat models.
+ *
+ * `direct`: straight to OpenRouter, over the account's public egress, with the Worker's own key. Muse needs it. OpenRouter
+ * refuses Muse ("This model is not available in your region", its step "Gate Meta Image Endpoints with Geo Restrictions")
+ * for every request that reaches it as a Worker's subrequest, whatever country it carries: a Worker's own `fetch`, and the
+ * gateway's call for us, which is one too. Measured 2026-12-30 with one key, with nobody and with a visitor in Germany
+ * behind the Worker: both refused, the same request through this binding answered with a picture. Where the Worker runs
+ * changes nothing. A deployment without the binding or the key refuses the model before it sends: it never falls back to
+ * the gateway, which would only be refused there.
+ * - The binding (developers.cloudflare.com/workers-vpc/configuration/vpc-networks/, read 2026-12-30): `vpc_networks` with
+ *   `network_id: "cf1:network"`, whose `fetch` to a public host leaves through Cloudflare Gateway from an egress address,
+ *   not Workers' shared one. It needs a Zero Trust organisation with the Gateway proxy on. In beta.
+ * - The key goes as `Authorization: Bearer`, as the measured request sent it. It stays in this Worker: the runner asks for
+ *   a picture and never holds a key.
+ * - The gateway's limits don't apply here: one try (nothing retries), nothing cached, and the call's `timeoutMs` held by
+ *   an abort of its own, as the gateway holds it on its route.
+ */
+export function imageUpstream(env: GatewayEnv & DirectEnv, fetcher: typeof fetch = fetch): ImageUpstream {
+  return async (body, { route, timeoutMs, ...init }) => {
+    if (route === 'direct') {
+      if (!hasDirectRoute(env)) throw new PreSendError('the direct image route is not set up on this account (PUBLIC_EGRESS binding, OPENROUTER_MUSE_KEY)')
+      const headers = { authorization: `Bearer ${env.OPENROUTER_MUSE_KEY.trim()}`, 'content-type': 'application/json' }
+      return env.PUBLIC_EGRESS.fetch(OPENROUTER_IMAGES, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)]), redirect: 'manual' })
+    }
     const { base, token } = await gatewayFor(env, 'openrouter')
-    const headers = new Headers({ 'content-type': 'application/json', 'cf-aig-request-timeout': String(IMAGE_CALL_MS) })
+    const headers = new Headers({ 'content-type': 'application/json', 'cf-aig-request-timeout': String(timeoutMs) })
     return fetcher(gatewayRequest(base, '/v1/images', { body: JSON.stringify(body), headers, ...init }, token))
   }
 }
