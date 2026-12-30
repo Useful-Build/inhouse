@@ -31,7 +31,7 @@ export function SpendBar({ info }: { info: SpendInfo }) {
       <div role="progressbar" aria-label="Spent this month against your monthly limit" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(meter.fill)}
         aria-valuetext={`${info.spent} spent of your ${info.cap} monthly limit`}
         className="relative mt-5.5 h-2.5 rounded-full bg-fill">
-        <i data-spend-fill className={cn('absolute inset-y-0 left-0 block rounded-full transition-all duration-500 ease-out', meter.reached ? 'bg-destructive' : meter.fill >= info.alertAt ? 'bg-warning' : 'bg-brand')} style={{ width: `${meter.fill}%` }} />
+        <i data-spend-fill className={cn('absolute inset-y-0 left-0 block rounded-full transition-all duration-500 ease-out', meter.reached ? 'bg-destructive' : meter.fill >= info.alertAt ? 'bg-warning' : 'bg-chart-2')} style={{ width: `${meter.fill}%` }} />
         {marked && <i data-spend-alert className="absolute -inset-y-1 -ml-px block w-0.5 rounded-full bg-foreground-3" style={{ left: `${info.alertAt}%` }} />}
       </div>
       <div className="relative mt-2.5 h-4.5 text-xs text-muted-foreground tabular-nums">
