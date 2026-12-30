@@ -150,7 +150,7 @@ describe("what the brand's Admins chose", () => {
     expect(own.properties).toHaveProperty('background')
     expect([own.additionalProperties, own.required]).toEqual([usual.additionalProperties, usual.required])
     const words = makeImageWords(c)
-    expect(words).toContain(`Models, GPT Image 2.6 Flare unless the task needs what another does better: \`${GPT}\` is the default, about 2 cents`)
+    expect(words).toContain(`Leave \`model\` out for the brand's default. Each model's strengths: \`${GPT}\` is the default, about 2 cents`)
     expect(words).toContain('; `meta/muse-image-2.0` is about 1 cent a picture')
     expect(words).not.toMatch(/FLUX|flux|nano|[Ss]unburst/)
   })

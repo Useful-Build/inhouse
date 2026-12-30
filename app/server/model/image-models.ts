@@ -181,15 +181,15 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   },
   'openai/gpt-image-2.6-flare': gptImage({
     id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', requestMs: FLARE_MS,
-    best: 'about 2 cents at low quality, more with references: everyday text in the picture, and made objects on a transparent background',
+    best: 'about 2 cents at low quality, more with references: fast; words in the picture, a designed ad or layout, and made objects on a transparent background',
   }, GPT_26_TOKENS),
   'openai/gpt-image-2.6-sunburst': gptImage({
     id: 'openai/gpt-image-2.6-sunburst', name: 'GPT Image 2.6 Sunburst', requestMs: SUNBURST_MS,
-    best: 'about 2 cents at low quality and 21 at max, more with references: the best quality, for a picture full of text or a top-end hero where cost matters less; slow, up to 4 minutes at xhigh or max',
+    best: 'about 2 cents at low quality and 21 at max, more with references: complex layouts and fine detail, for a top-end picture where cost matters less; slow, up to 4 minutes at xhigh or max',
   }, GPT_26_TOKENS),
   'openai/gpt-image-2.5-sunburst': gptImage({
     id: 'openai/gpt-image-2.5-sunburst', name: 'GPT Image 2.5 Sunburst', requestMs: SUNBURST_MS,
-    best: 'about 1 cent at low quality and 21 at max, more with references: for the same jobs as GPT Image 2.6 Sunburst, as a second look or a cheaper try at low or medium; as slow',
+    best: 'about 1 cent at low quality and 21 at max, more with references: leads blind tests on commercial design, text and edits over several rounds; as slow',
   }, GPT_25_TOKENS),
   'google/nano-banana-3': {
     id: 'google/nano-banana-3', name: 'Nano Banana 3', short: 'Nano Banana',

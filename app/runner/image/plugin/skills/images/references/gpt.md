@@ -1,14 +1,12 @@
-# GPT Image: Flare and Sunburst
+# GPT Image (`openai/gpt-image-2.6-flare`, `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.5-sunburst`)
 
-Good at instructions and text, and they can draw on a transparent background. Three models, written for in the same way:
+Strongest at dense text, layouts of many parts and explicit exclusions. Written for in the same way, they differ in speed and price:
 
-| `model` | Use it for | Cents at `low`, `medium`, `high`, `xhigh`, `max` | Speed |
-|---|---|---|---|
-| `openai/gpt-image-2.6-flare` | Your usual pick here: everyday text, made objects on transparent | 2, 4, 5, 9, 21 | Seconds, up to about a minute at `max` |
-| `openai/gpt-image-2.6-sunburst` | The best quality: dense text, fine detail, a top-end hero, when it's worth the cost and the wait | 2, 4, 5, 9, 21 | About a minute at `high`, 2 to 4 minutes at `max` |
-| `openai/gpt-image-2.5-sunburst` | The same jobs: another look, or a cheap try of the layout | 0.6, 1.3, 5, 9, 21 | As 2.6 Sunburst |
+- **2.6 Flare** for speed: 7 to 15 seconds, up to about 40 at `max`.
+- **2.6 Sunburst** for complex layouts and fine detail: 30 seconds to over 2 minutes.
+- **2.5 Sunburst** for cheap runs at `low` and `medium` (0.6 and 1.3 cents, against 2 and 4), and steady edits over several rounds. About as slow as 2.6 Sunburst.
 
-Each reference can add up to 5 cents, which makes these the dearest models to send photos to.
+From `high` up all three cost the same (5, 9 and 21 cents), and 3:2 and 2:3 cost about a fifth less than a square. Each reference can add up to 5 cents, so don't send many product photos here.
 
 ## How to write for it
 
@@ -22,15 +20,15 @@ Each reference can add up to 5 cents, which makes these the dearest models to se
 
 - **References:** up to 16, but send only what the picture needs: each one costs. For a scene of many real products, use Nano Banana. List them by number and job: "Image 1: the product. Image 2: the background. Image 3: the typeface only."
 - **`aspect`:** only 1:1 (1024x1024), 3:2 (1536x1024) and 2:3 (1024x1536). For another shape, compose inside one of these and crop with `keep.py resize`, or use FLUX. An edit comes back square unless you set `aspect`, so these are the wrong models for editing a photo of any other shape.
-- **`quality`:** leave it out for a finished picture: it's then made at the quality an Admin chose for that model. Name one for a reason: `low` to try a layout, `high` for small text, `xhigh` or `max` on Sunburst for one finished picture that has to be the best. Never explore at those two: a call makes at most 5 on Sunburst, and each is slow and dear. If the layout is right and only the small print is rough, raise the quality and leave the prompt alone.
-- **`background: transparent`:** set it *and* ask for one isolated subject with a clean edge. Repeat it in every later edit. Then run `keep.py facts`: a file can carry a transparency channel and still be solid.
+- **`quality`:** leave it out for a finished picture: it's then made at the quality an Admin chose. `low` to try a layout. Go higher only when small print or texture is rough at the size it'll be seen, and leave the prompt alone when you do.
+- **`background: transparent`:** set it *and* ask for one isolated subject with a clean edge. Repeat it in every later edit. Then run `keep.py facts`: a file can carry a transparency channel and still be solid. On 2.5 Sunburst check the edges too: it did badly in one test.
 
 ## Weak spots
 
 - **It redraws real products.** In a hard test of about 5,700 requests it kept the product right about a third of the time. An older version once kept every word while making a bottle wider, so check the shape, not only the text. To cut a real product out, use `remove_background`, which keeps the real pixels.
 - Recurring characters and brand elements drift between pictures.
 - It can move things you didn't mention. In an edit, list what stays: shape, label, layout, light, angle, colours, nearby objects.
-- Sunburst is slow: two rounds at `max` can take 8 minutes. Say so before you start if the person is waiting.
+- Sunburst at `xhigh` or `max` can take 4 minutes, and one call makes 5 pictures at most.
 
 ## Three worked examples
 

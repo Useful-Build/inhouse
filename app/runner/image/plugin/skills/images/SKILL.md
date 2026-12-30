@@ -48,16 +48,29 @@ keep.py restore inputs/cut-out-….png inputs/<result>.png outputs/final.png -> 
 
 ## 3. Pick the model, shape and count
 
-Start with the tool's default, which is FLUX unless an Admin picked another. A model missing from the tool's `model` list is switched off here: use one that's there. Switch for a reason in this table, not for variety. Each file is short, and the models want different writing: a prompt that suits one can hurt another. Read the one you're using.
+The tool's `model` list is what's switched on here: pick only from it. Leave `model`, `quality` and `resolution` out and you get what this brand's Admin chose, which suits ordinary work. Name another when the job needs a strength the default lacks, or when a cheaper model would do it as well. The choice is yours: the table says what each is good at, and you know the job. The models want different writing, so read the file for the one you use.
 
-| `model` | Pick it when | A picture costs about |
-|---|---|---|
-| `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | Everything else: product scenes, social, ads with a short headline, film or editorial looks, sets. With a `mask`: the product must not change | 1 cent. With a mask, 1.5 to 11 by the photo's size |
-| `meta/muse-image-2.0` ([muse.md](references/muse.md)) | A second look when FLUX's tries miss, and 3:1. Second choice for a full-width hero, larger than FLUX makes | 1 cent |
-| `openai/gpt-image-2.6-flare` ([gpt.md](references/gpt.md)) | Everyday text: a few lines or small text. A made object (not the product) on a transparent background | 2 cents at `low`, 4 at `medium`, 5 at `high`, 9 at `xhigh`, 21 at `max`, and up to 5 more for each reference |
-| `openai/gpt-image-2.6-sunburst` ([gpt.md](references/gpt.md)) | The best quality, where cost matters less: a picture full of text, a top-end hero of 1536 px or under. Slow | The same as Flare |
-| `openai/gpt-image-2.5-sunburst` ([gpt.md](references/gpt.md)) | The same jobs, as a second look when 2.6 Sunburst's tries miss, or a cheaper try at `low` or `medium` | Under 1 cent at `low`, 1 at `medium`, then the same |
-| `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone, many products in one scene, a full-width hero (at `2K`), a 4:1 or 1:4 strip, 2K or 4K | 4 cents at `1K`, 6 at `2K`, 12 at `4K` |
+| Model | Strong at | Weak at | Makes | Cents a picture, about |
+|---|---|---|---|---|
+| FLUX 3.1, `black-forest-labs/flux-3.1-image` ([flux.md](references/flux.md)) | The only `mask`: the product's pixels stay. Film and editorial looks, posters. Fast | Small or non-Latin lettering | About 1 megapixel, up to 21:9 | 1. With a mask, 1.5 to 11 by the photo's size |
+| Muse Image 2.0, `meta/muse-image-2.0` ([muse.md](references/muse.md)) | Photoreal scenes and short headlines, large and wide, at the lowest price | Exact colour, counts, small print. Can add things nobody asked for | About 2K, up to 3:1 and 4:1 | 1 |
+| GPT Image 2.6 Flare, `openai/gpt-image-2.6-flare` ([gpt.md](references/gpt.md)) | Words: several lines, small text, a designed ad or layout. Follows a detailed brief. Transparent background. Fast: 7 to 15 seconds | Redraws a real product, and the scene around an edit | 1:1, 3:2 and 2:3 only, about 1K | `low` 2, `medium` 4, `high` 5, `xhigh` 9, `max` 21. Each reference up to 5 more |
+| GPT Image 2.6 Sunburst, `openai/gpt-image-2.6-sunburst` (gpt.md) | Complex layouts and fine detail | As Flare, and slow: 30 seconds to over 2 minutes | As Flare | As Flare |
+| GPT Image 2.5 Sunburst, `openai/gpt-image-2.5-sunburst` (gpt.md) | Leads blind tests on commercial design, text and edits over several rounds. Cheap at `low` and `medium` | As 2.6 Sunburst. On a transparent background, check the edges | As Flare | `low` 0.6, `medium` 1.3, then as Flare |
+| Nano Banana 3, `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone. Several real products in one scene. Transparent background | Dense text. It can redraw one small part | `1K`, `2K` or `4K`, up to 4:1 and 1:4 | `1K` 4, `2K` 6, `4K` 12 |
+
+Starts that usually work. Leave one when the job gives you a reason:
+
+- A scene around a product that must stay exact: FLUX with a `mask` (section 2).
+- A scene, post, hero or slide picture: a 1-cent model. Muse when it's wide, large or carries a headline, FLUX for a film look.
+- One change in a real photo, or several real products together: Nano Banana.
+- The words are the picture (several lines, small print, a designed ad): GPT Image.
+- A made object on a transparent background: Flare, or Nano Banana. A real product: `remove_background`.
+- Print or a heavy crop: Nano Banana at `2K` (about 23 cm wide in print) or `4K` (46 cm). Type and logos go in the layout, not the picture.
+
+If the model you'd pick isn't in the list, take the one whose strengths come nearest.
+
+**What more money buys.** A higher `quality` tends to add texture, not accuracy: `low` often has the layout and the words right already. Try at `low`, deliver at the Admin's quality, and name a higher one only when fine detail fails at the size it'll be seen. `xhigh` and `max` are for one finished picture that'll be looked at closely. A higher `resolution` is more pixels of the same picture: `2K` is enough for most screens.
 
 **Shape.** Set `aspect` in the call, not only in words. Leave it out only for an edit: the picture then takes the shape nearest to its first reference's that the model makes (with no references, a square). GPT Image makes only 1:1, 3:2 and 2:3, and returns a square even from an edit unless you set one. No model takes exact pixels: for those, `keep.py resize`. Make one picture per shape: a phone hero is a new picture, not a crop of the wide one.
 
@@ -130,10 +143,10 @@ A round is one call and one look. **Never go more than 2 edits from the original
 
 | | Cheap run | Dear run |
 |---|---|---|
-| Which | FLUX without a mask, Muse, any GPT Image at `low` with no references, GPT Image 2.5 Sunburst at `medium` with none | Anything at 4 cents or more a picture: Nano Banana, GPT Image 2.6 at `medium` or up, any GPT Image at `high` or up or with references, most FLUX masks |
+| Which | FLUX without a mask, Muse, and with no references GPT Image 2.5 Sunburst at `low` or `medium` or 2.6 at `low` | Anything at about 4 cents or more: Nano Banana, GPT Image at `high` or up or with references, 2.6 at `medium`, most FLUX masks |
 | Each round | Up to 3 tries | 1 picture |
 | Stop after | 3 rounds | 2 rounds |
-| First | | Prove the prompt cheaply: `1K`, `low`, or the same scene on FLUX. Then pay once for the finished one, with `quality` and `resolution` left out unless it needs more than the Admin's choice |
+| First | | Prove the prompt cheaply: `1K`, `low`, Muse or FLUX. Then pay once for the finished one, and step up to `xhigh`, `max` or `4K` only when `high` or `2K` falls short |
 
 At the stop, deliver the best one with its fault named, and say what would fix it (a better photo, another angle, a designer). Details and the last checks before you hand over: [references/checking.md](references/checking.md).
 
