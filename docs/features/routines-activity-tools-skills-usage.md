@@ -2070,7 +2070,7 @@ Skills: list
             agent's Skill Creator makes it with the person and saves it with `skill_save`, private to them until they
             share it); who made a skill is on its page ("Made by <name>", or "a former member" once the maker's personal
             data is deleted); a suggestion's "+" (shown to anyone who can chat) opens a new chat holding
-            `Create a skill that <its description>`; the product lists the eleven built-ins (PDF, Word, Spreadsheet,
+            `Create a skill that <its description>`; a press anywhere on that idea's card does the same; the product lists the eleven built-ins (PDF, Word, Spreadsheet,
             Slides, Images, Skill creator, About Inhouse, which answers questions about Inhouse itself and loads only for
             those; it names every page under `src/screens/`, every Settings page and every one-click catalog server, the closed ones as not
             available yet, so a new page or server fails its test until the skill says it; it also says where image making is
