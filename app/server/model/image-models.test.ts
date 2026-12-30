@@ -72,7 +72,7 @@ describe('the request bodies (failure 2)', () => {
   })
   it("Nano Banana: 1K unless asked, never 8K, no format it doesn't list, the nearest shape to the first reference's for an edit", () => {
     const listed = ['1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4', '8:1', '9:16', '16:9', '21:9']
-    const plain = { model: 'google/gemini-nano-banana-3', prompt: 'p', response_format: 'url', provider: { zdr: true, data_collection: 'deny' } }
+    const plain = { model: 'google/gemini-nano-banana-3', prompt: 'p', response_format: 'url', provider: { data_collection: 'deny' } }
     expect(NANO.body({ prompt: 'p', references: [] }, 1)).toEqual({ ...plain, resolution: '1K', aspect_ratio: '1:1', background: 'auto' })
     expect(NANO.body({ prompt: 'p', references: REFS, first, resolution: '4K', background: 'transparent' }, 1)).toEqual({ ...plain, resolution: '4K', aspect_ratio: '4:5', background: 'transparent', input_references: SENT_REFS })
     for (const aspect of NANO.aspects) expect(listed).toContain(NANO.body({ prompt: 'p', aspect, references: [] }, 1).aspect_ratio)
