@@ -803,3 +803,11 @@ Long lists: a first page, then more
   Covered:  src/ui/show-more.test.ts, src/screens/Routines.test.ts (Deleted), src/agent/http/client.test.ts (Activity's
             next page), src/screens/chat/ChatList.paging.test.ts (Select all past the first page), e2e/long-lists.spec.ts
   Gaps:     the bell's list, the audit log (it has its own "Load more") and the waiting requests on Approvals show whole
+
+Shell: menus
+  Path:     any "..." button, picker or the account button
+  Selector: `[data-slot="dropdown-menu-content"]` (`MenuContent` in `src/ui/chrome.tsx`), named on its button by `aria-controls`
+  Expected: pressed again while the menu fades out, its button opens it; its button also closes it, and so does a press
+            anywhere else, another menu's button included, which opens its own
+  Covered:  e2e/menu-reopen.spec.ts, e2e/settings-side-by-side.spec.ts, e2e/menus.spec.ts (where each one lands)
+  Gaps:     none

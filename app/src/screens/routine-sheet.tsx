@@ -18,10 +18,10 @@ import { useChanged } from '../state/store-hooks'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconButton, LogoTile, MenuItem, StageTag, Switch } from '../ui'
+import { Button, Icon, IconButton, LogoTile, MenuContent, MenuItem, StageTag, Switch } from '../ui'
 import { TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
@@ -180,11 +180,11 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
           <DropdownMenuTrigger asChild>
             <IconButton icon="more_horiz" label={`More for ${r.name}`} tip={false} className={cn(phone && TAP)} />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" collisionPadding={16} aria-label="More routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
+          <MenuContent align="end" collisionPadding={16} aria-label="More routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
             <MenuItem variant="destructive" disabled={!manages(item)} onSelect={() => actions.remove(item)}>
               <Icon name="delete" size={18} />Delete
             </MenuItem>
-          </DropdownMenuContent>
+          </MenuContent>
         </DropdownMenu>
       )}>
       {run ? (

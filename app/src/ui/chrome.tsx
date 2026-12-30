@@ -6,7 +6,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle } from '@/components/ui/attachment'
 import { Badge } from '@/components/ui/badge'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { Icon, IconButton, StageTag } from './index'
 import { TAP } from './fields'
@@ -178,6 +178,21 @@ export function WindowHeader({ title, description, leading, onClose }: { title: 
       </div>
       <IconButton icon="close" label="Close" tip={false} onClick={onClose} />
     </div>
+  )
+}
+
+/**
+ * A menu's list: use it in place of the base's `DropdownMenuContent`. A press on the menu's own button is that button's to
+ * answer, never a press outside: a menu that's fading out still hears presses, so without this a press in that moment
+ * reopens the menu and closes it again at once, and nothing opens. Radix names the open menu on its button (`aria-controls`).
+ */
+export function MenuContent({ onInteractOutside, ...rest }: ComponentProps<typeof DropdownMenuContent>) {
+  const list = useRef<HTMLDivElement>(null)
+  return (
+    <DropdownMenuContent ref={list} {...rest} onInteractOutside={e => {
+      onInteractOutside?.(e)
+      if (list.current && e.target instanceof Element && e.target.closest('[aria-controls]')?.getAttribute('aria-controls') === list.current.id) e.preventDefault()
+    }} />
   )
 }
 
