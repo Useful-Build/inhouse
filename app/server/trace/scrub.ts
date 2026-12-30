@@ -268,8 +268,10 @@ const TAIL = 256
 const OVERRUN_REACH = 256
 const SEP_CHAR = ' \t+'
 const CLOSE_CHAR = '"\'\\]'
-const NAME_CHAR = /[A-Za-z0-9_.-]/
-const SCHEME_CHAR = /[A-Za-z0-9+.-]/
+// Looked up by code: a dense text asks this for hundreds of thousands of characters, too many for a pattern each.
+const charTable = (char: RegExp): boolean[] => Array.from({ length: 128 }, (_, c) => char.test(String.fromCharCode(c)))
+const NAME_CHAR = charTable(/[A-Za-z0-9_.-]/)
+const SCHEME_CHAR = charTable(/[A-Za-z0-9+.-]/)
 
 /**
  * A match that starts inside the hit at `start..end` and reads past its end: the hit ran over the start of something
@@ -287,9 +289,9 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
   let q = back(end, SEP_CHAR, 8)
   if (q > start && (text[q - 1] === ':' || text[q - 1] === '=')) q = back(back(back(q - 1, SEP_CHAR, 8), CLOSE_CHAR, 1), '\\', 3)
   else q = end
-  const runStart = (from: number, char: RegExp): number => {
+  const runStart = (from: number, char: readonly boolean[]): number => {
     let p = from
-    while (p > start && from - p < 64 && char.test(text[p - 1]!)) p--
+    while (p > start && from - p < 64 && char[text.charCodeAt(p - 1)] === true) p--
     while (p < from && !/[A-Za-z-]/.test(text[p]!)) p++
     return p
   }
