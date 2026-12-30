@@ -1155,7 +1155,7 @@ Chat: Dictate
             word; or else at a 0.7 s pause after 12 s, or by 30 s. Nothing is transcribed ahead where the model gets fewer
             than 4 threads (Firefox and Safari give it one), as a guess can't be stopped fast enough there, or while the
             model is still loading. The field holds the text, the caret and focus
-            before that movement, so typing ends it. Enter finishes and never sends, nor does a held Enter or any Enter for
+            before that movement, so typing or any other change to the words (Undo, a spelling fix) ends it and is kept. Enter finishes and never sends, nor does a held Enter or any Enter for
             400 ms after the text lands. Escape or Cancel brings back the draft and its selection. Spoken digits are cleaned to digits only after an id word
             (order, number, SKU, invoice, ticket, id) with three or more, "oh" counting as a zero between them, or after
             "hash" with one or more, and never as part of a longer number; "hash 204" becomes "#204". Leaving the page or switching chat turns the microphone off.
