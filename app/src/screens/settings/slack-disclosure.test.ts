@@ -59,15 +59,20 @@ describe('while posting is off (failure 3)', () => {
 })
 
 describe("the alerts channel's row (failure 4)", () => {
-  it('is a switch: on with the limit while Inhouse may post there, off while it asks first, and gone while posting is off', () => {
+  const post = (l: List, over: Partial<View> = {}) => page(l, over).rows.find(r => r.title === 'Post there without asking')
+  it('is a switch that turns the auto-approval off and on, saying its limit while it is on', () => {
     const asked: boolean[] = []
-    for (const [may, desc] of [[true, 'Inhouse can also send its own messages to #ops-alerts, up to 20 a day.'], [false, 'Inhouse asks before it sends its own messages to #ops-alerts.']] as const) {
-      const post = page(list(ON, may), { setPost: on => { asked.push(on); return Promise.resolve(true) } }).rows.find(r => r.title === 'Post there without asking')!
-      expect([post.kind, post.def, post.desc, post.can]).toEqual(['toggle', may, desc, 'editBrandSettings'])
-      void post.save!(may ? 'off' : 'on')
-    }
+    const setPost = (on: boolean) => { asked.push(on); return Promise.resolve(true) }
+    const held = post(list(ON, true), { setPost })!
+    expect([held.kind, held.def, held.desc, held.can]).toEqual(['toggle', true, 'Inhouse can also send its own messages to #ops-alerts, up to 20 a day.', 'editBrandSettings'])
+    void held.save!('off')
+    void post(list(ON), { setPost })!.save!('on')
     expect(asked).toEqual([false, true])
-    expect(row(list(OFF), 'Post there without asking')).toBeUndefined()
+  })
+  it('without one: says Inhouse asks first while posting is on, and nothing while it is off', () => {
+    const asks = post(list(ON))!
+    expect([asks.kind, asks.def, asks.desc]).toEqual(['toggle', false, 'Inhouse asks before it sends its own messages to #ops-alerts.'])
+    expect(post(list(OFF))).toBeUndefined()
   })
 })
 
