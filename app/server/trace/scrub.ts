@@ -174,8 +174,7 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   // A cookie header starts `name=value`. Decided on that first token, so turning a line down never costs the line.
   if (kind === 'cookie') return value === null || value.includes('=') ? hitOf(start, lineEnd(text, start, levels, level), kind) : undefined
   if (kind === 'credential' && value !== null && readsCode(value, text[end])) return undefined
-  // No word of prose after `Authorization:` is this long.
-  return value === null || credentialShaped(value, name) || (kind === 'bearer' && value.length >= 20) ? hitOf(start, end, kind) : undefined
+  return value === null || credentialShaped(value, name) ? hitOf(start, end, kind) : undefined
 }
 
 // A soft name's value is its first unbroken run, quoted or not: a marker only ever shortens a run, so what is turned
