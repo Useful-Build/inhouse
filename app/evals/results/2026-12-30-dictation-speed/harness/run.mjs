@@ -162,7 +162,9 @@ try {
     for (let round = 0; round < rounds; round++) {
       for (const side of round % 2 ? sides.toReversed() : sides) await session(side, round, 4, LIVE.filter(c => c.round === round % 3))
     }
-    for (const side of sides) await session(side, 0, 1, ONE_THREAD)
+    for (let round = 0; round < rounds; round++) {
+      for (const side of round % 2 ? sides.toReversed() : sides) await session(side, round, 1, ONE_THREAD)
+    }
   }
   if (only.has('texts')) {
     let known = {}
