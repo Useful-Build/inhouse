@@ -12,7 +12,7 @@
 // A Stop closes the agent's request, which ends the work here: requests out are dropped, and a picture that lands after
 // its turn is over is deleted.
 import type { ImageAsk, ImageModel, TokenRates } from '../model/image-models.ts'
-import { CUTOUT_MODEL, endingOf, picturesOf, usageMicro } from '../model/image-models.ts'
+import { CUTOUT_MODEL, DEFAULT_IMAGE_MODEL, endingOf, picturesOf, usageMicro } from '../model/image-models.ts'
 import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
 import { IMAGE_CALL_MS, PreSendError, type CallMeta, type ImageUpstream } from '../egress/gateway.ts'
@@ -26,7 +26,7 @@ import { instantOf, intlZone } from '../routines/slots.ts'
 import { safeError } from '../safe-error.ts'
 import { IMAGES_PER_DAY, REFERENCES_MAX_BYTES } from './limits.ts'
 import { isTurned, pixelSize, type PixelSize } from './size.ts'
-import type { ImageNotMade } from '../../shared/contract/images.ts'
+import type { ImageNotMade, ImageRefusal } from '../../shared/contract/images.ts'
 import { sniffType } from '../../shared/files/sniff.ts'
 
 /** Whose day that is: one for every brand, not the brand's own zone. */
@@ -84,6 +84,8 @@ export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'recor
   library: Pick<LibraryStore, 'live' | 'readObject'>
   rpc: Pick<EgressRpc, 'admitModelCall' | 'giveUpModelCall' | 'renewModelCall' | 'releaseModelCall' | 'emitTurnFile' | 'imagesNoted'>
   upstream: ImageUpstream
+  /** Keeps why the provider refuses every picture, or that it no longer does (null). */
+  noteRefusal(refusal: ImageRefusal | null): Promise<void>
   newCallId(): string
   setInterval(fn: () => void, ms: number): ReturnType<typeof setInterval>
   clearInterval(t: ReturnType<typeof setInterval>): void
@@ -141,17 +143,38 @@ const dataAddress = (f: Found, bytes: Uint8Array) => `data:${f.type};base64,${ba
  * read 2026-12-29): no prepaid credits, no credentials, or a gateway without Unified Billing. One of them is a plain 400,
  * so the status isn't enough. Its rate limit (2018) and a short outage (7005) aren't here: those pass by themselves.
  */
-const CANT_PAY_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2009|2021|2036|2042|2044|2049|2052)\b/
+const CANT_PAY_CODE = /"(?:code|internalCode)"\s*:\s*"?(2009|2021|2036|2042|2044|2049|2052)\b/
+const REFUSAL_OF_CODE: Record<string, ImageRefusal> = { 2009: 'login', 2021: 'credits', 2036: 'access', 2042: 'access', 2044: 'login', 2049: 'access', 2052: 'credits' }
+const REFUSAL_OF_STATUS: Record<number, ImageRefusal> = { 401: 'login', 402: 'credits', 403: 'access' }
 /** "Quota" alone isn't one of these: Google's limit per minute says it too, down to "check your plan and billing details". */
 const CANT_PAY_WORDS = /insufficient[\w ]{0,40}(?:balance|credit|funds)|insufficient_quota/i
 /** The gateway's "Failed to get response from provider", a plain 400. */
 const NO_ANSWER_CODE = /"(?:code|internalCode)"\s*:\s*"?2005\b/
 
+const POLICY_WORDS = /content_policy_violation|moderat/i
+
+/** Why the account itself is refused, or null when this answer is only about this request. */
+function refusalOf(status: number, body: string): ImageRefusal | null {
+  // The words first: "insufficient balance" also comes under the code for billing that isn't allowed.
+  if (CANT_PAY_WORDS.test(body)) return 'credits'
+  const code = CANT_PAY_CODE.exec(body)?.[1]
+  if (code !== undefined) return REFUSAL_OF_CODE[code]!
+  return POLICY_WORDS.test(body) ? null : REFUSAL_OF_STATUS[status] ?? null
+}
+
+/**
+ * Refusals that hold for every model: the gateway or its billing is off (2036, 2042, 2049), it asks for a provider's own
+ * key and has none (2044, a switch of the whole gateway), or the balance they all share is too low (2052, and 2021 in those
+ * words: 2021 is also one provider turning down its own key). Any other can be one model's or one provider's alone.
+ */
+const EVERY_MODEL_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2036|2042|2044|2049|2052)\b/
+const SHARED_BALANCE_WORDS = /insufficient balance; add money to your gateway/i
+const refusesEveryModel = (body: string): boolean => EVERY_MODEL_CODE.test(body) || SHARED_BALANCE_WORDS.test(body)
+
 /** What an error answer means. The body is only searched for a refusal by policy or for payment, never logged or passed on. */
 function failureOf(status: number, body: string): ImageNotMade {
-  if (CANT_PAY_CODE.test(body) || CANT_PAY_WORDS.test(body)) return 'setup'
-  if (/content_policy_violation|moderat/i.test(body)) return 'policy'
-  if (status === 401 || status === 402 || status === 403) return 'setup'
+  if (refusalOf(status, body) !== null) return 'setup'
+  if (POLICY_WORDS.test(body)) return 'policy'
   if (status === 429) return 'busy'
   if (status === 408 || status === 504) return 'late'
   if (NO_ANSWER_CODE.test(body)) return 'service'
@@ -359,6 +382,8 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
     }
     /** Why the call's other requests aren't sent: they'd be answered the same. */
     let halt: ImageNotMade | null = null
+    /** What the answers said of image making as a whole: refused, or good for a picture. */
+    const account: { refusal: ImageRefusal | null; works: boolean } = { refusal: null, works: false }
 
     const request = async (these: Place[]) => {
       if (halt !== null) return fail(these, halt)
@@ -379,12 +404,15 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
           // One that went out and got no answer may have been billed: it stays counted whole, as one that timed out here is.
           if (!wentUnanswered(res.status, text)) spent -= cost
           const why = failureOf(res.status, text)
+          // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
+          if (model === DEFAULT_IMAGE_MODEL || refusesEveryModel(text)) account.refusal ??= refusalOf(res.status, text)
           if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
           d.log({ event: 'image_call_refused', model, status: res.status, why, ms: d.now() - since })
           return fail(these, why)
         }
         const answer = parsed(text)
         pictures = picturesOf(answer)
+        if (pictures !== null && pictures.length > 0) account.works = true
         const told = work.rates === null ? null : usageMicro(work.rates, answer)
         if (told !== null) spent += told - cost
         // Paid by the picture: one the model left out isn't.
@@ -422,6 +450,10 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
       // The pictures are already in the chat, so a lost close doesn't fail the call: its lease ends and it's booked whole.
       await d.rpc.releaseModelCall(turnId, callId, { usage: usageOf(spent), cut: false })
         .catch((e: unknown) => d.log({ event: 'image_close_failed', error: safeError(e) }))
+    }
+    // A refusal beside pictures that came (the credits ran out halfway) is the one that stands. Losing it costs no picture.
+    if (account.refusal !== null || account.works) {
+      await d.noteRefusal(account.refusal).catch((e: unknown) => d.log({ event: 'image_refusal_note_failed', error: safeError(e) }))
     }
     return null
   } finally {

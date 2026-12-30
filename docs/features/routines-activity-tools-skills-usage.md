@@ -2139,7 +2139,7 @@ Skills: a skill's page
             asks `Use the "<name>" skill: <question>`, except one about a file the person has to attach (route 79's
             `needsFile`), which puts those words in a new task with focus on Attach and sends nothing; the Images skill's
             "About" has a "Make images" row: On, Off ("An Admin can turn this on" for a Member) or "On, but not set up for
-            this workspace yet" with who to write to, and "Open image settings" for an Admin; every built-in has three examples (route 79 sends `examples`, and
+            this workspace yet" or "On, but not working" and why the provider refused, each with who to write to, and "Open image settings" for an Admin; every built-in has three examples (route 79 sends `examples`, and
             still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in
             or brand, shows its instructions open under "Instructions"; the Pages rows wait until the instructions are
             read or have failed to load; the product reads the instructions from
@@ -2171,7 +2171,7 @@ Skills: a skill's page
             skill only (going to another skill never shows it there); a chat-made skill the demo saved before skills
             carried instructions opens with some made from its description; reference files (U-09, `references` on route
             84: path, title and text; a built-in's are `references/**/*.md` beside its SKILL.md in path order with
-            frontmatter stripped and licence and notice files left out; none today, and a brand skill's come with U-09b)
+            frontmatter stripped and licence and notice files left out, titled by their first heading without its markdown; a brand skill's come with U-09b)
             are one row each under "Pages", and opening one shows it in the card in place of the instructions, under its
             own title: one at a time, rendered like the instructions and built only while it is open, a reload is back at
             the instructions, and a skill with none shows no "Pages" (the demo's Reorder check has

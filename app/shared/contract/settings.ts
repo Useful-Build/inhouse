@@ -3,6 +3,7 @@
 // switches stay booleans, so a demo's saved state still parses.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
+import { ImageRefusalSchema } from './images.ts'
 import { MemberIdSchema } from './members.ts'
 import type { SettingRow, ValueRule } from './settings-table.ts'
 import { CAP_PATTERN, EXACT_ROWS, PATTERN_ROWS, TIME_ZONE_PATTERN, capOk, parseCheckToolSet, parseConnectionSet, parseHostlist, settingRow } from './settings-table.ts'
@@ -109,4 +110,6 @@ export const SettingsListSchema = z.object({
    * the provider's credits, which only a real call can tell. Missing from the other scopes and from an older server.
    */
   imagesReady: z.boolean().optional(),
+  /** The brand's list only: why the provider turned down the last picture tried. Missing once one works, and before any was refused. */
+  imageRefusal: ImageRefusalSchema.optional(),
 })

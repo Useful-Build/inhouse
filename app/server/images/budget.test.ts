@@ -48,7 +48,7 @@ async function tightTurn(h: Harness, chatId: string) {
       timers.push({ ms, fire: () => c.abort(new DOMException('late', 'TimeoutError')) })
       return c.signal
     },
-    newFileId, now: () => h.clock.now, log: () => undefined, newCallId: () => `i_${++calls}`,
+    newFileId, now: () => h.clock.now, log: () => undefined, newCallId: () => `i_${++calls}`, noteRefusal: async () => undefined,
     setInterval: () => 0 as unknown as ReturnType<typeof setInterval>, clearInterval: () => undefined,
   }
   const scope = { memberId: MEMBER, chatId, runId, turnId, nowMs: h.clock.now, requestId: 'req-1' }

@@ -17,6 +17,17 @@ test("the brand settings' word on whether images can be made reaches read(), and
   expect(agent.read().imagesReady).toBe(true)
 })
 
+test("a provider's refusal reaches read(), and goes with the refresh that no longer has it", async () => {
+  let brand: Record<string, unknown> = { items: [], imagesReady: true, imageRefusal: 'credits' }
+  const s = server({ ...reads(), 'GET /api/settings/brand': () => ({ body: brand }) })
+  const agent = new HttpAgent({ fetch: s.fetch, now: () => 5000 })
+  await agent.whenLoaded()
+  expect(agent.read().imageRefusal).toBe('credits')
+  brand = { items: [], imagesReady: true }
+  await agent.refresh('meta')
+  expect(agent.read().imageRefusal).toBeUndefined()
+})
+
 describe('a refresh that brings back the same data', () => {
   test('keeps read() and the snapshot; a refresh with changed data replaces them', async () => {
     const member = (title: string | null) => ({ id: ME_ID, name: 'Sam Mercer', email: 'sam@example.test', title, role: 'admin', status: 'active', photo: null, rev: 1 })

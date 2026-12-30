@@ -132,6 +132,13 @@ describe('reference files', () => {
   it('are titled by their first heading, or by their path when they have none', () => {
     expect(refs.map(r => r.title)).toEqual(['references/alpha.md', 'Field types', 'Zeta'])
   })
+  it('have a title in plain words: a heading\'s inline markdown is dropped, and what only looks like it stays', () => {
+    const titled = (heading: string) => builtInSkills({ 'a/SKILL.md': file('a', 'Does a.', '# A'), 'a/references/x.md': `# ${heading}\n\nText.` })[0]!.references[0]!.title
+    expect(titled('FLUX 3.1 (`black-forest-labs/flux-3.1-image`)')).toBe('FLUX 3.1 (black-forest-labs/flux-3.1-image)')
+    expect(titled('**Bold** and *soft* in [the guide](https://example.test/a)')).toBe('Bold and soft in the guide')
+    for (const plain of ['5 * 3 * 2', '[Title]', 'keep_the_name']) expect(titled(plain)).toBe(plain)
+    for (const s of BUILT_IN_SKILLS) for (const r of s.references) expect(r.title, `${s.name}/${r.path}`).not.toMatch(/`|\*\*|\]\(/)
+  })
   it("belong to their own skill's page only", () => {
     expect(builtInSkills(files).find(s => s.name === 'other')!.references.map(r => r.path)).toEqual(['references/only.md'])
   })

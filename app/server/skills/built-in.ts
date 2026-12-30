@@ -29,10 +29,15 @@ export function parseSkillFile(text: string): { name: string | null; description
   return { name: frontValue(front, 'name'), description: frontValue(front, 'description'), body: stripFrontmatter(text).replace(/^<!--[\s\S]*?-->\s*/, '') }
 }
 
+/** A heading's words without its inline markdown (links, code, bold and italics in asterisks): a title is shown as plain text. */
+const plainHeading = (text: string): string => text
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/(`+|\*{1,3}|~~)(\S|\S.*?\S)\1/g, '$2')
+
 /** A reference file's title: its first heading (any level), or its path when it has none. */
 function referenceTitle(path: string, body: string): string {
   const heading = /^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(body)
-  return heading?.[1] ?? path
+  return heading ? plainHeading(heading[1]!) : path
 }
 
 /** Licence and notice files stay in the folder, out of the page (a `references/LICENSE.md` is the same file as `LICENSE.txt`). */

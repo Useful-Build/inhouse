@@ -10,7 +10,9 @@
 //  5. a file isn't saved as the turn's own (bytes, type, hash, the model that made it), isn't there when the agent asks
 //     for it, or something that isn't a picture is kept;
 //  6. a reference is another person's file, goes out in another order, or is silently left out;
-//  7. a picture is fetched from an address inside, over plain http, or with no record of it.
+//  7. a picture is fetched from an address inside, over plain http, or with no record of it;
+//  8. a refusal of the account isn't kept, is kept for one bad prompt or a short outage, outlives a picture that worked, or
+//     carries the provider's own words.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer } from '../do/brand-agent/ports.ts'
@@ -54,11 +56,12 @@ interface World {
   recorded: string[]
   renew: (() => void)[]
   logs: Record<string, unknown>[]
+  refusals: (string | null)[]
   timers: { ms: number; fire: () => void }[]
 }
 function world(upstream: (body: Record<string, unknown>, signal: AbortSignal, i: number) => Promise<Response>, over: Partial<ImageDeps> = {}): World {
   const rpc = new FakeEgressRpc()
-  const w: World = { rpc, sent: [], fetched: [], recorded: [], renew: [], logs: [], timers: [], d: undefined as unknown as ImageDeps }
+  const w: World = { rpc, sent: [], fetched: [], recorded: [], renew: [], logs: [], refusals: [], timers: [], d: undefined as unknown as ImageDeps }
   const call: ImageUpstream = (model, body, init) => {
     w.sent.push({ model, body, ...init })
     return upstream(body, init.signal, w.sent.length - 1)
@@ -77,7 +80,7 @@ function world(upstream: (body: Record<string, unknown>, signal: AbortSignal, i:
       w.timers.push({ ms, fire: () => c.abort(new DOMException('late', 'TimeoutError')) })
       return c.signal
     },
-    newFileId, now: () => NOW, log: e => void w.logs.push(e), newCallId: () => 'i_1',
+    newFileId, now: () => NOW, log: e => void w.logs.push(e), newCallId: () => 'i_1', noteRefusal: async r => void w.refusals.push(r),
     setInterval: fn => w.renew.push(fn) as unknown as ReturnType<typeof setInterval>, clearInterval: () => undefined, ...over,
   }
   return w
@@ -532,5 +535,78 @@ describe('what the chat is told', () => {
     w.rpc.imagesNoted = async () => { throw new Error('gone') }
     expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
     expect(w.logs.some(l => l.event === 'image_note_failed')).toBe(true)
+  })
+})
+
+describe('what is kept of a refusal (failure 8)', () => {
+  const answers = (status: number, code: number | string, message: string) => async () => Response.json({ errors: [{ code, message }] }, { status })
+  it.each([
+    [402, 2052, 'Insufficient unified billing balance for this request.', 'credits'],
+    [402, 2021, 'Insufficient balance; add money to your gateway or use BYOK', 'credits'],
+    [403, 2049, 'Insufficient balance; add money to your gateway or use BYOK', 'credits'],
+    [400, 2044, 'Customer-provided provider credentials are required for this request.', 'login'],
+    [403, 2049, 'Unified billing is not enabled for this gateway.', 'access'],
+    [403, 2042, 'AI Gateway is not enabled for this account', 'access'],
+    [403, 2036, 'This feature is not enabled for this gateway', 'access'],
+  ])('%i, code %s, "%s" holds for every model: kept as %s whichever was asked, once for the whole call', async (status, code, message, kind) => {
+    for (const model of [MUSE, FLUX]) {
+      const w = world(answers(status, code, message))
+      await makeImages(run(), ask({ model, count: 3 }), w.d)
+      expect(w.refusals, model.id).toEqual([kind])
+    }
+  })
+  it.each([
+    [402, 2021, 'Payment error from model using BYOK: insufficient balance', 'credits'],
+    [429, 'insufficient_quota', 'You exceeded your current quota.', 'credits'],
+    [402, 0, 'Pay first', 'credits'],
+    [401, 2009, 'Credential error: your credential is invalid or was rejected by the provider', 'login'],
+    [401, 0, 'Who are you', 'login'],
+    [403, 2054, 'Permission denied by the provider', 'access'],
+    [403, 0, 'Model access denied', 'access'],
+  ])('%i, code %s, "%s" can be one model\'s alone: kept as %s from the default model, and not from another or a cut-out', async (status, code, message, kind) => {
+    const usual = world(answers(status, code, message))
+    await makeImages(run(), ask(), usual.d)
+    expect(usual.refusals).toEqual([kind])
+    const other = world(answers(status, code, message))
+    // The chat still says why its own picture isn't there.
+    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), other.d)).failed).toEqual(['setup'])
+    expect(other.refusals).toEqual([])
+    await lent('outputs/a.png', await picture())
+    const cut = world(answers(status, code, message))
+    await removeBackgrounds(run(), ['outputs/a.png'], cut.d)
+    expect(cut.refusals).toEqual([])
+  })
+  it('one bad prompt, a full or failing service, and a Stop say nothing of the account', async () => {
+    for (const upstream of [refusedPrompt, answers(403, 7003, 'content_policy_violation'), answers(400, 7003, 'Bad shape'), answers(429, 2018, 'Rate limit'), answers(503, 7005, 'Unavailable'), async () => { throw new Error('reset') }]) {
+      const w = world(upstream)
+      await makeImages(run(), ask(), w.d)
+      expect(w.refusals).toEqual([])
+    }
+    const w = world((_b, signal) => hang(signal))
+    const stop = new AbortController()
+    const going = makeImages(run(stop.signal), ask(), w.d)
+    await until(() => w.sent.length === 1)
+    stop.abort()
+    await going
+    expect(w.refusals).toEqual([])
+  })
+  it('a picture that came takes it back, a cut-out too, though another of the call had a bad prompt', async () => {
+    const w = world(async (_b, _s, i) => (i === 1 ? refusedPrompt() : flux()))
+    await makeImages(run(), ask({ model: FLUX, count: 2 }), w.d)
+    expect(w.refusals).toEqual([null])
+    await lent('outputs/a.png', await picture())
+    const cut = world(flux)
+    await removeBackgrounds(run(), ['outputs/a.png'], cut.d)
+    expect(cut.refusals).toEqual([null])
+  })
+  it('credits that ran out halfway through a call stand, whichever answer came last', async () => {
+    const w = world(async (_b, _s, i) => (i === 0 ? answers(402, 2052, 'Insufficient balance')() : flux()))
+    expect(madeOf(await makeImages(run(), ask({ model: FLUX, count: 3 }), w.d)).made).toHaveLength(2)
+    expect(w.refusals).toEqual(['credits'])
+  })
+  it('one that can\'t be kept is only logged: the pictures stay', async () => {
+    const w = world(muse, { noteRefusal: async () => { throw new Error('down') } })
+    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    expect(w.logs.some(l => l.event === 'image_refusal_note_failed')).toBe(true)
   })
 })

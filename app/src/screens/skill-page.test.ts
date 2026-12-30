@@ -75,9 +75,9 @@ test('a built-in page offers its example request as a one-tap try strip', async 
 })
 
 /** One of ours as the product's server lists it, in place of a sample skill. */
-async function openOurs(n: string, over: Record<string, unknown>, imagesReady?: boolean) {
+async function openOurs(n: string, over: Record<string, unknown>, imagesReady?: boolean, imageRefusal?: 'credits') {
   const base = agent.read()
-  const data = { ...base, imagesReady, skills: base.skills.map(s => (s.n === 'Reorder check' ? { ...s, n, body: 'Body.', ...over } : s)) }
+  const data = { ...base, imagesReady, imageRefusal, skills: base.skills.map(s => (s.n === 'Reorder check' ? { ...s, n, body: 'Body.', ...over } : s)) }
   vi.spyOn(agent, 'read').mockImplementation(() => data)
   await open(n)
 }
@@ -119,6 +119,16 @@ test("the Images skill says whether images can be made, and its link opens the s
   expect(making()!.textContent).toBe(`On, but not set up for this workspace yet${SUPPORT_LINE}Open image settings`)
   await act(async () => { making()!.querySelector('button')!.click() })
   expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-agent', setGroup: 'Images' })
+})
+
+test('the Images skill says the provider refused, why, and who to write to; an Admin still gets the link', async () => {
+  const words = 'On, but not working: the image provider says there are no credits left'
+  await openOurs('images', {}, true, 'credits')
+  expect(making()!.textContent).toBe(`${words}${SUPPORT_LINE}Open image settings`)
+  act(() => root!.unmount()); host.remove()
+  asMember()
+  await openOurs('images', {}, true, 'credits')
+  expect(making()!.textContent).toBe(`${words}${SUPPORT_LINE}`)
 })
 
 test('a Member reads that an Admin can turn it on only while it is off, who to write to when it is on but not set up, and never a link', async () => {

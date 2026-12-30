@@ -51,6 +51,17 @@ describe('the web switches (failures 1 and 2)', () => {
     for (const on of [true, undefined]) expect(desc(on, false)).toMatch(/^Switched on, but image making isn't set up for this workspace yet\. Write to Inhouse support/)
     for (const ready of [true, false, undefined]) expect(desc(false, ready)).toMatch(/^Switched off\./)
   })
+  it('the Make images row says the provider refused, why and who to write to, unless it is off or not set up at all', () => {
+    const e = env(true)
+    const desc = (imageRefusal: 'credits' | 'login' | 'access', imagesReady = true, on = true) => settingsPage('team-agent', {
+      ...e, agent: { ...e.agent, toggles: { 't:images': on } }, data: { ...e.data, imagesReady, imageRefusal },
+    }).sections.flatMap(s => s.rows).find(r => r.key === 't:images')!.desc
+    expect(desc('credits')).toMatch(/^On, but not working: the image provider says there are no credits left\. Write to Inhouse support/)
+    expect(desc('login')).toMatch(/^On, but not working: the image provider didn't accept the login\. Write to Inhouse support/)
+    expect(desc('access')).toMatch(/^On, but not working: the image provider doesn't allow it for this workspace\. Write to Inhouse support/)
+    expect(desc('credits', false)).toMatch(/^Switched on, but image making isn't set up/)
+    expect(desc('credits', true, false)).toMatch(/^Switched off\./)
+  })
   it('an Admin flips both and edits the website list, a Member none', () => {
     const r = rows('team-agent', true)
     const control = (title: string, can: Can) => allowance(r.find(x => x.title === title)!, can, true)

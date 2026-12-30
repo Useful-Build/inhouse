@@ -5,7 +5,7 @@ import { firstName, listNames, stageLocked } from '../state/derive'
 import { display, nowOf } from '../state/display'
 import { fmtDay, fmtDayWord, fmtTime } from '../lib/format'
 import { skillBySlug, skillSlugs, useCtx, useUi } from '../state/store'
-import { imageMaking } from '../state/image-making'
+import { IMAGE_REFUSED, imageMaking } from '../state/image-making'
 import type { ImageMaking } from '../state/image-making'
 import type { BrandSkillVisibility, SkillDef } from '../agent'
 import { LOGO_KEYS } from '../../shared/logo-keys'
@@ -163,7 +163,7 @@ const changedDay = (at: NonNullable<SkillDef['updatedAt']>): string => {
   return fmtDayWord(at, nowOf(), d) === 'today' ? 'Today' : fmtDay(at, d)
 }
 
-const IMAGE_MAKING_LABEL: Record<ImageMaking, string> = { on: 'On', off: 'Off', 'no-provider': 'On, but not set up for this workspace yet' }
+const IMAGE_MAKING_LABEL: Record<ImageMaking, string> = { on: 'On', off: 'Off', 'no-provider': 'On, but not set up for this workspace yet', ...IMAGE_REFUSED }
 
 /** The "About" rows of a skill's page. */
 export function skillFacts(s: SkillDef): [string, string][] {
