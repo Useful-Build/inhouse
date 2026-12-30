@@ -12,7 +12,7 @@
 // A Stop closes the agent's request, which ends the work here: requests out are dropped, and a picture that lands after
 // its turn is over is deleted.
 import type { ImageAsk, ImageModel, TokenRates } from '../model/image-models.ts'
-import { CUTOUT_MODEL, endingOf, picturesOf, usageMicro } from '../model/image-models.ts'
+import { CUTOUT_MODEL, DEFAULT_IMAGE_MODEL, endingOf, picturesOf, usageMicro } from '../model/image-models.ts'
 import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
 import { IMAGE_CALL_MS, PreSendError, type CallMeta, type ImageUpstream } from '../egress/gateway.ts'
@@ -161,6 +161,15 @@ function refusalOf(status: number, body: string): ImageRefusal | null {
   if (code !== undefined) return REFUSAL_OF_CODE[code]!
   return POLICY_WORDS.test(body) ? null : REFUSAL_OF_STATUS[status] ?? null
 }
+
+/**
+ * Refusals that hold for every model: the gateway or its billing is off (2036, 2042, 2049), it asks for a provider's own
+ * key and has none (2044, a switch of the whole gateway), or the balance they all share is too low (2052, and 2021 in those
+ * words: 2021 is also one provider turning down its own key). Any other can be one model's or one provider's alone.
+ */
+const EVERY_MODEL_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2036|2042|2044|2049|2052)\b/
+const SHARED_BALANCE_WORDS = /insufficient balance; add money to your gateway/i
+const refusesEveryModel = (body: string): boolean => EVERY_MODEL_CODE.test(body) || SHARED_BALANCE_WORDS.test(body)
 
 /** What an error answer means. The body is only searched for a refusal by policy or for payment, never logged or passed on. */
 function failureOf(status: number, body: string): ImageNotMade {
@@ -373,7 +382,7 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
     }
     /** Why the call's other requests aren't sent: they'd be answered the same. */
     let halt: ImageNotMade | null = null
-    /** What the provider's answers said of the account: refused, or good for a picture. */
+    /** What the answers said of image making as a whole: refused, or good for a picture. */
     const account: { refusal: ImageRefusal | null; works: boolean } = { refusal: null, works: false }
 
     const request = async (these: Place[]) => {
@@ -395,7 +404,8 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
           // One that went out and got no answer may have been billed: it stays counted whole, as one that timed out here is.
           if (!wentUnanswered(res.status, text)) spent -= cost
           const why = failureOf(res.status, text)
-          account.refusal ??= refusalOf(res.status, text)
+          // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
+          if (model === DEFAULT_IMAGE_MODEL || refusesEveryModel(text)) account.refusal ??= refusalOf(res.status, text)
           if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
           d.log({ event: 'image_call_refused', model, status: res.status, why, ms: d.now() - since })
           return fail(these, why)

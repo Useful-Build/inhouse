@@ -542,21 +542,39 @@ describe('what is kept of a refusal (failure 8)', () => {
   const answers = (status: number, code: number | string, message: string) => async () => Response.json({ errors: [{ code, message }] }, { status })
   it.each([
     [402, 2052, 'Insufficient unified billing balance for this request.', 'credits'],
-    [402, 2021, 'Payment error', 'credits'],
+    [402, 2021, 'Insufficient balance; add money to your gateway or use BYOK', 'credits'],
     [403, 2049, 'Insufficient balance; add money to your gateway or use BYOK', 'credits'],
-    [429, 'insufficient_quota', 'You exceeded your current quota.', 'credits'],
-    [402, 0, 'Pay first', 'credits'],
-    [401, 2009, 'Provider credentials rejected', 'login'],
     [400, 2044, 'Customer-provided provider credentials are required for this request.', 'login'],
-    [401, 0, 'Who are you', 'login'],
     [403, 2049, 'Unified billing is not enabled for this gateway.', 'access'],
     [403, 2042, 'AI Gateway is not enabled for this account', 'access'],
     [403, 2036, 'This feature is not enabled for this gateway', 'access'],
+  ])('%i, code %s, "%s" holds for every model: kept as %s whichever was asked, once for the whole call', async (status, code, message, kind) => {
+    for (const model of [MUSE, FLUX]) {
+      const w = world(answers(status, code, message))
+      await makeImages(run(), ask({ model, count: 3 }), w.d)
+      expect(w.refusals, model.id).toEqual([kind])
+    }
+  })
+  it.each([
+    [402, 2021, 'Payment error from model using BYOK: insufficient balance', 'credits'],
+    [429, 'insufficient_quota', 'You exceeded your current quota.', 'credits'],
+    [402, 0, 'Pay first', 'credits'],
+    [401, 2009, 'Credential error: your credential is invalid or was rejected by the provider', 'login'],
+    [401, 0, 'Who are you', 'login'],
     [403, 2054, 'Permission denied by the provider', 'access'],
-  ])('%i, code %s, "%s" is kept as %s, once for the whole call', async (status, code, message, kind) => {
-    const w = world(answers(status, code, message))
-    await makeImages(run(), ask({ model: FLUX, count: 3 }), w.d)
-    expect(w.refusals).toEqual([kind])
+    [403, 0, 'Model access denied', 'access'],
+  ])('%i, code %s, "%s" can be one model\'s alone: kept as %s from the default model, and not from another or a cut-out', async (status, code, message, kind) => {
+    const usual = world(answers(status, code, message))
+    await makeImages(run(), ask(), usual.d)
+    expect(usual.refusals).toEqual([kind])
+    const other = world(answers(status, code, message))
+    // The chat still says why its own picture isn't there.
+    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), other.d)).failed).toEqual(['setup'])
+    expect(other.refusals).toEqual([])
+    await lent('outputs/a.png', await picture())
+    const cut = world(answers(status, code, message))
+    await removeBackgrounds(run(), ['outputs/a.png'], cut.d)
+    expect(cut.refusals).toEqual([])
   })
   it('one bad prompt, a full or failing service, and a Stop say nothing of the account', async () => {
     for (const upstream of [refusedPrompt, answers(403, 7003, 'content_policy_violation'), answers(400, 7003, 'Bad shape'), answers(429, 2018, 'Rate limit'), answers(503, 7005, 'Unavailable'), async () => { throw new Error('reset') }]) {

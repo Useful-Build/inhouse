@@ -45,7 +45,8 @@ Settings: Inhouse agent, making images
             it. The row's line says when it's switched off, and when it's on but not set up for this workspace
             (route 9's `imagesReady`), with who to write to. When the provider refuses a picture for the account's sake (no
             credits, a login it didn't accept, not allowed), it says "On, but not working" with that reason, in open tabs
-            too, until a picture works (route 9's `imageRefusal`); one bad prompt or a short outage says nothing here. "Open image settings" elsewhere lands on this group's title
+            too, until a picture works (route 9's `imageRefusal`); one bad prompt, a short outage or a refusal that
+            can be one model's alone (unless it's the default model's) says nothing here. "Open image settings" elsewhere lands on this group's title
   Covered:  e2e/chat-images.spec.ts, e2e/api/make-image.spec.ts, server/mcp/tools/images/tools.test.ts,
             server/images/make.test.ts (the day's limit, which refusals are kept), server/images/refusal.test.ts (kept, served, cleared), src/screens/settings/web-and-spend.test.ts (the row's words),
             src/screens/settings/menu-search.test.ts (search, the link's landing), server/api/settings.test.ts (`imagesReady`)
