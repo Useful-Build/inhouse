@@ -155,7 +155,7 @@ describe('transcribing ahead', () => {
   })
 
   const part = fc.tuple(fc.constantFrom('talk' as const, 'pause' as const), fc.double({ min: 0.3, max: 9, noNaN: true }), fc.constantFrom(null, 'It ended.', 'and then', 'Order 104.'))
-  test.prop([fc.array(part, { minLength: 1, maxLength: 14 })], { numRuns: 60 })('every word is heard once and in order, whatever the model answers and whenever', async parts => {
+  test.prop([fc.array(part, { minLength: 1, maxLength: 14 })])('every word is heard once and in order, whatever the model answers and whenever', async parts => {
     const t = setUp()
     const byText = new Map<string, number[]>()
     let answered = 0
