@@ -37,7 +37,7 @@ Library: gallery cards
             preview: Markdown typeset (headings as plain words, paragraphs, list items: "Friday email", not
             "# Friday email"; the viewer draws a real file with the side panel's view, and the demo's sample as
             written), CSV a table (header and first rows, columns sized to their
-            headers, numbers, dates and weekday or month names, and only as many as fit with those whole; other words such
+            headers, numbers, dates (ISO, `12/21/2026`, `21.12.2026` or by month name) and weekday or month names, and only as many as fit with those whole; other words such
             as order ids and product names may be cut) with
             "N rows" when the whole file was read, Excel the first sheet's first rows with "N sheets" (a formula with no
             stored value reads "Not calculated"), JSON coloured

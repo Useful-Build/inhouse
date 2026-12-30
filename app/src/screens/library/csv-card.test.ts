@@ -7,7 +7,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test } from 'vitest'
 import { CsvFace } from './Previews'
-import { TABLE_PAD, TABLE_TEXT, columnWidths, isNumberCell } from './card-text'
+import { TABLE_PAD, TABLE_TEXT, columnWidths, isDateOrDay, isNumberCell } from './card-text'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -66,6 +66,14 @@ test('a short date or day is never cut beside a long header', () => {
 test('order ids and product names may be cut, so the money column stays', () => {
   const d = drawn('Order,Product,Units,Fee charged\n114-2231,Ridge 30L Pack,4,$96.30\n114-2247,Trail Shell Jacket,3,$72.20\n')
   expect(d.heads).toEqual(['Order', 'Product', 'Units', 'Fee charged'])
+})
+
+test('dates are told in the forms spreadsheets write them, and a version or a fraction is not one', () => {
+  for (const s of ['2026-12-21', '12/21/2026', '12/21/26', '1/5/2026', '21.12.2026', 'Nov 15', 'Monday']) expect(isDateOrDay(s), s).toBe(true)
+  for (const s of ['1.2.10', '10.12.100', '12.21', '1/2', '12/21.2026', '12/21/202', 'v12/21/2026', '114-2231']) expect(isDateOrDay(s), s).toBe(false)
+  const w = columnWidths(['date', 'day', 'orders', 'order_total_usd'], [['12/21/2026', 'Monday', '5', '438.00']])
+  // The date's width in ems, read from the app's Geist file.
+  expect(w[0]).toBeGreaterThanOrEqual(2 * TABLE_PAD + TABLE_TEXT * 5.9)
 })
 
 prop.prop([fc.array(fc.string({ maxLength: 60 }), { minLength: 1, maxLength: 6 }), fc.array(fc.array(fc.string({ maxLength: 60 }), { maxLength: 6 }), { maxLength: 4 })])(

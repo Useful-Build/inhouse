@@ -89,9 +89,12 @@ const whole = (text: string): number => 2 * TABLE_PAD + TABLE_TEXT * ems(text)
 const columnFor = (text: string): number => Math.min(COLUMN_MAX, whole(text))
 const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
 const WEEKDAY = '(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?'
-const DATE_OR_DAY = new RegExp(String.raw`^(?:\d{4}-\d{2}-\d{2}|${WEEKDAY}|${MONTH}(?: \d{1,2}(?:, \d{4})?)?)$`, 'i')
+// Slashes take a two-digit year; dots need four, or a version like 1.2.10 would read as a date.
+const DATE_OR_DAY = new RegExp(String.raw`^(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/(?:\d{2}|\d{4})|\d{1,2}\.\d{1,2}\.\d{4}|${WEEKDAY}|${MONTH}(?: \d{1,2}(?:, \d{4})?)?)$`, 'i')
+/** Whether a cell is a date (ISO, slashed, dotted or by month name) or a weekday or month name. */
+export const isDateOrDay = (s: string): boolean => DATE_OR_DAY.test(s.trim())
 /** A cut number reads as another one, and a cut date or day says nothing, so their columns are never narrower. Other words may be cut. */
-const floorFor = (cell: string): number => (isNumberCell(cell) || DATE_OR_DAY.test(cell.trim()) ? whole(cell) : 0)
+const floorFor = (cell: string): number => (isNumberCell(cell) || isDateOrDay(cell) ? whole(cell) : 0)
 
 /**
  * The columns a table card shows, as widths that fill its sheet (100): from the first, as many as fit with their headers,
