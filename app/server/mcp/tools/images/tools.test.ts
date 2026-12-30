@@ -184,6 +184,7 @@ describe('what the agent reads', () => {
     [{ refused: 'mask_size', mask: { width: 800, height: 600 }, picture: { width: 1000, height: 750 } }, /the mask is 800x600 and the first reference 1000x750/],
     [{ refused: 'mask_size', mask: null, picture: null }, /a size that can't be read/],
     [{ refused: 'stopped' }, /the task was stopped/],
+    [{ refused: 'model_not_set_up', model: 'Muse Image 2.0' }, /Muse Image 2\.0 isn't set up on this account\. Make it with another of the models/],
   ] as [ImagesRefused | { refused: 'day_limit'; left: number }, RegExp][])('%j says no picture was made, and why', async (refused, words) => {
     const r = await door(refused.refused === 'day_limit' ? { ...refused, perDay: 200 } : refused).call({ prompt: 'p', count: 3 })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: refused.refused } })

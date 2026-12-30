@@ -12,13 +12,15 @@
 //  6. a reference is another person's file, goes out in another order, or is silently left out;
 //  7. a picture is fetched from an address inside, over plain http, or with no record of it;
 //  8. a refusal of the account isn't kept, is kept for one bad prompt or a short outage, outlives a picture that worked, or
-//     carries the provider's own words.
+//     carries the provider's own words;
+//  9. a model goes out by another model's route, or a model whose route isn't set up here is paid for, takes a place of
+//     the day's, or stops the other models.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer } from '../do/brand-agent/ports.ts'
 import type { ImageNotMade } from '../../shared/contract/images.ts'
 import { FakeEgressRpc, until } from '../egress/testing/harness.ts'
-import type { ImageUpstream } from '../egress/gateway.ts'
+import { PreSendError, type ImageUpstream } from '../egress/gateway.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
 import { concat, png, pngChunk, tEXt, zlib } from '../files-io/testing/images.ts'
@@ -54,7 +56,7 @@ const picture = () => png([tEXt('n', String(++n))])
 interface World {
   d: ImageDeps
   rpc: FakeEgressRpc
-  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown }[]
+  sent: { body: Record<string, unknown>; signal: AbortSignal; meta: unknown; route: string }[]
   fetched: string[]
   recorded: string[]
   renew: (() => void)[]
@@ -70,7 +72,7 @@ function world(upstream: (body: Record<string, unknown>, signal: AbortSignal, i:
     return upstream(body, init.signal, w.sent.length - 1)
   }
   w.d = {
-    files, library: libraryStore({ db, bucket: env.FILES }), rpc, upstream: call,
+    files, library: libraryStore({ db, bucket: env.FILES }), rpc, upstream: call, directReady: true,
     fetch: (async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input)
       if (url.startsWith('https://cloudflare-dns.com/')) return Response.json(ONE_IP)
@@ -206,6 +208,35 @@ describe('a call that works (failures 1 and 5)', () => {
     expect(w.rpc.callsOf('renewModelCall').map(c => (c.args[2] as { micro: number }).micro)).toEqual([0, 20_000])
     go()
     await p
+  })
+})
+
+describe('the way out (failure 9)', () => {
+  it('Muse goes straight to OpenRouter and every other model and a cut-out through the gateway, each said in its log line', async () => {
+    await lent('outputs/a.png', await picture())
+    const w = world(async body => (body.model === 'meta/muse-image-2' ? muse(body) : flux()))
+    madeOf(await makeImages(run(), ask(), w.d))
+    for (const model of [FLUX, GPT, NANO]) madeOf(await makeImages(run(), ask({ model }), w.d))
+    madeOf(await removeBackgrounds(run(), ['outputs/a.png'], w.d))
+    const routes = [['meta/muse-image-2', 'direct'], ['black-forest-labs/flux-3-1-image', 'gateway'], ['openai/gpt-image-2.6-flare', 'gateway'], ['google/gemini-nano-banana-3', 'gateway'], ['recraft/remove-background', 'gateway']]
+    expect(w.sent.map(s => [s.body.model, s.route])).toEqual(routes)
+    expect(w.logs.filter(l => l.event === 'image_call')).toEqual([MUSE.id, FLUX.id, GPT.id, NANO.id, 'recraft/remove-background'].map((model, i) => ({ event: 'image_call', model, route: routes[i]![1], asked: 1, made: 1, billed: false, ms: 0 })))
+  })
+  it('on an account not set up for it, Muse is refused before a place, the gate or the service is asked, and the others work', async () => {
+    const w = world(flux, { directReady: false })
+    expect(await makeImages(run(), ask({ count: 3 }), w.d)).toEqual({ refused: 'model_not_set_up', model: 'Muse Image 2.0' })
+    expect([w.sent, w.rpc.calls, await rows(), w.refusals]).toEqual([[], [], [], []])
+    expect(await files.imagesMadeSince(dayFrom(NOW))).toBe(0)
+    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).made).toHaveLength(1)
+    expect(w.sent.map(s => s.route)).toEqual(['gateway'])
+  })
+  it('a route that turns out not to be set up when the request is made costs nothing, keeps no file and says so', async () => {
+    const w = world(async () => { throw new PreSendError('the direct image route is not set up on this account') })
+    expect(madeOf(await makeImages(run(), ask({ count: 2 }), w.d))).toEqual({ made: [], failed: ['setup', 'setup'] })
+    expect(booked(w)).toEqual([[0, false]])
+    expect(await rows()).toEqual([])
+    expect(w.logs).toContainEqual({ event: 'image_call_failed', model: MUSE.id, route: 'direct', error: expect.stringContaining('PreSendError'), ms: 0 })
+    expect(w.refusals).toEqual([])
   })
 })
 

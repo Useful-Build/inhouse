@@ -38,7 +38,7 @@ async function tightTurn(h: Harness, chatId: string) {
   let calls = 0
   const files = fileStore({ db: env.DB, bucket: env.FILES })
   const deps: ImageDeps = {
-    files, library: libraryStore({ db: env.DB, bucket: env.FILES }), rpc,
+    files, library: libraryStore({ db: env.DB, bucket: env.FILES }), rpc, directReady: true,
     upstream: async body => {
       asked.push(body.model as string)
       return Response.json({ data: [{ b64_json: btoa(String.fromCharCode(...await png([]))) }] })

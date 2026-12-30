@@ -86,6 +86,7 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'money_held': return refusal(r.refused, `${NOTHING}: other work that's still running holds the rest of the spending limit. ${less} Some of it may be free again once that work ends.`)
     case 'busy': return refusal(r.refused, `${NOTHING}: several calls of this answer are running. Try once more; if it fails again, tell the person.`)
     case 'stopped': return refusal(r.refused, `${NOTHING}: the task was stopped.`)
+    case 'model_not_set_up': return refusal(r.refused, `${NOTHING}: ${r.model} isn't set up on this account. Make it with another of the models, and tell the person that ${r.model} isn't set up yet.`)
   }
 }
 

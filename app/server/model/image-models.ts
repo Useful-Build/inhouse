@@ -39,6 +39,12 @@ export type ImageResolution = (typeof IMAGE_RESOLUTIONS)[number]
 export const IMAGE_BACKGROUNDS = ['transparent', 'opaque'] as const
 export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number]
 
+/**
+ * How a model's requests reach OpenRouter: through the house AI Gateway, which holds the key, or straight to it over the
+ * account's public egress, with a key of the Worker's own (egress/gateway.ts `imageUpstream` says why one model needs that).
+ */
+export type ImageRoute = 'gateway' | 'direct'
+
 /** The most pictures one call may ask for: the most Muse makes in one request. */
 export const IMAGE_COUNT_MAX = 10
 
@@ -77,6 +83,7 @@ export interface ImageModel {
   keepsShape: boolean
   /** Whether one request makes several pictures. If not, each picture is a request of its own. */
   several: boolean
+  route: ImageRoute
   /** The most one picture is taken to cost: what the gate holds for it, and its price when an answer names none. `first`: only for an edit with a mask. */
   worstMicro(ask: ImageOptions & { prompt: string; references: number; first?: PixelSize }): number
   /** The request's body; `n`: how many pictures it makes (always 1 unless `several`). */
@@ -142,14 +149,14 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'meta/muse-image-2.0': {
     id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', short: 'Muse',
     best: 'about 1 cent a picture: everyday product scenes and photoreal shots',
-    maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true,
+    maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true, route: 'direct',
     worstMicro: () => 10_000,
     body: (ask, n) => request('meta/muse-image-2', ask.references, { prompt: ask.prompt, n, aspect_ratio: aspectOf(ask, IMAGE_ASPECTS), output_format: 'jpeg' }),
   },
   'black-forest-labs/flux-3.1-image': {
     id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', short: 'FLUX',
     best: 'the one with a `mask`, which locks the product as it is in the photo (1.5 to 11 cents by the photo\'s size), and a second look for editorial or film-style photography (about 1.5 cents)',
-    maxReferences: 10, maxWithMask: 9, aspects: FLUX_ASPECTS, takes: ['mask'], keepsShape: true, several: false,
+    maxReferences: 10, maxWithMask: 9, aspects: FLUX_ASPECTS, takes: ['mask'], keepsShape: true, several: false, route: 'gateway',
     worstMicro: ask => fluxTier(ask.first).micro,
     body: ask => request('black-forest-labs/flux-3-1-image', ask.references, {
       prompt: ask.prompt, quality: 'low',
@@ -161,7 +168,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'openai/gpt-image-2.6-flare': {
     id: 'openai/gpt-image-2.6-flare', name: 'GPT Image 2.6 Flare', short: 'GPT Image',
     best: 'about 2 cents at low quality, more with references: a lot of text in the picture, and made objects on a transparent background',
-    maxReferences: 16, aspects: ['1:1', '3:2', '2:3'], takes: ['quality', 'background'], keepsShape: false, several: false,
+    maxReferences: 16, aspects: ['1:1', '3:2', '2:3'], takes: ['quality', 'background'], keepsShape: false, several: false, route: 'gateway',
     worstMicro: ask => worstOf(GPT_RATES, ask.prompt, ask.references, GPT_REFERENCE_TOKENS, GPT_TOKENS[ask.quality ?? 'low'][(ask.aspect ?? '1:1') === '1:1' ? 0 : 1]),
     // At these three shapes and no `size`, the pictures are the three sizes above.
     body: ask => request('openai/gpt-image-2.6-flare', ask.references, {
@@ -171,7 +178,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   'google/nano-banana-3': {
     id: 'google/nano-banana-3', name: 'Nano Banana 3', short: 'Nano Banana',
     best: 'about 4 cents at 1K: hard edits, scenes with many products, and up to 4K',
-    maxReferences: 14, aspects: NANO_ASPECTS, takes: ['resolution', 'background'], keepsShape: true, several: false,
+    maxReferences: 14, aspects: NANO_ASPECTS, takes: ['resolution', 'background'], keepsShape: true, several: false, route: 'gateway',
     worstMicro: ask => worstOf(NANO_RATES, ask.prompt, ask.references, NANO_REFERENCE_TOKENS, NANO_TOKENS[ask.resolution ?? '1K'], NANO_THINKING_TOKENS),
     body: ask => request('google/gemini-nano-banana-3', ask.references, {
       prompt: ask.prompt, resolution: ask.resolution ?? '1K', aspect_ratio: aspectOf(ask, NANO_ASPECTS), background: ask.background ?? 'auto',
@@ -184,7 +191,7 @@ export const endingOf = (body: Record<string, unknown>): 'jpg' | 'png' => (body.
 
 /** The model `remove_background` calls: one picture in, its cut-out back as a transparent PNG. */
 export const CUTOUT_MODEL = {
-  id: 'recraft/remove-background', name: 'Recraft Remove Background', micro: 10_000,
+  id: 'recraft/remove-background', name: 'Recraft Remove Background', micro: 10_000, route: 'gateway',
   body: (image: string): Record<string, unknown> => request('recraft/remove-background', [image], {}),
 } as const
 
