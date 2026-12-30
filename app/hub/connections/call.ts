@@ -254,6 +254,12 @@ const STEP_NAMES: Record<string, string> = { 'server/discover': 'discover', init
 export const wireSteps = (wire: readonly WireEvent[]): string =>
   wire.slice(0, 12).map(e => `${e.rpc === null ? e.method.slice(0, 6).toLowerCase() : STEP_NAMES[e.rpc] ?? 'other'}:${e.fate}:${e.answer ?? ''}:${e.status ?? ''}@${e.atMs ?? ''}+${e.ms ?? ''}`).join(' ')
 
+/**
+ * Whether a failed call leaves its era in doubt, so the record forgets it and the next call probes: the handshake never
+ * finished, or the answer is one that also drops the cached verdict (sdk.ts).
+ */
+const eraInDoubt = (f: McpFail): boolean => f.sent === 'no' || f.reason === 'version' || f.reason === 'rejected' || f.reason === 'malformed'
+
 async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<CallResult> {
   const manifests = await loadManifests()
   /** The record as this call's checks judge it: a tool that always asks does, whatever level is stored. */
@@ -541,14 +547,20 @@ async function oneCall(host: CallHost, req: ConnectionCallRequest): Promise<Call
         // its own. On a shared connection every member's reads share the session, as they share the credential.
         const markOf = (token: Envelope | null) => `${r0.policyRev}|${token === null ? '' : `${token.kid}.${token.iv}`}`
         let sentMark = markOf(used)
+        // The era the last list found, so a cold object's first call needn't probe for it. A pinned one is in the cache.
+        const recordedEra = r0.binding.era === 'legacy' && manifest?.era !== 'legacy' ? r0.binding.era : undefined
         const kept = req.kind === 'read' ? host.eras.session(endpoint, r0.generation, sentMark, started) : null
         const o: McpCallOk | McpFail = await renewingOn401(t => {
           // The run after a renewal sends the token the record holds now.
           if (t !== target) sentMark = markOf(host.read()?.token ?? null)
-          return sdkCallTool(sdk, t, { tool: definition, args, mode: req.kind, session: kept, ...(once ? { once } : {}), ...(budget ? { budget } : {}), ...(!budget && takesInlinePictures(manifest, tool.name) ? { pictures: true as const } : {}) })
+          return sdkCallTool(sdk, t, { tool: definition, args, mode: req.kind, session: kept, ...(recordedEra ? { recordedEra } : {}), ...(once ? { once } : {}), ...(budget ? { budget } : {}), ...(!budget && takesInlinePictures(manifest, tool.name) ? { pictures: true as const } : {}) })
         })
         if (o.kind === 'ok' && o.session) host.eras.keep(o.session, sentMark, host.now())
         else if (kept) host.eras.forget(kept)
+        if (recordedEra) {
+          const era = o.kind === 'ok' ? o.era : eraInDoubt(o) ? null : recordedEra
+          if (era !== recordedEra) host.commit(fence, r => ({ ...r, binding: { ...r.binding, era } }))
+        }
         const ms = Math.max(0, host.now() - started)
         const code = o.kind === 'ok' ? (o.isError ? 'tool_error' : 'ok') : o.reason
         // Where the time went: the address checks, how many requests left, the era, and whether the handshake was
