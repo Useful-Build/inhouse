@@ -13,7 +13,7 @@
 - **Asks before it acts.** Changes wait for a yes, unless that kind of action is already allowed.
 - **Answers across tools.** Ask about orders, stock or refunds and get one answer with its sources.
 - **Runs routines.** Turn any request into a scheduled job, in plain words.
-- **Works in Slack.** Tag it in a channel, get the answer in the thread and approve work there.
+- **Works in Slack, with your connected tools.** Tag it in a channel an Admin picked, or message it directly. It answers in the thread from the same tools as the app, with tables, charts and files, and you follow up there without tagging it again. A change still waits for a yes, on a card in the thread. People link their own Slack account, and a channel only gets the team's shared tools and memory.
 - **Takes dictation.** The speech model runs in your browser, so a recording never leaves your computer.
 
 It's built for ecommerce first, with connectors such as Shopify, ShipBob, Slack and Triple Whale, and it can connect to other tools over MCP. Each company gets its own deployment, with its own data and sign-in.
