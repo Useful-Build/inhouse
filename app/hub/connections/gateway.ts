@@ -124,21 +124,20 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
     // Added again, not counted down: an overlapping prepare may have made the room, or taken it.
     const evicted = await evictClosed(deps, scope)
     added = evicted.ok ? await add() : evicted
-    if (!added.ok || added.value === 'cap') {
-      // Not marked listed, never credentialed: abandoned, so the slug may be prepared again later (its generation continues).
-      // Then, as a remove does (tombstone, then unlist), any entry another prepare's stale branch added for this
-      // generation is taken out, up to it: the tombstone is at generation + 1 and a newer live record starts past that, so
-      // no live listed record's entry can go.
-      const abandoned = await settledAnswer(object.abandonConnection(accountId, generation))
-      if (!abandoned.ok) return abandoned
-      if (abandoned.value.abandoned) {
-        const unlisted = await settledAnswer(deps.index().indexRemove(accountId, generation))
-        if (!unlisted.ok) return unlisted
-      }
-      return added.ok ? err('invalid_args', 'connections_cap') : added
-    }
   }
-  if (!added.ok) return added
+  if (!added.ok || added.value === 'cap') {
+    // Not marked listed, never credentialed: abandoned, so the slug may be prepared again later (its generation continues).
+    // Then, as a remove does (tombstone, then unlist), any entry another prepare's stale branch added for this
+    // generation is taken out, up to it: the tombstone is at generation + 1 and a newer live record starts past that, so
+    // no live listed record's entry can go. The index's own error is answered first, whatever the clean-up says.
+    const abandoned = await settledAnswer(object.abandonConnection(accountId, generation))
+    if (!abandoned.ok) return added.ok ? abandoned : added
+    if (abandoned.value.abandoned) {
+      const unlisted = await settledAnswer(deps.index().indexRemove(accountId, generation))
+      if (!unlisted.ok) return added.ok ? unlisted : added
+    }
+    return added.ok ? err('invalid_args', 'connections_cap') : added
+  }
   // THE INVARIANT (index.ts): every live record marked `listed` has an index entry at least the generation that first
   // marked it listed (a disconnect or a credential change moves the record on and keeps it listed, while the entry stays
   // at the older generation), and the index never loses a live record's entry. Two rules hold it:

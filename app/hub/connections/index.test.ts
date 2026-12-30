@@ -478,6 +478,15 @@ describe('the calls a prepare makes', () => {
     expect(w.calls).toEqual(['mcp:helpdesk.prepareConnection', `${INDEX_OBJECT}.indexAdd`, 'mcp:helpdesk.markListed'])
   })
 
+  it('an index that answers the add with an error leaves the slug free: another binding may take it', async () => {
+    const w = world()
+    w.around = async (_a, method, call) => (method === 'indexAdd' ? ({ ok: false, error: { code: 'rate_limited', message: 'rate limited' } } as never) : call())
+    expect(await prep(w, 'helpdesk')).toMatchObject({ ok: false, error: { code: 'rate_limited' } })
+    w.around = (_a, _m, call) => call()
+    expect(await prep(w, 'helpdesk', binding(KEYED, { path: 'key' }))).toMatchObject({ ok: true, value: { generation: 3 } })
+    expect(await listedIds(w)).toEqual(['mcp:helpdesk'])
+  })
+
   it('at the cap, a failed read of the list leaves the slug free: another binding may take it', async () => {
     const w = world()
     for (let i = 0; i < CONNECTION_CAPS.perBrand; i++) expect((await prep(w, `tool${i}`)).ok).toBe(true)
