@@ -46,10 +46,12 @@ export function TryAsking({ questions, onAsk }: { questions: readonly string[]; 
     <DetailSection title="Try asking">
       <div className="grid grid-cols-asks gap-3">
         {questions.map(q => (
-          <button key={q} type="button" data-try-asking onClick={() => onAsk(q)}
-            className="group/ask flex min-h-29 cursor-pointer flex-col justify-between gap-4.5 rounded-plugin-card bg-tile p-4 text-left text-md leading-menu text-pretty transition duration-320 ease-plugin hover:-translate-y-0.5 hover:bg-card hover:shadow-plugin-lift dark:hover:bg-tile-hover">
-            {keepUnitsTogether(q)}
-            <Icon name="arrow_forward" size={20} className="text-muted-foreground transition duration-320 ease-plugin group-hover/ask:translate-x-0.75 group-hover/ask:text-brand" />
+          // The button takes the hover and never moves: a card that lifted itself would slide out from under a pointer at its edge.
+          <button key={q} type="button" data-try-asking onClick={() => onAsk(q)} className="group/ask flex cursor-pointer flex-col rounded-plugin-card text-left">
+            <span data-card-face className="flex min-h-29 flex-1 flex-col justify-between gap-4.5 rounded-plugin-card bg-tile p-4 text-md leading-menu text-pretty transition duration-320 ease-plugin group-hover/ask:-translate-y-0.5 group-hover/ask:bg-card group-hover/ask:shadow-plugin-lift dark:group-hover/ask:bg-tile-hover">
+              {keepUnitsTogether(q)}
+              <Icon name="arrow_forward" size={20} className="text-muted-foreground transition duration-320 ease-plugin group-hover/ask:translate-x-0.75 group-hover/ask:text-brand" />
+            </span>
           </button>
         ))}
       </div>

@@ -566,13 +566,14 @@ Tools: list and pages
             Admin has every control (Pause access, Disconnect, Remove, Add by address, whose sign-in brings an Admin
             back to the brand's host), a Member none (refused at routes 69, 71, 72, 165 and 171); a failed Remove tells
             once in plain words, and one another admin already removed reads the list again so its row leaves; only a
-            card that opens a page or adds a tool lifts under the pointer; the list neither scrolls sideways nor
+            card that opens a page or adds a tool lifts under the pointer, and stays lifted with the pointer resting at its edge
+            (the box that takes the hover never moves; the same on a plugin page's "Try asking" cards); the list neither scrolls sideways nor
             clips a name or what's wrong at 1440 and 1100 px, where an unfinished card's button stays beside its name
   Covered:  e2e/tools-list.spec.ts (the sections, their order and counts, folding, the Connected view, a category, a card's menu, the words on who connects a tool; descriptions match the search),
             src/shell/TopBar.test.ts (the disconnected banner with and without a login the app can start),
             hub/connections/evict.test.ts (at the cap, unfinished connects at closed servers make room, nothing else does),
             src/screens/tools/tools-page.test.ts (a failed tools read: the error with Retry, no Connect, Retry brings it back;
-            an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, the Connected view's categories, a long section, a card's menu, Remove on an unfinished card; the custom-tools Retry over drawn rows: no skeleton while it reads), src/agent/http/client.test.ts (a retry over a
+            an unreadable list counts and claims nothing, a Connected search that matches elsewhere, the category menu, the Connected view's categories, a long section, a card's menu, Remove on an unfinished card; the custom-tools Retry over drawn rows: no skeleton while it reads), src/ui/card-lift.test.ts (a plugin card and a "Try asking" card lift a layer inside the hover target), src/agent/http/client.test.ts (a retry over a
             held list stays ready, an empty one goes loading, a failed re-read keeps the held list),
             e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts

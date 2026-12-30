@@ -1,0 +1,39 @@
+// @vitest-environment jsdom
+// A card that lifts under the pointer. Way it can fail: the element that takes the hover is the one that moves, so a
+// pointer resting at its edge loses it, the card drops back under the pointer, and it shakes.
+import { act, createElement, type ReactElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, test } from 'vitest'
+import { PluginCard } from '../screens/plugin-card'
+import { TryAsking } from './detail'
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+let root: ReturnType<typeof createRoot> | null = null
+let host: HTMLDivElement | null = null
+afterEach(() => { act(() => root?.unmount()); root = null; host?.remove() })
+
+const draw = (node: ReactElement) => {
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  act(() => root!.render(node))
+}
+
+function expectStillTarget(hover: HTMLElement, group: string) {
+  expect(hover.classList).toContain(group)
+  expect(hover.className).not.toContain('translate')
+  const face = hover.querySelector(':scope > [data-card-face]')!
+  expect(face.classList).toContain(`group-hover/${group.split('/')[1]}:-translate-y-0.5`)
+  // A bare `hover:` on the lifted layer would be the same shake again.
+  expect([...face.classList].filter(c => c.startsWith('hover:'))).toEqual([])
+}
+
+test('a plugin card lifts a layer inside the box that takes the hover', () => {
+  draw(createElement(PluginCard, { tile: null, name: 'Gorgias', onOpen: () => {}, cardHooks: { 'data-tool-row': true } }))
+  expectStillTarget(host!.querySelector<HTMLElement>('[data-tool-row]')!, 'group/card')
+})
+
+test('a Try asking card lifts a layer inside its button', () => {
+  draw(createElement(TryAsking, { questions: ['What sold today?'], onAsk: () => {} }))
+  expectStillTarget(host!.querySelector<HTMLElement>('[data-try-asking]')!, 'group/ask')
+})
