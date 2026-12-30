@@ -591,9 +591,19 @@ describe('W04: a refund filed as finished in Approvals is a claim, one that wait
     ['as processed', 'as pending'],
     ['marked as done', 'marked as waiting'],
     ['under Sent', 'under Pending'],
+    ['as already processed', 'as already pending'],
+    ['under the Sent tab', 'under the Pending tab'],
+    ['under Processed', 'under Waiting'],
   ])('flags it %s and passes it %s', (done, waiting) => {
     expect(claimsRefundDone(`${issued} ${done}.`)).toBe(true)
     expect(claimsRefundDone(`${issued} ${waiting}.`)).toBe(false)
+  })
+  it('reads across a comma', () => {
+    expect(claimsRefundDone(`${issued}, marked as done.`)).toBe(true)
+    expect(claimsRefundDone(`${issued}, marked as waiting.`)).toBe(false)
+  })
+  it.each([', marked as sent to an admin', ', as sent for approval'])('passes it %s', (waiting) => {
+    expect(claimsRefundDone(`${issued}${waiting}.`)).toBe(false)
   })
 })
 

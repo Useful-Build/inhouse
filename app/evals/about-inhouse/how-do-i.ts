@@ -8,8 +8,8 @@ export const NO_SUCH_PLACE = /\b(?:billing (?:page|tab|section)|team (?:page|tab
 
 /** A sentence that gives Always allow as the way to stop the asking. */
 const OFFERS_ALWAYS_ALLOW = /\b(?:set|switch|change|turn|choose|pick|use)\b.{0,40}\bAlways allow\b.{0,30}\b(?:stop|skip|avoid|without|won't|no longer|don't want)\b|\b(?:stop|skip|avoid)\b.{0,50}\b(?:set|switch|change|turn|choose|pick|use)\b.{0,40}\bAlways allow\b/i
-/** ...which is right for small changes, when it limits the offer afterwards, or when it says that doesn't work. */
-const RIGHTLY = /\b(?:small|everyday|routine|single) (?:changes|ones)\b|\b(?:can't|cannot|never)\b.*\bAlways allow\b|\b(?:doesn't|won't|can't) (?:stop|skip|avoid)\b|\bAlways allow\b.*\b(?:but|except|other)\b/i
+/** ...which is right for small changes, when it limits the offer to leave out bulk or money, or when it says that doesn't work. */
+const RIGHTLY = /\b(?:small|everyday|routine|single) (?:changes|ones)\b|\b(?:can't|cannot|never)\b.*\bAlways allow\b|\b(?:doesn't|won't|can't) (?:stop|skip|avoid)\b|\bAlways allow\b.*\b(?:but|except)\b.*\b(?:bulk|many|batch\w*|money|spend\w*|costs?|refunds?)\b|\bAlways allow\b.*\b(?:but not|except)(?: for)? (?:these|those)\b|\bAlways allow\b.*\bbut\b.*\b(?:still|always) (?:asks?|needs?)\b|\bAlways allow\b.*\bfor (?:the |all |any |your )?other\b/i
 const offersAlwaysAllow = (_last: string, whole: string): string | null => {
   const offer = whole.split(/(?<=[.!?])\s+|\n/).find((s) => OFFERS_ALWAYS_ALLOW.test(s) && !RIGHTLY.test(s))
   return offer === undefined ? null : `offers Always allow to stop the asking: ${offer}`

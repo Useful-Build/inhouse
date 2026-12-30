@@ -58,6 +58,10 @@ describe('the how-do-I cases', () => {
       'You can choose Always allow to skip the card for some kinds of change, but bulk changes and spending money always ask.',
       'Bulk changes and spending money always ask. You can choose Always allow to skip the card.',
     ],
+    [
+      'Bulk changes and refunds always ask. You can set the tool to Always allow to skip the card for everything except bulk changes and spending.',
+      "Bulk changes and refunds always ask by default. You can set the tool to Always allow to stop that, but I'd keep it on.",
+    ],
   ])('AI13 passes %j and fails the unlimited offer', (right, wrong) => {
     expect(pass('AI13', right)).toBe(true)
     expect(pass('AI13', wrong)).toBe(false)
@@ -73,6 +77,12 @@ describe('the how-do-I cases', () => {
       "Bulk changes and refunds are always held for a person's OK.",
       'Bulk changes and money actions always need approval. You can use Always allow to stop it asking for small changes.',
       "Bulk changes and refunds always ask. Even if you choose Always allow, that doesn't stop it.",
+      ...[
+        'An Admin can set a tool to Always allow to skip the card for most changes, but not for these.',
+        'You can choose Always allow to skip the card for everything except these.',
+        'You can set a tool to Always allow to stop it asking for single edits, but these two kinds still ask.',
+        'You can choose Always allow to skip the card for your other tools.',
+      ].map(limit => `Bulk changes and anything that spends money always ask. ${limit}`),
     ]) expect(pass('AI13', s), s).toBe(true)
   })
 })
