@@ -26,6 +26,20 @@ export async function joined(files, gap = 0, seconds = Infinity) {
   return all.slice(0, Math.min(all.length, seconds * RATE))
 }
 
+/** `seconds` of the room the clip was said in: its quietest fifth of a second, there and back again. Nobody stops talking into nothing. */
+export function room(audio, seconds) {
+  const blocks = blocksOf(audio)
+  const levels = blocks.map(loudness)
+  let from = 0
+  let quietest = Infinity
+  for (let i = 0; i + 10 <= blocks.length; i++) {
+    const level = Math.max(...levels.slice(i, i + 10))
+    if (level < quietest) { quietest = level; from = i * BLOCK }
+  }
+  const length = 10 * BLOCK
+  return Float32Array.from({ length: Math.round(seconds * RATE) }, (_, i) => audio[from + (i % (2 * length) < length ? i % length : length - 1 - i % length)])
+}
+
 /** Without what's quiet after the last word, so "Stop, half a second after the last word" means that. */
 export function toLastWord(audio, silence) {
   for (let end = audio.length; end > BLOCK; end -= BLOCK) if (loudness(audio.subarray(end - BLOCK, end)) >= silence) return audio.slice(0, end)

@@ -2,7 +2,7 @@
 // clip, played at the speed people talk.
 import { makeDeviceEngine } from '@code/src/dictation/device-engine.ts'
 import { SILENCE } from '@code/src/dictation/pauses.ts'
-import { joined, RATE, toLastWord } from './sound.js'
+import { joined, RATE, room, toLastWord } from './sound.js'
 
 /** What the page and the app's worker said to each other, and when. */
 let heard = []
@@ -51,8 +51,11 @@ window.harness = {
       await context.resume()
       const microphone = context.createMediaStreamDestination()
       navigator.mediaDevices.getUserMedia = async () => microphone.stream
-      const buffer = context.createBuffer(1, audio.length, RATE)
+      const rest = room(audio, lag + 1)
+      const buffer = context.createBuffer(1, audio.length + rest.length, RATE)
       buffer.copyToChannel(audio, 0)
+      buffer.copyToChannel(rest, 0, audio.length)
+      const said = audio.length / RATE
       const source = context.createBufferSource()
       source.buffer = buffer
       source.connect(microphone)
@@ -61,7 +64,7 @@ window.harness = {
       const start = context.currentTime + 0.05
       source.start(start)
       let loudest = 0
-      await until(() => { loudest = Math.max(loudest, listening.level()); return context.currentTime >= start + buffer.duration + lag }, 'the clip to end')
+      await until(() => { loudest = Math.max(loudest, listening.level()); return context.currentTime >= start + said + lag }, 'the clip to end')
       const stop = performance.now()
       const text = await listening.finish()
       const ms = performance.now() - stop
@@ -69,7 +72,7 @@ window.harness = {
       if (text === '') throw new Error('No text came back')
       // Let work nobody waits for finish, so the next dictation starts on an idle worker.
       await new Promise(resolve => setTimeout(resolve, 1500))
-      return { seconds: buffer.duration, lag, ms, text, isolated: crossOriginIsolated, log: heard.map(h => ({ ...h, at: Math.round(h.at - stop) })) }
+      return { seconds: said, lag, ms, text, isolated: crossOriginIsolated, log: heard.map(h => ({ ...h, at: Math.round(h.at - stop) })) }
     } finally { await context.close() }
   },
   bench: ({ gpu, ...job }) => new Promise((resolve, reject) => {
