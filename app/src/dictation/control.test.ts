@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+// One composer's dictation against its field, with an engine that answers when the test says. It would fail if text from a
+// dictation that was cancelled still landed, or if a change made while the words write themselves in was undone.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { DictationEngine } from './engine'
+
+const env = vi.hoisted(() => ({ answers: [] as ((text: string) => void)[] }))
+vi.mock('../agent', () => ({
+  agent: {
+    dictation: async (): Promise<DictationEngine> => ({
+      canRun: () => true, ready: async () => {}, status: () => ({ state: 'ready', share: 1, left: '' }), subscribe: () => () => {},
+      download() {}, cancelDownload() {},
+      listen: async () => ({ level: () => 0, cancel() {}, finish: () => new Promise<string>(done => { env.answers.push(done) }) }),
+    }),
+  },
+}))
+vi.mock('../state/store', () => ({ useUi: { getState: () => ({ showToast() {} }) } }))
+vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+vi.stubGlobal('DOMMatrixReadOnly', class { m41 = 0 })
+vi.stubGlobal('matchMedia', () => ({ matches: true }))
+Element.prototype.animate = () => ({ cancel() {} }) as unknown as Animation
+
+const { DictationControl } = await import('./control')
+
+let draft: string
+let field: HTMLTextAreaElement
+let control: InstanceType<typeof DictationControl>
+const settled = () => new Promise(done => { setTimeout(done) })
+const press = (key: string) => { field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })) }
+
+beforeEach(() => {
+  env.answers = []
+  document.body.innerHTML = '<div id="page"><textarea></textarea><div><div id="ink"></div></div></div>'
+  field = document.querySelector('textarea')!
+  field.value = draft = 'Draft I keep'
+  control = new DictationControl({
+    flex: () => false, open: () => true, box: () => null, field: () => field, value: () => draft, set: value => { draft = value },
+    scope: () => 'today', names: () => new Set(),
+  })
+  control.setInk(document.querySelector<HTMLElement>('#ink'))
+  // As React does: a render puts the draft it knows back into the field, and it hears of a change at the page's root.
+  control.subscribe(() => { if (field.value !== draft) field.value = draft })
+  document.querySelector('#page')!.addEventListener('input', () => { draft = field.value; control.movedOn() })
+})
+afterEach(() => { control.dispose() })
+
+async function dictate() {
+  await control.press()
+  expect(control.view().phase).toBe('recording')
+}
+
+test('text that was ready when they cancelled never lands, nor in the next dictation', async () => {
+  await dictate()
+  press('Enter')
+  expect(control.view().phase).toBe('finishing')
+  env.answers[0]!('Cancelled words.')
+  press('Escape')
+  await settled()
+  expect([control.view().phase, draft, field.value]).toEqual(['idle', 'Draft I keep', 'Draft I keep'])
+
+  await dictate()
+  press('Enter')
+  press('Escape')
+  await dictate()
+  env.answers[1]!('Late words.')
+  await settled()
+  expect([control.view().phase, draft]).toEqual(['recording', 'Draft I keep'])
+  press('Enter')
+  env.answers[2]!('and these.')
+  await settled()
+  expect(draft).toBe('Draft I keep and these.')
+})
+
+test('a change made without a key while the words write themselves in is kept', async () => {
+  await dictate()
+  press('Enter')
+  env.answers[0]!('and these.')
+  await settled()
+  expect([control.view().layered, draft]).toEqual([true, 'Draft I keep and these.'])
+  field.value = 'Something else'
+  field.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  expect([control.view().layered, draft, field.value]).toEqual([false, 'Something else', 'Something else'])
+})
