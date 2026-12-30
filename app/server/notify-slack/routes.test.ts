@@ -6,7 +6,9 @@
 //  4. a change lands without its one audit line, or a no-op save writes a line;
 //  5. (Stage 1 M2-N, Q3 = A) marking a channel for alerts doesn't give the brand's grant to post there, gives it when it
 //     mustn't (the operation off, Slack not connected, a re-save that doesn't move the mark),
-//     or moving the mark off doesn't take it back; the list doesn't show the grant with its scope and daily limit.
+//     or moving the mark off doesn't take it back; the list doesn't show the grant with its scope and daily limit;
+//  6. turning posting off (`post`) moves the alerts, ends the morning summary's grant or writes no line; turning it on
+//     from a stale list, by a Member or without Slack gives it, or says it did.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { ErrorBodySchema } from '../../shared/contract/common.ts'
@@ -373,6 +375,65 @@ describe('routes F, G and H', () => {
       expect((await grants()).filter(x => x.revoked_at_ms === null)).toEqual([])
       expect((await list()).channels).toEqual([{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }])
     }
+
+    it('posting is turned off and on again where the mark stays, and nothing else changes', async () => {
+      await brand()
+      const { hub } = fakeHub()
+      const p = await admin()
+      await db.prepare('DELETE FROM notify_channels').run()
+      const LIST = { channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001' }
+      const live = async () => (await grants()).filter(x => x.revoked_at_ms === null).map(x => x.per_day).sort()
+      const save = async (body: object) => json(await put(p, hub, { ...LIST, ...body, ifRev: await rev() }))
+      await save({ summaryChannelId: 'C0TEST0001' })
+      expect(await live()).toEqual([1, 50])
+      const since = await lastLine()
+      const channelLines = (await lines()).length
+      const off = await save({ post: false })
+      expect(off).toMatchObject({ status: 200, body: { channels: [{ channelId: 'C0TEST0001', alerts: true, summary: { on: true } }] } })
+      expect((off.body.channels as object[])[0]).not.toHaveProperty('permission')
+      expect(await live()).toEqual([1])
+      // A save that says nothing about posting leaves it off.
+      await save({})
+      expect(await live()).toEqual([1])
+      expect((await save({ post: true })).body.channels).toMatchObject([{ alerts: true, permission: { scope: '#ops-alerts', perDay: 50 }, summary: { on: true } }])
+      // On already: the grant it has stays.
+      await save({ post: true })
+      expect(await live()).toEqual([1, 50])
+      expect((await permissionLines(since)).map(l => [l.action, l.reason ?? null, l.perDay ?? null])).toEqual([['permission.revoked', 'removed', null], ['permission.granted', null, 50]])
+      expect((await lines()).length).toBe(channelLines)
+    })
+
+    it('posting is turned on only by an Admin, from the latest list, for an alerts channel and with Slack connected', async () => {
+      await brand()
+      const { hub } = fakeHub()
+      const p = await admin()
+      await db.prepare('DELETE FROM notify_channels').run()
+      const LIST = { channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001' }
+      // A mark that says no to posting gives no grant.
+      expect((await put(p, hub, { ...LIST, post: false, ifRev: await rev() })).status).toBe(200)
+      const now = await rev()
+      expect((await put(p, hub, { ...LIST, post: true, ifRev: now - 1 })).status).toBe(409)
+      expect((await put(await memberP(), hub, { ...LIST, post: true, ifRev: now })).status).toBe(403)
+      expect((await put(p, hub, { channelIds: ['C0TEST0001'], post: true, ifRev: now })).status).toBe(400)
+      await db.prepare("UPDATE connector_accounts SET disconnected_at_ms = connected_at_ms + 1 WHERE account_id = 'mcp:teamslack'").run()
+      expect(await json(await put(p, hub, { ...LIST, post: true, ifRev: now }))).toMatchObject({ status: 503, body: { error: { reason: 'slack_not_connected' } } })
+      expect([await grants(), await rev()]).toEqual([[], now])
+    })
+
+    it('a save that lands between the read and the write leaves posting as that save left it', async () => {
+      await brand()
+      const p = await admin()
+      const who = (p as Extract<Principal, { kind: 'person' }>).memberId
+      await db.prepare('DELETE FROM notify_channels').run()
+      const at = () => ({ actorId: who, requestId: reqId(), nowMs: Date.now() })
+      const save = (post: boolean, ifRev: number) => stores.notify.save({ channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts' }], alertsChannelId: 'C0TEST0001', post, ifRev, slackAccountId: 'mcp:teamslack' }, at())
+      await save(false, await rev())
+      const read = await rev()
+      const both = await Promise.all([save(true, read), save(false, read)])
+      expect(both.filter(r => 'ok' in r)).toHaveLength(1)
+      expect(await rev()).toBe(read + 1)
+      expect((await grants()).filter(x => x.revoked_at_ms === null)).toHaveLength('ok' in both[0] ? 1 : 0)
+    })
 
     it('a stale save gives no grant', async () => {
       await brand()

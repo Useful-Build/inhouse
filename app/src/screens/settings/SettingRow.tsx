@@ -74,7 +74,13 @@ export function RowButton({ row, onAsk }: { row: Row; onAsk: (a: Ask) => void })
 
 /** A row's switch. `on` comes from the toggles, or the row's default. */
 export function RowSwitch({ row, on }: { row: Row; on: boolean }) {
-  return <Switch on={on} label={row.title} onChange={() => { const write = agent.setToggle(row.key!, !on); tell(write, row); sayWhenSaved(row.key!, write) }} />
+  return <Switch on={on} label={row.title} onChange={() => {
+    // Left enabled while its save is on the way (a disabled switch drops the keyboard's focus); a second press waits.
+    if (row.save) { if (!row.busy) void saveRow(row, on ? 'off' : 'on'); return }
+    const write = agent.setToggle(row.key!, !on)
+    tell(write, row)
+    sayWhenSaved(row.key!, write)
+  }} />
 }
 
 /** "Change photo", which becomes a menu with Remove once there is one. Saved through the agent, so every avatar updates at once. */

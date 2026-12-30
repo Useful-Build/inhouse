@@ -13,6 +13,6 @@ export function useNotifyChannels(active: boolean, canEdit: boolean): NotifyView
   const snap = useSyncExternalStore(st.subscribe, st.getSnapshot)
   return {
     ...snap, status: active ? snap.status : 'idle', canEdit,
-    add: st.add, remove: st.remove, setAlerts: st.setAlerts, setSummary: st.setSummary, retry: () => void st.retry(),
+    add: st.add, remove: st.remove, setAlerts: st.setAlerts, setSummary: st.setSummary, setPost: st.setPost, retry: () => void st.retry(),
   }
 }

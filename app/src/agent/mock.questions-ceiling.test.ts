@@ -390,6 +390,18 @@ describe('the alerts channel\'s standing permission (B10)', () => {
     expect((await a.permissions()).filter(p => p.holder.kind === 'brand')).toHaveLength(0)
   })
 
+  it('posting there is turned off and on again while the channel keeps its alerts and its summary', async () => {
+    const a = fresh()
+    const l0 = await a.listNotifyChannels()
+    const LIST = { channelIds: ['C0DEMO0001'], alertsChannelId: 'C0DEMO0001' }
+    const l1 = await a.saveNotifyChannels({ ...LIST, summaryChannelId: 'C0DEMO0001', ifRev: l0.rev })
+    const l2 = await a.saveNotifyChannels({ ...LIST, post: false, ifRev: l1.rev })
+    expect(l2.channels[0]).toMatchObject({ alerts: true, summary: { on: true } })
+    expect(l2.channels[0]!.permission).toBeUndefined()
+    const l3 = await a.saveNotifyChannels({ ...LIST, post: true, ifRev: l2.rev })
+    expect(l3.channels[0]).toMatchObject({ alerts: true, permission: { perDay: 50 }, summary: { on: true } })
+  })
+
   it('the morning summary\'s channel has a permission of its own, once a day, apart from the alerts channel\'s', async () => {
     const a = fresh()
     const brand = async () => (await a.permissions()).filter(p => p.holder.kind === 'brand').map(p => p.limits.effectivePerDay).sort((x, y) => x - y)

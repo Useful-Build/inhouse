@@ -27,7 +27,7 @@ function view(over: Partial<View> = {}) {
   const said = (what: string) => (id: string | null) => { calls.push(`${what}:${id}`); return Promise.resolve(true) }
   const v: View = {
     status: 'ready', list: LIST, available: AVAILABLE, pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false,
-    add: said('add'), remove: said('remove'), setAlerts: said('alerts'), setSummary: said('summary'), retry: () => calls.push('retry'), ...over,
+    add: said('add'), remove: said('remove'), setAlerts: said('alerts'), setSummary: said('summary'), setPost: on => { calls.push(`post:${on}`); return Promise.resolve(true) }, retry: () => calls.push('retry'), ...over,
   }
   return { v, calls }
 }

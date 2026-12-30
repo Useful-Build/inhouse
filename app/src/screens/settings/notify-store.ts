@@ -20,6 +20,8 @@ export const SAVE_REFUSED = {
 } as const satisfies Record<ChannelRefusal | typeof REASON.slackNotConnected, (name: string) => string>
 
 export const STALE_TEXT = 'Someone changed the channel list. It shows the latest now.'
+/** Posting was asked for and the answer has no permission: Slack's sign-in, or posting itself, changed under the save. */
+export const POST_NOT_GIVEN = "Couldn't turn this on. Check Slack on the Connectors page."
 export const SAVE_FAILED = "Couldn't save the channel list. Try again."
 
 /** The most picker pages read (200 channels each, so 2,000 channels). */
@@ -87,13 +89,17 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
   }
 
   /** Answers whether it was saved: a refusal has said why in a toast. */
-  async function save(next: (l: NotifyChannelList) => { channelIds: string[]; alertsChannelId: string | null; summaryChannelId?: string | null }): Promise<boolean> {
+  async function save(next: (l: NotifyChannelList) => { channelIds: string[]; alertsChannelId: string | null; summaryChannelId?: string | null; post?: boolean }): Promise<boolean> {
     const l = s.list
     if (!l || s.busy) return false
     set({ busy: true })
     try {
-      set({ list: await deps.agent.saveNotifyChannels({ ...next(l), ifRev: l.rev }) })
-      return true
+      const input = { ...next(l), ifRev: l.rev }
+      const list = await deps.agent.saveNotifyChannels(input)
+      set({ list })
+      if (!input.post || list.channels.some(c => c.alerts && c.permission)) return true
+      deps.toast(POST_NOT_GIVEN)
+      return false
     } catch (e) {
       if (e instanceof AgentError && e.code === 'conflict' && !e.reason) {
         // A stale rev: the latest list, from the answer when it carried one, else read again.
@@ -167,5 +173,6 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
     remove: (id: string) => save(l => ({ channelIds: l.channels.map(c => c.channelId).filter(x => x !== id), alertsChannelId: alertsOf(l) === id ? null : alertsOf(l) })),
     setAlerts: (id: string | null) => save(l => ({ channelIds: withChannel(l, id), alertsChannelId: id })),
     setSummary: (id: string | null) => save(l => ({ channelIds: withChannel(l, id), alertsChannelId: alertsOf(l), summaryChannelId: id })),
+    setPost: (on: boolean) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: alertsOf(l), post: on })),
   }
 }
