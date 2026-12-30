@@ -14,6 +14,7 @@
 - **Answers across tools.** Ask about orders, stock or refunds and get one answer with its sources.
 - **Runs routines.** Turn any request into a scheduled job, in plain words.
 - **Works in Slack.** Tag it in a channel, get the answer in the thread and approve work there.
+- **Takes dictation.** The speech model runs in your browser, so a recording never leaves your computer.
 
 It's built for ecommerce first, with connectors such as Shopify, ShipBob, Slack and Triple Whale, and it can connect to other tools over MCP. Each company gets its own deployment, with its own data and sign-in.
 
@@ -49,7 +50,7 @@ This repo is also a case study in building with AI coding agents.
 - [How this repo is built](docs/how-we-build.md): the agents, the gates and what went wrong
 - [Runbooks](docs/runbook.md): the demo Worker, and [the backend runbook](docs/runbook-backend.md) for brand operations
 - [Roadmap](https://github.com/Useful-Build/inhouse/issues/1317): the themes in order, and [the backlog](https://github.com/Useful-Build/inhouse/issues?q=is%3Aissue+is%3Aopen+label%3Abacklog) of open fixes, both as issues
-- [Docs index](docs/README.md): every other doc, plan and decision
+- [Docs index](docs/README.md): every other doc, and the old plans kept as history
 
 ## Stack
 
@@ -69,7 +70,7 @@ npm ci
 npm run dev
 ```
 
-Then open http://localhost:5173. Add `?demo` to the URL to show the demo switcher (scenario, Admin or Member view, and Reset demo).
+Then open http://localhost:5173. Add `?demo` to the URL to show the demo switcher (scenario, Admin or Member view, Offline and Reset demo).
 
 ## Check it
 
@@ -78,10 +79,10 @@ GitHub CI runs the full set on every PR.
 ```bash
 cd app
 npm run typecheck   # tsc on every project, side by side
-npm run lint        # oxlint plus the design token checks
+npm run lint        # oxlint plus the repo's own check scripts
 npm run test:unit   # Vitest, property tests included
 npm run build       # CI
-npm run test:e2e    # CI: every Playwright project, against the production build
+npm run test:e2e    # CI: the default Playwright projects, against the demo's production build
 ```
 
 The Playwright suites are made for CI: the visual baselines are Linux renders, and Playwright refuses to run on a Mac unless `CI` is set. To run E2E on Linux or Windows, install a browser first with `npx playwright install chromium`. See [`app/README.md`](app/README.md).
