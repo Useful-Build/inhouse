@@ -1146,7 +1146,8 @@ Chat: Dictate
             caret opens into a trace of the voice at the cursor. No words show while someone talks. The hint says
             "Listening. Enter to finish, Esc to cancel", "No sound yet. Is your microphone on?" after 4 s of silence, and
             the last 10 of 60 seconds count down before it finishes by itself. On Finish the controls come back at
-            once and Today's pill opens if a voice was heard; past 0.6 s it says "Almost there". Then the caret writes the
+            once and Today's pill opens if a voice was heard; past 0.6 s it says "Almost there", or "Dictation is
+            slower in this browser" where the model gets one thread (about three times as long). Then the caret writes the
             text in at the cursor (a selection is replaced, spaces kept; inside a sentence the capital goes unless it's a
             name, and the full stop goes when more of the draft follows). The words are transcribed ahead at each short
             pause (0.2 s), so Finish waits only for what's left: nothing when that text is ready and not even a soft
@@ -1155,7 +1156,8 @@ Chat: Dictate
             word; or else at a 0.7 s pause after 12 s, or by 30 s. Nothing is transcribed ahead where the model gets fewer
             than 4 threads (Firefox and Safari give it one), as a guess can't be stopped fast enough there, or while the
             model is still loading. The field holds the text, the caret and focus
-            before that movement, so typing or any other change to the words (Undo, a spelling fix) ends it and is kept. Enter finishes and never sends, nor does a held Enter or any Enter for
+            before that movement, so typing or any other change to the words (Undo, a spelling fix) ends it and is kept. The text
+            lands as one edit: Undo brings back the draft from before it, and Redo the text. Enter finishes and never sends, nor does a held Enter or any Enter for
             400 ms after the text lands. Escape or Cancel brings back the draft and its selection. Spoken digits are cleaned to digits only after an id word
             (order, number, SKU, invoice, ticket, id) with three or more, "oh" counting as a zero between them, or after
             "hash" with one or more, and never as part of a longer number; "hash 204" becomes "#204". Leaving the page or switching chat turns the microphone off.
