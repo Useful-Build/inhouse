@@ -123,9 +123,11 @@ export const AUTH_STATUS = /(?:handled|expired)[ \t]{1,8}(?:automatically|[0-9]{
  * Whether a lone value after `name:` is a credential, not prose ("Password: required"). A credential holds a digit, a
  * symbol or a capital inside. A header-style name (`x-api-key`, `X-Shopify-Access-Token`: hyphenated, so not a word in
  * a sentence) takes any value of 12 characters or more, letters only included, as no English word after it is that long.
+ * Any other name takes any unbroken run of 20 characters or more, on length alone. Most long words of prose are shorter
+ * ("Token: cryptographically random"); the rare longer one, or a long run in a script without spaces, is hidden too.
  */
 export const credentialShaped = (v: string, name: string): boolean =>
-  v.length >= 6 && (/[0-9+/=_~%.-]/.test(v) || /.[A-Z]/.test(v) || (v.length >= 12 && /^-*[A-Za-z0-9]+-/.test(name)))
+  v.length >= 20 || (v.length >= 6 && (/[0-9+/=_~%.-]/.test(v) || /.[A-Z]/.test(v) || (v.length >= 12 && /^-*[A-Za-z0-9]+-/.test(name))))
 /**
  * A lone value after `name:` longer than this is taken without the prose check. A turned-down value is read again from
  * the next name inside it (`password:password:...`), so only a short one may be turned down, or the scan is quadratic;
