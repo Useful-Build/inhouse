@@ -1,7 +1,7 @@
 // A menu closes with a short fade. Pressed again inside it, the menu must open: it would fail if the menu that's still fading
 // took the press on its own button for a press outside, and closed what that press had just opened. One menu of each kind:
-// a card's, a row's, a picker and one that opens upward (a Settings row's is in settings-side-by-side.spec.ts). It would also fail if an open menu stopped closing on a press
-// elsewhere, on another menu's button included.
+// a card's, a row's, a picker and one that opens upward (a Settings row's is in settings-side-by-side.spec.ts). It would
+// also fail if an open menu stopped closing on a press elsewhere, on another menu's button included.
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fx.js'
 import { main } from './support/settings.js'
@@ -17,7 +17,7 @@ const slowFade = (page: Page) => page.evaluate(() => {
 
 const MENUS: readonly { name: string; hash: string; button: (page: Page) => Locator }[] = [
   { name: 'a connector card', hash: '#/tools', button: page => main(page).getByRole('button', { name: /^More for / }).first() },
-  { name: 'a routine', hash: '#/routines', button: page => main(page).getByRole('button', { name: /^More/ }).first() },
+  { name: 'a routine', hash: '#/routines', button: page => main(page).getByRole('button', { name: /^Actions for / }).first() },
   { name: 'the composer model picker', hash: '#/today', button: page => page.getByRole('button', { name: /^Model: / }) },
   { name: 'the account menu', hash: '#/today', button: page => page.getByRole('button', { name: /account and settings$/ }) },
 ]
@@ -45,11 +45,12 @@ test("An open menu closes on a press outside it, and on another menu's button, w
   await fx.seed({})
   await fx.open('#/settings/team-members')
   const [dana, leo] = ['Dana Kim', 'Leo Park'].map(n => main(page).getByRole('button', { name: `More for ${n}`, exact: true }))
-  await dana!.click()
-  await expect(dana!).toHaveAttribute('aria-expanded', 'true')
+  // Leo's first: his list opens downward, so Dana's button above it stays in reach.
   await leo!.click()
-  await expect(dana!).toHaveAttribute('aria-expanded', 'false')
   await expect(leo!).toHaveAttribute('aria-expanded', 'true')
-  await page.getByRole('heading', { level: 1 }).click()
+  await dana!.click()
   await expect(leo!).toHaveAttribute('aria-expanded', 'false')
+  await expect(dana!).toHaveAttribute('aria-expanded', 'true')
+  await page.getByRole('heading', { level: 1 }).click()
+  await expect(dana!).toHaveAttribute('aria-expanded', 'false')
 })
