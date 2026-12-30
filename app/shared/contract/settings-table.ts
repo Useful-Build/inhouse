@@ -75,7 +75,7 @@ export const WEBFETCH_MODES = ['list', 'open'] as const
 export type WebFetchMode = (typeof WEBFETCH_MODES)[number]
 
 /** The image models, by the short name their settings use (`im:<name>:on`), in the order Settings lists them. */
-export const IMAGE_MODEL_KEYS = ['muse', 'flux', 'gpt', 'nano'] as const
+export const IMAGE_MODEL_KEYS = ['flux', 'gpt', 'nano', 'muse'] as const
 export type ImageModelKey = (typeof IMAGE_MODEL_KEYS)[number]
 /** The quality settings of the two image models that have one: GPT Image's own, and Nano Banana's sizes. */
 export const IMAGE_QUALITIES = ['low', 'medium', 'high'] as const

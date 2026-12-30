@@ -47,7 +47,7 @@ Settings: Image Models
             picks, cut-outs included, and each one counts toward the monthly spending limit; the row says how many were made
             today (route 9's `imagesToday`). Every choice is a brand setting (`im:default`, `im:<model>:on`,
             `im:<model>:quality`, `im:day`), an Admin's, that the server reads at each call: the default makes a picture
-            whose call names no model, the quality is what a call that names none gets, and a model that's off is refused
+            whose call names no model (FLUX 3.1 until an Admin picks another), the quality is what a call that names none gets, and a model that's off is refused
             with the ones that are on. What the agent reads of `make_image` lists only those (`tools/list`), and is word for
             word the usual list for a brand that chose nothing. Turning the default off asks which model takes over; the last
             one on can't go off. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a

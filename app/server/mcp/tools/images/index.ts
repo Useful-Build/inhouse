@@ -22,6 +22,9 @@ const valuesWords = (cents: Readonly<Record<string, number>>, own: string) =>
 const qualityWords = (c: ImageChoices) => `GPT Image only: ${valuesWords({ low: 2, medium: 4, high: 5 }, c.quality)}.`
 const resolutionWords = (c: ImageChoices) => `Nano Banana only: ${valuesWords({ '1K': 4, '2K': 6, '4K': 12 }, c.resolution)}, for print or a very large screen.`
 
+const aspectWords = (c: ImageChoices) => ['The shape, width to height. Leave it out for a square, or for the nearest shape to an edited picture\'s own.',
+  ...(c.on.includes('flux') ? ['FLUX makes no 3:1, 4:1 or 1:4.'] : []), ...(c.on.includes('gpt') ? ['GPT Image makes 1:1, 3:2 and 2:3 only.'] : [])].join(' ')
+
 /** A picture to work from. An `outputs/` path is a file the agent wrote in this answer: the runner sends it just before the call. */
 const PictureSchema = z.union([FileIdSchema, z.string().regex(/^outputs\/[^\\#]+$/).max(1024)])
 const PICTURE_WORDS = 'each a `file_id` (from library_search or an earlier picture; an attachment\'s starts its name in `inputs/`: `f_` and 22 characters) or the `outputs/` path of a picture you wrote in this answer. A file passed by its `outputs/` path is a working file: it isn\'t saved as one of your answer\'s files. PNG, JPEG or WebP.'
@@ -34,7 +37,7 @@ export const MakeImageInputSchema = z.strictObject({
   count: z.int().min(1).max(IMAGE_COUNT_MAX).default(1).describe(`How many pictures of this prompt, 1 to ${IMAGE_COUNT_MAX}. Different scenes are different calls.`),
   references: z.array(PictureSchema).max(MOST_REFERENCES).default([]).describe(`Pictures to work from, in the order the prompt names them, ${PICTURE_WORDS}`),
   mask: PictureSchema.optional().describe('FLUX only: a black and white PNG the size of the first reference. White is what may change; black is kept as it is, so paint the product black. Write it to `outputs/` with Python (from a cut-out\'s alpha, say) and pass that path. Leave `aspect` out: the picture comes back in the first reference\'s framing, at the nearest size FLUX makes.'),
-  aspect: z.enum(IMAGE_ASPECTS).optional().describe('The shape, width to height. Leave it out for a square, or for the nearest shape to an edited picture\'s own. GPT Image makes 1:1, 3:2 and 2:3 only.'),
+  aspect: z.enum(IMAGE_ASPECTS).optional().describe(aspectWords(NO_IMAGE_CHOICES)),
   quality: z.enum(IMAGE_QUALITIES).optional().describe(qualityWords(NO_IMAGE_CHOICES)),
   resolution: z.enum(IMAGE_RESOLUTIONS).optional().describe(resolutionWords(NO_IMAGE_CHOICES)),
   background: z.enum(IMAGE_BACKGROUNDS).optional().describe('GPT Image and Nano Banana only: transparent for a made object with nothing behind it. To cut out a real product, use remove_background.'),
@@ -51,6 +54,7 @@ export function makeImageInput(c: ImageChoices): z.ZodType {
   const shape = {
     ...MakeImageInputSchema.shape,
     model: z.enum(on.map(m => m.id)).default(IMAGE_MODEL_OF[c.default!]).describe(MODEL_WORDS),
+    aspect: MakeImageInputSchema.shape.aspect.describe(aspectWords(c)),
     quality: MakeImageInputSchema.shape.quality.describe(qualityWords(c)),
     resolution: MakeImageInputSchema.shape.resolution.describe(resolutionWords(c)),
   }
@@ -76,6 +80,7 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'reference_type': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't" : "aren't"} PNG, JPEG or WebP. Convert it in outputs/ first, or use another picture.`)
     case 'references_too_large': return refusal(r.refused, `${NOTHING}: ${r.fileIds === undefined ? `the pictures to work from are over ${formatSize(REFERENCES_MAX_BYTES)} together` : `${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is' : 'are'} over ${formatSize(REFERENCES_MAX_BYTES)}`}. Make smaller copies in outputs/ (2,000 pixels on the long side is plenty) and pass those${r.fileIds === undefined ? ', or use fewer' : ''}.`)
     case 'reference_turned': return refusal(r.refused, `${NOTHING}: ${ids(r.fileIds)} ${r.fileIds.length === 1 ? 'is stored' : 'are stored'} sideways, with a note to turn ${r.fileIds.length === 1 ? 'it' : 'them'} that the model may not follow. Write an upright copy to outputs/ (Pillow's ImageOps.exif_transpose, saved with the photo's own icc_profile) and pass that.`)
+    case 'reference_size': return refusal(r.refused, `${NOTHING}: this model takes pictures of at least ${r.takes.minEdge} pixels on each side and at most ${Math.floor(r.takes.maxPixels / 1e5) / 10} megapixels, and ${ids(r.fileIds)} ${r.fileIds.length === 1 ? "isn't" : "aren't"}. Write a copy that fits to outputs/ (2,000 pixels on the long side is plenty; a mask must be the same size as its picture) and pass that, or use another model.`)
     case 'mask_type': return refusal(r.refused, `${NOTHING}: the mask isn't a PNG. Save it as one.`)
     case 'mask_size': return refusal(r.refused, `${NOTHING}: the mask is ${sizeWords(r.mask)} and the first reference ${sizeWords(r.picture)}. Make the mask exactly the first reference's size.`)
     case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${r.perDay} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
@@ -135,8 +140,10 @@ export const makeImage: ToolHandler = tool({
     if (!on.includes(model)) {
       return refusal('model_off', `${NOTHING}: an Admin has turned off ${model.name} in Settings, Models. Use ${on.map(m => m.id).join(' or ')} instead, if one can do it; if not, tell the person.`)
     }
-    if (args.aspect !== undefined && !model.aspects.includes(args.aspect)) {
-      return refusal('invalid_arguments', `${NOTHING}: ${model.id} makes ${model.aspects.join(', ')}, not ${args.aspect}. Pick one of those, or another model.`)
+    const { aspect } = args
+    if (aspect !== undefined && !model.aspects.includes(aspect)) {
+      const able = on.filter(m => m.aspects.includes(aspect)).map(m => m.id)
+      return refusal('invalid_arguments', `${NOTHING}: ${model.id} makes ${model.aspects.join(', ')}, not ${aspect}. Pick one of those${able.length === 0 ? `: no model that's on makes ${aspect}` : `, or a model that makes ${aspect}: ${able.join(' or ')}`}.`)
     }
     const { model: _id, ...ask } = args
     for (const option of OPTIONS) {

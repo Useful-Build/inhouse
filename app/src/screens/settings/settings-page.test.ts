@@ -121,6 +121,8 @@ test('an image model: the default moves by its dot, a quality shows its price, a
   const saved = () => Object.fromEntries(Object.entries(agent.getSnapshot().settings).filter(([k]) => k.startsWith('im:') || k === 'g:mode'))
   const was = saved()['g:mode']
   const price = (id: string) => host.querySelector(`[data-model="${id}"] [data-price]`)!.textContent
+  await pick('Make Muse Image 2.0 the default')
+  expect(saved()).toMatchObject({ 'im:default': 'muse' })
   await pick('Make FLUX 3.1 the default')
   expect(saved()).toMatchObject({ 'im:default': 'flux' })
   expect(price('nano')).toBe('about $0.04')
