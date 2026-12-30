@@ -2543,7 +2543,8 @@ Chat: what the agent says about searches, files, paid steps and its own work
             one sentence what it's about to do, with the price when it costs anything, and open the approval card in the
             same turn, so the person approves once, on the card, and is never asked to type an OK first; to announce a
             finished file in one or two short sentences (its name, its main finding and the one thing most worth
-            checking), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
+            checking), saying within the same word limit when a picture in it was made and isn't a photo, or a number
+            was assumed (v34), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
             what the person reads
   Covered:  server/prompt/system.test.ts (the rules' words), server/freeze (the whole prompt, byte for byte),
             evals/agent-e2e (the paid evals, checked at no cost by evals/agent-e2e/set.test.ts: E2E-A7 a file request, E2E-C3 an empty
