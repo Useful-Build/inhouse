@@ -211,3 +211,45 @@ export function regionReader(text: string, levels: Levels, boundary: string, tes
     return region.ok
   }
 }
+
+/** Matches are looked for from `from`, and start before `until`. */
+export interface Stretch {
+  from: number
+  until: number
+}
+
+// What a hit may read past the end of its line: an auth scheme to the token on the next (`AUTH_NEXT_LINE`), a quoted
+// auth parameter left open (`lineEnd`). A key block may too, and is followed to its END line.
+const RUNS_ON = /(?:bearer|token)[ \t]*\r?$|=\s*\\*["']/i
+const BLOCK_EDGE = /-----(BEGIN|END)/g
+
+/**
+ * Where a scan has to look to find every hit that runs into one of `values` (in order and apart), as a scan of the whole
+ * text would: up to the value, from the nearest line before it that no hit runs into. Read line by line, once.
+ */
+export function stretchesBefore(text: string, levels: Levels, values: readonly { start: number; end: number }[]): Stretch[] {
+  const out: Stretch[] = []
+  // Where the reading of this line starts, and of the line that opened a key block not closed yet.
+  let from = 0
+  let block = Infinity
+  let v = 0
+  for (let line = 0; v < values.length && line <= text.length; ) {
+    let end = text.indexOf('\n', line)
+    while (end !== -1 && levelAt(levels, end) > 0) end = text.indexOf('\n', end + 1)
+    if (end === -1) end = text.length
+    const words = text.slice(line, end)
+    const edges = [...words.matchAll(BLOCK_EDGE)]
+    if (edges.length > 0) block = Math.min(block, from)
+    for (; v < values.length && values[v]!.start <= end; v++) {
+      const start = Math.min(from, block)
+      const last = out.at(-1)
+      if (last !== undefined && start <= last.until) last.until = values[v]!.start
+      else out.push({ from: start, until: values[v]!.start })
+    }
+    if (edges.at(-1)?.[1] === 'END') block = Infinity
+    const crossed = v > 0 && values[v - 1]!.end > end
+    if (!crossed && !RUNS_ON.test(words)) from = end + 1
+    line = end + 1
+  }
+  return out
+}

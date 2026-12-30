@@ -25,8 +25,7 @@ function failure(text: string, known: readonly string[]): string | null {
 }
 
 /**
- * Whether `text` fails the bar only in a known follow-up class (`KNOWN_FOLLOW_UPS` below pins one of each): a second
- * scrub that reads an `Authorization` value's first word, glued to a known value's marker, as its credential, or one
+ * Whether `text` fails the bar only in the known follow-up class (`KNOWN_FOLLOW_UPS` below pins one): a second scrub
  * that reads an OAuth value across a known value's marker.
  */
 function isKnownFollowUp(text: string, known: readonly string[]): boolean {
@@ -36,9 +35,8 @@ function isKnownFollowUp(text: string, known: readonly string[]): boolean {
   const once = scrubSecrets(text, known)
   const twice = scrubSecrets(once, known)
   if (twice === once) return false
-  if (/authorization(?::|%3a)[ +]?[^\s[\]]*\[secret:known\]/i.test(once)) return true
-  // The second class: the second scrub reads an OAuth value across a known value's marker, so the one change it makes
-  // puts `[secret:oauth]` over a stretch of the first output that holds `[secret:known]`.
+  // The second scrub reads an OAuth value across a known value's marker, so the one change it makes puts
+  // `[secret:oauth]` over a stretch of the first output that holds `[secret:known]`.
   let p = 0
   while (once[p] === twice[p]) p++
   const OAUTH = '[secret:oauth]'
@@ -257,6 +255,22 @@ const PINNED: [text: string, known: string[], once: string][] = [
   [`${GHP}jSTC4KGBm7kemmVn0M0dx${ANT}${AKIA}12WT4Y70XWQ2BCHM${EYJ}XD0X.RnU471vM.Swf-.iqjwHVy3e2mkYPdax-api-key: ab%2set-cookie: sid=abcdef123456; Path=/${AKIA}SQ960P1NOYFMW6Q3`, [], '[secret:api_key].iqjwHVy3e2mkYPdax-api-key: [secret:credential]: [secret:cookie]'],
   [`/go?next=%2Fin%3Fx%3DBearer%2520n5jroRlbI4rxkFaVh2wRBVM1h9JmySgZHXjetxbjT5xDEkJpDsu0${GHP}Basic%2520%252B${AKIA}OXN0GHO10WGKZSI8${PROJ}wlog8U4004Wgi0UDmuoJeset-cookie%253A%2520sid%253Dabcdef123456%253B%2520Path%253D%252F`, [], '/go?next=%2Fin%3Fx%3D[secret:bearer]%253A%2520[secret:cookie]'],
   [`a=1&b=${YA29}Tcbb2S7PlMvDIqaMmRQ.sig${GHP}QP6jPQQRT48kjZI62Zylu2gzjKBearer+slVcIy6xZoYNZiP0hT8uV1${YA29}sxMhNipHkWZ25tVKZUPDsCzoDrs71zD3kBearer+VvWVYHDIc9YZ37oEanwYIG1curl+-u+postgres%3A%2F%2Fu%3Apw1234%40db${ANT}RR4Gx3noBlf3`, [], 'a=1&b=[secret:oauth]'],
+  // A known value starting inside the word after an `Authorization` value's first, or right after that word.
+  [
+    `/go?next=%2Fin%3Fx%3Dxxxxxxxx-tokenxAuthorization%253A%2520ok%2520Cookiex%255C1wyLHrnext%253D%25252Fcb%25253Fcode%25253Dx%252526state%25253Dy${GHP}3VgJfLjUCypwg4NMDtaqhxniXZMlMkCjqSFx%25255C1wyLHr`,
+    ['x\\1wyLHr', 'xxxxxxxx-token: '],
+    '/go?next=%2Fin%3Fx%3Dxxxxxxxx-tokenxAuthorization%253A%2520[secret:bearer]',
+  ],
+  [
+    `a=1&b=Authorization%3A+YAA%2BB%5C%5CXzIqtAa%2BO%2BVM${BEGIN.replaceAll(' ', '+')}%0AMIIEvQIBADANBgkqhkiG9w0BAQEFAASC%0A-----END+PRIVATE+KEY-----${XOXB}%22`,
+    ['n4m%A3ExH5=lL', '\\XzIqtAa+O+VM'],
+    `a=1&b=Authorization%3A+[secret:bearer]${XOXB}%22`,
+  ],
+  // A secret on an earlier line than the known value it runs into: past a key block with no END line, one whose BEGIN an
+  // earlier hit took, and quoted parameters left open on two lines.
+  [`%20p%40ss12word${BEGIN}\nMII hunter2-hunter2/ab+c\nAuthorization: Bearer\nhunter2-hunter2/ab+c x`, ['p%40ss12word', 'hunter2-hunter2/ab+c'], '%20[secret:known]\nAuthorization: [secret:bearer] x'],
+  [`%20${LF}1234a${LF}1234abcd-5678${BEGIN} x\nmid line\nzz ${LF}1234abcd-5678 t`, [`${LF}1234abcd-5678`], '%20[secret:api_key] t'],
+  ['%20Zq9wP3mN7vB2Authorization: Digest nonce="ab\nAuthorization: Digest nonce="ab\nZq9wP3mN7vB2 x', ['Zq9wP3mN7vB2'], '%20[secret:known]: [secret:bearer]'],
   // A `code` whose value holds a space encoded deeper than its query (`%2520`): random up to the space, as it reads once
   // a marker after it cuts it there.
   [`/go?next=code%3Dstate%3DqH8QKa_Bearer%2520vr1R3xNiK6fS6${EYJ}gA9Rldi2sDhT%2522.siggAabc123xgA9Rldi2sDhT`, ['gA9Rldi2sDhT'], '/go?next=code%3D[secret:oauth]%2522.siggAabc123x[secret:known]'],
@@ -269,18 +283,9 @@ it.each(PINNED)('%s', (text, known, once) => {
   expect(failure(text, known)).toBeNull()
 })
 
-// Known follow-ups, seen and not fixed yet: each row pins what the scrubber does with it today (the first scrub and the
-// second), so a change to either shows here. The nightly window counts texts of these classes (`isKnownFollowUp`).
+// A known follow-up, seen and not fixed yet: each row pins what the scrubber does with it today (the first scrub and the
+// second), so a change to either shows here. The nightly window counts texts of its class (`isKnownFollowUp`).
 const KNOWN_FOLLOW_UPS: [label: string, text: string, known: string[], once: string, twice: string][] = [
-  // An `Authorization` value whose first word runs into a known value: the first scrub keeps the word (`YAA+B`), and the
-  // second reads it, now followed by a marker, as the credential. Main does the same.
-  [
-    'an Authorization value\'s first word glued to a known value changes on a second scrub (seed -5815489405)',
-    `a=1&b=Authorization%3A+YAA%2BB%5C%5CXzIqtAa%2BO%2BVM${BEGIN.replaceAll(' ', '+')}%0AMIIEvQIBADANBgkqhkiG9w0BAQEFAASC%0A-----END+PRIVATE+KEY-----${XOXB}%22`,
-    ['n4m%A3ExH5=lL', '\\XzIqtAa+O+VM'],
-    `a=1&b=Authorization%3A+YAA%2BB[secret:known]${XOXB}%22`,
-    'a=1&b=Authorization%3A+[secret:bearer]%22',
-  ],
   // An OAuth name (`id_token`) in an encoded URL whose value starts with a known value: the first scrub replaces the
   // known value and keeps the rest of the value, and the second reads the name, now followed by a marker, as an OAuth
   // value and replaces the rest. Main does the same, character for character. Found by the nightly window.
