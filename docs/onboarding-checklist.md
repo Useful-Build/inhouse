@@ -14,7 +14,8 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
       others (the hub refuses a grant with any other). `read_all_orders` lets Inhouse read orders older than 60 days; an
       app in the brand's own organization
       [needs no approval for it](https://shopify.dev/docs/api/usage/access-scopes#orders-permissions). It's optional:
-      without it everything works on the last 60 days. The write app is created now but
+      without it everything works on the last 60 days. **Never add `read_all_orders` to the write app:** the hub
+      refuses a write grant that holds it, so no change could be sent. The write app is created now but
       stays unused until a later phase turns writes on. Install each on the brand's store.
 - [ ] **Compliance webhooks, per app.** Shopify doesn't allow these through the Admin API. Subscribe each app to
       the three topics through its CLI app config.

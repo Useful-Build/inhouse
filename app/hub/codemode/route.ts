@@ -100,7 +100,7 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
     scope: ORDER_HISTORY_SCOPE,
     // Shopify stops paging a query at 25,000 objects (docs read 2026-12-30). Its rate limit stops a script sooner: a page
     // of 250 orders costs about 750 points, so 120 s reads some 4,600 orders at the standard 100 points a second.
-    description: describeRun('split a long period by `processed_at`, a script per part (25,000 orders a query)'),
+    description: describeRun('split a long period by `processed_at`, a script per part (up to 4,000 orders)'),
   },
   mode: 'read',
   input: Input,
