@@ -6,7 +6,7 @@ import { useCtx, useUi } from '../state/store'
 import { useState, useSyncExternalStore } from 'react'
 import type { ToolDetail } from '../agent/types'
 import { CATEGORY_TITLE, TOOL_CATEGORIES } from '../../shared/tool-category'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { fmtDay, fmtLongDay } from '../lib/format'
 import { intent } from '../lib/intent'
@@ -17,7 +17,7 @@ import { SLACK_KEY, toolRoute } from '../shell/tool-route'
 import { display } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
 import { setSetupHidden, useClearDoneSetup, useSetupHidden } from '../state/setup-hidden'
-import { Button, EmptyState, Icon, MenuItem, PluginPage, Segmented } from '../ui'
+import { Button, EmptyState, Icon, MenuContent, MenuItem, PluginPage, Segmented } from '../ui'
 import { PluginsHeader } from './view-header'
 import { Count, NothingHere, PluginSection, SEARCH } from './plugin-card'
 import { BuiltInRow, ChannelRow, McpRow } from './tools/page/McpRow'
@@ -61,7 +61,7 @@ function CategoryMenu({ value, onPick, countIn }: { value: CategoryPick; onPick:
           {titleOf(value)}<Icon name="expand_more" size={18} className="-mr-1 transition-transform duration-150 group-aria-expanded/category:rotate-180 motion-reduce:transition-none" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={16} className="w-59 rounded-plugin-tile p-1.25">
+      <MenuContent align="end" collisionPadding={16} className="w-59 rounded-plugin-tile p-1.25">
         {(['all', ...TOOL_CATEGORIES] as const).map(c => {
           const n = countIn(c)
           return (
@@ -72,7 +72,7 @@ function CategoryMenu({ value, onPick, countIn }: { value: CategoryPick; onPick:
             </MenuItem>
           )
         })}
-      </DropdownMenuContent>
+      </MenuContent>
     </DropdownMenu>
   )
 }

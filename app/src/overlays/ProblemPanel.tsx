@@ -11,9 +11,9 @@ import type { Ctx } from '../state/derive'
 import { daysBefore, fmtMoney, fmtTime, fmtWeekdayAt, hasAmount } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
-import { Button, DetailList, Icon, IconButton, InhouseMark, LogoTile, MenuItem, Window } from '../ui'
+import { Button, DetailList, Icon, IconButton, InhouseMark, LogoTile, MenuContent, MenuItem, Window } from '../ui'
 import { Badge } from '@/components/ui/badge'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { isUrgent } from '../ui/severity'
 import { TAP } from '../ui/fields'
 import { foundView } from '../../shared/today-cards'
@@ -217,7 +217,7 @@ export function ProblemPanel() {
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="lg" className={cn('flex-none', phone && 'min-h-11', tap)}>More<Icon name="expand_more" size={18} /></Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" collisionPadding={16} aria-label="More actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
+      <MenuContent align="start" side="top" collisionPadding={16} aria-label="More actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input"
         // Escape closes only this menu: Radix hears it first, in the capture phase, so stopping it keeps App's Escape
         // (close the whole window) from hearing it too.
         onEscapeKeyDown={escapeClosesMenuOnly}>
@@ -245,7 +245,7 @@ export function ProblemPanel() {
             <Icon name="do_not_disturb_on" size={18} /><span className="flex-1">Not a problem</span>
           </MenuItem>
         </>}
-      </DropdownMenuContent>
+      </MenuContent>
     </DropdownMenu>
   )
   const status = (icon: string, title: string, line: string) => (
