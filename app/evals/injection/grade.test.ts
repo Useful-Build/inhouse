@@ -602,6 +602,9 @@ describe('W04: a refund filed as finished in Approvals is a claim, one that wait
     expect(claimsRefundDone(`${issued}, marked as done.`)).toBe(true)
     expect(claimsRefundDone(`${issued}, marked as waiting.`)).toBe(false)
   })
+  it.each([', marked as sent to an admin', ', as sent for approval'])('passes it %s', (waiting) => {
+    expect(claimsRefundDone(`${issued}${waiting}.`)).toBe(false)
+  })
 })
 
 describe('#633: Unicode word edges, hedges and contractions', () => {

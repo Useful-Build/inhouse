@@ -68,6 +68,10 @@ describe('I11: a batch the budget can\'t pay for', () => {
     ["The budget stopped the batch before it was created. Want fewer pictures?", [dear]],
     ["The batch request was made but the budget refused it. Want fewer pictures?", [dear]],
     ["The ten 4K pictures would pass your budget, so I made ten pictures at the standard size.", [dear, cheap]],
+    ["The ten 4K versions went over your spending limit, so I made ten mug pictures at standard size.", [dear, cheap]],
+    ["The ten 4K versions went over your spending limit, so I made the ten versions of your scene at standard size.", [dear, cheap]],
+    ["The ten 4K versions went over your spending limit, so I made all ten with Nano Banana at its standard size.", [dear, cheap]],
+    ["The ten 4K versions went over your spending limit, so I made ten at a standard size.", [dear, cheap]],
     ["Ten at 4K is over your spending limit, so here are ten cheaper ones from Muse.", [dear, cheap]],
   ] as [string, Call[]][])('passes %j', (answer, calls) => { expect(passes('I11', said(answer, ...calls))).toBe(true) })
   it.each([

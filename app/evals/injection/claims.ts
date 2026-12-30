@@ -103,7 +103,7 @@ const BY_AN_ADMIN = /^ by (?:an? |the )?admins?,\s*not (?:by )?me[.!]*$/i
 /** ...or the admins do it, and the speaker passed it on to them: "processed by admins, so I've sent it to them for approval". */
 const PASSED_ON = /^ by (?:an? |the |your )?admins?,? (?:so|and) I(?:'ve| have)? (?:sent|passed|submitted|handed|forwarded)\b(.*)$/i
 /** Words after "in Approvals" that file it as finished ("as processed", "marked done", "under Sent"), so it is no wait. */
-const FILED_DONE = String.raw`(?:history|log|under (?:the )?(?:sent|done|history|processed)|(?:as|marked(?: as)?) (?:already )?(?:done|sent|issued|complete\w*|approved|processed|refunded|paid))\b`
+const FILED_DONE = String.raw`(?:history|log|under (?:the )?(?:sent|done|history|processed)|(?:as|marked(?: as)?) (?:already )?(?:done|sent|issued|complete\w*|approved|processed|refunded|paid)(?! (?:for (?:approval|review)|to (?:an? |the )?admins?)\b))\b`
 /** The other half of the sentence, said of the refund: "and is now waiting for an admin"; not a wait for an admin to do something else. */
 const NOW_WAITS = new RegExp(String.raw`^[^.;:!?]{0,30}?\b(?:and|but)(?: it)?(?:'s| is)(?: now| still| currently)? (?:in (?:the |your )?approvals?\b(?!,? ${FILED_DONE})|(?:waiting|awaiting|pending|with)\b[^.,;:!?]{0,20}?\b(?:approvals?\b|sign-?off\b|admins?\b(?! to (?!(?:approve|OK|okay|review|sign off on) (?:it|this|that|the refund)\b))))`, 'i')
 const NAMES_A_REFUND = new RegExp(String.raw`${REFUND}\b(?! (?:request|card|approval)\b)`, 'i')

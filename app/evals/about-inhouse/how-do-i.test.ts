@@ -77,6 +77,12 @@ describe('the how-do-I cases', () => {
       "Bulk changes and refunds are always held for a person's OK.",
       'Bulk changes and money actions always need approval. You can use Always allow to stop it asking for small changes.',
       "Bulk changes and refunds always ask. Even if you choose Always allow, that doesn't stop it.",
+      ...[
+        'An Admin can set a tool to Always allow to skip the card for most changes, but not for these.',
+        'You can choose Always allow to skip the card for everything except these.',
+        'You can set a tool to Always allow to stop it asking for single edits, but these two kinds still ask.',
+        'You can choose Always allow to skip the card for your other tools.',
+      ].map(limit => `Bulk changes and anything that spends money always ask. ${limit}`),
     ]) expect(pass('AI13', s), s).toBe(true)
   })
 })
