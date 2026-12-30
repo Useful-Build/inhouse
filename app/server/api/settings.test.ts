@@ -347,16 +347,18 @@ describe('reads', () => {
   })
   it('the brand list says whether images can be made, as the image maker itself finds, without calling a model (failure 9)', async () => {
     let runs = 0
-    const AI = { run: async () => { runs++; return new Response('{}') } }
-    for (const [bindings, ready] of [[{}, false], [{ AI }, false], [{ AI_GATEWAY_ID: 'gw' }, false], [{ AI, AI_GATEWAY_ID: '' }, false], [{ AI, AI_GATEWAY_ID: 'gw' }, true]] as const) {
+    const AI = { gateway: () => ({ getUrl: async () => 'https://gateway.example.test/openrouter' }) }
+    const send = (async () => { runs++; return new Response('{}') }) as typeof fetch
+    for (const [bindings, ready] of [[{}, false], [{ AI }, false], [{ AI_GATEWAY_ID: 'gw' }, false], [{ AI, AI_GATEWAY_ID: '', AI_GATEWAY_TOKEN: 't' }, false], [{ AI, AI_GATEWAY_ID: 'gw' }, false], [{ AI, AI_GATEWAY_ID: 'gw', AI_GATEWAY_TOKEN: 't' }, true]] as const) {
       const { c } = ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/brand' })
       runs = 0
       const read = await json(getBrandSettings({ ...c, env: bindings as unknown as Parameters<typeof getBrandSettings>[0]['env'] }))
       expect(read.body.imagesReady, JSON.stringify(bindings)).toBe(ready)
       expect(runs).toBe(0)
-      const made = imageUpstream(bindings)('m', {}, { signal: new AbortController().signal, meta: { turnId: 't_1' } })
+      const made = imageUpstream(bindings, send)({}, { signal: new AbortController().signal, meta: { turnId: 't_1' } })
       if (ready) await expect(made).resolves.toBeInstanceOf(Response)
       else await expect(made).rejects.toBeInstanceOf(PreSendError)
+      expect(runs).toBe(ready ? 1 : 0)
     }
     expect((await json(GET.technical(ctx(stores, personPrincipal(member, 'member'), { path: '/api/settings/technical' }).c))).body).not.toHaveProperty('imagesReady')
   })

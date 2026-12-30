@@ -15,10 +15,12 @@
 //   Metadata-only log entries are still saved."
 // - Caching (/ai-gateway/features/caching/): `cf-aig-skip-cache: true`.
 // - Request handling (/ai-gateway/configuration/request-handling/): `cf-aig-max-attempts` sets the attempts (1: no retry).
-// - Images (/ai/models/<id>/ and /ai-gateway/usage/worker-binding-methods/, read 2026-12-29): `env.AI.run(id, input,
-//   { gateway })` for a model another company hosts, paid from the account's Unified Billing credits; the binding needs no
-//   token. `returnRawResponse` hands back the answer as sent: the error the binding would throw drops the provider's own
-//   code, which is what tells a refused prompt from a failure.
+// - OpenRouter provider (/ai-gateway/usage/providers/openrouter/, read 2026-12-30): `.../openrouter` stands for
+//   `https://openrouter.ai/api`, so `/v1/images` is OpenRouter's Images API, the only one that serves every image model we
+//   call (https://openrouter.ai/docs/guides/overview/multimodal/image-generation). Its key is a stored one too
+//   (/ai-gateway/configuration/bring-your-own-keys/): the gateway adds it "only when the provider authorization header is
+//   absent".
+// - Timeout (/ai-gateway/configuration/request-handling/): `cf-aig-request-timeout`, in milliseconds.
 // - Custom metadata (/ai-gateway/observability/custom-metadata/, read 2026-12-08): `cf-aig-metadata`, a JSON object of
 //   string, number or boolean values, at most 10 entries and 12 KB, keys starting `cf.` reserved. Ours names the turn
 //   and the request, so a gateway log line joins the turn's trace.
@@ -44,8 +46,8 @@ export interface AiGatewayBinding {
   gateway(id: string): { getUrl(provider: string): Promise<string> }
 }
 
-/** The gateway request for one call (pure, so its exact shape is tested): no `x-api-key`, no run token. */
-export function gatewayRequest(baseUrl: string, path: ModelPath, init: { body: string; headers: Headers; signal: AbortSignal; meta: CallMeta }, gatewayToken: string): Request {
+/** The gateway request for one call (pure, so its exact shape is tested): no provider key, no run token. */
+export function gatewayRequest(baseUrl: string, path: ModelPath | '/v1/images', init: { body: string; headers: Headers; signal: AbortSignal; meta: CallMeta }, gatewayToken: string): Request {
   const headers = new Headers(init.headers)
   headers.delete('x-api-key')
   headers.delete('authorization')
@@ -65,49 +67,46 @@ export class PreSendError extends Error {
   override name = 'PreSendError'
 }
 
-/** The house gateway. Fails loudly when the deployment lacks its id or token. */
-export function gatewayUpstream(env: { AI?: AiGatewayBinding; AI_GATEWAY_ID?: string; AI_GATEWAY_TOKEN?: string }, fetcher: typeof fetch = fetch): ModelUpstream {
-  return async (path, init) => {
-    if (!env.AI || !env.AI_GATEWAY_ID || !env.AI_GATEWAY_TOKEN) throw new PreSendError('the AI Gateway is not configured (AI binding, AI_GATEWAY_ID, AI_GATEWAY_TOKEN)')
-    let base: string
-    try {
-      base = await env.AI.gateway(env.AI_GATEWAY_ID).getUrl('anthropic')
-    } catch (e) {
-      throw new PreSendError(`the AI Gateway URL lookup failed: ${e instanceof Error ? e.name : 'unknown'}`)
-    }
-    return fetcher(gatewayRequest(base, path, init, env.AI_GATEWAY_TOKEN))
+export interface GatewayEnv { AI?: AiGatewayBinding; AI_GATEWAY_ID?: string; AI_GATEWAY_TOKEN?: string }
+
+/** Whether the deployment has what a call through the gateway needs. */
+export const hasGateway = (env: GatewayEnv): env is Required<GatewayEnv> => !!env.AI && !!env.AI_GATEWAY_ID && !!env.AI_GATEWAY_TOKEN
+
+/** The house gateway's address for one provider, and its token. Fails loudly when the deployment lacks its id or token. */
+async function gatewayFor(env: GatewayEnv, provider: 'anthropic' | 'openrouter'): Promise<{ base: string; token: string }> {
+  if (!hasGateway(env)) throw new PreSendError('the AI Gateway is not configured (AI binding, AI_GATEWAY_ID, AI_GATEWAY_TOKEN)')
+  try {
+    return { base: await env.AI.gateway(env.AI_GATEWAY_ID).getUrl(provider), token: env.AI_GATEWAY_TOKEN }
+  } catch (e) {
+    throw new PreSendError(`the AI Gateway URL lookup failed: ${e instanceof Error ? e.name : 'unknown'}`)
   }
 }
 
-/** One image request upstream (server/model/image-models.ts makes `body`). */
-export type ImageUpstream = (model: string, body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta }) => Promise<Response>
-
-/** The Workers AI binding's `run`, as the image models are called. */
-export interface ImageBinding {
-  run(model: string, input: Record<string, unknown>, options: Record<string, unknown>): Promise<Response>
+/** The chat models, through the house gateway. */
+export function gatewayUpstream(env: GatewayEnv, fetcher: typeof fetch = fetch): ModelUpstream {
+  return async (path, init) => {
+    const { base, token } = await gatewayFor(env, 'anthropic')
+    return fetcher(gatewayRequest(base, path, init, token))
+  }
 }
+
+/** One image request upstream (server/model/image-models.ts makes `body`, which names OpenRouter's model). */
+export type ImageUpstream = (body: Record<string, unknown>, init: { signal: AbortSignal; meta: CallMeta }) => Promise<Response>
 
 /** How long one image request may take, held here and at the gateway. */
 export const IMAGE_CALL_MS = 60_000
 
-/** The options of one image call (pure, so their exact shape is tested): one attempt, never cached, its prompt and pictures never logged. */
-export function imageCallOptions(gatewayId: string, init: { signal: AbortSignal; meta: CallMeta }) {
-  return {
-    gateway: { id: gatewayId, skipCache: true, requestTimeoutMs: IMAGE_CALL_MS, retries: { maxAttempts: 1 as const }, metadata: metadataOf(init.meta) },
-    extraHeaders: { 'cf-aig-collect-log-payload': 'false' }, returnRawResponse: true as const, signal: init.signal,
-  }
-}
-
 /** The image models, through the same gateway. */
-export function imageUpstream(env: { AI?: ImageBinding; AI_GATEWAY_ID?: string }): ImageUpstream {
-  return async (model, body, init) => {
-    if (!env.AI || !env.AI_GATEWAY_ID) throw new PreSendError('the AI Gateway is not configured (AI binding, AI_GATEWAY_ID)')
-    return env.AI.run(model, body, imageCallOptions(env.AI_GATEWAY_ID, init))
+export function imageUpstream(env: GatewayEnv, fetcher: typeof fetch = fetch): ImageUpstream {
+  return async (body, init) => {
+    const { base, token } = await gatewayFor(env, 'openrouter')
+    const headers = new Headers({ 'content-type': 'application/json', 'cf-aig-request-timeout': String(IMAGE_CALL_MS) })
+    return fetcher(gatewayRequest(base, '/v1/images', { body: JSON.stringify(body), headers, ...init }, token))
   }
 }
 
 /** The scripted image models (test build only, as `scriptedUpstream`). */
-export const scriptedImageUpstream = (): ImageUpstream => async (model, body, init) => scriptedImage(model, body, init.signal)
+export const scriptedImageUpstream = (): ImageUpstream => async (body, init) => scriptedImage(body, init.signal)
 
 /**
  * The default scenario, and the marker a test names its own with in a user message (`scenario:<name>`). The newest user

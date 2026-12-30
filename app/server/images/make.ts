@@ -7,12 +7,13 @@
 //  3. the spend gate admits the call as it does a model call (do/brand-agent/gate.ts), at its most expensive outcome, so
 //     its price counts toward the month's cap under the image model's own name;
 //  4. the pictures are made, and each is saved to the chat the moment it's in, so one that fails costs the others nothing;
-//  5. the gate gets what was spent: a picture's price, or the tokens its answer names; a request the service refused is
-//     free, one that went out and never answered counts whole (it may have been billed), one never sent is free.
+//  5. the gate gets what was spent: what the answer says was billed, else the picture's price; a request the service refused
+//     is free, one that went out and never answered counts whole (it may have been billed), one never sent is free.
 // A Stop closes the agent's request, which ends the work here: requests out are dropped, and a picture that lands after
 // its turn is over is deleted.
-import type { ImageAsk, ImageModel, TokenRates } from '../model/image-models.ts'
-import { CUTOUT_MODEL, DEFAULT_IMAGE_MODEL, endingOf, picturesOf, usageMicro } from '../model/image-models.ts'
+import { z } from 'zod'
+import type { ImageAsk, ImageModel } from '../model/image-models.ts'
+import { billedMicro, CUTOUT_MODEL, DEFAULT_IMAGE_MODEL, endingOf, picturesOf } from '../model/image-models.ts'
 import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
 import { IMAGE_CALL_MS, PreSendError, type CallMeta, type ImageUpstream } from '../egress/gateway.ts'
@@ -139,9 +140,23 @@ async function bytesOfFound(f: Found): Promise<Uint8Array | null> {
 const dataAddress = (f: Found, bytes: Uint8Array) => `data:${f.type};base64,${base64(bytes)}`
 
 /**
+ * An error as OpenRouter words it (openrouter.ai/docs/api_reference/errors-and-debugging, read 2026-12-30), with the parts of
+ * its `metadata` that say why. One that comes up while the picture is made can arrive under a 200. The gateway's own errors
+ * have another shape: a list, each with its code.
+ */
+const OpenRouterErrorSchema = z.object({
+  error: z.object({
+    code: z.unknown(),
+    metadata: z.object({ error_type: z.unknown(), limit_source: z.unknown(), flagged_input: z.unknown(), provider_name: z.unknown(), provider_code: z.unknown(), raw: z.unknown() }).partial().nullish().catch(null),
+  }),
+})
+type OpenRouterError = z.infer<typeof OpenRouterErrorSchema>['error']
+
+/**
  * The gateway's own codes for an account that can't pay (developers.cloudflare.com/ai-gateway/reference/troubleshooting/,
- * read 2026-12-29): no prepaid credits, no credentials, or a gateway without Unified Billing. One of them is a plain 400,
- * so the status isn't enough. Its rate limit (2018) and a short outage (7005) aren't here: those pass by themselves.
+ * read 2026-12-30): no stored key and no credits to fall back on, a key the provider turned down, or a gateway that's off.
+ * One of them is a plain 400, so the status isn't enough. Its rate limit (2018) and a short outage (7005) aren't here:
+ * those pass by themselves.
  */
 const CANT_PAY_CODE = /"(?:code|internalCode)"\s*:\s*"?(2009|2021|2036|2042|2044|2049|2052)\b/
 const REFUSAL_OF_CODE: Record<string, ImageRefusal> = { 2009: 'login', 2021: 'credits', 2036: 'access', 2042: 'access', 2044: 'login', 2049: 'access', 2052: 'credits' }
@@ -151,38 +166,57 @@ const CANT_PAY_WORDS = /insufficient[\w ]{0,40}(?:balance|credit|funds)|insuffic
 /** The gateway's "Failed to get response from provider", a plain 400. */
 const NO_ANSWER_CODE = /"(?:code|internalCode)"\s*:\s*"?2005\b/
 
-const POLICY_WORDS = /content_policy_violation|moderat/i
+const POLICY_TYPES: readonly unknown[] = ['content_policy_violation', 'refusal']
+const POLICY_WORDS = /content[_ ]policy|moderat|safety|flagged|request blocked/i
+/** Whether OpenRouter says it was this request's words or pictures. */
+const flagged = (error: OpenRouterError | null): boolean => POLICY_TYPES.includes(error?.metadata?.error_type) || error?.metadata?.flagged_input !== undefined
+/** OpenRouter's 403 for a model its maker doesn't serve where the request came from: the others still work. */
+const REGION_WORDS = /not available in your region/i
 
 /** Why the account itself is refused, or null when this answer is only about this request. */
-function refusalOf(status: number, body: string): ImageRefusal | null {
-  // The words first: "insufficient balance" also comes under the code for billing that isn't allowed.
+function refusalOf(status: number, body: string, error: OpenRouterError | null): ImageRefusal | null {
+  const said = error?.metadata
+  // First, as it quotes the prompt, whose words could be any of those below.
+  if (flagged(error)) return null
+  // Too much going on at once for the balance: free again once the requests that are out are paid for.
+  if (said?.limit_source === 'openrouter_in_flight_budget') return null
+  // Any other limit that isn't on how often: the balance, the key's own cap or a budget set on the account.
+  if (said?.limit_source !== undefined && status !== 429) return 'credits'
+  // The words next: "insufficient balance" also comes under the code for billing that isn't allowed.
   if (CANT_PAY_WORDS.test(body)) return 'credits'
   const code = CANT_PAY_CODE.exec(body)?.[1]
   if (code !== undefined) return REFUSAL_OF_CODE[code]!
-  return POLICY_WORDS.test(body) ? null : REFUSAL_OF_STATUS[status] ?? null
+  return POLICY_WORDS.test(body) || REGION_WORDS.test(body) ? null : REFUSAL_OF_STATUS[status] ?? null
 }
 
 /**
- * Refusals that hold for every model: the gateway or its billing is off (2036, 2042, 2049), it asks for a provider's own
- * key and has none (2044, a switch of the whole gateway), or the balance they all share is too low (2052, and 2021 in those
- * words: 2021 is also one provider turning down its own key). Any other can be one model's or one provider's alone.
+ * Refusals that hold for every model: the gateway or its billing is off (2036, 2042, 2049), it has no key stored (2044), or
+ * the balance they all share is too low (2052, and 2021 in those words); and OpenRouter's own of its key or its credits,
+ * which every model is paid from, but not one it passes on from a provider. Any other can be one model's alone.
  */
 const EVERY_MODEL_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2036|2042|2044|2049|2052)\b/
 const SHARED_BALANCE_WORDS = /insufficient balance; add money to your gateway/i
-const refusesEveryModel = (body: string): boolean => EVERY_MODEL_CODE.test(body) || SHARED_BALANCE_WORDS.test(body)
+/** Whether an error is OpenRouter's own word on our key or credits: one passed on from a provider carries that provider's detail. */
+const ownWord = ({ metadata }: OpenRouterError): boolean =>
+  metadata?.limit_source !== undefined || (metadata?.provider_name === undefined && metadata?.provider_code === undefined && metadata?.raw === undefined)
+const refusesEveryModel = (refusal: ImageRefusal, body: string, error: OpenRouterError | null): boolean =>
+  EVERY_MODEL_CODE.test(body) || SHARED_BALANCE_WORDS.test(body) || (error !== null && refusal !== 'access' && ownWord(error))
 
 /** What an error answer means. The body is only searched for a refusal by policy or for payment, never logged or passed on. */
-function failureOf(status: number, body: string): ImageNotMade {
-  if (refusalOf(status, body) !== null) return 'setup'
-  if (POLICY_WORDS.test(body)) return 'policy'
-  if (status === 429) return 'busy'
-  if (status === 408 || status === 504) return 'late'
-  if (NO_ANSWER_CODE.test(body)) return 'service'
+function failureOf(status: number, body: string, error: OpenRouterError | null): ImageNotMade {
+  if (refusalOf(status, body, error) !== null) return 'setup'
+  if (flagged(error) || POLICY_WORDS.test(body)) return 'policy'
+  // A limit that isn't a refusal of the account is one that passes by itself.
+  if (status === 429 || status === 529 || error?.metadata?.limit_source !== undefined) return 'busy'
+  if (LATE.includes(status)) return 'late'
+  if (NO_ANSWER_CODE.test(body) || REGION_WORDS.test(body)) return 'service'
   return status >= 400 && status < 500 ? 'rejected' : 'service'
 }
 
+/** Timed out on the way: at OpenRouter, at the gateway, or between the two (524). */
+const LATE = [408, 504, 524]
 /** Whether the request reached the provider and only its answer is missing. */
-const wentUnanswered = (status: number, body: string): boolean => status === 408 || status === 504 || NO_ANSWER_CODE.test(body)
+const wentUnanswered = (status: number, body: string): boolean => LATE.includes(status) || NO_ANSWER_CODE.test(body)
 
 const usageOf = (micro: number): ModelCallUsage => ({ inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro })
 
@@ -195,8 +229,7 @@ const aborted = (signal: AbortSignal) => new Promise<null>(resolve => {
 interface Work {
   /** The model, as the gate, the file rows and the Usage page know it. */
   model: string
-  rates: TokenRates | null
-  /** The most one picture costs; its price, when `rates` is null. */
+  /** The most one picture costs, and its price when the answer names none. */
   price: number
   /** Their shape, for the places the chat holds for them. */
   shape: PixelSize
@@ -228,25 +261,28 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
     if (b === null) return { refused: 'reference_not_found', fileIds: [f.ref] }
     bytes.push(b)
   }
-  let pixels: number | undefined
+  const first = bytes[0] === undefined ? null : pixelSize(bytes[0])
+  // Its size and a mask are both read off the pixels one way up: a model that turns the photo first would be asked for the
+  // wrong shape, or keep the wrong pixels.
+  if (bytes[0] !== undefined && (ask.mask !== undefined || (ask.aspect === undefined && model.keepsShape)) && isTurned(bytes[0])) {
+    return { refused: 'reference_turned', fileIds: [found[0]!.ref] }
+  }
   if (ask.mask !== undefined) {
     if (found.at(-1)!.type !== 'image/png') return { refused: 'mask_type' }
-    // The mask was drawn over the pixels one way up: a model that turns the photo first would keep the wrong ones.
-    if (isTurned(bytes[0]!)) return { refused: 'reference_turned', fileIds: [found[0]!.ref] }
-    const [picture, mask] = [pixelSize(bytes[0]!), pixelSize(bytes.at(-1)!)]
-    if (picture === null || mask === null || picture.width !== mask.width || picture.height !== mask.height) return { refused: 'mask_size', mask, picture }
-    pixels = picture.width * picture.height
+    const mask = pixelSize(bytes.at(-1)!)
+    if (first === null || mask === null || first.width !== mask.width || first.height !== mask.height) return { refused: 'mask_size', mask, picture: first }
   }
   const data = found.map((f, i) => dataAddress(f, bytes[i]!))
-  const { mask, ...rest } = ask
+  const { mask, ...asked } = ask
+  const rest = first === null ? asked : { ...asked, first }
   const sent: ImageAsk = mask === undefined ? { ...rest, references: data } : { ...rest, references: data.slice(0, -1), mask: data.at(-1)! }
   const large = (ask.resolution ?? '1K') !== '1K' || mask !== undefined
   const ending = endingOf(model.body(sent, 1))
   const mark = newMark()
   const [w, h] = (ask.aspect ?? '1:1').split(':').map(Number) as [number, number]
-  const kept = ask.aspect === undefined && ask.references.length > 0 && model.keepsShape ? pixelSize(bytes[0]!) : null
+  const kept = ask.aspect === undefined && ask.references.length > 0 && model.keepsShape ? first : null
   return produce(run, {
-    shape: kept ?? { width: w, height: h }, model: model.id, rates: model.rates, price: model.worstMicro({ ...ask, references: ask.references.length, ...(pixels === undefined ? {} : { pixels }) }),
+    shape: kept ?? { width: w, height: h }, model: model.id, price: model.worstMicro({ ...asked, references: ask.references.length, ...(mask === undefined || first === null ? {} : { first }) }),
     names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1, ending)),
     large, lanes: large || total > HEAVY_REFERENCES_BYTES ? AT_ONCE_HEAVY : AT_ONCE, several: model.several, onePrompt: true,
     body: async these => model.body(sent, these.length),
@@ -271,7 +307,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   if (turned.length > 0) return { refused: 'reference_turned', fileIds: turned }
   const mark = newMark()
   return produce(run, {
-    shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, rates: null, price: CUTOUT_MODEL.micro,
+    shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, price: CUTOUT_MODEL.micro,
     names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')), inputs: refs,
     large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, several: false, onePrompt: false,
     body: async ([i]) => {
@@ -397,27 +433,30 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
         const signal = AbortSignal.any([ending, d.timeout(IMAGE_CALL_MS)])
         spent += cost
         sent = true
-        const res = await d.upstream(model, input, { signal, meta })
+        const res = await d.upstream(input, { signal, meta })
         const body = res.body === null ? new Uint8Array() : await readCapped(new Response(endsWith(signal, res.body)) as unknown as Request, ANSWER_MAX_BYTES)
         const text = body === null ? '' : new TextDecoder().decode(body)
-        if (!res.ok) {
+        const answer = parsed(text)
+        const error = OpenRouterErrorSchema.safeParse(answer).data?.error ?? null
+        if (!res.ok || error !== null) {
+          const status = !res.ok ? res.status : typeof error?.code === 'number' ? error.code : 502
           // One that went out and got no answer may have been billed: it stays counted whole, as one that timed out here is.
-          if (!wentUnanswered(res.status, text)) spent -= cost
-          const why = failureOf(res.status, text)
+          if (!wentUnanswered(status, text)) spent -= cost
+          const why = failureOf(status, text, error)
+          const refusal = refusalOf(status, text, error)
           // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
-          if (model === DEFAULT_IMAGE_MODEL || refusesEveryModel(text)) account.refusal ??= refusalOf(res.status, text)
+          if (refusal !== null && (model === DEFAULT_IMAGE_MODEL || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
           if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
-          d.log({ event: 'image_call_refused', model, status: res.status, why, ms: d.now() - since })
+          d.log({ event: 'image_call_refused', model, status, why, ms: d.now() - since })
           return fail(these, why)
         }
-        const answer = parsed(text)
         pictures = picturesOf(answer)
         if (pictures !== null && pictures.length > 0) account.works = true
-        const told = work.rates === null ? null : usageMicro(work.rates, answer)
+        const told = billedMicro(answer)
         if (told !== null) spent += told - cost
-        // Paid by the picture: one the model left out isn't.
-        else if (work.rates === null && pictures !== null) spent -= price * Math.max(0, these.length - pictures.length)
-        d.log({ event: 'image_call', model, asked: these.length, made: pictures?.length ?? 0, usage: told !== null, ms: d.now() - since })
+        // Only a picture that was made is billed: one the model left out isn't.
+        else if (pictures !== null) spent -= price * Math.max(0, these.length - pictures.length)
+        d.log({ event: 'image_call', model, asked: these.length, made: pictures?.length ?? 0, billed: told !== null, ms: d.now() - since })
       } catch (e) {
         if (sent && e instanceof PreSendError) spent -= cost
         d.log({ event: 'image_call_failed', model, error: safeError(e), ms: d.now() - since })
@@ -469,13 +508,19 @@ function parsed(text: string): unknown {
   }
 }
 
-/** One picture's bytes, from the address the model gave (the provider's store, for an hour) or from the answer itself. */
+/** One picture's bytes, from the address the answer gives (OpenRouter's store, for a day) or from the answer itself. */
 async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayBuffer> | null> {
   const inline = /^data:image\/[a-z]+;base64,/.exec(address)
-  if (inline !== null) return Uint8Array.from(atob(address.slice(inline[0].length)), c => c.charCodeAt(0))
+  if (inline !== null) {
+    // A plain loop: a 4K picture is tens of millions of characters, and `Uint8Array.from` would list them all first.
+    const text = atob(address.slice(inline[0].length))
+    const bytes = new Uint8Array(text.length)
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+    return bytes
+  }
   const signal = d.timeout(DOWNLOAD_MS)
   const url = new URL(address)
-  // Which host a provider serves its pictures from isn't documented, so the address is held to the rules every fetch
+  // Which host OpenRouter serves its pictures from isn't promised, so the address is held to the rules every fetch
   // here is (https, a public host, never one of Inhouse's own) with its own host as the list, and each request is recorded.
   const res = await fetchChecked(url, [url.hostname], signal, d)
   if (typeof res === 'string' || !res.ok || res.body === null) {
