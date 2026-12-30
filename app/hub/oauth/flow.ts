@@ -11,7 +11,8 @@
 //   address the binding doesn't list with a local 404 (never sent), and reads every answer under a deadline and a cap.
 // - Start re-reads the metadata with no credential and holds it to what was confirmed at prepare: the same
 //   issuer (plain compare), the same authorize, token, registration and revocation addresses, and a resource metadata
-//   naming our endpoint. Anything else is `signin_changed`: only a new prepare and confirm widen a binding.
+//   naming our endpoint. Anything else is `signin_changed`: only a new prepare and confirm widen a binding. The confirmed
+//   resource metadata is asked beside the challenge, since both are the endpoint's own; the login server only after both.
 // - A known vendor's sign-in page starts only with that vendor's own token address and issuer (shared/login-server.ts).
 // - The authorize address is https and the binding's own, checked at every start; `host` names it before anyone leaves.
 // - The return address is the hub's own config (`CONNECT_REDIRECT_URI`, the brand's), never a caller's or a `Host`
@@ -65,7 +66,7 @@
 // 2.4.0's `public-*.mjs` read for each helper used (none logs; `fetchWithinOrigin` follows a same-origin 3xx, hence the
 // Location drop above; `exchangeAuthorization` checks a passed `iss` against `metadata.issuer` again).
 import {
-  discoverOAuthServerInfo, exchangeAuthorization, extractWWWAuthenticateParams, OAuthError, refreshAuthorization, registerClient, RegistrationRejectedError,
+  discoverOAuthServerInfo, exchangeAuthorization, extractWWWAuthenticateParams, LATEST_PROTOCOL_VERSION, OAuthError, refreshAuthorization, registerClient, RegistrationRejectedError,
   startAuthorization, type AuthorizationServerMetadata, type FetchLike, type OAuthClientInformationMixed, type OAuthTokens,
 } from '@modelcontextprotocol/client'
 import { z } from 'zod'
@@ -452,7 +453,24 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
   // E8: a named profile, from the confirmed issuer alone. Null for every other server.
   const template = templateIssuerFor(issuer, profiles)
 
+  // Null: a server with no resource metadata, whose login server detect found at its origin (the SDK's fallback).
+  const bound = boundResourceMetadata(d)
+  const stops: StopTracker = { code: null }
+  const metaTracker: TokenErrorTracker = { last: null }
+  const readMetadata = fetchOver(ctx.send, 'metadata', 'none', still, stops, metaTracker)
+
   try {
+    // The confirmed resource metadata, asked now (as the SDK asks it) so the person doesn't wait for the two in turn.
+    let early = bound === null ? null : { href: new URL(bound).href, answer: readMetadata(bound, { headers: { 'MCP-Protocol-Version': LATEST_PROTOCOL_VERSION } }) }
+    // A failure is answered where the discovery below takes it; a start that ends before that has its own answer.
+    early?.answer.catch(() => {})
+    const metadataFetch: FetchLike = (input, init) => {
+      if (early === null || new URL(input).href !== early.href) return readMetadata(input, init)
+      const { answer } = early
+      early = null
+      return answer
+    }
+
     // 1. The challenge, with no credential: its `scope`, and the resource metadata it names.
     const probe = await fetchOver(ctx.send, 'mcp', 'none', still)(d.mcp, {
       method: 'POST',
@@ -460,19 +478,15 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
       body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: SDK_CLIENT_INFO } }),
     })
     const challenge = probe.status === 401 ? extractWWWAuthenticateParams(probe) : {}
-    // Null: a server with no resource metadata, whose login server detect found at its origin (the SDK's fallback).
-    const bound = boundResourceMetadata(d)
     const resourceMetadata = challenge.resourceMetadataUrl?.href ?? bound
     if (resourceMetadata !== null && (bound === null || !d.metadata.some(m => sameAddress(m, resourceMetadata)))) return refuse('signin_changed')
 
     // 2. The metadata, through the SDK, held to what was confirmed.
-    const stops: StopTracker = { code: null }
-    const metaTracker: TokenErrorTracker = { last: null }
     // The SDK's issuer echo check is skipped only on this one call, only under a matched E8 profile; the checks below
     // replace it (the generic one, or the profile's exact template).
     // With no resource metadata bound, the SDK's own probes of the well-known addresses aren't the binding's (answered
     // 404 here, never sent) and it falls back to the origin's login server, whose document is.
-    const info = await discoverOAuthServerInfo(d.mcp, { ...(resourceMetadata !== null ? { resourceMetadataUrl: new URL(resourceMetadata) } : {}), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still, stops, metaTracker), ...(template !== null ? { skipIssuerMetadataValidation: true } : {}) })
+    const info = await discoverOAuthServerInfo(d.mcp, { ...(resourceMetadata !== null ? { resourceMetadataUrl: new URL(resourceMetadata) } : {}), fetchFn: metadataFetch, ...(template !== null ? { skipIssuerMetadataValidation: true } : {}) })
     // The SDK swallows a stop in its resource-metadata step: the real one is answered, not "unreadable".
     if (stops.code) return stopAnswer(stops.code)
     const prm = info.resourceMetadata ?? null

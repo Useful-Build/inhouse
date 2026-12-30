@@ -45,6 +45,15 @@ test("a lifted plugin card's covers reach the still box's bottom, and only while
   }
 })
 
+// A scale would make the button the box its cover is measured from, so mid-press the card body would no longer be it.
+test('the "+" that covers its card never scales when pressed; one beside a card that opens does', () => {
+  for (const cover of [true, false]) {
+    draw(createElement(AddButton, { cover, label: 'Add Gorgias', tip: false }))
+    expect(host!.querySelector('[aria-label="Add Gorgias"]')!.classList.contains('active:scale-97')).toBe(!cover)
+    act(() => root!.unmount()); root = null; host!.remove()
+  }
+})
+
 test('a Try asking card lifts a layer inside its button', () => {
   draw(createElement(TryAsking, { questions: ['What sold today?'], onAsk: () => {} }))
   expectStillTarget(host!.querySelector<HTMLElement>('[data-try-asking]')!, 'group/ask')

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { CAPS, LIMITS, ORDER_WINDOW_NOTE, ORDERS_SEARCH, type Clause } from '../documents'
+import { CAPS, LIMITS, ORDER_HISTORY_SCOPE, ORDER_WINDOW_NOTE, ORDERS_SEARCH, type Clause } from '../documents'
 import { pageVariables, rangeClauses } from '../search'
 import {
   cap,
@@ -136,17 +136,21 @@ function map(d: Data, i: Input, first: number) {
   }
 }
 
+/** `window`: what the read can't reach, said before the rest; empty when it reaches every order. */
+const describe = (window: string): string =>
+  `Search the store's orders, newest first by processed date. ${window}` +
+  'Filters (all optional): processedFrom and processedTo ' +
+  '(ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders ' +
+  `(1 to ${L.maxFirst}, default ${L.defaultFirst}) and nextCursor; pass it as \`after\` with the same filters for the next page. A page can ` +
+  'hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: ' +
+  'id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, test (true: a test order, not a real sale, so leave it out of totals), statuses, in minor units the current total, owed (still unpaid of that total; below 0 the store owes the customer) and refunded, item ' +
+  `count and up to ${L.lines} lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, ` +
+  'emails, phones and addresses are never available.'
+
 export const ordersSearch: ToolDef<Input> = {
   name: 'orders_search',
-  description:
-    `Search the store's orders, newest first by processed date. ${ORDER_WINDOW_NOTE} ` +
-    'Filters (all optional): processedFrom and processedTo ' +
-    '(ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders ' +
-    `(1 to ${L.maxFirst}, default ${L.defaultFirst}) and nextCursor; pass it as \`after\` with the same filters for the next page. A page can ` +
-    'hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: ' +
-    'id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, test (true: a test order, not a real sale, so leave it out of totals), statuses, in minor units the current total, owed (still unpaid of that total; below 0 the store owes the customer) and refunded, item ' +
-    `count and up to ${L.lines} lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, ` +
-    'emails, phones and addresses are never available.',
+  description: describe(`${ORDER_WINDOW_NOTE} `),
+  withScope: { scope: ORDER_HISTORY_SCOPE, description: describe('') },
   mode: 'read',
   input,
   run: (ctx, i) => {

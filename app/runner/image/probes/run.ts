@@ -26,7 +26,7 @@ import type { AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { PROTOCOL_HEADER, PROTOCOL_VERSION, auditInputSha256, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
+import { PROTOCOL_HEADER, PROTOCOL_VERSION, STRUCTURED_OUTPUT_MAX_BYTES, auditInputSha256, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
 import { sniffType } from '../../../shared/files/sniff.ts'
 import { SHARED_WRITABLE, createSessionHost, parseStatus, readProcs } from '../../src/guards/host.ts'
 import { helperMayUse } from '../../src/guards/agents.ts'
@@ -1586,6 +1586,16 @@ async function probeStructured() {
   const badResult = sdkMessages(bad.run.events).find((m) => m.type === 'result') as { subtype?: string } | undefined
   fact('structured.retries', `the SDK's result subtype ${badResult?.subtype}, model requests ${bad.run.state.requests.length}`)
   record('structured.retries-fail', badEnd?.type === 'failed' && badEnd.reason === 'structured_output', `end ${JSON.stringify(badEnd)?.slice(0, 300)}`)
+
+  // A schema-valid answer over the byte cap, in a 3-byte script: the refusal (src/session/structured-size.ts) must reach
+  // the model through the pinned CLI, and its shorter retry must be the run's answer.
+  const sized = { type: 'object', properties: { summary: { type: 'string' } }, required: ['summary'], additionalProperties: false }
+  const over = startRun({ chatId: 'p-structured-over', script: { steps: [answer({ summary: '検'.repeat(STRUCTURED_OUTPUT_MAX_BYTES / 2) }), answer({ summary: '検' })] }, outputFormat: { type: 'json_schema', schema: sized } })
+  await over.done
+  const overEnd = terminalOf(over.run) as { type: string; structuredOutput?: unknown } | undefined
+  const refusal = result(over.run, 0)?.text ?? ''
+  record('structured.over-cap-refused', refusal.includes('Not accepted'), `the first call's result ${refusal.slice(0, 300)}, misses ${JSON.stringify(over.run.state.misses)}`)
+  record('structured.over-cap-retry-lands', overEnd?.type === 'finished' && JSON.stringify(overEnd.structuredOutput) === '{"summary":"検"}', `end ${JSON.stringify(overEnd)?.slice(0, 300)}`)
 
   const plain = startRun({ chatId: 'p-structured-plain', script: { steps: [answer({ late_orders: 3 })] } })
   await plain.done

@@ -214,6 +214,8 @@ const FIXED: Move[][] = [
   [SEND, { do: 'server turn', source: 'check_back' }, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'after it' }, { do: 'propose' }],
   // So it did once the question was answered.
   [SEND, { do: 'server turn', source: 'check_back' }, { do: 'end', how: 'max_turns' }, { do: 'ask', card: 'after it' }, { do: 'answer' }],
+  // A card that came after its turn's end, in a turn with only a note and the end line, stood under the note in an open tab.
+  [SEND, { do: 'ask', card: 'in the turn' }, { do: 'answer' }, { do: 'files left out' }, { ...SEND, prio: 'now' }, { do: 'ask', card: 'after it' }],
 ]
 
 describe('a reload shows the same chat a person watched live', () => {

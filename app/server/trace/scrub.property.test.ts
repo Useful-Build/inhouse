@@ -36,8 +36,9 @@ const sample = (text: string, leaks: string[], known: string[] = []): Sample => 
 // A value that starts and ends with a letter or digit, so a leak check on it can't match stray punctuation.
 const edged = (inner: string, min: number, max: number) =>
   re(new RegExp(`^[A-Za-z0-9][${inner}]{${min - 2},${max - 2}}[A-Za-z0-9]$`))
-// A value with a digit, as the scrubber asks of a lone value after `name:` (a lone word there is prose).
+// A value with a digit, which the scrubber takes at any length from 6 after `name:`; `lettersValue` is taken on length.
 const shapedValue = re(/^[A-Za-z0-9][A-Za-z0-9._~+/-]{4,38}[0-9]$/)
+const lettersValue = re(/^[a-z]{20,40}$/)
 
 const authSample = fc
   .tuple(
@@ -164,6 +165,16 @@ const credentialSample = fc
   )
   .map(([name, value, wrap]) => sample(wrap(name, value), [value]))
 
+const lettersSample = fc
+  .tuple(
+    lettersValue,
+    fc.oneof(
+      fc.tuple(fc.constantFrom(...CREDENTIAL_NAMES), fc.constantFrom(': ', ' = ')).map(([name, sep]) => `${name}${sep}`),
+      fc.constantFrom('--password ', '--token ', '--api-key ', '--client-secret '),
+    ),
+  )
+  .map(([value, head]) => sample(`${head}${value}`, [value]))
+
 const cookieSample = fc
   .tuple(edged('A-Za-z0-9._~+/-', 8, 40), fc.constantFrom((v: string) => `Cookie: sid=${v}; theme=dark`, (v: string) => `Set-Cookie: id=${v}; Secure; HttpOnly`, (v: string) => `{"cookie":"sid=${v}"}`))
   .map(([value, wrap]) => sample(wrap(value), [value]))
@@ -209,7 +220,7 @@ const knownSample = fc
   })
 
 const secretSample = fc.oneof(
-  authSample, unlistedAuthSample, bareBearerSample, jwtSample, anthropicSample, apiKeySample, oauthSample, credentialSample, cookieSample,
+  authSample, unlistedAuthSample, bareBearerSample, jwtSample, anthropicSample, apiKeySample, oauthSample, credentialSample, lettersSample, cookieSample,
   urlCredentialSample, privateKeySample, knownSample,
 )
 

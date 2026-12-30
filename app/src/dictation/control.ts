@@ -67,6 +67,8 @@ export class DictationControl {
   /** "Start talking" stands beside the trace. A resting pill says it in its own line instead. */
   private cued = false
   private capped = false
+  /** The field is changing because the text is landing in it, not because they typed. */
+  private landing = false
   private frame = 0
   private tick: ReturnType<typeof setInterval> | undefined
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -223,7 +225,8 @@ export class DictationControl {
     this.later('almost', ALMOST_MS, () => {
       this.layer?.waiting(true)
       const atRest = this.host.flex() && !this.host.open()
-      this.set({ foot: 'Almost there', slot: atRest ? { kind: 'hint', text: 'Almost there', traced: false } : null })
+      const text = this.engine!.slow() ? 'Dictation is slower in this browser' : 'Almost there'
+      this.set({ foot: text, slot: atRest ? { kind: 'hint', text, traced: false } : null })
     })
     let text: string
     try {
@@ -247,11 +250,19 @@ export class DictationControl {
     const fitted = fitText(this.host.value(), said, start, end, this.host.names())
     this.stopRunning()
     const field = this.host.field()
-    flushSync(() => {
-      this.host.set(fitted.value)
-      this.set({ phase: 'idle', slot: null, foot: this.capped ? 'Stopped at one minute' : null, said: `${this.capped ? 'Stopped at one minute. ' : ''}Text added.` })
-    })
+    // Focus first, so a box that focus holds open doesn't start to close as the phase ends.
     field?.focus({ preventScroll: true })
+    // An insert into a read-only field does nothing, and the field is read-only until this has rendered.
+    flushSync(() => this.set({ phase: 'idle', slot: null, foot: this.capped ? 'Stopped at one minute' : null, said: `${this.capped ? 'Stopped at one minute. ' : ''}Text added.` }))
+    // A dialog that holds focus (search opened as the text came) keeps it: the text goes to the draft below, never into the dialog.
+    if (field && document.activeElement === field) {
+      field.setSelectionRange(start, end)
+      this.landing = true
+      // An edit of the browser's own is the only kind its Undo takes back. The composer hears of it as typing.
+      try { document.execCommand('insertText', false, fitted.value.slice(start, fitted.value.length - (field.value.length - end))) } finally { this.landing = false }
+    }
+    // The browser cuts an insert at the field's length limit. Nothing they said is dropped: the composer says it's too long.
+    if (field?.value !== fitted.value) flushSync(() => this.host.set(fitted.value))
     field?.setSelectionRange(fitted.caret, fitted.caret)
     this.set({ held: false })
     this.holdEnterAWhile()
@@ -346,6 +357,7 @@ export class DictationControl {
    * starts by itself. Called once the draft has the change: a render before that puts the old draft back in the field.
    */
   movedOn(): void {
+    if (this.landing) return
     if (!this.busy) this.unlayer()
     this.clearProblem()
     if (this.now.foot !== null && !this.busy) this.set({ foot: null })

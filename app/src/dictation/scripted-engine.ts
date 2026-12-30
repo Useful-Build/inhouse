@@ -19,6 +19,8 @@ export interface DictationScript {
   /** A microphone that hears nothing. */
   silent?: boolean
   canRun?: boolean
+  /** A browser that gives the model one thread. */
+  slow?: boolean
   /** Stops the download at this share, once. */
   stopAt?: { share: number; as: 'failed' | 'full' }
 }
@@ -62,6 +64,7 @@ export function makeScriptedEngine(script: DictationScript = window.__dictation 
 
   return {
     canRun: () => script.canRun !== false,
+    slow: () => script.slow === true,
     ready: async () => {},
     status: () => status,
     subscribe(changed) { listeners.add(changed); return () => { listeners.delete(changed) } },

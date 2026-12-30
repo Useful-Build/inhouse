@@ -307,6 +307,19 @@ test('Sidebar: its edge shows a line on hover and drags, takes the keys, keeps i
   expect(await width()).toBeLessThan(80)
 })
 
+test('Sidebar: with reduced motion the page opens with its columns in place, never eased there', async ({ fx, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // Each transition a pane starts: a frame drawn inside one shows the sidebar narrower than it is.
+  await page.addInitScript(() => {
+    const eased: string[] = []
+    ;(window as unknown as { __eased: string[] }).__eased = eased
+    document.addEventListener('transitionrun', e => { if (e.target instanceof Element && e.target.matches('[data-panel]')) eased.push(`${e.target.id} ${e.propertyName}`) })
+  })
+  await start(page, fx)
+  await expect.poll(async () => (await side(page).boundingBox())!.width).toBe(252)
+  expect(await page.evaluate(() => (window as unknown as { __eased: string[] }).__eased)).toEqual([])
+})
+
 test('Notifications: one read by clicking it drops the count in the bell, Mark all as read shows the empty state', async ({ fx, page }) => {
   await start(page, fx)
   const bell = side(page).getByRole('button', { name: /^Notifications/ })

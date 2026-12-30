@@ -4,7 +4,12 @@
 /** The kinds of secret a name's value is. */
 export type NameKind = 'oauth' | 'bearer' | 'cookie' | 'credential'
 
-export const normalizedName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '')
+// Each rule below asks for the same name in turn, for every `name=` in a text: the last answer is kept.
+let last = { name: '', normalized: '' }
+export function normalizedName(name: string): string {
+  if (name !== last.name) last = { name, normalized: name.toLowerCase().replace(/[^a-z0-9]/g, '') }
+  return last.normalized
+}
 
 /** Names whose value is an OAuth secret, normalized (`access_token`, `accessToken` and `ACCESS-TOKEN` are all `accesstoken`). */
 export const OAUTH_NAMES: ReadonlySet<string> = new Set(['accesstoken', 'refreshtoken', 'idtoken', 'clientsecret', 'codeverifier'])
@@ -56,7 +61,7 @@ export function softName(name: string): SoftName | null {
   // `PWD` is also the shell's working directory.
   if (n === 'pwd') return { min: 6, paths: false }
   if (SOFT_NAMES.has(n)) return { min: 6, paths: true }
-  return n === 'sig' || n.endsWith('signature') || ENV_KEY.test(name) ? { min: 16, paths: true } : null
+  return n === 'sig' || n.endsWith('signature') || (n.endsWith('key') && ENV_KEY.test(name)) ? { min: 16, paths: true } : null
 }
 
 /** Whether a soft name's value looks like a secret. */

@@ -56,6 +56,14 @@ describe("a connected tool's call reads as a plain sentence, and a read isn't li
     ])
     for (const l of lines) expect(l).not.toContain('larkdesk_')
   })
+  test("the line says the card's own title, so a refund reads the same on both", () => {
+    const stripe = { accountId: 'mcp:stripe', label: 'Stripe' }
+    const plain = { title: 'Api write in Stripe', reads: false, result: 'Sent.' }
+    expect(actionLine(call({ title: 'Refund in Stripe', reviewed: true, tool: stripe, plain }))).toBe('Refund in Stripe. Sent.')
+    expect(actionLine(call({ title: 'Bulk create events in Klaviyo (25 records)', plain: { title: 'Bulk create events in Klaviyo', reads: false } }))).toBe('Bulk create events in Klaviyo (25 records). Sent.')
+    // A tool whose own name starts with "use" isn't a tool id.
+    expect(actionLine(call({ title: 'Use SMS template in Larkdesk', plain: { title: 'Use sms template in Larkdesk', reads: false } }))).toBe('Use SMS template in Larkdesk. Sent.')
+  })
   test('a call that only reads is left out, and the cap counts only the rows listed', () => {
     const reads = Array.from({ length: 5 }, (_, i) => call({ id: `ac_READ${i}AAAAAAAAAAAAAAAAA`, state: 'expired', plain: { title: 'Whoami in Larkdesk', reads: true } }))
     const writes = Array.from({ length: ACTION_ROWS_MAX }, (_, i) => card({ id: `ac_WRITE${String(i).padStart(2, '0')}AAAAAAAAAAAAAAA` }))

@@ -7,6 +7,7 @@ import type { FromWorker, ToWorker } from './dictation.worker'
 import type { DictationEngine, Listening, ModelState, ModelStatus } from './engine'
 import type { Clip } from './pieces'
 import { finishTimeout, timeLeft } from './rules'
+import { modelThreads } from './threads'
 
 /** The part of a Worker this uses (a fake one in the tests). */
 export interface WorkerLike {
@@ -177,6 +178,7 @@ export function makeDeviceEngine(deps: DeviceEngineDeps = DEPS): DictationEngine
 
   return {
     canRun: () => typeof WebAssembly === 'object' && typeof AudioWorkletNode === 'function' && typeof navigator.storage?.getDirectory === 'function' && 'locks' in navigator,
+    slow: () => modelThreads() === 1,
     ready() {
       return checked ?? ask({ type: 'check' })
     },

@@ -4,6 +4,9 @@
 import type { ConnectorModule } from '../registry/registry'
 import { shopifyConnector } from './ecommerce-shopify/route'
 
+/** The host's optional scope for orders of any age: code_run describes how far back its orders go by it. */
+export { ORDER_HISTORY_SCOPE } from './ecommerce-shopify/documents'
+
 /** The packs' connector modules, in the connector list's order (connectors/index.ts puts them first, as before). */
 export const PACK_CONNECTORS: readonly ConnectorModule[] = [shopifyConnector]
 

@@ -37,7 +37,7 @@ Chat: ask a question
             card another message still waits on, not stopped, still gets its result, and an answer asked for in that result's
             turn stands. That follow-up finishes its own task only: its start tells the agent that something else in the chat
             was stopped, also when the Stop came while the follow-up waited. A question answered after the Stop (or answered again then, when the first press never reached the agent; an answer
-            written in Slack counts from when it was written) begins work of its own: what it asks for is followed up, and a
+            written in Slack counts from when it was written, whoever hands it on; one written before the Stop starts nothing, and Slack tells them to ask again) begins work of its own: what it asks for is followed up, and a
             second Stop on what was left of the old task leaves it, and any long job it became, alone; Retry on the note keeps those cards; a file the stop kept from
             being saved is named under the note, and the agent's next turn is told; Send is off while the field is empty;
             while the agent works Stop is a red circle with a white
@@ -54,7 +54,7 @@ Chat: ask a question
             starts; a Delete still on its way; a change asked for after the Stop; check-backs; one note; what a Stop leaves
             alone), server/do/brand-agent/stop-per-task.property.test.ts (random orders: nothing of a stopped task acts, the next task is untouched), server/do/brand-agent/stop-held-call.test.ts (a Stop
             after a turn worked past the answer and crashed), server/mcp/tools/questions/questions.test.ts (what the
-            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again), server/do/brand-agent/saved-notes.test.ts (the notes after that Stop) and server/do/brand-agent/asks-owed.test.ts beside it (what the
+            agent reads for a stopped answer), server/slack/conversation.test.ts (an answer from Slack tried again, by its own delivery or by the question list), server/do/brand-agent/saved-notes.test.ts (the notes after that Stop) and server/do/brand-agent/asks-owed.test.ts beside it (what the
             next turn is told; "Change something" after a Stop, its own Stop, a change told once, a check-back refused
             in that turn, and results kept by older turns),
             server/questions/library-delete.test.ts (Delete on a card, then Stop),
@@ -212,7 +212,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             src/screens/chat/step-data.test.ts (work and tool, old labels, running and finished, finding a tool left out),
             src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             server/do/brand-agent/reload.property.test.ts (random tasks on the real engine: a tab that watched, one that
-            reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end),
+            reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end;
+            its fixed scripts include a late question card in a turn that only left a note and its end line),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
             src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question,
             a browser clock ahead of the server's, a demo reload, and a corrected browser clock; property:
@@ -597,8 +598,7 @@ Chat: what the agent made (S-50, S-51)
             src/screens/chat/PictureGrid.test.ts (a tool's one picture), src/screens/chat/markdown/table-cells.test.ts
   Gaps:     a video reaches a chat only as a connected tool's saved file (below): a person can't attach one and the
             agent can't save one itself (MP4 and WebM are not on that list); the demo's Worker
-            answers byte ranges for its MP4 samples only, so its WebM sample is a static asset that answers a range with
-            the whole file: it plays but may not seek (seeking is the file routes', proven by their range tests); CI
+            answers byte ranges for its sample videos and recording (server/demo-video-range.test.ts); CI
             plays only the WebM sample (the MP4's card is checked as far as the browser reading it without
             an error, where that browser says it plays H.264, and the Firefox and WebKit projects run the diagram specs
             only): H.264 playback in real browsers is live QA's
@@ -1152,7 +1152,8 @@ Chat: Dictate
             caret opens into a trace of the voice at the cursor. No words show while someone talks. The hint says
             "Listening. Enter to finish, Esc to cancel", "No sound yet. Is your microphone on?" after 4 s of silence, and
             the last 10 of 60 seconds count down before it finishes by itself. On Finish the controls come back at
-            once and Today's pill opens if a voice was heard; past 0.6 s it says "Almost there". Then the caret writes the
+            once and Today's pill opens if a voice was heard; past 0.6 s it says "Almost there", or "Dictation is
+            slower in this browser" where the model gets one thread (about three times as long). Then the caret writes the
             text in at the cursor (a selection is replaced, spaces kept; inside a sentence the capital goes unless it's a
             name, and the full stop goes when more of the draft follows). The words are transcribed ahead at each short
             pause (0.2 s), so Finish waits only for what's left: nothing when that text is ready and not even a soft
@@ -1161,7 +1162,8 @@ Chat: Dictate
             word; or else at a 0.7 s pause after 12 s, or by 30 s. Nothing is transcribed ahead where the model gets fewer
             than 4 threads (Firefox and Safari give it one), as a guess can't be stopped fast enough there, or while the
             model is still loading. The field holds the text, the caret and focus
-            before that movement, so typing or any other change to the words (Undo, a spelling fix) ends it and is kept. Enter finishes and never sends, nor does a held Enter or any Enter for
+            before that movement, so typing or any other change to the words (Undo, a spelling fix) ends it and is kept. The text
+            lands as one edit: Undo brings back the draft from before it, and Redo the text. Enter finishes and never sends, nor does a held Enter or any Enter for
             400 ms after the text lands. Escape or Cancel brings back the draft and its selection. Spoken digits are cleaned to digits only after an id word
             (order, number, SKU, invoice, ticket, id) with three or more, "oh" counting as a zero between them, or after
             "hash" with one or more, and never as part of a longer number; "hash 204" becomes "#204". Leaving the page or switching chat turns the microphone off.
@@ -2544,7 +2546,8 @@ Chat: what the agent says about searches, files, paid steps and its own work
             one sentence what it's about to do, with the price when it costs anything, and open the approval card in the
             same turn, so the person approves once, on the card, and is never asked to type an OK first; to announce a
             finished file in one or two short sentences (its name, its main finding and the one thing most worth
-            checking), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
+            checking), saying within the same word limit when a picture in it was made and isn't a photo, or a number
+            was assumed (v34), never with a folder path; and to keep notes about its code or tools, and the ids of cards, out of
             what the person reads
   Covered:  server/prompt/system.test.ts (the rules' words), server/freeze (the whole prompt, byte for byte),
             evals/agent-e2e (the paid evals, checked at no cost by evals/agent-e2e/set.test.ts: E2E-A7 a file request, E2E-C3 an empty

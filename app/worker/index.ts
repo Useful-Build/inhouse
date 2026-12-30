@@ -1,5 +1,5 @@
 // The demo's Worker. Static assets are served before it runs, so it gets three things: every request to /api/* and for a
-// sample video (`assets.run_worker_first`, navigations included), and every path no asset has (`not_found_handling: none`).
+// sample video or recording (`assets.run_worker_first`, navigations included), and every path no asset has (`not_found_handling: none`).
 import headersFile from '../public/_headers?raw'
 import { parseRange } from '../shared/byte-range.ts'
 import { answerMissing } from '../shared/missing-path.ts'
@@ -10,12 +10,12 @@ import { clientError } from './client-error.ts'
 const SECURITY_HEADERS = parseHeaders(headersFile)
 
 /**
- * A sample video, with the byte ranges a player needs to seek: static assets answer a `Range` request with the whole
+ * A sample video or recording, with the byte ranges a player needs to seek: static assets answer a `Range` request with the whole
  * file. The asset is asked without the range, and every answer keeps the headers it came with: `_headers` is applied to
  * what `ASSETS.fetch` returns, so a 206 or 416 has the same ones as the 200.
  * https://developers.cloudflare.com/workers/static-assets/binding/ (read 2026-12-27)
  */
-async function answerVideo(request: Request, assets: Env['ASSETS']): Promise<Response> {
+async function answerMedia(request: Request, assets: Env['ASSETS']): Promise<Response> {
   const forAsset = new Headers(request.headers)
   forAsset.delete('Range')
   forAsset.delete('If-Range')
@@ -46,7 +46,7 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url)
     if (pathname === '/api/client-error') return clientError(request, SECURITY_HEADERS)
-    if (pathname.startsWith('/library/') && pathname.endsWith('.mp4')) return answerVideo(request, env.ASSETS)
+    if (pathname.startsWith('/library/') && /\.(mp4|webm|m4a)$/.test(pathname)) return answerMedia(request, env.ASSETS)
     return pathname.startsWith('/api/') ? respond(SECURITY_HEADERS, 404) : answerMissing(request, env.ASSETS, SECURITY_HEADERS)
   },
 } satisfies ExportedHandler<Env>

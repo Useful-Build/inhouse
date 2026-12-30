@@ -45,6 +45,7 @@ import { poolUserName } from '../../src/guards/users.ts'
 import { RunConfig } from '../../src/protocol/local.ts'
 import { RunTiming } from '../../../shared/protocol/index.ts'
 import { baseOptions, cliEnv } from '../../src/session/core.ts'
+import { structuredSizeHook } from '../../src/session/structured-size.ts'
 import { GuardsMissingError, productionHostDeps, productionQueryGuards, productionSessionUsers, requireProduction } from '../../src/server/production.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from './support/fake-egress.ts'
 import type { Preview } from '../../src/files/convert.ts'
@@ -1680,6 +1681,7 @@ describe('structured output', () => {
     h.deliver({ type: 'run', config: asked() })
     await h.done
     expect(q.calls[0]!.options.outputFormat).toEqual({ type: 'json_schema', schema: SCHEMA })
+    expect(q.calls[0]!.options.hooks?.PreToolUse).toContain(structuredSizeHook)
     expect(terminal(h)).toEqual({ type: 'finished', subtype: 'success', isError: false, numTurns: 2, costUsd: 0.01, usage: { input_tokens: 5 }, structuredOutput: { late_orders: 3 } })
   })
 
@@ -1689,6 +1691,7 @@ describe('structured output', () => {
     h.deliver({ type: 'run', config: config() })
     await h.done
     expect(q.calls[0]!.options.outputFormat).toBeUndefined()
+    expect(q.calls[0]!.options.hooks?.PreToolUse ?? []).not.toContain(structuredSizeHook)
     expect(terminal(h)).not.toHaveProperty('structuredOutput')
     expect(terminal(h)).toMatchObject({ type: 'finished', subtype: 'success' })
   })

@@ -2051,11 +2051,16 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     const op = lacks('send') ? fc.oneof(...p2WriteOps) : fc.oneof(...writeOps, ...runOps, seedOp)
     const writeOp = fc.oneof(...(lacks('send') ? p2WriteOps : writeOps))
 
-    test('any sequence of writes and answers keeps every read parseable', async () => {
-      await fc.assert(fc.asyncProperty(fc.array(op, { maxLength: 25 }), async steps => {
+    // A property that times out isn't stopped by the timeout: fast-check runs on into the next test, whose reset then
+    // meets its writes (a 409 on a real target). `signal` aborts at the timeout, and each run and step stops there.
+    test('any sequence of writes and answers keeps every read parseable', async ({ signal }) => {
+      // Time-boxed with a floor: each run is up to 25 writes and answers, over HTTP on a real target.
+      await checkTimeBoxed('writes and answers stay parseable', fc.asyncProperty(fc.array(op, { maxLength: 25 }), async steps => {
+        signal.throwIfAborted()
         await fresh()
         const log: string[] = []
         for (const s of steps) {
+          signal.throwIfAborted()
           log.push(s.name)
           const failure = await errorOf(s.run(t.client, ids()))
           // A write may be refused (a conflict): it is an AgentError, never anything else.
@@ -2068,11 +2073,10 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
           c.listNotifications().forEach(n => parse(AgentNotificationSchema, n, `listNotifications() ${where}`))
         }
         notices.forEach(n => parse(AgentNoticeSchema, n, `a notice after ${log.join(', ')}`))
-      }), runParams)
+      }), { numRuns: runParams.numRuns!, floor: Math.ceil(runParams.numRuns! * 0.25), budgetMs: 15_000, seed: runParams.seed })
     })
 
-    // A property that times out isn't stopped by the timeout: fast-check runs on into the next test, whose reset then
-    // meets its writes (a 409 on a real target). `signal` aborts at the timeout, and each run and step stops there.
+    // Stops at the timeout through `signal`, as above.
     test('any sequence of fresh and stale writes: a stale one never applies and always returns the current record; a fresh one always lands', async ({ signal }) => {
       const { key, values } = fx.choices
       let stale = 0
