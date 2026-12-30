@@ -19,6 +19,8 @@ export type ToWorker =
   | { type: 'pause' }
   /** Stops a download and deletes what arrived. */
   | { type: 'remove' }
+  /** Deletes the model, set up or not. Answered with `checked`: what is here after it. */
+  | { type: 'erase' }
   | { type: 'load' }
   | { type: 'transcribe'; id: number; audio: Float32Array<ArrayBuffer> }
   /** Nobody needs that text any more. It isn't answered, unless it was on its way already. */
@@ -48,6 +50,26 @@ async function drop(): Promise<void> {
     console.error(e) // The files stay, and the next setup carries on from them.
   }
   say({ type: 'stopped', reason: 'removed' })
+}
+
+/** Says what's on this computer. */
+async function check(): Promise<void> {
+  try {
+    const folder = await openFolder(DICTATION_MODEL_VERSION)
+    say({ type: 'checked', ready: await filesReady(DICTATION_MODEL_FILES, folder), bytes: await bytesHere(DICTATION_MODEL_FILES, folder) })
+  } catch (e) {
+    say({ type: 'check-failed', error: String(e) })
+  }
+}
+
+/** Deletes the model whatever version it is, then says what's left: nothing, unless another tab holds it. */
+async function erase(): Promise<void> {
+  try {
+    await navigator.locks.request(LOCK, { ifAvailable: true }, async lock => { if (lock) await removeVersions(null) })
+  } catch (e) {
+    console.error(e)
+  }
+  return check()
 }
 
 async function bring(): Promise<void> {
@@ -116,14 +138,8 @@ const listen = () => new Promise<void>(resolve => { port1.onmessage = () => reso
 
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   switch (data.type) {
-    case 'check':
-      try {
-        const folder = await openFolder(DICTATION_MODEL_VERSION)
-        say({ type: 'checked', ready: await filesReady(DICTATION_MODEL_FILES, folder), bytes: await bytesHere(DICTATION_MODEL_FILES, folder) })
-      } catch (e) {
-        say({ type: 'check-failed', error: String(e) })
-      }
-      return
+    case 'check': return check()
+    case 'erase': return erase()
     case 'download': return bring()
     case 'pause': going?.abort('pause'); return
     case 'remove':

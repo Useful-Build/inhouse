@@ -77,7 +77,7 @@ const importersOf = (target: string, from: Record<string, string> = sources) =>
 describe('the scan sees all of app/ (failure 6)', () => {
   it('covers every folder, keyed relative to app/', () => {
     const keys = Object.keys(sources)
-    for (const f of [WRITER, ...IMPORTERS, SET_CALLER, 'server/notify-slack/alerts-grant.ts', 'shared/contract/ceiling.ts', 'src/screens/settings/Ceiling.tsx']) {
+    for (const f of [WRITER, ...IMPORTERS, SET_CALLER, 'server/notify-slack/alerts-grant.ts', 'shared/contract/ceiling.ts', 'src/screens/tools/page/save-limits.ts']) {
       expect(keys).toContain(f)
     }
     for (const dir of ['server/', 'shared/', 'src/', 'worker/', 'ops/', 'evals/', 'hub/', 'runner/', 'test/', 'scripts/', 'e2e/']) {

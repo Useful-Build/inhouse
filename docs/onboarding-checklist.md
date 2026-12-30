@@ -99,7 +99,7 @@ Set these in the brand's settings before anyone chats.
 - [ ] **Making images.** `t:images` is on unless an Admin turns it off in Settings; at most 200 pictures a day, bounded by the brand's monthly cap. Every picture and cut-out is made through OpenRouter: store an OpenRouter key with credits as a provider key on the brand's AI Gateway (provider `openrouter`, alias `default`), next to the Anthropic one. Without it, or with no credits left, each call says image making isn't set up.
 - [ ] **Every model's `tm:<id>:on` is `off`** unless that model passed the read-side eval set (decision 2). Turn on
       only the models that passed, one at a time, and record the eval run id beside each.
-- [ ] Every row on Settings, Actions and limits stays off until the brand asks for it, so the agent can't change anything in a tool, and notices reach the bell. The one exception: once an Admin confirms a write tool on a tool connected by address, the agent proposes writes there and each call waits for its own OK.
+- [ ] Every action on Shopify's Permissions and Slack's Where Inhouse posts stays off until the brand asks for it, so the agent can't change anything in a tool, and notices reach the bell. The one exception: once an Admin confirms a write tool on a tool connected by address, the agent proposes writes there and each call waits for its own OK.
 
 ## 5. The soak canary
 

@@ -115,7 +115,7 @@ describe('what the agent reads', () => {
     [{ refused: 'day_limit', left: 1 }, /and 1 is left today, not 3/],
     [{ refused: 'spending_limit' }, /would pass the brand's monthly spending limit\. Fewer, smaller or cheaper pictures may still fit: tell the person, and offer those\. An Admin can raise the limit in Settings\.$/],
     [{ refused: 'answer_limit' }, /would pass the spending limit for one answer\. Fewer, smaller or cheaper .*offer those\. Your next answer has a limit of its own\.$/],
-    [{ refused: 'job_limit' }, /would pass this background job's spending limit\. Fewer, smaller or cheaper .*This job's limit can't be raised: a new per-job limit in Settings counts for jobs started after it\.$/],
+    [{ refused: 'job_limit' }, /would pass this background job's spending limit\. Fewer, smaller or cheaper .*This job's limit can't be raised: a new limit for one background job in Settings counts for jobs started after it\.$/],
     [{ refused: 'money_held' }, /other work that's still running holds the rest of the spending limit\. Fewer, smaller or cheaper/],
     [{ refused: 'busy' }, /Try once more/],
     [{ refused: 'answer_full' }, /as many files as one answer can/],

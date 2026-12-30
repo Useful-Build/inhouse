@@ -38,8 +38,6 @@ test('Phone: the Models page fits and reads as text', async ({ page }) => {
   await expect(page.getByRole('combobox')).toHaveCount(0)
   await expect(page.locator('main')).toContainText('Instant')
   await expect(page.locator('main')).toContainText('Low · On')
-  // One "Thinking effort" caption over the rows, not "Effort:" on each.
-  await expect(page.locator('main').getByText('Thinking effort', { exact: true })).toHaveCount(1)
   // The last row, the default model, is on the page, and the page's own main is the scroll area.
   await expect(page.locator('main').getByText('Default model', { exact: true })).toBeVisible()
   expect(await page.locator('main').evaluate(el => ['auto', 'scroll'].includes(getComputedStyle(el).overflowY))).toBe(true)
@@ -50,7 +48,7 @@ test('Phone: the Models page fits and reads as text', async ({ page }) => {
 test('Phone: a model turned off on a computer reads "<Effort> · turned off" on its own line', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await start(page, '#/settings/team-modes')
-  const sw = page.getByRole('switch', { name: 'Instant: the team can use this model' })
+  const sw = page.getByRole('switch', { name: 'Instant', exact: true })
   await sw.click()
   await expect(sw).toHaveAttribute('aria-checked', 'false')
   await page.setViewportSize({ width: 390, height: 844 })

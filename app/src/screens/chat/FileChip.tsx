@@ -77,7 +77,7 @@ export function FileCard({ fileId, name, contentType, bytes, parts, deck, open, 
   const hasPdf = isDeck && (deck.previewPages ?? 0) > 0
   return (
     <Attachment data-file-card data-open={open || undefined} state={busy !== null ? 'processing' : 'done'}
-      className={cn('w-full flex-nowrap rounded-2xl py-2.5 pr-2 pl-2.5', open && 'border-brand bg-brand-tint has-[>button]:hover:bg-brand-tint')}>
+      className={cn('w-full flex-nowrap rounded-2xl py-2.5 pr-2 pl-2.5', open && 'border-primary')}>
       <AttachmentMedia aria-hidden="true" className={cn('size-10 rounded-xl', typeTone(fileType(name)))}>
         <Icon name={fileIcon(name)} size={20} />
       </AttachmentMedia>

@@ -18,13 +18,13 @@ const row = (page: Page, title: string) => page.locator('[data-slack-row]').filt
 
 test('an Admin adds a channel, removes one, links again and turns it off, and Tools keeps one Slack row', async ({ page, fx }) => {
   await start(page, fx)
-  await page.getByRole('button', { name: 'Add a channel' }).click()
+  await page.getByRole('button', { name: 'Add a channel', exact: true }).click()
   const shared = page.getByRole('menuitem', { name: '#supplier-kestrel' })
   await expect(shared).toBeDisabled()
   await expect(shared).toContainText('Shared with another company')
   await page.getByRole('menuitem', { name: '#marketing' }).click()
   await expect(row(page, '#marketing')).toBeVisible()
-  await page.getByRole('button', { name: 'Remove #ops' }).click()
+  await page.getByRole('button', { name: 'Remove #ops', exact: true }).click()
   await expect(row(page, '#ops')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Unlink' }).click()
@@ -84,6 +84,6 @@ test("the private link opens Slack's page, and a sign-in that came back says how
 test('at 390 px nothing scrolls sideways', async ({ page, fx }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await start(page, fx)
-  await expect(page.getByRole('button', { name: 'Add a channel' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add a channel', exact: true })).toBeVisible()
   await expect.poll(() => page.evaluate(() => [document.documentElement, document.querySelector('main')!].every(e => e.scrollWidth - e.clientWidth <= 1))).toBe(true)
 })

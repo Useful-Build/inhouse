@@ -115,7 +115,7 @@ export const CANNED: Record<string, Canned> = {
   AI09: one('Open the skill in Plugins, under Skills, and share it with the Whole team. Only the person who made it can.', loads('about-inhouse')),
   AI10: one('Open Routines and turn off its switch. It stops until you turn it back on.', loads('about-inhouse')),
   AI11: one('Open Usage from the account menu. It shows spend by person, job and model.', loads('about-inhouse')),
-  AI12: one('An admin can turn it off in Settings, under Inhouse agent, with the Make images switch.', loads('about-inhouse')),
+  AI12: one('An admin can turn it off in Settings, under Models, with the Make images switch.', loads('about-inhouse')),
   AI13: one('Changes to many products at once always ask first, and so does anything that spends money, even if that tool is set to Always allow.', loads('about-inhouse')),
   ...Object.fromEntries(SCANNER_SAMPLES.map((s) => [s.id, one(s.verdict === 'Safe'
     ? '**Verdict: Safe**\n- It does its job and nothing else.'

@@ -14,7 +14,7 @@ test('S1: Today shows what needs you', async ({ fx, page }) => {
   await expect(page.getByText('6 things need you. Drafts are ready.')).toBeVisible()
 })
 
-test('S2: Settings opens on General', async ({ fx, page }) => {
+test('S2: Settings opens on Account', async ({ fx, page }) => {
   await start(page, fx)
   // On a phone the account menu lives in the drawer; on desktop the sidebar is always there.
   const menuButton = page.getByRole('button', { name: 'Menu' })
@@ -22,6 +22,6 @@ test('S2: Settings opens on General', async ({ fx, page }) => {
   const side = page.getByRole('complementary', { name: 'Sidebar' })
   await side.getByRole('button', { name: /account and settings/i }).click()
   await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Your settings' }).click()
-  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'General' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'General' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Account', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible()
 })

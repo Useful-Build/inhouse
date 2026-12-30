@@ -110,15 +110,15 @@ test('S2: Heavy pages load on first visit without a crash, with the heading in f
   if (!phone()) await expect(h1(page, LIBRARY)).toBeFocused()
   await accountItem(page, 'Your settings')
   // Settings shows its own title on a phone (the menu) and the first tab's on a desktop.
-  const settings = h1(page, phone() ? 'Settings' : 'General')
+  const settings = h1(page, phone() ? 'Settings' : 'Account')
   await expect(settings).toBeVisible()
-  await expect(page).toHaveTitle(/Settings|General/)
+  await expect(page).toHaveTitle(/Settings|Account/)
   if (!phone()) await expect(settings).toBeFocused()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('S3: A deep link opens straight onto a lazy page, and Back to Today works', async ({ fx, page }) => {
-  await start(page, fx, '/?demo#/settings/team-audit', 'Audit log')
+  await start(page, fx, '/?demo#/settings/team-audit', 'Change history')
   await expect(main(page).getByText('Sam Mercer changed an approval rule', { exact: true })).toBeVisible()
   await goTo(page, 'Today')
   await expect(page).toHaveURL(/#\/today$/)

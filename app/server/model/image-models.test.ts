@@ -4,9 +4,12 @@
 //  2. a body has a field the model doesn't list on OpenRouter, or a value it doesn't take (refused, dropped, or it costs more);
 //  3. an answer's pictures aren't read in one of the shapes it comes in, junk reads as a picture, or what it billed is
 //     misread, so the wrong amount is booked;
-//  4. a brand's photos or words go to a provider that may train on them.
+//  4. a brand's photos or words go to a provider that may train on them;
+//  5. Settings, Models says another name, price, default or daily limit than the one in force.
 import { describe, expect, it } from 'vitest'
-import { billedMicro, IMAGE_ASPECTS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_RESOLUTIONS, CUTOUT_MODEL, imageModelName, picturesOf } from './image-models.ts'
+import { CUTOUT_FACTS, IMAGE_MODEL_FACTS, IMAGES_A_DAY } from '../../shared/image-models.ts'
+import { IMAGES_PER_DAY } from '../images/limits.ts'
+import { billedMicro, DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_RESOLUTIONS, CUTOUT_MODEL, imageModelName, picturesOf } from './image-models.ts'
 
 const MUSE = IMAGE_MODELS['meta/muse-image-2.0']
 const FLUX = IMAGE_MODELS['black-forest-labs/flux-3.1-image']
@@ -126,4 +129,25 @@ describe('an edit with a mask', () => {
 it('a cut-out is 1 cent, and its request is the picture alone', () => {
   expect(CUTOUT_MODEL.micro).toBe(10_000)
   expect(CUTOUT_MODEL.body('data:a')).toEqual({ model: 'recraft/remove-background', response_format: 'url', provider: { data_collection: 'deny' }, input_references: [{ type: 'image_url', image_url: { url: 'data:a' } }] })
+})
+
+describe('what Settings says of them (failure 5)', () => {
+  /** A price as Settings writes it, in micro-USD: "$0.01", "from $0.015", "about $0.02". */
+  const micro = (price: string) => Math.round(Number(/\$(\d+\.\d+)$/.exec(price)![1]) * 1_000_000)
+  const ask = { prompt: 'a mug on a shelf', references: 0 }
+  it('names the same models in the same order, and the same one as the default', () => {
+    expect(IMAGE_MODEL_FACTS.map(m => [m.id, m.name])).toEqual(IMAGE_MODEL_IDS.map(id => [id, IMAGE_MODELS[id].name]))
+    expect(IMAGE_MODEL_FACTS.filter(m => m.isDefault).map(m => m.id)).toEqual([DEFAULT_IMAGE_MODEL])
+  })
+  it('gives the price of a plain picture: to the cent where it says "about", exact where it does not', () => {
+    for (const m of IMAGE_MODEL_FACTS) {
+      const real = IMAGE_MODELS[m.id as keyof typeof IMAGE_MODELS].worstMicro(ask)
+      expect(micro(m.price), `${m.id}: ${m.price}`).toBe(m.price.startsWith('about ') ? Math.round(real / 10_000) * 10_000 : real)
+    }
+  })
+  it("says the cut-out's name and price, and the day's limit, as they are", () => {
+    expect(CUTOUT_MODEL.name.startsWith(CUTOUT_FACTS.name)).toBe(true)
+    expect(micro(CUTOUT_FACTS.price)).toBe(CUTOUT_MODEL.micro)
+    expect(IMAGES_A_DAY).toBe(IMAGES_PER_DAY)
+  })
 })

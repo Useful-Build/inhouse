@@ -67,11 +67,11 @@ export const SETTING_KEY_EXAMPLES: readonly string[] = [...Object.keys(EXACT_ROW
 const SETTING_LABELS: Record<string, string> = {
   'g:name': 'Name', 'b:name': 'Brand name', 'g:theme': 'Theme', 'g:lang': 'Language', 'g:size': 'Text size', 'g:tz': 'Time zone',
   'n:wait': 'Approvals waiting',
-  'm:learn': 'Learn from my tasks', 'm:ask': 'Require approval for all team rules', 's:cap': 'Monthly spending limit', 's:alert': 'Spending alert',
-  's:job_cap': 'Per-job limit', 's:currency': 'Display currency', 'stage': 'Stage', 'g:mode': 'Default model',
-  'l:daily': 'Daily limit', 'l:restock': 'Largest restock', 'd:chats': 'Tasks', 'd:steps': 'Activity history',
-  't:max_turns': 'Max steps per answer', 't:webfetch': 'Web pages the agent may read',
-  't:websearch': 'Search the web', 't:webfetch_on': 'Read web pages', 't:images': 'Make images', 't:webfetch_mode': 'Which websites it can read',
+  'm:learn': 'Learn from my tasks', 'm:ask': 'Require approval for all team rules', 's:cap': 'Monthly limit', 's:alert': 'Spending alert',
+  's:job_cap': 'Limit for one background job', 's:currency': 'Display currency', 'stage': 'Stage', 'g:mode': 'Default model',
+  'l:daily': 'Daily limit', 'l:restock': 'Largest restock', 'd:chats': 'Tasks', 'd:steps': 'Activity',
+  't:max_turns': 'Max steps per answer', 't:webfetch': 'Websites Inhouse may open',
+  't:websearch': 'Search the web', 't:webfetch_on': 'Open websites', 't:images': 'Make images', 't:webfetch_mode': 'Which websites Inhouse may open',
   't:mcp_writes': 'Changes in connected tools', // retired with its switch (one-door slice 4): old audit lines still name it
   't:mcp_member_approve': 'Members can use changes',
   't:check_off': 'Tools the store check leaves out',

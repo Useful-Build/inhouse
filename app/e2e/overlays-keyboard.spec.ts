@@ -177,7 +177,7 @@ test('Dark, by keyboard: the problem panel, the trace window, a file viewer and 
 
 test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked switch says why in a tooltip on focus', async ({ fx, page }) => {
   // A Settings dropdown: Enter opens the list, Escape closes only the list.
-  await open(page, fx, '#/settings/you-general', 'Profile')
+  await open(page, fx, '#/settings/team-general', 'Shown at the top of the sidebar.')
   const select = page.locator('main [role="combobox"]:not([disabled])').first()
   await press(select)
   const list = page.getByRole('listbox')
@@ -185,15 +185,22 @@ test('Dark, by keyboard: a Settings dropdown gives focus back, and a locked swit
   await attach(page, 'settings-dropdown')
   await escapeTo(page, list, select)
 
-  // Models: Smart is the default, so its switch is locked on. Tab from its effort picker reaches the switch, the reason
+  // Models: with only Smart left on, its switch is locked. Tab from its thinking picker reaches the switch, the reason
   // shows in a tooltip, and Space doesn't turn it off.
   await open(page, fx, '#/settings/team-modes', 'Models')
-  const locked = page.getByRole('switch', { name: 'Smart: the team can use this model' })
-  await press(page.getByRole('combobox', { name: /^Thinking effort: Smart/ }), 'Tab')
+  for (const name of ['Max', 'Fast', 'Instant']) {
+    const other = page.getByRole('switch', { name, exact: true })
+    await press(other, 'Space')
+    await expect(other).not.toBeChecked()
+  }
+  const locked = page.getByRole('switch', { name: 'Smart', exact: true })
+  // The reason is its description too, for someone who never sees the tooltip.
+  await expect(locked).toHaveAccessibleDescription('One model has to stay on')
+  await press(page.getByRole('combobox', { name: /^Thinking for Smart/ }), 'Tab')
   await expect(locked).toBeFocused()
   await expect(locked).toHaveAttribute('aria-disabled', 'true')
   await expect(locked).toHaveAttribute('aria-checked', 'true')
-  await expect(tip(page, 'Choose another default model').first()).toBeVisible()
+  await expect(tip(page, 'One model has to stay on').first()).toBeVisible()
   await attach(page, 'locked-switch-reason')
   await page.keyboard.press('Space')
   await expect(locked).toHaveAttribute('aria-checked', 'true')

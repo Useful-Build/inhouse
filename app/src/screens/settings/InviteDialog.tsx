@@ -1,4 +1,4 @@
-// Invite a member: name, work email, job title and role. Saved through `inviteMember`; a refusal shows here and keeps what was typed.
+// Invite someone: name, work email, job title and role. Saved through `inviteMember`; a refusal shows here and keeps what was typed.
 import { useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
@@ -6,18 +6,18 @@ import type { MemberRole } from '../../agent/types'
 import { useUi } from '../../state/store'
 import { Button, Window, WindowHeader } from '../../ui'
 import { useEscape } from '../../ui/fields'
-import { Select } from '../../ui/select-field'
+import { RadioGroup, RadioOption } from '../../ui/radio'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { checkField } from './content'
 
-const ROLES: [string, MemberRole][] = [['Member', 'member'], ['Admin', 'admin']]
+const ROLES: [MemberRole, string, string][] = [['member', 'Member', 'Works with Inhouse'], ['admin', 'Admin', 'Changes workspace settings too']]
 
 export function InviteDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [title, setTitle] = useState('')
-  const [role, setRole] = useState('Member')
+  const [role, setRole] = useState<MemberRole>('member')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const showToast = useUi(s => s.showToast)
@@ -30,7 +30,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
     if ('error' in mail) return setError(mail.error)
     setError(null); setBusy(true)
     try {
-      await agent.inviteMember({ name: who, email: mail.value, ...(title.trim() ? { title: title.trim() } : {}), role: ROLES.find(([l]) => l === role)![1] })
+      await agent.inviteMember({ name: who, email: mail.value, ...(title.trim() ? { title: title.trim() } : {}), role })
       showToast(`Invited ${who}. They sign in with their work email.`)
       onClose()
     } catch (e) {
@@ -48,15 +48,17 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
     </div>
   )
   return (
-    <Window onClose={onClose} label="Invite a member" size="sm" initialFocus="input">
-      <WindowHeader title="Invite a member" description="New members sign in with their work email." onClose={onClose} />
+    <Window onClose={onClose} label="Invite someone" size="sm" initialFocus="input">
+      <WindowHeader title="Invite someone" description="They sign in with their work email." onClose={onClose} />
       <form className="flex flex-col gap-3.5 px-5.5 pt-3 pb-5.5" onSubmit={e => { e.preventDefault(); void send() }}>
         {field('invite-name', 'Name', name, setName)}
         {field('invite-email', 'Work email', email, setEmail, { type: 'email' })}
         {field('invite-title', 'Job title', title, setTitle, { hint: 'Optional' })}
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-strong text-foreground-2">Role</span>
-          <Select label="Role" value={role} options={ROLES.map(([l]) => l)} onChange={setRole} align="left" />
+          <RadioGroup value={role} onValueChange={v => setRole(v as MemberRole)} aria-label="Role" className="gap-0 overflow-hidden rounded-2xl border border-border bg-card">
+            {ROLES.map(([value, name, text]) => <RadioOption key={value} value={value} title={name} text={text} className="border-t border-divider px-4 py-2.75 first:border-t-0" />)}
+          </RadioGroup>
         </div>
         {error && <p role="alert" className="m-0 text-sm text-destructive-text">{error}</p>}
         <div className="mt-1 flex justify-end gap-2">

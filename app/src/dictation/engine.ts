@@ -36,6 +36,8 @@ export interface DictationEngine {
   download(): void
   /** Stops the download and deletes what arrived. */
   cancelDownload(): void
+  /** Deletes the model from this computer. Rejects when it's still here (another tab is using it). */
+  remove(): Promise<void>
   /** Opens the microphone. Rejects with the browser's own error. `onEnd` hears a microphone that went away by itself. */
   listen(onEnd: () => void): Promise<Listening>
 }

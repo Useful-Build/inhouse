@@ -31,7 +31,7 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
     ex: ['Which products will run out in the next two weeks?', 'Show me orders stuck over 3 days.', "What were last week's best sellers?"],
     read: 'Orders, products, inventory, refunds and returns',
     draft: 'Tag orders, create draft orders, adjust stock and refund orders, each needing approval',
-    run: 'Tag orders, create draft orders and add stock with Always allow, within the limits set in Settings > Actions and limits',
+    run: 'Tag orders, create draft orders and add stock with Always allow, within the limits set in Connectors > Shopify > Permissions',
     conn: 'Custom app on your Shopify store',
   },
 ]

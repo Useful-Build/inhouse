@@ -16,10 +16,6 @@
       "need": 1,
       "since": "-14d 09:00",
       "channel": "#ops",
-      "sends": [
-        "Approvals waiting for you",
-        "Problems it finds, like a connector that needs a new sign-in"
-      ],
       "ask": "Anyone in #ops"
     }
   ],

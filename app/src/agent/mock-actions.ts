@@ -245,7 +245,7 @@ function permissionOf(g: Grant, admin: boolean, ceiling: { perDay: number; units
 }
 
 /** What a reload keeps of the demo's actions (`snapshot`). */
-/** One operation's limits as an Admin saved them (Settings > Actions and limits): the values, the new revision, who and when. */
+/** One operation's limits as an Admin saved them (on its tool's page): the values, the new revision, who and when. */
 export type CeilingEdit = CeilingValues & { rev: number; by: string; atMs: number }
 export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number; markMoved?: true; again?: string }[]; grants: Grant[]; granted: number; questions: Question[]; ceiling?: Record<string, CeilingEdit> }
 /** A question as the agent holds it: what it asked, the answer once there is one, and its next lines (RawQuestion). */ interface QRow { q: Question; next?: Record<string, string>; nextInOwnWords?: string }
@@ -604,7 +604,7 @@ export class MockActions {
     this.h.sentBack({ actionId: card.id, rev: row.card.rev, atMs: this.h.now() })
   }
 
-  // ---------- permissions (Settings > Always allowed, Activity's "Stop allowing this") ----------
+  // ---------- permissions (Settings > Auto-approvals, Activity's "Stop allowing this") ----------
 
   /** An admin's view: everyone's permissions and the brand's; a member's: their own. Newest first. */
   permissions(): Permission[] {
@@ -752,7 +752,7 @@ export class MockActions {
     return late.sort((a, b) => a.at - b.at).flatMap(l => l.list)
   }
 
-  // ---------- the ceiling (Settings > Actions and limits) ----------
+  // ---------- the ceiling (on each tool's page) ----------
 
   /** The limits an operation's permissions sit under now: an Admin's edit, else the sample's. */
   private ceilingOf(operation: string): { perDay: number; unitsMax: number } {

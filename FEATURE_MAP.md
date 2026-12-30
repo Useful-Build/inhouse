@@ -39,8 +39,6 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   step's `io`, which the demo's recorded traces don't carry and the test build can't make without a container turn.
 - Command palette: no spec opens it before the idle prefetch has loaded its chunk; in that moment (up to about 4 s after
   a load) keys typed straight after Cmd+K land in what had focus, and Escape reaches the page under it.
-- Settings > General: Language and Text size are opened and closed by `menus.spec.ts`, but no spec picks one and checks
-  it saves.
 - Icons: the fallback glyph for a name outside the manifest is drawn by `src/ui/index.tsx` but no spec checks it; a name
   missing from the font fails lint (`scripts/check-icons.mjs`), not a spec.
 - Connector hub (`app/hub/`, P4-P5): no screen. Its default export answers 404 to every request and it has no public

@@ -1,9 +1,9 @@
 // A Shopify change's limits as its row says them: one short line under the name, and each one named behind the arrow. The
-// numbers and units are the server's (CeilingRow); Settings > Actions and limits says the same ones in full sentences.
+// numbers and units are the server's (CeilingRow); its editor (Limits.tsx) says what each one means.
 import type { CeilingRow } from '../../../agent/types'
 import { fmtCount } from '../../../lib/format'
 import { display } from '../../../state/display'
-import { amount } from '../../settings/ceiling-words'
+import { amount } from './ceiling-words'
 
 /** "Up to 100 orders at a time", "One order at a time", "Up to $500 each". */
 export function shortLimit(r: CeilingRow): string {

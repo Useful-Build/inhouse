@@ -1,4 +1,4 @@
-// Acceptance 9 on the test build: the enforced CSP (the guard in ../support/test-build) blocks neither the audit CSV
+// Acceptance 9 on the test build: the enforced CSP (the guard in ../support/test-build) blocks neither the change history's CSV
 // download nor a member photo. The photo is uploaded through the app, then loads from /api/members/<id>/photo
 // (img-src 'self'). It would fail if the CSP or the photo's own headers stopped the image, or the download.
 import path from 'node:path'
@@ -14,7 +14,7 @@ test('The audit CSV downloads and an uploaded photo loads under the CSP', async 
   expect((await download).suggestedFilename()).toBe('inhouse-audit-log.csv')
 
   await open(page, 'admin', '#/settings/you-general')
-  const photoRow = page.getByText('Photo', { exact: true }).locator('xpath=ancestor::div[.//input[@type="file"]][1]')
+  const photoRow = page.locator('[data-setting="Photo"]')
   await photoRow.locator('input[type=file]').setInputFiles(path.join(import.meta.dirname, '..', 'fixtures', 'photo.png'))
   const img = photoRow.locator('img[src^="/api/members/"]')
   await expect(img).toBeVisible()

@@ -67,6 +67,7 @@ export function makeScriptedEngine(script: DictationScript = window.__dictation 
     subscribe(changed) { listeners.add(changed); return () => { listeners.delete(changed) } },
     download: run,
     cancelDownload() { clearInterval(timer); set({ state: 'none', share: 0 }) },
+    async remove() { set({ state: 'none', share: 0 }) },
     async listen(onEnd) {
       const stream = await openMicrophone()
       for (const track of stream.getTracks()) track.onended = onEnd

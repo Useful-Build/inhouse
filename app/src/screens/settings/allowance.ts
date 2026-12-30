@@ -20,7 +20,7 @@ export function allowance(row: Row, can: Can | undefined, failClosed = false): b
 
 /** Whether this person may add and remove websites (`t:webfetch`, a brand setting): the same rule as any brand row. */
 export const mayEditWebsites = (can: Can | undefined, failClosed = false): boolean =>
-  allowance({ title: '', desc: '', kind: 'text', value: '', need: 0, key: 't:webfetch' }, can, failClosed)
+  allowance({ title: '', desc: '', kind: 'text', value: '', key: 't:webfetch' }, can, failClosed)
 
 /** Whether this person may change the Slack notice channels (route 75): the `editBrandSettings` key, never a role name. */
 export const mayEditNotify = (can: Can | undefined): boolean => !!can?.editBrandSettings
@@ -34,8 +34,7 @@ export function pageResources(tab: string): ResourceKey[] {
   switch (tab) {
     case 'team-members': return ['members']
     case 'team-audit': return ['audit']
-    case 'team-data': return ['members']
-    case 'team-agent': return ['skills']
+    case 'team-about': return ['members', 'models']
     case 'team-modes': return ['models']
     case 'team-spend': return ['usage']
     case 'team-slack': return ['tools']

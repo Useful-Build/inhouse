@@ -290,7 +290,7 @@ Today: four store checks a day (product, Today build 2 PR 1; four since 0913)
             server/routines/store.test.ts, server/routines/tick.test.ts, ops/soak/collect.test.ts, e2e/api/today.spec.ts
 
 Today: the morning summary in Slack (product)
-  Path:     no screen of its own: a post in the channel picked in Settings -> Slack notifications ("Morning summary")
+  Path:     no screen of its own: a post in the channel picked in Settings -> Notifications ("Morning summary")
   Expected: after the day's first store check ends, however it ended, one post built from Today's cards with no model
             call: "3 things need the team today" in bold, a line per card, and a link "Open Today". A quiet day is the one
             line "Nothing needs the team today. Open Today". A check that failed, had no store or left something unread

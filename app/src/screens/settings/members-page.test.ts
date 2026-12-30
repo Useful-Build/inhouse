@@ -1,8 +1,7 @@
-// The Members page and Data and access as each kind of viewer sees them. Ways it can fail:
+// The Members page, and what the pages beside it read. Ways it can fail:
 //  1. a member reads as anything but Admin or Member (an "Approver" label, a note about approval rules);
-//  2. a Member's Data and access reads the grant (route 16 refuses them) and shows a false "Off";
-//  3. an invited person isn't marked on the Members list;
-//  4. the demo's Data and access changes (its one switch must stay).
+//  2. a page reads a list it doesn't show, or shows one it never asked for;
+//  3. an invited person isn't marked on the Members list, or on what a Member reads of the team.
 import { describe, expect, it, vi } from 'vitest'
 import { testEnv } from './testing/env'
 
@@ -20,29 +19,28 @@ describe('a member as text', () => {
   it('reads Admin or Member, whether or not the member is named on an approval rule', () => {
     const members = rows('team-members', env()).filter(r => r.key?.startsWith('p:'))
     // Dana is named on a sample rule: she is a Member all the same.
-    expect(readParts(members.find(r => r.title === 'Dana Kim')!, false)).toEqual(['Member'])
-    expect(readParts(members.find(r => r.title === 'Sam Mercer')!, false)).toEqual(['Admin'])
-    for (const r of members) expect(['Admin', 'Member'], r.title).toContain(readParts(r, false)[0])
+    expect(readParts(members.find(r => r.title === 'Dana Kim')!, false)).toBe('Member')
+    expect(readParts(members.find(r => r.title === 'Sam Mercer')!, false)).toBe('Admin')
+    for (const r of members) expect(['Admin', 'Member'], r.title).toContain(readParts(r, false))
   })
   it('puts no separator before the role of a person with no job title', () => {
-    const role = (title: string | null) => {
+    const page = (title: string | null) => {
       const data = agent.read()
       const people = data.people.members.map(m => (m.id === data.meta.currentUser.id ? { ...m, title } : m))
       const e = env({ data: { ...data, people: { ...data.people, members: people }, meta: { ...data.meta, currentUser: { ...data.meta.currentUser, title: title ?? '' } } } })
-      return rows('you-general', e).find(r => r.title === 'Role')!.value
+      const account = rows('you-general', e)
+      return [account.find(r => r.title === 'Role')!.value, account.find(r => r.title === 'Photo')!.desc]
     }
-    expect(role('Head of Ops')).toMatch(/^Head of Ops · /)
-    expect(role(null)).toMatch(/^[A-Z]/)
-    expect(role(null)).not.toContain('·')
-  })
-  it('adds the tag after the label', () => {
-    expect(readParts({ title: 't', desc: '', kind: 'select', value: 'Member', need: 0, tag: 'Invited' }, false)).toEqual(['Member', 'Invited'])
+    // The job title stands under the name; the role has a row of its own.
+    expect(page('Head of Ops')).toEqual(['Admin', 'Head of Ops'])
+    expect(page(null)).toEqual(['Admin', ''])
   })
 })
 
-describe('Data and access (one door)', () => {
-  it('reads only the members', () => {
-    expect(pageResources('team-data')).toEqual(['members'])
+describe('what a page reads', () => {
+  it('Data and privacy reads no list; About this workspace reads the team and the models it names', () => {
+    expect(pageResources('team-data')).toEqual([])
+    expect(pageResources('team-about')).toEqual(['members', 'models'])
   })
 })
 
@@ -52,5 +50,7 @@ describe('an invited member', () => {
     const members = rows('team-members', env({ data: agent.read(), agent: agent.getSnapshot() })).filter(r => r.key?.startsWith('p:'))
     expect(members.find(r => r.title === 'Robin Lee')?.tag).toBe('Invited')
     expect(members.filter(r => r.tag === 'Invited')).toHaveLength(1)
+    const read = rows('team-about', env({ data: agent.read(), agent: agent.getSnapshot() })).filter(r => r.tag === 'Invited')
+    expect(read.map(r => [r.title, r.kind])).toEqual([['Robin Lee', 'value']])
   })
 })

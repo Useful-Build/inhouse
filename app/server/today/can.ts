@@ -1,6 +1,6 @@
 // What the button on each of Today's cards can do for this viewer, from facts already stored: the hub's own record of
 // each connection and of the permissions the store gave (which it renews itself), the Shopify account's row and pause,
-// Settings > Actions and limits, the changes already sent, and the newest answer of one that was tried. A fact nobody has
+// the actions' limits, the changes already sent, and the newest answer of one that was tried. A fact nobody has
 // makes the answer unknown (null): the card then says nothing about it, rather than a guess.
 import { z } from 'zod'
 import { adminNames, doOrAsk } from '../../shared/admins.ts'
@@ -97,7 +97,7 @@ function able(f: CanFacts, need: KindNeed, reads: readonly CheckTool[]): Verdict
   if (need.by === 'reading') return 'ok'
   if (need.by === 'person') return 'person'
   if (need.by === 'operation') {
-    if (!f.allowed.has(need.operation)) return step('allow', 'shopify', `allow “${operationData(need.operation).title}” in Settings > Actions and limits`)
+    if (!f.allowed.has(need.operation)) return step('allow', 'shopify', `allow “${operationData(need.operation).title}” in Connectors > Shopify > Permissions`)
     if (f.shopify === null) return 'unknown'
     if (!f.shopify.writes) return step('write_app', 'shopify', 'have Inhouse’s write app set up for the store')
     const scope = f.scopes === null ? f.missing.get(need.operation) : f.scopes.includes(need.scope) ? undefined : need.scope
