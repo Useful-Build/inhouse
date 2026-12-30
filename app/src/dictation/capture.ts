@@ -1,17 +1,16 @@
-// Records the microphone from the moment it opens, and hands over each finished piece at a pause (pauses.ts), so it can
-// be transcribed while the person talks on. The sound stays in this page's memory until it's handed over or dropped.
+// Records the microphone from the moment it opens, and gives the sound to pieces.ts, which has it transcribed while the
+// person talks. The sound stays in this page's memory until it's transcribed or dropped.
 import worklet from './capture.worklet.ts?worker&url'
 import { closeMicrophone, openMicrophone } from './microphone.ts'
-import { BLOCK_SECONDS, makePauses, SILENCE } from './pauses.ts'
+import { BLOCK_SECONDS } from './pauses.ts'
+import { makePieces, type Clip } from './pieces.ts'
 
 export const RATE = 16_000
-/** A piece shorter than this is a click, not a word. */
-const MIN_SECONDS = 0.3
 
 export interface Capture {
   level(): number
-  /** Turns the microphone off and hands over the last piece. */
-  stop(): Promise<void>
+  /** Turns the microphone off. The text of each piece, in the order they were said; silent ones are left out. */
+  stop(): Promise<Promise<string>[]>
   /** Turns the microphone off and drops what's left. */
   drop(): void
 }
@@ -29,8 +28,8 @@ async function atModelRate(samples: Float32Array<ArrayBuffer>, rate: number): Pr
   return (await offline.startRendering()).getChannelData(0) as Float32Array<ArrayBuffer>
 }
 
-/** `onPiece` gets the pieces in the order they were said; silent ones are left out. `onEnd` hears a microphone that went away. */
-export async function capture(onPiece: (audio: Float32Array<ArrayBuffer>) => void, onEnd: () => void): Promise<Capture> {
+/** `transcribe` gets sound at the rate the model hears. `onEnd` hears a microphone that went away. */
+export async function capture(transcribe: (audio: Float32Array<ArrayBuffer>) => Clip, onEnd: () => void): Promise<Capture> {
   const stream = await openMicrophone()
   let context: AudioContext | null = null
   try {
@@ -40,22 +39,30 @@ export async function capture(onPiece: (audio: Float32Array<ArrayBuffer>) => voi
     context.createMediaStreamSource(stream).connect(node)
     const { sampleRate } = context
     const blockSize = Math.round(sampleRate * BLOCK_SECONDS)
-    const pauses = makePauses()
-    let held: Float32Array[] = []
     let block = new Float32Array(blockSize)
     let filled = 0
-    let loudest = 0
     let level = 0
-    let handed = Promise.resolve()
+    let handed: Promise<unknown> = Promise.resolve()
 
-    const hand = (blocks: Float32Array[], loud: boolean) => {
+    const pieces = makePieces(blocks => {
       const samples = new Float32Array(blocks.reduce((n, b) => n + b.length, 0))
       let at = 0
       for (const b of blocks) { samples.set(b, at); at += b.length }
-      if (!loud || samples.length < MIN_SECONDS * sampleRate) return
+      const wanted = new AbortController()
       // Resampled one after the other, so they arrive in order.
-      handed = handed.then(async () => onPiece(await atModelRate(samples, sampleRate)))
-    }
+      const clip = handed.then(async () => {
+        wanted.signal.throwIfAborted()
+        const audio = await atModelRate(samples, sampleRate)
+        wanted.signal.throwIfAborted()
+        const sent = transcribe(audio)
+        wanted.signal.addEventListener('abort', () => sent.cancel())
+        return sent
+      })
+      handed = clip.catch(() => {})
+      const text = clip.then(sent => sent.text)
+      text.catch(() => {}) // `stop` hands it on; text nobody wants any more isn't read.
+      return { text, cancel: () => wanted.abort() }
+    })
 
     node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
       for (let from = 0; from < data.length;) {
@@ -67,16 +74,9 @@ export async function capture(onPiece: (audio: Float32Array<ArrayBuffer>) => voi
         const loudness = Math.sqrt(block.reduce((sum, x) => sum + x * x, 0) / blockSize)
         // The trace's scale: -52 dB is nothing, -18 dB is full.
         level = Math.min(1, Math.max(0, (20 * Math.log10(loudness + 1e-6) + 52) / 34))
-        loudest = Math.max(loudest, loudness)
-        held.push(block)
+        pieces.hear(block, loudness)
         block = new Float32Array(blockSize)
         filled = 0
-        const cut = pauses(loudness)
-        if (cut > 0) {
-          hand(held.slice(0, cut), loudest >= SILENCE)
-          held = held.slice(cut)
-          loudest = 0
-        }
       }
     }
     let closed = false
@@ -94,11 +94,11 @@ export async function capture(onPiece: (audio: Float32Array<ArrayBuffer>) => voi
       level: () => level,
       async stop() {
         close()
-        hand([...held, block.slice(0, filled)], loudest >= SILENCE)
-        held = []
+        const texts = pieces.end()
         await handed
+        return texts
       },
-      drop() { close(); held = [] },
+      drop() { close(); pieces.drop() },
     }
   } catch (e) {
     closeMicrophone(stream)

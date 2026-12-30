@@ -20,6 +20,8 @@ export type ToWorker =
   | { type: 'remove' }
   | { type: 'load' }
   | { type: 'transcribe'; id: number; audio: Float32Array<ArrayBuffer> }
+  /** Nobody needs that text any more. It isn't answered, unless it was on its way already. */
+  | { type: 'cancel'; id: number }
 
 export type FromWorker =
   | { type: 'checked'; ready: boolean; bytes: number }
@@ -107,6 +109,12 @@ async function load(): Promise<SpeechModel> {
 let model: Promise<SpeechModel> | null = null
 /** The clips in the order they were said: the model does one at a time. */
 let queue: Promise<void> = Promise.resolve()
+/** The clips somebody still waits for. */
+const waiting = new Set<number>()
+
+const { port1, port2 } = new MessageChannel()
+/** Lets the messages that arrived since be heard. The model's own steps never do: they only wait for each other. */
+const listen = () => new Promise<void>(resolve => { port1.onmessage = () => resolve(); port2.postMessage(null) })
 
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   switch (data.type) {
@@ -132,13 +140,20 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
         say({ type: 'load-failed', error: String(e) })
       }
       return
+    case 'cancel': waiting.delete(data.id); return
     case 'transcribe':
+      waiting.add(data.id)
       queue = queue.then(async () => {
+        await listen()
+        if (!waiting.has(data.id)) return
         try {
           if (!model) throw new Error('The dictation model is not loaded.')
-          say({ type: 'text', id: data.id, text: await transcribe(await model, data.audio) })
+          const text = await transcribe(await model, data.audio, async () => { await listen(); return waiting.has(data.id) })
+          if (text !== null) say({ type: 'text', id: data.id, text })
         } catch (e) {
           say({ type: 'text-failed', id: data.id, error: String(e) })
+        } finally {
+          waiting.delete(data.id)
         }
       })
   }

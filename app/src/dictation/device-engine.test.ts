@@ -4,6 +4,7 @@ import { DICTATION_MODEL_BYTES } from '../../shared/dictation/model'
 import type { Capture } from './capture'
 import { makeDeviceEngine, type WorkerLike } from './device-engine'
 import type { FromWorker, ToWorker } from './dictation.worker'
+import type { Clip } from './pieces'
 
 class FakeWorker implements WorkerLike {
   onmessage: WorkerLike['onmessage'] = null
@@ -19,15 +20,16 @@ const second = () => new Float32Array(16_000)
 
 function setUp() {
   const workers: FakeWorker[] = []
-  let piece: ((audio: Float32Array<ArrayBuffer>) => void) | null = null
-  const sound: Capture = { level: () => 0.5, stop: vi.fn(async () => {}), drop: vi.fn() }
+  let transcribe: ((audio: Float32Array<ArrayBuffer>) => Clip) | null = null
+  const said: Promise<string>[] = []
+  const sound: Capture = { level: () => 0.5, stop: vi.fn(async () => said), drop: vi.fn() }
   let at = 0
   const engine = makeDeviceEngine({
     startWorker: () => { const w = new FakeWorker(); workers.push(w); return w },
-    capture: async onPiece => { piece = onPiece; return sound },
+    capture: async write => { transcribe = write; return sound },
     now: () => at,
   })
-  return { engine, sound, workers, worker: () => workers.at(-1)!, talk: (audio = second()) => piece!(audio), pass: (ms: number) => { at += ms } }
+  return { engine, sound, workers, worker: () => workers.at(-1)!, talk: (audio = second()) => { const clip = transcribe!(audio); said.push(clip.text); return clip }, pass: (ms: number) => { at += ms } }
 }
 
 beforeEach(() => {
@@ -47,6 +49,7 @@ describe('the download', () => {
 
     t.engine.download()
     expect(t.worker().last).toEqual({ type: 'download' })
+    t.worker().say({ type: 'bytes', bytes: 0 })
     t.pass(1000)
     t.worker().say({ type: 'bytes', bytes: DICTATION_MODEL_BYTES / 4 })
     expect(t.engine.status()).toEqual({ state: 'down', share: 0.25, left: 'a few seconds left' })
@@ -56,6 +59,26 @@ describe('the download', () => {
     expect(t.worker().last).toEqual({ type: 'load' })
     t.worker().say({ type: 'loaded' })
     await vi.waitFor(() => expect(t.engine.status().state).toBe('ready'))
+  })
+  it('says nothing about the time left until it has a second to go by', () => {
+    const t = setUp()
+    t.engine.download()
+    expect(t.engine.status()).toMatchObject({ state: 'down', left: '' })
+    t.worker().say({ type: 'bytes', bytes: 0 })
+    // A slow first answer from the server isn't a slow download: the clock starts with the bytes.
+    t.pass(3000)
+    t.worker().say({ type: 'bytes', bytes: 0 })
+    t.pass(100)
+    t.worker().say({ type: 'bytes', bytes: 40_000 })
+    expect(t.engine.status().left).toBe('')
+    t.pass(900)
+    t.worker().say({ type: 'bytes', bytes: DICTATION_MODEL_BYTES / 28 })
+    expect(t.engine.status().left).toBe('about 30 seconds left')
+    // A download that carries on starts its clock again.
+    t.worker().say({ type: 'stopped', reason: 'server' })
+    t.engine.download()
+    t.worker().say({ type: 'bytes', bytes: DICTATION_MODEL_BYTES / 28 })
+    expect(t.engine.status().left).toBe('')
   })
   it('says why it stopped, and keeps the share it got to', () => {
     const t = setUp()
@@ -131,6 +154,17 @@ describe('listening', () => {
     await vi.waitFor(() => expect(t.sound.stop).toHaveBeenCalled())
     answer(t, ['Refund order one oh four four two.', 'Tell the customer.'])
     expect(await text).toBe('Refund order 10442. Tell the customer.')
+  })
+  it('tells the worker when nobody needs a text any more, and hears nothing of it after', async () => {
+    const t = setUp()
+    await t.engine.listen(() => {})
+    const clip = t.talk()
+    clip.cancel()
+    expect(t.worker().last).toEqual({ type: 'cancel', id: 0 })
+    await expect(clip.text).rejects.toThrow('Nobody needs')
+    t.worker().say({ type: 'text', id: 0, text: 'too late' })
+    clip.cancel()
+    expect(t.worker().heard.filter(m => m.type === 'cancel')).toHaveLength(1)
   })
   it('answers nothing for silence without waiting for the model', async () => {
     const t = setUp()

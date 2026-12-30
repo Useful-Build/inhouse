@@ -1147,13 +1147,16 @@ Chat: Dictate
             the last 10 of 60 seconds count down before it finishes by itself. On Finish the controls come back at
             once and Today's pill opens if a voice was heard; past 0.6 s it says "Almost there". Then the caret writes the
             text in at the cursor (a selection is replaced, spaces kept; inside a sentence the capital goes unless it's a
-            name, and the full stop goes when more of the draft follows). The field holds the text, the caret and focus
+            name, and the full stop goes when more of the draft follows). The words are transcribed ahead at each short
+            pause (0.2 s), so Finish waits only for what's left: nothing when the text of that last pause is ready. The
+            recording is cut into pieces only where the model ended a sentence, never right after a number, a code or an
+            id word, or else at a 0.7 s pause after 12 s, or by 30 s. The field holds the text, the caret and focus
             before that movement, so typing ends it. Enter finishes and never sends, nor does a held Enter or any Enter for
             400 ms after the text lands. Escape or Cancel brings back the draft and its selection. Spoken digits are cleaned to digits only after an id word
             (order, number, SKU, invoice, ticket, id) with three or more, "oh" counting as a zero between them, or after
-            "hash" with one or more, and never as part of a longer number. Leaving the page or switching chat turns the microphone off.
+            "hash" with one or more, and never as part of a longer number; "hash 204" becomes "#204". Leaving the page or switching chat turns the microphone off.
             The first time: the press asks before a one-time download (284 MB). The mic lifts into a panel over the
-            field and fills as the bytes arrive; the browser's microphone question comes right after "Download and
+            field and fills as the bytes arrive, with the time left once a second of it has been measured; the browser's microphone question comes right after "Download and
             start", and the microphone is off again until the end. Then it says "Ready", drops back and records by
             itself, only if the panel is still open, nothing was typed, the tab is in front and the browser allows the
             microphone. Otherwise the mic is tinted and the bar (or a toast, on another page) says it's ready. With nobody
@@ -1170,7 +1173,8 @@ Chat: Dictate
             e2e/page-isolation.spec.ts, src/dictation/*.test.ts, src/lib/dictation.test.ts, shared/dictation/*.test.ts,
             server/api/dictation-model.test.ts, scripts/dictation-model.test.mjs, e2e/real/product-hides.spec.ts (the mic
             shows in the product), evals/dictation (accuracy)
-  Gaps:     a real microphone, Safari and Edge; where to remove the model (Settings has no row for it)
+  Gaps:     a real microphone, Safari and Edge; in a room louder than the silence line (-44 dB) no pause is found, so all
+            of it is transcribed after Finish; where to remove the model (Settings has no row for it)
 
 Chat: answer actions
   Path:     answer -> hover or Tab into the row -> Reply, Copy, Regenerate, thumbs, More; More -> Send to #channel,

@@ -3,6 +3,7 @@
 // with three or more of them, or right after "hash" with one or more. Every other word comes back exactly as it was.
 //   "order four eight two one three"  ->  "order 48213"
 //   "hash four eight two"             ->  "#482"
+//   "hash 204"                        ->  "#204"                  (the model wrote the digits itself)
 //   "one two three go"                ->  "one two three go"      (no id word: counting, not an id)
 //   "ticket one two people"           ->  "ticket one two people" (two words: a quantity)
 //   "order two oh nine three one"     ->  "order 20931"           (an "oh" between two digit words is a zero)
@@ -91,6 +92,20 @@ function joinedGroups(parts: string[], i: number): { value: string; from: number
   return GROUP_ID_WORDS.has(prev.core) || orderNumber ? { value: `${parts[i - 2]} ${digits}${m[3]}`, from: i - 2 } : null
 }
 
+/** Digits the model wrote itself, with sentence punctuation after. */
+const WRITTEN = /^\d+[.,;:!?]*$/
+
+/**
+ * Whether the model ended a sentence here, so the recording can be cut after it. Never after a number, a spelled-out code
+ * or an id word: people pause inside an order number, and its two halves have to stay in one piece.
+ */
+export function endsSentence(text: string): boolean {
+  const last = /(\S+)[.?!]$/.exec(text)?.[1]
+  if (last === undefined || !/^[^\d.]*[a-z][^\d.]*$/.test(last)) return false
+  const core = last.toLowerCase()
+  return !(core in DIGITS) && !continuesNumber(core) && core !== HASH && !ID_WORDS.has(core)
+}
+
 export function cleanDictation(text: string): string {
   // Odd entries are the whitespace between words (kept as it was); even entries are the words.
   const parts = text.split(/(\s+)/)
@@ -105,6 +120,12 @@ export function cleanDictation(text: string): string {
   let i = 0
   while (i < parts.length) {
     const lead = word(parts[i]!)
+    // "Hash 12 fifty" may be a longer number: left alone, as with spoken digits.
+    if (lead?.core === HASH && lead.trail === '' && parts[i + 1] === ' ' && WRITTEN.test(parts[i + 2] ?? '') && !(/\d$/.test(parts[i + 2]!) && parts[i + 3] === ' ' && continuesNumber(parts[i + 4] ?? ''))) {
+      out.push(`#${parts[i + 2]}`)
+      i += 3
+      continue
+    }
     if (lead && lead.trail === '' && (lead.core === HASH || ID_WORDS.has(lead.core)) && parts[i + 1] === ' ') {
       let end = -1
       let digits = ''

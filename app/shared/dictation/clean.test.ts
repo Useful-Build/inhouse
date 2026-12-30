@@ -5,7 +5,15 @@
 //  4. hyphenated digit groups that are a date, a phone number, a range-like SKU or a longer number get joined anyway.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { cleanDictation } from './clean.ts'
+import { cleanDictation, endsSentence } from './clean.ts'
+
+describe('where a sentence ends', () => {
+  it.each(['Tell the customer.', 'Did it ship?', 'Stop!', "I don't."])('after "%s"', text => expect(endsSentence(text)).toBe(true))
+  it.each([
+    ['the model heard it go on', ['', 'Tell the customer', 'Tell the customer,', 'the most value for the...']],
+    ['an id may go on after the pause', ['Refund order 104.', 'Order four eight.', 'Order one oh.', 'Refund order.', 'Look at hash.', 'It was $12.50.', 'Twenty-one.', 'The SKU is MWB.', 'SKU A-12.']],
+  ])('not when %s', (_, texts) => { for (const text of texts) expect(endsSentence(text), text).toBe(false) })
+})
 
 describe('examples', () => {
   it.each([
@@ -22,6 +30,8 @@ describe('examples', () => {
     ['order five six seven oh eight for this customer', 'order 56708 for this customer'],
     ['order five oh oh two', 'order 5002'],
     ['hash four oh two.', '#402.'],
+    ['Order 30586 has a hash 204 in the note.', 'Order 30586 has a #204 in the note.'],
+    ['Look at hash 204, then hash 7.', 'Look at #204, then #7.'],
   ])('%s -> %s', (from, to) => expect(cleanDictation(from)).toBe(to))
 
   it.each([
@@ -53,6 +63,10 @@ describe('examples', () => {
     'hash four twenty',
     'order one',
     'hash browns for two',
+    'hash 12 fifty',
+    'hash 204 5',
+    'the hash, 204',
+    'hash 204th',
     'someone phoned at nine',
     'we sold three and four of them',
     'Order 48213 shipped',
