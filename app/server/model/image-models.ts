@@ -23,12 +23,12 @@ import { z } from 'zod'
 import { IMAGE_QUALITIES, IMAGE_RESOLUTIONS, type ImageModelKey } from '../../shared/contract/settings-table.ts'
 import type { PixelSize } from '../images/size.ts'
 
-export const IMAGE_MODEL_IDS = ['meta/muse-image-2.0', 'black-forest-labs/flux-3.1-image', 'openai/gpt-image-2.6-flare', 'google/nano-banana-3'] as const
+export const IMAGE_MODEL_IDS = ['black-forest-labs/flux-3.1-image', 'openai/gpt-image-2.6-flare', 'google/nano-banana-3', 'meta/muse-image-2.0'] as const
 export type ImageModelId = (typeof IMAGE_MODEL_IDS)[number]
 /** The default of a brand that chose none. */
 export const DEFAULT_IMAGE_MODEL: ImageModelId = 'black-forest-labs/flux-3.1-image'
 /** Each model's id by the short name its settings use. */
-export const IMAGE_MODEL_OF: Readonly<Record<ImageModelKey, ImageModelId>> = { muse: IMAGE_MODEL_IDS[0], flux: IMAGE_MODEL_IDS[1], gpt: IMAGE_MODEL_IDS[2], nano: IMAGE_MODEL_IDS[3] }
+export const IMAGE_MODEL_OF: Readonly<Record<ImageModelKey, ImageModelId>> = { flux: IMAGE_MODEL_IDS[0], gpt: IMAGE_MODEL_IDS[1], nano: IMAGE_MODEL_IDS[2], muse: IMAGE_MODEL_IDS[3] }
 
 /** The shapes a picture can be asked in; each model takes some of them. */
 export const IMAGE_ASPECTS = ['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9', '3:1', '4:1', '1:4'] as const
@@ -143,13 +143,6 @@ const worstOf = (rates: TokenRates, prompt: string, references: number, eachRefe
   Math.ceil(new TextEncoder().encode(prompt).length * rates.textIn + references * eachReference * rates.imageIn + imageOut * rates.imageOut + textOut * rates.textOut)
 
 export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
-  'meta/muse-image-2.0': {
-    id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', short: 'Muse',
-    best: 'about 1 cent a picture: everyday product scenes and photoreal shots, and the one that makes 3:1',
-    maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true,
-    worstMicro: () => 10_000,
-    body: (ask, n) => request('meta/muse-image-2', ask.references, { prompt: ask.prompt, n, aspect_ratio: aspectOf(ask, IMAGE_ASPECTS), output_format: 'jpeg' }),
-  },
   'black-forest-labs/flux-3.1-image': {
     id: 'black-forest-labs/flux-3.1-image', name: 'FLUX 3.1', short: 'FLUX',
     best: 'about 1 cent a picture: everyday product scenes, photoreal shots and editorial or film-style photography; and the one with a `mask`, which locks the product as it is in the photo (1.5 to 11 cents by the photo\'s size)',
@@ -180,6 +173,13 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
     body: ask => request('google/gemini-nano-banana-3', ask.references, {
       prompt: ask.prompt, resolution: ask.resolution ?? '1K', aspect_ratio: aspectOf(ask, NANO_ASPECTS), background: ask.background ?? 'auto',
     }),
+  },
+  'meta/muse-image-2.0': {
+    id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', short: 'Muse',
+    best: 'about 1 cent a picture: everyday product scenes and photoreal shots, and the one that makes 3:1',
+    maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true,
+    worstMicro: () => 10_000,
+    body: (ask, n) => request('meta/muse-image-2', ask.references, { prompt: ask.prompt, n, aspect_ratio: aspectOf(ask, IMAGE_ASPECTS), output_format: 'jpeg' }),
   },
 }
 

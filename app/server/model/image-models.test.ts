@@ -89,8 +89,8 @@ describe('the request bodies (failure 2)', () => {
   })
   it("the counts are the models' own limits, and only the models that have an option take it", () => {
     expect(IMAGE_COUNT_MAX).toBe(10)
-    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].maxReferences)).toEqual([10, 10, 16, 14])
-    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].takes)).toEqual([[], ['mask'], ['quality', 'background'], ['resolution', 'background']])
+    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].maxReferences)).toEqual([10, 16, 14, 10])
+    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].takes)).toEqual([['mask'], ['quality', 'background'], ['resolution', 'background'], []])
     expect([FLUX.several, GPT.several, NANO.several]).toEqual([false, false, false])
   })
 })

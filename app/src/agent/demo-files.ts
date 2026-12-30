@@ -44,7 +44,7 @@ const RIVIERA_BYTES = [17086, 22296, 14798, 14814, 15438, 17516, 14130, 12128, 1
  */
 export const rivieraFiles = (call: number, count: number) => Array.from({ length: count }, (_, i) => ({
   fileId: `f_demoRiviera${String(call).padStart(3, '0')}Print${String(i + 1).padStart(5, '0')}`, name: `riviera-prints-7c1e4${call % 10}-${i + 1}.webp`, contentType: 'image/webp',
-  bytes: RIVIERA_BYTES[i % 10]!, path: `/library/riviera-${(i % 10) + 1}.webp`, image: { call: `demo_${call}`, n: i + 1, model: 'FLUX 3.1', width: 640, height: 640 },
+  bytes: RIVIERA_BYTES[i % 10]!, path: `/library/riviera-${(i % 10) + 1}.webp`, image: { call: `demo_${call}`, n: i + 1, model: 'Muse Image 2.0', width: 640, height: 640 },
 }))
 /** The sizes of answer the demo makes, each a call of its own. */
 export const RIVIERA_CALLS = [4, 10, 1] as const

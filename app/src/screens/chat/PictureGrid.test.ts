@@ -151,7 +151,7 @@ test('each tile opens, edits and downloads its own picture, and the viewer says 
   await act(async () => { button(`Enlarge ${files[1]!.name}`)!.click(); await vi.dynamicImportSettled() })
   const shown = fake.viewer.at(-1)!
   expect(shown.index).toBe(1)
-  expect((shown.items as LargeMedia[]).map(m => [m.name, m.note])).toEqual(files.slice(0, 3).map(f => [f.name, '1:1 · FLUX 3.1']))
+  expect((shown.items as LargeMedia[]).map(m => [m.name, m.note])).toEqual(files.slice(0, 3).map(f => [f.name, '1:1 · Muse Image 2.0']))
 })
 
 test('ten pictures fold to the first ones and a strip of the rest, and Show all opens them', async () => {

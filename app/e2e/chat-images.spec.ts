@@ -85,7 +85,7 @@ test('Images: the viewer steps through them by the arrow keys, zooms, says the m
   const viewer = page.getByRole('dialog', { name: /^Image: riviera-prints-/ })
   await expect(viewer).toHaveAttribute('aria-label', /-1\.webp$/)
   await expect(viewer).toContainText('1 of 3')
-  await expect(viewer.locator('[data-viewer-foot]')).toContainText('1:1 · FLUX 3.1')
+  await expect(viewer.locator('[data-viewer-foot]')).toContainText('1:1 · Muse Image 2.0')
   await page.keyboard.press('ArrowRight')
   await expect(viewer).toHaveAttribute('aria-label', /-2\.webp$/)
   await page.keyboard.press('ArrowRight')
