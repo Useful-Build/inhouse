@@ -167,3 +167,13 @@ describe('the dates in Recently deleted', () => {
     expect(document.body.textContent).toContain('Deleted')
   })
 })
+
+test('before the files are read the row claims no type, and then shows only the types held', async () => {
+  const types = () => [...document.querySelectorAll('[aria-label="File type"] [role="radio"]')].map(r => r.textContent.replace(/ ?\d+$/, ''))
+  demo!.setDemo({ scenario: 'Loading' })
+  await mount()
+  expect(types()).toEqual(['All'])
+  await act(async () => demo!.setDemo({ scenario: 'Normal' }))
+  expect(types()).toContain('Images')
+})
+

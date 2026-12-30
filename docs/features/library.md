@@ -6,7 +6,8 @@ Library: browse and filter
   Path:     Library (`#/library`)
   Selector: tabs, places panel, search, view switch (`radiogroup` "View": Gallery, List)
   Expected: a type the Library holds no file of (in Recently deleted: no deleted file) has no tab, unless it's the picked one; the
-            search and the place change the counts, never which tabs show. The tabs wrap when they don't fit one line, and All
+            search and the place change the counts, never which tabs show. Until the files are read only All shows, and Retry
+            after a failed read reads the deleted files again too. The tabs wrap when they don't fit one line, and All
             files has no title tooltip. Tabs and places filter with matching counts; search has an empty state with Clear; the gallery and the list
             show the same files; the view picked is kept across a reload, and a view saved before the gallery
             ('masonry', 'grid', or anything unreadable) opens on the gallery, a saved list stays the list.
@@ -18,6 +19,7 @@ Library: browse and filter
   Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/state/session.upgrade.test.ts,
             src/state/session.property.test.ts, src/agent/http/library-on-demand.test.ts (the requests each event costs
             with the page open and closed, a read cut or outlived by its page), src/screens/Library.link.test.ts,
+            src/App.sweep.missing.test.ts (nothing false while an answer is missing, Retry brings it all back),
             e2e/real/library-on-demand.spec.ts (the reads a real browser makes: none on Today, one each visit),
             server/files/store.test.ts (a page of the list, live or deleted, reads a page of rows whatever the Library
             holds, in order with ties by id)

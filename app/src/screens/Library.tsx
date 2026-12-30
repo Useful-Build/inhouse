@@ -251,8 +251,10 @@ export function Library() {
   const pool = inDeleted ? deletedFiles : files
   const empty = !loading && pool.length === 0
   // A type the Library holds none of takes room in the row for nothing. Judged on all of it, not the search or place, so
-  // the row doesn't shift while those change; the picked type stays.
-  const heldTabs = TABS.filter(([k]) => loading || k === 'all' || k === tab || pool.some(f => f.kind === k))
+  // the row doesn't shift while those change; the picked type stays. Before the files are read, no type is claimed.
+  const heldTabs = TABS.filter(([k]) => k === 'all' || k === tab || pool.some(f => f.kind === k))
+  // The deleted files' count came from the same server that just failed, so Retry reads them again too.
+  const retry = () => { gate.onRetry(); if (deletedRead !== 'ready') { setDeletedRead('loading'); readDeleted() } }
   // A phone shows one list, whatever view was picked on a desktop.
   const shownView = phone ? 'list' : view
   const mayUpload = demo === null
@@ -339,7 +341,7 @@ export function Library() {
             )}
           </div>
         ) : gate.state !== 'ready' ? (
-          <ListGate {...gate} what="the Library" />
+          <ListGate {...gate} onRetry={retry} what="the Library" />
         ) : inDeleted && deletedRead !== 'ready' ? (
           <ListGate state={deletedRead === 'loading' ? 'loading' : 'error'} error={deletedRead === 'loading' ? undefined : deletedRead} what="deleted files"
             onRetry={() => { setDeletedRead('loading'); readDeleted() }} />
