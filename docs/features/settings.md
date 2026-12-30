@@ -410,10 +410,11 @@ Settings: Audit log
             Download CSV saves the log with plain spaces in its times; First day and Loading show their own empty line;
             in the product one refresh's tool changes on one connection read as one line ("a connected tool offered
             4 new tools and changed 1 tool", the tools named in the detail) while the CSV keeps a row per change, and a line that
-            ran, turned on or off, deleted or brought back a routine names it as it is called now (none once its row is gone; Remove now keeps it)
+            ran, turned on or off, deleted or brought back a routine names it as it is called now (none once its row is gone; Remove now keeps it);
+            an ask for a connected tool Inhouse reviewed never says it isn't reviewed yet, as its card doesn't
   Covered:  e2e/settings-agent-data.spec.ts, e2e/sample-data.spec.ts, e2e/pages-polish.spec.ts,
             e2e/settings-pages-phone.spec.ts, server/api/audit.test.ts (the joined tool changes and the routine's name),
-            e2e/api/audit.spec.ts (the CSV is the page, a row per tool change)
+            server/db/audit-read.test.ts (whom a line names, a reviewed tool's ask), e2e/api/audit.spec.ts (the CSV is the page, a row per tool change)
   Gaps:     a refresh's tool changes split across two pages read as two lines (the page joins within a page only); the
             demo's log is sample data with no tool changes or routine lines
 

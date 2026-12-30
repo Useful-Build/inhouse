@@ -13,9 +13,9 @@ import { z } from 'zod'
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-type Named = { names: Record<string, string>; routines: Record<string, string> }
-const toLine = (l: StoredLine, { names, routines }: Named): AuditLine => ({
-  id: l.id, at: instant(l.atMs), actorId: l.actorId, who: l.who, ...auditText(l.args, id => names[id] ?? null, id => routines[id] ?? null),
+type Named = { names: Record<string, string>; routines: Record<string, string>; reviewed: ReadonlySet<string> }
+const toLine = (l: StoredLine, { names, routines, reviewed }: Named): AuditLine => ({
+  id: l.id, at: instant(l.atMs), actorId: l.actorId, who: l.who, ...auditText(l.args, id => names[id] ?? null, id => routines[id] ?? null, id => reviewed.has(id)),
 })
 
 /** A tool's change, and whether another line is the same refresh's: one sync writes them in one batch (one time and actor). */

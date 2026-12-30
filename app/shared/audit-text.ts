@@ -178,8 +178,12 @@ const ANSWERED = { once: 'allowed an action once', always: 'allowed an action an
 /**
  * `name(id)`: the member's current name, or null when the id names no member. `routine(id)`: the routine's current name,
  * or null when it is gone; a line that only says what someone did to a routine names it, so two of them read apart.
+ * `reviewed(id)`: whether the action's card says Inhouse reviewed its tool. The line stores only the guardrail, which is
+ * `unreviewed` for every connected tool, so without this it would say a reviewed one isn't.
  */
-export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: string) => string | null, routine: (routineId: string) => string | null = () => null): AuditText {
+export function auditText(
+  args: AuditArgs | StoredAuditArgs, name: (memberId: string) => string | null, routine: (routineId: string) => string | null = () => null, reviewed: (actionId: string) => boolean = () => false,
+): AuditText {
   const who = (id: string) => name(id) ?? 'Former member'
   const named = (routineId: string) => routine(routineId) ?? ''
   switch (args.action) {
@@ -277,6 +281,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
         : { what: 'a permission ended', detail: `${operation(args.operation)}: ${REVOKED[args.reason]}` }
     case 'action.requested':
       if (args.verdict === 'run') return { what: 'the agent acted under a permission', detail: operation(args.operation) }
+      if (args.guardrail === 'unreviewed' && reviewed(args.actionId)) return { what: 'the agent asked for an approval', detail: `${operation(args.operation)}: needs an exact approval` }
       return { what: 'the agent asked for an approval', detail: args.guardrail ? `${operation(args.operation)}: needs an exact approval, ${guardrailWords(args.guardrail, args.operation)}` : operation(args.operation) }
     case 'action.answered': return { what: ANSWERED[args.choice], detail: '' }
     case 'action.undone': return { what: 'undid an action before it went out', detail: '' }

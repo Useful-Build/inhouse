@@ -16,7 +16,7 @@ import { Button, Icon } from '../../ui'
 import { Confirm } from '../../ui/fields'
 import { removeRefusal } from '../settings/permission-words'
 import { useBrandPerson } from '../../shell/asks-count'
-import { actionLine, activityActions, stopAllowing } from './action-rows'
+import { actionLine, actionTitle, activityActions, stopAllowing } from './action-rows'
 import { whoseCard } from '../chat/ask-card'
 import type { Whose } from '../chat/ask-card'
 
@@ -66,7 +66,7 @@ export function useActivityActions(needle: string): ActivityActions {
         <Icon name="bolt" size={19} className="flex-none text-muted-foreground" />
         <span className="min-w-0 flex-1 basis-48 text-md text-pretty wrap-anywhere">{actionLine(a, whose(a))}</span>
         <span data-activity-time className="flex-none text-sm whitespace-nowrap text-muted-foreground tabular-nums">{fmtTime(a.askedAt, display())}</span>
-        {offer && <Button variant="soft" size="sm" aria-label={`Stop allowing this: ${a.plain?.title ?? a.title}`} onClick={() => setAsking({ permission: offer, whose: whose(a) })}>Stop allowing this</Button>}
+        {offer && <Button variant="soft" size="sm" aria-label={`Stop allowing this: ${actionTitle(a)}`} onClick={() => setAsking({ permission: offer, whose: whose(a) })}>Stop allowing this</Button>}
       </li>
     )
   }

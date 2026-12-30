@@ -456,9 +456,9 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
             under Sam's Add stock permission)
   Selector: rows `[data-activity-action="<state>"]` in their day ("{what it did}. {where it got to}", the time), button
             "Stop allowing this: {what it did}"
-  Expected: the newest 20 actions, under All and Changes and narrowed by the search; a connected tool's call reads in
-            plain words from the tool's own name ("Close ticket in Larkdesk. Sent."), never its id (the card's
-            `plain`, shared/plain-tool-call.ts; its approval card keeps its exact title), a built-in write names an order
+  Expected: the newest 20 actions, under All and Changes and narrowed by the search; a connected tool's call reads as
+            its approval card's title does ("Refund in Stripe. Sent."), never the tool's id: a title that holds one gives
+            way to plain words from the tool's own name (the card's `plain`, shared/plain-tool-call.ts), a built-in write names an order
             as its card does ("Add a tag to order #1311. Done", not Shopify's id), and a call whose name says it
             only reads ("list_customers", "whoami") isn't listed while nothing came of it (waiting, approved or
             expired; the name is the server's, so once it ran, failed, was refused or was taken back it's listed; the

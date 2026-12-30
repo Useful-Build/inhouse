@@ -1,5 +1,5 @@
-// A connected tool's call in plain words, for Activity only: the approval card keeps its exact words ("Use
-// gorgias_add_internal_note in Gorgias"), since it must show exactly what goes out. Made from the tool's own name and the
+// A connected tool's call in plain words, for Activity only, where the approval card's own title holds the tool's id ("Use
+// gorgias_x9 in Gorgias"); any other title Activity says as the card does (src/screens/activity/action-rows.ts). Made from the tool's own name and the
 // connection's name (our words), never from the server's description (N44). One function for the product Worker
 // (server/outbox/card.ts) and the demo (src/agent/mock-actions.ts), so the demo can only show what the product sends.
 
