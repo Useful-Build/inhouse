@@ -35,17 +35,22 @@ export function updated(pdf: Buffer, num: number, object: string): Buffer {
 }
 
 /** The catalog and page tree inside a compressed object stream (object 3), found by a compressed, predicted xref stream.
- * `padding` spaces make the stream that much bigger unzipped. */
-export function streamPdf(count: number, padding = 0): Buffer {
-  const [catalog, pages] = tree(count) as [string, string]
-  const header = `1 0 2 ${catalog.length + 1} `
-  const packed = deflateSync(Buffer.from(`${header}${catalog} ${pages}${' '.repeat(padding)}`, 'latin1')).toString('latin1')
+ * `padding` spaces make the stream that much bigger unzipped. With `countAt`, the page count is an object of its own
+ * (5), first in the stream, and `countAt` writes the offset the stream's header gives for it. */
+export function streamPdf(count: number, padding = 0, countAt?: (offset: number) => string): Buffer {
+  const [catalog, whole] = tree(count) as [string, string]
+  const pages = countAt ? whole.replace(`/Count ${count}`, '/Count 5 0 R') : whole
+  // What the count's object takes ahead of the other two.
+  const lead = countAt ? `${count} ` : ''
+  const header = `${countAt ? `5 ${countAt(0)} ` : ''}1 ${lead.length} 2 ${lead.length + catalog.length + 1} `
+  const objects = `${lead}${catalog} ${pages}`
+  const packed = deflateSync(Buffer.from(`${header}${objects}${' '.repeat(padding)}`, 'latin1')).toString('latin1')
   let body = HEADER
   const holder = body.length
-  body += `3 0 obj\n<< /Type /ObjStm /N 2 /First ${header.length} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n${packed}\nendstream\nendobj\n`
+  body += `3 0 obj\n<< /Type /ObjStm /N ${countAt ? 3 : 2} /First ${header.length} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n${packed}\nendstream\nendobj\n`
   const xref = body.length
   // Rows of /W [1 4 1], each then written as PNG "up": its difference from the row above.
-  const rows = [[0, 0, 0], [2, 3, 0], [2, 3, 1], [1, holder, 0], [1, xref, 0]].map(([type, second, third]) => {
+  const rows = [[0, 0, 0], [2, 3, countAt ? 1 : 0], [2, 3, countAt ? 2 : 1], [1, holder, 0], [1, xref, 0], ...(countAt ? [[2, 3, 0]] : [])].map(([type, second, third]) => {
     const row = Buffer.alloc(6)
     row[0] = type!
     row.writeUInt32BE(second!, 1)
@@ -54,6 +59,6 @@ export function streamPdf(count: number, padding = 0): Buffer {
   })
   const up = Buffer.concat(rows.map((row, i) => Buffer.from([2, ...row.map((b, c) => (b - (i === 0 ? 0 : rows[i - 1]![c]!)) & 0xff)])))
   const table = deflateSync(up).toString('latin1')
-  body += `4 0 obj\n<< /Type /XRef /Size 5 /W [1 4 1] /Root 1 0 R /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 6 >> /Length ${table.length} >>\nstream\n${table}\nendstream\nendobj\nstartxref\n${xref}\n%%EOF\n`
+  body += `4 0 obj\n<< /Type /XRef /Size ${rows.length} /W [1 4 1] /Root 1 0 R /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 6 >> /Length ${table.length} >>\nstream\n${table}\nendstream\nendobj\nstartxref\n${xref}\n%%EOF\n`
   return Buffer.from(body, 'latin1')
 }
