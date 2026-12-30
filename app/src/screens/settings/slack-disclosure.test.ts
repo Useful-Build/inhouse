@@ -3,7 +3,7 @@
 //     Inhouse post there without asking, up to the effective daily limit;
 //  2. the limit shown isn't the one the server says is in force (the list's `posting.perDay`, or the permission's own);
 //  3. while posting is off the page shows a limit as live, or doesn't say "once posting to Slack is turned on";
-//  4. the page doesn't say whether an auto-approval exists now, or an admin can't reach Auto-approvals from it to remove it;
+//  4. the page doesn't say whether Inhouse may post there now, or its switch does anything but turn that on and off;
 //  5. the morning summary is given a channel without a word on when it posts and under whose name, or with posting off.
 import { describe, expect, it, vi } from 'vitest'
 import { testEnv } from './testing/env'
@@ -23,19 +23,17 @@ const list = (posting: List['posting'], permission = false): List => ({
   rev: 4, posting,
   channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true, ...(permission ? { permission: PERMISSION } : {}) }, { channelId: 'C0TEST0002', name: 'general', alerts: false }],
 })
-const view = (l: List): View => ({
+const view = (l: List, over: Partial<View> = {}): View => ({
   status: 'ready', list: l, available: [], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false,
-  add: saved, remove: saved, setAlerts: saved, setSummary: saved, retry: () => {},
+  add: saved, remove: saved, setAlerts: saved, setSummary: saved, setPost: saved, retry: () => {}, ...over,
 })
-function page(l: List) {
-  const opened: string[] = []
+function page(l: List, over: Partial<View> = {}) {
   const data = agent.read()
-  const e = testEnv(agent, { data: { ...data, tools: { ...data.tools, connected: ['slack'] } }, open: { settings: t => opened.push(t), usage: () => {}, tool: () => {} }, notify: view(l) })
-  return { rows: settingsPage('team-slack', e).sections.flatMap(s => s.rows), opened }
+  const e = testEnv(agent, { data: { ...data, tools: { ...data.tools, connected: ['slack'] } }, notify: view(l, over) })
+  return { rows: settingsPage('team-slack', e).sections.flatMap(s => s.rows) }
 }
 const row = (l: List, title: string) => page(l).rows.find(r => r.title === title)
-const TAKE_BACK = 'You can take that back in Auto-approvals.'
-const N27 = (n: number) => `Everyone in #general can read them. Inhouse can also post there without asking, up to ${n} messages a day. ${TAKE_BACK}`
+const N27 = (n: number) => `Everyone in #general can read them. Inhouse can also post there without asking, up to ${n} messages a day. You can turn that off right after.`
 
 describe('setting the alerts channel (failures 1 and 2)', () => {
   it('an admin is asked before a channel gets the alerts, in words with the effective limit; Off is saved at once', () => {
@@ -54,24 +52,27 @@ describe('while posting is off (failure 3)', () => {
   it('says "once posting to Slack is turned on", and shows no number', () => {
     const { rows } = page(list(OFF))
     const asked = rows.find(r => r.title === 'Alerts')!.confirm!('#general')!.text
-    expect(asked).toBe(`Everyone in #general can read them. Inhouse can also post there without asking once posting to Slack is turned on. ${TAKE_BACK}`)
+    expect(asked).toBe('Everyone in #general can read them. Inhouse can also post there without asking once posting to Slack is turned on.')
     expect(asked).toBe(alertsDisclosure('#general', OFF))
     for (const r of rows) expect(`${r.title} ${r.desc}`, r.title).not.toMatch(/\d/)
   })
 })
 
 describe("the alerts channel's row (failure 4)", () => {
-  it('with an auto-approval: says so with its limit, and an admin gets a way to Auto-approvals', () => {
-    const { rows, opened } = page(list(ON, true))
-    const held = rows.find(r => r.title === 'Post there without asking')!
-    expect([held.kind, held.value, held.desc]).toEqual(['button', 'See auto-approvals', 'On. Inhouse can also send its own messages to #ops-alerts, up to 20 a day.'])
-    held.onClick!()
-    expect(opened).toEqual(['you-permissions'])
+  const post = (l: List, over: Partial<View> = {}) => page(l, over).rows.find(r => r.title === 'Post there without asking')
+  it('is a switch that turns the auto-approval off and on, saying its limit while it is on', () => {
+    const asked: boolean[] = []
+    const setPost = (on: boolean) => { asked.push(on); return Promise.resolve(true) }
+    const held = post(list(ON, true), { setPost })!
+    expect([held.kind, held.def, held.desc, held.can]).toEqual(['toggle', true, 'Inhouse can also send its own messages to #ops-alerts, up to 20 a day.', 'editBrandSettings'])
+    void held.save!('off')
+    void post(list(ON), { setPost })!.save!('on')
+    expect(asked).toEqual([false, true])
   })
   it('without one: says Inhouse asks first while posting is on, and nothing while it is off', () => {
-    const asks = row(list(ON), 'Post there without asking')!
-    expect([asks.kind, asks.value, asks.desc]).toEqual(['value', 'Asks first', 'Off. Inhouse asks before it sends its own messages to #ops-alerts.'])
-    expect(row(list(OFF), 'Post there without asking')).toBeUndefined()
+    const asks = post(list(ON))!
+    expect([asks.kind, asks.def, asks.desc]).toEqual(['toggle', false, 'Inhouse asks before it sends its own messages to #ops-alerts, unless someone chose Always allow.'])
+    expect(post(list(OFF))).toBeUndefined()
   })
 })
 

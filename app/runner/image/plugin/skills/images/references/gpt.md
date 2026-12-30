@@ -14,7 +14,7 @@ Good at instructions and text, and it can draw on a transparent background. Abou
 
 - **References:** up to 16, but send only what the picture needs: each one costs. For a scene of many real products, use Nano Banana. List them by number and job: "Image 1: the product. Image 2: the background. Image 3: the typeface only."
 - **`aspect`:** only 1:1 (1024x1024), 3:2 (1536x1024) and 2:3 (1024x1536). For another shape, compose inside one of these and crop with `keep.py resize`, or use Muse. An edit comes back square unless you set `aspect`, so it's the wrong model for editing a photo of any other shape.
-- **`quality`:** `low` to try a layout, `medium` for a finished picture, `high` for small text. If the layout is right and only the small print is rough, raise the quality and leave the prompt alone.
+- **`quality`:** leave it out for a finished picture: it's then made at the quality an Admin chose. Name one for a reason: `low` to try a layout, `high` for small text. If the layout is right and only the small print is rough, raise the quality and leave the prompt alone.
 - **`background: transparent`:** set it *and* ask for one isolated subject with a clean edge. Repeat it in every later edit. Then run `keep.py facts`: a file can carry a transparency channel and still be solid.
 
 ## Weak spots
@@ -32,7 +32,7 @@ Ullanby is made up. Copy the reasoning, not the scenes.
 
 Decided: it's a made object, not the product for sale, so drawing it is fine. It sits on a coloured page, so no shadow.
 
-`model: openai/gpt-image-2.6-flare, aspect: 3:2, quality: medium, background: transparent, references: [pattern scan]`
+`model: openai/gpt-image-2.6-flare, aspect: 3:2, background: transparent, references: [pattern scan]`
 
 > One folded paper plane, isolated on a fully transparent background, as a real photograph.
 > Image 1 is the paper's pattern: small navy pears on butter yellow. Use the pattern and its colours, and let it bend and break at each fold.

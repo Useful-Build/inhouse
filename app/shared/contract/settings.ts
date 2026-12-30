@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { ImageRefusalSchema } from './images.ts'
 import { MemberIdSchema } from './members.ts'
+import { IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../image-models.ts'
 import type { SettingRow, ValueRule } from './settings-table.ts'
 import { CAP_PATTERN, EXACT_ROWS, PATTERN_ROWS, TIME_ZONE_PATTERN, capOk, parseCheckToolSet, parseConnectionSet, parseHostlist, settingRow } from './settings-table.ts'
 
@@ -75,6 +76,8 @@ const SETTING_LABELS: Record<string, string> = {
   't:mcp_writes': 'Changes in connected tools', // retired with its switch (one-door slice 4): old audit lines still name it
   't:mcp_member_approve': 'Members can use changes',
   't:check_off': 'Tools the store check leaves out',
+  'im:default': 'Default image model', 'im:day': 'Images a day',
+  ...Object.fromEntries(IMAGE_MODEL_FACTS.flatMap(m => [[imageOnKey(m.key), m.name], ...(m.qualities ? [[imageQualityKey(m.key), `Quality for ${m.name}`]] : [])])),
 }
 
 /** A key's readable name: the page's label for an exact key, a described one for a key pattern, else null. */
@@ -86,6 +89,12 @@ export function settingLabel(key: string): string | null {
   if ((m = /^a:(\d+)$/.exec(key))) return `Approver for rule ${Number(m[1]) + 1}`
   if ((m = /^l:([^:]+)$/.exec(key))) return `Job ${m[1]} may finish by itself`
   return null
+}
+
+/** A stored value as the page shows it, for a key whose values are short names of our own. */
+export function settingValueLabel(key: string, value: string): string {
+  if (key === 'im:default') return IMAGE_MODEL_FACTS.find(m => m.key === value)?.name ?? value
+  return IMAGE_MODEL_FACTS.find(m => imageQualityKey(m.key) === key)?.qualities?.find(q => q.value === value)?.label ?? value
 }
 
 /** A setting as the API serves it. Never set: `value` null, `rev` 0, no time or author. Reset to null: `rev` still counts up. */
@@ -112,4 +121,6 @@ export const SettingsListSchema = z.object({
   imagesReady: z.boolean().optional(),
   /** The brand's list only: why the provider turned down the last picture tried. Missing once one works, and before any was refused. */
   imageRefusal: ImageRefusalSchema.optional(),
+  /** The brand's list only: how many pictures it made today, cut-outs and the ones being made included. Missing from an older server. */
+  imagesToday: z.number().int().min(0).optional(),
 })

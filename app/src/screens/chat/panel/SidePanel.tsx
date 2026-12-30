@@ -14,8 +14,8 @@ import { useUi } from '../../../state/store'
 import { usePanelFull } from '../../../shell/panel-full'
 import { XLSX_TYPE, panelKindOf } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
-import { Icon, IconButton } from '../../../ui'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Icon, IconButton, MenuContent } from '../../../ui'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PageFrame, PreviewLoading } from '../../library/Previews'
 import { downloadSaved, pdfName } from '../FileChip'
 import { fileIcon, typeTone } from '@/lib/file-meta'
@@ -161,10 +161,10 @@ export function SidePanel({ file }: { file: PanelFile }) {
                       it, so focus would fall to the page. The items wait instead. */}
                   <IconButton icon="download_tray" label="Download" size={18} aria-busy={busy !== null || undefined} />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" collisionPadding={16} aria-label="Download" className="min-w-60 border-input">
+                <MenuContent align="end" collisionPadding={16} aria-label="Download" className="min-w-60 border-input">
                   <DropdownMenuItem aria-label="Download PowerPoint" disabled={busy !== null} onSelect={() => { void download('file') }}><DownloadKind ext="PPTX" name="PowerPoint" hint="Edit in PowerPoint or Keynote" /></DropdownMenuItem>
                   <DropdownMenuItem aria-label="Download PDF" disabled={busy !== null} onSelect={() => { void download('preview') }}><DownloadKind ext="PDF" name="PDF" hint="Read or print anywhere" /></DropdownMenuItem>
-                </DropdownMenuContent>
+                </MenuContent>
               </DropdownMenu>
             ) : (
               <IconButton icon="download_tray" label={`Download ${file.name}`} tip="Download" size={18} disabled={busy !== null}

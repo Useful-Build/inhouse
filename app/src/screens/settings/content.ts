@@ -14,9 +14,9 @@ import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDay, fmtMoney, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
-import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, IMAGES_A_DAY, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
 import { dataExportFileName } from '../../../shared/contract/data-access'
-import { CUTOUT_FACTS, IMAGES_A_DAY, IMAGE_MODEL_FACTS } from '../../../shared/image-models'
+import { CUTOUT_FACTS, imageChoices, IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../../../shared/image-models'
 import { demoExport } from './demo-export'
 import { hasSlack, IMAGE_MODELS_TITLE } from './menu'
 import type { SpendInfo } from './SpendBar'
@@ -42,8 +42,8 @@ export interface Row {
   also?: string
   /** The title's first words, set stronger than the rest: who made a change. */
   who?: string
-  /** A `mode` row: the model's id, whether new tasks start on it, where its on switch is saved and whether it is on. */
-  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean }
+  /** A `mode` row, one model: its id, whether it's the default, where its on switch is saved, whether it is on, and what a picture costs with an image model. */
+  mode?: { id: string; isDefault: boolean; switchKey: string; on: boolean; price?: string }
   /** A small tag beside the title ("Invited", "You", "Default"). */
   tag?: string
   /** What the setting is when nothing was saved, as the row shows it ("the default" in a stale-save notice). */
@@ -62,7 +62,7 @@ export interface Row {
   icon?: string
   /** A `text` row's kind of value: checked when the field loses focus, and not saved while it is wrong. */
   type?: FieldType
-  /** A `select` row saved some way other than one setting (a member's role is its own call): runs instead of `setSetting(key, value)`. Its promise, when it has one, says when it was saved. */
+  /** A `select` or `toggle` row (`on` or `off`) saved some way other than one setting (a member's role is its own call): runs instead of `setSetting(key, value)`. Its promise, when it has one, says when it was saved. */
   save?: (value: string) => Promise<unknown> | void
   /** The question to ask before saving this value (a `select`) or before the click (a `button`), or null to go straight ahead. */
   confirm?: (value: string) => Question | null
@@ -229,6 +229,8 @@ export interface NotifyView {
   setAlerts: (channelId: string | null) => Promise<boolean>
   /** Marks the morning summary's channel, listing it first when it isn't. */
   setSummary: (channelId: string | null) => Promise<boolean>
+  /** Whether Inhouse may also post in the alerts channel without asking. */
+  setPost: (on: boolean) => Promise<boolean>
   retry: () => void
 }
 
@@ -247,7 +249,7 @@ const channelsOf = (nv: NotifyView): { id: string; name: string }[] => {
  * while posting is off there's no limit to show yet.
  */
 export function alertsDisclosure(channel: string, posting: NotifyPosting): string {
-  return `Everyone in ${channel} can read them. ${posting.on ? `Inhouse can also post there without asking, up to ${posting.perDay} messages a day.` : 'Inhouse can also post there without asking once posting to Slack is turned on.'} You can take that back in Auto-approvals.`
+  return `Everyone in ${channel} can read them. ${posting.on ? `Inhouse can also post there without asking, up to ${posting.perDay} messages a day. You can turn that off right after.` : 'Inhouse can also post there without asking once posting to Slack is turned on.'}`
 }
 
 const SUMMARY = 'What needs your team today, once a day after the first store check.'
@@ -290,10 +292,11 @@ function notifyPage(env: Env): Page {
     save: v => nv.setAlerts(v === 'Off' ? null : idOf(v)),
     confirm: v => (v === 'Off' ? null : { title: `Send alerts to ${v}?`, text: alertsDisclosure(v, posting), action: 'Send alerts there', gives: true }),
   }]
-  if (alerts?.permission) {
-    rows.push(R('Post there without asking', `On. Inhouse can also send its own messages to #${alerts.name}, up to ${alerts.permission.perDay} a day.`, 'button', 'See auto-approvals', { onClick: () => open.settings('you-permissions'), keywords: 'auto-approval permission' }))
-  } else if (alerts && posting.on) {
-    rows.push(R('Post there without asking', `Off. Inhouse asks before it sends its own messages to #${alerts.name}.`, 'value', 'Asks first', { keywords: 'auto-approval permission' }))
+  if (alerts && posting.on) {
+    rows.push({
+      ...R('Post there without asking', alerts.permission ? `Inhouse can also send its own messages to #${alerts.name}, up to ${alerts.permission.perDay} a day.` : `Inhouse asks before it sends its own messages to #${alerts.name}, unless someone chose Always allow.`, 'toggle'),
+      key: 'nc:post', def: !!alerts.permission, can: 'editBrandSettings', busy: nv.busy, keywords: 'auto-approval permission', save: v => nv.setPost(v === 'on'),
+    })
   }
   rows.push({
     // With posting off a pick would give nothing, now or later, so only turning it off is offered.
@@ -369,7 +372,17 @@ export function settingsPage(tab: string, env: Env): Page {
   }))
   const making = imageMaking(env)
   const imagesOn = making !== 'off'
-  const imageRows = IMAGE_MODEL_FACTS.map(m => R(m.name, m.use, 'value', m.price, { also: m.maker, tag: m.isDefault ? 'Default' : undefined, keywords: 'image picture photo model price' }))
+  const chosen = imageChoices(saved)
+  const defaultImage = IMAGE_MODEL_FACTS.find(m => m.key === chosen.default)
+  const imageNames = Object.fromEntries(IMAGE_MODEL_FACTS.map(m => [m.key, m.name]))
+  const imageRows = IMAGE_MODEL_FACTS.map((m): Row => {
+    const quality = m.qualities?.find(q => q.value === saved[imageQualityKey(m.key)]) ?? m.qualities?.[0]
+    return {
+      ...R(m.name, m.use, 'mode', quality?.value ?? '', { also: m.maker, keywords: 'image picture photo model price quality' }),
+      ...(m.qualities && quality ? { key: imageQualityKey(m.key), options: m.qualities.map(q => q.value), labels: Object.fromEntries(m.qualities.map(q => [q.value, q.label])), defaultValue: m.qualities[0]!.value } : {}),
+      mode: { id: m.key, isDefault: m.key === chosen.default, switchKey: imageOnKey(m.key), on: chosen.on.includes(m.key), price: quality?.price ?? m.price },
+    }
+  })
 
   // ---------- web ----------
   const reach: WebReach = !(agent.toggles['t:webfetch_on'] ?? true) ? 'none' : webFetchMode(saved['t:webfetch_mode'])
@@ -452,7 +465,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-about': () => ({ title: 'About this workspace', lead: admins.length === 0 ? undefined : `${admins.length === 1 ? `${admins[0]} is your admin. Ask them` : `${admins.slice(0, -1).join(', ')} and ${admins.at(-1)} are your admins. Ask one of them`} if something here should change.`, sections: [
       { label: 'How Inhouse is set up', needs: ['models'], dense: true, rows: [
         R('Default model', '', 'value', defaultMode ?? 'None is on', { keywords: 'smart fast' }),
-        R('Making images', '', 'value', making === 'on' ? 'On' : making === 'off' ? 'Off' : 'Not working right now', { keywords: 'pictures' }),
+        R('Making images', '', 'value', making === 'off' || !defaultImage ? 'Off' : making === 'on' ? `On, with ${defaultImage.name}` : 'Not working right now', { keywords: 'pictures' }),
         R('Websites it may open', '', 'value', WEB_REACH[reach].label === WEB_REACH.list.label ? 'Only the ones your admins listed' : WEB_REACH[reach].label, { keywords: 'internet web' }),
         R('Time zone', '', 'value', TIME_ZONES[timeZone] ?? timeZone),
         R('Tasks are kept for', '', 'value', saved['d:chats'] ?? '12 months', { keywords: 'data privacy retention' }),
@@ -481,13 +494,13 @@ export function settingsPage(tab: string, env: Env): Page {
         ...modeRows, sel('Default model', 'New tasks start on it.', 'g:mode', defaultMode ?? '', modeLabels, { value: defaultMode ?? '' }),
       ] },
       {
-        label: IMAGE_MODELS_TITLE, text: 'Inhouse uses the default, or another one when the job needs it.', block: 'images',
+        label: IMAGE_MODELS_TITLE, text: "Inhouse uses the default, or another one that's on when the job needs it.", block: 'images',
         action: R('Make images', '', 'toggle', '', { key: 't:images', def: true, keywords: 'image images pictures photos generate' }),
         ...(making === 'on' || making === 'off' ? {} : { warn: { title: "Inhouse can't make images right now.", text: IMAGE_TROUBLE[making] } }),
-        rows: imagesOn ? imageRows : [],
+        rows: imagesOn ? [...imageRows, sel('Default image model', 'Used unless the job needs another one.', 'im:default', '', chosen.on, { value: chosen.default ?? '', labels: imageNames })] : [],
       },
       { label: '', tight: true, rows: imagesOn ? [
-        R('Images a day', 'For the whole team, cut-outs included.', 'value', String(IMAGES_A_DAY), { keywords: 'limit pictures' }),
+        sel('Images a day', `For the whole team, cut-outs included.${data.imagesToday === undefined ? '' : ` ${data.imagesToday} made today.`}`, 'im:day', IMAGES_A_DAY[0], IMAGES_A_DAY, { keywords: 'limit pictures' }),
         R('Background removal', `Cuts a product out of its photo. Always uses ${CUTOUT_FACTS.name}.`, 'value', `${CUTOUT_FACTS.price} per image`, { keywords: 'cut out transparent' }),
       ] : [] },
     ] }),

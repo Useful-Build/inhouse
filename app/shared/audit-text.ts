@@ -3,7 +3,7 @@
 // nobody can name shows as "Former member". A setting shows its value only when the registry, as it is now, marks the
 // key audit-safe (a line written under an older registry may hold a value a later one redacts); otherwise none.
 import type { AuditArgs, RevokeReason, StoredAuditArgs } from './contract/audit.ts'
-import { settingLabel, settingSpec } from './contract/settings.ts'
+import { settingLabel, settingSpec, settingValueLabel } from './contract/settings.ts'
 import { PROBLEM_KINDS } from './contract/today-kinds.ts'
 import { isCeilingOperation, operationData, OWN_OPERATION, type WriteOperationKey } from './packs/installed.ts'
 
@@ -197,7 +197,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
       else if (args.redacted || args.value === undefined || !settingSpec(args.key)?.auditSafe) value = 'changed (not shown)'
       else if (typeof args.value === 'boolean') value = args.value ? 'on' : 'off'
       else if (/^a:/.test(args.key) && args.value !== 'anyone') value = who(args.value)
-      else value = args.value
+      else value = settingValueLabel(args.key, args.value)
       return { what: 'changed a setting', detail: `${settingLabel(args.key) ?? args.key}: ${value}` }
     }
     case 'photo.changed': return { what: 'changed their photo', detail: '' }

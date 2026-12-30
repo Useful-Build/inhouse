@@ -2,7 +2,8 @@
 // batch with its audit line. The save is guarded on the rev it was read at: every statement checks the list's rev and
 // the rev bump runs last, so a stale save changes nothing and answers `conflict`. Member ids only; no notice text.
 // Stage 1 M2-N (Q3 = A): moving the alerts mark onto a channel gives the brand's grant to post there, and moving it off
-// takes that grant back, in the same batch (./alerts-grant.ts says when a grant is made). The list shows the alerts
+// takes that grant back, in the same batch (./alerts-grant.ts says when a grant is made). `post` turns the grant off and
+// on again where the mark stays. The list shows the alerts
 // channel's live grant with its scope and daily limit. Stage 1 M3-C: and whether posting is on, with the limit a mark gives.
 import type { AuditArgs } from '../../shared/contract/audit.ts'
 import type { NotifyChannelList } from '../../shared/contract/notify-slack.ts'
@@ -21,7 +22,7 @@ const REV = 'COALESCE((SELECT rev FROM notify_channel_list WHERE id = 1), 0)'
  * `slackAccountId`: the brand's Slack account as the hub names it now (`mcp:<slug>`), which a new alerts mark's grant
  * is made on, as the morning summary's is; null (Slack not connected, or the hub not read) makes no grant.
  */
-export type ChannelSave = { channels: { channelId: string; name: string }[]; alertsChannelId: string | null; /** Undefined: left where it is. */ summaryChannelId?: string | null | undefined; ifRev: number; slackAccountId: string | null }
+export type ChannelSave = { channels: { channelId: string; name: string }[]; alertsChannelId: string | null; /** Undefined: left where it is. */ summaryChannelId?: string | null | undefined; /** Undefined: moving the alerts mark gives the grant to post there, anything else leaves it. */ post?: boolean | undefined; ifRev: number; slackAccountId: string | null }
 
 export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
   async function list(): Promise<NotifyChannelList> {
@@ -106,23 +107,23 @@ export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook
         }
       }
       const prevAlerts = current.channels.find(c => c.alerts)?.channelId ?? null
+      const moved = prevAlerts !== input.alertsChannelId
       // The brand's grant follows the mark, only where this write changed the rows (they carry its stamp).
-      if (prevAlerts !== input.alertsChannelId) {
-        if (prevAlerts !== null) {
-          stmts.push(...unmarkGrantStmts(prevAlerts, ALERTS_GRANT, at, { sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ?', params: [prevAlerts, stamp] }))
-        }
-        const slack = input.slackAccountId
-        if (input.alertsChannelId !== null && slack !== null) {
-          stmts.push(...markGrantStmts(input.alertsChannelId, ALERTS_GRANT, {
-            sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ? AND alerts = 1 AND removed_at_ms IS NULL', params: [input.alertsChannelId, stamp],
-          }, at, slack))
-        }
+      if (moved && prevAlerts !== null) {
+        stmts.push(...unmarkGrantStmts(prevAlerts, ALERTS_GRANT, at, { sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ?', params: [prevAlerts, stamp] }))
+      }
+      if (input.alertsChannelId !== null) {
+        // Turning posting on or off alone changes no row, so nothing carries this write's stamp: the list's rev, bumped
+        // last, says whether this save is the one that applies.
+        const marked = { sql: `SELECT 1 FROM notify_channels WHERE channel_id = ? AND alerts = 1 AND removed_at_ms IS NULL ${guard}`, params: [input.alertsChannelId, input.ifRev] }
+        if (input.post === false) stmts.push(...unmarkGrantStmts(input.alertsChannelId, ALERTS_GRANT, at, marked))
+        else if ((moved || input.post) && input.slackAccountId !== null) stmts.push(...markGrantStmts(input.alertsChannelId, ALERTS_GRANT, marked, at, input.slackAccountId))
       }
       const args: AuditArgs = {
         action: 'notify.channels',
         added: added.map(c => c.channelId),
         removed: removed.map(c => c.channelId),
-        ...(prevAlerts !== input.alertsChannelId ? { alerts: input.alertsChannelId } : {}),
+        ...(moved ? { alerts: input.alertsChannelId } : {}),
         ...(prevSummary !== summary ? { summary } : {}),
       }
       // Written only when a row carries this write's stamp (a save that changed nothing writes no line).

@@ -11,7 +11,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
-const { createNotifyStore, SAVE_REFUSED, STALE_TEXT, SAVE_FAILED } = await import('./notify-store')
+const { POST_NOT_GIVEN, createNotifyStore, SAVE_REFUSED, STALE_TEXT, SAVE_FAILED } = await import('./notify-store')
 const { AgentError } = await import('../../agent/types')
 type Agent = Parameters<typeof createNotifyStore>[0]['agent']
 type List = Awaited<ReturnType<Agent['listNotifyChannels']>>
@@ -199,6 +199,23 @@ describe('the Slack notices store', () => {
     expect(f.saves.at(-1)).toEqual({ channelIds: ['C0TEST0001', 'C0TEST0002'], alertsChannelId: 'C0TEST0001', summaryChannelId: 'C0TEST0002', ifRev: 2 })
     await f.store.setAlerts(null)
     expect(f.saves.at(-1)).not.toHaveProperty('summaryChannelId')
+  })
+
+  it('posting is turned off and on with the list as it is, and says so when the answer gives no permission', async () => {
+    const f = fake()
+    f.store.open(true)
+    await f.store.retry()
+    expect(await f.store.setPost(false)).toBe(true)
+    expect(f.saves.at(-1)).toEqual({ channelIds: ['C0TEST0001', 'C0TEST0002'], alertsChannelId: 'C0TEST0001', post: false, ifRev: 2 })
+    expect(f.toasts).toEqual([])
+    expect(await f.store.setPost(true)).toBe(false)
+    expect(f.toasts).toEqual([POST_NOT_GIVEN])
+    const permission = { id: 'pg_AAAAAAAAAAAAAAAAAAAAAA', scope: '#ops-alerts', perDay: 50 }
+    const given = fake({ saveNotifyChannels: async () => ({ ...LIST, rev: 3, channels: LIST.channels.map(c => (c.alerts ? { ...c, permission } : c)) }) })
+    given.store.open(true)
+    await given.store.retry()
+    expect(await given.store.setPost(true)).toBe(true)
+    expect(given.toasts).toEqual([])
   })
 
   it("picking a channel that isn't listed yet lists it in the same save; None lists nothing", async () => {

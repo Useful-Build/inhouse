@@ -8,9 +8,9 @@ import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import type { Ctx } from '../state/derive'
 import { Badge } from '@/components/ui/badge'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { Button, Dot, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuItem, Page, PageHeader, StageTag } from '../ui'
+import { Button, Dot, EmptyState, Icon, IconButton, InhouseMark, LogoTile, MenuContent, MenuItem, Page, PageHeader, StageTag } from '../ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { Confirm, TAP } from '../ui/fields'
 import { rememberTrigger } from '../ui/dialogs'
@@ -263,11 +263,11 @@ function DeletedMenu({ name, phone, onRemove }: { name: string; phone: boolean; 
       <DropdownMenuTrigger asChild>
         <IconButton icon="more_horiz" label={`More for ${name}`} tip={false} size={18} className={cn(phone && TAP)} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={16} hideWhenDetached aria-label="Deleted routine actions" aria-labelledby={undefined} className="border-input">
+      <MenuContent align="end" collisionPadding={16} hideWhenDetached aria-label="Deleted routine actions" aria-labelledby={undefined} className="border-input">
         <MenuItem variant="destructive" onSelect={onRemove}>
           <Icon name="delete" size={18} />Remove now
         </MenuItem>
-      </DropdownMenuContent>
+      </MenuContent>
     </DropdownMenu>
   )
 }
@@ -283,7 +283,7 @@ function RoutineMenu({ item, phone, paused, actions }: { item: Item; phone: bool
       <DropdownMenuTrigger asChild>
         <IconButton icon="more_horiz" label={`Actions for ${item.r.name}`} tip={false} size={18} className={cn(phone && TAP)} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={16} aria-label="Routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
+      <MenuContent align="end" collisionPadding={16} aria-label="Routine actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
         {items.map(([icon, t, go, disabled]) => (
           <MenuItem key={t} disabled={disabled} onSelect={go}>
             <Icon name={icon} size={18} />{t}
@@ -293,7 +293,7 @@ function RoutineMenu({ item, phone, paused, actions }: { item: Item; phone: bool
         <MenuItem variant="destructive" disabled={!manages(item)} onSelect={() => actions.remove(item)}>
           <Icon name="delete" size={18} />Delete
         </MenuItem>
-      </DropdownMenuContent>
+      </MenuContent>
     </DropdownMenu>
   )
 }

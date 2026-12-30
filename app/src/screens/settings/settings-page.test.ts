@@ -6,7 +6,7 @@
 //  - "Saved" follows the person to another page, or the page's own switch says it before the server took it;
 //  - picking which websites may open opens them wider on the way than what was picked, or loses a second pick made while the
 //    first is saving;
-//  - the default model is offered as its own replacement;
+//  - the default model is offered as its own replacement, or an image model's pick is saved as a task model's;
 //  - Forget says "Forgotten" before the write is saved, or after it was refused.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -114,6 +114,30 @@ test('turning the default model off offers only the others to take over, also wh
   await act(async () => { await vi.dynamicImportSettled() })
   expect(host.querySelector('[role=radio][aria-label="Make Instant the default"]')!.getAttribute('aria-checked')).toBe('true')
   expect(host.querySelector('[role=switch][aria-label="Smart"]')!.getAttribute('aria-checked')).toBe('false')
+})
+
+test('an image model: the default moves by its dot, a quality shows its price, and turning the default off asks for the next one', async () => {
+  await open('team-modes')
+  const saved = () => Object.fromEntries(Object.entries(agent.getSnapshot().settings).filter(([k]) => k.startsWith('im:') || k === 'g:mode'))
+  const was = saved()['g:mode']
+  const price = (id: string) => host.querySelector(`[data-model="${id}"] [data-price]`)!.textContent
+  await pick('Make FLUX 3.1 the default')
+  expect(saved()).toMatchObject({ 'im:default': 'flux' })
+  expect(price('nano')).toBe('about $0.04')
+  await act(async () => { await agent.setSetting('im:nano:quality', '4K') })
+  expect(price('nano')).toBe('about $0.12')
+  await flip('FLUX 3.1')
+  expect(document.body.textContent).toContain("It's the default image model. Choose the one that takes over.")
+  await pick('Nano Banana 3')
+  await act(async () => { [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Turn off FLUX 3.1')!.click() })
+  await act(async () => { await vi.dynamicImportSettled() })
+  expect(saved()).toMatchObject({ 'im:default': 'nano', 'im:flux:on': 'off' })
+  expect(saved()['g:mode']).toBe(was)
+  // The last one on can't go: its switch says why instead.
+  for (const name of ['Muse Image 2.0', 'GPT Image 2.6 Flare']) await flip(name)
+  await flip('Nano Banana 3')
+  expect(host.querySelector('[role=switch][aria-label="Nano Banana 3"]')!.getAttribute('aria-checked')).toBe('true')
+  expect(document.body.querySelector('[role=radiogroup][aria-label="New default"]')).toBeNull()
 })
 
 test('picking which websites may open saves how far first, then switches it on; None only switches it off', async () => {

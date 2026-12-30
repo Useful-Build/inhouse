@@ -20,12 +20,13 @@
 // skips reading them again (runner/src/server/kept-tools.ts). And it keeps the names of the tools that only read and
 // still ask first, so their steps are worded as reads (`asksToRead`).
 import type { AccountSummary, CallerScope, ConnectGateway } from '../../../hub/index/contract.ts'
-import { PROMPT_READ_DEADLINE_MS, type PromptHubReads } from '../../prompt/connected.ts'
+import { enabledOperations, PROMPT_READ_DEADLINE_MS, type PromptHubReads } from '../../prompt/connected.ts'
 import { plainAnswer, settledAnswer } from '../../../shared/rpc-answer.ts'
 import { canonicalJson } from '../../../shared/protocol/index.ts'
 import { safeError } from '../../safe-error.ts'
 import { sha256Hex } from '../../egress/http.ts'
 import type { ReadGatewayLike } from '../../egress/hub.ts'
+import { imageSettings } from '../../egress/index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { withTestShop } from '@test-shop'
 import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
@@ -94,6 +95,15 @@ export const promptAccounts = (accounts: readonly AccountSummary[]): AccountSumm
     kid: null, expiresAt: null, scopes: [], lastError: null, connectedBy: null, connectedAt: null, revokeFailedAt: null,
   },
 }))
+
+/**
+ * What the brand's Admins chose that this Worker's own lists follow: the operations that are on (the write tools), and
+ * the image models, their default, quality and daily limit (`make_image`'s words). Read as it is now, at each stamp.
+ */
+export const chosenForLists = async (db: D1Database) => {
+  const [operations, images] = await Promise.all([enabledOperations(db), imageSettings(db)])
+  return { operations, images }
+}
 
 /** Why a refresh ran, for its log line. */
 export type RefreshWhy = 'run_start' | 'socket' | 'changed'
@@ -216,14 +226,14 @@ export class PromptCopy {
 
   /**
    * What a turn's tool servers list, hashed (`RunStart.toolStamp`): the copy's accounts and the acting member's lists,
-   * the brand's operations, the turn's switched-off connections and this Worker's version (its own servers' words). Every
+   * what the brand's Admins chose that the lists follow (`chosenForLists`), the turn's switched-off connections and this Worker's version (its own servers' words). Every
    * change to any of them changes it. A turn acts as the member `acting` resolves (its owner without one), as the egress does (routines/acting.ts `actingMemberFor`), or as no one (the
    * brand's own lists). Undefined, so the runner reads the lists as before: a routine's turn with no `acting`, a copy
    * without them yet, a change whose refresh hasn't answered, or a read that failed (logged). A change the hub made with
    * no notice reaches the stamp one turn late; the hub still checks every call.
    */
   async toolStamp(
-    run: { ownerId: string; connectionsOff?: readonly string[] }, version: string, operations: () => Promise<readonly string[]>,
+    run: { ownerId: string; connectionsOff?: readonly string[] }, version: string, chosen: () => Promise<unknown>,
     acting?: () => Promise<string | null>,
   ): Promise<string | undefined> {
     try {
@@ -235,7 +245,7 @@ export class PromptCopy {
       const accounts = this.#get('accounts', BRAND)
       const lists = this.#get('lists', member)
       if (accounts === undefined || lists === undefined) return undefined
-      return await sha256Hex(canonicalJson({ version, accounts, lists, operations: await operations(), off: [...(run.connectionsOff ?? [])].sort() }))
+      return await sha256Hex(canonicalJson({ version, accounts, lists, chosen: await chosen(), off: [...(run.connectionsOff ?? [])].sort() }))
     } catch (err) {
       console.error({ event: 'tool_stamp_failed', error: safeError(err) })
       return undefined

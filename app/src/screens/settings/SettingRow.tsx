@@ -4,12 +4,11 @@ import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { agent } from '../../agent'
 import { keepUnitsTogether } from '../../agent/clock'
 import { useUi } from '../../state/store'
-import { Avatar, Button, Icon, IconButton, LogoTile, MenuItem, Switch } from '../../ui'
-import { triggerTogglesMenu } from '../../ui/dialogs'
+import { Avatar, Button, Icon, IconButton, LogoTile, MenuContent, MenuItem, Switch } from '../../ui'
 import { PHOTO_MAX_BYTES, PHOTO_TYPES, PhotoDecodeError, squarePhoto } from '../../ui/photo'
 import { Select } from '../../ui/select-field'
 import { TypedField } from './TypedField'
@@ -74,13 +73,18 @@ export function RowButton({ row, onAsk }: { row: Row; onAsk: (a: Ask) => void })
 
 /** A row's switch. `on` comes from the toggles, or the row's default. */
 export function RowSwitch({ row, on }: { row: Row; on: boolean }) {
-  return <Switch on={on} label={row.title} onChange={() => { const write = agent.setToggle(row.key!, !on); tell(write, row); sayWhenSaved(row.key!, write) }} />
+  return <Switch on={on} label={row.title} onChange={() => {
+    // Left enabled while its save is on the way (a disabled switch drops the keyboard's focus); a second press waits.
+    if (row.save) { if (!row.busy) void saveRow(row, on ? 'off' : 'on'); return }
+    const write = agent.setToggle(row.key!, !on)
+    tell(write, row)
+    sayWhenSaved(row.key!, write)
+  }} />
 }
 
 /** "Change photo", which becomes a menu with Remove once there is one. Saved through the agent, so every avatar updates at once. */
 function PhotoControl({ personId }: { personId: string }) {
   const input = useRef<HTMLInputElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
   const showToast = useUi(s => s.showToast)
   const { button } = useControlSize()
   const has = !!(agent.read().people.members.find(m => m.id === personId)?.photo ?? agent.me()?.photoUrl)
@@ -102,11 +106,11 @@ function PhotoControl({ personId }: { personId: string }) {
         onChange={e => { void pick(e.target.files?.[0]); e.target.value = '' }} />
       {has ? (
         <DropdownMenu modal={false}>
-          <DropdownMenuTrigger ref={trigger} asChild><Button variant="outline" {...button}>Change photo</Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" aria-label="Photo" aria-labelledby={undefined} onInteractOutside={triggerTogglesMenu(trigger)}>
+          <DropdownMenuTrigger asChild><Button variant="outline" {...button}>Change photo</Button></DropdownMenuTrigger>
+          <MenuContent align="end" aria-label="Photo" aria-labelledby={undefined}>
             <MenuItem onSelect={upload}>Upload a photo</MenuItem>
             <MenuItem variant="destructive" onSelect={() => tell(agent.setPhoto(personId, null))}>Remove photo</MenuItem>
-          </DropdownMenuContent>
+          </MenuContent>
         </DropdownMenu>
       ) : <Button variant="outline" onClick={upload} {...button}>Add a photo</Button>}
     </>
@@ -116,13 +120,12 @@ function PhotoControl({ personId }: { personId: string }) {
 /** The "..." at a row's end, holding what takes the row away. */
 function RemoveMenu({ row, onAsk }: { row: Row; onAsk: (a: Ask) => void }) {
   const r = row.remove!
-  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger ref={trigger} asChild><IconButton icon="more_horiz" label={`More for ${row.title}`} tip={false} /></DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label={`More for ${row.title}`} aria-labelledby={undefined} onInteractOutside={triggerTogglesMenu(trigger)}>
+      <DropdownMenuTrigger asChild><IconButton icon="more_horiz" label={`More for ${row.title}`} tip={false} /></DropdownMenuTrigger>
+      <MenuContent align="end" aria-label={`More for ${row.title}`} aria-labelledby={undefined}>
         <MenuItem variant="destructive" onSelect={() => onAsk({ title: r.title, text: r.text, action: r.action, go: r.go })}>{r.label}</MenuItem>
-      </DropdownMenuContent>
+      </MenuContent>
     </DropdownMenu>
   )
 }

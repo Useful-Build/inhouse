@@ -1,6 +1,6 @@
 // Slack's own page: a person links their own Slack account, an Admin turns Inhouse in Slack on and picks its channels, where Inhouse
 // posts (a Member reads both), and how it works. Beside them, how it stands.
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { SLACK_NOT_SET_UP } from '../../../../shared/contract/error-codes'
 import { SUPPORT_EMAIL } from '../../../../shared/support-contact'
@@ -8,12 +8,11 @@ import type { SlackTeammate, ToolChannel } from '../../../agent/types'
 import { fmtDay } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useAgentData, useUi } from '../../../state/store'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { Button, EmptyState, Icon, LogoTile, MenuItem, PluginPage, PageHeader, Switch } from '../../../ui'
+import { Button, EmptyState, Icon, LogoTile, MenuContent, MenuItem, PluginPage, PageHeader, Switch } from '../../../ui'
 import { DetailColumns, DetailFacts, DetailSection, PANEL } from '../../../ui/detail'
 import type { DetailFact } from '../../../ui/detail'
-import { triggerTogglesMenu } from '../../../ui/dialogs'
 import { TAP } from '../../../ui/fields'
 import { LoadError } from '../../../ui/retry'
 import { hasSlack } from '../../settings/menu'
@@ -130,7 +129,6 @@ function Teammate({ slack, state, manage }: { slack: SlackTeammate; state: Slack
 }
 
 function AddChannel({ slack, picker, busy, tap }: { slack: SlackTeammate; picker: SlackState['picker']; busy: boolean; tap?: string }) {
-  const trigger = useRef<HTMLButtonElement>(null)
   if (slack.channels.length >= CHANNELS_MAX) return <Row sub>{`Inhouse works in up to ${CHANNELS_MAX} channels. Remove one to add another.`}</Row>
   if (picker.status === 'error') {
     return <Row sub control={<Button variant="outline" className={tap} onClick={() => void slackStore.loadChannels()}>Try again</Button>}>We couldn't read your channels from Slack.</Row>
@@ -142,16 +140,16 @@ function AddChannel({ slack, picker, busy, tap }: { slack: SlackTeammate; picker
     <Row sub control={(
       // Typing a channel's first letters jumps to it, so a long list needs no search of its own.
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger ref={trigger} asChild>
+        <DropdownMenuTrigger asChild>
           <Button variant="outline" className={tap} disabled={busy || loading || left.length === 0}>{!loading && left.length > 0 && <Icon name="add" size={18} />}{label}</Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" collisionPadding={16} onInteractOutside={triggerTogglesMenu(trigger)} className="max-h-list-cap min-w-52 rounded-xl p-1.25">
+        <MenuContent align="end" collisionPadding={16} className="max-h-list-cap min-w-52 rounded-xl p-1.25">
           {left.map(c => (
             <MenuItem key={c.id} disabled={c.shared} aria-disabled={c.shared || undefined} textValue={c.name} className="h-auto min-h-8.5 rounded-md py-1 text-base" onSelect={() => void slackStore.add(c)}>
               <span>#{c.name}{c.shared && <span className="block text-xs">Shared with another company</span>}</span>
             </MenuItem>
           ))}
-        </DropdownMenuContent>
+        </MenuContent>
       </DropdownMenu>
     )}>
       Public channels only. Channels shared with another company can't be added.{picker.truncated && ' Showing the first 2,000 channels.'}

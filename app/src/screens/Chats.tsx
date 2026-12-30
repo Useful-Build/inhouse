@@ -23,13 +23,13 @@ import { Confirm, TAP } from '../ui/fields'
 import { AskedHere, useFromSlack } from './chat/from-slack'
 import { QueuedChip } from './chat/QueuedChip'
 import { DraftNote } from './chat/DraftNote'
-import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
+import { AttachmentChip, Button, Icon, IconButton, MenuContent, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { NewTaskBelow, NewTaskHead, NoLineYet, dockBox, dockColumn, threadColumn } from './chat/new-task'
 import type { FanHeld } from './chat/fan-words'
 import { fanChunk } from './chat/fan-chunk'
 import { FanSlots } from './chat/fan-slots'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart } from './chat/Parts'
 import { MadeCardPart, useSampleWaits } from './chat/made-part'
 import { StatusLine } from './chat/LiveSteps'
@@ -428,7 +428,7 @@ function Thread() {
         <DropdownMenuTrigger asChild>
           <IconButton icon="more_horiz" label="More" tip={false} size={18} variant="action" box="icon-sm" className="flex-none" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" alignOffset={-4} collisionPadding={16} aria-label="Message actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
+        <MenuContent align="start" alignOffset={-4} collisionPadding={16} aria-label="Message actions" aria-labelledby={undefined} className="w-menu-message max-w-screen-gutter border-input">
           {items.map((it, j) => (
             <Fragment key={it.t}>
               {it.sep && j > 0 && <DropdownMenuSeparator className="mx-0 my-1" />}
@@ -451,7 +451,7 @@ function Thread() {
               )}
             </Fragment>
           ))}
-        </DropdownMenuContent>
+        </MenuContent>
       </DropdownMenu>
     )
     const copyBtn = <IconButton icon="content_copy" label="Copy message" tip="Copy" size={17} variant="action" box="icon-sm" className="flex-none" onClick={() => copyText(txt)} />

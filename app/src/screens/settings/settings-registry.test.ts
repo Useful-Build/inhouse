@@ -28,7 +28,7 @@ function allRows(): Row[] {
     // Slack notices as an Admin sees it, so its rows are checked too.
     notify: {
       status: 'ready', list: { rev: 1, channels: [{ channelId: 'C0DEMO0001', name: 'ops-alerts', alerts: true }], posting: { on: false } },
-      available: [{ channelId: 'C0DEMO0002', name: 'warehouse' }], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false, add: saved, remove: saved, setAlerts: saved, setSummary: saved, retry: noop,
+      available: [{ channelId: 'C0DEMO0002', name: 'warehouse' }], pickerError: null, pickerLoading: false, truncated: false, canEdit: true, busy: false, add: saved, remove: saved, setAlerts: saved, setSummary: saved, setPost: saved, retry: noop,
     },
   })
   return SETTINGS_PAGES.flatMap(({ id }) => settingsPage(id, env).sections.flatMap(s => [...(s.action ? [s.action] : []), ...s.rows]))
@@ -42,7 +42,7 @@ describe('the page and the registry (failures 1 to 3)', () => {
   const keys = new Set(rows.flatMap(r => [r.key, r.mode?.switchKey]).filter((k): k is string => !!k))
 
   it('sees every kind of key, so the checks below are not empty', () => {
-    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_on', 't:websearch', 't:images', 's:job_cap', 'p:m_sam']) expect(keys).toContain(k)
+    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_on', 't:websearch', 't:images', 'im:default', 'im:muse:on', 'im:gpt:quality', 'im:nano:quality', 'im:day', 's:job_cap', 'p:m_sam']) expect(keys).toContain(k)
     // The support switch (`d:support`) left with support grants (one door); the key stays refused as a setting.
     expect(keys).not.toContain('d:support')
   })

@@ -10,8 +10,8 @@ import { endSession } from '../state/store-session'
 import { listState, userName } from '../state/derive'
 import { fmtWhen } from '../lib/format'
 import { display, nowOf } from '../state/display'
-import { Avatar, EmptyState, Icon, IconTile, MenuItem } from '../ui'
-import { DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { Avatar, EmptyState, Icon, IconTile, MenuContent, MenuItem } from '../ui'
+import { DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { PopoverContent } from '@/components/ui/popover'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -175,7 +175,7 @@ export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event
     }],
   ]]
   return (
-    <DropdownMenuContent side="top" align="start" aria-label="Account" aria-labelledby={undefined} className="w-menu-account p-2"
+    <MenuContent side="top" align="start" aria-label="Account" aria-labelledby={undefined} className="w-menu-account p-2"
       onCloseAutoFocus={onCloseAutoFocus}
       // Escape closes only this menu, not the phone drawer behind it (App's window listener).
       // Only while it's open: a closing menu still hears keys during its exit animation, and the window an item opened needs this Escape.
@@ -202,7 +202,7 @@ export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event
       {/* Where to write when the app can't help: plain text, nothing to click. */}
       <DropdownMenuSeparator className="mx-1.5" />
       <p data-support-line className="px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">{SUPPORT_NAME} · {SUPPORT_EMAIL}</p>
-    </DropdownMenuContent>
+    </MenuContent>
   )
 }
 

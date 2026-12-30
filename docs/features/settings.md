@@ -38,14 +38,20 @@ Settings: dropdowns and fields
 
 Settings: Image Models
   Path:     Settings -> Models -> Image Models
-  Selector: the switch "Make images" on the section's title; the table of models (name, maker, what it's for, price per
-            image, "Default"); rows "Images a day" and "Background removal"
+  Selector: the switch "Make images" on the section's title; the table of models (`data-model`: a round choice "Make <name>
+            the default", name, maker, what it's for, price per image, "Quality for <name>" on GPT Image and Nano Banana,
+            a switch); the dropdown "Images a day" (200, 100 or 50) and the row "Background removal"
   Expected: a brand setting (`t:images`), on unless an Admin turns it off; a Member reads it as text and the server refuses
             their write (403). Off, `make_image` and `remove_background` refuse from the next call and say an Admin
-            turned it off. A brand makes at most 200 pictures a day (Berlin time), cut-outs included, and each one counts
-            toward the monthly spending limit. The table is read-only and its names, prices and the default come from
-            `shared/image-models.ts`, which a test holds equal to what the server uses; switched off, the table and the two
-            rows go. Searching Settings for "image", "images" or "picture" finds
+            turned it off. A brand makes at most 200 pictures a day (Berlin time), or the lower limit an Admin
+            picks, cut-outs included, and each one counts toward the monthly spending limit; the row says how many were made
+            today (route 9's `imagesToday`). Every choice is a brand setting (`im:default`, `im:<model>:on`,
+            `im:<model>:quality`, `im:day`), an Admin's, that the server reads at each call: the default makes a picture
+            whose call names no model, the quality is what a call that names none gets, and a model that's off is refused
+            with the ones that are on. What the agent reads of `make_image` lists only those (`tools/list`), and is word for
+            word the usual list for a brand that chose nothing. Turning the default off asks which model takes over; the last
+            one on can't go off. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a
+            test holds equal to what the server uses; switched off, the table and the two rows go. Searching Settings for "image", "images" or "picture" finds
             it. A warning over the table says when it's on but not set up for this workspace
             (route 9's `imagesReady`), with who to write to. When the provider refuses a picture for the account's sake (no
             credits, a login it didn't accept, not allowed), the warning gives that reason, in open tabs
@@ -53,8 +59,13 @@ Settings: Image Models
             can be one model's alone (unless it's the default model's) says nothing here. "Open image settings" elsewhere lands on this group's title
   Covered:  e2e/chat-images.spec.ts, e2e/api/make-image.spec.ts, server/mcp/tools/images/tools.test.ts,
             server/images/make.test.ts (the day's limit, which refusals are kept), server/images/refusal.test.ts (kept, served, cleared), src/screens/settings/web-and-spend.test.ts (the row's words),
-            src/screens/settings/menu-search.test.ts (search, the link's landing), server/api/settings.test.ts (`imagesReady`)
-  Gaps:     a refusal shows only after a picture was tried, and stays after it's put right until the next one works; no E2E
+            src/screens/settings/menu-search.test.ts (search, the link's landing), server/api/settings.test.ts (`imagesReady`,
+            `imagesToday`), server/egress/images.test.ts (each choice as stored), server/mcp/server/index.test.ts (the list),
+            server/do/brand-agent/prompt-copy.test.ts (a chat already open reads the new list),
+            src/screens/settings/settings-page.test.ts, e2e/settings-side-by-side.spec.ts (the table)
+  Gaps:     no eval has run with another default or a model off, so how well the agent follows them isn't measured;
+            the demo's pictures are drawn ahead, so they say Muse Image 2.0 whatever is chosen;
+            a refusal shows only after a picture was tried, and stays after it's put right until the next one works; no E2E
             spec opens Settings after a refusal
 
 Settings: Web access
@@ -203,7 +214,7 @@ Settings: Members
 
 Settings: Notifications, and where Inhouse posts in Slack
   Path:     Settings -> Notifications (always there); Plugins -> Connectors -> Slack -> Where Inhouse posts
-  Selector: on Notifications, dropdowns "Alerts" and "Morning summary" and the row "Post there without asking", or
+  Selector: on Notifications, dropdowns "Alerts" and "Morning summary" and the switch "Post there without asking", or
             "Slack isn't connected" with "Connect Slack"; on Slack's page, `[data-slack-posting]`: the posting action with
             its switch and "Edit limits" (an Admin's), a row per channel with Remove, "Add a channel to post in"
   Expected: an Admin adds a public channel the connected Slack account is in and removes one (asks first) on Slack's
@@ -228,8 +239,9 @@ Settings: Notifications, and where Inhouse posts in Slack
             grant's own 50 and the ceiling's daily maximum); picking an alerts channel asks "Send alerts to #<name>?" and
             says before it saves that everyone there can read them and that Inhouse can also post there without asking, up
             to N messages a day, or, while posting is off, once posting to Slack is turned on (no limit shown);
-            the row "Post there without asking" then says whether that permission exists now, with its daily limit and a
-            button "See auto-approvals", where it is taken back. In the demo the page says
+            the switch "Post there without asking" (shown while posting is on and alerts have a channel) then turns that
+            permission off and on again, with its daily limit while it is on: the alerts and the morning summary stay as
+            they are, and Auto-approvals lists it and can remove it too. With Slack not connected it says it couldn't. In the demo the page says
             the same: the demo's list carries `posting` (on, 50 a day) and the alerts channel's `permission`, and the
             person is an admin, so their pick gives the permission for
             the whole team, which Auto-approvals lists and Remove takes off the channel again;
@@ -250,7 +262,7 @@ Settings: Notifications, and where Inhouse posts in Slack
             server/outbox/write-safety.property.test.ts (the notice steps), shared/notify/bound.test.ts and
             hub/connectors/slack/delivery.test.ts (where each link goes), e2e/api/notify-slack.spec.ts,
             e2e/api/ceiling.spec.ts (the list's `posting`), e2e/real/ceiling-ui.spec.ts (the question,
-            the permission row and Slack's own page, axe in both themes),
+            the posting switch and Slack's own page, axe in both themes),
             src/agent/mock.questions-ceiling.test.ts (the demo's disclosure, the mark and the permission it gives;
             desktop, axe), e2e/visual.spec.ts (act-settings-slack)
   Gaps:     on a phone the Alerts dropdown is read-only (a team setting), so its question is checked on desktop

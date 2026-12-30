@@ -15,14 +15,14 @@ import { activeMode, chatTools, emptyToolsNote, modelsReady, thinkingModes, tool
 import { adminNames } from '../lib/admins'
 import { openAnswering, openChatKey, toolsScope, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
-import { AttachmentChip, Button, Icon, IconButton, LogoCount, SwitchLook } from '../ui'
+import { AttachmentChip, Button, Icon, IconButton, LogoCount, MenuContent, SwitchLook } from '../ui'
 import { keepFocusIn } from '../ui/dialogs'
 import { TAP } from '../ui/fields'
 import { fileIcon, fileSize } from '@/lib/file-meta'
 import { useDictation } from './use-dictation'
 import { prepareChatAhead, prepareOnOpen } from '../state/prestart'
 import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
 import { ToolTile } from './ToolTile'
@@ -617,7 +617,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
               </InputGroupButton>
             </DropdownMenuTrigger>
           </Tip>
-          <DropdownMenuContent {...menuProps} align="start" alignOffset={-8} className={cn(MENU, 'w-menu-attach')}>
+          <MenuContent {...menuProps} align="start" alignOffset={-8} className={cn(MENU, 'w-menu-attach')}>
             <DropdownMenuItem className={cn(ATTACH_ITEM, 'cursor-pointer')} onSelect={() => fileRef.current?.click()}>
               <AttachRow icon="upload_file" title="Upload files" sub="PDF, spreadsheets, images, invoices" />
             </DropdownMenuItem>
@@ -652,7 +652,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
                 )}
               </>
             )}
-          </DropdownMenuContent>
+          </MenuContent>
         </DropdownMenu>
         {!slim && <DropdownMenu modal={false} open={pop === 'tools'} onOpenChange={onOpen('tools')}>
           <Tip label="Tools">
@@ -676,9 +676,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
               </button>
             </DropdownMenuTrigger>
           </Tip>
-          <DropdownMenuContent {...menuProps} align="start" alignOffset={-12} className={cn(MENU, 'flex w-menu-tools flex-col overflow-y-hidden')}>
+          <MenuContent {...menuProps} align="start" alignOffset={-12} className={cn(MENU, 'flex w-menu-tools flex-col overflow-y-hidden')}>
             {toolItems}
-          </DropdownMenuContent>
+          </MenuContent>
         </DropdownMenu>}
         <div className={flexOn ? 'hidden' : 'min-w-0 flex-1'} />
         {Dictation && <Dictation.Foot text={said.foot} />}
@@ -692,10 +692,10 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
               {modelLabel}{flexOn ? <Icon name="expand_more" size={13} /> : <Icon name="expand_more" size={17} className="text-muted-foreground" />}
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent {...menuProps} align="end" alignOffset={-46} className={cn(MENU, phone ? 'w-menu-mode-phone' : 'w-menu-mode')}>
+          <MenuContent {...menuProps} align="end" alignOffset={-46} className={cn(MENU, phone ? 'w-menu-mode-phone' : 'w-menu-mode')}>
             <ModelItems modes={listed} sel={sel} onPick={id => patch({ modelSel: id })} />
             <div className="mt-1 border-t border-divider px-2.5 pt-2 pb-1.5 text-xs text-muted-foreground">Admins choose which models the team can use, in Settings.</div>
-          </DropdownMenuContent>
+          </MenuContent>
         </DropdownMenu>}
         {Dictation && <Dictation.Timer view={said} />}
         </div>

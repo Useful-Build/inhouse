@@ -12,7 +12,7 @@ export function testEnv(agent: Pick<AgentClient, 'getSnapshot' | 'read' | 'me'>,
     open: { settings: noop, usage: noop, tool: noop }, togglePause: noop, copy: noop, setWeb: noop,
     theme: 'system', setTheme: noop, toast: noop, download: noop, setRole: noop,
     me: agent.me(), invite: noop, removeMember: noop, loadingMore: false, loadMore: noop, exportFromServer: null, exportDataFromServer: null,
-    notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: saved, remove: saved, setAlerts: saved, setSummary: saved, retry: noop },
+    notify: { status: 'idle', list: null, available: null, pickerError: null, pickerLoading: false, truncated: false, canEdit: false, busy: false, add: saved, remove: saved, setAlerts: saved, setSummary: saved, setPost: saved, retry: noop },
     ...over,
   }
 }

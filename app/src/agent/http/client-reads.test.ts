@@ -6,15 +6,15 @@ import { HttpAgent } from './client'
 import { ME_ID, reads, record, server } from './testing/fake-server'
 
 test("the brand settings' word on whether images can be made reaches read(), and a refresh that changes it replaces it", async () => {
-  let brand: Record<string, unknown> = { items: [], imagesReady: false }
+  let brand: Record<string, unknown> = { items: [], imagesReady: false, imagesToday: 3 }
   const s = server({ ...reads(), 'GET /api/settings/brand': () => ({ body: brand }) })
   const agent = new HttpAgent({ fetch: s.fetch, now: () => 5000 })
   expect(agent.read().imagesReady).toBeUndefined()
   await agent.whenLoaded()
-  expect(agent.read().imagesReady).toBe(false)
-  brand = { items: [], imagesReady: true }
+  expect(agent.read()).toMatchObject({ imagesReady: false, imagesToday: 3 })
+  brand = { items: [], imagesReady: true, imagesToday: 4 }
   await agent.refresh('meta')
-  expect(agent.read().imagesReady).toBe(true)
+  expect(agent.read()).toMatchObject({ imagesReady: true, imagesToday: 4 })
 })
 
 test("a provider's refusal reaches read(), and goes with the refresh that no longer has it", async () => {

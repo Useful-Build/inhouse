@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { handleMcp } from './index.ts'
 import type { McpScope } from './index.ts'
 import { dataOf } from './test-support.ts'
+import { imageChoices, NO_IMAGE_CHOICES } from '../../../shared/image-models.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
 
 const db = env.DB
@@ -122,6 +123,30 @@ describe('tools/list (failure 2)', () => {
     }
     expect(tools.filter(t => t.annotations.readOnlyHint === true).map(t => t.name)).toEqual(['memory_search', 'memory_list', 'approval_get', 'approval_list', 'routine_list', 'history_search', 'history_read', 'member_find', 'library_search', 'supply_get'])
     expect(tools.filter(t => t.annotations.destructiveHint === true).map(t => t.name)).toEqual(['memory_forget', 'approval_withdraw', 'routine_delete', 'library_delete'])
+  })
+})
+
+describe("make_image in the list, as the brand's Admins set it", () => {
+  type Images = NonNullable<Parameters<typeof handleMcp>[2]['images']>
+  const listed = async (choices?: Images['choices']) => {
+    const unused = async () => { throw new Error('not called') }
+    const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }), SCOPE, { db, ...(choices ? { images: { choices, make: unused, cutOut: unused } } : {}) })
+    return ((await res.json()) as { result: { tools: { name: string; description: string; inputSchema: { properties: Record<string, { enum?: string[]; default?: string }> } }[] } }).result.tools
+  }
+  it('names only the models that are on, with their default; no other tool changes', async () => {
+    const [usual, own] = [await listed(async () => NO_IMAGE_CHOICES), await listed(async () => imageChoices({ 'im:default': 'nano', 'im:flux:on': 'off' }))]
+    const image = own.find(t => t.name === 'make_image')!
+    expect(image.inputSchema.properties.model).toMatchObject({ default: 'google/nano-banana-3', enum: ['meta/muse-image-2.0', 'openai/gpt-image-2.6-flare', 'google/nano-banana-3'] })
+    expect(image.description).toContain('Models, Nano Banana unless')
+    expect(own.filter(t => t !== image)).toEqual(usual.filter(t => t.name !== 'make_image'))
+  })
+  it('switched off, or unread for a moment, the whole list is as usual: the call itself refuses', async () => {
+    const usual = await listed()
+    expect(await listed(async () => null)).toEqual(usual)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(await listed(async () => { throw new Error('d1 down') })).toEqual(usual)
+    expect(logged).toHaveBeenCalledWith(expect.objectContaining({ event: 'mcp_image_choices_unread' }))
+    logged.mockRestore()
   })
 })
 

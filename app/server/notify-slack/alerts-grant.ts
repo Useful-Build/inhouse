@@ -9,8 +9,8 @@
 // ceiling (N2: never in a deployable build, so there the mark makes no grant), the Slack account is connected (the
 // grant takes its generation; the account is the brand's Slack connection as the hub names it now, `mcp:<slug>`), the actor is an active brand admin (D4), and this very write marked the channel (its row carries this write's stamp).
 // It takes the ceiling's `lowered_rev`, the current policy and the account's generation, so a later change to any of
-// them makes it cover nothing, like every grant. A re-save that doesn't move the mark never makes one: a grant an admin
-// removed in Permissions stays removed until the channel is marked again.
+// them makes it cover nothing, like every grant. A re-save that neither moves the mark nor asks for the
+// grant (`post`) never makes one: a grant an admin removed in Permissions stays removed until then.
 // The morning summary's channel works the same way, with a grant of its own: it is tied to the store check's routine and
 // a digest only the summary's own call carries (`SUMMARY_ROUTINE`), so the agent can't post under it, and each mark's
 // grant comes and goes without touching the other's.

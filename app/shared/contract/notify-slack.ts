@@ -5,7 +5,7 @@ import { SlackChannelIdSchema } from './audit.ts'
 import { PermissionIdSchema } from './permissions.ts'
 
 /**
- * The brand's grant to post to the alerts channel: an admin marking a channel for alerts gives it. Its
+ * The brand's grant to post to the alerts channel: an admin marking a channel for alerts gives it, and the save's `post` turns it off and on again. Its
  * scope in plain words ("#ops-alerts") and the daily limit a post meets now. Absent while there is none (the operation
  * is off, Slack isn't connected, or the mark was set before the grant existed).
  */
@@ -53,9 +53,12 @@ export const PutNotifyChannelsSchema = z.strictObject({
   alertsChannelId: SlackChannelIdSchema.nullable().optional(),
   /** Null turns the morning summary off. Absent (a tab from before it): it stays where it is, while that channel is still listed. */
   summaryChannelId: SlackChannelIdSchema.nullable().optional(),
+  /** Whether Inhouse may also post in the alerts channel without asking. Absent: moving the alerts mark gives it, and any other save leaves it as it is. */
+  post: z.boolean().optional(),
   ifRev: z.number().int().min(0),
 }).refine(b => !b.alertsChannelId || b.channelIds.includes(b.alertsChannelId), { path: ['alertsChannelId'], message: 'The alerts channel must be one of the listed channels' })
   .refine(b => !b.summaryChannelId || b.channelIds.includes(b.summaryChannelId), { path: ['summaryChannelId'], message: "The morning summary's channel must be one of the listed channels" })
+  .refine(b => !b.post || !!b.alertsChannelId, { path: ['post'], message: 'Choose an alerts channel first' })
 export type PutNotifyChannels = z.infer<typeof PutNotifyChannelsSchema>
 
 /**

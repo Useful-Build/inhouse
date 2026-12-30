@@ -1,8 +1,7 @@
-// Models: the task models as one table (which new tasks start on, how hard each thinks, whether the team can use it), and what
-// the image models are for and cost.
+// Models: the task models and the image models, each as one table: which is the default, how hard it thinks or how good its
+// pictures are, and whether it may be used at all. An image model's row also says what a picture costs.
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
-import { Badge } from '@/components/ui/badge'
 import { agent } from '../../agent'
 import { Button, Switch, Window } from '../../ui'
 import { useEscape } from '../../ui/fields'
@@ -17,22 +16,37 @@ const HEAD = cn(GRID, 'pt-3.25 pb-0.75 text-xs whitespace-nowrap text-muted-fore
 const LINE = cn(GRID, 'min-h-16.5 border-t border-divider py-3 first:border-t-0')
 
 type ModelRow = Row & { mode: NonNullable<Row['mode']> }
-/** The default moves to one of these first, when they're on: the everyday model, then the quick one. */
-const NEXT_BEST = ['Smart', 'Fast']
+interface Kind {
+  name: string
+  columns: string
+  /** The column of each model's own level, and what a model without one says there. */
+  level: string
+  setting: string
+  /** What the default's setting stores for a model. */
+  saves: (m: ModelRow) => string
+  /** The default moves to one of these first, when they're on. */
+  next: readonly string[]
+}
+const KINDS: Record<'task' | 'image', Kind> = {
+  // The everyday model, then the quick one.
+  task: { name: 'task model', columns: 'grid-cols-models', level: 'Thinking', setting: 'g:mode', saves: m => m.title, next: ['Smart', 'Fast'] },
+  image: { name: 'image model', columns: 'grid-cols-image-models', level: 'Quality', setting: 'im:default', saves: m => m.mode.id, next: [] },
+}
 const LAST_ONE = 'One model has to stay on'
 
-const makeDefault = (label: string): Promise<void> => agent.setSetting('g:mode', label)
+const makeDefault = (kind: Kind, m: ModelRow): Promise<void> => agent.setSetting(kind.setting, kind.saves(m))
 const turn = (row: ModelRow, on: boolean): Promise<void> => agent.setSetting(row.mode.switchKey, on ? 'on' : 'off')
 
-export function TaskModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: Ask) => void }) {
+export function ModelTable({ of, rows, onAsk }: { of: 'task' | 'image'; rows: readonly Row[]; onAsk: (a: Ask) => void }) {
+  const kind = KINDS[of]
   const models = rows.filter((r): r is ModelRow => r.mode !== undefined)
   const on = models.filter(m => m.mode.on)
   const current = models.find(m => m.mode.isDefault)
   const [leaving, setLeaving] = useState<ModelRow | null>(null)
-  const pick = (label: string) => {
-    const write = makeDefault(label)
-    tell(write)
-    sayWhenSaved(`default:${label}`, write)
+  const pick = (title: string) => {
+    const write = makeDefault(kind, models.find(m => m.title === title)!)
+    tell(write, rows.find(r => r.key === kind.setting))
+    sayWhenSaved(`default:${title}`, write)
   }
   const flip = (m: ModelRow) => {
     if (m.mode.on && m.mode.isDefault) { setLeaving(m); return }
@@ -40,11 +54,11 @@ export function TaskModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: A
   }
   return (
     <>
-      <RadioGroup value={current?.title ?? ''} onValueChange={pick} aria-label="Default task model" data-setting="Default model" className={cn(CARD, 'gap-0')}>
-        <div aria-hidden="true" className={cn(HEAD, 'grid-cols-models')}><span>Default</span><span /><span className="pl-3">Thinking</span><span className="text-right">On</span></div>
+      <RadioGroup value={current?.title ?? ''} onValueChange={pick} aria-label={`Default ${kind.name}`} data-setting={rows.find(r => r.key === kind.setting)?.title} className={cn(CARD, 'gap-0')}>
+        <div aria-hidden="true" className={cn(HEAD, kind.columns)}><span>Default</span><span />{of === 'image' && <span className="text-right">Per image</span>}<span className="pl-3">{kind.level}</span><span className="text-right">On</span></div>
         {models.map(m => (
-          <div key={m.mode.id} data-setting={m.title} data-model={m.mode.id} className={cn(LINE, 'grid-cols-models')}>
-            {/* A model nobody can use can't be the default, and has no thinking to set. */}
+          <div key={m.mode.id} data-setting={m.title} data-model={m.mode.id} className={cn(LINE, kind.columns)}>
+            {/* A model nobody can use can't be the default, and has no level to set. */}
             {m.mode.on ? <RadioDot value={m.title} label={`Make ${m.title} the default`} /> : <span />}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -53,31 +67,32 @@ export function TaskModels({ rows, onAsk }: { rows: readonly Row[]; onAsk: (a: A
               </div>
               <div className={ROW_TEXT}>{m.desc}</div>
             </div>
-            {m.mode.on ? <RowSelect row={m} label={`Thinking for ${m.title}`} minWidth={0} className="w-full" onAsk={onAsk} /> : <span />}
+            {m.mode.price !== undefined && <span data-price className={cn('text-right text-sm whitespace-nowrap tabular-nums', m.mode.on ? 'text-foreground-2' : 'text-foreground-3')}>{m.mode.price}</span>}
+            {!m.mode.on ? <span /> : m.key ? <RowSelect row={m} label={`${kind.level} for ${m.title}`} minWidth={0} className="w-full" onAsk={onAsk} /> : <span className="pl-3 text-sm text-muted-foreground">Standard</span>}
             <Switch on={m.mode.on} label={m.title} reason={m.mode.on && on.length === 1 ? LAST_ONE : undefined} onChange={() => flip(m)} />
           </div>
         ))}
       </RadioGroup>
-      {leaving && <ReplaceDefault leaving={leaving} rest={on.filter(m => m.mode.id !== leaving.mode.id)} onClose={() => setLeaving(null)} />}
+      {leaving && <ReplaceDefault kind={kind} leaving={leaving} rest={on.filter(m => m.mode.id !== leaving.mode.id)} onClose={() => setLeaving(null)} />}
     </>
   )
 }
 
 /** Turning the default off needs the model that takes over, so it's asked for in the same breath. */
-function ReplaceDefault({ leaving, rest, onClose }: { leaving: ModelRow; rest: readonly ModelRow[]; onClose: () => void }) {
-  const [next, setNext] = useState((NEXT_BEST.map(n => rest.find(m => m.title === n)).find(m => m !== undefined) ?? rest[0]!).title)
+function ReplaceDefault({ kind, leaving, rest, onClose }: { kind: Kind; leaving: ModelRow; rest: readonly ModelRow[]; onClose: () => void }) {
+  const [next, setNext] = useState((kind.next.map(n => rest.find(m => m.title === n)).find(m => m !== undefined) ?? rest[0]!).title)
   useEscape(onClose)
   const title = `Turn off ${leaving.title}?`
   const go = () => {
     // The new default first: a brand is never left with a default nobody can use.
-    tell(makeDefault(next).then(() => turn(leaving, false)), leaving)
+    tell(makeDefault(kind, rest.find(m => m.title === next)!).then(() => turn(leaving, false)), leaving)
     onClose()
   }
   return (
     <Window onClose={onClose} label={title} size="sm" layer="confirm" initialFocus="[data-state=checked]">
       <div className="px-5.5 pt-5.5 pb-5">
         <h2 className="text-xl font-semibold tracking-stat">{title}</h2>
-        <p className="mt-2 mb-4 text-base leading-prose text-foreground-3">It's the default task model. Choose the one that takes over.</p>
+        <p className="mt-2 mb-4 text-base leading-prose text-foreground-3">{`It's the default ${kind.name}. Choose the one that takes over.`}</p>
         <RadioGroup value={next} onValueChange={setNext} aria-label="New default" className={cn(CARD, 'gap-0 overflow-hidden')}>
           {rest.map(m => <RadioOption key={m.mode.id} value={m.title} title={m.title} text={m.also} className="border-t border-divider px-4 py-2.75 first:border-t-0" />)}
         </RadioGroup>
@@ -87,23 +102,5 @@ function ReplaceDefault({ leaving, rest, onClose }: { leaving: ModelRow; rest: r
         </div>
       </div>
     </Window>
-  )
-}
-
-/** What each image model is for, who makes it and what a picture costs. Read only: the agent picks the one a job needs. */
-export function ImageModels({ rows }: { rows: readonly Row[] }) {
-  return (
-    <div role="table" aria-label="Image models" className={CARD}>
-      <div role="row" className={cn(HEAD, 'grid-cols-image-models')}><span role="columnheader">Model</span><span role="columnheader" className="text-right">Per image</span></div>
-      {rows.map(m => (
-        <div key={m.title} role="row" data-setting={m.title} className={cn(LINE, 'grid-cols-image-models')}>
-          <div role="cell" className="min-w-0">
-            <div className={cn(ROW_TITLE, 'flex flex-wrap items-center gap-x-2 gap-y-1')}><span>{m.title}<span className="ml-1.75 font-normal text-muted-foreground">{m.also}</span></span>{m.tag && <Badge variant="secondary">{m.tag}</Badge>}</div>
-            <div className={ROW_TEXT}>{m.desc}</div>
-          </div>
-          <div role="cell" className="text-right text-sm whitespace-nowrap text-foreground-2 tabular-nums">{m.value}</div>
-        </div>
-      ))}
-    </div>
   )
 }

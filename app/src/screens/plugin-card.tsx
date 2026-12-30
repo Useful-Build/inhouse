@@ -3,9 +3,9 @@
 // pointer, or once focus is inside, a card's own actions take the place of its check.
 import { useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconButton, MenuItem } from '../ui'
+import { Button, Icon, IconButton, MenuContent, MenuItem } from '../ui'
 import { rememberTrigger } from '../ui/dialogs'
 
 /** The search beside a list's title: narrower on a small screen, so the button stays beside it. */
@@ -156,13 +156,13 @@ export function CardMenu({ name, items, busy = false }: { name: string; items: r
         <IconButton ref={button} icon={busy ? 'progress_activity' : 'more_horiz'} label={`More for ${name}`} tip={false} aria-disabled={busy || undefined}
           className={cn('rounded-plugin-small text-muted-foreground hover:bg-fill hover:text-foreground aria-expanded:bg-fill', busy && 'animate-spin hover:bg-transparent')} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={16} aria-label={`More for ${name}`} aria-labelledby={undefined} className="min-w-52 rounded-plugin-tile p-1.25">
+      <MenuContent align="end" collisionPadding={16} aria-label={`More for ${name}`} aria-labelledby={undefined} className="min-w-52 rounded-plugin-tile p-1.25">
         {items.map(({ icon, label, go, asks, destructive }) => (
           <MenuItem key={label} variant={destructive ? 'destructive' : 'default'} className="h-8.5 gap-2.5 rounded-md py-0" onSelect={() => { if (asks) rememberTrigger(button.current); setOpen(false); go() }}>
             <Icon name={icon} size={18} />{label}
           </MenuItem>
         ))}
-      </DropdownMenuContent>
+      </MenuContent>
     </DropdownMenu>
   )
 }

@@ -44,7 +44,7 @@ describe('the web switches (failures 1 and 2)', () => {
     const e = env()
     const sections = settingsPage('team-modes', { ...e, agent: { ...e.agent, toggles: on === undefined ? {} : { 't:images': on } }, data: { ...e.data, ...data } }).sections
     const at = sections.findIndex(x => x.action?.key === 't:images')
-    return { warn: sections[at]!.warn, models: sections[at]!.rows.map(r => r.title), under: sections[at + 1]!.rows.map(r => r.title) }
+    return { warn: sections[at]!.warn, models: sections[at]!.rows.filter(r => r.mode).map(r => r.title), under: sections[at + 1]!.rows.map(r => r.title) }
   }
   it('the Make images row says when it is switched off, and when it is on but nothing is set up to make them', () => {
     // Not known (an older server) is never told as a fault.
@@ -62,6 +62,20 @@ describe('the web switches (failures 1 and 2)', () => {
     expect(says('access')).toMatch(/^The image provider doesn't allow it for this workspace\. Write to Inhouse support/)
     expect(says('credits', false)).toMatch(/^Image making isn't set up/)
     expect(says('credits', true, false)).toBeUndefined()
+  })
+  it('the image rows show what was saved: the default, what is on, each quality with its price, the limit and what was made today', () => {
+    const e = env()
+    const page = (settings: Record<string, string>, imagesToday?: number) => rowsOf(settingsPage('team-modes', { ...e, agent: { ...e.agent, settings, toggles: {} }, data: { ...e.data, imagesToday } })).filter(r => r.mode?.switchKey.startsWith('im:') || r.key?.startsWith('im:'))
+    const models = (settings: Record<string, string>) => page(settings).filter(r => r.mode).map(r => [r.mode!.id, r.mode!.isDefault, r.mode!.on, r.mode!.price, r.value])
+    expect(models({})).toEqual([['muse', true, true, '$0.01', ''], ['flux', false, true, 'from $0.015', ''], ['gpt', false, true, 'about $0.02', 'low'], ['nano', false, true, 'about $0.04', '1K']])
+    expect(models({ 'im:default': 'gpt', 'im:flux:on': 'off', 'im:gpt:quality': 'high', 'im:nano:quality': '4K' })).toEqual([['muse', false, true, '$0.01', ''], ['flux', false, false, 'from $0.015', ''], ['gpt', true, true, 'about $0.05', 'high'], ['nano', false, true, 'about $0.12', '4K']])
+    const day = (settings: Record<string, string>, made?: number) => { const r = page(settings, made).find(x => x.key === 'im:day')!; return [r.kind, r.value, r.desc] }
+    expect(day({}, 12)).toEqual(['select', '200', 'For the whole team, cut-outs included. 12 made today.'])
+    expect(day({ 'im:day': '50' })).toEqual(['select', '50', 'For the whole team, cut-outs included.'])
+    for (const r of page({})) {
+      expect(allowance(r, ADMIN, true), r.title).toBe(true)
+      expect(allowance(r, MEMBER, true), r.title).toBe(false)
+    }
   })
   it('an Admin flips both and edits the website list, a Member none', () => {
     const control = (tab: string, key: string, can: Can) => allowance(rows(tab).find(x => x.key === key)!, can, true)

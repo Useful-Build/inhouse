@@ -74,6 +74,15 @@ export const DEFAULT_MAX_TURNS: (typeof MAX_TURNS)[number] = '100'
 export const WEBFETCH_MODES = ['list', 'open'] as const
 export type WebFetchMode = (typeof WEBFETCH_MODES)[number]
 
+/** The image models, by the short name their settings use (`im:<name>:on`), in the order Settings lists them. */
+export const IMAGE_MODEL_KEYS = ['muse', 'flux', 'gpt', 'nano'] as const
+export type ImageModelKey = (typeof IMAGE_MODEL_KEYS)[number]
+/** The quality settings of the two image models that have one: GPT Image's own, and Nano Banana's sizes. */
+export const IMAGE_QUALITIES = ['low', 'medium', 'high'] as const
+export const IMAGE_RESOLUTIONS = ['1K', '2K', '4K'] as const
+/** How many pictures a day a brand can allow (`im:day`). The first is the most, and the limit of a brand that set none. */
+export const IMAGES_A_DAY = ['200', '100', '50'] as const
+
 /** The retention classes the Data and access page offers (and the table registry's terms). */
 export const RETENTION = ['3 months', '6 months', '12 months', '24 months', 'Until deleted'] as const
 
@@ -203,6 +212,13 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   't:webfetch_on': safe('brand', bool),
   // Whether the agent may make images, an Admin's: on unless set to false (`imagesOn`).
   't:images': safe('brand', bool),
+  // How it makes them, an Admin's too (`imageChoices`, shared/image-models.ts): the model it uses unless the task needs
+  // another, which models it may use at all (on unless set to `off`), their quality, and how many pictures a day.
+  'im:default': safe('brand', oneOf(IMAGE_MODEL_KEYS)),
+  ...Object.fromEntries(IMAGE_MODEL_KEYS.map(k => [`im:${k}:on`, safe('brand', oneOf(['off', 'on']))])),
+  'im:gpt:quality': safe('brand', oneOf(IMAGE_QUALITIES)),
+  'im:nano:quality': safe('brand', oneOf(IMAGE_RESOLUTIONS)),
+  'im:day': safe('brand', oneOf(IMAGES_A_DAY)),
   // A host list is free text, so it's redacted in the log like any text.
   't:webfetch': spec('brand', { t: 'hostlist' }),
   // "Members can use changes": the tools connected by address whose writes a member may use as an Admin would (run on a
