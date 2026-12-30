@@ -189,9 +189,11 @@ function refusalOf(status: number, body: string, error: OpenRouterError | null):
 }
 
 /**
- * Refusals that hold for every model: the gateway or its billing is off (2036, 2042, 2049), it has no key stored (2044), or
- * the balance they all share is too low (2052, and 2021 in those words); and OpenRouter's own of its key or its credits,
- * which every model is paid from, but not one it passes on from a provider. Any other can be one model's alone.
+ * Refusals that hold for every model on the gateway: the gateway or its billing is off (2036, 2042, 2049), it has no key
+ * stored (2044), or the balance they all share is too low (2052, and 2021 in those words); and OpenRouter's own of the
+ * gateway's key or its credits, which each of them is paid from, but not one it passes on from a provider. Any other can
+ * be one model's alone. A model on the direct route is paid from a key of its own, so none of this is read from its answers
+ * (`spend`).
  */
 const EVERY_MODEL_CODE = /"(?:code|internalCode)"\s*:\s*"?(?:2036|2042|2044|2049|2052)\b/
 const SHARED_BALANCE_WORDS = /insufficient balance; add money to your gateway/i
@@ -425,6 +427,9 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
     let halt: ImageNotMade | null = null
     /** What the answers said of image making as a whole: refused, or good for a picture. */
     const account: { refusal: ImageRefusal | null; works: boolean } = { refusal: null, works: false }
+    // Only the gateway's key says anything of it: the direct route's key is one model's own, so its refusal is that
+    // model's alone, and a picture it made doesn't show the gateway's key is good again.
+    const shared = route === 'gateway'
 
     const request = async (these: Place[]) => {
       if (halt !== null) return fail(these, halt)
@@ -450,13 +455,13 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
           const why = failureOf(status, text, error)
           const refusal = refusalOf(status, text, error)
           // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
-          if (refusal !== null && (isDefault || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
+          if (shared && refusal !== null && (isDefault || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
           if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
           d.log({ event: 'image_call_refused', model, route, status, why, ms: d.now() - since })
           return fail(these, why)
         }
         pictures = picturesOf(answer)
-        if (pictures !== null && pictures.length > 0) account.works = true
+        if (shared && pictures !== null && pictures.length > 0) account.works = true
         const told = billedMicro(answer)
         if (told !== null) spent += told - cost
         // Only a picture that was made is billed: one the model left out isn't.

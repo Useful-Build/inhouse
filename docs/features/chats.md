@@ -633,7 +633,9 @@ Chat: pictures the agent makes
             OpenRouter says it billed. Muse alone goes straight to OpenRouter over the account's public egress, with a key
             of the Worker's own (OpenRouter refuses Muse through the gateway); on an account without that binding or key no
             Muse picture is started, nothing is charged, no place shows and the agent is told Muse isn't set up and to use
-            another model. An edit with no shape asked for takes the shape nearest to its first picture's that the
+            another model. A refusal of Muse's own key (wrong, out of credits or at its limit) is Muse's alone: the agent
+            is told Muse isn't working right now and to use another model, and Settings keeps nothing of it, as a Muse
+            picture takes back nothing Settings kept of the gateway's key. An edit with no shape asked for takes the shape nearest to its first picture's that the
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
@@ -644,7 +646,8 @@ Chat: pictures the agent makes
   Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, and which file
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
-            still leads the tool's list and is the default, so the agent's first try is refused
+            still leads the tool's list and is the default, so the agent's first try is refused. When Muse's own key is
+            refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")

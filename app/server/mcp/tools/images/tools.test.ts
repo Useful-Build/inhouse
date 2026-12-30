@@ -162,9 +162,17 @@ describe('what the agent reads', () => {
     expect(r.content[0]!.text).toBe("No picture was made. \"mug-abc123-1\" (1 of 1): the model's content policy refused it. Don't send it again or try to get round it: tell the person plainly, and offer something else. If the person asks for one again by its name, do only that one: the same call with `count` 1.")
   })
   it("a workspace whose account can't pay for images gets one plain sentence, not to be tried again", async () => {
-    const r = await door({ made: [], failed: [failed(1, 'setup'), failed(2, 'setup')] }).call({ prompt: 'p', count: 2 })
+    const r = await door({ made: [], failed: [failed(1, 'setup'), failed(2, 'setup')] }).call({ prompt: 'p', count: 2, model: 'black-forest-labs/flux-3.1-image' })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'setup' } })
     expect(r.content[0]!.text).toBe("No picture was made. Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that.")
+  })
+  it("Muse, whose key is its own, says only that Muse isn't working, and sends the agent to another model", async () => {
+    const none = await door({ made: [], failed: [failed(1, 'setup'), failed(2, 'setup')] }).call({ prompt: 'p', count: 2 })
+    expect(none).toMatchObject({ isError: true, structuredContent: { error: 'setup' } })
+    expect(none.content[0]!.text).toBe("No picture was made. Muse Image 2.0 isn't working on this account right now (its own key was refused or has reached its limit). Make it with another of the models, and tell the person.")
+    // The gateway's own models and the cut-out keep the sentence for an account that can't pay.
+    const cut = await door({ made: [], failed: [failed(1, 'setup')] }).cut({ images: [REF] })
+    expect(cut.content[0]!.text).toMatch(/Image making isn't set up for this workspace yet\. Don't try again, or with another model/)
   })
   it.each([
     [{ refused: 'day_limit', left: 0 }, /200 pictures a day, and today's are used up\. More can be made after midnight, Berlin time/],

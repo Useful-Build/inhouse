@@ -14,7 +14,8 @@
 //  8. a refusal of the account isn't kept, is kept for one bad prompt or a short outage, outlives a picture that worked, or
 //     carries the provider's own words;
 //  9. a model goes out by another model's route, or a model whose route isn't set up here is paid for, takes a place of
-//     the day's, or stops the other models.
+//     the day's, or stops the other models; a refusal of the direct route's own key reads as every model's, or a picture
+//     it made hides a refusal of the gateway's.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer } from '../do/brand-agent/ports.ts'
@@ -237,6 +238,26 @@ describe('the way out (failure 9)', () => {
     expect(await rows()).toEqual([])
     expect(w.logs).toContainEqual({ event: 'image_call_failed', model: MUSE.id, route: 'direct', error: expect.stringContaining('PreSendError'), ms: 0 })
     expect(w.refusals).toEqual([])
+  })
+  it("a refusal of Muse's own key is Muse's alone, though it's the default: nothing of it is kept for Settings, and nothing is charged", async () => {
+    const ownKey = [orError(401, 'User not found.'), orError(402, 'Insufficient credits. Add more using https://openrouter.ai/credits'), orError(403, 'Key limit exceeded', { limit_source: 'openrouter_key_limit', remedy_hint: 'x' })]
+    for (const upstream of ownKey) {
+      const w = world(upstream)
+      expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['setup'])
+      expect(w.refusals).toEqual([])
+      expect(booked(w)).toEqual([[0, false]])
+      // The same answer from the gateway's key is every model's.
+      const shared = world(upstream)
+      await makeImages(run(), ask({ model: FLUX }), shared.d)
+      expect(shared.refusals).toHaveLength(1)
+    }
+  })
+  it("a Muse picture says nothing of the gateway's key: a refusal kept for Settings stays until a model on the gateway makes one", async () => {
+    const w = world(async body => (body.model === 'meta/muse-image-2' ? muse(body) : flux()))
+    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    expect(w.refusals).toEqual([])
+    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).made).toHaveLength(1)
+    expect(w.refusals).toEqual([null])
   })
 })
 
@@ -708,7 +729,7 @@ describe('what is kept of a refusal (failure 8)', () => {
     [403, 2042, 'AI Gateway is not enabled for this account', 'access'],
     [403, 2036, 'This feature is not enabled for this gateway', 'access'],
   ])('%i, code %s, "%s" holds for every model: kept as %s whichever was asked, once for the whole call', async (status, code, message, kind) => {
-    for (const model of [MUSE, FLUX]) {
+    for (const model of [NANO, FLUX]) {
       const w = world(answers(status, code, message))
       await makeImages(run(), ask({ model, count: 3 }), w.d)
       expect(w.refusals, model.id).toEqual([kind])
@@ -723,12 +744,14 @@ describe('what is kept of a refusal (failure 8)', () => {
     [403, 2054, 'Permission denied by the provider', 'access'],
     [403, 0, 'Model access denied', 'access'],
   ])('%i, code %s, "%s" can be one model\'s alone: kept as %s from the default model, and not from another or a cut-out', async (status, code, message, kind) => {
-    const usual = world(answers(status, code, message))
-    await makeImages(run(), ask(), usual.d)
+    // A default on the gateway: Muse, the default of a brand that chose none, has a key of its own.
+    const choices = { ...NO_IMAGE_CHOICES, default: 'flux' as const }
+    const usual = world(answers(status, code, message), { choices })
+    await makeImages(run(), ask({ model: FLUX }), usual.d)
     expect(usual.refusals).toEqual([kind])
-    const other = world(answers(status, code, message))
+    const other = world(answers(status, code, message), { choices })
     // The chat still says why its own picture isn't there.
-    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), other.d)).failed).toEqual(['setup'])
+    expect(madeOf(await makeImages(run(), ask({ model: NANO }), other.d)).failed).toEqual(['setup'])
     expect(other.refusals).toEqual([])
     await lent('outputs/a.png', await picture())
     const cut = world(answers(status, code, message))
@@ -764,8 +787,8 @@ describe('what is kept of a refusal (failure 8)', () => {
     expect(w.refusals).toEqual(['credits'])
   })
   it('one that can\'t be kept is only logged: the pictures stay', async () => {
-    const w = world(muse, { noteRefusal: async () => { throw new Error('down') } })
-    expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
+    const w = world(flux, { noteRefusal: async () => { throw new Error('down') } })
+    expect(madeOf(await makeImages(run(), ask({ model: FLUX }), w.d)).made).toHaveLength(1)
     expect(w.logs.some(l => l.event === 'image_refusal_note_failed')).toBe(true)
   })
 })
