@@ -45,7 +45,7 @@ const AT_ONCE_HEAVY = 3
 /** The same for large pictures to cut out: each one's bytes are held with its cut-out's. */
 const CUTOUTS_AT_ONCE_HEAVY = 2
 const HEAVY_REFERENCES_BYTES = 4 * 1024 * 1024
-/** The gate's answer, all the requests, then one download: together under what the agent waits for (`INHOUSE_CALL_MS`, runner/src/session/mcp-servers.ts). */
+/** The gate's answer, all the requests, then one download: together under what the agent waits for (`INHOUSE_CALL_MS`, runner/src/session/call-ms.ts). */
 export const ADMIT_MS = 20_000
 export const WORK_MS = 250_000
 export const DOWNLOAD_MS = 20_000

@@ -5,18 +5,12 @@
 // type or URL, and refuse `actions` on a run that didn't ask for it.
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { INHOUSE_MCP_SERVER } from '../guards/lists.ts'
+import { INHOUSE_CALL_MS } from './call-ms.ts'
 
 /** One server for every connector the hub serves, so the runner needs no per-brand connector list. */
 export const APPS_SERVER = 'apps'
 /** The write tools' server. It rides the run's `mcp` token (src/proxy/server.ts), so it closes when `mcp` does. */
 export const ACTIONS_SERVER = 'actions'
-
-/**
- * How long one of our own tools may take: `make_image` waits for the image model, minutes at GPT Image's top qualities
- * (server/images/make.ts, whose limits add up to less). Over `MCP_TOOL_TIMEOUT`, which the other servers keep, and it lifts
- * the CLI's 5-minute limit on a call with no word from the server too (https://code.claude.com/docs/en/mcp).
- */
-export const INHOUSE_CALL_MS = 300_000
 
 export type McpServerName = typeof INHOUSE_MCP_SERVER | typeof APPS_SERVER | typeof ACTIONS_SERVER
 

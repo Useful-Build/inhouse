@@ -26,7 +26,7 @@ import { libraryStore } from '../files/store.ts'
 import { IMAGE_MODELS } from '../model/image-models.ts'
 import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { dayFrom } from './day.ts'
-import { INHOUSE_CALL_MS } from '../../runner/src/session/mcp-servers.ts'
+import { INHOUSE_CALL_MS } from '../../runner/src/session/call-ms.ts'
 import { ADMIT_MS, DOWNLOAD_MS, IMAGE_HOLD_BYTES, makeImages, pictureName, removeBackgrounds, WORK_MS, type ImageDeps, type ImagesAsk } from './make.ts'
 
 const db = env.DB
