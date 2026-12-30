@@ -63,7 +63,9 @@ test('A demo stored by the build before the seam opens with its chat, draft and 
   await side(page).getByRole('button', { name: chat.title, exact: true }).click()
   const log = page.getByRole('log', { name: 'Conversation' })
   await expect(log.getByText(answer)).toBeVisible()
-  await expect(log.getByText(table)).toBeVisible()
+  // The table card's code loads on its own, and React waits on a timer before it shows a part that came late: on a paused
+  // clock it would never show, so the clock moves a little at each look.
+  await expect.poll(async () => { await page.clock.runFor(350); return log.getByText(table).isVisible() }).toBe(true)
 
   // The draft in the other chat's composer.
   await side(page).getByRole('button', { name: draftTitle, exact: true }).click()
