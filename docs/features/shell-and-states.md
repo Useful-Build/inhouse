@@ -315,8 +315,10 @@ Backend core: audit log and its CSV (P2, test build)
   Selector: rows (person, what, detail, time), button "Download CSV"
   Expected: a change shows as a line with the person's name and the time; the CSV has the header When, Who, What, Detail
             and the same lines; the page is an Admin's, while the server still answers a Member (matrix rows 19 and 20); nothing can edit or
-            delete a line
-  Covered:  e2e/ship/backend-core.spec.ts (S3, S5, S7), e2e/api/audit.spec.ts
+            delete a line; a connected tool's ask says "it isn't reviewed yet" only while its stored card lacks the reviewed
+            mark, and gives no reason once the action is gone
+  Covered:  e2e/ship/backend-core.spec.ts (S3, S5, S7), e2e/api/audit.spec.ts, server/db/audit-read.test.ts,
+            shared/audit-text.test.ts
 
 Backend core: no support access (one door, test build)
   Path:     Settings -> Data and privacy -> Access
