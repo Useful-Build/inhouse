@@ -174,6 +174,17 @@ describe('a refund about to be asked for', () => {
     expect(await refundOf(world(), o as Partial<RefundAsk>)).toMatchObject({ problem })
   })
 
+  it('a restock of units a return already put back, or may have, is said before anyone is asked; without a restock it is fine', async () => {
+    const w = world()
+    const r = w.fake.returns.find(x => x.orderId === ORDER(9001))!
+    Object.assign(r.lines[0]!, { processed: 2, disposed: 2 })
+    expect(await refundOf(w, { restock: true })).toMatchObject({ problem: 'restocked_by_return', payments: [] })
+    expect(await refundOf(w)).toMatchObject({ problem: null })
+    w.fake.returns = Array.from({ length: 6 }, () => ({ ...r, lines: [] }))
+    expect(await refundOf(w, { restock: true })).toMatchObject({ problem: 'returns_uncounted', payments: [] })
+    expect(w.fake.documentErrors).toEqual([])
+  })
+
   it('says which payments the money goes back to, how much to each, and which of them Shopify only records', async () => {
     const w = world()
     const order = w.fake.refundOrders.get(ORDER(9001))!

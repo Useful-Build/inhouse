@@ -6,16 +6,19 @@
 // - another return than the approved one is changed: another name, or other units than the ones approved;
 // - a store without the returns permission isn't told which one is missing;
 // - an answer that doesn't show the change reads as done;
-// - units a refund already put back in stock are restocked a second time;
+// - units a refund already put back in stock are restocked a second time, or units a return put back are by a refund;
+// - a store that doesn't let the write app read returns loses its refunds with a restock;
 // - a closed return Shopify won't process fails with no word about reopening it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import type { WriteResult } from '../index/contract'
 import { START_MS } from '../signin/testing/kit'
+import { refundLookup } from '../packs/ecommerce-shopify/write/ops/refund-create'
 import { ReturnProcessArgsSchema, returnProcess } from '../packs/ecommerce-shopify/write/ops/returns'
 import { SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES } from '../packs/ecommerce-shopify/write/provider'
 import { errorOf, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../test/upstreams/shopify/write/server'
+import { parseOperation, queryCost } from '../../test/upstreams/shopify/server'
 import { missingScopeOf } from '../../shared/missing-scope'
 import { settingRefusalOf } from '../../shared/setting-refusal'
 
@@ -63,7 +66,7 @@ function world(scope?: readonly string[]) {
       return Response.json(body, { headers: { 'X-Shopify-API-Version': '2026-10' } })
     }
   }
-  return { fake, run, approve, decline, process, named, loseAnswer, answer }
+  return { fake, core, run, approve, decline, process, named, loseAnswer, answer }
 }
 const refusal = (r: WriteResult) => {
   expect(r).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
@@ -449,6 +452,125 @@ describe('units that are back in stock already', () => {
     }
     expect(refusal(await w.process())).toBe('refunds_uncounted')
     expect(w.fake.writes).toEqual([])
+  })
+})
+
+describe('a refund with a restock, on an order with returns', () => {
+  const SHIRT = 'gid://shopify/LineItem/90011'
+  const TOTE = 'gid://shopify/LineItem/90012'
+  const PRICE: Record<string, number> = { [SHIRT]: 1245, [TOTE]: 500 }
+  function refunds(scope?: readonly string[]) {
+    const w = world(scope)
+    const refund = (line = SHIRT, restock = true) => w.core.run({
+      operation: 'shopify.refund.create', accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, idempotencyKey: 'ac_AAAAAAAAAAAAAAAAAAAAAA:1',
+      args: { orderId: ORDER(9001), lines: [{ lineItemId: line, quantity: 1 }], amount: { minor: PRICE[line], currency: 'USD' }, restock, ...(restock ? { restockLocationId: PLACE(601) } : {}), notifyCustomer: false },
+    })
+    const sent = () => w.fake.writes.filter(x => x.operation === 'shopify.refund.create').map(x => (x.variables.input as { refundLineItems: { restockType: string }[] }).refundLineItems.map(l => l.restockType).join())
+    const line = w.named('#9001-R1').lines[0]!
+    /** Changes the order's returns as the next lookups answer them. */
+    const patch = (change: (returns: Cut) => void) => {
+      const inner = w.fake.fetch
+      w.fake.fetch = async q => {
+        const r = await inner(q)
+        if (!new URL(q.url).pathname.endsWith('/graphql.json')) return r
+        const body = await r.json() as { data: { returned?: { returns: Cut } } }
+        if (body.data.returned) change(body.data.returned.returns)
+        return Response.json(body, { headers: { 'X-Shopify-API-Version': '2026-10' } })
+      }
+    }
+    return { ...w, refund, sent, line, patch }
+  }
+  type Page<T> = { nodes: T[]; pageInfo: { hasNextPage: boolean } }
+  type Cut = Page<{ reverseFulfillmentOrders: Page<{ lineItems: Page<{ fulfillmentLineItem: unknown }> }> }>
+
+  it('is refused once a processed return put units of that line back: nothing is restocked twice', async () => {
+    const w = refunds()
+    expect(await w.process()).toMatchObject({ ok: true })
+    const r = await w.refund()
+    expect(r).toMatchObject({ ok: false, sent: 'no' })
+    expect(refusal(r)).toBe('restocked_by_return')
+    expect(w.sent()).toEqual([])
+    expect(w.fake.refunds).toEqual([])
+  })
+
+  it('without a restock goes out on that same order, and its lookup never asks for the returns', async () => {
+    const w = refunds()
+    await w.process()
+    expect(await w.refund(SHIRT, false)).toMatchObject({ ok: true })
+    expect(w.sent()).toEqual(['NO_RESTOCK'])
+    expect(Object.keys(w.fake.reads.at(-1)!.variables).sort()).toEqual(['lineItemIds', 'orderId', 'refundLineItems', 'shippingAmount'])
+  })
+
+  it('one unit put back is enough to refuse, while the return is still open too', async () => {
+    const w = refunds()
+    w.line.processed = w.line.disposed = 1
+    expect(refusal(await w.refund())).toBe('restocked_by_return')
+    expect(w.sent()).toEqual([])
+  })
+
+  it('goes out as before beside a return nothing of which was processed, whatever its status', async () => {
+    for (const status of ['REQUESTED', 'OPEN', 'CLOSED', 'DECLINED', 'CANCELED'] as const) {
+      const w = refunds()
+      w.named('#9001-R1').status = status
+      expect(await w.refund(), status).toMatchObject({ ok: true })
+      expect(w.sent(), status).toEqual(['RETURN'])
+    }
+  })
+
+  it('goes out for units a return took in and didn\'t restock', async () => {
+    for (const disposedAs of ['NOT_RESTOCKED', 'PROCESSING_REQUIRED', 'MISSING'] as const) {
+      const w = refunds()
+      Object.assign(w.line, { processed: 2, disposed: 2, disposedAs })
+      expect(await w.refund(), disposedAs).toMatchObject({ ok: true })
+      expect(w.sent(), disposedAs).toEqual(['RETURN'])
+    }
+  })
+
+  it('goes out for another item of the order, as a return once it has shipped and as a cancel before', async () => {
+    for (const [unfulfilled, type] of [[0, 'RETURN'], [3, 'CANCEL']] as const) {
+      const w = refunds()
+      await w.process()
+      w.fake.refundOrders.get(ORDER(9001))!.lines[1]!.unfulfilled = unfulfilled
+      expect(await w.refund(TOTE), type).toMatchObject({ ok: true })
+      expect(w.sent()).toEqual([type])
+    }
+  })
+
+  it('is refused when the returns can\'t all be read, or Shopify ties restocked units to no line', async () => {
+    const more = refunds()
+    const one = more.named('#9001-R1')
+    for (let n = 2; n <= 6; n++) more.fake.returns.push({ ...one, id: `gid://shopify/Return/${3100 + n}`, name: `#9001-R${n}` })
+    const lines = refunds()
+    const r1 = lines.named('#9001-R1')
+    r1.lines = Array.from({ length: 16 }, () => ({ ...r1.lines[1]! }))
+    const reverse = refunds()
+    reverse.patch(p => { p.nodes[0]!.reverseFulfillmentOrders.pageInfo.hasNextPage = true })
+    const loose = refunds()
+    await loose.process()
+    loose.patch(p => { for (const l of p.nodes[0]!.reverseFulfillmentOrders.nodes[0]!.lineItems.nodes) l.fulfillmentLineItem = null })
+    for (const [i, w] of [more, lines, reverse, loose].entries()) {
+      expect(refusal(await w.refund()), String(i)).toBe('returns_uncounted')
+      expect(w.sent(), String(i)).toEqual([])
+      // Units that never shipped are in no return, so their cancel isn't held up.
+      expect(await w.refund(TOTE), String(i)).toMatchObject({ ok: true })
+    }
+  })
+
+  it('in a store that doesn\'t show the write app its returns goes out only when the order has none', async () => {
+    const none = refunds(SHOPIFY_WRITE_SCOPES)
+    none.fake.returns = []
+    expect(await none.refund()).toMatchObject({ ok: true })
+    expect(none.sent()).toEqual(['RETURN'])
+    const some = refunds(SHOPIFY_WRITE_SCOPES)
+    expect(refusal(await some.refund())).toBe('returns_uncounted')
+    expect(some.sent()).toEqual([])
+    expect(await some.refund(SHIRT, false)).toMatchObject({ ok: true })
+    expect(some.sent()).toEqual(['NO_RESTOCK'])
+  })
+
+  it('asks for no more than one query may cost, with as many lines as a refund takes', () => {
+    const doc = refundLookup({ orderId: ORDER(9001), lines: Array.from({ length: 50 }, (_, n) => ({ lineItemId: `gid://shopify/LineItem/${n + 1}`, quantity: 1 })), amount: { minor: 100, currency: 'USD' }, restock: true })
+    expect(queryCost(parseOperation(doc.query), doc.variables)).toBeLessThan(1000)
   })
 })
 

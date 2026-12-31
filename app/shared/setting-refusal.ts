@@ -5,7 +5,9 @@
 // - an order's hold (ops/order-hold.ts): `already_held`, `held_elsewhere` (all of it is held, some of it not by Inhouse), `nothing_to_hold` (all of it shipped or was cancelled),
 //   `cannot_hold` (Shopify doesn't let the rest be held now) or, for a release, `no_hold` (none that Inhouse placed);
 // - a refund with a restock (ops/refund-create.ts): `shipping_changed` (a line has shipped, or hasn't, against what was
-//   approved for it) or `restock_part_fulfilled` (a line has units that shipped and units that didn't);
+//   approved for it), `restock_part_fulfilled` (a line has units that shipped and units that didn't), `restocked_by_return`
+//   (a return already put units of one of its lines back) or `returns_uncounted` (the order's returns can't all be read, so
+//   one may have);
 // - a collection's products (ops/collection.ts): `automatic` (rules, other collections or an app fill it, even in part), beside `already` and `changed`, which
 //   the prices and text of a product (ops/prices.ts, product-text.ts) give too;
 // - a discount code (ops/discount.ts): `code_exists` (made already, with these terms), `code_taken` (there with others),
@@ -32,7 +34,7 @@
 // which drive the hub's real answers through this) share it.
 export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'held_elsewhere', 'nothing_to_hold', 'cannot_hold', 'no_hold', 'shipping_changed', 'restock_part_fulfilled', 'stock_not_editable', 'order_out_of_reach', 'automatic', 'already_cancelled', 'code_exists', 'code_taken', 'end_passed', 'code_missing', 'code_ended', 'code_shared',
   'return_not_found', 'return_status', 'return_units', 'third_party_ships', 'cannot_ship', 'nothing_to_ship', 'several_locations', 'not_shipped', 'tracking_not_found', 'which_tracking',
-  'restocked_by_refund', 'refunds_uncounted', 'return_closed', 'shipped_without_tracking'] as const
+  'restocked_by_refund', 'refunds_uncounted', 'return_closed', 'shipped_without_tracking', 'restocked_by_return', 'returns_uncounted'] as const
 export type SettingRefusal = (typeof SETTING_REFUSALS)[number]
 const PREFIX = 'upstream rejected the request: '
 

@@ -180,8 +180,8 @@ export type FakeReturn = {
   orderId: string
   name: string
   status: 'REQUESTED' | 'OPEN' | 'CLOSED' | 'DECLINED' | 'CANCELED'
-  /** `item`: the order line a return line's units came from. Absent: one no refund names. */
-  lines: { id: string; fulfilled: string; item?: string; quantity: number; processed: number; reverseId: string; disposed: number }[]
+  /** `item`: the order line a return line's units came from. Absent: one no refund names. `disposedAs`: what became of the `disposed` units; absent, they were restocked. */
+  lines: { id: string; fulfilled: string; item?: string; quantity: number; processed: number; reverseId: string; disposed: number; disposedAs?: 'RESTOCKED' | 'NOT_RESTOCKED' | 'PROCESSING_REQUIRED' | 'MISSING' }[]
   restocked: { line: string; location: string; units: number }[]
   answered?: { emailed: boolean; reason?: string; note?: string }
   processEmailed?: boolean
@@ -298,7 +298,7 @@ const copyStock = () => new Map(INITIAL_STOCK.map(l => [levelKey(l.item, l.locat
  * Fields that need a scope of their own beside their object's, from each field's "Requires" line
  * (https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Location, read 2026-12-27). A new lookup's go here too.
  */
-const FIELD_SCOPES: Readonly<Record<string, string>> = { isFulfillmentService: 'read_locations' }
+const FIELD_SCOPES: Readonly<Record<string, string>> = { isFulfillmentService: 'read_locations', returns: 'read_returns' }
 
 /**
  * An answer as Shopify gives it to a grant that may not read one of `FIELD_SCOPES`: the field is non-null, so the object
@@ -309,7 +309,7 @@ export function withFieldScopes(data: Record<string, unknown>, scope: readonly s
   const walk = (v: unknown, path: (string | number)[]): unknown => {
     if (Array.isArray(v)) return v.map((x, i) => walk(x, [...path, i]))
     if (typeof v !== 'object' || v === null) return v
-    const refused = Object.keys(v).find(k => FIELD_SCOPES[k] !== undefined && !scope.includes(FIELD_SCOPES[k]))
+    const refused = Object.keys(v).find(k => FIELD_SCOPES[k] !== undefined && !scope.includes(FIELD_SCOPES[k]) && !scope.includes(FIELD_SCOPES[k].replace(/^read_/, 'write_')))
     if (refused === undefined) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, [...path, k])]))
     errors.push({ message: `Access denied for ${refused} field. Required access: \`${FIELD_SCOPES[refused]}\` access scope.`, path: [...path, refused], extensions: { code: 'ACCESS_DENIED' } })
     return null
