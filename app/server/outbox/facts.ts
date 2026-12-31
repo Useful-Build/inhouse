@@ -9,12 +9,12 @@ import { memberHolder } from '../permissions/decide.ts'
 import { MEMBERS_APPROVE_OPERATION, membersApproveTools } from '../permissions/members-approve.ts'
 import { NUDGE_WINDOW_MS, OWN_ACCOUNT } from '../permissions/policy.ts'
 import type { CeilingFacts, CeilingOperationKey, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
-import { PRICE_DROP_SETTING, priceDropLimit } from '../../shared/contract/settings-table.ts'
 import { isCeilingOperation } from '../../shared/packs/installed.ts'
 import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsAsk, CardFactsReader, CardFactsView } from './detail.ts'
 import type { TakeQuote } from './spend.ts'
+import { largestPriceDrop } from './sql.ts'
 import { OPERATIONS } from './operations/index.ts'
 import type { OperationConnector, OperationEntry } from './operations/types.ts'
 
@@ -83,12 +83,6 @@ export async function brandTimeZone(db: D1Database): Promise<string> {
   if (v === null) return DEFAULT_TZ
   if (typeof v !== 'string' || !knownZone(v)) throw new Error('outbox: the brand time zone is not one this runtime knows')
   return v
-}
-
-/** The brand's largest price drop in percent (`t:price_drop`). */
-export async function largestPriceDrop(db: D1Database): Promise<number> {
-  const row = await first<{ value_json: string }>(db, stmt("SELECT value_json FROM settings WHERE owner = 'brand' AND key = ?", PRICE_DROP_SETTING))
-  return priceDropLimit(row === null ? null : JSON.parse(row.value_json))
 }
 
 type AccountRow = { account_id: string; last_state: string; connected_at_ms: number | null; disconnected_at_ms: number | null; shop: string | null; currency: string | null }
