@@ -366,8 +366,8 @@ const isHelperRun = (x: unknown): x is HelperRun => isRec(x) && typeof x.startMs
     && (x.helper.ended.outcome === 'done' || x.helper.ended.outcome === 'failed')
     && (x.helper.ended.summary === undefined || (str(x.helper.ended.summary) && x.helper.ended.summary.length >= 1 && x.helper.ended.summary.length <= HELPER_FINDING_MAX))))
 /** What a step's call sends. A script calls a change only where the person always allows it, so its change goes out at once. */
-export function stepEvents(turnId: string, stepId: string, tool: string, helper?: string): ChatEvent[] {
-  const words = stepOf(tool)
+export function stepEvents(turnId: string, stepId: string, tool: string, helper?: string, input?: unknown): ChatEvent[] {
+  const words = stepOf(tool, input)
   return [
     { type: 'step', turnId, stepId, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}), ...(helper !== undefined ? { helper } : {}) },
     ...(tool.startsWith('mcp__actions__') ? [{ type: 'step.ran' as const, turnId, stepId }] : []),
