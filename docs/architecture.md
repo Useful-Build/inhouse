@@ -113,7 +113,8 @@ Every merge into `main` deploys ([0019](decisions/0019-deploy-on-merge-with-roll
 1. A merge into `main` starts `deploy.yml`. A build job with no secrets uploads the exact build.
 2. A trusted job in environment `production` uploads it as a new Worker version tagged with the SHA, smokes that
    version's URL, promotes it to 100%, then smokes the live hostname.
-3. It tags a GitHub release `vYYYY.MM.DD.N`.
+3. It records the commit and Worker version id in the run's summary. A merge makes no tag and no GitHub Release: those
+   are versions, cut after house QA ([0042](decisions/0042-semver-releases-after-house-qa.md)).
 4. Rollback promotes an earlier version by id, in the same concurrency group as deploys. Steps are in the
    [runbook](runbook.md).
 
@@ -139,7 +140,7 @@ flowchart TD
   MQ -- fail --> W
   MQ -- pass --> SQ[Squash merge]
   SQ --> DP[deploy.yml: upload, smoke, promote, smoke]
-  DP --> PR[Production and a GitHub release]
+  DP --> PR[Production]
 ```
 
 Every change goes straight into `main` this way. How the agents work

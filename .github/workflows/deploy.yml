@@ -1,10 +1,10 @@
 # Deploys main to production on every push, and rolls production back by hand. A push (or a dispatch with no
 # rollback_to) builds the pushed commit, uploads it as a new Worker version tagged with its short SHA, smokes that
 # version's Version URL, promotes it to 100%, makes sure the custom domain points at the Worker, smokes the live
-# hostname and creates a release vYYYY.MM.DD.N. A dispatch with rollback_to set to a Worker version id skips the
+# hostname. It makes no tag and no GitHub Release: those are versions, cut by hand after house QA. A dispatch with rollback_to set to a Worker version id skips the
 # build and upload and runs `wrangler rollback` to that version, then smokes the live hostname:
 #   gh workflow run deploy -f rollback_to=<version id>
-# (`wrangler versions list` or the Cloudflare dashboard lists version ids; each release names its version.)
+# (`wrangler versions list` or the Cloudflare dashboard lists version ids; each deploy run's summary names its commit and version.)
 # A later push to main deploys main again, so a rollback holds until the next merge. A push that lands while a
 # rollback waits for the production lane cancels the pending rollback (its run shows cancelled); dispatch it again.
 # A rollback runs once: a re-run of a rollback run is refused, so an old rollback can't roll production back again.
@@ -140,8 +140,6 @@ jobs:
       contents: read
       actions: read
     outputs:
-      deployed: ${{ steps.done.outputs.deployed }}
-      version_id: ${{ steps.done.outputs.version_id }}
       live: ${{ steps.live.outputs.live }}
     steps:
       # main's code and lockfile at this run's commit: wrangler is the version pinned there.
@@ -735,12 +733,12 @@ jobs:
           fi
 
       - name: Record the result
-        id: done
         if: steps.go.outputs.deploy == 'true'
         env:
+          SHA: ${{ needs.plan.outputs.sha }}
           VERSION_ID: ${{ steps.version.outputs.version_id }}
         run: |
-          { echo "deployed=true"; echo "version_id=$VERSION_ID"; } >> "$GITHUB_OUTPUT"
+          echo "Deployed commit \`$SHA\` to production as Worker version \`$VERSION_ID\`." >> "$GITHUB_STEP_SUMMARY"
 
   # A deploy or rollback that failed once production started changing (promote, domain attach, rollback, active
   # check, live smoke) opens the monitor's issue, or comments on the open one, so a person hears of it without
@@ -782,29 +780,3 @@ jobs:
             gh label create "$LABEL" --repo "$REPO" --force --color B60205 --description "Opened by the production monitor"
             gh issue create --repo "$REPO" --title "$TITLE" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body"
           fi
-
-  # A release per deploy: vYYYY.MM.DD.N (UTC), N the next free number that day, on the deployed commit.
-  # Rollbacks don't make one. The production group runs one at a time, so two releases never race for a number.
-  release:
-    needs: [plan, deploy]
-    if: needs.deploy.outputs.deployed == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ needs.plan.outputs.sha }}
-          VERSION_ID: ${{ needs.deploy.outputs.version_id }}
-        run: |
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad SHA"; exit 1; }
-          [[ "$VERSION_ID" =~ ^[0-9a-f-]{36}$ ]] || { echo "::error::Bad version id"; exit 1; }
-          day=$(date -u +%Y.%m.%d)
-          last=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v$day." --jq '.[].ref' |
-            sed -nE 's#^refs/tags/v[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.([0-9]+)$#\1#p' | sort -n | tail -n 1)
-          tag="v$day.$((10#${last:-0} + 1))"
-          gh release create "$tag" --repo "$REPO" --target "$SHA" --title "$tag" --generate-notes \
-            --notes "Deployed to production as Worker version \`$VERSION_ID\`."
-          echo "Released $tag"

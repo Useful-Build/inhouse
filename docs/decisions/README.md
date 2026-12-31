@@ -49,6 +49,7 @@ tracker's.
 | [0038](0038-fleet-and-milestone-reviewers.md) | Fable reviews the fleet diff, Opus the milestone, both at once (amends 0029 item 3; models no longer fixed, 0040) | UI polish 2, Wasim 2026-12-13 |
 | [0040](0040-agents-pick-their-models.md) | The agent picks its workers and reviewers, model and effort, within limits (replaces 0029 items 1 to 3, amends 0038) | Wasim 2026-12-21 |
 | [0041](0041-build-loop-then-ship-loop.md) | A build loop opens separate PRs into `main` and stops; Wasim picks, then one house release and one live QA. One reviewer for a normal PR, two for a sensitive one (replaces 0010 and 0038, and 0040's reviewer rules) | Wasim 2026-12-27 |
+| [0042](0042-semver-releases-after-house-qa.md) | SemVer from v1.0.0: one tag and GitHub Release per ship loop whose house QA passed, none per merge (amends 0019) | Wasim 2026-12-31 |
 
 `PD` ids are the [production plan](../history/2026-11-19-production.md#decisions)'s. The
 [backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)
