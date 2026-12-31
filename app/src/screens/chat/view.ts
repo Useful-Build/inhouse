@@ -436,10 +436,17 @@ export function imageCallsOf(v: ChatView | undefined, summaries: ReadonlyMap<str
 
 /**
  * A file of the turn may still come: it runs, or its run isn't over. The server sends a saved file once its save is
- * confirmed, which can be after the turn's end, and ends the run only when none is left to confirm.
+ * confirmed, which can be after the turn's end, and ends the run only when none is left to confirm. A run can stay open
+ * long after that (a queued message, a job), so a later turn of it having started ends the wait too.
  */
-const filesMayCome = (v: ChatView | undefined, turnId: string): boolean =>
-  v !== undefined && (v.live === turnId || (v.turns[turnId] !== undefined && v.openRuns.includes(v.turns[turnId].runId)))
+function filesMayCome(v: ChatView | undefined, turnId: string): boolean {
+  if (v === undefined) return false
+  if (v.live === turnId) return true
+  const t = v.turns[turnId]
+  if (t === undefined || !v.openRuns.includes(t.runId)) return false
+  const ids = Object.keys(v.turns)
+  return !ids.slice(ids.indexOf(turnId) + 1).some(id => v.turns[id]!.runId === t.runId && v.turns[id]!.state !== 'queued')
+}
 
 /**
  * What of these turns' files and image calls the chat draws under them: all but the pictures made for a file, and of

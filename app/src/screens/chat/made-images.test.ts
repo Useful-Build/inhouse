@@ -72,6 +72,12 @@ describe('pictures made for a file of the same answer', () => {
     expect(read(stored)).toEqual(all.places)
     expect(read([...stored, { ...page, turnId: A }])).toEqual([])
   })
+  it('are not held back by a run that goes on to its next turn: that turn starting ends the wait for a file', () => {
+    const made = [open, ...begun(A), places(A, 'm', 1, true), saved(A, file('m', 1)), done(A)]
+    const next: ChatEvent = { type: 'turn.queued', turnId: B, messageId: `${B}.u`, text: 'And one more', attachments: [], priority: 'next', by: 'm_sam' }
+    expect(drawn(view(...made, next), A).places).toEqual([])
+    expect(drawn(view(...made, ...begun(B)), A).places).toEqual(['m.1 f_m1'])
+  })
   it("one turn's file never hides the pictures of another turn of its block, nor do its own show for the other's lack of one", () => {
     const v = view(open, ...begun(A), saved(A, page), done(A), ...begun(B), places(B, 'm', 1, true), saved(B, file('m', 1)), done(B), closed)
     expect(drawn(v, A, B)).toEqual({ files: [page.fileId, 'f_m1'], places: ['m.1 f_m1'] })

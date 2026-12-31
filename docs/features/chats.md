@@ -616,12 +616,12 @@ Chat: pictures the agent makes
             `for_file`) get no place, no silk and no count, and aren't drawn under the answer: the status line says the
             plain step "Making images for your file" until they're in, the steps list keeps "Made images for your
             file", the file's card is the result (or the picture the agent put them together into), and the pictures
-            are in the Library like any other. One of them that fails leaves no tile and no Retry: the agent is told
-            which and why and says so in its answer; only "Image making isn't set up yet" still shows in the chat, with
+            are in the Library like any other. One of them that fails leaves no tile and no Retry while the file may
+            still come and once it's saved: the agent is told which and why and says so in its answer; only "Image making isn't set up yet" still shows in the chat, with
             an Admin's link to Settings. If such an answer ends without saving a file that isn't one of those pictures
             (the agent changed its mind, or the file failed), the pictures are drawn under it after all, still, with
-            no silk, so nothing that was made is hidden; that is decided turn by turn, and only once the run is over,
-            because a saved file can reach the chat just after its answer ends. The agent reads the rule in the two
+            no silk, so nothing that was made is hidden; that is decided turn by turn, and only once the run is over
+            or has gone on to its next turn, because a saved file can reach the chat just after its answer ends. The agent reads the rule in the two
             tools' words and in the images, PDF, slides, Word and visual design skills. A call that doesn't say what
             its pictures are for is drawn as the answer's own, as follows.
             As soon as the call starts, a place per picture asked for shows under the status line ("Working on your
@@ -674,7 +674,8 @@ Chat: pictures the agent makes
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
             chat with their motion, as before; when it says it for a picture that was the answer and saves another
             file too, that picture is only in the Library. A picture made for a file in one answer and used in a
-            later one is the first answer's own picture. An answer that failed before any words, read again after a
+            later one is the first answer's own picture: so too when the agent asks a question between the pictures
+            and the file, or a long job makes them in one of its turns and the file in the next. An answer that failed before any words, read again after a
             reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one
             answer makes pictures of both kinds at once, the count ("1 of 2 ready") can stand beside "Making images for
             your file". No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file

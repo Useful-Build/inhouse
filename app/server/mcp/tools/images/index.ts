@@ -37,7 +37,7 @@ const PICTURE_WORDS = 'each a `file_id` (from library_search or an earlier pictu
 
 /** What the pictures are for: the chat draws the answer's own pictures, and only the file of those made for one. */
 const FOR_FILE = z.boolean().optional()
-  .describe('true only when the pictures are material for a file you make in this same answer (a page, a PDF, a deck): the chat then shows that file and not the pictures. Leave it out when a picture is itself what the person asked for.')
+  .describe('true only when the pictures are material for a file you make in this same answer (a page, a PDF, a deck): the chat then shows that file and not the pictures (it shows them after all if you save no file). Leave it out when a picture is itself what the person asked for.')
 /** The call's scope with what it said its pictures are for. */
 const scoped = (scope: ToolScope, forFile: boolean | undefined): ImageScope => (forFile === true ? { ...scope, forFile: true } : scope)
 
