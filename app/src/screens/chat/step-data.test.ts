@@ -354,6 +354,15 @@ describe('a stored trace reads in plain steps', () => {
     expect(rows.filter(r => r.kind === 'model').map(r => r.title)).toEqual(['Thinking', 'Thinking'])
     expect(rows.map(r => r.title).join(' ')).not.toMatch(/claude/)
   })
+  test('an image model\'s call never shows its id, and the steps list leaves its row to the image tool\'s', () => {
+    const made: Trace = { ...trace(), steps: [
+      step('Inhouse agent', 0, 900, 'root', 0), step('Working on your images', 0, 400, 'tool', 1, 'mcp__inhouse__make_image'),
+      step('black-forest-labs/flux-3.1-image', 100, 300, 'model'), step('recraft/remove-background', 300, 400, 'model'),
+    ] }
+    const shown = flatten(stepsShown(data, made, undefined).tree)
+    expect(shown.map(r => r.kind)).toEqual(['tool'])
+    expect(flatten(mapTraceToTraceRows(data, made)).map(r => r.title).join(' ')).not.toContain('/')
+  })
   test('a model call already labelled in words keeps its words', () => {
     const worded: Trace = { ...trace(), steps: [step('Inhouse agent', 0, 900, 'root', 0), step('Wrote the answer', 0, 400, 'model')] }
     expect(flatten(mapTraceToTraceRows(data, worded)).filter(r => r.kind === 'model').map(r => r.title)).toEqual(['Wrote the answer'])

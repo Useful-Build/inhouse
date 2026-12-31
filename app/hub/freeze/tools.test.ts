@@ -100,7 +100,7 @@ async function renderWrites(): Promise<string> {
     args: operation.startsWith('mcp.') ? { tool: 'create_ticket', arguments: {} } : {},
   })
   const dispatch: Record<string, unknown> = {}
-  for (const k of [...WRITE_OPERATIONS, 'shopify.order.cancel', 'notes.page.create']) dispatch[k] = await runWriteAction(d, request(k))
+  for (const k of [...WRITE_OPERATIONS, 'shopify.order.delete', 'notes.page.create']) dispatch[k] = await runWriteAction(d, request(k))
   const doc = {
     WRITE_OPERATIONS: [...WRITE_OPERATIONS],
     WriteOperationKeySchema: [...WriteOperationKeySchema.options],

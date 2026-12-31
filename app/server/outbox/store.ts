@@ -24,6 +24,7 @@ import { stopRest } from './batch/stop-rest.ts'
 import { outboxNotifier } from './notify.ts'
 import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
+import { pastLimitNow } from './past-limit.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
 import { chatClosed, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
@@ -224,6 +225,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     // M2-D (N11): a card whose chat was deleted can't be answered (its deletion withdraws it; this covers the race).
     if (await chatDeleted(before.chat_id)) return refusal('conflict')
     if (input.changeNote !== undefined && input.choice !== 'deny') return refusal('invalid')
+    const past = input.choice === 'approve' && before.state === 'waiting' ? await pastLimitNow(db, before, nowMs) : null
+    if (past !== null) return refusal('conflict', 'over_limit', past)
     if (before.group_id !== null) return answerSteps({ db, requestId: d.requestId, hook, nowMs, schedule: scheduleSend }, actor, before, input)
     if (input.steps !== undefined) return refusal('invalid')
     const kind = kindOf(before)

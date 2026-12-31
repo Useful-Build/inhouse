@@ -415,6 +415,29 @@ Approvals: stop overselling and pause selling, each with an undo
   Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
             seen; no E2E drives these four
 
+Approvals: create and end a discount code
+  Path:     ask the agent, with the change switched on for the brand (Plugins -> Connectors -> Shopify -> Permissions, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title, lines and `[data-card-detail-note]`; `[data-ability="shopify.discount.create"]` and
+            `[data-ability="shopify.discount.end"]` on the Shopify page
+  Expected: "Create discount code “WINTER20”, 20% off" says every term: "20% off everything in the store, for any customer with the code.",
+            when it starts ("Starts when it’s approved." when no start was asked for), when it ends, "At most 500 uses in all, once per
+            customer.", "It doesn’t combine with other discounts." and "No customer is told." The percent is whole; an end date and
+            a limit on uses are always needed, and a code is once per customer unless the person says otherwise. Past the brand's
+            limits (50 percent, 1,000 uses and 90 days unless an Admin changed them, see "Limits on a new discount code" in settings.md)
+            it's refused before anyone is asked, and the agent reads the limit; a yes to a card past a limit lowered since is refused with
+            the limit as it is now, and No still works. The card says Shopify has no such code yet, or that it couldn't be asked. "End discount code “WELCOME10”" shows how much it's used and
+            its terms ("Used 214 of 1,000 times. Active, 10% off, ends 31 Jan 2027 (UTC).") and says it can be turned on again in Shopify. Each is an
+            exact card every time, never under "Always allow", an Admin's own included. The store is read before the card: a code that exists
+            (in any case), one to end that is missing, has ended or shares its discount with other codes, and a write app without the
+            write_discounts permission are all refused with why, and nobody is asked. It's read again right before it goes out. When Shopify's
+            answer to the change never came, the code is read once: it's done only when the store shows exactly what was approved, else the card
+            needs a check, and it's never sent twice
+  Covered:  server/packs/ecommerce-shopify/operations/shopify-discount.test.ts (the limits, the card, what is refused before it),
+            hub/outbox-entry/shopify-discount.test.ts (the terms sent, a code that exists, an answer that never came, the permission)
+  Gaps:     a limit lowered in the moments between the yes and the send is checked again for the percent only; a code takes a percent off
+            everything only: no amount off, no chosen products or customers; a code that ended can't be turned on again from Inhouse;
+            Shopify's count of uses can run a little behind the orders
+
 Approvals: hold an order and release our hold
   Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
   Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.order.hold"]` and
@@ -452,6 +475,36 @@ Approvals: hold an order and release our hold
             src/screens/tools/page/ceiling-words.test.ts
   Gaps:     an order with
             more than 10 parts is refused; the agent's order reads don't show holds; no E2E drives these two
+
+Approvals: cancel an order
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.order.cancel"]` on the Shopify page
+  Expected: "Cancel order 1311" cancels one order for good. The card says "This can’t be undone.", "No refund is
+            issued. Use Refund for that. Shopify releases a payment that was only authorized, not charged.", "Restock
+            the items: yes." or "no.", then "The customer isn’t emailed." or, only when the person asked for it,
+            "Shopify emails the customer that the order is cancelled.", and "Reason: the customer asked" (or not enough
+            stock, fraud, payment declined, staff error, other). Admins only: a Member's ask is a card for the admins. It
+            is an exact card every time, one order a card (a fix's card included), never under "Always allow". A cancel never refunds: it has no
+            refund field (one is refused before a card is made) and Shopify is told "no refund" with every cancel. The
+            order is read right before it goes out, and nothing is sent when it's already cancelled ("The order was
+            already cancelled in Shopify.") or when Shopify doesn't show it: without the read_all_orders permission that
+            says the write app only reaches orders from the last 60 days. Shopify cancels in the background, so the order is read again after the
+            send: it's "Sent" only once Shopify shows the order cancelled. A cancel still running after three reads, or a
+            send whose answer was lost, is "Needs a check"; trying again reads the order first and sends nothing once Shopify
+            shows it cancelled (a try while Shopify is still working sends the cancel again, which can't refund either).
+            A fix's card of several steps takes one cancel at most: a second is refused and nothing is asked. The result
+            says "restock asked for", since only the cancel itself is read back
+  Covered:  hub/outbox-entry/shopify-order-cancel.test.ts (the three requests, the email default, never a refund, already
+            cancelled, an unknown send settled by a read, a job that doesn't finish),
+            hub/outbox-entry/shopify-scopes.test.ts (an order out of reach),
+            server/outbox/workspace-always.test.ts and e2e/api/ceiling.spec.ts (Always allow is refused),
+            server/outbox/group/group.test.ts (one cancel a card),
+            server/packs/ecommerce-shopify/operations/order-cancel.test.ts (admins only, always exact under any grant,
+            the card's lines, the ceiling), hub/outbox-entry/shopify-ops.test.ts,
+            server/outbox/operations/operations.test.ts, server/prompt/actions.test.ts,
+            server/outbox/demo-parity.test.ts, e2e/pages-polish.spec.ts (its row on the Shopify page)
+  Gaps:     the card isn't checked against the order before it's shown, so an already cancelled order is caught only
+            at the send; the waits between the reads aren't tuned on a real store; no E2E drives a cancel
 
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,
 M3-S1, M3-S2)
@@ -746,7 +799,12 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A Shopify
             change that needs a permission the store hasn't given Inhouse fails with nothing sent, and the card (or the
             batch's item) and the waiting agent name the permission and say an Admin adds it to Inhouse's write app in
-            Shopify; every change whose permission the store did give keeps working. A turn holds at most 3
+            Shopify; every change whose permission the store did give keeps working. A change to an order that a write app
+            without `read_all_orders` can't find (Shopify shows it none older than 60 days, as if they didn't exist) names
+            that permission and what an Admin adds: before the yes in the card's note, with the order's id in place of "Not in the
+            store now"; for a refund, to the agent, with no card made; and after a send with nothing sent, on the card and to the
+            waiting agent. With the permission, such an order is one the store doesn't have. A permission added since is
+            seen on the try after the first refused one. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
@@ -755,6 +813,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             server/permissions/decide.table.test.ts, server/permissions/claim-guard.property.test.ts (D7, D9: the SQL
             guard and decideCore agree on the sets and the switch), server/outbox/write-safety.property.test.ts (and its
             .m3 and .batch-send siblings),
+            hub/outbox-entry/shopify-scopes.test.ts, server/outbox/card-details.test.ts and server/outbox/words.test.ts (an
+            order out of the write app's reach),
             server/outbox/members-approve.test.ts, server/egress/mcp-writes.test.ts (the listing per mode, the framed
             result to the waiter only), server/egress/late-answer.test.ts (sent later: through `approval_get`, framed
             and captured as the connection's), server/do/brand-agent/asks.test.ts and server/prompt/actions.test.ts (the late resume's failure words and

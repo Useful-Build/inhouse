@@ -42,7 +42,7 @@ describe('ReadGateway through the Worker exports', () => {
     const r = (await exports.ReadGateway.listTools(run)) as HubResult<ToolInfo[]>
     if (!r.ok) throw new Error(`listTools failed: ${r.error.code}`)
     expect(r.value.map(t => t.name).sort()).toEqual(
-      ['code_describe', 'code_run', 'fixture_query', 'fixture_read', 'inventory_levels_get', 'order_get', 'orders_search', 'products_search', 'refunds_search', 'returns_search'],
+      ['code_describe', 'code_run', 'discounts_search', 'fixture_query', 'fixture_read', 'inventory_levels_get', 'order_get', 'order_tracking_get', 'orders_search', 'products_search', 'refunds_search', 'returns_search'],
     )
   })
 

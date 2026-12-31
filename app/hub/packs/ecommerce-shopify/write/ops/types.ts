@@ -9,13 +9,25 @@
 //   store, so every way the lookup fails is `sent: 'no'`; its answer can refuse the write (`sent: 'no'`) or shape it.
 import type { z } from 'zod'
 import type { WriteOperationKey, WriteResult } from '../../../../index/contract'
-import type { LookupDoc, MutationDoc, ShopifyWriteScope } from '../provider'
+import { hubError } from '../../../../index/errors'
+import type { SettingRefusal } from '../../../../../shared/setting-refusal'
+import { reachesOldOrders, type LookupDoc, type MutationDoc, type ShopifyWriteScope } from '../provider'
 
 /** The hub's Shopify writes: every operation key under `shopify.`. */
 export type ShopifyWriteKey = Extract<WriteOperationKey, `shopify.${string}`>
 
 /** A lookup's verdict: the facts the mutation is built from, or a finished refusal (always `sent: 'no'`). */
 export type LookupVerdict<L> = { ok: true; value: L } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
+
+type Refusal = WriteResult & { ok: false; sent: 'no' }
+/** The refusal for an order the grant may be unable to reach: one object, so the core knows it without reading its text. */
+export const ORDER_OUT_OF_REACH: Refusal = { ok: false, error: hubError('upstream_rejected', 'order_out_of_reach' satisfies SettingRefusal), sent: 'no' }
+/**
+ * The refusal for an order Shopify doesn't show. A grant that can't reach old orders can't tell one from an order that
+ * doesn't exist, so the refusal names that; otherwise it is `detail`.
+ */
+export const orderUnseen = (granted: readonly string[], detail: string): Refusal =>
+  reachesOldOrders(granted) ? { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } : ORDER_OUT_OF_REACH
 
 export interface ShopifyWriteOp<A, L = undefined> {
   key: ShopifyWriteKey
@@ -28,11 +40,22 @@ export interface ShopifyWriteOp<A, L = undefined> {
   /** The mutation takes an idempotency key (`@idempotent`); a call without one is refused before any request. */
   idempotent: boolean
   /** A query sent before the mutation, and what its `data` says under the scopes `granted`: go ahead with these facts, or refuse. */
-  lookup?: { document(a: A): LookupDoc; decide(data: Record<string, unknown>, a: A, granted: readonly string[]): LookupVerdict<L> }
+  lookup?: { document(a: A): LookupDoc; decide(data: Record<string, unknown>, a: A, granted: readonly string[], nowMs: number): LookupVerdict<L> }
   /** The one mutation document this call sends (one upstream write request per hub call). */
-  document(a: A, ctx: { idempotencyKey: string | undefined; looked: L }): MutationDoc
-  /** Reads a 200's `data` into the answer: `sent: 'no'` only when nothing in the document ran. */
-  read(data: Record<string, unknown>, a: A, looked: L): WriteResult
+  document(a: A, ctx: { idempotencyKey: string | undefined; looked: L; nowMs: number }): MutationDoc
+  /** Reads a 200's `data` into the answer, under the scopes `granted`: `sent: 'no'` only when nothing in the document ran. */
+  read(data: Record<string, unknown>, a: A, looked: L, granted: readonly string[]): WriteResult
+  /**
+   * For a mutation with no idempotency key: the query the core sends once after a send with no clear answer. `done` gives
+   * the ref when the store shows exactly what was asked for, else null, and the answer stays `sent: 'unknown'`.
+   */
+  confirm?: { document(a: A): LookupDoc; done(data: Record<string, unknown>, a: A, looked: L, nowMs: number): string | null }
+  /**
+   * For a mutation Shopify only queues (a cancel's job): the query that reads what it was to change. The core asks it
+   * after an unclear send (core.ts `#readBack`), and `settled` answers the finished write once the change shows, else
+   * null. It never says nothing went out: a job still queued looks the same as one that never started.
+   */
+  readBack?: { document(a: A): LookupDoc; settled(data: Record<string, unknown>, a: A, looked: L): (WriteResult & { ok: true }) | null }
 }
 
 /** How one root field of the document came back. */
@@ -75,10 +98,18 @@ export function rootOutcome(payload: unknown, resultKey: string, isDone: (result
 }
 
 /** The mutation step of a prepared call: built from the lookup's data (null when the operation has no lookup). */
-export type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
+export type MutationStep = {
+  ok: true
+  doc: MutationDoc
+  read(data: Record<string, unknown>): WriteResult
+  /** The reads that settle a queued change's unclear send; absent when the operation has none. */
+  readBack?: { doc: LookupDoc; settled(data: Record<string, unknown>): (WriteResult & { ok: true }) | null }
+  /** The one read that settles a send with no clear answer; absent when the operation has none. */
+  confirm?: { doc: LookupDoc; done(data: Record<string, unknown>, nowMs: number): string | null }
+} | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
 
 /** A call whose arguments passed: an optional lookup query, then the mutation built from its answer. */
-export type PreparedCall = { lookup: LookupDoc | null; mutation(lookupData: Record<string, unknown> | null, granted: readonly string[]): MutationStep }
+export type PreparedCall = { lookup: LookupDoc | null; mutation(lookupData: Record<string, unknown> | null, granted: readonly string[], nowMs: number): MutationStep }
 
 /** An operation with its argument type closed over, so the table holds every operation under one type. */
 export interface PreparedShopifyWriteOp {
@@ -96,18 +127,24 @@ export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp
       const parsed = op.args.safeParse(args)
       if (!parsed.success) return { ok: false, path: parsed.error.issues[0]?.path.join('.') || 'args' }
       const a = parsed.data
-      const build = (looked: L): MutationStep => ({ ok: true, doc: op.document(a, { idempotencyKey, looked }), read: data => op.read(data, a, looked) })
+      const readBack = op.readBack
+      const confirm = op.confirm
+      const build = (looked: L, granted: readonly string[], nowMs: number): MutationStep => ({
+        ok: true, doc: op.document(a, { idempotencyKey, looked, nowMs }), read: data => op.read(data, a, looked, granted),
+        ...(confirm === undefined ? {} : { confirm: { doc: confirm.document(a), done: (data, at) => confirm.done(data, a, looked, at) } }),
+        ...(readBack ? { readBack: { doc: readBack.document(a), settled: data => readBack.settled(data, a, looked) } } : {}),
+      })
       const lookup = op.lookup
-      if (!lookup) return { ok: true, call: { lookup: null, mutation: () => build(undefined as L) } }
+      if (!lookup) return { ok: true, call: { lookup: null, mutation: (_data, granted, nowMs) => build(undefined as L, granted, nowMs) } }
       return {
         ok: true,
         call: {
           lookup: lookup.document(a),
-          mutation: (data, granted) => {
+          mutation: (data, granted, nowMs) => {
             // The core sends the mutation only after a lookup answered with data.
             if (data === null) throw new Error(`${op.key}: the mutation was built with no lookup answer`)
-            const v = lookup.decide(data, a, granted)
-            return v.ok ? build(v.value) : v
+            const v = lookup.decide(data, a, granted, nowMs)
+            return v.ok ? build(v.value, granted, nowMs) : v
           },
         },
       }

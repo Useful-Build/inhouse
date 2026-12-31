@@ -10,6 +10,10 @@
       "call": "tools.shopify.order_get"
     },
     {
+      "name": "order_tracking_get",
+      "call": "tools.shopify.order_tracking_get"
+    },
+    {
       "name": "refunds_search",
       "call": "tools.shopify.refunds_search"
     },
@@ -24,6 +28,10 @@
     {
       "name": "inventory_levels_get",
       "call": "tools.shopify.inventory_levels_get"
+    },
+    {
+      "name": "discounts_search",
+      "call": "tools.shopify.discounts_search"
     }
   ],
   "more": 0
@@ -34,10 +42,12 @@
   "described": [
     "orders_search",
     "order_get",
+    "order_tracking_get",
     "refunds_search",
     "returns_search",
     "products_search",
-    "inventory_levels_get"
+    "inventory_levels_get",
+    "discounts_search"
   ],
   "missing": [],
   "more": 0
@@ -70,6 +80,13 @@ declare const tools: {
      * Get one order by its name as shown in results (for example #1001): id, statuses, total, owed (still unpaid of that total; below 0 the store owes the customer), processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to 20 lines (sku, title, current and unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.
      */
     readonly order_get: (args: {
+      /** The order name as shown in results, for example #1001. */
+      name: string;
+    }) => Promise<unknown>;
+    /**
+     * Track one order by its name as shown in results (for example #1001): its fulfillmentStatus and up to 10 shipments, each with shippedAt, status (SUCCESS is a live shipment; a CANCELLED one never arrives), deliveryStatus (such as IN_TRANSIT, OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier; LABEL_PRINTED or LABEL_PURCHASED: a label exists but the carrier may not have the parcel yet, so never call it shipped), expectedAt (null when the carrier gave no date, so never guess one) and up to 3 tracking entries (carrier, number). No shipments: nothing has shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.
+     */
+    readonly order_tracking_get: (args: {
       /** The order name as shown in results, for example #1001. */
       name: string;
     }) => Promise<unknown>;
@@ -124,6 +141,19 @@ declare const tools: {
     readonly inventory_levels_get: (args: {
       /** The exact SKU (case-sensitive). Find one with products_search first. */
       sku: string;
+    }) => Promise<unknown>;
+    /**
+     * List the store's discount codes, newest first. The store hasn't given Inhouse the read_discounts permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. Filters (all optional): status (active, scheduled, ended) and code (one code in full; on its own, an empty list means the store doesn't have it). Returns at most 'first' codes (1 to 20, default 10) and nextCursor; pass it as 'after' with the same filters for the next page. Each: code, status, kind (percent, amount, buy_x_get_y, free_shipping, app), percentOff or amountOff in minor units, startsAt, endsAt (null: no end), uses so far (it can run a little behind the orders), usageLimit in all (null: no limit), oncePerCustomer and moreCodes (how many other codes share the same discount and end with it). Automatic discounts, which need no code, aren't in it. Which customers a code is for is never available.
+     */
+    readonly discounts_search: (args?: {
+      /** Only codes in this state. */
+      status?: "active" | "scheduled" | "ended";
+      /** One code, in full; upper or lower case. */
+      code?: string;
+      /** Codes per page, 1 to 20 (default 10). */
+      first?: number;
+      /** nextCursor from the previous page, with the same filters. */
+      after?: string;
     }) => Promise<unknown>;
   };
 };

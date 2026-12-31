@@ -161,7 +161,10 @@ export interface CapEvidence {
 export interface RoutineEvidence {
   id: string
   name: string
+  /** Its plain description, as people see it. */
   what: string
+  /** What the agent told its runs to do (the routine row's). */
+  instruction: string
   freq: string
   day: string
   time: string

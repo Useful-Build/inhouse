@@ -13,6 +13,9 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
+    "shopify.discount.create",
+    "shopify.discount.end",
     "mcp.tool.call"
   ],
   "WriteOperationKeySchema": [
@@ -29,6 +32,9 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
+    "shopify.discount.create",
+    "shopify.discount.end",
     "mcp.tool.call"
   ],
   "PINNED_OPERATIONS": [
@@ -112,6 +118,9 @@
           "shopify.product.resume_selling",
           "shopify.order.hold",
           "shopify.order.release_hold",
+          "shopify.order.cancel",
+          "shopify.discount.create",
+          "shopify.discount.end",
           "mcp.tool.call"
         ]
       },
@@ -272,6 +281,10 @@
           "restock"
         ],
         "additionalProperties": false
+      },
+      "discountCode": {
+        "type": "string",
+        "pattern": "^[^\\p{C}\\p{Zl}\\p{Zp}]{1,100}$"
       }
     },
     "required": [
@@ -295,7 +308,10 @@
     "shopify_product_pause_selling",
     "shopify_product_resume_selling",
     "shopify_order_hold",
-    "shopify_order_release_hold"
+    "shopify_order_release_hold",
+    "shopify_order_cancel",
+    "shopify_discount_create",
+    "shopify_discount_end"
   ],
   "runWriteAction": {
     "shopify.order.tag_add": {
@@ -376,13 +392,31 @@
         "ref": "shopify operation=shopify.order.release_hold account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
+    "shopify.order.cancel": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.order.cancel account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.discount.create": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.discount.create account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.discount.end": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.discount.end account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
     "mcp.tool.call": {
       "ok": true,
       "value": {
         "ref": "mcp account=mcp:helpdesk idempotencyKey=none"
       }
     },
-    "shopify.order.cancel": {
+    "shopify.order.delete": {
       "ok": false,
       "error": {
         "code": "unknown_tool",

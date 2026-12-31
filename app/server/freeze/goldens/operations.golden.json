@@ -13,6 +13,9 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
+    "shopify.discount.create",
+    "shopify.discount.end",
     "mcp.tool.call",
     "purchase_order.create"
   ],
@@ -30,6 +33,9 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
+    "shopify.discount.create",
+    "shopify.discount.end",
     "mcp.tool.call"
   ],
   "shared WriteOperationArgSchema.options": [
@@ -46,6 +52,9 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
+    "shopify.discount.create",
+    "shopify.discount.end",
     "mcp.tool.call",
     "purchase_order.create"
   ],
@@ -63,6 +72,9 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
+    "shopify.discount.create",
+    "shopify.discount.end",
     "mcp.tool.call",
     "purchase_order.create"
   ],
@@ -79,7 +91,10 @@
     "shopify.product.pause_selling",
     "shopify.product.resume_selling",
     "shopify.order.hold",
-    "shopify.order.release_hold"
+    "shopify.order.release_hold",
+    "shopify.order.cancel",
+    "shopify.discount.create",
+    "shopify.discount.end"
   ],
   "operations": [
     {
@@ -1728,6 +1743,376 @@
         {
           "what": "changed what the agent can do",
           "detail": "Release order holds in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.order.cancel",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Cancel one order in the connected Shopify store. It can't be undone. No refund is issued: money goes back only through shopify_refund_create, proposed on its own, and Shopify releases a payment that was only authorized and never charged. Say why (reason) and whether to put the items back in stock (restock). notifyCustomer asks Shopify to email the customer its cancellation notice: leave it out unless the person asked for the customer to be told. Refused when the order is already cancelled. An admin approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": true,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.order.cancel",
+          "memberMay": false,
+          "oncePerCardRefusal": "A card cancels one order at most, and an earlier step already cancels one, so nothing was asked or sent. Ask for each other cancel on its own.",
+          "reversible": false,
+          "tool": "shopify_order_cancel",
+          "unitsLabel": "orders"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "oncePerCard",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_order_cancel",
+        "description": "Cancel one order in the connected Shopify store. It can't be undone. No refund is issued: money goes back only through shopify_refund_create, proposed on its own, and Shopify releases a payment that was only authorized and never charged. Say why (reason) and whether to put the items back in stock (restock). notifyCustomer asks Shopify to email the customer its cancellation notice: leave it out unless the person asked for the customer to be told. Refused when the order is already cancelled. An admin approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "inventory",
+                "fraud",
+                "declined",
+                "staff",
+                "other"
+              ]
+            },
+            "restock": {
+              "type": "boolean"
+            },
+            "notifyCustomer": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "orderId",
+            "reason",
+            "restock"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: cancel an order in the Shopify store, for good and with no refund (`shopify_order_cancel`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): cancel an order in the Shopify store, for good and with no refund (`shopify_order_cancel`). Only an admin can approve these: cancel an order in the Shopify store, for good and with no refund (`shopify_order_cancel`). Don't guess who can approve one: when the tool's answer says it's waiting for an admin's OK, tell the person it's in Approvals for an admin. These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: cancel an order in the Shopify store, for good and with no refund (`shopify_order_cancel`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Cancel orders",
+        "description": "Cancel an order in Shopify, with no refund. Can't be undone.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "orders"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer",
+          "destructive"
+        ],
+        "approverKind": "admins",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Cancel orders",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Cancel orders in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Cancel orders in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.discount.create",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "customerNotTold": true,
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 50
+            }
+          },
+          "description": "Create one discount code in the connected Shopify store: a whole percent off everything, for every customer. It always needs an end (endsAt) and a limit on uses in all (usageLimit): ask the person when they didn't say. Give both dates as instants with the brand's UTC offset; without startsAt it starts when it's approved. Each customer can use it once, unless oncePerCustomer is false. It never combines with other discounts. An Admin sets the most it may give: 50 percent, 1,000 uses and 90 days unless they changed it. No customer is told about it. Refused when the store already has the code. End one with shopify_discount_end. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.discount.create",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_discount_create",
+          "unitsLabel": "percent",
+          "unreadNote": "Shopify couldn’t be asked about this code. It’s checked again before anything is sent."
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "pastLimit",
+          "problem",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_discount_create",
+        "description": "Create one discount code in the connected Shopify store: a whole percent off everything, for every customer. It always needs an end (endsAt) and a limit on uses in all (usageLimit): ask the person when they didn't say. Give both dates as instants with the brand's UTC offset; without startsAt it starts when it's approved. Each customer can use it once, unless oncePerCustomer is false. It never combines with other discounts. An Admin sets the most it may give: 50 percent, 1,000 uses and 90 days unless they changed it. No customer is told about it. Refused when the store already has the code. End one with shopify_discount_end. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$"
+            },
+            "percentOff": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "startsAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "endsAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "usageLimit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "oncePerCustomer": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "code",
+            "percentOff",
+            "endsAt",
+            "usageLimit"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: create a percent-off discount code in the Shopify store, with an end date and a limit on uses (`shopify_discount_create`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): create a percent-off discount code in the Shopify store, with an end date and a limit on uses (`shopify_discount_create`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: create a percent-off discount code in the Shopify store, with an end date and a limit on uses (`shopify_discount_create`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Create discount codes",
+        "description": "Make a percent-off code in Shopify that always has an end date and a limit on uses. No customer is told.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "percent"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 50
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Create discount codes",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Create discount codes in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Create discount codes in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.discount.end",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "customerNotTold": true,
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "End one discount code in the connected Shopify store now, active or scheduled, whoever made it. It stops working at checkout; orders already placed keep their discount, and it can be turned on again in Shopify. No customer is told. Refused when the store has no such code, it has already ended or it shares its discount with other codes. The code comes from discounts_search. A person approves every one exactly, with its uses on the card.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.discount.end",
+          "memberMay": true,
+          "reversible": false,
+          "tool": "shopify_discount_end",
+          "unitsLabel": "discount codes",
+          "unreadNote": "Shopify couldn’t be asked about this code. It’s checked again before anything is sent."
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "itemRow",
+          "problem",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_discount_end",
+        "description": "End one discount code in the connected Shopify store now, active or scheduled, whoever made it. It stops working at checkout; orders already placed keep their discount, and it can be turned on again in Shopify. No customer is told. Refused when the store has no such code, it has already ended or it shares its discount with other codes. The code comes from discounts_search. A person approves every one exactly, with its uses on the card.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "pattern": "^[^\\p{C}\\p{Zl}\\p{Zp}]{1,100}$"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: end a discount code in the Shopify store (`shopify_discount_end`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): end a discount code in the Shopify store (`shopify_discount_end`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: end a discount code in the Shopify store (`shopify_discount_end`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "End discount codes",
+        "description": "Stop a discount code in Shopify from working. Orders already placed keep their discount. No customer is told.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "discount codes"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "End discount codes",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "End discount codes in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "End discount codes in Shopify: on, 3,400 at most in one call (was off)"
         }
       ]
     },

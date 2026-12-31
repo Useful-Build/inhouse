@@ -125,10 +125,10 @@ describe('P4 lines (wave-4 PR0)', () => {
   })
 
   it('routine.updated: changed is 1 to 3 of instruction, schedule and missed, each once (failure 7)', () => {
-    for (const changed of [['instruction'], ['schedule', 'missed'], ['missed', 'instruction', 'schedule']]) {
+    for (const changed of [['instruction'], ['schedule', 'missed'], ['missed', 'instruction', 'schedule'], ['description'], ['instruction', 'description', 'schedule', 'missed']]) {
       expect(ok({ action: 'routine.updated', routineId: rt, changed }), changed.join()).toBe(true)
     }
-    for (const changed of [[], ['name'], ['schedule', 'schedule'], ['instruction', 'schedule', 'missed', 'instruction'], 'schedule']) {
+    for (const changed of [[], ['name'], ['schedule', 'schedule'], ['instruction', 'description', 'schedule', 'missed', 'instruction'], 'schedule']) {
       expect(ok({ action: 'routine.updated', routineId: rt, changed }), String(changed)).toBe(false)
     }
   })
@@ -324,7 +324,7 @@ describe('Stage 1 M3 (N25, N26): the ceiling line and who could answer', () => {
   it('takes switches and counts only, inside the ceiling bounds', () => {
     expect(ok(line({}))).toBe(true)
     expect(ok(line({ old: { ...values, enabled: false } }))).toBe(true)
-    expect(ok(line({ operation: 'shopify.order.cancel' }))).toBe(false)
+    expect(ok(line({ operation: 'shopify.order.delete' }))).toBe(false)
     expect(ok(line({ new: { ...values, bulkThreshold: 6 } }))).toBe(false)
     expect(ok(line({ new: { ...values, batchMax: 501 } }))).toBe(false)
     expect(ok(line({ new: { ...values, unitsMax: 0 } }))).toBe(false)

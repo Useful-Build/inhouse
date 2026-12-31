@@ -5,14 +5,17 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Routines: the list (Wave 4)
   Path:     Routines
   Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
-            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does, the
+            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does (`data-routine-what`), the
             schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the tool logos with
             "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
             "Made by <name>", the personal note (`data-personal`), the last run line, the status
             (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
             (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
             "Restore <name>", and "More for <name>" with Remove now)
-  Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
+  Expected: a row and its sheet say what a team routine does in the plain sentence written with it
+            (`routines.description`, migration 0965), never its instruction, which is written for the agent; one with none
+            (made before, or given a new instruction with no new sentence) leaves the line out, so its name and schedule
+            say it; route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
             a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
@@ -44,9 +47,10 @@ Routines: the list (Wave 4)
             no app it read). A vendor outage after a call stays green.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
             src/screens/Routines.test.ts (the Deleted section, Restore and Remove now), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
-            shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
-            ("routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now), e2e/states.ts `act-routine-remove`
-  Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
+            shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/migrations/0965.test.ts, server/api/routines.test.ts
+            ("route 52: the list", no instruction in any answer; "routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now), e2e/states.ts `act-routine-remove`
+  Gaps:     a routine made before 0965 has no sentence until someone asks for one in a task;
+            a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
 
 Routines: runs that miss their time
@@ -370,7 +374,7 @@ Routines: links to a routine and a run (Wave 4)
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
-            "Created routine", its instruction, the next run and the switch on -> one click turns it off (route 53;
+            "Created routine", what it does in one plain sentence, the next run and the switch on -> one click turns it off (route 53;
             the Routines page's switch too)
   Selector: the card's switch "<name> on or off" (`data-routine-card="on"`); the Routines page's switch for the routine
   Expected: a routine the agent creates from the person's own message is saved on and its answer gives the next run and
@@ -386,11 +390,13 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             agent can delete an off routine and create it again, on. The card (the demo's and the product's alike:
             `routine_create` and `routine_update` add it to the asking turn) names the routine, its schedule and next run,
             and its Open lands on Routines with that routine's panel open. The agent has `routine_create`'s inputs in view
-            from the start of every chat (always loaded, about 540 tokens), so its first call needs no tool search
+            from the start of every chat (always loaded, about 600 tokens), so its first call needs no tool search.
+            `routine_create` needs a `description` (one plain sentence, at most 160 characters) and `routine_update` takes
+            one: the card shows it, never the instruction, an older card's saved one included
   Covered:  server/mcp/registry.test.ts (`routine_create` always loaded), server/mcp/tools/routines/tools.test.ts
             ("a routine the agent makes starts on, and only a person turns an off one on"; who reads a whole instruction),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
-            src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
+            src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its description, clamped to 3
             lines; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
             card in the chat's history), e2e/mock-behaviour.spec.ts (the demo's Open opens the routine's panel),
             e2e/ship/open-tools.spec.ts (S4: on on the Routines page, one click off, holds after a reload)
@@ -631,12 +637,20 @@ Tools: what Shopify's reads tell the agent
             part, about 4,000 orders each. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
-            them, rounded, as Shopify shares a discount over the units)
-  Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
+            them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
+            (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
+            three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
+            address, event place or tracking link, since a carrier can put a postcode or an email in the link.
+            `discounts_search` finds one code by its name (any of a discount's codes) or lists discount codes, active, scheduled
+            and ended, newest first: each one's percent or amount off, start, end, uses so far, limit on uses, whether it's once per
+            customer and how many other codes share its discount. It never says which customers a code is for, nor a discount's own
+            name, and leaves out automatic discounts. A connection without the optional `read_discounts` says so in the tool's own
+            words and when it's called
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts, hub/packs/ecommerce-shopify/discounts-search.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
   Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
-            token's life, about 12 hours); a change or refund on an order older than 60 days is refused, since the write app reads only
-            the last 60 days; what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
+            token's life, about 12 hours); a store that adds `read_customers`, `read_discounts`, `read_reports` or
+            `read_shopify_payments_disputes` stays connected, but no tool uses them yet; what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
             order's total; the recorded fixture
             predates the new fields, so its orders show no shipment
 
@@ -646,9 +660,9 @@ Tools: Shopify's page lists each tool (route 152)
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
             Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
             Permissions: groups "Reads
-            6" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the six
-            reads (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`) and each of the twelve writes (`shopify.order.tag_add` and the others on the ceiling:
+            8" and "Changes 15" (the first 6 until "Show all 15"), one row `[data-ability=<key>]` for each of the eight
+            reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`, `inventory_levels_get`, `discounts_search`, `refunds_search`,
+            `returns_search`) and each of the fifteen writes (`shopify.order.tag_add` and the others on the ceiling:
             title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
             {title}"). An
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
@@ -679,7 +693,7 @@ Tools: Shopify's page lists each tool (route 152)
             opens the form under the row ("Action limits, on each tool's page" in settings.md); route 151 still refuses a Member; a stale change shows the row as it is now;
             a page whose login ended says "Shopify's sign-in ended" with an Admin's "Sign in again", and never claims
             the agent can read it
-  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the fifteen rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch and
             Always allow read back, a Member's refused, and one that always asks refused),
@@ -2158,7 +2172,7 @@ Skills: a skill's page
             using it; every one of the 12 sample skills has a full body (When to use, Inputs, Steps, Safety, What you
             get); Use starts a new task holding `Use the "<name>" skill: `; a "Try asking" card shows its question alone and
             asks `Use the "<name>" skill: <question>`, except one about a file the person has to attach (route 79's
-            `needsFile`), which puts those words in a new task with focus on Attach and sends nothing; the Images skill's
+            `needsFile`), which puts those words in a new task with focus on + and sends nothing; the Images skill's
             "About" has a "Make images" row: On, Off ("An Admin can turn this on" for a Member) or "On, but not set up for
             this workspace yet" or "On, but not working" and why the provider refused, each with who to write to, and "Open image settings" for an Admin; every built-in has three examples (route 79 sends `examples`, and
             still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in

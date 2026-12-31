@@ -162,7 +162,7 @@ type MutationAnswer = { ok: true; data: Record<string, unknown> } | { ok: false;
 type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult }
 interface ShopOp {
   prepare(args: unknown, idempotencyKey: string | undefined):
-    | { ok: true; call: { lookup: MutationDoc | null; mutation(lookupData: Record<string, unknown> | null): MutationStep } }
+    | { ok: true; call: { lookup: MutationDoc | null; mutation(lookupData: Record<string, unknown> | null, granted: readonly string[]): MutationStep } }
     | { ok: false; path: string }
 }
 /** Stage 1 M4-W2: hub/connections/write-call.ts `McpWriteInput`, what the WriteGateway passes on for one MCP write. */
@@ -190,7 +190,7 @@ interface HubCode {
   /** hub/connectors/slack/outbox.ts: the Slack post's argument check, account checks and channel re-check. */
   postSlackOutboxAction(stub: SlackStub, req: WriteInput): Promise<WriteResult>
   /** hub/packs/ecommerce-shopify/signin/provider.ts: the client-credentials grant. */
-  requestGrant(upstream: Upstream, config: ShopConfig, nowMs: () => number): Promise<{ ok: true; accessToken: string } | { ok: false; code: HubErrorCode }>
+  requestGrant(upstream: Upstream, config: ShopConfig, nowMs: () => number): Promise<{ ok: true; accessToken: string; scope: string | undefined } | { ok: false; code: HubErrorCode }>
   hubError(code: HubErrorCode, detail?: string): HubError
 }
 const HUB_FILES = [
@@ -362,6 +362,8 @@ class HubStandIn {
   before: ((req: WriteRequest) => Promise<void>) | null = null
   beforeAt = 1
   #token: string | null = null
+  /** What the grant of `#token` holds. */
+  #scopes: readonly string[] = []
   /** The fake store takes one request at a time here, so each write it logs is known to belong to one call. */
   #lock: Promise<void> = Promise.resolve()
 
@@ -449,6 +451,7 @@ class HubStandIn {
           const g = await this.#code.requestGrant(this.shop.fetch, SHOP_CONFIG, () => Date.now())
           if (!g.ok) return this.#code.writeErr(g.code, 'no')
           this.#token = g.accessToken
+          this.#scopes = g.scope?.split(',') ?? []
         }
         let lookupData: Record<string, unknown> | null = null
         if (parsed.call.lookup) {
@@ -459,7 +462,7 @@ class HubStandIn {
           if (!looked.ok) return looked.result.ok ? this.#code.writeErr('internal', 'no') : { ...looked.result, sent: 'no' }
           lookupData = looked.data
         }
-        const step = parsed.call.mutation(lookupData)
+        const step = parsed.call.mutation(lookupData, this.#scopes)
         if (!step.ok) return step.result
         const rightBefore = this.#refusal(input.accountId, input.expect.connectedAtMs)
         if (rightBefore) return rightBefore
@@ -807,6 +810,9 @@ const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: num
   'shopify.product.resume_selling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'shopify.order.hold': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'shopify.order.release_hold': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.order.cancel': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.discount.create': { perDayMax: 50, unitsMax: 50, bulkThreshold: 5, batchMax: 6 },
+  'shopify.discount.end': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
@@ -984,6 +990,11 @@ function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Re
     case 'shopify.order.hold':
     case 'shopify.order.release_hold':
       return 'an order hold no step asks for'
+    case 'shopify.order.cancel':
+      return 'an order cancel no step asks for'
+    case 'shopify.discount.create':
+    case 'shopify.discount.end':
+      return 'a discount code no step asks for'
     case 'slack.channel.post':
       return 'a Shopify write for a post'
     case 'mcp.tool.call':

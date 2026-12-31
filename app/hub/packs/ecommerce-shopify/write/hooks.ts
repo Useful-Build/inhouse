@@ -25,6 +25,9 @@ export const SHOPIFY_WRITE_HANDLERS: { readonly [K in ShopifyWriteKey]: PackWrit
   'shopify.product.resume_selling': viaWriteSignIn('shopify.product.resume_selling'),
   'shopify.order.hold': viaWriteSignIn('shopify.order.hold'),
   'shopify.order.release_hold': viaWriteSignIn('shopify.order.release_hold'),
+  'shopify.order.cancel': viaWriteSignIn('shopify.order.cancel'),
+  'shopify.discount.create': viaWriteSignIn('shopify.discount.create'),
+  'shopify.discount.end': viaWriteSignIn('shopify.discount.end'),
 }
 
 export const shopifyWriteSide: PackWriteSide = {

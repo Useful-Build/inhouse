@@ -1,4 +1,4 @@
-// Pictures the agent makes, on the demo's answers (src/agent/mock-images.ts): the silk while they're made, each arriving in
+// Pictures the agent makes, on the demo's answers (src/agent/mock-images.ts): the window light while they're made, each arriving in
 // its own order, one that failed and Retry, the grid's columns, ten pictures folded, the viewer by keyboard, Edit into the
 // composer, less motion, the Admin's switch, and the status line when the pictures go in a file the answer makes after them.
 import AxeBuilder from '@axe-core/playwright'
@@ -27,18 +27,18 @@ async function answered(page: Page, words: string) {
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
 }
 
-test('Images: silk covers each place until its picture comes, in any order; one that fails says why, and Retry asks for it again', async ({ page }) => {
+test('Images: window light covers each place until its picture comes, in any order; one that fails says why, and Retry asks for it again', async ({ page }) => {
   await ask(page, FOUR)
   // The four places are there before any picture is.
   await expect(tiles(page)).toHaveCount(4)
-  await expect(tiles(page).first().locator('[data-silk]')).toBeVisible()
+  await expect(tiles(page).first().locator('[data-light]')).toBeVisible()
   await expect(page.locator('[data-thinking]')).toContainText('Working on your images')
-  // The second comes first: it stands in its own place while the others wait.
-  await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready')
+  // The second comes first: it stands in its own place while the others wait. The light takes 3 s to open onto it.
+  await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready', { timeout: 15_000 })
   await expect(tiles(page).nth(0)).toHaveAttribute('data-picture', 'waiting')
   await answered(page, DONE.four)
   await expect.poll(() => tiles(page).evaluateAll(l => l.map(t => (t as HTMLElement).dataset.picture))).toEqual(['ready', 'ready', 'failed', 'ready'])
-  await expect(grid(page).locator('[data-silk]')).toHaveCount(0)
+  await expect(grid(page).locator('[data-light]')).toHaveCount(0)
   await expect(tiles(page).nth(2)).toContainText('This one took too long')
   // Each picture has its Download on it, and no file card repeats it.
   await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
@@ -67,10 +67,10 @@ test('Images: pictures made for a page take no place in the chat, and the page i
     const line = page.locator('[data-thinking]')
     const quiet = async () => {
       await expect(tiles(page)).toHaveCount(0)
-      await expect(log(page).locator('[data-silk]')).toHaveCount(0)
+      await expect(log(page).locator('[data-light]')).toHaveCount(0)
       await expect(line.locator('[data-count]')).toHaveCount(0)
     }
-    // While the pictures are made the line says what they are for, as a plain step: no places, no silk, no count.
+    // While the pictures are made the line says what they are for, as a plain step: no places, no light, no count.
     await advanceUntil(page, async () => (await line.allInnerTexts()).join().includes('Making images for your file'), 100, "the pictures' step shows")
     await expect(line).toHaveAttribute('data-status', 'step')
     await quiet()
@@ -172,18 +172,51 @@ test('Images: Edit puts the picture in the composer, ready for what to change, f
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeFocused()
 })
 
-test('Images: with less motion asked for, the silk rests; the grid passes the accessibility rules while it waits and when it is done', async ({ page }) => {
+test('Images: the window light moves while a picture is made, and opens onto it', async ({ page }) => {
+  await ask(page, FOUR)
+  const moves = async () => {
+    const light = tiles(page).first().locator('canvas[data-drawn]')
+    await expect(light).toBeVisible()
+    const look = () => light.evaluate(c => (c as HTMLCanvasElement).toDataURL())
+    const before = await look()
+    await expect.poll(look).not.toBe(before)
+  }
+  // The light itself comes to show the picture, point by point, before the canvas goes. Watched in the page from the start,
+  // as a slow browser can miss all of it between two steps of a test. Compared at the light's own size: shrunk further, a
+  // picture that's still covered comes out of the browser's scaling unlike the same one drawn from a canvas.
+  const opens = page.waitForFunction(() => {
+    const pixels = (from: CanvasImageSource, { width, height }: HTMLCanvasElement) => {
+      const to = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')!
+      to.drawImage(from, 0, 0, width, height)
+      return to.getImageData(0, 0, width, height).data
+    }
+    return [...document.querySelectorAll('ol[aria-label="Images"] [data-arriving]')].some(tile => {
+      const canvas = tile.querySelector<HTMLCanvasElement>('canvas[data-drawn]'), picture = tile.querySelector('img')
+      if (!canvas || !picture) return false
+      const a = pixels(canvas, canvas), b = pixels(picture, canvas)
+      return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length < 5
+    })
+  })
+  await Promise.all([moves(), opens])
+  await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready')
+  await answered(page, DONE.four)
+  await expect(grid(page).locator('[data-light]')).toHaveCount(0)
+})
+
+test('Images: with less motion asked for, the window light rests; the grid passes the accessibility rules while it waits and when it is done', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await ask(page, FOUR)
-  await expect(tiles(page).first().locator('[data-silk]')).toBeVisible()
+  await expect(tiles(page).first().locator('[data-light]')).toBeVisible()
   expect(await tiles(page).first().evaluate(t => t.getAnimations({ subtree: true }).length)).toBe(0)
   const check = async () => {
     const { violations } = await new AxeBuilder({ page }).include('.pictures').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
     expect(violations).toEqual([])
   }
   await check()
+  // After the rules are checked, so a first frame would have had time to be drawn.
+  await expect(grid(page).locator('canvas[data-drawn]')).toHaveCount(0)
   await answered(page, DONE.four)
-  await expect(grid(page).locator('[data-silk]')).toHaveCount(0)
+  await expect(grid(page).locator('[data-light]')).toHaveCount(0)
   await check()
 })
 
@@ -196,4 +229,24 @@ test("Images: an Admin's switch in Settings is on to begin with, and stays off o
   await expect(on).not.toBeChecked()
   await page.reload()
   await expect(on).not.toBeChecked()
+})
+
+test('Images: in a narrow chat the Edit button keeps its pencil and drops the word', async ({ page }, testInfo) => {
+  await ask(page, FOUR)
+  await answered(page, DONE.four)
+  const steps = log(page).locator('[data-steps]').last()
+  await steps.locator('button').first().click()
+  await expect(steps).toContainText('Worked on your images')
+  await expect(steps).not.toContainText('/')
+  await steps.screenshot({ path: testInfo.outputPath('steps.png'), animations: 'disabled' })
+  // Narrowed once asked: at phone widths the composer isn't focused for `ask`.
+  await page.setViewportSize({ width: 360, height: 900 })
+  const edit = page.getByRole('button', { name: 'Edit image 1' })
+  await tiles(page).first().hover()
+  await expect(edit.getByText('Edit', { exact: true })).toBeHidden()
+  await expect(edit.locator('.ms')).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme })
+    await tiles(page).first().screenshot({ path: testInfo.outputPath(`edit-${theme}.png`), animations: 'disabled' })
+  }
 })

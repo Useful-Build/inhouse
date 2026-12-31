@@ -426,6 +426,7 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
     accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
     writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64), inputSchema: { type: 'object' } }],
   }],
+  discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
   ...over,
 })
 const validArgs = {
@@ -443,6 +444,9 @@ const validArgs = {
   'shopify.product.resume_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
   'shopify.order.hold': { orderId: 'gid://shopify/Order/42', reason: 'oversold' },
   'shopify.order.release_hold': { orderId: 'gid://shopify/Order/42' },
+  'shopify.order.cancel': { orderId: 'gid://shopify/Order/42', reason: 'customer', restock: false, notifyCustomer: false },
+  'shopify.discount.create': { code: 'WINTER1', percentOff: 1, endsAt: '2027-01-31T23:59:00+01:00', usageLimit: 100 },
+  'shopify.discount.end': { code: 'WINTER1' },
   // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
   'purchase_order.create': { supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2027-01-15', lines: [{ variantId: 'gid://shopify/ProductVariant/7', sku: null, title: 'Mug', quantity: 1, unitCost: 1 }] },

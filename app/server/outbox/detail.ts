@@ -10,7 +10,7 @@
 // tool result, an audit line or a notice. They're Shopify's text, which a customer can choose (a name): a person reads
 // them as data on a card; the agent never reads them at all.
 import { z } from 'zod'
-import type { CardFactsRequest, CardStockIds, RefundAsk, RefundProblem } from '../../hub/index/contract.ts'
+import type { CardDiscountFacts, CardFactsRequest, CardStockIds, RefundAsk, RefundProblem } from '../../hub/index/contract.ts'
 import { DETAIL_TEXT_MAX } from '../../shared/contract/actions.ts'
 import type { ActionDetail, ActionDetailRow } from '../../shared/contract/actions.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
@@ -18,7 +18,7 @@ import { cleanChars, removeLinks } from '../../shared/notify/bound.ts'
 import type { OperationEntry } from './operations/types.ts'
 
 /** What an operation asks the store for: its orders' ids, and its variants' (or a whole product's, for its title). */
-export interface FactsWanted { orderIds: string[]; variantIds: string[]; refund?: RefundAsk; stock?: CardStockIds }
+export interface FactsWanted { orderIds: string[]; variantIds: string[]; refund?: RefundAsk; stock?: CardStockIds; discountCode?: string }
 
 /** `FactsWanted` for the store: the hub names a stock change's ids in a read of its own (do/brand-agent/card-facts.ts). */
 export type CardFactsAsk = CardFactsRequest & { stock?: CardStockIds }
@@ -28,6 +28,8 @@ export interface OrderFacts { found: true; name: string | undefined; customer: s
 /** One variant's facts, cleaned. */
 export interface VariantFacts { found: true; product: string | undefined; sku: string | undefined }
 type NotFound = { found: false }
+/** `outOfReach`: the write app can't reach orders older than 60 days, so the store may have it all the same. */
+type OrderNotFound = NotFound & { outOfReach?: true }
 /** What the store says of a refund before it's asked for, cleaned. */
 export interface RefundFacts {
   problem: RefundProblem | null
@@ -42,12 +44,14 @@ export interface RefundFacts {
  * list wasn't read: the write app lacks the scope, or none was asked), and the entry then builds no rows.
  */
 export interface CardFactsView {
-  order(id: string): OrderFacts | NotFound | undefined
+  order(id: string): OrderFacts | OrderNotFound | undefined
   variant(id: string): VariantFacts | NotFound | undefined
   /** Absent when no refund was asked about or it wasn't read. */
   refund?: RefundFacts
   /** A stock change's names, each absent when it wasn't read. */
   stock?: StockFacts
+  /** What the store has under a discount code; absent when none was asked about or it wasn't read. */
+  discount?: CardDiscountFacts
 }
 
 /** A stock change's item and location as the store names them, cleaned. */
@@ -61,10 +65,11 @@ export interface StockFacts {
  * when it wasn't read.
  */
 export interface CleanCardFacts {
-  orders: ({ id: string } & (OrderFacts | NotFound))[] | null
+  orders: ({ id: string } & (OrderFacts | OrderNotFound))[] | null
   variants: ({ id: string } & (VariantFacts | NotFound))[] | null
   refund?: RefundFacts
   stock?: StockFacts
+  discount?: CardDiscountFacts
 }
 
 /** Reads the facts for one request; null when the store didn't answer. Never throws. */
@@ -72,9 +77,9 @@ export type CardFactsReader = (req: CardFactsAsk) => Promise<CardFactsView | nul
 
 /** The view the entries read over cleaned facts. */
 export function factsView(c: CleanCardFacts): CardFactsView {
-  const orders = new Map((c.orders ?? []).map(({ id, ...f }) => [id, f as OrderFacts | NotFound]))
+  const orders = new Map((c.orders ?? []).map(({ id, ...f }) => [id, f as OrderFacts | OrderNotFound]))
   const variants = new Map((c.variants ?? []).map(({ id, ...f }) => [id, f as VariantFacts | NotFound]))
-  return { order: id => orders.get(id), variant: id => variants.get(id), ...(c.refund ? { refund: c.refund } : {}), ...(c.stock ? { stock: c.stock } : {}) }
+  return { order: id => orders.get(id), variant: id => variants.get(id), ...(c.refund ? { refund: c.refund } : {}), ...(c.stock ? { stock: c.stock } : {}), ...(c.discount ? { discount: c.discount } : {}) }
 }
 
 /**
@@ -130,7 +135,7 @@ const Answer = z.discriminatedUnion('ok', [
           id: z.string().regex(ORDER_GID), found: z.literal(true), name: z.string().max(200), customer: z.string().max(1000).nullable(),
           total: z.object({ amount: z.string().regex(/^-?\d{1,15}(?:\.\d{1,6})?$/), currencyCode: z.string().regex(CURRENCY) }).nullable(),
         }),
-        z.object({ id: z.string().regex(ORDER_GID), found: z.literal(false) }),
+        z.object({ id: z.string().regex(ORDER_GID), found: z.literal(false), outOfReach: z.literal(true).optional() }),
       ])).max(100).nullable(),
       variants: z.array(z.discriminatedUnion('found', [
         z.object({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: z.string().max(1000), variant: z.string().max(200), sku: z.string().max(200).nullable() }),
@@ -145,6 +150,13 @@ const Answer = z.discriminatedUnion('ok', [
         ])).max(50),
         payments: z.array(z.object({ name: z.string().max(1000), minor: z.number().int().min(1), manual: z.boolean() })).max(10),
       }).optional(),
+      discount: z.discriminatedUnion('state', [
+        z.object({ state: z.enum(['no_permission', 'missing']) }),
+        z.object({
+          state: z.enum(['active', 'scheduled', 'ended']), percent: z.number().min(0).max(100).nullable(), endsAtMs: z.number().int().nullable(),
+          uses: z.number().int().min(0), usageLimit: z.number().int().min(0).nullable(), shared: z.boolean(),
+        }),
+      ]).optional(),
     }),
   }),
   z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
@@ -170,14 +182,14 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
   const parsed = Answer.safeParse(raw)
   if (!parsed.success) return { facts: null, why: 'malformed' }
   if (!parsed.data.ok) return { facts: null, why: parsed.data.error.code.replace(/[^a-z_]/g, '').slice(0, 40) || 'hub_error' }
-  const { orders, variants, refund } = parsed.data.value
+  const { orders, variants, refund, discount } = parsed.data.value
   const same = (asked: readonly string[], got: readonly { id: string }[] | null) =>
     got === null || (got.length === asked.length && got.every((x, i) => x.id === asked[i]))
   if (!same(req.orderIds, orders) || !same(req.variantIds, variants)
     || (refund !== undefined && !same(req.refund?.lines.map(l => l.lineItemId) ?? [], refund.lines))) return { facts: null, why: 'other_ids' }
   return {
     facts: {
-      orders: orders === null ? null : orders.map(o => (!o.found ? { id: o.id, found: false as const } : {
+      orders: orders === null ? null : orders.map(o => (!o.found ? { id: o.id, found: false as const, ...(o.outOfReach ? { outOfReach: true as const } : {}) } : {
         id: o.id,
         found: true as const,
         name: cardText(o.name, DETAIL_TEXT_MAX.order),
@@ -191,6 +203,7 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
         lines: refund.lines.map(l => (l.found ? { id: l.id, ...named(l), left: l.left } : { id: l.id, found: false as const })),
         payments: refund.payments.map(p => ({ ...p, name: cardText(p.name, DETAIL_TEXT_MAX.product) })),
       } } : {}),
+      ...(discount ? { discount } : {}),
     },
   }
 }
@@ -230,13 +243,14 @@ function row(r: ActionDetailRow): ActionDetailRow {
 
 /**
  * An order's row: its name, customer and an amount (the order's total, or `amount` when the operation names the money
- * that matters, a refund's). Undefined when the store didn't answer for it.
+ * that matters, a refund's). An order out of reach is its ref alone: the card's note says why (`callDetail`). Undefined when
+ * the store didn't answer for it.
  */
 export function orderRow(f: CardFactsView, orderId: string, amount?: { words: string; currency: string }): ActionDetailRow | undefined {
   const o = f.order(orderId)
   const ref = `Order ${gidNumber(orderId)}`
   if (o === undefined) return undefined
-  if (!o.found) return { ref, notFound: true }
+  if (!o.found) return o.outOfReach ? { ref } : { ref, notFound: true }
   return row({ ref, order: o.name, customer: o.customer, amount: amount?.words ?? o.amount, currency: amount?.currency ?? o.currency })
 }
 
@@ -288,13 +302,19 @@ export function detailOf(rows: readonly (ActionDetailRow | undefined)[]): Action
 /** A detail as stored (`detail_json`), or null. */
 export const detailJson = (d: ActionDetail | null): string | null => (d === null ? null : JSON.stringify(d))
 
+/** A card's note when the write app can't see an order on it, which it can't tell from one that doesn't exist. */
+const outOfReachNote = (orders: number): string =>
+  `Inhouse’s write app can’t find ${orders === 1 ? 'this order' : 'every order here'}. It lacks read_all_orders, so it can’t reach any over 60 days old.`
+
 /**
  * One call's (or one item's) detail rows from the store's answer. An operation whose card names what the store holds says so
- * when the store couldn't be read for it.
+ * when the store couldn't be read for it, or when an order is out of the write app's reach.
  */
 export function callDetail(entry: Pick<OperationEntry, 'detail' | 'facts' | 'unreadNote'>, view: CardFactsView | null, args: unknown): ActionDetail | null {
   const rows = view !== null && entry.detail ? entry.detail(args, view) : null
+  const orderIds = rows === null ? [] : entry.facts?.(args).orderIds ?? []
+  if (rows !== null && orderIds.some(id => { const o = view?.order(id); return o?.found === false && o.outOfReach })) return { ...rows, note: outOfReachNote(orderIds.length) }
   if (rows !== null || entry.unreadNote === undefined || !entry.facts) return rows
   const wanted = entry.facts(args)
-  return wanted.orderIds.length + wanted.variantIds.length > 0 ? { rows: [], note: entry.unreadNote } : null
+  return wanted.orderIds.length + wanted.variantIds.length > 0 || wanted.discountCode !== undefined ? { rows: [], note: entry.unreadNote } : null
 }

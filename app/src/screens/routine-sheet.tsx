@@ -198,7 +198,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
             {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
             {locked && <StageTag tag={STAGE_TAGS[r.need]} />}
           </div>
-          <p className="mt-1.5 text-base leading-note text-pretty text-foreground-3">{r.what}</p>
+          {r.what !== '' && <p className="mt-1.5 text-base leading-note text-pretty text-foreground-3">{r.what}</p>}
 
           <div className="mt-5.5 rounded-2xl border border-border bg-card px-5 py-4.5">
             <div className="flex items-center gap-3.5">

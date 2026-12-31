@@ -221,6 +221,8 @@ const REFUND_MINOR_MAX = 1_000_000_000
 const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
 const ITEM_GID = /^gid:\/\/shopify\/InventoryItem\/[1-9][0-9]{0,19}$/
 const LOCATION_GID = /^gid:\/\/shopify\/Location\/[1-9][0-9]{0,19}$/
+/** Any code a store may hold, on one line (write/ops/discount.ts). */
+const DISCOUNT_CODE = /^[^\p{C}\p{Zl}\p{Zp}]{1,100}$/u
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
 
 export const CardFactsRequestSchema = z.strictObject({
@@ -235,6 +237,7 @@ export const CardFactsRequestSchema = z.strictObject({
     amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/).refine(c => currencyDigits(c) !== undefined) }),
     restock: z.boolean(),
   }).optional(),
+  discountCode: z.string().regex(DISCOUNT_CODE).optional(),
 })
 
 /** `ConnectGateway.cardStock` (contract.ts CardStockRequest). */
@@ -252,7 +255,7 @@ export const CardFactsSchema = z.strictObject({
       id: z.string().regex(ORDER_GID), found: z.literal(true), name: capped(CARD_FACTS_CAPS.orderName), customer: capped(CARD_FACTS_CAPS.customer).nullable(),
       total: z.strictObject({ amount: z.string().regex(/^-?\d{1,15}(?:\.\d{1,6})?$/), currencyCode: z.string().regex(/^[A-Z]{3}$/) }).nullable(),
     }),
-    z.strictObject({ id: z.string().regex(ORDER_GID), found: z.literal(false) }),
+    z.strictObject({ id: z.string().regex(ORDER_GID), found: z.literal(false), outOfReach: z.literal(true).optional() }),
   ])).max(100).nullable(),
   variants: z.array(z.discriminatedUnion('found', [
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(CARD_FACTS_CAPS.product), variant: capped(CARD_FACTS_CAPS.variant), sku: capped(CARD_FACTS_CAPS.sku).nullable() }),
@@ -267,6 +270,13 @@ export const CardFactsSchema = z.strictObject({
     ])).max(50),
     payments: z.array(z.strictObject({ name: capped(CARD_FACTS_CAPS.payment), minor: z.int().min(1).max(REFUND_MINOR_MAX), manual: z.boolean() })).max(10),
   }).optional(),
+  discount: z.discriminatedUnion('state', [
+    z.strictObject({ state: z.enum(['no_permission', 'missing']) }),
+    z.strictObject({
+      state: z.enum(['active', 'scheduled', 'ended']), percent: z.number().min(0).max(100).nullable(), endsAtMs: z.int().nullable(),
+      uses: z.int().min(0), usageLimit: z.int().min(0).nullable(), shared: z.boolean(),
+    }),
+  ]).optional(),
 })
 
 // ---- Connections by address (contract.ts). Each request is parsed with these at the

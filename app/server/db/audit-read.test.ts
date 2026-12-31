@@ -3,7 +3,8 @@
 //    (50 lines) says "Former member" where the CSV (200 lines) names them, whenever no other line on the page names
 //    them too: a bell notice's recipient and a restore's approver were such ids (found by e2e/api/audit.spec.ts
 //    "the CSV is the page" once the admin cards rang admins' bells).
-//  - a connected tool Inhouse reviewed reads as not reviewed yet, where its approval card says no such thing.
+//  - a connected tool Inhouse reviewed reads as not reviewed yet, where its approval card says no such thing, or once
+//    its action's row is gone (the Steps period, the asker's data deleted) and nothing says either way.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { auditText } from '../../shared/audit-text.ts'
@@ -78,8 +79,11 @@ describe('the page names whom its lines name', () => {
     }
     await ask('ac_ARreviewedAAAAAAAAAAAA', true, 9_000_000_000_003)
     await ask('ac_ARcustomAAAAAAAAAAAAAA', false, 9_000_000_000_004)
-    const page = await auditReader({ db }).page({ limit: 2, beforeId: null })
+    // An ask whose row is gone: only its line is left.
+    await line({ action: 'action.requested', actionId: 'ac_ARgoneAAAAAAAAAAAAAAAA', operation: 'mcp.tool.call', verdict: 'exact', guardrail: 'unreviewed', origin: 'chat', records: 1, units: 1 }, 9_000_000_000_005)
+    const page = await auditReader({ db }).page({ limit: 3, beforeId: null })
     expect(pageLines(page.lines, page).map(l => l.detail)).toEqual([
+      'Use a write tool in a connected tool: needs an exact approval',
       'Use a write tool in a connected tool: needs an exact approval, it isn’t reviewed yet',
       'Use a write tool in a connected tool: needs an exact approval',
     ])

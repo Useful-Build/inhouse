@@ -13,6 +13,8 @@ export type CardFactsRequest = {
   variantIds: string[]
   /** A refund about to be asked for: checked against the store as it is before the send, so nobody approves one it would refuse. */
   refund?: RefundAsk
+  /** A discount code about to be made or ended: what the store has under it now. */
+  discountCode?: string
 }
 
 /** A stock change's item and location; a refund's restock names the location alone. */
@@ -44,11 +46,12 @@ export type RefundAsk = {
 /**
  * One order as the card shows it: its name ("#3901"), its customer's display name (null for a guest order, a deleted
  * customer, or a write app without `read_customers`) and its current total in the shop's currency (Shopify's decimal
- * string). `found: false`: no order has that id (deleted, or never existed).
+ * string). `found: false`: no order has that id (deleted, or never existed), or, with `outOfReach`, it may be older than
+ * the 60 days a write app without `read_all_orders` can reach.
  */
 export type CardOrderFacts =
   | { id: string; found: true; name: string; customer: string | null; total: { amount: string; currencyCode: string } | null }
-  | { id: string; found: false }
+  | { id: string; found: false; outOfReach?: true }
 
 /**
  * One product variant: its product's title, its own title and its SKU; or a product as a whole, its title alone (`variant`
@@ -64,7 +67,16 @@ export type CardVariantFacts =
  * `read_products`. Orders need only `write_orders` (it grants reads); their customers need `read_customers` as well,
  * and Shopify's protected customer data access for the name.
  */
-export type CardFacts = { orders: CardOrderFacts[] | null; variants: CardVariantFacts[] | null; refund?: CardRefundFacts }
+export type CardFacts = { orders: CardOrderFacts[] | null; variants: CardVariantFacts[] | null; refund?: CardRefundFacts; discount?: CardDiscountFacts }
+
+/**
+ * What the store has under a discount code. `no_permission`: the write app lacks `write_discounts`, so it can neither make
+ * nor end one. `percent`: null for any other kind of discount. `uses` can run a little behind the orders. `shared`: the
+ * discount has other codes too, and they end with it.
+ */
+export type CardDiscountFacts =
+  | { state: 'no_permission' | 'missing' }
+  | { state: 'active' | 'scheduled' | 'ended'; percent: number | null; endsAtMs: number | null; uses: number; usageLimit: number | null; shared: boolean }
 
 /** One line of an order, as it was sold, and the units `left` to refund. `found: false`: the store answered nothing for that id. */
 export type CardLineFacts =

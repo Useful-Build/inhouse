@@ -569,7 +569,7 @@ export type WriteToolInfo = {
 // ---- The facts an approval card shows ----
 export type {
   CardFactsRequest, CardStockIds, CardStockRequest, CardStockFacts, RestockAs, RefundAsk,
-  CardOrderFacts, CardVariantFacts, CardFacts, CardLineFacts, RefundProblem, CardPaymentFacts, CardRefundFacts,
+  CardOrderFacts, CardVariantFacts, CardFacts, CardLineFacts, RefundProblem, CardPaymentFacts, CardRefundFacts, CardDiscountFacts,
 } from './card-contract.ts'
 
 /** The longest string `cardFacts` answers, in UTF-8 bytes of its JSON (as the read tools' caps). */

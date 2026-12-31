@@ -534,17 +534,17 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           const now = await routinesNow()
           const routines: RoutineEvidence[] = []
           const mine = now.live.filter((x) => ofRepeat(x.id))
-          // Who made each (route 52 doesn't say): the routine row's creator, from D1.
-          const creators = new Map<string, string>()
+          // Who made each and its instruction (route 52 gives neither): the routine row's, from D1.
+          const rowsOf = new Map<string, { creatorId: string; instruction: string }>()
           if (mine.length > 0) {
-            for (const row of await d.sql(`SELECT id, creator_id FROM routines WHERE id IN (${mine.map((x) => sqlString(x.id)).join(', ')})`)) creators.set(String(row.id), String(row.creator_id))
+            for (const row of await d.sql(`SELECT id, creator_id, instruction FROM routines WHERE id IN (${mine.map((x) => sqlString(x.id)).join(', ')})`)) rowsOf.set(String(row.id), { creatorId: String(row.creator_id), instruction: String(row.instruction) })
           }
           for (const r of mine) {
             const def = r.def as { name?: unknown; what?: unknown; freq?: unknown; day?: unknown; time?: unknown }
             if (typeof def.name !== 'string' || typeof def.what !== 'string' || typeof def.freq !== 'string' || typeof def.day !== 'string') throw new Error(`routine ${r.id} (route 52) is of an unknown shape`)
-            const creatorId = creators.get(r.id)
-            if (!creatorId) throw new Error(`routine ${r.id} has no creator row`)
-            routines.push({ id: r.id, name: def.name, what: def.what, freq: def.freq, day: def.day, time: clockOf(def.time), enabled: now.enabled[r.id] === true, creatorId, runs: await runsOf(r.id) })
+            const row = rowsOf.get(r.id)
+            if (!row) throw new Error(`routine ${r.id} has no creator row`)
+            routines.push({ id: r.id, name: def.name, what: def.what, instruction: row.instruction, freq: def.freq, day: def.day, time: clockOf(def.time), enabled: now.enabled[r.id] === true, creatorId: row.creatorId, runs: await runsOf(r.id) })
           }
           return {
             toolCalls: [...results.flatMap((r) => r.toolCalls), ...(follow.toolCalls ?? [])],
