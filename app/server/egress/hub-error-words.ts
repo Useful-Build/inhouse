@@ -26,12 +26,22 @@ export const HUB_ERROR_HINTS: Partial<Record<HubErrorCode, string>> = {
   invalid_args: 'Inhouse: the tool refused these arguments. If an argument is named after "argument", fix that one; otherwise check the call against the tool\'s input schema (tool search loads it). Then try once more; if it fails again, tell the person what you couldn\'t do.',
 }
 
+/** Nothing tells the agent an Admin has added a permission: only a call notices, which "Don't retry" would stop. */
+const CHECK_ONCE = 'If the person says it has been added, call this once to check.'
+/** The discount codes' read asks Shopify for no new grant, so a call can't notice: the next refresh does. */
+const SHOWS_LATER = 'Once an Admin adds it, it can take up to half a day to show here.'
+
+/** Store analytics alone needs two things at Shopify, and its refusal doesn't say which is missing, so both are named. */
+const ANALYTICS_HINT =
+  "Inhouse: nothing was read, because Shopify analytics needs two things on Inhouse's Shopify app and at least one is missing: the read_reports permission, and level 2 protected customer data access (name, email, address and phone). If read_reports is already there, it's the customer data access. Don't retry; tell the person both, and that an Admin adds them in the app's settings at Shopify, and carry on with the rest. " + CHECK_ONCE
+
 /**
  * What to do when a Shopify read's permission is missing, by the permission's name: which one, and who adds it. The
  * general `scope_mismatch` hint names neither, and an agent left to guess won't say a permission is the reason.
  */
 export const missingPermissionHint = (scope: string): string =>
-  `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.`
+  scope === 'read_reports' ? ANALYTICS_HINT
+    : `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest. ${scope === 'read_discounts' ? SHOWS_LATER : CHECK_ONCE}`
 
 /** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS, then the hint. */
 export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number; missingScope?: string }): string {

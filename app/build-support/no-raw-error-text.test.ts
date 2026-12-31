@@ -92,6 +92,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['hub/connections/read.ts', 'refusedArgOf(res.error.message, args, tool.inputSchema)', 'keeps only a plain key the call sent or the schema declares, never other text'],
   ['hub/packs/ecommerce-shopify/write/core.ts', "result.error.message.includes('ACCESS_DENIED')", "a WriteResult's HubError text (not a caught error), which holds Shopify's error codes only and is the one place they are kept; tested for one code, never logged, stored or returned here"],
   ['hub/packs/ecommerce-shopify/tools/discounts-search.ts', "r.error.message.includes('ACCESS_DENIED')", "a HubResult's HubError text (not a caught error), which holds Shopify's error codes only; tested for one code and replaced by our own fixed words, never logged or returned"],
+  ['hub/packs/ecommerce-shopify/tools/analytics-query.ts', "r.error.message.includes('ACCESS_DENIED')", 'as above'],
   ['hub/packs/ecommerce-shopify/test-kit.ts', 'parsed.error.message', 'a test kit, never in the deployed hub'],
   ['server/egress/deny.ts', 'e => console.log(e)', '`e` is the structured log entry, not an error'],
   ['server/egress/webfetch.ts', 'log: e => console.log(e)', 'as above'],

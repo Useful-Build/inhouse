@@ -114,6 +114,8 @@ function refundProblem(a: RefundArgs, f: CardFactsView): string | null {
     case 'transactions': return `Inhouse couldn’t match that amount to the order’s payments, ${nothing} It has to be refunded in Shopify.`
     case 'restock_part_fulfilled': return `Some units of a line have shipped and some haven’t, so it isn’t clear which would go back in stock, ${nothing} Propose the refund without a restock, and the stock change on its own.`
     case 'shipping_changed': return `A line’s restockAs doesn’t fit what has shipped, ${nothing} A line goes back as a cancel only while none of its units has shipped, and as a return only once they all have. Read the order again and tell the person if an item has shipped.`
+    case 'restocked_by_return': return `A return on this order already put units of one of these items back in stock, and a restock here may add them a second time, ${nothing} Propose the refund without a restock. If other units of the item came back too, propose that stock change on its own.`
+    case 'returns_uncounted': return `Inhouse can’t read all of this order’s returns, so it can’t tell whether these units are back in stock already, ${nothing} Most likely, Inhouse’s write app doesn’t have the read_returns permission, which an Admin can add in Shopify. Tell the person that. Propose the refund without a restock. If the units aren’t back in stock yet, propose that stock change on its own.`
   }
 }
 

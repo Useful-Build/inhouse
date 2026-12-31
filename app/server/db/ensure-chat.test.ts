@@ -1,9 +1,11 @@
 // PR 5, ask G: `ensureChat` on the migrated D1 (0005's service rows, 0100's chats). Ways it can fail, written down
 // first: the system member can't own a chat; a second call makes a second row or changes the first one's title; an id
-// that belongs to another owner is silently shared; a member that doesn't exist owns a chat.
+// that belongs to another owner is silently shared; a member that doesn't exist owns a chat. And reading a chat's name: an
+// older one shows the `<title>` tags it was saved in, or one the person typed loses its own.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ensureChat } from './chats.ts'
+import { openStores } from './stores.ts'
 
 const db = env.DB
 const chatRow = (id: string) => db.prepare('SELECT id, owner_id, title, pinned, deleted_at_ms, created_at_ms, last_at_ms, rev FROM chats WHERE id = ?').bind(id).first()
@@ -28,4 +30,13 @@ describe('ensureChat (G)', () => {
     await expect(ensureChat(db, { id: 'c_ensure_ada', ownerId: 'm_system', title: 'x' }, 2000)).rejects.toThrow('belongs to another owner')
     expect(await chatRow('c_ensure_ada')).toMatchObject({ owner_id: 'm_ensure_ada', title: 'Ada\'s chat' })
   })
+})
+
+it('a name saved in its <title> tags reads without them, in the list too; one the person typed stays as typed', async () => {
+  const { chats } = openStores(env)
+  await ensureChat(db, { id: 'c_ensure_tags', ownerId: 'm_ensure_ada', title: '<title>Weekly stock check</title>' }, 3000)
+  expect(await chats.get('c_ensure_tags')).toMatchObject({ title: 'Weekly stock check', customTitle: null })
+  expect((await chats.list({ ownerId: 'm_ensure_ada', deleted: false, limit: 1, after: null }))[0]).toMatchObject({ id: 'c_ensure_tags', title: 'Weekly stock check' })
+  await db.prepare("UPDATE chats SET custom_title = '<title>Mine</title>' WHERE id = 'c_ensure_tags'").run()
+  expect(await chats.get('c_ensure_tags')).toMatchObject({ title: '<title>Mine</title>', customTitle: '<title>Mine</title>' })
 })

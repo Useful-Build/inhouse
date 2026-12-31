@@ -32,7 +32,9 @@ const NONE = 'No apps are connected yet.'
 const OFF_HEAD = 'Switched off for this task: '
 /** The built-in apps that are set up but stopped, and why. */
 const STOPPED_HEAD = 'Set up but not usable now: '
-const STOPPED = (app: string): string => `${STOPPED_HEAD}${app}. Don't call it and don't say it isn't connected: tell the person why it can't be used now. An admin can fix that in Plugins > Connectors.`
+const BY_SUPPORT = 'its login needs fixing, which only Inhouse support can do'
+const STOPPED = (app: string): string => `${STOPPED_HEAD}${app}. Don't call it and don't say it isn't connected: tell the person why it can't be used now.`
+  + (app.includes(BY_SUPPORT) ? '' : " An Admin can fix that on its page in Plugins > Connectors (or the person can, if it's their own connection).")
 /** v7: the Scripts line, while Shopify is connected (code mode is Shopify's module). Written out here. */
 const SCRIPTS = 'Scripts: when a question needs many records (counts, totals, rankings, "which of all", a join across tools), '
   + 'write one short script with `code_run` instead of calling tools page by page; it returns only the small answer you build. '
@@ -77,7 +79,7 @@ function expected(accounts: AccountSummary[] | null, channels: string[]): string
     && (a.status.state === 'failed' || (a.status.state === 'active' && (a.status.paused || a.status.needsReconnect))))
   const last = halted.at(-1)
   if (names.length === 0 && last === undefined && accounts.some(a => !(a.accountId in NAMES) && a.accountId !== SLACK && live(a))) return ''
-  const lines = [last !== undefined ? STOPPED(`Shopify (${last.status.state === 'active' && !last.status.needsReconnect ? 'paused by the team' : 'its login needs fixing'})`) : names.length === 0 ? NONE : `Connected apps: ${joinRef(names)}${TAIL}`]
+  const lines = [last !== undefined ? STOPPED(`Shopify (${last.status.state === 'active' && !last.status.needsReconnect ? 'paused by the team' : BY_SUPPORT})`) : names.length === 0 ? NONE : `Connected apps: ${joinRef(names)}${TAIL}`]
   if (names.includes('Shopify')) lines.push(SCRIPTS)
   const slack = accounts.some(a => a.accountId === 'mcp:teamslack' && live(a))
   const ok = [...new Set(channels.filter(c => /^[a-z0-9_-]+$/.test(c) && c.length <= 80))].sort()
@@ -225,10 +227,12 @@ describe('turnSystemPrompt, per turn from the gateway and the channel list', () 
     })
 
     it("a store that is paused, or whose login needs fixing, is set up and says why, never that it isn't connected", async () => {
-      for (const [status, why] of [[{ paused: true }, 'paused by the team'], [{ needsReconnect: true }, 'its login needs fixing'], [{ state: 'failed' }, 'its login needs fixing'], [{ paused: true, needsReconnect: true }, 'its login needs fixing']] as const) {
+      for (const [status, why] of [[{ paused: true }, 'paused by the team'], [{ needsReconnect: true }, BY_SUPPORT], [{ state: 'failed' }, BY_SUPPORT], [{ paused: true, needsReconnect: true }, BY_SUPPORT]] as const) {
         const alone = await run([account('shopify:store', status)], [], [])
         expect(alone.text, why).toContain(`Set up but not usable now: Shopify (${why}).`)
         expect(alone.text).not.toContain(NONE)
+        // No Admin can fix the store's login in the product; a pause is theirs to lift.
+        expect(alone.text.includes('An Admin can fix that on its page'), why).toBe(why !== BY_SUPPORT)
         expect(alone.apps).toEqual([])
         const beside = await run([account('shopify:store', status)], [klaviyo], [])
         expect(beside.text, why).toContain(`Set up but not usable now: Shopify (${why}).`)
@@ -438,7 +442,7 @@ describe('the version sent, on every path', () => {
       [deps(async () => ({ ok: true, value: [account('mcp:teamslack')] }), { channels: async () => { throw new Error('d1') } }), 'channels failed', []],
     ] as const) {
       const p = await turnSystemPrompt(d, 't_v3')
-      expect(p.version, label).toBe(36)
+      expect(p.version, label).toBe(37)
       expect(p.text, label).not.toBe(SYSTEM_PROMPT_V2)
       // The apps the built line named, so a v3 turn that named no store can't pass as one that did.
       expect(p.apps, label).toEqual(apps)
@@ -520,6 +524,9 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     const p1 = await turnSystemPrompt(shopOff.deps, 't_off1')
     expect(p1.text).not.toContain('`shopify_order_tag_add`')
     expect(p1.text).toContain('`slack_channel_post`')
+    // Its change is on, so it's never told as switched off for an Admin to switch on.
+    expect(/These are switched off: (.*?)\. Asked/.exec(p1.text)![1]).not.toContain('add tags to orders')
+    expect(p1.text).not.toContain('Inhouse makes no other change to the store')
     expect(p1.actions).toBe(true)
     const slackOff = withOff(['mcp:teamslack'])
     const p2 = await turnSystemPrompt(slackOff.deps, 't_off2')
@@ -542,7 +549,7 @@ describe('the Actions line: the agent says it can act exactly when an operation 
       expect(off.text, h).not.toMatch(CLAIM)
       expect(off.text.endsWith(NO_ACTIONS_LINE), h).toBe(true)
       const none = await turnSystemPrompt({ ...depsFor(h, async () => both), off: new Set() }, 't_unknown_none')
-      expect(none, h).toEqual({ text: fallbackPrompt(actingLine(both)), version: 36, apps: null, actions: true })
+      expect(none, h).toEqual({ text: fallbackPrompt(actingLine(both)), version: 37, apps: null, actions: true })
     }
   })
 
@@ -568,7 +575,7 @@ describe('the Actions line: the agent says it can act exactly when an operation 
       await vi.advanceTimersByTimeAsync(PROMPT_READ_DEADLINE_MS)
       const p = await built
       // The accounts were read beside the operations (in parallel); the channels, read after, aren't started past the deadline.
-      expect(p).toEqual({ text: systemPromptV3(`Connected apps: Shopify${TAIL}\n${SCRIPTS}`, ACTIONS_UNREAD_LINE), version: 36, apps: ['Shopify'], actions: false })
+      expect(p).toEqual({ text: systemPromptV3(`Connected apps: Shopify${TAIL}\n${SCRIPTS}`, ACTIONS_UNREAD_LINE), version: 37, apps: ['Shopify'], actions: false })
       expect(channels).not.toHaveBeenCalled()
       expect(errors).toHaveBeenCalledWith({ event: 'prompt_operations_unread', turnId: 't_ops_slow', code: 'timeout' })
     } finally {
@@ -586,17 +593,17 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     expect(p.text).toContain("Which other changes are switched on couldn't be checked for this message.")
     expect(p.text).not.toContain("Nothing else in the brand's apps can be changed")
     // Read, the line says it as before.
-    expect((await turnSystemPrompt({ ...d, operations: async () => [] }, 't_ops_read')).text).toContain("Nothing else in the brand's apps can be changed; for anything else, say you can't do it here.")
+    expect((await turnSystemPrompt({ ...d, operations: async () => [] }, 't_ops_read')).text).toContain("These are switched off: ")
   })
 
   it('literal: an enabled operation on the built path and on the fallback', async () => {
     quiet()
     const on = await turnSystemPrompt(depsFor('ok', async () => ['shopify.order.tag_add']), 't_on')
-    expect(on).toMatchObject({ version: 36, actions: true })
+    expect(on).toMatchObject({ version: 37, actions: true })
     expect(on.text).toBe(`${SYSTEM_PROMPT_V1}\n\nConnected apps: Shopify${TAIL}\n${SCRIPTS}\n${CH('#ops')}\n\n${actingLine(['shopify.order.tag_add'], [], true)}`)
     const fb = await turnSystemPrompt(depsFor('failed', async () => ['slack.channel.post']), 't_fb')
     // Its text isn't the static v2's (it names an operation), so it reports the current version, not 2.
-    expect(fb).toEqual({ text: fallbackPrompt(actingLine(['slack.channel.post'])), version: 36, apps: null, actions: true })
+    expect(fb).toEqual({ text: fallbackPrompt(actingLine(['slack.channel.post'])), version: 37, apps: null, actions: true })
   })
 
   it('the static v2 (the builder failed outright) never claims to act', () => {

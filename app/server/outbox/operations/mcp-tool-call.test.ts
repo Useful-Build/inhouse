@@ -150,6 +150,10 @@ describe('a call that changes many records at once', () => {
     expect(recordsIn({ data: { attributes: { profiles: { data } }, relationships: { lists: { data: [{ id: '1' }, { id: '2' }] } } } })).toBe(4)
     expect(recordsIn({ data: { type: 'job', relationships: { 'object-records': { data } } } })).toBe(4)
     expect(recordsIn({ list_id: 'L1', profile_ids: ['a', 'b', 'c'] })).toBe(3)
+    // Linear's: the issues that take one change, the documents pinned, and the people added to teams.
+    expect(recordsIn({ documents: events(4), pinned: true })).toBe(4)
+    expect(recordsIn({ issues: events(3), assignee: { id: 'u' }, priority: 2 })).toBe(3)
+    expect(recordsIn({ memberships: [{ team: { id: 't' }, user: 'u1' }, { team: { id: 't' }, user: 'u2', owner: true }] })).toBe(2)
   })
 
   it('gives no count when it could say fewer than the call changes, or can\'t tell which list it is', () => {
@@ -160,6 +164,9 @@ describe('a call that changes many records at once', () => {
     expect(recordsIn({ lists: [{ id: '1' }], data: { profiles: events(500) } })).toBeNull()
     expect(recordsIn({ add: events(2), remove: events(3) })).toBeNull()
     expect(recordsIn({ events: [] })).toBeNull()
+    // Linear's label merge names two labels, never how many issues move; its bulk update may carry labels beside the issues.
+    expect(recordsIn({ sourceLabel: { id: 'a' }, targetLabel: { id: 'b' } })).toBeNull()
+    expect(recordsIn({ issues: events(3), labels: [{ op: 'add', ids: ['l'] }] })).toBeNull()
     const packed = JSON.stringify({ data: events(500) })
     expect(recordsIn({ data: { attributes: { profiles: packed }, relationships: { lists: { data: [{ id: '1' }] } } } })).toBeNull()
     expect(recordsIn({ profiles: [{ id: 'p', events: packed }] })).toBeNull()

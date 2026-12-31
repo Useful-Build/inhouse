@@ -377,6 +377,9 @@ export const usageCap = (ctx: Pick<Ctx, 'agent' | 'data'>): Money => {
 /** The alert level, percent of the cap: set in Settings, else the agent's. */
 export const usageAlertAt = (ctx: Ctx) => dollarsIn(ctx.agent.settings['s:alert']) ?? ctx.data.usage.alertAt
 
+/** No limit is set: the server reads an unset one as $0, which nobody can save, and runs nothing until there is one. */
+export const noCap = (cap: Money): boolean => cap.minor <= 0
+
 export interface CapStatus {
   /** What was spent this month: from the agent's data, never rescaled by the cap. */
   spent: Money
@@ -399,7 +402,8 @@ export function capStatus(ctx: Ctx): CapStatus {
     // Before the usage is read both are zero, and $0 of $0 is not a limit reached.
     reached: listState(ctx.data, 'usage') === 'ready'
       && ((usage.cap.minor === cap.minor ? usage.capReached : undefined) ?? spent.minor >= cap.minor),
-    bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
+    bannerText: noCap(cap) ? 'Tasks, routines and jobs are paused until an admin sets a monthly limit. Waiting drafts can still be approved.'
+      : `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
   }
 }
 
@@ -427,6 +431,7 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
   const daysLeft = Math.max(0, monthLen - days)
   const hint = !thisMonth
     ? over ? `Went over your ${capText} limit` : reached ? `Reached your ${capText} limit` : `Finished under your ${capText} limit`
+    : noCap(m.cap) ? 'No monthly limit is set'
     : reached
       ? `Spending limit reached with ${daysLeft} days of the month left`
       : days === 0
@@ -434,6 +439,7 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
         : `On track for about ${fmtMoney(moneyOf(Math.round(projected), m.total.currency), d0)} this month, ${projected > cap ? 'over' : 'under'} your limit`
   const capNote = !thisMonth
     ? `Closed at ${pctNum}% of the limit.`
+    : noCap(m.cap) ? 'No monthly limit is set. Tasks, routines and jobs are paused until an admin sets one.'
     : reached
       ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
       : `Admins get a notification at ${m.alertAt}%${m.alertsChannel ? ', and your alerts channel gets a post' : ''}. Your Inhouse agent pauses tasks, routines and jobs at the limit.`

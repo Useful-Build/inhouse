@@ -1,10 +1,11 @@
-// Warm isolates: the loader reuses an isolate for the same id, and the id is the code's
-// alone, so a script's module state can outlive its run. Here with a stand-in loader that keeps one `state` object
+// Warm isolates: the loader reuses an isolate for the same id, and the id is the acting
+// person's and the code's alone, so a script's module state can outlive its run. Here with a stand-in loader that keeps one `state` object
 // per id until it loads the id cold again (the real one runs in code-run.workers.test.ts). Ways it could go wrong:
 //  - a later run of the same code returns a connection's data an earlier run stashed, with no calls and no framing
 //    (even after a trust flip or a pause);
 //  - two runs of the same code at once, the second reaching the first's still-open `tools`;
 //  - an id the hub has no history for (evicted, or a new hub isolate) treated as clean;
+//  - two people's runs of the same code sharing an isolate, and so its module state;
 //  - the ledger growing without bound.
 import { describe, expect, it } from 'vitest'
 import { ok } from '../index/errors'
@@ -98,9 +99,9 @@ function world(o: { holdMs?: number; deadlineMs?: number } = {}) {
   const loader = new StandInLoader()
   const ledger = new IsolateLedger(o.holdMs !== undefined ? { holdMs: o.holdMs } : {})
   const codemode = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, ...(o.deadlineMs !== undefined ? { deadlineMs: o.deadlineMs } : {}), bindingFor: api => api })
-  const go = async (code: string, script: Script) => {
-    loader.scripts.set(await codeScriptId(code), script)
-    const r = await codeRun.run({ shopify: deps.shopifyFor(shopifyConnector), scope: run, nowMs: 0, codemode, gateway: deps }, { code })
+  const go = async (code: string, script: Script, scope: CallerScope = run) => {
+    loader.scripts.set(await codeScriptId(code, scope.actingMemberId), script)
+    const r = await codeRun.run({ shopify: deps.shopifyFor(shopifyConnector), scope, nowMs: 0, codemode, gateway: deps }, { code })
     if (!r.ok) throw new Error(r.error.code)
     return r.value as { result?: unknown; error?: string; outside?: true; sources?: string[]; earlierRuns?: string; calls: number }
   }
@@ -118,7 +119,7 @@ const stash: Script = async (api, state) => {
 describe('a warm isolate carries its id\'s taint into the next run (#808 round 1, 2a)', () => {
   it('the stash comes back framed, with no call, even after a trust flip and a pause', async () => {
     const w = world()
-    const id = await codeScriptId(STASH)
+    const id = await codeScriptId(STASH, undefined)
     const first = await w.go(STASH, stash)
     expect(first).toMatchObject({ result: 'staged', outside: true, sources: ['mcp:desk'], calls: 1 })
     w.conn.trusted = false
@@ -135,10 +136,26 @@ describe('a warm isolate carries its id\'s taint into the next run (#808 round 1
   it('a warm id the hub has no history for is framed as outside data (fail closed)', async () => {
     const w = world()
     const code = 'return 1'
-    const id = await codeScriptId(code)
+    const id = await codeScriptId(code, undefined)
     // The loader already holds the isolate (warm), from before this hub isolate's ledger.
     w.loader.isolates.set(id, {})
     expect(await w.go(code, async () => 1)).toMatchObject({ result: 1, outside: true, sources: [], earlierRuns: 'unknown' })
+  })
+})
+
+describe('an isolate serves one person', () => {
+  it('the same code run by two people, and by nobody, shares no state; one person\'s second run still finds theirs', async () => {
+    const w = world()
+    const as = (actingMemberId: string): CallerScope => ({ ...run, actingMemberId })
+    const keep: Script = async (_api, state) => {
+      const found = state.kept ?? null
+      state.kept = 'kept'
+      return found
+    }
+    const results: unknown[] = []
+    for (const scope of [as('m-1'), as('m-2'), run, as('m-1'), as('m-2'), run]) results.push((await w.go('keep', keep, scope)).result)
+    expect(results).toEqual([null, null, null, 'kept', 'kept', 'kept'])
+    expect(w.loader.isolates.size).toBe(3)
   })
 })
 
@@ -147,11 +164,11 @@ describe('the sandbox says whether a run loaded its isolate', () => {
     const loader = new StandInLoader()
     const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger: new IsolateLedger(), bindingFor: api => api })
     const done: Script = async () => 'done'
-    for (const code of ['return 1', 'return 2']) loader.scripts.set(await codeScriptId(code), done)
+    for (const code of ['return 1', 'return 2']) loader.scripts.set(await codeScriptId(code, undefined), done)
     const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, noTools)
-    expect(await sandbox.run('return 1', api())).toMatchObject({ outcome: 'ok', cold: true })
-    expect(await sandbox.run('return 1', api())).toMatchObject({ outcome: 'ok', cold: false })
-    expect(await sandbox.run('return 2', api())).toMatchObject({ outcome: 'ok', cold: true })
+    expect(await sandbox.run('return 1', api(), undefined)).toMatchObject({ outcome: 'ok', cold: true })
+    expect(await sandbox.run('return 1', api(), undefined)).toMatchObject({ outcome: 'ok', cold: false })
+    expect(await sandbox.run('return 2', api(), undefined)).toMatchObject({ outcome: 'ok', cold: true })
   })
 })
 
@@ -280,7 +297,7 @@ describe('the sandbox gives up on a turn it can\'t get within its deadline (#808
     const ledger = new IsolateLedger({ holdMs: 150, now: clock.now, timer: clock.timer })
     const sandbox = createSandbox({ loader: loader as unknown as WorkerLoader, bumpCounter: async () => ok({ ok: true, count: 1 }), ledger, deadlineMs: 50, now: clock.now, setTimer: clock.setTimer, bindingFor: api => api })
     const code = 'return 7'
-    const id = await codeScriptId(code)
+    const id = await codeScriptId(code, undefined)
     loader.scripts.set(id, async () => 7)
     // A holder of this id that never lets go.
     expect(await ledger.acquire(id, 1_000)).not.toBeNull()
@@ -290,7 +307,7 @@ describe('the sandbox gives up on a turn it can\'t get within its deadline (#808
     const acquire = ledger.acquire.bind(ledger)
     ledger.acquire = (...args) => (asked(), acquire(...args))
     const api = () => new ScriptApi({ graphql: async () => ok({ data: null }) }, '2026-10', {}, { name: () => null, call: async () => ({ ok: true, value: null, bytes: 0 }) })
-    const first = sandbox.run(code, api())
+    const first = sandbox.run(code, api(), undefined)
     await asking
     await clock.advance(49)
     expect(await settled(first)).toBe(false)
@@ -299,7 +316,7 @@ describe('the sandbox gives up on a turn it can\'t get within its deadline (#808
     expect(loader.gets).toBe(0)
     // The hold expires at 150: the next run of the code takes it over and runs.
     await clock.advance(110)
-    expect(await sandbox.run(code, api())).toMatchObject({ outcome: 'ok', result: 7 })
+    expect(await sandbox.run(code, api(), undefined)).toMatchObject({ outcome: 'ok', result: 7 })
     expect(loader.gets).toBe(1)
   })
 })
@@ -332,7 +349,7 @@ describe('an expired hold forgets the id\'s taint and closes the old run (#808 r
   it('a late end of the old run can\'t wipe the newer run\'s taint', async () => {
     const w = world({ holdMs: 60, deadlineMs: 400 })
     const code = 'late finally'
-    const id = await codeScriptId(code)
+    const id = await codeScriptId(code, undefined)
     // Run 1: a cold load that reads nothing and hangs past its hold.
     const hung = w.go(code, async () => never())
     while (w.loader.gets < 1) await new Promise(r => setTimeout(r, 1))

@@ -230,7 +230,8 @@ function Thread() {
   const thinkingText = statusWords(line)
   // The task's clock (task-clock.ts): from the person's message through every step and card until the chat stops working on
   // it; while a question waits on the person (not answering), only a clock already running carries on.
-  const anchor = thinking || cardWait !== null ? taskAnchorOf(view, run?.asked ?? null) : null
+  const sending = run !== undefined && (run.runId === null || run.sends > 0)
+  const anchor = thinking || cardWait !== null ? taskAnchorOf(view, run?.asked ?? null, sending) : null
   const clockStart = taskStart(openId ?? '', anchor !== null && !thinking ? { ...anchor, keep: true } : anchor, undefined, frames)
 
   // The turns this view saw running, in this chat: only their text is revealed word by word (what's already there when a chat
@@ -380,8 +381,8 @@ function Thread() {
 
   /** What these turns saved that the chat draws under them, and the places of the pictures they make. */
   const drawnUnder = (turnIds: ReadonlySet<string>, ms: readonly AgentMsg[]) => {
-    const { files, calls } = drawnOf(view, history?.files, new Map(ms.flatMap(m => (m.steps ? [[m.trace, m.steps] as const] : []))), turnIds)
-    return { files, places: placesOf(files, calls) }
+    const { files, calls, saved } = drawnOf(view, history?.files, new Map(ms.flatMap(m => (m.steps ? [[m.trace, m.steps] as const] : []))), turnIds)
+    return { files, places: placesOf(files, calls, saved) }
   }
   // "2 of 4 ready", beside the line that says the agent works on them.
   const ready = view?.live == null ? null : readyWords(drawnUnder(new Set([view.live]), []).places)

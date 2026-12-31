@@ -8,7 +8,7 @@
 // leads with money isn't told what its cost adds up.
 import { describe, expect, it } from 'vitest'
 import { headlineOf } from '../../../../shared/today-headline.ts'
-import { MORNING_CHECK_PROMPT_V11 } from './morning-check.ts'
+import { MORNING_CHECK_PROMPT_V12 } from './morning-check.ts'
 import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../../../prompt/routines/common.ts'
 import { GAP_AREAS, ITEMS_MAX, KIND_KEYS, MorningCheckResultSchema, PROBLEM_KEYS, PROBLEM_KINDS, READ_UNITS, morningCheckWireSchema } from '../../../../shared/contract/today.ts'
 import { CHECK_TOOLS, CHECK_TOOL_NAMES, MEASURES } from '../../../../shared/contract/today-kinds.ts'
@@ -16,7 +16,7 @@ import { LEAD_KINDS } from '../../../../shared/contract/picks.ts'
 import { LEADS } from '../../../../shared/picks.ts'
 import { SYSTEM_ROUTINE_PROMPTS } from '../../../routines/prompts.ts'
 
-const PROMPT = MORNING_CHECK_PROMPT_V11
+const PROMPT = MORNING_CHECK_PROMPT_V12
 /** Every kind but low stock, which the server works out itself (server/stock/card.ts). */
 const ASKED_KEYS = KIND_KEYS.filter(k => k !== 'low-stock')
 const AMBER = 'Amber'

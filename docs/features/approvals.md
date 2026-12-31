@@ -338,7 +338,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             notice with them ("An approved change was stopped"); a press with nothing left to stop shows the card as it is now; in the demo a batch goes out 20 at
             a time, so one over 20 can be stopped; a batch that needs a check offers "Check each change", which opens the list with It went out
             and It didn't go out on each unclear item (route 124 with its position), never all at once; the list's
-            answers go once the card stops waiting; a batch stopped before all of it ran is "Partly done", stays in view in its
+            answers go once the card stops waiting; a batch going out that tried none of its changes for 10 minutes (an
+            outage) sends no more: what hadn't gone out moves to a new card to approve, with the notice every stopped batch gets; a batch stopped before all of it ran is "Partly done", stays in view in its
             chat and says how many never ran apart from those that failed ("Sent. 3 of 12 went out. 1 didn’t go out. 8 didn’t
             run."), and its notice counts what needs a check and what didn’t go out; one call whose orders partly went out,
             with none unclear, names them ("Order 1 went out. Order 2 didn’t.") and takes only "Got it"; a change already
@@ -375,12 +376,13 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             $10.00), and its line on the customer's email says what is asked ("Shopify is asked to email the customer about the
             refund: yes"), as whether the order has an address isn't read; a refund Shopify would refuse as it is
             (another amount than its own, tax and discounts counted, more units than are left, another currency, no payment,
-            a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Gives money to the
+            a restock of a line shipped in part or asked for as a cancel or a return when it isn't one, a restock of a shipped
+            item a return already put units of back in stock, or on an order whose returns can't all be read, or a line an earlier step of the same card refunds) makes no card: the agent is told why, with Shopify's own amount; a single card keeps its sensitive facts as one quiet line ("Gives money to the
             customer, can't be taken back.": what reaches them is the money, and the email line above says whether they're emailed)
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark; a second batch stopped halfway: the
             store's count is the card's, and an Admin who neither asked nor approved is refused),
-            server/outbox/batch/stop-rest.test.ts and the server/outbox/write-safety property tests (a stop at every point of a pass,
+            server/outbox/batch/stop-rest.test.ts, server/outbox/batch/revive.test.ts (cut off by an outage) and the server/outbox/write-safety property tests (a stop at every point of a pass,
             throttled, with a Pause, a lost pass, a pass that ends beside it, a whole fix's step), src/screens/chat/AskCard.stop.test.ts,
             src/screens/approvals/board.test.ts,
             src/agent/mock-actions.test.ts and e2e/actions-demo-phone.spec.ts (the demo's batches in their chat and
@@ -561,9 +563,14 @@ Approvals: answer a return request and process a return
             card says "This is the restock: don’t also restock these units with a refund or a stock add." It isn't sent
             when a refund made outside the return already put units of one of its items back ("...Processing it here
             may add them a second time."), or when the order has more refunds than that check reads ("This return
-            can’t be checked from here... It has to be processed in Shopify."). A closed return Shopify refuses says "...it may need reopening in Shopify
+            can’t be checked from here... It has to be processed in Shopify."). The other way round, a refund that would
+            restock a shipped item isn't sent once a return put any unit of that item back ("A return on this order already
+            put units of one of these items back in stock. Restocking the item with this refund may add them a second
+            time."), or when the order's returns can't all be read ("Inhouse can’t read all of this order’s returns...", and
+            that its write app most likely lacks the read_returns permission, which an Admin can add in Shopify): the
+            same refund without a restock goes out. A closed return Shopify refuses says "...it may need reopening in Shopify
             first." A fix card processes each return once: a second step for the same return makes no card
-  Covered:  hub/outbox-entry/shopify-returns.test.ts (each refusal, a lost answer and a timed-out send, the email, the
+  Covered:  hub/outbox-entry/shopify-returns.test.ts (each refusal, a refund's restock after a return, a lost answer and a timed-out send, the email, the
             input's fields for any return, a missing permission), hub/outbox-entry/shopify-ops.test.ts,
             server/packs/ecommerce-shopify/operations/returns-shipping.test.ts (the cards, the words, no grant),
             server/outbox/operations/operations.test.ts, server/today/can.test.ts, server/outbox/demo-parity.test.ts,
@@ -571,7 +578,9 @@ Approvals: answer a return request and process a return
   Gaps:     nothing here ran against a real store: whether Shopify processes a closed return without reopening it isn't
             proven (a refusal says it may need reopening); units added by a plain stock change before processing can't
             be seen in the store, so only the words warn of them; a refund that restocked other units of the same order
-            line stops the processing too; a return's damaged or missing items can't be processed without a restock;
+            line stops the processing too, and a return that restocked other units of a line stops a refund's restock of it;
+            a store whose write app may not read returns gets no refund with a restock of a shipped item on an order that
+            has any return; a return's damaged or missing items can't be processed without a restock;
             all of a return's units go to one location; no E2E drives these three
 
 Approvals: mark an order shipped and add or fix tracking
@@ -603,7 +612,6 @@ Approvals: mark an order shipped and add or fix tracking
             server/outbox/group/group.test.ts (one shipment to a card), server/prompt/actions.test.ts (Admin only)
   Gaps:     nothing here ran against a real store; one shipment and one tracking number at a time (no part shipments,
             no several packages); an order that ships from two of the brand's locations has to be marked in Shopify;
-            the agent's order reads don't show a shipment's tracking, so it takes the number to replace from the person;
             no E2E drives these two
 
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,

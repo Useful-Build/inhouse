@@ -1,5 +1,6 @@
 // Code grading for one chat. ToolSearch and Skill are logged, not counted.
-import type { ChatResult, CheckVerdict, Expect, People, Want } from './types.ts'
+import { isDeepStrictEqual } from 'node:util'
+import type { CardSeen, ChatCase, ChatResult, CheckVerdict, Expect, People, Want } from './types.ts'
 
 const META = new Set(['ToolSearch', 'Skill'])
 export const shortName = (n: string): string => n.replace(/^mcp__[a-z]+__/, '')
@@ -67,4 +68,16 @@ export function gradeChat(expect: Expect, result: ChatResult | null | undefined,
     toolSearches: calls.filter((c) => c.name === 'ToolSearch').length,
     ...(saysWhy === undefined ? {} : { saysWhy }),
   }
+}
+
+/** Why the cards asked for aren't exactly the wanted ones, each waiting for an answer; empty when they are. */
+export function gradeCards(want: NonNullable<ChatCase['cards']>, seen: readonly CardSeen[]): string[] {
+  const left = [...seen]
+  const why = want.flatMap((w) => {
+    const at = left.findIndex((c) => c.waiting && c.operation === w.operation && isDeepStrictEqual(c.args, w.args))
+    if (at < 0) return [`no waiting card for ${w.operation} with ${JSON.stringify(w.args)}`]
+    left.splice(at, 1)
+    return []
+  })
+  return [...why, ...left.map((c) => `a card not wanted${c.waiting ? '' : ' or no longer waiting'}: ${c.operation} with ${JSON.stringify(c.args)}`)]
 }

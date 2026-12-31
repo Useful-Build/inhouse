@@ -371,7 +371,7 @@
     {
       "name": "discounts_search",
       "connector": "shopify",
-      "description": "List the store's discount codes, newest first. The store hasn't given Inhouse the read_discounts permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. Filters (all optional): status (active, scheduled, ended) and code (one code in full; on its own, an empty list means the store doesn't have it). Returns at most `first` codes (1 to 20, default 10) and nextCursor; pass it as `after` with the same filters for the next page. Each: code, status, kind (percent, amount, buy_x_get_y, free_shipping, app), percentOff or amountOff in minor units, startsAt, endsAt (null: no end), uses so far (it can run a little behind the orders), usageLimit in all (null: no limit), oncePerCustomer and moreCodes (how many other codes share the same discount and end with it). Automatic discounts, which need no code, aren't in it. Which customers a code is for is never available.",
+      "description": "List the store's discount codes, newest first. The store hasn't given Inhouse the read_discounts permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app, and then it can take up to half a day to show here: tell the person that. Filters (all optional): status (active, scheduled, ended) and code (one code in full; on its own, an empty list means the store doesn't have it). Returns at most `first` codes (1 to 20, default 10) and nextCursor; pass it as `after` with the same filters for the next page. Each: code, status, kind (percent, amount, buy_x_get_y, free_shipping, app), percentOff or amountOff in minor units, startsAt, endsAt (null: no end), uses so far (it can run a little behind the orders), usageLimit in all (null: no limit), oncePerCustomer and moreCodes (how many other codes share the same discount and end with it). Automatic discounts, which need no code, aren't in it. Which customers a code is for is never available.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -447,7 +447,7 @@
     {
       "name": "analytics_query",
       "connector": "shopify",
-      "description": "Store analytics as one table. sales metrics: total_sales, net_sales, gross_sales, orders, average_order_value, discounts, taxes, shipping_charges, net_items_sold, customers, new_customers, returning_customers, returning_customer_rate; groupings: sales_channel, product_title, product_type, product_vendor, shipping_country, new_or_returning_customer, referring_channel. sessions metrics: sessions, online_store_visitors, conversion_rate, added_to_cart_rate, reached_checkout_rate, bounce_rate, pageviews, sessions_that_completed_checkout; groupings: session_device_type, session_country, referrer_source, referring_channel, traffic_type. Returns columns and rows (cells in column order): by time oldest first, every period of the range (empty: 0 or null); else largest first by the first metric. more: true: rows were left out (by time the oldest, else the smallest), so not the whole range: raise limit or group by week or month. Money is a decimal in the store's currency. No table names a customer, an order or a visitor.",
+      "description": "Store analytics as one table. sales metrics: total_sales, net_sales, gross_sales, orders, average_order_value, discounts, taxes, shipping_charges, net_items_sold, customers, new_customers, returning_customers, returning_customer_rate; groupings: sales_channel, product_title, product_type, product_vendor, shipping_country, new_or_returning_customer, referring_channel. sessions metrics: sessions, online_store_visitors, conversion_rate, added_to_cart_rate, reached_checkout_rate, bounce_rate, pageviews, sessions_that_completed_checkout; groupings: session_device_type, session_country, referrer_source, referring_channel, traffic_type. Columns and rows: by time every period, oldest first (empty: 0 or null); else largest first by first metric. more: true: rows left out (by time the oldest, else the smallest): raise limit or group by week or month. Ranges are in the store's own time zone (order and sales reads: the brand's). Report numbers can differ a little from sums over orders. Money: decimals in store currency.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -604,15 +604,15 @@
   "shopify ready, a grant known to hold no optional scope: the descriptions that change": [
     {
       "name": "customer_lookup",
-      "description": "Look up one customer, by their email or by the name of an order they placed: their name, email, how many orders, what they spent and their latest orders. The store hasn't given Inhouse the read_customers permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that."
+      "description": "Look up one customer, by their email or by the name of an order they placed: their name, email, how many orders, what they spent and their latest orders. The store hasn't given Inhouse the read_customers permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. If the person says it has been added, call this once to check."
     },
     {
       "name": "disputes_search",
-      "description": "List Shopify Payments chargebacks and inquiries: each case's status, amount, reason, order and the deadline to send evidence. The store hasn't given Inhouse the read_shopify_payments_disputes permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that."
+      "description": "List Shopify Payments chargebacks and inquiries: each case's status, amount, reason, order and the deadline to send evidence. The store hasn't given Inhouse the read_shopify_payments_disputes permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. If the person says it has been added, call this once to check."
     },
     {
       "name": "analytics_query",
-      "description": "Store analytics as one table: sales, orders, visits and conversion over a period, in total or grouped by day, week, month, product, channel and more. The store hasn't given Inhouse the read_reports permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that."
+      "description": "Store analytics as one table: sales, orders, visits and conversion over a period, in total or grouped by day, week, month, product, channel and more. Shopify asks for two things on Inhouse's Shopify app before it answers: read_reports and level 2 protected customer data access (name, email, address and phone). The store hasn't given Inhouse the read_reports permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. If the person says it has been added, call this once to check."
     }
   ]
 }

@@ -390,6 +390,11 @@ describe('delete and restore (test 4)', () => {
 })
 
 describe('the chat-title rule (test 5, OC 2)', () => {
+  it("an older task's name shows without the <title> tags it was saved in", async () => {
+    const x = await output(await newChat(A, '<title>Weekly stock check</title>'), 'x.csv', 'x,1\n', 'text/csv')
+    expect((await listAll(personPrincipal(A, 'member'))).find(f => f.id === x)!.from).toBe('Task: Weekly stock check')
+  })
+
   it("the owner sees the chat's title and link; anyone else sees who made it, no title, no link", async () => {
     const chat = await newChat(A, 'Refunds for Ann only')
     const x = await output(chat, 'x.csv', 'x,1\n', 'text/csv')

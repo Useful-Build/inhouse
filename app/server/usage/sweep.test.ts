@@ -70,8 +70,8 @@ describe('usage-sweep', () => {
     expect(result).toEqual({ done: true })
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'usage_sweep', candidates: 2, settled: 0, unsettled: 2, failed: 0, readerWired: false }))
     warn.mockRestore()
-    // Failure 4: the next pass, an hour on.
-    expect(scheduled).toEqual([{ id: SWEEP_TASK_ID, kind: 'usage-sweep', dueAtMs: T + 60 * MIN }])
+    // Failure 4: booked before the work, as a pass that failed; then the next pass, an hour on.
+    expect(scheduled).toEqual([{ id: SWEEP_TASK_ID, kind: 'usage-sweep', dueAtMs: T + MIN / 2, payload: undefined, attempts: 1 }, { id: SWEEP_TASK_ID, kind: 'usage-sweep', dueAtMs: T + 60 * MIN }])
     expect(await monthRow()).toMatchObject({ spent_micro: 100_000, reserved_micro: 1_000_000 })
     // Reserved 3 h ago, past 45 + 15 + 60 minutes: tA, tB, tC hold budget nobody settled.
     expect(await usageStranded(() => T).check({ env, stores: openStores(env) })).toEqual({ ok: false, detail: '3 turns hold budget past the sweep window' })

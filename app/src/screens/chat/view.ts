@@ -451,10 +451,10 @@ function filesMayCome(v: ChatView | undefined, turnId: string): boolean {
 /**
  * What of these turns' files and image calls the chat draws under them: all but the pictures made for a file, and of
  * their calls only what `quietCall` keeps, turn by turn (made-images.ts `quietCalls`), so one turn's file never hides
- * another's pictures.
+ * another's pictures. `saved`: every file of the task, for a picture one answer missed and another fetched (`placesOf`).
  */
-export function drawnOf(v: ChatView | undefined, stored: readonly TurnFile[] | undefined, summaries: ReadonlyMap<string, StepsSummary>, turnIds: ReadonlySet<string>): { files: TurnFile[]; calls: AnswerCall[] } {
+export function drawnOf(v: ChatView | undefined, stored: readonly TurnFile[] | undefined, summaries: ReadonlyMap<string, StepsSummary>, turnIds: ReadonlySet<string>): { files: TurnFile[]; calls: AnswerCall[]; saved: TurnFile[] } {
   const files = filesOfTurns(v, stored, turnIds)
   const quiet = new Set([...turnIds].flatMap(id => quietCalls(files.filter(f => f.turnId === id), imageCallsOf(v, summaries, new Set([id])), filesMayCome(v, id))))
-  return { files: files.filter(f => f.image === undefined || !quiet.has(f.image.call)), calls: imageCallsOf(v, summaries, turnIds).flatMap(c => (quiet.has(c.call) ? quietCall(c) : [c])) }
+  return { files: files.filter(f => f.image === undefined || !quiet.has(f.image.call)), calls: imageCallsOf(v, summaries, turnIds).flatMap(c => (quiet.has(c.call) ? quietCall(c) : [c])), saved: [...(stored ?? []), ...(v?.files ?? [])] }
 }

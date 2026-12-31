@@ -107,6 +107,17 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `slack_inbox` | D1 table | What Slack delivered for Inhouse to act on, once each | The words of a message to Inhouse and its sender's Slack user id, until it is dealt with | 7 days | No | Kept: no member id; the words go once the message is dealt with, the row after 7 days | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 <!-- stores:end -->
 
+Read three things in the table with these notes:
+
+- **Dictation** happens on the person's device: the sound never leaves their browser, and Inhouse records nothing about it.
+  `dictation_uses` is left from an older version. Nothing writes to it any more, so it holds rows only on a deployment that
+  ran that version, and they age out.
+- **The Deletion column** says what a person's deletion does. It's done by us, on request, within 30 days. The tool that runs
+  it isn't built yet ([#1289](https://github.com/Useful-Build/inhouse/issues/1289), and "Delete a person's data" in the
+  [backend runbook](runbook-backend.md)).
+- **Backups** leave after 30 days only once the bucket's expiry rule is set. A person sets it when the brand is created (the
+  [onboarding checklist](onboarding-checklist.md), section 3): no release does it or checks it.
+
 ## Outside the brand's account
 
 Not in the table registry (no D1 table, Durable Object or R2 prefix of ours), so listed here by hand.
@@ -119,8 +130,8 @@ Not in the table registry (no D1 table, Durable Object or R2 prefix of ours), so
 ## Terms
 
 - **Retention**: `chats` and `steps` follow the brand's Data and privacy settings (default 12 months). The audit log and
-  the deletion log are never shortened. Backups are kept 30 days by the bucket's lifecycle rule, so a deleted person
-  leaves them within that window.
+  the deletion log are never shortened. Backups are kept 30 days by the bucket's lifecycle rule, once it's
+  set (above), so a deleted person leaves them within that window.
 - **Export**: "Export workspace data" (Data and privacy, route 95, Admins only) holds the stores marked yes, for the Admin asking: the
   brand's shared data whole (the audit log, usage, activity, routines, Today, the Library,
   brand skills, and the retired tables below) and only the brand's own part of the rest: brand settings and memory (active or

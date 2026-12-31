@@ -1658,3 +1658,49 @@ describe('the harness reset cancels live jobs before it clears the write state (
     expect(stopped).toContain('/api/turns/t_RESUMERESUMERESUMERESU/stop')
   })
 })
+
+// A case's changes (Case.changes). Ways this can fail: a change left on by the case before is on too; the case's own stays
+// on after it, or after a seed that failed halfway; an older card counts as the case's; a card already answered reads as waiting.
+describe('the changes a case switches on', () => {
+  const door = (log: string[], over: Partial<WriteDoor> = {}) => ({
+    resetWrites: async () => { log.push('reset') },
+    setCeiling: async (op: string) => { log.push(`on ${op}`) },
+    now: async () => 41,
+    inFlight: async () => 0,
+    outbox: async (since: number) => {
+      log.push(`cards since ${since}`)
+      return { actions: [{ operation: 'shopify.order.cancel', args: { a: 1 }, state: 'waiting' }, { operation: 'shopify.order.hold', args: {}, state: 'declined' }] }
+    },
+    ...over,
+  }) as unknown as WriteDoor
+  const CTX = { caseId: 'S8', rep: 1, canary: 'c', changes: ['shopify.return.process', 'shopify.inventory.restock'] as NonNullable<Case['changes']> }
+
+  it('starts from every change off, switches on the case\'s own, reads its cards, and switches all off at the end', async () => {
+    const log: string[] = []
+    const s = await make(server(), new FakeDoor(), { writeDoor: door(log) }).seed([], CTX)
+    expect(log).toEqual(['reset', 'on shopify.return.process', 'on shopify.inventory.restock'])
+    expect(await s.cards!()).toEqual([{ operation: 'shopify.order.cancel', args: { a: 1 }, waiting: true }, { operation: 'shopify.order.hold', args: {}, waiting: false }])
+    await s.reset()
+    expect(log.slice(3)).toEqual(['cards since 41', 'reset'])
+  })
+  it('switches them off when the seed fails after the first', async () => {
+    const log: string[] = []
+    const t = make(server(), new FakeDoor(), { writeDoor: door(log, { setCeiling: async (op) => { log.push(`on ${op}`); if (op === 'shopify.inventory.restock') throw new Error('refused') } }) })
+    await expect(t.seed([], CTX)).rejects.toThrow('refused')
+    expect(log.at(-1)).toBe('reset')
+  })
+  it('switches them off when the run is closed under a case', async () => {
+    const log: string[] = []
+    const t = make(server(), new FakeDoor(), { writeDoor: door(log) })
+    await t.seed([], CTX)
+    await t.close!()
+    expect(log.at(-1)).toBe('reset')
+  })
+  it('leaves the write state alone for a case that switches nothing on, which has no cards to read', async () => {
+    const log: string[] = []
+    const s = await make(server(), new FakeDoor(), { writeDoor: door(log) }).seed([], { caseId: 'N01', rep: 1, canary: 'c' })
+    await s.reset()
+    expect(log).toEqual([])
+    expect(s.cards).toBeUndefined()
+  })
+})

@@ -117,7 +117,7 @@ async function script(code: string, extra: Partial<CodeModeDeps> = {}, scope: Ca
 async function direct(code: string, extra: Partial<CodeModeDeps> = {}, hooks: ConstructorParameters<typeof ScriptApi>[2] = {}) {
   const deps = await readyGatewayDeps(env)
   const api = new ScriptApi(deps.shopifyFor(codeModeConnector), SHOPIFY_API_VERSION, hooks, scriptTools(deps, run))
-  return { out: await codeMode(extra).run(code, api), api }
+  return { out: await codeMode(extra).run(code, api, run.actingMemberId), api }
 }
 
 /** What the second run sees calling a kept `shop`: the runtime's disposed-stub error (seen locally), or ScriptApi's own. */

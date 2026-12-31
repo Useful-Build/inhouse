@@ -78,7 +78,7 @@ function tooDeep(a: PricesArgs, percent: number): string | null {
   for (const { variantId, price } of a.products.flatMap(p => p.variants)) {
     if (price === undefined || dropOf(price) <= percent) continue
     const words = `${amountOf(price.from, a.currency)} to ${amountOf(price.to, a.currency)}`
-    return `Variant ${num(variantId)} would go from ${words}. No price may drop by more than ${percent}% here, so nothing was asked or sent. Tell the person: an admin can raise the largest price drop on Shopify’s page in Connectors.`
+    return `Variant ${num(variantId)} would go from ${words}. No price may drop by more than ${percent}% here, so nothing was asked or sent. Tell the person: an admin can raise the largest price drop on Shopify’s page in Plugins > Connectors.`
   }
   return null
 }

@@ -68,7 +68,7 @@ async function oldConnections(db: D1Database, connect: ReturnType<typeof hub>['c
   const hubWrites = async (actingMemberId: string | null) => connect !== null
     && (await connectionRevs(db)) !== null
     && (await hubWriteTools({ connect, db, actingMemberId, requestId: 'old', log: entry => console.warn(entry) })).connections.length > 0
-  if (connect === null || (await connectionRevs(db)) === null) return { list: [], dropped: 0, unknown: 0 }
+  if (connect === null || (await connectionRevs(db)) === null) return { list: [], stopped: [], dropped: 0, unknown: 0 }
   if ((await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM tool_connections WHERE removed IS NULL AND owner_known = 0 LIMIT 1'))) !== null) {
     await syncConnections({ db, hub: connect, requestId: 'old', now: () => Date.now(), log: () => {} })
   }

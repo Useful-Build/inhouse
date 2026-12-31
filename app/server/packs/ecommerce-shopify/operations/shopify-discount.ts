@@ -59,7 +59,7 @@ function createPast(a: DiscountCreateArgs, { discounts: most, nowMs }: Limits): 
 function createScope(a: DiscountCreateArgs, f: ResolveFacts): ScopeOf {
   if (Date.parse(a.endsAt) <= f.nowMs) return { refuse: 'invalid_args', detail: `That end date has passed, ${NOTHING} Ask the person when the code should end.` }
   const past = createPast(a, f)
-  if (past !== null) return { refuse: 'over_limit', detail: `${past.words}, ${NOTHING} ${past.fix}, or tell the person an Admin can change that limit on Shopify’s page in Plugins.` }
+  if (past !== null) return { refuse: 'over_limit', detail: `${past.words}, ${NOTHING} ${past.fix}, or tell the person an Admin can change that limit on Shopify’s page in Plugins > Connectors.` }
   return shopScope('shopify.discount.create', f)
 }
 

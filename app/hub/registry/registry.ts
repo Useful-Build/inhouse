@@ -383,7 +383,8 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
     const detail = capHint ? `${name}; ${capHint}` : name
     // A tool's own word that its account refused it for the scope it describes itself by is kept too: the permission's
     // name is what the agent has to pass on. By the error's field alone, and rebuilt from the registry's own scope.
-    if (code === 'scope_mismatch' && t.withScope !== undefined && result.error?.missingScope === t.withScope.scope) return scopeMissing(t.withScope.scope)
+    const own = (t.needsScope ?? t.withScope)?.scope
+    if (code === 'scope_mismatch' && own !== undefined && result.error?.missingScope === own) return scopeMissing(own)
     return err(code, detail, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
   }
   let json: string | undefined

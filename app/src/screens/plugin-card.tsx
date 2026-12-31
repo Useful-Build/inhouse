@@ -2,11 +2,12 @@
 // a button). The name's button covers the whole card, so a card is one tab stop plus whatever its end holds. Under the
 // pointer, or once focus is inside, a card's own actions take the place of its check.
 import { useId, useRef, useState } from 'react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton, MenuContent, MenuItem } from '../ui'
 import { rememberTrigger } from '../ui/dialogs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 
 /** The search beside a list's title: narrower on a small screen, so the button stays beside it. */
 export const SEARCH = 'w-50 flex-none xl:w-66'
@@ -50,6 +51,31 @@ const COVER_REACH = 'motion-safe:group-hover/card:after:-bottom-0.5 motion-safe:
 const REST = 'transition-opacity duration-150 group-focus-within/card:opacity-0 group-hover/card:opacity-0 group-has-aria-expanded/card:opacity-0 motion-reduce:transition-none pointer-coarse:opacity-100'
 const ACTIONS = 'pointer-events-auto flex items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within/card:opacity-100 group-hover/card:opacity-100 group-has-aria-expanded/card:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100'
 
+/** The line of this button's card, when it's cut short. */
+function cutLine(button: HTMLElement | null): string | null {
+  const line = button?.closest('[data-card-face]')?.querySelector('[data-plugin-line]')
+  return line && (line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight + 1) ? line.textContent : null
+}
+
+/** The tooltip of the button that covers a card: the card's line in full where it's cut short, else `tip` if there is one. */
+function CardTip({ tip, children }: { tip?: string | undefined; children: ReactElement }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  // Kept while it closes, so the words don't go before the tooltip does.
+  const [text, setText] = useState('')
+  const change = (next: boolean) => {
+    const words = next ? cutLine(button.current) ?? tip : undefined
+    if (words) setText(words)
+    setOpen(!!words)
+  }
+  return (
+    <Tooltip open={open} onOpenChange={change}>
+      <TooltipTrigger ref={button} data-card-tip asChild>{children}</TooltipTrigger>
+      <TooltipContent className="max-w-72" collisionPadding={16}>{text}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, actions, end, onOpen, live = onOpen !== undefined, hooks, cardHooks, locked }: {
   tile: ReactNode
   name: string
@@ -82,9 +108,8 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
   const described = [tag && tagId, line && id, status && statusId].filter(Boolean).join(' ') || undefined
   const title = cn('ellipsis min-w-0 text-md font-strong', locked && 'text-foreground-3')
   return (
-    // A line cut short reads whole under a resting pointer: on the card, because the name's cover takes the pointer over the line.
     // The outer box takes the hover and never moves: a card that lifted itself would slide out from under a pointer at its edge.
-    <div {...cardHooks} title={typeof line === 'string' && !warn ? line : undefined} className="group/card flex flex-col rounded-plugin-card">
+    <div {...cardHooks} className="group/card flex flex-col rounded-plugin-card">
       <div data-card-face className={cn(
         'relative flex min-h-19 flex-1 items-center gap-3.5 rounded-plugin-card bg-tile py-3.5 pr-4 pl-3.5',
         live && 'transition duration-300 group-hover/card:-translate-y-0.5 group-hover/card:bg-card group-hover/card:shadow-plugin-lift has-aria-expanded:-translate-y-0.5 has-aria-expanded:bg-card has-aria-expanded:shadow-plugin-lift motion-reduce:transition-none motion-reduce:group-hover/card:translate-y-0 motion-reduce:has-aria-expanded:translate-y-0 dark:group-hover/card:bg-tile-hover dark:has-aria-expanded:bg-tile-hover',
@@ -93,14 +118,14 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             {onOpen
-              ? <button type="button" data-card-open {...hooks} aria-describedby={described} onClick={onOpen} className={cn(title, 'text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-plugin-card focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring', COVER_REACH)}>{name}</button>
+              ? <CardTip><button type="button" data-card-open {...hooks} aria-describedby={described} onClick={onOpen} className={cn(title, 'text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-plugin-card focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring', COVER_REACH)}>{name}</button></CardTip>
               : <span className={title}>{name}</span>}
             {tag && <span id={tagId} className="contents">{tag}</span>}
           </span>
-          {line && <span id={id} className={cn('text-sm', warn ? 'block text-pretty text-warning-text' : cn('text-muted-foreground', lines === 2 ? 'line-clamp-2 leading-menu text-pretty' : 'ellipsis block'))}>{line}</span>}
+          {line && <span id={id} data-plugin-line className={cn('text-sm', warn ? 'block text-pretty text-warning-text' : cn('text-muted-foreground', lines === 2 ? 'line-clamp-2 leading-menu text-pretty' : 'ellipsis block'))}>{line}</span>}
         </span>
         {(status || actions) && (
-          <span title={actions ? '' : undefined} className="pointer-events-none relative z-raised grid min-h-8 min-w-8 flex-none items-center justify-items-end *:col-start-1 *:row-start-1 pointer-coarse:flex pointer-coarse:gap-1">
+          <span className="pointer-events-none relative z-raised grid min-h-8 min-w-8 flex-none items-center justify-items-end *:col-start-1 *:row-start-1 pointer-coarse:flex pointer-coarse:gap-1">
             {status && <span id={statusId} className={cn(actions && REST)}>{status}</span>}
             {actions && <span className={ACTIONS}>{actions}</span>}
           </span>
@@ -114,12 +139,11 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
 /** The "+" at the end of a card that isn't in use yet. `cover`: the card has nothing else to open, so a press anywhere on it adds. */
 export function AddButton({ label, tip, cover, className, ...rest }: Omit<ComponentProps<typeof IconButton>, 'icon'> & { cover: boolean }) {
   // A button that covers its card never scales: a transformed button holds its own `after:` cover, so the cover shrinks to it mid-press.
-  return (
-    <span className={cn('flex flex-none', !cover && CARD_END)}>
-      <IconButton icon="add" label={label} tip={tip} {...rest}
-        className={cn('rounded-lg bg-plus text-brand-text transition hover:bg-brand hover:text-background', cover ? cn('after:absolute after:inset-0 after:rounded-plugin-card', COVER_REACH) : 'active:scale-97', className)} />
-    </span>
+  const button = (
+    <IconButton icon="add" label={label} tip={cover ? false : tip} {...rest}
+      className={cn('rounded-lg bg-plus text-brand-text transition hover:bg-brand hover:text-background', cover ? cn('after:absolute after:inset-0 after:rounded-plugin-card', COVER_REACH) : 'active:scale-97', className)} />
   )
+  return <span className={cn('flex flex-none', !cover && CARD_END)}>{cover ? <CardTip tip={tip === false ? undefined : tip ?? label}>{button}</CardTip> : button}</span>
 }
 
 /** The check at the end of a card that is in use. */

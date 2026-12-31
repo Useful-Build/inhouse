@@ -457,8 +457,9 @@ export interface AgentClient {
   // snapshot already holds the current value, so the UI says "Someone changed this. It's now X."
   /** Who is signed in and what they may do. Null while loading. A synchronous snapshot, stable between changes. */
   me(): Me | null
-  /** Rejects with `conflict` (reason: already a member) for an email that is already on the team, `forbidden` for a person who can't invite. */
-  inviteMember(input: InviteInput): Promise<void>
+  /** Rejects with `conflict` (reason: already a member) for an email that is already on the team, `forbidden` for a person who can't invite.
+   *  `quiet`: a refusal sends no notice, as the caller tells the person itself. */
+  inviteMember(input: InviteInput, opts?: { quiet?: boolean }): Promise<void>
   /** Rejects with `conflict` (reason: the last Admin) when it would leave no Admin. */
   setMemberRole(id: string, role: MemberRole): Promise<void>
   /** Rejects with `conflict` (reason: the last Admin) for the last Admin. */

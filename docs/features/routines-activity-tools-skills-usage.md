@@ -651,8 +651,9 @@ Tools: what Shopify's reads tell the agent
             and ended, newest first: each one's percent or amount off, start, end, uses so far, limit on uses, whether it's once per
             customer and how many other codes share its discount. It never says which customers a code is for, nor a discount's own
             name, and leaves out automatic discounts. A connection without the optional `read_discounts` says so in the tool's own
-            words and when it's called: Shopify's refusal reaches the agent by the permission's name, with the same words
-            as the three reads below.
+            words and when it's called: Shopify's refusal reaches the agent by the permission's name, with the words
+            of the three reads below, but for one: a call can't notice a new permission here, so it says that one can
+            take up to half a day to show.
             `product_get` opens one product: its description
             (HTML), tags, search listing, up to four pictures and 25 variants a page with price and compare-at price; a
             part too long to show whole says so. `collections_search` finds collections by title and
@@ -740,7 +741,11 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             in again"), as for any other read. Only a grant that lacks the permission is refused by that permission's
             name, before any of the store's data is asked for: the agent is told nothing was read, which permission is
             missing and that an Admin adds it to Inhouse's Shopify app, so it says that to the person rather than
-            guessing. (A blocked brand's lookup stays unlisted and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
+            guessing, and calls once more when the person says it has been added. Analytics needs two things, and
+            Shopify can refuse it with `read_reports` given: both the listing and the refusal name `read_reports` and
+            level 2 protected customer data access (name, email, address and phone), and that an Admin adds them in the
+            app's settings at Shopify. Inside a script the refusal keeps the permission's name, and names
+            both needs for analytics. (A blocked brand's lookup stays unlisted and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
             (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
             exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what
@@ -754,7 +759,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             a row for every one of them in the period, oldest first, the ones nothing sold in too (zero, and no value
             for a rate), so an average over its rows is the period's; it holds up to 92 rows (a quarter of days). By
             anything else a table holds up to 50, largest first. A table cut at its limit keeps the newest days (or
-            the largest rows) and says `more: true`, so it's never read as the whole period. A script (`code_run`)
+            the largest rows) and says `more: true`, so it's never read as the whole period. Its periods are in the
+            store's own time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
+            report numbers can differ a little from sums over orders. A script (`code_run`)
             can call chargebacks and analytics, never the customer lookup, and no script's own Shopify query can name
             a customer, dispute or analytics field, blocked or not.
             Customer details are on once the store gives the permission, and an Admin can block them: the brand's
@@ -818,7 +825,8 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             name; `discounts_search` asks for no new grant, so a `read_discounts` added since the grant is refused
             until the refresh; while a store's grant isn't known, `discounts_search` (unlike the three) still lists its
             "permission missing" words; a store that gave `read_customers` but whose app has no protected customer data access is
-            refused by Shopify itself, and the agent reads that plain rejection with no words of ours for it; a blocked
+            refused by Shopify itself, and the agent reads that plain rejection with no words of ours for it (the order
+            reads the same, for an app without level 1: Shopify documents no error code that tells that refusal apart); a blocked
             brand's agent isn't told why it has no lookup; the Permissions page lists the three rows
             whether or not the store gave the permission (the row's text says what it needs); no spec drives the
             block on the test build (the server and connector tests above hold it); fixing an order's address or note
@@ -1215,7 +1223,16 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `resource`, and its sign-in asks only `moby:read` and `offline_access` (never `amb:write`), so it is
             sign-in only (no API key offered); its `run-sql` asks. A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
-            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear and Higgsfield, whose docs name no
+            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no tool, is
+            classed from a live signed-in list (2026-12-31), under the names it serves now (`ListIssues`) and the ones it
+            served until 2026-12-29 (`list_issues`): its lists, gets and searches are reads; what always asks, and
+            can't be set to Always allow, is a bulk update of issues or members, a removal of several team home resources,
+            several documents pinned or unpinned, a label merge, an automation made, changed or run,
+            and a pull request review asked for again (Linear bills automation runs and reviews in AI credits, and one yes to
+            an automation covers every run it then starts by itself). Any other delete starts Ask first, and an Admin may
+            change it. A connection whose list Linear replaced after it connected
+            keeps every level an Admin confirmed: its reads move from Changes to Reads, still on Ask
+            first, and "Permission for all reads" sets them to Always allow at once. Higgsfield, whose docs name no
             whole list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Ask first; Airtable's names its pathless `resource`). A tool the
@@ -1274,10 +1291,12 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
-            classed and Linear, Higgsfield and the closed ones not, no read named for a change (a dispatcher's verb too), the
+            classed and Higgsfield and the closed ones not, no read named for a change (a dispatcher's verb too), Linear's
+            two lists counted by class with the ones that always ask, the
             auth- and secret-adjacent tools Gorgias and Klaviyo mark read-only asking, a name never in two classes, the
             same resource), hub/connections/defaults.test.ts (Stripe's reviewed classes: a read with no hint starts
-            Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
+            Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks; a server that
+            replaces its whole list after connect, on Linear's review: reads again, at the levels an Admin confirmed), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
             metadata replayed; a closed entry refused before any request, in any spelling and at Intercom's EU and SSE
             addresses), hub/oauth/flow-catalog.test.ts ("the
             catalog's sign-in edges": a closed entry refused at start with nothing sent, pathed issuer, the PRM's
@@ -1296,10 +1315,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
   Gaps:     the 13 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
-            until it is tried live; Linear has no list of what it can do until its tools are reviewed; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
+            until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
             live list names otherwise
-            asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
-            signed-in list is reviewed); a chat card's catalog connect offers no trust box (it answers the card and goes
+            asks until a review adds it; a tool Linear renames or adds after 2026-12-31 asks until it is
+            reviewed too; a chat card's catalog connect offers no trust box (it answers the card and goes
             back to the chat), so those tools are trusted on their page; Xero, Canva, Intercom and Square are `closed`, deferred
             until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
             new entry each then; Intercom and Square allowlist each return address on request); Intercom's AU
@@ -1590,7 +1609,7 @@ only)
             training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency, analytics and general write;
             PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create
             order) can't be Always allow: its row says "Spends money or credits"
-            (`[data-spends]`, to a Member too), its switch holds Always allow back and says why in its tooltip, a
+            (`[data-spends]`, to a Member too), its switch holds Always allow back (a quieter icon, never faded: at least 3:1 on its track, src/screens/tools/page/LevelSwitch.test.ts) and says why in its tooltip, a
             group's Always
             allow sets the others and says so (held back when every tool in it spends), the
             hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
@@ -2141,8 +2160,9 @@ Plugins: Connectors, Skills and Memory behind one switch
             palette (all are also found by "plugins"), so older links and notices still open them; Plugins stays the
             selected sidebar row on all three and on a tool's or a skill's own page; the switch doesn't move between the
             pages, and the arrow keys go on working from the page they opened; a page opened from the sidebar puts focus
-            on its title
-  Covered:  e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
+            on its title; on Connectors and Skills, a card's line that is cut short (`[data-plugin-line]`) shows in full in the
+            tooltip of the card's button, under the pointer and on keyboard focus, and one that shows whole has none
+  Covered:  src/screens/plugin-card.test.ts (the card's line), e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
 
 Plugins: Memory
   Path:     sidebar -> Plugins -> Memory (`#/memory`, the team's; `#/memory/you`, the person's own); the command
@@ -2368,7 +2388,8 @@ Usage
   Selector: month picker, daily bars
   Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; each day label
             under the bars sits at its own day (day 8 from an 11-day month on); a cap below spend shows the
-            capped state; product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
+            capped state; with no limit set this month's limit line says "No limit set" over an empty bar
+            (src/screens/Usage.months.test.ts); product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
             the picker lists every month with usage, and an earlier month is read the first time it's picked (the same
             loading and error words, under the picker), once even if it's left and picked again meanwhile;
             this month's cap note says Admins get a notification at the alert level, and the alerts channel a

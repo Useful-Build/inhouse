@@ -524,6 +524,17 @@ describe('writes', () => {
     expect(calls).toHaveLength(n)
   })
 
+  test('a refused invite sends one notice, and none when the caller tells the person itself', async () => {
+    const { agent } = await loaded({ ...reads(), 'POST /api/members/invites': refusal(409, 'conflict', { reason: 'already_member' }) })
+    const told: string[] = []
+    agent.onNotice(n => told.push(n.type))
+    const again = { name: 'A', email: 'a@example.test', role: 'member' as const }
+    for (const input of [again, { ...again, email: 'nope' }]) await errorOf(agent.inviteMember(input, { quiet: true }))
+    expect(told).toEqual([])
+    expect((await errorOf(agent.inviteMember(again)) as AgentError).reason).toBe('already_member')
+    expect(told).toEqual(['error'])
+  })
+
   test('the name is written at the member rev, which a photo or a role change moved', async () => {
     let seen: unknown
     const { agent } = await loaded({ ...reads({ members: [member(ME_ID, { role: 'admin', rev: 4 })], settings: { personal: [record('g:name', 'Sam Mercer', 1)] } }), 'GET /api/me': { body: me() }, [put('g:name')]: r => { seen = JSON.parse(r.body!); return { body: record('g:name', 'Sam', 5) } } })

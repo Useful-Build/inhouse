@@ -239,7 +239,7 @@ describe('what the agent reads', () => {
     expect(some.content[0]!.text).toContain('asks for one of them again by that name, it is already here')
     // Made for a file, it is said after those words too: the charge is the same whatever the picture is for.
     const forFile = await door({ made: [{ ...made(1), again: true }], failed: [] }).call({ prompt: 'p', for_file: true })
-    expect(forFile.content[0]!.text).toContain("Open it in inputs/ to use in the file. \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already here: say so, and make another only if they want a new one.\n- inputs/")
+    expect(forFile.content[0]!.text).toContain("Open it in inputs/ to use in the file. \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already made and in the Library: say so, and make another only if they want a new one.\n- inputs/")
     expect((await door().call({ prompt: 'p' })).content[0]!.text).not.toContain('earlier call')
   })
   it('a refused prompt is a plain refusal, not to be sent again', async () => {

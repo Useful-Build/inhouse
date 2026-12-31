@@ -261,8 +261,8 @@ Backend core: account menu, name and role (P2, test build)
 
 Backend core: Members page, invite and remove (P2, test build)
   Path:     Settings -> Members
-  Selector: button "Invite member", dialog "Invite a member" (fields Name, Work email, Job title, Role; button "Send
-            invite"), "Remove <name>", tag "Invited"
+  Selector: button "Invite someone", dialog "Invite someone" (fields Name, Work email, Job title, Role; button "Invite
+            to team"), "Remove <name>", tag "Invited"
   Expected: an invite shows the person with the Invited tag; their first sign-in binds it and lands as a Member with the
             invited name; a removed member's next request is refused; a Member sees no Invite or Remove (the audit log
             and its download are theirs by the access matrix); on a phone the page is read-only (Invite only)

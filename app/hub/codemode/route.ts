@@ -49,7 +49,7 @@ export const runKey = (scope: ToolContext['scope']): string => (scope.kind === '
 
 /**
  * The run's and the day's script caps. Null when the script may run; else the refusal (a
- * counter's own failure, or the cap's fixed message), logged with the code's hash.
+ * counter's own failure, or the cap's fixed message), logged with the script's hash.
  */
 async function capRefusal(codemode: CodeMode, ctx: ToolContext, logFields: Record<string, string | number>): Promise<HubResult<never> | null> {
   const quiet = { ...logFields, calls: 0, bytes: 0, ms: 0 }
@@ -108,20 +108,20 @@ export const codeRun: ToolDef<z.infer<typeof Input>> = {
     const codemode = ctx.codemode
     // The ready gateway's own deps (registry.ts): absent off its path, so `tools` can't be built.
     if (!codemode || !ctx.gateway) return err('not_configured', 'shopify')
-    const codeHash = codeHashForLog(await codeScriptId(code))
+    const codeHash = codeHashForLog(await codeScriptId(code, ctx.scope.actingMemberId))
     const refused = await capRefusal(codemode, ctx, { tool: 'code_run', codeHash })
     if (refused) return refused
 
     // A call BrandAgent admitted (`ctx.proposals`, set only with `propose`) may propose writes.
     const proposals = ctx.proposals ? new ProposalList() : undefined
     const api = new ScriptApi(ctx.shopify, HOST_API_VERSION, {}, scriptTools(ctx.gateway, ctx.scope, proposals))
-    const out = await codemode.run(code, api)
+    const out = await codemode.run(code, api, ctx.scope.actingMemberId)
     // The script has ended: a write it never awaited can't land in the list after this.
     proposals?.freeze()
     if (ctx.reads) ctx.reads.outcomes = api.reads
     // Only a script that finished cleanly proposes anything: a timeout, an error or a bad return drops the list.
     if (ctx.proposals && proposals && out.outcome === 'ok') ctx.proposals.clean = proposals.proposals
-    // What this run read, and what its warm isolate may carry from earlier runs of the same code (isolates.ts): an
+    // What this run read, and what its warm isolate may carry from the person's earlier runs of the same code (isolates.ts): an
     // isolate whose history the hub doesn't know frames the answer too (fail closed). The sandbox always answers it.
     const carried = out.carried ?? 'unknown'
     const sources = [...new Set([...api.sources, ...(carried === 'unknown' ? [] : carried)])].sort()

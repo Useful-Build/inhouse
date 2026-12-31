@@ -4,7 +4,7 @@ import type { NotifyChannel, NotifyPosting } from '../../../shared/contract/noti
 import type { AgentData, AgentState, AuditLine, CanKey, Me, MemberRecord, MemberRole, Money, ResourceKey } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { CONFLICT, FORBIDDEN, REASON } from '../../../shared/contract/error-codes'
-import { EFFORTS, capStatus, defaultModeId, listState, modeEffortKey, modeOnKey, thinkingModes, usageCap, usageSummary } from '../../state/derive'
+import { EFFORTS, capStatus, defaultModeId, listState, modeEffortKey, modeOnKey, noCap, thinkingModes, usageCap, usageSummary } from '../../state/derive'
 import type { ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_LINE, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
@@ -428,7 +428,7 @@ export function settingsPage(tab: string, env: Env): Page {
     const alertAt = Number.parseInt(saved['s:alert'] ?? `${usage.alertAt}`, 10)
     const { reached } = capStatus({ agent, data } as Parameters<typeof capStatus>[0])
     return {
-      month: usage.month, spent: fmtSpentSetting(env.spent, d0), cap: fmtMoney(cap, d0), alertAt, alert: fmtMoney(moneyOf(Math.round(majorOf(cap) * alertAt) / 100, cap.currency), d0),
+      month: usage.month, spent: fmtSpentSetting(env.spent, d0), cap: noCap(cap) ? null : fmtMoney(cap, d0), alertAt, alert: fmtMoney(moneyOf(Math.round(majorOf(cap) * alertAt) / 100, cap.currency), d0),
       pace: usageSummary({ ...usage, total: env.spent, cap, alertAt }, true, reached).hint,
       // The server's capReached counts only for the cap it read (a cap changed since is the bar's own arithmetic).
       meter: spendMeter(majorOf(env.spent), majorOf(cap), usage.capReached === true && usage.cap.minor === cap.minor && usage.cap.currency === cap.currency),
@@ -528,7 +528,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'team-spend': () => ({ title: 'Spending', action: R('See who used what', '', 'button', 'See who used what', { onClick: open.usage }), keywords: 'budget cost money billing', sections: [
       { label: '', needs: ['usage'], rows: [], spend: spendInfo() },
       { label: '', rows: [
-        ...inForce('s:cap', txt('Monthly limit', 'Everything pauses here until you raise it or a new month starts.', 's:cap', fmtCapSetting(usage.cap, d0), 'money', { keywords: 'budget cap money' })),
+        ...inForce('s:cap', txt('Monthly limit', noCap(usageCap({ agent, data })) ? "There's no limit yet, so nothing runs. Set one to start." : 'Everything pauses here until you raise it or a new month starts.', 's:cap', noCap(usage.cap) ? '' : fmtCapSetting(usage.cap, d0), 'money', { keywords: 'budget cap money' })),
         ...inForce('s:alert', sel('Alert', `Admins hear about it at this share of the limit${usage.alertsChannel ? ', and your alerts channel gets a post' : ''}.`, 's:alert', `${usage.alertAt}%`, ['50%', '70%', '80%', '90%', '100%'], { keywords: 'warning notification' })),
         txt('Limit for one background job', `A long job stops here. Up to ${fmtMoney(moneyOf(MAX_JOB_BUDGET_USD, FIELD_CURRENCY), d0)}.`, 's:job_cap', fmtMoney(moneyOf(DEFAULT_JOB_BUDGET_USD, FIELD_CURRENCY), d0, { grouping: false }), 'jobBudget', { keywords: 'job budget per job max cap' }),
       ], foot: 'You pay cost price on your own accounts: Anthropic for tasks, Cloudflare for hosting. Images count toward the limit too.' },
@@ -537,7 +537,7 @@ export function settingsPage(tab: string, env: Env): Page {
       { label: "How long it's kept", rows: [
         keep('Tasks', 'Older ones are deleted for good, every night.', 'd:chats', 'tasks', 'every task'),
         keep('Activity', 'The record of what Inhouse did, step by step.', 'd:steps', 'activity', 'all activity'),
-      ], foot: 'Deleted tasks and files stay in the trash for 30 days. The change history is always kept for 12 months.' },
+      ], foot: 'Deleted tasks and files stay in the trash for 30 days. The change history is never deleted.' },
       { label: 'Where it lives', block: 'where', rows: [
         R('Store data', 'Stays in Shopify and your other tools. Inhouse reads what a task needs.', 'value', '', { icon: 'storefront' }),
         R('Tasks and files', 'In your own Cloudflare account, with memory and routines.', 'value', '', { icon: 'folder_open' }),

@@ -340,6 +340,8 @@ describe('the approval’s age (failure 3)', () => {
       db.prepare("UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = 1, claimed_at_ms = ? WHERE id = ?").bind(T0, card.id),
     ])
     now += timing().approvalMaxAgeMs + MINUTE
+    // It is still at work: its first item went out just now.
+    await db.prepare("UPDATE outbox_items SET state = 'sent', attempt = 1, claimed_at_ms = ? WHERE action_id = ? AND n = 1").bind(now - 1, card.id).run()
     const swept = await sweep()
     expect(swept.tooOld).toBe(0)
     expect(swept.scheduled).toEqual([sendTaskId(card.id)])

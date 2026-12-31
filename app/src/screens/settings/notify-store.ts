@@ -16,12 +16,12 @@ export const SAVE_REFUSED = {
   [REASON.notMember]: (n: string) => `The connected Slack account isn't in ${n}. Add it in Slack first.`,
   [REASON.channelNotFound]: (n: string) => `${n} isn't in Slack any more.`,
   [REASON.nameTaken]: (n: string) => `${n} has the same name as another listed channel.`,
-  [REASON.slackNotConnected]: () => "Slack isn't connected, or it's paused or needs a reconnect. Check it on the Connectors page.",
+  [REASON.slackNotConnected]: () => "Slack isn't connected, or it's paused or needs a reconnect. Check it in Plugins > Connectors.",
 } as const satisfies Record<ChannelRefusal | typeof REASON.slackNotConnected, (name: string) => string>
 
 export const STALE_TEXT = 'Someone changed the channel list. It shows the latest now.'
 /** Posting was asked for and the answer has no permission: Slack's sign-in, or posting itself, changed under the save. */
-export const POST_NOT_GIVEN = "Couldn't turn this on. Check Slack on the Connectors page."
+export const POST_NOT_GIVEN = "Couldn't turn this on. Check Slack in Plugins > Connectors."
 export const SAVE_FAILED = "Couldn't save the channel list. Try again."
 
 /** The most picker pages read (200 channels each, so 2,000 channels). */

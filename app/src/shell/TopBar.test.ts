@@ -126,6 +126,18 @@ test('where the app can start the login, the banner keeps its Reconnect', async 
   expect(banner.querySelector('button')!.textContent).toBe('Reconnect')
 })
 
+test('with no limit set the banner says so and offers an Admin to set one', async () => {
+  const data = agent.read()
+  const none = { ...data.usage.cap, minor: 0 }
+  vi.spyOn(agent, 'read').mockReturnValue({ ...data, usage: { ...data.usage, total: none, cap: none, capReached: true } })
+  act(() => useUi.setState({ page: 'today', phone: false }))
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  await act(async () => root!.render(createElement(Banner)))
+  const banner = host.querySelector<HTMLElement>('[role="alert"]')!
+  expect(banner.textContent).toContain('No spending limit is set. Tasks, routines and jobs are paused until an admin sets a monthly limit.')
+  expect(banner.querySelector('button')!.textContent).toBe('Set spending limit')
+})
+
 test("the spending limit's banner offers to raise it to an Admin only: a Member has no such page", async () => {
   const data = agent.read()
   const me = agent.me()!

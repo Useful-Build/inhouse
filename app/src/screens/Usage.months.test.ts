@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Usage page's month picker over months the server only lists. Ways it could break: the picker offers only the months
-// already read; an earlier month shows this month's numbers while its own are on the way, or for good when they can't be read.
+// already read; a limit nobody set reads as $0 of $0 and full; an earlier month shows this month's numbers while its own are on the way, or for good when they can't be read.
 import { act, createElement } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -65,6 +65,22 @@ test('an earlier month is read when it is picked: loading meanwhile, a failure w
   await act(async () => useUi.getState().patch({ usageMonth: 0 }))
   expect(host.textContent).toContain('$111.00')
   expect(asked).toHaveBeenCalledTimes(2)
+})
+
+test('with no monthly limit set, the limit line says so and its bar is empty', async () => {
+  const base = agent.read()
+  const none = { minor: 0, currency: 'USD' }
+  const usage = { ...base.usage, month: 'November', monthKey: '2026-11', total: none, cap: none, capReached: true }
+  const data: AgentData = { ...base, usage, usageMonths: [usage] }
+  vi.spyOn(agent, 'read').mockImplementation(() => data)
+  const host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root.render(createElement(Usage)))
+  expect(host.textContent).toContain('No limit set')
+  expect(host.textContent).not.toContain('of $0')
+  const bar = host.querySelector('[role="progressbar"]')!
+  expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuetext'), bar.querySelector('i')!.style.width]).toEqual(['0', 'No limit set', '0%'])
 })
 
 test('each day label on the chart sits under its own bar', async () => {

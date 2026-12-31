@@ -91,7 +91,8 @@ describe('the form of a chat\'s tool list', () => {
 
 describe('TOOL_LIST_CACHE', () => {
   it('is on for the eval deployment only until its paid evals pass, and each mode names its builds', () => inAgent(async h => {
-    expect(TOOL_LIST_CACHE).toBe('eval')
+    // Off for the eval deployment too, so its evals send what brands are sent (the title keeps its older words).
+    expect(TOOL_LIST_CACHE).toBe('off')
     expect(h.core.toolListCache).toBe(false)
     expect((['off', 'eval', 'on'] as const).map(m => [toolListCacheOn(false, m), toolListCacheOn(true, m)])).toEqual([[false, false], [false, true], [true, true]])
   }))

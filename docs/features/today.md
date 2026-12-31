@@ -70,7 +70,7 @@ Today: the page frame and header (Today and New Task redesign)
             check's notice stays hidden while it runs); Clear the headline with the quiet check line; All handled
             "Nothing else needs you today." with the check line and the cards' own right side ("$0.00", "nothing left at stake"; the ring alone when no handled card led with money); Day one "The first check runs as soon as <Store> is
             connected." (or "<Store> is connected. The first check starts within a minute or two."; in amber, what holds it and
-            what to do: the agent paused, the check off or deleted, the store paused in Connectors, the spending limit reached); Check stopped "The 2:00 PM check stopped early." over "Stopped
+            what to do: the agent paused, the check off or deleted, the store paused in Plugins > Connectors, the spending limit reached or not set); Check stopped "The 2:00 PM check stopped early." over "Stopped
             2:03 PM. Last full check 11:30 AM.", with no button beside it (the card has the fix); Checks paused the
             status card's words, or "Disconnected <when>" (Store disconnected says the login expired, as the banner does); Couldn't load "Couldn't reach Inhouse."
   Covered:  e2e/today-ring.spec.ts, e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/app.spec.ts,
@@ -188,7 +188,7 @@ Today: first-day checklist and Hide setup
   Expected: day one shows "Let's get your Inhouse agent ready." and a checklist (connect the store: Connect for whoever
             may connect tools (Tools' own answer, `can.editTechnical`), which opens the store's Tools page, being
             connected ("Connecting today" when the store has a setup date, as its row on Tools says, else "Being
-            connected"), done; the first check: After Shopify, Starting soon (or Paused, Off, Deleted, Limit reached, Didn't finish), done; invite the team: admins only, optional) in
+            connected"), done; the first check: After Shopify, Starting soon (or Paused, Off, Deleted, Limit reached, No limit set, Didn't finish), done; invite the team: admins only, optional) in
             place of any "0 of 0 tools connected"; Hide setup leaves "Start with a question." and "Finish setup · N
             steps left" under the greeting, lasts through a reload (kept in this browser, per person:
             `inhouse.ui.setupHidden.v1`), and both "Finish setup" and Tools' Show setup bring it back; anyone else reads
@@ -1177,7 +1177,10 @@ Today: composer logo row
             prompt names no switched-off tool among the connected apps or as a connection, but on its own line as
             switched off for this message, which the person can switch back on in the tools menu (never "No apps are
             connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off). A store the team paused, or whose login needs fixing, is on a line of
-            its own too, as set up but not usable now and why, so the agent never says it isn't connected; when the changes
+            its own too, as set up but not usable now and why, so the agent never says it isn't connected. So
+            is a tool connected by address that is paused, or whose sign-in or key needs doing again (someone's own only
+            in their own tasks), with where to fix it. Shopify's ended login is
+            said to be Inhouse support's to fix, since its page has no way to sign in. When the changes
             it may make couldn't be read, it says that and asks for the message again. A built-in
             tool's reads aren't listed or run, and code mode runs only as it does without Shopify (beside a trusted
             connection, with `shop.graphql` and `tools.shopify` refused and no Shopify write proposed); the turns that carry on that message (a question's
