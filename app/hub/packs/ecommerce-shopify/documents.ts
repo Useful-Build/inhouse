@@ -14,6 +14,13 @@ export const SHOPIFY_READ_SCOPES = ['read_orders', 'read_products', 'read_invent
 export const ORDER_HISTORY_SCOPE = 'read_all_orders'
 
 /**
+ * Read scopes the grant may hold, never must. One a brand adds in Shopify that isn't on a list here fails the grant and
+ * ends the connection, so a scope goes here in a release before any store is given it. Holding one opens nothing on its
+ * own: a read still asks only for the fields on the allowlist (fields.ts).
+ */
+export const SHOPIFY_READ_OPTIONAL_SCOPES = [ORDER_HISTORY_SCOPE, 'read_customers', 'read_discounts', 'read_reports', 'read_shopify_payments_disputes'] as const
+
+/**
  * Said by every tool that reads orders, unless the connection holds ORDER_HISTORY_SCOPE. Without it Shopify leaves out orders older than 60 days with no
  * sign of it, so a longer period would otherwise read as complete.
  */

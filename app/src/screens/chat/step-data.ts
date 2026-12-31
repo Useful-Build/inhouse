@@ -269,6 +269,11 @@ const stripModelAndTokens = (detail: string): string => {
  */
 const MODEL_STEP_WORDS = 'Thinking'
 const MODEL_ID = /^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)+$/i
+/** An image model's id names its maker first ("black-forest-labs/flux-3.1-image"). The image tool's step covers its call. */
+const IMAGE_MODEL_ID = /^[a-z0-9.-]+\/[a-z0-9.-]+$/i
+const IMAGE_STEP_WORDS = 'Worked on your images'
+
+const modelStepWords = (label: string): string | null => IMAGE_MODEL_ID.test(label) ? IMAGE_STEP_WORDS : MODEL_ID.test(label) ? MODEL_STEP_WORDS : null
 
 /** A failed step's plain line: fixed words, since a tool's own error text is mechanics (stderr, connector JSON). */
 export const PLAIN_STEP_FAILED = 'This step ran into a problem'
@@ -336,10 +341,13 @@ export function stepsShown(data: AgentData, trace: Trace | null | undefined, liv
   return { n: count(tree), tree }
 }
 
-/** A trace's rows without finding a tool (`workSteps`): one that failed stays, and so does one that is all there is. */
+/**
+ * A trace's rows without finding a tool (`workSteps`) and without the image model's own call, which the image tool's row
+ * already says: one that failed stays, and so does one that is all there is.
+ */
 function workRows(rows: TraceRow[]): TraceRow[] {
-  const picking = (r: TraceRow) => r.title === PICKING && r.status !== 'error' && r.children.length === 0
-  const drop = (list: readonly TraceRow[]): TraceRow[] => list.filter(r => !picking(r)).map(r => ({ ...r, children: drop(r.children) }))
+  const unsaid = (r: TraceRow) => (r.title === PICKING || (r.kind === 'model' && IMAGE_MODEL_ID.test(r.label.trim()))) && r.status !== 'error' && r.children.length === 0
+  const drop = (list: readonly TraceRow[]): TraceRow[] => list.filter(r => !unsaid(r)).map(r => ({ ...r, children: drop(r.children) }))
   const work = drop(rows)
   return work.length === 0 ? rows : work
 }
@@ -379,7 +387,7 @@ export function mapTraceToTraceRows(
     return {
       id: `${trace.id}-${i}`,
       label: s.label,
-      title: s.kind === 'model' && MODEL_ID.test(s.label.trim()) ? MODEL_STEP_WORDS : labelTool !== null && logo !== null ? cap1(text) : s.kind === 'tool' ? stepWords(data, s.label, tool, s.detail, endOf(s)) : stepWords(data, s.label, tool),
+      title: (s.kind === 'model' ? modelStepWords(s.label.trim()) : null) ?? (labelTool !== null && logo !== null ? cap1(text) : s.kind === 'tool' ? stepWords(data, s.label, tool, s.detail, endOf(s)) : stepWords(data, s.label, tool)),
       status,
       tool,
       logo,

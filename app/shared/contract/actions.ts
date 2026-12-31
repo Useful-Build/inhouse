@@ -70,7 +70,7 @@ export type ActionDetailRow = z.infer<typeof ActionDetailRowSchema>
 /**
  * A card's or an item's detail rows, in the order of its ids: one per order (a tag call, a refund), or one per line (a
  * draft order). Absent when nothing was read and the operation has nothing to say about it. `note`: server words
- * for a card whose facts couldn't be read ("Product names couldn't be read."), or for what a person has to know of them (a
+ * for a card whose facts couldn't be read ("Product names couldn't be read.") or whose order the write app can't reach, or for what a person has to know of them (a
  * refund someone has to pay by hand), shown quietly under any rows. Rows, a note or both, never neither.
  */
 export const ActionDetailSchema = z.object({

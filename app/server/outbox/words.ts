@@ -341,6 +341,10 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
   shipping_changed: { why: 'What has shipped on this order in Shopify isn’t what this restock was approved for.', agent: 'Read the order again, tell the person what has shipped now, and propose the refund again only if they still want it.' },
   restock_part_fulfilled: { why: 'Some of its items have shipped in Shopify and some haven’t, so it isn’t clear which to put back in stock.', agent: 'Tell the person. If they still want the refund, propose it without a restock, and the stock change on its own.' },
   stock_not_editable: { why: 'Shopify doesn’t let apps change this item’s stock. It may be a bundle.', agent: 'Tell the person, and don’t try it again. A bundle’s stock follows the items in it, so ask whether to change one of those instead.' },
+  order_out_of_reach: {
+    why: 'Inhouse’s write app can’t find the order in Shopify. It doesn’t have the read_all_orders permission, so it only reaches orders from the last 60 days. For an older order, an Admin needs to add that permission to Inhouse’s write app in Shopify.',
+    agent: 'Tell the person that. For an older order, don’t try again until they say the permission was added. For a newer one, check the order’s id.',
+  },
 }
 
 /**
