@@ -1,0 +1,1 @@
+node|src/lib/format.property.test.ts|instants > the greeting changes at 5:00, 12:00 and 17:00, in the display zone -- renamed: the greeting now changes at midnight, 12:00 and 17:00, and the same test covers it under the new title

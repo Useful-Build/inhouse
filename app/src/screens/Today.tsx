@@ -9,7 +9,7 @@
 // The phone keeps its stacked layout (decision 0031, phone frozen): greeting, composer, then the findings as a list.
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { agent, demo, type Instant, type Problem } from '../agent'
+import { agent, demo, type Problem } from '../agent'
 import { Composer } from '../components/Composer'
 import { fmtLongDay, fmtMoney, hasAmount, partOfDay } from '../lib/format'
 import { display, nowOf } from '../state/display'
@@ -53,6 +53,7 @@ import { TodayHandledList, TodayScene, TodaySceneSide, type SceneProps } from '.
 import { runFix } from './today/fix'
 import { LastWeekLine } from './today/LastWeekLine'
 import { useLastWeek } from './today/last-week'
+import { useHourTurns, useReadWhenDue } from './today/clock'
 import { sceneHead } from './today/scene-head'
 
 const LeftOut = lazy(() => import('./today/LeftOut').then(m => ({ default: m.LeftOut })))
@@ -68,6 +69,7 @@ export function Today() {
 function useTodayView() {
   const ctx = useCtx()
   const d = display()
+  useHourTurns(d)
   const now = nowOf()
   const f = flags(ctx)
   const me = ctx.data.meta.currentUser.id
@@ -124,29 +126,7 @@ function useProblemsPoll(everyMs: number | null) {
   }, [everyMs])
 }
 
-/** How soon after a check is due Today looks for it, how often, and how many times. */
-const DUE_WAIT_MS = 15_000
-const DUE_POLL_MS = 30_000
-const DUE_TRIES = 20
-
-/**
- * A page left open past the next check's time reads again until that check shows (as running, or as the new last one),
- * so the cards never stay those of the check before. It gives up after a while: a check that never starts has its own
- * status card, which the next ordinary read brings.
- */
-function useReadWhenDue(next: Instant | null) {
-  const due = next?.ms ?? null
-  useEffect(() => {
-    if (due === null || demo) return
-    let tries = 0
-    let id = window.setTimeout(function look() {
-      if (document.visibilityState === 'visible') void agent.refresh('problems')
-      tries += 1
-      if (tries < DUE_TRIES) id = window.setTimeout(look, DUE_POLL_MS)
-    }, Math.max(0, due - Date.now()) + DUE_WAIT_MS)
-    return () => window.clearTimeout(id)
-  }, [due])
-}
+const readProblems = () => { void agent.refresh('problems') }
 
 /** A key pressed while typing, or in a dialog, isn't the page's. */
 const busyKey = (e: globalThis.KeyboardEvent) => e.defaultPrevented
@@ -169,7 +149,7 @@ function DeskToday() {
   const times = checkTimes(ctx)
   const fixing = Object.values(ctx.data.todayFixes.open).some(f => f.state === 'working')
   useProblemsPoll(progress !== null ? CHECK_POLL_MS : fixing ? FIX_POLL_MS : null)
-  useReadWhenDue(progress === null ? times.next : null)
+  useReadWhenDue(progress === null && !demo ? times.next?.ms ?? null : null, readProblems)
   const acts = useTodayVisit(s => s.acts)
   const back = useTodayVisit(s => s.back)
   const staying = useTodayVisit(s => s.stay)

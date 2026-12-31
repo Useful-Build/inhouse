@@ -179,9 +179,9 @@ export function PickFan({ ideas, held, onTools }: {
                       )}
                     <span data-pick-tag className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="opacity-0 select-none">:</span></span>
                   </span>
-                  <span data-pick-question className="relative mt-3 text-lg leading-pick font-semibold tracking-pick text-foreground">{c.question}</span>
+                  <span data-pick-question className="relative mt-3 line-clamp-3 text-lg leading-pick font-semibold tracking-pick wrap-anywhere text-foreground">{c.question}</span>
                   <span aria-hidden="true" className="flex-1" />
-                  <span id={`${ids}-${i}`} aria-hidden="true" className="relative text-chip leading-menu text-foreground-3">{c.fact}</span>
+                  <span id={`${ids}-${i}`} aria-hidden="true" className="relative line-clamp-3 text-chip leading-menu wrap-anywhere text-foreground-3">{c.fact}</span>
                   <span aria-hidden="true" className="relative mt-2.5 flex items-center border-t border-border pt-2.5 text-xs text-muted-foreground">
                     <span className={cn('flex-1', nav ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{timeOf(c, name, isPaused)}</span>
                     <span className={cn('grid size-7 place-items-center rounded-full transition-colors duration-250', isHot || nav ? 'bg-primary text-primary-foreground' : 'bg-fill text-foreground-3')}>

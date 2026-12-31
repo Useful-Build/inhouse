@@ -362,6 +362,8 @@ export const byName = (data: AgentData, id: string) => data.people.members.find(
 export const skillMaker = (s: { by: string }) => s.by.replace(/, in a task$/, '')
 /** The first word of a name: what the greeting uses. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+/** A record's `by` as a sentence names them: the first name, or "a former member" whole. */
+export const byFirstName = (data: AgentData, id: string) => (data.people.members.some(m => m.id === id) ? firstName(byName(data, id)) : 'a former member')
 
 /** A money field as typed in Settings ("$400", "1,200", "$0") as dollars, or null when it isn't an amount. */
 export const dollarsIn = (v: string | undefined): number | null => {

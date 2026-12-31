@@ -373,3 +373,14 @@ test('Reduced motion: no deal or lift', async ({ fx, page }) => {
   await expect.poll(() => questions(page)).not.toEqual(before)
   expect(await placeOf(cards(page).nth(0))).toEqual(restOf(0, await cards(page).count()))
 })
+
+test('a card with the longest words a custom tool can give it keeps its footer inside', async ({ fx, page }) => {
+  await open(page, fx, 'Normal')
+  await picksIn(page)
+  const card = cards(page).nth(2)
+  // The longest saved name (40) and about line (100), written into the card as it draws them.
+  await card.locator('[data-pick-question]').evaluate(el => { el.textContent = `What's new in ${'Warehouse '.repeat(4)}this week that I should know about?` })
+  await card.locator('[id]').evaluate(el => { el.textContent = 'Stock counts and reorders. '.repeat(4).slice(0, 100) })
+  const inside = await card.evaluate(el => el.lastElementChild!.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom)
+  expect(inside).toBe(true)
+})

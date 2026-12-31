@@ -85,10 +85,10 @@ describe('instants', () => {
     expect(fmtWhen(at, now, d)).toBe(n === 0 ? fmtTime(at, d) : Math.abs(n) <= 6 ? fmtWeekday(at, d) : fmtDay(at, d))
   })
 
-  test('the greeting changes at 5:00, 12:00 and 17:00, in the display zone', () => {
+  test('the greeting changes at midnight, 12:00 and 17:00, in the display zone', () => {
     const ny: Display = { timeZone: 'America/New_York', locale: 'en-US' }
     const at = (hour: number, minute: number) => Date.UTC(2026, 10, 16, hour + 5, minute) // UTC-5 in November
-    for (const [h, m, part] of [[4, 59, 'evening'], [5, 0, 'morning'], [11, 59, 'morning'], [12, 0, 'afternoon'], [16, 59, 'afternoon'], [17, 0, 'evening'], [0, 0, 'evening']] as const) {
+    for (const [h, m, part] of [[4, 59, 'morning'], [5, 0, 'morning'], [11, 59, 'morning'], [12, 0, 'afternoon'], [16, 59, 'afternoon'], [17, 0, 'evening'], [23, 59, 'evening'], [0, 0, 'morning'], [3, 0, 'morning']] as const) {
       expect(partOfDay(at(h, m), ny), `${h}:${m}`).toBe(part)
     }
   })

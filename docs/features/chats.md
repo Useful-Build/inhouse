@@ -1079,7 +1079,7 @@ Chat: New Task's ideas (the card fan)
             and composer with five empty card slots; the reload frame draws the same slots. Cards: 202 x 232, radius 22, 206px apart (closer in a narrow window), each
             `translateY(|d| x 12px) rotate(d x 1.8deg)` from the middle one, the strongest in the middle; the `today-slab`
             face; a 22px tile (`LogoTile` or the board's topic glyph), the tag, the question (16px, 600),
-            the fact (12.5px), a divider, the time and a round arrow. A lead that joins two tools (`also` on the card)
+            the fact (12.5px), a divider, the time and a round arrow. A long question or fact stops at three lines with an ellipsis, so the foot always shows. A lead that joins two tools (`also` on the card)
             shows both logos, the second tucked 7px under the first on a card-coloured ring, and shows only while both
             tools read. The sales change says its direction and a whole percent from the fact's two figures ("Why did
             sales drop 12% this week?" over "Sales dropped 12%: $16,210 against $18,420."), never "100.0% change"; a
@@ -1102,7 +1102,7 @@ Chat: New Task's ideas (the card fan)
             fix), src/screens/chat/pick-tool.test.ts (the fix card's mark and Resume or Reconnect, one or two logos),
             src/screens/chat/fan-words.test.ts (the counter wraps, the hint resets), server/today/picks.test.ts (no picks once the store is gone), e2e/new-task-fan.spec.ts (each state in both themes with geometry and
             shots, click, keyboard, hover, a press and drag that does nothing, Connect and Fix, the typing fade,
-            Shuffle, its counter, the hint reset, paused, reduced motion), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
+            Shuffle, its counter, the hint reset, paused, reduced motion, the longest words keeping the foot inside), e2e/new-chat-reload-layout.spec.ts (the slots and cards in every frame,
             the composer steady), e2e/visual.spec.ts and e2e/a11y.spec.ts (`chat-empty`, `chat-empty-starter`,
             `-shopify`, `-none`, `-unreadable`, `-paused`)
   Gaps:     Send turns the blank page into the chat (the first send opens it), so the board's "Asked. The answer opens
