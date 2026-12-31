@@ -36,7 +36,7 @@ Today: the page frame and header (Today and New Task redesign)
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
             clear day's receipt (a passed check with no figure says its limit under its name: "Over 3 days", then "None") lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
             `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows,
-            and once more 11 minutes after its time, so a check that never started gets its status card without a reload. The date, the greeting (morning from midnight, afternoon from 12:00, evening from 17:00, all on the brand's clock) and
+            and once more 11 minutes after its time (also on a page opened within those minutes), so a check that never started gets its status card without a reload. The date, the greeting (morning from midnight, afternoon from 12:00, evening from 17:00, all on the brand's clock) and
             every relative time are redrawn at the top of each hour and when the page is shown again. With cards the right side shows the money at stake (the sum of the
             live cards that lead with money, so it can be checked against the cards: one that leads with a count is never in it, even with
             an amount; "at stake" when it covers every card, else "at stake in 3 of 6", with "plus N in another

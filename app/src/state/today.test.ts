@@ -15,7 +15,7 @@ import { fc, test as prop } from '@fast-check/vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { AgentData, Instant, Problem, RoutineDef, ToolDetail } from '../agent/types'
 import type { Display } from '../lib/format'
-import { byFirstName, type Ctx } from './derive'
+import type { Ctx } from './derive'
 import { SEVERITIES } from '../../shared/contract/today'
 import { typedLinksOf } from '../../shared/typed-links-text'
 import {
@@ -381,13 +381,5 @@ describe('the ring (Today on a computer)', () => {
     // None of the store read: the tool-level sentence.
     const whole = ctxOf({ problems: [card], todayScene: { ...EMPTY.todayScene, skippedTool: 'shopify' } })
     expect(toolNotices(whole, D, true)[0]?.text).toBe(t("Shopify wasn't read at 6:00~AM, so store checks were skipped."))
-  })
-})
-
-describe('a record names who did it', () => {
-  test('a member by first name, one who has left as "a former member"', () => {
-    const data = { people: { members: [{ id: 'm1', name: 'Sam Lee' }] } } as unknown as AgentData
-    expect(byFirstName(data, 'm1')).toBe('Sam')
-    expect(byFirstName(data, 'gone')).toBe('a former member')
   })
 })

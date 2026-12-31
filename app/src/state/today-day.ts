@@ -48,6 +48,18 @@ export function checkTimes(ctx: Ctx): { last: Instant | null; next: Instant | nu
   return { last: r?.last?.at ?? null, next: r?.next ?? null }
 }
 
+/**
+ * Today's latest scheduled time that passed under `within` ms ago with no check ended since, else null. By the wall clock,
+ * to the minute; a day the check doesn't run gives one too, and reading for it does no harm.
+ */
+export function dueLately(ctx: Ctx, now: number, d: Display, within: number): number | null {
+  const minute = minutesOf(calendarOf(now, d))
+  const ago = Math.min(...slotsOf(ctx).map(t => (minute - minutesOf(t) + 1440) % 1440))
+  const at = Math.floor(now / 60_000 - ago) * 60_000
+  const { last } = checkTimes(ctx)
+  return now - at < within && (last === null || last.ms < at) ? at : null
+}
+
 /** "Checked 2:00 PM. Next at 6:00 PM.", or null when it has never run. */
 export function checkedLine(ctx: Ctx, now: number, d: Display): string | null {
   const { last, next } = checkTimes(ctx)

@@ -374,13 +374,18 @@ test('Reduced motion: no deal or lift', async ({ fx, page }) => {
   expect(await placeOf(cards(page).nth(0))).toEqual(restOf(0, await cards(page).count()))
 })
 
-test('a card with the longest words a custom tool can give it keeps its footer inside', async ({ fx, page }) => {
+test('a card with the longest words a custom tool can give it keeps its foot inside and says them whole', async ({ fx, page }) => {
   await open(page, fx, 'Normal')
   await picksIn(page)
   const card = cards(page).nth(2)
-  // The longest saved name (40) and about line (100), written into the card as it draws them.
-  await card.locator('[data-pick-question]').evaluate(el => { el.textContent = `What's new in ${'Warehouse '.repeat(4)}this week that I should know about?` })
-  await card.locator('[id]').evaluate(el => { el.textContent = 'Stock counts and reorders. '.repeat(4).slice(0, 100) })
-  const inside = await card.evaluate(el => el.lastElementChild!.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom)
-  expect(inside).toBe(true)
+  const { question } = await wordsOf(card)
+  // The longest saved name (40, also the tag) and about line (100), written into the card as it draws them.
+  const name = 'Warehouse '.repeat(4).trim()
+  await card.locator('[data-pick-tag]').evaluate((el, text) => { el.textContent = text }, name)
+  await card.locator('[data-pick-question]').evaluate((el, text) => { el.textContent = `What's new in ${text} this week that I should know about?` }, name)
+  await card.locator('[data-pick-fact]').evaluate(el => { el.textContent = 'Stock counts and reorders. '.repeat(4).slice(0, 100) })
+  await expect.poll(() => card.evaluate(el => el.lastElementChild!.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom)).toBe(true)
+  await expect.poll(() => card.locator('[data-pick-tag]').evaluate(el => el.scrollWidth > el.clientWidth && el.clientHeight < 2 * parseFloat(getComputedStyle(el).fontSize))).toBe(true)
+  await card.hover()
+  await expect(page.getByRole('tooltip')).toContainText(question)
 })

@@ -21,7 +21,7 @@ import {
   approvalsLine, askAboutFinding, BAND_ORDER, bandOfCard, checkLine, checkStatus, findingFacts, findingQuestion, nextCheckName, nextText, sceneOf, setupOpen, setupSteps, stepsLeft,
   todayFindings, todayHead, todayKind, type CheckLine, type TodayKind,
 } from '../state/today'
-import { checkDots, checkedLine, checkingLine, checkTimes, clearButSkipped, dayCards, STATE_WORD, toolNotices, toolRowsSayIt, type HandledCard } from '../state/today-day'
+import { checkDots, checkedLine, checkingLine, checkTimes, clearButSkipped, dayCards, dueLately, STATE_WORD, toolNotices, toolRowsSayIt, type HandledCard } from '../state/today-day'
 import { cardClicks, leaveList, rulesGone, setCardAside, takeRuleBack, undoable, useTodayVisit } from '../state/today-visit'
 import type { AttachedCard } from '../state/store-types'
 import { mac } from '../shell/nav'
@@ -53,7 +53,7 @@ import { TodayHandledList, TodayScene, TodaySceneSide, type SceneProps } from '.
 import { runFix } from './today/fix'
 import { LastWeekLine } from './today/LastWeekLine'
 import { useLastWeek } from './today/last-week'
-import { useHourTurns, useReadWhenDue } from './today/clock'
+import { MISSED_AFTER_MS, useHourTurns, useReadWhenDue } from './today/clock'
 import { sceneHead } from './today/scene-head'
 
 const LeftOut = lazy(() => import('./today/LeftOut').then(m => ({ default: m.LeftOut })))
@@ -149,7 +149,8 @@ function DeskToday() {
   const times = checkTimes(ctx)
   const fixing = Object.values(ctx.data.todayFixes.open).some(f => f.state === 'working')
   useProblemsPoll(progress !== null ? CHECK_POLL_MS : fixing ? FIX_POLL_MS : null)
-  useReadWhenDue(progress === null && !demo ? times.next?.ms ?? null : null, readProblems)
+  const idle = progress === null && !demo
+  useReadWhenDue(idle ? times.next?.ms ?? null : null, idle ? dueLately(ctx, now, d, MISSED_AFTER_MS) : null, readProblems)
   const acts = useTodayVisit(s => s.acts)
   const back = useTodayVisit(s => s.back)
   const staying = useTodayVisit(s => s.stay)

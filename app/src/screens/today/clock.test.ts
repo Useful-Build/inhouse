@@ -18,8 +18,8 @@ afterEach(() => { vi.useRealTimers() })
 
 function mount(read: () => void) {
   const root = createRoot(document.createElement('div'))
-  const Probe = ({ due }: { due: number | null }) => { useReadWhenDue(due, read); return null }
-  const show = (due: number | null) => act(() => root.render(createElement(Probe, { due })))
+  const Probe = ({ due, lately = null }: { due: number | null; lately?: number | null }) => { useReadWhenDue(due, lately, read); return null }
+  const show = (due: number | null, lately?: number) => act(() => root.render(createElement(Probe, { due, lately })))
   return { show, unmount: () => act(() => root.unmount()) }
 }
 
@@ -54,5 +54,29 @@ test('the greeting turns at noon and the date at the brand’s midnight, one tim
   expect(host.textContent).toBe('morning, Tuesday, November 17')
   expect(vi.getTimerCount()).toBe(1)
   await act(async () => root.unmount())
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+test('a page opened just after a time that passed still reads once it counts as missed', async () => {
+  vi.setSystemTime(DUE + 3 * 60_000)
+  const at: number[] = []
+  const page = mount(() => at.push(Date.now()))
+  page.show(null, DUE)
+  await act(() => vi.advanceTimersByTimeAsync(20 * 60_000))
+  expect(at).toHaveLength(1)
+  expect(at[0]).toBeGreaterThan(DUE + ON_TIME_MS)
+  page.unmount()
+})
+
+test('a time further off than a timer can wait reads nothing until it comes', async () => {
+  const month = 31 * 86_400_000
+  const read = vi.fn()
+  const page = mount(read)
+  page.show(DUE + month)
+  await act(() => vi.advanceTimersByTimeAsync(month))
+  expect(read).not.toHaveBeenCalled()
+  await act(() => vi.advanceTimersByTimeAsync(2 * 60_000))
+  expect(read).toHaveBeenCalled()
+  page.unmount()
   expect(vi.getTimerCount()).toBe(0)
 })
