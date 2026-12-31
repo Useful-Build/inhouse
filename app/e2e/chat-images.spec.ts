@@ -26,12 +26,6 @@ async function answered(page: Page, words: string) {
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
 }
 
-/** The window light is drawn only where there's a graphics chip. CI has none, so here the browser may draw it on the processor. */
-const drawWithoutChip = (page: Page) => page.addInitScript(() => {
-  const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, kind: string, how?: object) => RenderingContext | null
-  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, how?: object) { return real.call(this, kind, { ...how, failIfMajorPerformanceCaveat: false }) } as typeof HTMLCanvasElement.prototype.getContext
-})
-
 test('Images: window light covers each place until its picture comes, in any order; one that fails says why, and Retry asks for it again', async ({ page }) => {
   await ask(page, FOUR)
   // The four places are there before any picture is.
@@ -133,7 +127,6 @@ test('Images: Edit puts the picture in the composer, ready for what to change, f
 })
 
 test('Images: the window light moves while a picture is made, and opens onto it', async ({ page }) => {
-  await drawWithoutChip(page)
   await ask(page, FOUR)
   const light = tiles(page).first().locator('canvas[data-drawn]')
   await expect(light).toBeVisible()
@@ -161,16 +154,16 @@ test('Images: the window light moves while a picture is made, and opens onto it'
 
 test('Images: with less motion asked for, the window light rests; the grid passes the accessibility rules while it waits and when it is done', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await drawWithoutChip(page)
   await ask(page, FOUR)
   await expect(tiles(page).first().locator('[data-light]')).toBeVisible()
   expect(await tiles(page).first().evaluate(t => t.getAnimations({ subtree: true }).length)).toBe(0)
-  await expect(grid(page).locator('canvas[data-drawn]')).toHaveCount(0)
   const check = async () => {
     const { violations } = await new AxeBuilder({ page }).include('.pictures').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
     expect(violations).toEqual([])
   }
   await check()
+  // After the rules are checked, so a first frame would have had time to be drawn.
+  await expect(grid(page).locator('canvas[data-drawn]')).toHaveCount(0)
   await answered(page, DONE.four)
   await expect(grid(page).locator('[data-light]')).toHaveCount(0)
   await check()
