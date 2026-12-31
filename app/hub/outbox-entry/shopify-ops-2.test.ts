@@ -556,6 +556,8 @@ describe('#489: the fake answers only the exact document of an operation it know
     fc.constantFrom('ACTIVE', 'UNLISTED').map(status => ['shopify.product.resume_selling', { productId: 'gid://shopify/Product/5003', status }] as const),
     fc.tuple(fc.constantFrom(9001, 9002), fc.constantFrom('oversold', 'bad_batch', 'fraud_warning')).map(([n, reason]) => ['shopify.order.hold', { orderId: `gid://shopify/Order/${n}`, reason }] as const),
     fc.constant(['shopify.order.release_hold', { orderId: 'gid://shopify/Order/9005' }] as const),
+    fc.record({ orderId: fc.constantFrom(9001, 9002, 9003).map(ORDER), reason: fc.constantFrom('customer', 'inventory', 'fraud', 'declined', 'staff', 'other'), restock: fc.boolean(), notifyCustomer: fc.boolean() })
+      .map(a => ['shopify.order.cancel', a] as const),
     fc.record({ percentOff: fc.integer({ min: 1, max: 100 }), usageLimit: fc.integer({ min: 1, max: 10_000 }), days: fc.integer({ min: 1, max: 365 }), oncePerCustomer: fc.boolean(), later: fc.boolean() })
       .map(({ days, later, ...terms }) => ['shopify.discount.create', { code: 'NEW-1', ...terms, endsAt: new Date(START_MS + (days + 1) * 86_400_000).toISOString(), ...(later ? { startsAt: new Date(START_MS + 86_400_000).toISOString() } : {}) }] as const),
     fc.constantFrom('WELCOME10', 'freeship').map(code => ['shopify.discount.end', { code }] as const),

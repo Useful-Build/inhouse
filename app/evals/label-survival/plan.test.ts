@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { pixelSize } from '../../server/images/size.ts'
-import { IMAGE_MODEL_IDS } from '../../server/model/image-models.ts'
+import { IMAGE_MODEL_IDS, IMAGE_MODELS } from '../../server/model/image-models.ts'
 import { LABEL_CASES, maskOf, photoOf, PRODUCTS } from './cases.ts'
 import { promptOf, verdictOf } from './judge.ts'
 import { ARMS, askOf, planOf } from './plan.ts'
 
 it('tries every image model that takes a photo, and only one with a mask on the masked edits', () => {
-  expect(new Set(ARMS.map(a => a.model.id))).toEqual(new Set(IMAGE_MODEL_IDS))
+  expect(new Set(ARMS.map(a => a.model.id))).toEqual(new Set(IMAGE_MODEL_IDS.filter(id => IMAGE_MODELS[id].vector !== true)))
   const plan = planOf(ARMS, LABEL_CASES, 1)
   expect(new Set(plan.map(i => i.id)).size).toBe(plan.length)
   expect(plan.filter(i => i.case.job === 'mask').every(i => i.arm.model.takes.includes('mask'))).toBe(true)

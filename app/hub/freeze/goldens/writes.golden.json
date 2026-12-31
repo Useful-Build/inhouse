@@ -13,6 +13,7 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end",
     "mcp.tool.call"
@@ -31,6 +32,7 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end",
     "mcp.tool.call"
@@ -116,6 +118,7 @@
           "shopify.product.resume_selling",
           "shopify.order.hold",
           "shopify.order.release_hold",
+          "shopify.order.cancel",
           "shopify.discount.create",
           "shopify.discount.end",
           "mcp.tool.call"
@@ -306,6 +309,7 @@
     "shopify_product_resume_selling",
     "shopify_order_hold",
     "shopify_order_release_hold",
+    "shopify_order_cancel",
     "shopify_discount_create",
     "shopify_discount_end"
   ],
@@ -388,6 +392,12 @@
         "ref": "shopify operation=shopify.order.release_hold account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
+    "shopify.order.cancel": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.order.cancel account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
     "shopify.discount.create": {
       "ok": true,
       "value": {
@@ -406,7 +416,7 @@
         "ref": "mcp account=mcp:helpdesk idempotencyKey=none"
       }
     },
-    "shopify.order.cancel": {
+    "shopify.order.delete": {
       "ok": false,
       "error": {
         "code": "unknown_tool",

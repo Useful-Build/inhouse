@@ -13,6 +13,7 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end",
     "mcp.tool.call",
@@ -32,6 +33,7 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end",
     "mcp.tool.call"
@@ -50,6 +52,7 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end",
     "mcp.tool.call",
@@ -69,6 +72,7 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end",
     "mcp.tool.call",
@@ -88,6 +92,7 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end"
   ],
@@ -1738,6 +1743,133 @@
         {
           "what": "changed what the agent can do",
           "detail": "Release order holds in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.order.cancel",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Cancel one order in the connected Shopify store. It can't be undone. No refund is issued: money goes back only through shopify_refund_create, proposed on its own, and Shopify releases a payment that was only authorized and never charged. Say why (reason) and whether to put the items back in stock (restock). notifyCustomer asks Shopify to email the customer its cancellation notice: leave it out unless the person asked for the customer to be told. Refused when the order is already cancelled. An admin approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": true,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.order.cancel",
+          "memberMay": false,
+          "oncePerCardRefusal": "A card cancels one order at most, and an earlier step already cancels one, so nothing was asked or sent. Ask for each other cancel on its own.",
+          "reversible": false,
+          "tool": "shopify_order_cancel",
+          "unitsLabel": "orders"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "oncePerCard",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_order_cancel",
+        "description": "Cancel one order in the connected Shopify store. It can't be undone. No refund is issued: money goes back only through shopify_refund_create, proposed on its own, and Shopify releases a payment that was only authorized and never charged. Say why (reason) and whether to put the items back in stock (restock). notifyCustomer asks Shopify to email the customer its cancellation notice: leave it out unless the person asked for the customer to be told. Refused when the order is already cancelled. An admin approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "inventory",
+                "fraud",
+                "declined",
+                "staff",
+                "other"
+              ]
+            },
+            "restock": {
+              "type": "boolean"
+            },
+            "notifyCustomer": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "orderId",
+            "reason",
+            "restock"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: cancel an order in the Shopify store, for good and with no refund (`shopify_order_cancel`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): cancel an order in the Shopify store, for good and with no refund (`shopify_order_cancel`). Only an admin can approve these: cancel an order in the Shopify store, for good and with no refund (`shopify_order_cancel`). Don't guess who can approve one: when the tool's answer says it's waiting for an admin's OK, tell the person it's in Approvals for an admin. These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: cancel an order in the Shopify store, for good and with no refund (`shopify_order_cancel`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Cancel orders",
+        "description": "Cancel an order in Shopify, with no refund. Can't be undone.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "orders"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer",
+          "destructive"
+        ],
+        "approverKind": "admins",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Cancel orders",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Cancel orders in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Cancel orders in Shopify: on, 3,400 at most in one call (was off)"
         }
       ]
     },

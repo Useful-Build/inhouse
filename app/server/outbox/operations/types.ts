@@ -113,6 +113,8 @@ export interface OperationBase<A> {
    * can't see what the first will use up, and would fail after it went out.
    */
   oncePerCard?(a: A): string[]
+  /** What the agent is told when a step takes what an earlier one took. Absent: the words for a refund's line or shipping. */
+  oncePerCardRefusal?: string
   /**
    * Stage 1 M3 (#575): the quiet note a card shows when the store couldn't be read for this call ("Product names couldn't
    * be read."), in place of rows. Absent: no note (the card shows its ids only). The request goes ahead either way.

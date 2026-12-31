@@ -127,6 +127,7 @@ describe('about-inhouse: what it can change', () => {
     'shopify.product.resume_selling': 'pause or resume selling',
     'shopify.order.hold': 'hold orders or release its own holds',
     'shopify.order.release_hold': 'hold orders or release its own holds',
+    'shopify.order.cancel': 'cancel orders',
     'shopify.discount.create': 'create or end discount codes',
     'shopify.discount.end': 'create or end discount codes',
   }

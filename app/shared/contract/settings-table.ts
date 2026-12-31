@@ -97,7 +97,7 @@ export const WEBFETCH_MODES = ['list', 'open'] as const
 export type WebFetchMode = (typeof WEBFETCH_MODES)[number]
 
 /** The image models, by the short name their settings use (`im:<name>:on`), in the order Settings lists them. */
-export const IMAGE_MODEL_KEYS = ['flux', 'gpt', 'sunburst', 'sunburst25', 'nano', 'muse'] as const
+export const IMAGE_MODEL_KEYS = ['flux', 'gpt', 'sunburst', 'sunburst25', 'nano', 'muse', 'vector'] as const
 export type ImageModelKey = (typeof IMAGE_MODEL_KEYS)[number]
 /** The GPT Image models: each has a quality setting of its own (`im:<name>:quality`). Nano Banana's setting is its size. */
 export const GPT_IMAGE_KEYS = ['gpt', 'sunburst', 'sunburst25'] as const satisfies readonly ImageModelKey[]
@@ -237,7 +237,7 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // Whether the agent may make images, an Admin's: on unless set to false (`imagesOn`).
   't:images': safe('brand', bool),
   // How it makes them, an Admin's too (`imageChoices`, shared/image-models.ts): the model it uses unless the task needs
-  // another, which models it may use at all (on unless set to `off`), their quality, and how many pictures a day.
+  // another, which models it may use at all (`imageChoices` says what an unset one is), their quality, and how many pictures a day.
   'im:default': safe('brand', oneOf(IMAGE_MODEL_KEYS)),
   ...Object.fromEntries(IMAGE_MODEL_KEYS.map(k => [`im:${k}:on`, safe('brand', oneOf(['off', 'on']))])),
   ...Object.fromEntries(GPT_IMAGE_KEYS.map(k => [`im:${k}:quality`, safe('brand', oneOf(IMAGE_QUALITIES))])),

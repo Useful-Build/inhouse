@@ -28,6 +28,7 @@ export const ECOMMERCE_SHOPIFY = {
     { key: 'shopify.product.resume_selling', order: 11, title: 'Resume selling', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
     { key: 'shopify.order.hold', order: 12, title: 'Hold orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
     { key: 'shopify.order.release_hold', order: 13, title: 'Release order holds', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
+    { key: 'shopify.order.cancel', order: 14, title: 'Cancel orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
     { key: 'shopify.discount.create', order: 18, title: 'Create discount codes', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
     { key: 'shopify.discount.end', order: 19, title: 'End discount codes', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
   ],

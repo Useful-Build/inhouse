@@ -4,6 +4,7 @@ import { discountCreate, discountEnd } from './discount'
 import { draftOrderCreate } from './draft-order-create'
 import { inventoryReduce } from './inventory-reduce'
 import { inventoryRestock } from './inventory-restock'
+import { orderCancel } from './order-cancel'
 import { orderHold, orderReleaseHold } from './order-hold'
 import { orderTagAdd } from './order-tag-add'
 import { orderTagRemove } from './order-tag-remove'
@@ -26,6 +27,7 @@ export const SHOPIFY_WRITE_OPS: { readonly [K in ShopifyWriteKey]: PreparedShopi
   'shopify.product.resume_selling': prepared(resumeSelling),
   'shopify.order.hold': prepared(orderHold),
   'shopify.order.release_hold': prepared(orderReleaseHold),
+  'shopify.order.cancel': prepared(orderCancel),
   'shopify.discount.create': prepared(discountCreate),
   'shopify.discount.end': prepared(discountEnd),
 }

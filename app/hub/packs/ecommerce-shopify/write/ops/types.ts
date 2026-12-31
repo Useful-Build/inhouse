@@ -50,6 +50,12 @@ export interface ShopifyWriteOp<A, L = undefined> {
    * the ref when the store shows exactly what was asked for, else null, and the answer stays `sent: 'unknown'`.
    */
   confirm?: { document(a: A): LookupDoc; done(data: Record<string, unknown>, a: A, looked: L, nowMs: number): string | null }
+  /**
+   * For a mutation Shopify only queues (a cancel's job): the query that reads what it was to change. The core asks it
+   * after an unclear send (core.ts `#readBack`), and `settled` answers the finished write once the change shows, else
+   * null. It never says nothing went out: a job still queued looks the same as one that never started.
+   */
+  readBack?: { document(a: A): LookupDoc; settled(data: Record<string, unknown>, a: A, looked: L): (WriteResult & { ok: true }) | null }
 }
 
 /** How one root field of the document came back. */
@@ -96,7 +102,9 @@ export type MutationStep = {
   ok: true
   doc: MutationDoc
   read(data: Record<string, unknown>): WriteResult
-  /** The read that settles a send with no clear answer; absent when the operation has none. */
+  /** The reads that settle a queued change's unclear send; absent when the operation has none. */
+  readBack?: { doc: LookupDoc; settled(data: Record<string, unknown>): (WriteResult & { ok: true }) | null }
+  /** The one read that settles a send with no clear answer; absent when the operation has none. */
   confirm?: { doc: LookupDoc; done(data: Record<string, unknown>, nowMs: number): string | null }
 } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
 
@@ -119,10 +127,12 @@ export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp
       const parsed = op.args.safeParse(args)
       if (!parsed.success) return { ok: false, path: parsed.error.issues[0]?.path.join('.') || 'args' }
       const a = parsed.data
+      const readBack = op.readBack
       const confirm = op.confirm
       const build = (looked: L, granted: readonly string[], nowMs: number): MutationStep => ({
         ok: true, doc: op.document(a, { idempotencyKey, looked, nowMs }), read: data => op.read(data, a, looked, granted),
         ...(confirm === undefined ? {} : { confirm: { doc: confirm.document(a), done: (data, at) => confirm.done(data, a, looked, at) } }),
+        ...(readBack ? { readBack: { doc: readBack.document(a), settled: data => readBack.settled(data, a, looked) } } : {}),
       })
       const lookup = op.lookup
       if (!lookup) return { ok: true, call: { lookup: null, mutation: (_data, granted, nowMs) => build(undefined as L, granted, nowMs) } }

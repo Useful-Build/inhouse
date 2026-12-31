@@ -52,7 +52,7 @@ Settings: Image Models
             whose call names no model (FLUX 3.1 until an Admin picks another), each model's quality is its own and is what a call that names none gets, and a model that's off is refused
             with the ones that are on. What the agent reads of `make_image` lists only those (`tools/list`), and is word for
             word the usual list for a brand that chose nothing. Turning the default off asks which model takes over; the last
-            one on can't go off. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a
+            one on can't go off. Recraft V4.1 Vector (logos and icons as SVG files, $0.08) alone is off until an Admin turns it on. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a
             test holds equal to what the server uses; switched off, the table and the two rows go. Searching Settings for "image", "images" or "picture" finds
             it. A warning over the table says when it's on but not set up for this workspace
             (route 9's `imagesReady`), with who to write to. When the provider refuses a picture for the account's sake (no

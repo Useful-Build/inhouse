@@ -6,7 +6,7 @@ import { pagesPolish } from './pages-polish-checks.js'
 
 pagesPolish(test, 'desktop')
 
-const LATER_WRITES = [['product.stop_overselling', 'Stop overselling'], ['product.allow_overselling', 'Allow overselling'], ['product.pause_selling', 'Pause selling'], ['product.resume_selling', 'Resume selling'], ['order.hold', 'Hold orders'], ['order.release_hold', 'Release order holds'], ['discount.create', 'Create discount codes'], ['discount.end', 'End discount codes']] as const
+const LATER_WRITES = [['product.stop_overselling', 'Stop overselling'], ['product.allow_overselling', 'Allow overselling'], ['product.pause_selling', 'Pause selling'], ['product.resume_selling', 'Resume selling'], ['order.hold', 'Hold orders'], ['order.release_hold', 'Release order holds'], ['order.cancel', 'Cancel orders'], ['discount.create', 'Create discount codes'], ['discount.end', 'End discount codes']] as const
 
 for (const width of [1440, 1024]) {
   test(`Models (desktop ${width}): one "Thinking" caption, over the first picker`, async ({ page, fx }) => {
@@ -32,11 +32,11 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await expect(main.getByRole('heading', { name: 'Connection', exact: true })).toBeVisible()
   await main.getByRole('tab', { name: 'Permissions' }).click()
   const rows = main.locator('[data-ability]')
-  const showAll = main.getByRole('button', { name: 'Show all 14', exact: true })
+  const showAll = main.getByRole('button', { name: 'Show all 15', exact: true })
   await showAll.click()
-  await expect(rows).toHaveCount(22)
+  await expect(rows).toHaveCount(23)
   await expect(main.getByRole('heading', { name: 'Reads 8' })).toBeVisible()
-  await expect(main.getByRole('heading', { name: 'Changes 14' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: 'Changes 15' })).toBeVisible()
   /** A level's switch, by its row's or its group's name, and one of its three choices. */
   const choice = (name: string, value: string) => main.getByRole('radiogroup', { name: `Permission for ${name}`, exact: true }).getByRole('radio', { name: value, exact: true })
   for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['order_tracking_get', 'Track an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['discounts_search', 'Find discount codes'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns']]) {
@@ -95,11 +95,11 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await expect(choice('Add tags to orders', 'Ask first')).toBeChecked()
   await expect(changes).toHaveAttribute('data-level', 'approve')
   await choice('all changes', 'Block').click()
-  await answer('Block 14 actions?')
-  await expect(page.locator('[data-toast]').filter({ hasText: '14 actions are blocked.' })).toBeVisible()
-  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Block', checked: true })).toHaveCount(14)
+  await answer('Block 15 actions?')
+  await expect(page.locator('[data-toast]').filter({ hasText: '15 actions are blocked.' })).toBeVisible()
+  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Block', checked: true })).toHaveCount(15)
   await choice('all changes', 'Ask first').click()
-  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Ask first', checked: true })).toHaveCount(14)
+  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Ask first', checked: true })).toHaveCount(15)
   await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await tag.getByRole('button', { name: 'Edit limits: Add tags to orders' }).click()
   // The limits are edited where they're read: Escape closes the form and gives the focus back, Save shows the new limit.
@@ -127,7 +127,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await main.getByRole('tab', { name: 'Permissions' }).click()
   await showAll.click()
-  await expect(rows).toHaveCount(22)
+  await expect(rows).toHaveCount(23)
   await expect(main.getByRole('radiogroup')).toHaveCount(0)
   await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await expect(tag.locator('[data-limits]')).toBeVisible()

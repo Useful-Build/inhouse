@@ -444,6 +444,7 @@ const validArgs = {
   'shopify.product.resume_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
   'shopify.order.hold': { orderId: 'gid://shopify/Order/42', reason: 'oversold' },
   'shopify.order.release_hold': { orderId: 'gid://shopify/Order/42' },
+  'shopify.order.cancel': { orderId: 'gid://shopify/Order/42', reason: 'customer', restock: false, notifyCustomer: false },
   'shopify.discount.create': { code: 'WINTER1', percentOff: 1, endsAt: '2027-01-31T23:59:00+01:00', usageLimit: 100 },
   'shopify.discount.end': { code: 'WINTER1' },
   // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.

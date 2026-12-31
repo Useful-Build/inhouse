@@ -75,6 +75,21 @@ describe('storing the steps (failure 1)', () => {
     expect(await ask([refund(1, 1, 500), refund(2, 1)])).toMatchObject({ outcome: 'waiting' })
   })
 
+  it('a card takes one order cancel at most: a second, for any order, stores nothing; one beside another kind of step is a card', async () => {
+    await ceiling(db, 'shopify.order.cancel', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    const cancel = (order: number, more: Record<string, unknown> = {}): Proposed => ({ operation: 'shopify.order.cancel', args: { orderId: `gid://shopify/Order/${order}`, reason: 'customer', restock: true, ...more } })
+    const ask = (steps: Proposed[]) => port(db, clock).requestSteps(requestCtx({ nowMs: now, chatId: FIX }), steps)
+    for (const steps of [[cancel(9001), cancel(9002)], [tag([1]), cancel(9001), cancel(9001, { restock: false })], [cancel(9001), tag([1]), cancel(9003, { reason: 'fraud' })]]) {
+      const r = await ask(steps)
+      expect(r).toMatchObject({ outcome: 'refused', reason: 'invalid_args', step: steps.length })
+      if (r.outcome === 'refused') expect(r.text).toContain('A card cancels one order at most, and an earlier step already cancels one, so nothing was asked or sent.')
+    }
+    expect(await rows()).toBe(0)
+    const one = await ask([tag([1]), cancel(9001)])
+    expect(one).toMatchObject({ outcome: 'waiting' })
+    expect(await rows()).toBe(2)
+  })
+
   it('each step is the row its own call would have made, in order, a step of many records a batch', async () => {
     const proposed = [tag([1]), tag(range(5, 10)), tag([2], 'late')]
     const card = await cardWith(db, clock, proposed)

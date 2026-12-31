@@ -7,8 +7,8 @@ import { maskOf, photoOf, type LabelCase } from './cases.ts'
 
 export interface Arm { id: string; name: string; model: ImageModel; quality?: 'low' | 'high'; resolution?: '1K' | '2K' }
 
-/** Each model at its usual setting, and at one higher where it has one. A model that takes no photo can't be asked to keep one. */
-export const ARMS: readonly Arm[] = IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id]).filter(m => m.maxReferences > 0).flatMap((model): Arm[] => {
+/** Each model at its usual setting, and at one higher where it has one. A model that takes no photo can't be asked to keep one, and a vector model draws marks, not photos. */
+export const ARMS: readonly Arm[] = IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id]).filter(m => m.maxReferences > 0 && m.vector !== true).flatMap((model): Arm[] => {
   const key = model.id.split('/')[1]!
   if (model.takes.includes('quality')) return (['low', 'high'] as const).map(quality => ({ id: `${key}-${quality}`, name: `${model.name}, ${quality}`, model, quality }))
   if (model.takes.includes('resolution')) return (['1K', '2K'] as const).map(resolution => ({ id: `${key}-${resolution}`, name: `${model.name}, ${resolution}`, model, resolution }))

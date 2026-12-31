@@ -125,6 +125,12 @@ const startParts = (): FakePart[] => [
   { id: 'gid://shopify/FulfillmentOrder/1005', orderId: 'gid://shopify/Order/9005', shipper: 'merchant', status: 'ON_HOLD', units: 1, holds: [{ id: 'gid://shopify/FulfillmentHold/500', handle: 'inhouse', ours: true }] },
 ]
 
+/**
+ * A cancel the fake took: what it asked, whether its refund method asked for money back, and how many reads of the order
+ * still show it open (Shopify cancels in a job).
+ */
+export type FakeCancel = { orderId: string; reason: string; restock: boolean; notifyCustomer: boolean; refunded: boolean; readsLeft: number }
+
 export const INITIAL_WRITE_ORDERS: readonly FakeWriteOrder[] = [
   { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
   { id: 'gid://shopify/Order/9002', name: '#9002', tags: [] },
@@ -257,6 +263,8 @@ export type FakeShopifyWriteCore = {
   selling: { products: [string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }][]; variants: [string, { productId: string; policy: 'DENY' | 'CONTINUE' }][] }
   parts: FakePart[]
   holdsPlaced: number
+  cancels: FakeCancel[]
+  cancelJobReads: number
   discounts: FakeDiscount[]
   refundOrders: FakeRefundOrder[]
   refunds: FakeRefund[]
@@ -294,6 +302,9 @@ export class FakeShopifyWriteUpstream {
   parts = startParts()
   /** Holds placed so far, for the next one's id. */
   holdsPlaced = 0
+  cancels: FakeCancel[] = []
+  /** How many reads of an order after its cancel still show it open: 0, the job has run by the first read. */
+  cancelJobReads = 0
   discounts = startDiscounts()
   refundOrders = copyRefundOrders()
   refunds: FakeRefund[] = []
@@ -337,6 +348,8 @@ export class FakeShopifyWriteUpstream {
       selling: { products: [...this.selling.products], variants: [...this.selling.variants] },
       parts: this.parts,
       holdsPlaced: this.holdsPlaced,
+      cancels: this.cancels,
+      cancelJobReads: this.cancelJobReads,
       discounts: this.discounts,
       refundOrders: [...this.refundOrders.values()],
       refunds: this.refunds,
@@ -375,6 +388,8 @@ export class FakeShopifyWriteUpstream {
     this.selling = { products: new Map(c.selling.products), variants: new Map(c.selling.variants) }
     this.parts = c.parts
     this.holdsPlaced = c.holdsPlaced
+    this.cancels = c.cancels
+    this.cancelJobReads = c.cancelJobReads
     this.discounts = c.discounts
     this.refundOrders = new Map(c.refundOrders.map(o => [o.id, o]))
     this.refunds = c.refunds
@@ -413,6 +428,8 @@ export class FakeShopifyWriteUpstream {
     this.selling = startSelling()
     this.parts = startParts()
     this.holdsPlaced = 0
+    this.cancels = []
+    this.cancelJobReads = 0
     this.discounts = startDiscounts()
     this.refundOrders = copyRefundOrders()
     this.refunds = []
