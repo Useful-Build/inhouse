@@ -632,7 +632,7 @@ const ACTIVITY_ICON = { read: 'visibility', change: 'check_circle', needs: 'fron
 // wait, and `job_<outcome>`. derive.activity.test.ts holds the list and fails for one without words.
 export const STOP_WORDS: Readonly<Record<string, string>> = {
   // The spending and size limits.
-  cap_reached: 'The spending limit was reached', job_budget: "The job's budget ran out", turn_budget: 'It reached the spending limit for one task',
+  cap_reached: 'The spending limit was reached', no_limit: 'No monthly spending limit is set', job_budget: "The job's budget ran out", turn_budget: 'It reached the spending limit for one task',
   budget_busy: 'Other work was using the budget that was left', budget_wait: 'It waited too long for its budget', max_turns: 'It took too many steps',
   input_too_long: 'It read more than the model can take in one run', timeout: 'It took too long',
   // Busy or switched off.

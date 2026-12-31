@@ -73,6 +73,9 @@ test("every server reason for a failed run has words, never its stored code", ()
     expect(Object.hasOwn(STOP_WORDS, code), code).toBe(true)
     expect(plainWhy(`It stopped with ${code}`), code).toBe(STOP_WORDS[code])
   }
+  // A limit nobody set is not one that was reached.
+  expect(plainWhy('It stopped with no_limit')).toBe('No monthly spending limit is set')
+  expect(plainWhy('It stopped with cap_reached')).toBe('The spending limit was reached')
   // A reason this client doesn't know, in any shape the server may store, is never shown raw.
   expect(plainWhy('It stopped with hub:v2.refused|x-1')).toBe('Something went wrong partway')
   expect(plainWhy('Its time came')).toBe('Its time came')

@@ -326,6 +326,7 @@ export function resultWords(s: Pick<SlotRow, 'state' | 'result_text' | 'failure'
   switch (s.state) {
     case 'claimed': case 'started': return "It's running"
     case 'ended':
+      if (s.failure === 'no_limit') return 'No monthly spending limit is set'
       if (s.failure) return 'It stopped before it finished'
       return s.outcome === 'done' ? 'It finished' : 'It was stopped before it finished'
     case 'lost': return 'It stopped before it finished'

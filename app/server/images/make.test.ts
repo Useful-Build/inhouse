@@ -234,7 +234,7 @@ describe('a call that works (failures 1 and 5)', () => {
 
 describe('the gate says no (failure 1)', () => {
   it.each([
-    [{ refused: 'cap_reached' }, 'spending_limit'], [{ refused: 'turn_budget' }, 'answer_limit'], [{ refused: 'job_budget' }, 'job_limit'], [{ refused: 'budget_busy' }, 'money_held'], [{ busy: true }, 'busy'],
+    [{ refused: 'cap_reached' }, 'spending_limit'], [{ refused: 'no_limit' }, 'no_limit'], [{ refused: 'turn_budget' }, 'answer_limit'], [{ refused: 'job_budget' }, 'job_limit'], [{ refused: 'budget_busy' }, 'money_held'], [{ busy: true }, 'busy'],
   ] as [AdmitAnswer, string][])('%j: nothing is asked of the model, and no place is kept', async (answer, refused) => {
     const w = world(muse)
     w.rpc.admitAnswer = answer

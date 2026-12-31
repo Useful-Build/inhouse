@@ -101,6 +101,8 @@ function refusedWords(r: ImagesRefused, count: number, less: string): ToolResult
     case 'day_limit': return refusal(r.refused, `${NOTHING}: this brand can make ${r.perDay} pictures a day, and ${r.left === 0 ? "today's are used up" : `${r.left} ${r.left === 1 ? 'is' : 'are'} left today, not ${count}`}. More can be made after midnight, Berlin time. Tell the person.`)
     case 'answer_full': return refusal(r.refused, `${NOTHING}: this answer already holds as many files as one answer can. Finish it, and make the rest in your next one.`)
     case 'spending_limit': return refusal(r.refused, `${NOTHING}: it would pass the brand's monthly spending limit. ${less} An Admin can raise the limit in Settings.`)
+    // No `less` here: with no limit set, nothing smaller or cheaper fits either.
+    case 'no_limit': return refusal(r.refused, `${NOTHING}: no monthly spending limit is set, so none can be until an Admin sets one in Settings > Spending. Tell the person.`)
     case 'answer_limit': return refusal(r.refused, `${NOTHING}: it would pass the spending limit for one answer. ${less} Your next answer has a limit of its own.`)
     case 'job_limit': return refusal(r.refused, `${NOTHING}: it would pass this background job's spending limit. ${less} This job's limit can't be raised: a new limit for one background job in Settings counts for jobs started after it.`)
     case 'money_held': return refusal(r.refused, `${NOTHING}: other work that's still running holds the rest of the spending limit. ${less} Some of it may be free again once that work ends.`)

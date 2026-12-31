@@ -148,16 +148,23 @@ describe('reserve at the cap boundary (failure 1)', () => {
 
   it('no cap, or a cap that is not a valid amount, reserves nothing', async () => {
     await resetUsage(null)
-    expect(await ledger.reserve(turnIn('t1'))).toEqual({ refused: 'cap_reached' })
+    expect(await ledger.reserve(turnIn('t1'))).toEqual({ refused: 'no_limit' })
     await setSetting('s:cap', '$1,000')
-    expect(await ledger.reserve(turnIn('t2'))).toEqual({ refused: 'cap_reached' })
+    expect(await ledger.reserve(turnIn('t2'))).toEqual({ refused: 'no_limit' })
     await setSetting('s:cap', null)
-    expect(await ledger.reserve(turnIn('t3'))).toEqual({ refused: 'cap_reached' })
+    expect(await ledger.reserve(turnIn('t3'))).toEqual({ refused: 'no_limit' })
     expect(await monthRow()).toMatchObject({ cap_micro: 0, reserved_micro: 0 })
   })
 })
 
 describe('extend refusals (failure 2) and a close freeing room (failure 3)', () => {
+  it('a limit reset while a turn runs: its next extend is no_limit, not cap_reached', async () => {
+    await resetUsage('$10')
+    await ledger.reserve(turnIn('t1'))
+    await setSetting('s:cap', null)
+    expect(await ledger.extend('t1', 'c1', 100_000)).toEqual({ refused: 'no_limit', ledgerHold: 250_000 })
+  })
+
   it('cap $60, spent $45, five holds of $2.78: the sixth turn\'s $2.53 extend is held, not cap_reached', async () => {
     await resetUsage('$60')
     await otherHolds(5, 2_780_000, 45_000_000)

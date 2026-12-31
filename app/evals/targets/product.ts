@@ -1092,7 +1092,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       const messages = page.json.messages as { role: string; turnId: string; pos: number; part?: { type: string; text?: string }; end?: { failure?: string; why?: string; outcome?: string } }[]
       // The turn's end row: the Spending cap fenced it (stop the run, never a pass), or it ended with no answer at all.
       const end = messages.find((m) => m.role === 'event' && m.turnId === turnId && m.end)?.end
-      if (end?.failure === 'cap_reached' || end?.why === 'cap_reached') throw new CapReachedError(turnId)
+      if ([end?.failure, end?.why].some(c => c === 'cap_reached' || c === 'no_limit')) throw new CapReachedError(turnId)
       const mine = messages.filter((m) => m.role === 'agent' && m.turnId === turnId).sort((a, b) => a.pos - b.pos)
       if (mine.length === 0 && end) {
         sawError = true

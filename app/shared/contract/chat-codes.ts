@@ -9,17 +9,17 @@ type Cancel = Extract<ChatEvent, { type: 'turn.cancelled' }>['why']
 
 export const FAIL = {
   sessionCrashed: 'session_crashed', protocol: 'protocol', store: 'store', files: 'files', timeout: 'timeout', sdkError: 'sdk_error',
-  maxTurns: 'max_turns', turnBudget: 'turn_budget', capReached: 'cap_reached', budgetBusy: 'budget_busy', poolFull: 'pool_full', unknown: 'unknown',
+  maxTurns: 'max_turns', turnBudget: 'turn_budget', capReached: 'cap_reached', noLimit: 'no_limit', budgetBusy: 'budget_busy', poolFull: 'pool_full', unknown: 'unknown',
   modelOff: 'model_off',
   structuredOutput: 'structured_output',
   jobBudget: 'job_budget',
 } as const satisfies Record<string, TurnFailure>
 
 export const NOTICE = {
-  mirrorError: 'mirror_error', capReached: 'cap_reached', capShort: 'cap_short', budgetBusy: 'budget_busy', paused: 'paused', poolBusy: 'pool_busy', sessionDamaged: 'session_damaged',
+  mirrorError: 'mirror_error', capReached: 'cap_reached', noLimit: 'no_limit', capShort: 'cap_short', budgetBusy: 'budget_busy', paused: 'paused', poolBusy: 'pool_busy', sessionDamaged: 'session_damaged',
 } as const satisfies Record<string, Notice>
 
 export const CANCEL = {
-  paused: 'paused', removed: 'removed', deleted: 'deleted', capReached: 'cap_reached', poolFull: 'pool_full', sessionUnusable: 'session_unusable',
+  paused: 'paused', removed: 'removed', deleted: 'deleted', capReached: 'cap_reached', noLimit: 'no_limit', poolFull: 'pool_full', sessionUnusable: 'session_unusable',
   jobBudget: 'job_budget', stopped: 'stopped',
 } as const satisfies Record<string, Cancel>

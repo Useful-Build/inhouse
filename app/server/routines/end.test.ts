@@ -139,6 +139,14 @@ describe('one batch, idempotent (test 11)', () => {
     expect(await db.prepare('SELECT last_slot_key FROM routines WHERE id = ?').bind(r.id).first('last_slot_key')).toBe(keys[1])
   })
 
+  it('a run refused for no spending limit keeps that reason on its slot and its line', async () => {
+    const h = harness()
+    const { id, turn } = await started(h)
+    await h.end(turn, SIX + 5 * MIN, { outcome: 'cancelled', failure: 'no_limit' })
+    expect((await slotsOf(id)).map(s => [s.state, s.failure])).toEqual([['ended', 'no_limit']])
+    expect((await linesOf(id)).map(l => [l.template, l.fields_json])).toEqual([['routine_failed', '{"code":"no_limit"}']])
+  })
+
   it('a failure keeps P3’s code over the handler’s, writes a failed line and rings admins and the creator once', async () => {
     const h = harness()
     const { id, turn } = await started(h)

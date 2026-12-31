@@ -16,6 +16,7 @@ export const NOTICE_TEXT = {
   [NOTICE.mirrorError]: "This task's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.",
   [NOTICE.sessionDamaged]: "This task's memory couldn't be saved, so it can't go on. Start it fresh to keep asking.",
   [NOTICE.capReached]: 'Your team has reached its spending limit.',
+  [NOTICE.noLimit]: 'No monthly spending limit is set.',
   [NOTICE.capShort]: "You're close to your spending limit, so this answer may be cut short.",
   [NOTICE.budgetBusy]: "You're close to your spending limit, so this answer is waiting for others to finish",
   [NOTICE.paused]: "Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it.",

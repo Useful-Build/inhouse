@@ -98,7 +98,7 @@ export type ImagesRefused =
   /** The model's own route isn't set up on this account (`model`: its name): the other models still work. */
   | { refused: 'model_not_set_up'; model: string }
 /** Which limit the call's price would pass: the brand's month, one answer's, the background job's, or what other running work leaves of them. */
-type MoneyRefusal = 'spending_limit' | 'answer_limit' | 'job_limit' | 'money_held'
+type MoneyRefusal = 'spending_limit' | 'no_limit' | 'answer_limit' | 'job_limit' | 'money_held'
 export type ImagesMade = { made: MadeImage[]; failed: ImageFailure[] }
 
 export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'record' | 'timeout' | 'newFileId' | 'now' | 'log'> {
@@ -478,7 +478,7 @@ async function owe(p: Place, o: Owed, ask: string, written: boolean, d: ImageDep
 }
 
 const MONEY_REFUSED: Record<Extract<AdmitAnswer, { refused: string }>['refused'], MoneyRefusal> = {
-  cap_reached: 'spending_limit', turn_budget: 'answer_limit', job_budget: 'job_limit', budget_busy: 'money_held',
+  cap_reached: 'spending_limit', no_limit: 'no_limit', turn_budget: 'answer_limit', job_budget: 'job_limit', budget_busy: 'money_held',
 }
 
 type Outcome = {
