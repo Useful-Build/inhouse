@@ -140,9 +140,9 @@ describe('about-inhouse: what it can change', () => {
     'shopify.fulfillment.create': 'mark orders shipped',
     'shopify.fulfillment.update_tracking': 'set tracking',
   }
-  it("lists exactly the Shopify pack's operations (and says the lot waits for an OK)", () => {
+  it("lists exactly the Shopify pack's operations, each off until an Admin switches it on", () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())
-    const changes = section('Shopify').split('\n').find(l => l.startsWith('- **Changes, each with an OK:**'))!
+    const changes = section('Shopify').split('\n').find(l => l.startsWith('- **Changes:**'))!
     for (const phrase of new Set(Object.values(PHRASE))) expect(changes, phrase).toContain(phrase)
     expect(changes).toContain('off until an Admin switches it on')
   })
@@ -160,9 +160,16 @@ describe('about-inhouse: images and what always asks', () => {
   })
   it('gives what always asks as the exception to Always allow, after it', () => {
     const approvals = section('Approvals')
-    const exception = approvals.indexOf('But refunds')
-    expect(exception).toBeGreaterThan(approvals.indexOf('can choose Always allow'))
+    // An Admin's Always allow sends a change with no card, so "nothing changes until a person says yes" would be false.
+    expect(approvals).toContain('A change waits for an OK unless its kind is on Always allow')
+    expect(text).not.toMatch(/Nothing changes until|each with an OK:/)
+    const exception = approvals.indexOf("But the kinds the turn's Actions line says always ask (and the admin-only ones)")
+    expect(exception).toBeGreaterThan(approvals.indexOf('Always allow'))
     expect(approvals.slice(exception)).toMatch(/store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK\./)
+  })
+  it('keeps no list of its own that could fall behind: the turn\'s Actions line names them', () => {
+    // That line's two sentences, and which operations each names, are held by server/prompt/actions.test.ts.
+    expect(section('Approvals')).not.toMatch(/refunds|cancels|discount codes|order holds|returns|shipping/)
   })
   it('limits the rule for connected tools to the reviewed ones', () => {
     expect(section('Other tools')).toContain('Reviewed spending or bulk actions still ask; an unreviewed tool on Always allow can charge unasked.')
