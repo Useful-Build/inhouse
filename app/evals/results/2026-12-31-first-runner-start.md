@@ -22,7 +22,7 @@ Cloudflare's Containers docs were read the same day (rollouts, `monitor()`, cold
 
 ## The numbers
 
-### 1. The unnamed 6 s is gone, and was a placement that ran twice
+### 1. The unnamed 6 s: most likely a placement that ran twice, and no measured turn has hit it since
 
 | | Old slow first starts (12-10 to 12-17, n=6) | First start after a deploy today (n=5) | Every cold start today (n=40 + 5 in the bench) |
 |---|---|---|---|
@@ -30,14 +30,21 @@ Cloudflare's Containers docs were read the same day (rollouts, `monitor()`, cold
 | `unaccounted_ms` | 6,088 to 6,979 | -15 to 119 | -15 to 285 |
 | placements | not recorded | 1, admitted by the first runner asked | the same, 45 of 45 |
 
-The old record kept only the last placement's time. Each of the six old gaps is 5,000 ms plus 1,088 to 1,979 ms: the
-placement queue's 5 s retry plus one failed container start. So the first placement failed, the turn waited in the queue
-and a second placement worked, and only the second was counted. The record now adds every placement into `place_ms`,
-names the wait as `place_queue_ms` and lists each placement with the runners it asked.
+This part is inferred, not observed: the old records hold no placements. What is known is that the old record kept
+only the last placement's time, and that each of the six old gaps is 5,000 ms plus 1,088 to 1,979 ms. The reading that
+fits both is the placement queue's 5 s retry after a first placement in which every runner it asked failed to start
+(a turn is queued as `no_runner` only once none is left to ask), then a second placement that worked and was the only
+one counted. The record now adds every placement into `place_ms`, names the wait as `place_queue_ms` and lists each
+placement with the runners it asked, so the next one is seen, not inferred.
 
-That failure hasn't happened since 2026-12-18: 0 of 9 deploys measured from 12-25 on (this folder's 8 and run
+No measured turn has hit it since 2026-12-18: 0 of 9 deploys measured from 12-25 on (this folder's 8 and run
 51862509626), 0 of 45 cold starts today, and on house no turn in 7 days had an unnamed start gap over 1.5 s. I could not
 tie its end to one commit: the runner and pool changed in several merges between 12-18 and 12-25.
+
+Container starts do still fail right after a sandbox deploy. This PR's own sandbox logs (read by a reviewer) show both
+runners' first generations exiting before they came up, about every 6 s for close to a minute, while warm-up retried.
+No measured turn paid for them, because the specs send only after warm-up has passed. A send in that window with no
+drain on could still be queued, and would now show as `place_queue_ms`.
 
 ### 2. What a cold start costs now
 
@@ -59,7 +66,8 @@ house, 6 days: 6 turns started a container. `start_ms` was 1,271 to 2,448 ms, al
 ### 3. What a release does to the warm runner (house)
 
 Each of the five releases: warm-up started both runners (0.65 to 1.9 s, one 7.3 s), and 16 to 100 s later both exited
-with a platform stop that carries no exit code. The kept-warm runner came back 46 s to 3.5 minutes later, on its
+with a platform stop that carries no exit code (`container_exited` with `how: "Error"`: the rejection the fix acts on;
+a clean `exit 0` would not qualify). The kept-warm runner came back 46 s to 3.5 minutes later, on its
 5-minute alarm or on a send, which then paid a container start. Cloudflare's docs say why: a deploy returns when the
 image rollout starts, and each instance is replaced after it on its own schedule.
 
@@ -79,7 +87,7 @@ Cold starts themselves did not move, as expected: start 1.32 s median before (n=
 
 - **Limiter.** Before: the 5-minute keep-warm alarm. After: the 10 s the fix waits, by design.
 - **Tuned.** 10 s is a choice, not a measured best. It leaves room for a container the platform stops twice in a row.
-- **Limits.** The fix moves the alarm at most 3 times in 10 minutes. The spec's three stops fit inside that on purpose; a fourth would wait for the 5-minute alarm.
+- **Limits.** The fix moves the alarm at most 3 times in 10 minutes, counted in the Runner's storage. The after runs stop the container with the test control, not a real rollout, so the check on the next house release still matters. The spec's three stops fit inside that on purpose; a fourth would wait for the 5-minute alarm.
 - **Errors.** Every turn ended `done`, every run passed. The bench run ended red on its own S1 budget for first words, not on a failed turn.
 - **Reproduces.** 6 of 6 before and 6 of 6 after, on four separate deployments.
 - **Matters.** On house the gap is the minutes after each release, when the smoke and the first people back arrive.
@@ -90,10 +98,10 @@ through app open. On house the wait depends on where the alarm stands, which is 
 
 ## Conclusion
 
-- The 6 to 7 s was ours: a failed first placement, retried after the queue's 5 s, and a record that hid it. It no longer happens, and the record can't hide it again.
+- The 6 to 7 s was ours, as far as the old numbers can say: a first placement whose runners failed to start, retried after the queue's 5 s, and a record that hid it. That is inferred from the arithmetic. No measured turn has hit it since 2026-12-18, and the record can't hide it again.
 - A cold start today is 1.2 to 2.1 s to start, plus 1 to 2.4 s for the session process. That is in line with the 1 to 3 s Cloudflare gives for a container cold start.
 - Cloudflare's: the start of a container itself (0.9 to 2 s), the rare slow first start on a host without the new image (21 s, 1 of 45), and the rollout stopping warmed runners.
-- Ours, fixed here: the kept-warm runner now comes back about 10 s after an outside stop, not up to 5 minutes later.
+- Ours, fixed here: the kept-warm runner now comes back about 10 s after an outside stop its object was watching, not up to 5 minutes later. A stop the object missed (it was evicted meanwhile; twice in 5 days on house) still waits for the alarm.
 
 ## What changed because of it
 

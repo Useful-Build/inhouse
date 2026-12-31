@@ -69,7 +69,8 @@ class FakeContainer implements ContainerPort<Binding> {
   async destroy() {
     this.log.push('destroy')
     this.destroys++
-    this.exit(0)
+    // As the platform does: a destroyed container's monitor rejects, the same way an outside stop's does.
+    this.exit(137)
   }
   getTcpPort(port: number) {
     if (port !== 8080) throw new Error(`unexpected port ${port}`)
@@ -139,9 +140,12 @@ interface Made {
   drain: { on: boolean }
   /** Every up report to the pool. */
   upReports: [string, number, number][]
+  /** The Runner's clock, movable. */
+  clock: { now: number }
 }
 const NOW = 1_700_000_000_000
 function make(container: FakeContainer, state: RunnerState, accepted?: readonly number[], name = 'runner-0'): Made {
+  const clock = { now: NOW }
   const exits: [string, number, number][] = []
   const ups: [number, boolean][] = []
   const aborts: AbortController[] = []
@@ -155,7 +159,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
     state,
     alarm: { get: async () => alarm.at, set: async at => { alarm.at = at; alarm.sets++ } },
     draining: async () => drain.on,
-    now: () => NOW,
+    now: () => clock.now,
     bindings: {
       egress: props => ({ kind: 'egress', props }),
       web: props => ({ kind: 'web', props }),
@@ -172,7 +176,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
     wait: async () => {},
     log: e => void logs.push(e),
   })
-  return { core, exits, ups, aborts, logs, alarm, drain, upReports }
+  return { core, exits, ups, aborts, logs, alarm, drain, upReports, clock }
 }
 
 const headerOf = (init: RequestInit | undefined) => new Headers(init?.headers).get('x-inhouse-protocol')
@@ -1112,13 +1116,45 @@ describe('kept warm', () => {
     await settle()
     expect(m.alarm.at).toBe(NOW + FIVE_MIN)
     c.route = fakeRunner([10, 9])
-    for (const moved of [true, true, true, false]) {
-      await m.core.admit(RS)
-      m.alarm.at = NOW + FIVE_MIN
+    const stopped = async (on: Made) => {
+      await on.core.admit(RS)
+      on.alarm.at = on.clock.now + FIVE_MIN
       c.exit(1)
       await settle()
-      expect(m.alarm.at).toBe(moved ? NOW + 10_000 : NOW + FIVE_MIN)
+      return on.alarm.at - on.clock.now
     }
+    for (const wait of [10_000, 10_000, 10_000, FIVE_MIN]) expect(await stopped(m)).toBe(wait)
+    // The count is the object's stored state: one built again over it (a restart) is still at the cap.
+    const again = make(c, state)
+    expect(await stopped(again)).toBe(FIVE_MIN)
+    // Ten minutes after the first early alarm, the three are old and one more is allowed.
+    again.clock.now = NOW + 10 * 60_000 - 1
+    expect(await stopped(again)).toBe(FIVE_MIN)
+    again.clock.now = NOW + 10 * 60_000
+    expect(await stopped(again)).toBe(10_000)
+  }))
+
+  it("the Runner's own ends are no outside stop: a container replaced at warm-up, or ended because no turn can use it, moves no alarm", t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    expect(m.alarm).toEqual({ at: NOW + FIVE_MIN, sets: 1 })
+    expect(await m.core.warm(1)).toMatchObject({ ok: true, gen: 2 })
+    await settle()
+    expect(c.destroys).toBe(1)
+    expect(m.alarm).toEqual({ at: NOW + FIVE_MIN, sets: 1 })
+    // One this Worker shares no version with, with no turn left on it: the alarm ends it.
+    c.route = fakeRunner([3, 2])
+    c.exit(1)
+    await settle()
+    m.alarm.at = null
+    await m.core.alarm('always')
+    await m.core.alarm('always')
+    await settle()
+    expect(m.logs.filter(l => l.event === 'container_ended')).toHaveLength(1)
+    expect(m.logs.filter(l => l.event === 'rewarm_soon')).toEqual([{ event: 'rewarm_soon', gen: 2 }])
+    expect(m.alarm.at).toBe(NOW + FIVE_MIN)
   }))
 
   it('tells the pool the container is up: after a start, and again each time it is found running, also under its new generation', t(async state => {

@@ -70,7 +70,8 @@ export class TurnTimings {
     e.start.place = (e.start.place ?? 0) + whole(until - since)
     if (e.placedUntil !== undefined) e.start.place_queue = (e.start.place_queue ?? 0) + whole(since - e.placedUntil)
     e.placedUntil = until
-    if (e.placements.length < TIMING_PLACEMENTS_MAX) e.placements.push({ at_ms: whole(since - (claimedAtMs ?? since)), ms: whole(until - since), ...p })
+    // Past the cap the newest takes the last place: the placement that took the turn is the one a reader looks for.
+    e.placements[Math.min(e.placements.length, TIMING_PLACEMENTS_MAX - 1)] = { at_ms: whole(since - (claimedAtMs ?? since)), ms: whole(until - since), ...p }
   }
 
   /**

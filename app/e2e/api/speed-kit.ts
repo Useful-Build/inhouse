@@ -100,3 +100,13 @@ export async function stopRunners(request: APIRequestContext): Promise<void> {
     throw new Error('route 67 never answered 404 for a runner up to runner-63')
   }, { timeout: 120_000, intervals: [2000], message: 'no container is running' }).toBe(false)
 }
+
+/**
+ * Holds a run that was meant to start on a stopped container to that: the runner that took it was asleep or starting
+ * when the pool asked it. A stopped kept-warm runner starts a container again by itself about 10 s later, so a send that
+ * comes late could meet one already up and read as a fast cold start.
+ */
+export function expectColdStart(timing: { placements?: { tries: { answer: string; cold: boolean }[] }[] }): void {
+  const took = (timing.placements ?? []).flatMap(p => p.tries).filter(t => t.answer === 'accepted')
+  expect(took.map(t => t.cold), 'the runner that took the turn was not up when asked').toEqual([true])
+}

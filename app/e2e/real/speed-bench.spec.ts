@@ -58,7 +58,7 @@ import { Tab, createChat, send } from '../api/chat-kit.ts'
 import { runnerGens } from '../api/job-proof.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { actor, call, ensureFastDefault } from '../api/kit.ts'
-import { connectorsReady, removeBenchConnections, seedConnections, stopRunners } from '../api/speed-kit.ts'
+import { connectorsReady, expectColdStart, removeBenchConnections, seedConnections, stopRunners } from '../api/speed-kit.ts'
 import { KEY_EVERY_MS, SPARE_RUNS, countedDiffs, launchDiffers, pageOpened, signalSent, spareCodes, spareTally, untilSignalCounts } from '../api/spare-kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { calibrationLine, keepFacts, readCalibration, startCalibration } from '../support/speed-calibration.ts'
@@ -463,6 +463,7 @@ test('S1 first send after the containers stopped', async ({ context, request }) 
         await stopRunners(request)
         const before = await runnerGens(request)
         const turn = await sendAndWait(page, `scenario:hello cold ${i}`, 8 * MINUTE)
+        expectColdStart(TurnTimingSchema.parse(turn.finished.timing))
         const after = await runnerGens(request)
         ids.push(await chatIdOf(page))
         runs.push(sendMetrics(turn))

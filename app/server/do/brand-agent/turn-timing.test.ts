@@ -203,6 +203,21 @@ describe('a turn that ends session_crashed says how', () => {
   }))
 })
 
+describe('a start placed more often than the record lists', () => {
+  it('keeps the first seven and the last, which is the one that took the turn', () => {
+    const t = new TurnTimings()
+    t.begin('t1')
+    for (let i = 0; i < 11; i++) t.placement('t1', i * 5_000, i * 5_000 + 100, 0, { outcome: 'queued', queued_why: 'chat_live', tries: [] })
+    t.placement('t1', 55_000, 55_200, 0, { outcome: 'admitted', tries: [{ runner: 0, answer: 'accepted', ms: 180, cold: false }] })
+    const timing = t.take('t1', 0, 55_200, 56_000, undefined)
+    expect(timing.placements).toHaveLength(8)
+    expect(timing.placements!.map(p => p.at_ms)).toEqual([0, 5_000, 10_000, 15_000, 20_000, 25_000, 30_000, 55_000])
+    expect(timing.placements!.at(-1)).toMatchObject({ outcome: 'admitted', ms: 200 })
+    // Every placement still counts in the two sums.
+    expect(timing.start).toMatchObject({ place_ms: 1_300, place_queue_ms: 53_900 })
+  })
+})
+
 describe('start steps that ran side by side', () => {
   const SIX = ['files', 'model_check', 'prompt', 'facts', 'actions', 'skills'] as const
 

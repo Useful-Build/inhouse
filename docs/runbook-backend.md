@@ -56,10 +56,12 @@ logged as `keep_warm_on_open_failed` (app open) and fails the alarm's call: fix 
 
 **A container stopped from outside.** A release's image rollout stops the containers its warm-up just started (the
 deploy returns when the rollout starts, not when it ends), and a crash does the same. When the kept-warm container had
-come up and its exit wasn't the Runner's own doing or a clean one, the Runner logs `rewarm_soon` and moves the pending
-alarm to 10 s from then, so the next `runner.keep_warm` span is `starting` about 10 s after the `container_exited`
-line. At most 3 times in 10 minutes: a container that keeps being stopped goes back to the 5-minute alarm. With no alarm
-pending (`on-open`, `off`) nothing is moved.
+come up and its exit wasn't the Runner's own doing (a replacement at warm-up, a container no turn can use) or a clean
+one, the Runner logs `rewarm_soon` and moves the pending alarm to 10 s from then, so the next `runner.keep_warm` span
+is `starting` about 10 s after the `container_exited` line. At most 3 times in 10 minutes, counted in the Runner's
+storage so a restart of the object doesn't reset it: a container that keeps being stopped goes back to the 5-minute
+alarm. With no alarm pending (`on-open`, `off`) nothing is moved. An exit the object wasn't watching (it was evicted or
+restarted meanwhile; logged as `exited while the object was away`) is found only at the next alarm or send, as before.
 
 **A container no turn can use.** The inactivity limit never ends it while the alarm runs: the platform counts the limit
 from the last activity, and each alarm is one. So the keep-warm ends it itself and logs `container_ended` with `why`:

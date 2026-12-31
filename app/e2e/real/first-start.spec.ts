@@ -20,7 +20,7 @@ import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import { runnerGens } from '../api/job-proof.ts'
 import { actor, call } from '../api/kit.ts'
-import { removeBenchConnections, seedConnections, stopRunners } from '../api/speed-kit.ts'
+import { expectColdStart, removeBenchConnections, seedConnections, stopRunners } from '../api/speed-kit.ts'
 import { expect, test } from '../support/test-build/index.js'
 
 const SELF = 'real/first-start.spec.ts'
@@ -49,6 +49,7 @@ async function group(request: APIRequestContext, name: string, cold: boolean): P
         await tab.until(() => end() !== undefined, 'the turn to end', 8 * MINUTE)
         const timing = TurnTimingSchema.parse(end()!.timing)
         expect(end()!.outcome, JSON.stringify({ reason: end()!.reason, timing })).toBe('done')
+        if (cold) expectColdStart(timing)
         const after = await runnerGens(request)
         const m = timing.container?.marks
         runs.push({

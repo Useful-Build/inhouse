@@ -114,7 +114,7 @@ export type PlaceOutcome = (typeof PLACE_OUTCOMES)[number]
 /** Why a placement queued the turn: other turns wait ahead of it, no runner could take it, or its chat is still live on the runner. */
 export const PLACE_QUEUED_WHYS = ['behind', 'no_runner', 'chat_live'] as const
 export type PlaceQueuedWhy = (typeof PLACE_QUEUED_WHYS)[number]
-/** The most placements one record lists, and the most runners one placement lists; past them the rest go unlisted. */
+/** The most placements one record lists (past it the newest takes the last place), and the most runners one placement lists (the rest go unlisted). */
 export const TIMING_PLACEMENTS_MAX = 8
 /**
  * One runner asked in a placement: its index (`runner-<n>`), its answer and how long the admission took. `cold`: the pool
