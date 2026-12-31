@@ -45,6 +45,17 @@ export function pixelSize(b: Uint8Array): PixelSize | null {
   return size !== null && size.width > 0 && size.height > 0 ? size : null
 }
 
+/**
+ * The shape an SVG is drawn in, from the root tag `cleanSvg` wrote (each value in double quotes): its `viewBox`'s, else its
+ * `width` and `height`; null when it has neither.
+ */
+export function svgShape(svg: string): PixelSize | null {
+  const tag = /^<svg[^>]*>/.exec(svg)?.[0] ?? ''
+  const value = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1]
+  const [width, height] = (value('viewBox')?.trim().split(/[\s,]+/).slice(2) ?? [value('width'), value('height')]).map(v => Math.round(parseFloat(v ?? '')))
+  return width !== undefined && height !== undefined && width > 0 && height > 0 ? { width, height } : null
+}
+
 /** Where a picture's EXIF block (a TIFF) starts, or -1. */
 function tiffAt(b: Uint8Array): number {
   const EXIF = 'Exif'

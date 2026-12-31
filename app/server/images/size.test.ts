@@ -2,7 +2,7 @@
 // a JPEG's thumbnail or a segment before its frame is taken for it; a cut or false header throws or answers a size.
 import { describe, expect, it } from 'vitest'
 import { png } from '../files-io/testing/images.ts'
-import { isTurned, pixelSize } from './size.ts'
+import { isTurned, pixelSize, svgShape } from './size.ts'
 
 const at = (length: number, parts: Record<number, number[] | string>) => {
   const b = new Uint8Array(length)
@@ -28,6 +28,14 @@ it('the three WebP forms', () => {
 })
 it('anything else, or a header with no size, has none', () => {
   for (const b of [new Uint8Array(0), at(40, { 0: 'GIF89a' }), at(40, { 0: [0xff, 0xd8, 0xff, 0xd9] }), at(40, { 0: [0xff, 0xd8, 1] }), at(40, { 0: [0x89], 1: 'PNG\r\n', 12: 'IHDR' })]) expect(pixelSize(b)).toBeNull()
+})
+
+it("an SVG's shape is its viewBox's, else its width and height, and one with neither has none", () => {
+  const NS = 'xmlns="http://www.w3.org/2000/svg"'
+  expect(svgShape(`<svg ${NS} viewBox="0 0 1344 768" width="100%"><path d="M0 0"/></svg>`)).toEqual({ width: 1344, height: 768 })
+  expect(svgShape(`<svg ${NS} viewBox="-8,-8,64.4,32"/>`)).toEqual({ width: 64, height: 32 })
+  expect(svgShape(`<svg ${NS} stroke-width="3" width="320px" height="200"/>`)).toEqual({ width: 320, height: 200 })
+  for (const none of [`<svg ${NS}><rect width="9" height="9"/></svg>`, `<svg ${NS} viewBox="0 0 0 9"/>`, `<svg ${NS} viewBox="0 0 9"/>`, `<svg ${NS} width="9"/>`, 'no tag']) expect(svgShape(none), none).toBeNull()
 })
 
 describe('isTurned', () => {

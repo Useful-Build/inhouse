@@ -27,8 +27,9 @@ import { safeError } from '../safe-error.ts'
 import type { ImageChoices } from '../../shared/image-models.ts'
 import { dayFrom } from './day.ts'
 import { REFERENCES_MAX_BYTES } from './limits.ts'
-import { isTurned, pixelSize, type PixelSize } from './size.ts'
+import { isTurned, pixelSize, svgShape, type PixelSize } from './size.ts'
 import type { ImageNotMade, ImageRefusal } from '../../shared/contract/images.ts'
+import { cleanSvg, MARKUP_MAX_BYTES } from '../../shared/files/safe-markup.ts'
 import { sniffType } from '../../shared/files/sniff.ts'
 
 /** What each picture is counted at toward the answer's file total until its size is known: the total's share of one file. */
@@ -254,6 +255,8 @@ interface Work {
   callMs: number
   /** One request makes all of them. */
   several: boolean
+  /** They come as SVG files (`ImageModel.vector`). */
+  vector: boolean
   /** The way its requests go out. */
   route: ImageRoute
   /** All are of one prompt: once it's refused, it isn't sent again. */
@@ -313,7 +316,7 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   return produce(run, {
     shape: kept ?? { width: w, height: h }, model: model.id, price: model.worstMicro({ ...asked, references: ask.references.length, ...(mask === undefined || first === null ? {} : { first }) }),
     names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1, ending)),
-    large, lanes, callMs, several: model.several, route: model.route, onePrompt: true,
+    large, lanes, callMs, several: model.several, vector: model.vector === true, route: model.route, onePrompt: true,
     body: async these => model.body(sent, these.length),
   }, d)
 }
@@ -338,7 +341,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   return produce(run, {
     shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, price: CUTOUT_MODEL.micro,
     names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')), inputs: refs,
-    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, callMs: IMAGE_CALL_MS, several: false, route: CUTOUT_MODEL.route, onePrompt: false,
+    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, callMs: IMAGE_CALL_MS, several: false, vector: false, route: CUTOUT_MODEL.route, onePrompt: false,
     body: async ([i]) => {
       const f = found[i!]!
       const bytes = await bytesOfFound(f)
@@ -501,7 +504,7 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
         const at = pictures?.[i]
         if (at === undefined) return fail([p], 'service')
         try {
-          const kept = await keep(run, p, at, out.written, d)
+          const kept = await keep(run, p, at, work.vector, out.written, d)
           if (typeof kept === 'string') fail([p], kept)
           else out.made.set(p, kept)
         } catch (e) {
@@ -565,20 +568,36 @@ async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayB
   return readCapped(new Response(endsWith(signal, res.body)) as unknown as Request, IMAGE_MAX_BYTES)
 }
 
+const SVG_TYPE = 'image/svg+xml'
+/** An SVG with nothing in it that runs or reaches out, and its size; null when it can't be made so, or is over what a kept one may be. */
+function safeSvg(bytes: Uint8Array): { bytes: Uint8Array<ArrayBuffer>; size: PixelSize | null } | null {
+  if (bytes.length > MARKUP_MAX_BYTES) return null
+  const text = cleanSvg(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  if (text === null) return null
+  const clean = new TextEncoder().encode(text)
+  // Escaped again, it can be longer than it came.
+  return clean.length > MARKUP_MAX_BYTES ? null : { bytes: clean, size: svgShape(text) }
+}
+
 /**
- * Saves one picture in its place and shows it in the chat; or why it isn't kept. Its bytes are stored exactly as they came:
+ * Saves one picture in its place and shows it in the chat; or why it isn't kept. An SVG is markup, which can carry a
+ * script: only a vector model's is kept, and only once cleaned. Any other picture's bytes are stored exactly as they came:
  * the mark that says a model made it (C2PA, IPTC `trainedAlgorithmicMedia`) is inside the file, and shops such as Google
  * Shopping require it to stay there.
  */
-async function keep(run: ImageRun, p: Place, address: string, written: Set<Place>, d: ImageDeps): Promise<MadeImage | 'unsaved' | 'stopped'> {
-  const bytes = await bytesOf(address, d)
-  if (bytes === null) return 'unsaved'
-  const contentType = sniffType(bytes, p.name)
-  if (!PICTURE_TYPES.includes(contentType)) return 'unsaved'
+async function keep(run: ImageRun, p: Place, address: string, vector: boolean, written: Set<Place>, d: ImageDeps): Promise<MadeImage | 'unsaved' | 'stopped'> {
+  const came = await bytesOf(address, d)
+  if (came === null) return 'unsaved'
+  const contentType = sniffType(came, p.name)
+  const isSvg = vector && contentType === SVG_TYPE
+  if (!isSvg && !PICTURE_TYPES.includes(contentType)) return 'unsaved'
+  const kept = isSvg ? safeSvg(came) : { bytes: came, size: pixelSize(came) }
+  if (kept === null) return 'unsaved'
+  const { bytes, size } = kept
   const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('')
   written.add(p)
   await d.files.putBytes(p.r2Key, bytes, sha256, contentType)
-  if (!(await d.files.completeOutput(p.id, { contentType, bytes: bytes.length, sha256, ...pixelSize(bytes) }))) return 'unsaved'
+  if (!(await d.files.completeOutput(p.id, { contentType, bytes: bytes.length, sha256, ...size }))) return 'unsaved'
   if (!(await d.rpc.emitTurnFile(run.turnId, p.path, sha256))) return 'stopped'
   // The turn confirms the file by itself, a moment later. Confirmed here too (it's idempotent), since the agent's own copy
   // is asked for as soon as this call answers and only a saved file is listed.
