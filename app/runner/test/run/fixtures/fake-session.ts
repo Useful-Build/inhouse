@@ -37,7 +37,8 @@
 //                      writes `drain: sent all` to stderr, one sdk event {type: 'drained', waits} counting those, then finished
 //   oversized          sends one line over the channel's cap
 //   dump               writes a file in its cwd, then sends its env, argv, run message and cwd files as one sdk event
-//   hang               never answers; ends only when killed (a timer keeps it alive whatever happens to its channel)
+//   hang               never answers; ends only when killed (a timer keeps it alive whatever happens to its channel);
+//                      writes `got-run` in its cwd once that timer is set
 //   obey-stop          waits for stop, then ends with failed/stopped
 //   await-interrupt    waits for interrupt, then ends with failed/interrupted
 //   big                sends one sdk event larger than the SDK message cap
@@ -556,6 +557,7 @@ channel.onMessage((line) => {
       break
     case 'hang':
       setInterval(() => {}, 1000)
+      writeFileSync('got-run', '')
       break
     case 'close-on-stop':
       writeFileSync('got-run', '')
