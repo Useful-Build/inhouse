@@ -405,7 +405,7 @@ describe('a refund is checked with the store before anyone is asked (failure 7)'
     ['payments that do not fit the amount', { problem: 'transactions' }, 'couldn’t match that amount to the order’s payments'],
     ['a restock that does not fit what has shipped', { problem: 'shipping_changed' }, 'as a cancel only while none of its units has shipped'],
     ['a restock of units a return put back', { problem: 'restocked_by_return' }, 'without a restock'],
-    ['a restock on an order whose returns can’t all be read', { problem: 'returns_uncounted' }, 'without a restock'],
+    ['a restock on an order whose returns can’t all be read', { problem: 'returns_uncounted' }, 'the read_returns permission, which an Admin can add in Shopify. Tell the person that. Propose the refund without a restock'],
     ['a part-shipped restock', { problem: 'restock_part_fulfilled' }, 'without a restock'],
     ['an order the store does not have', { problem: 'order' }, 'no such order'],
   ] as const)('%s: no card is made and the agent is told why', async (_what, o, why) => {

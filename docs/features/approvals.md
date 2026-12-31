@@ -565,7 +565,8 @@ Approvals: answer a return request and process a return
             can’t be checked from here... It has to be processed in Shopify."). The other way round, a refund that would
             restock a shipped item isn't sent once a return put any unit of that item back ("A return on this order already
             put units of one of these items back in stock. Restocking the item with this refund may add them a second
-            time."), or when the order's returns can't all be read ("Inhouse can’t read all of this order’s returns..."): the
+            time."), or when the order's returns can't all be read ("Inhouse can’t read all of this order’s returns...", and
+            that its write app most likely lacks the read_returns permission, which an Admin can add in Shopify): the
             same refund without a restock goes out. A closed return Shopify refuses says "...it may need reopening in Shopify
             first." A fix card processes each return once: a second step for the same return makes no card
   Covered:  hub/outbox-entry/shopify-returns.test.ts (each refusal, a refund's restock after a return, a lost answer and a timed-out send, the email, the

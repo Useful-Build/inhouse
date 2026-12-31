@@ -183,7 +183,7 @@ describe('failedText', () => {
   it.each([
     ['restock_part_fulfilled', 'It didn’t go out. Some of its items have shipped in Shopify and some haven’t, so it isn’t clear which to put back in stock.', 'without a restock'],
     ['restocked_by_return', 'It didn’t go out. A return on this order already put units of one of these items back in stock. Restocking the item with this refund may add them a second time.', 'without a restock'],
-    ['returns_uncounted', 'It didn’t go out. Inhouse can’t read all of this order’s returns, so it can’t tell whether these units are back in stock already.', 'without a restock'],
+    ['returns_uncounted', 'It didn’t go out. Inhouse can’t read all of this order’s returns, so it can’t tell whether these units are back in stock already. Most likely, Inhouse’s write app doesn’t have the read_returns permission, which an Admin can add in Shopify.', 'without a restock'],
     ['shipping_changed', 'It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.', 'Read the order again'],
   ])('a refund the hub refuses as %s says why on its card, and tells the agent what to do next', (why, card, next) => {
     const refused = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: `upstream rejected the request: ${why}` }, sent: 'no' } })

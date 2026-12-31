@@ -260,6 +260,8 @@ function returnProblem(data: Record<string, unknown>, order: Record<string, unkn
   // The returns weren't shown (no `read_returns`): only an order Shopify says has none is known to be safe.
   if (!read.success) return order.returnStatus === 'NO_RETURN' ? null : 'returns_uncounted'
   const { returns } = read.data
+  // None shown, though the order says it has some: the two disagree, so nothing is known.
+  if (returns.nodes.length === 0 && order.returnStatus !== 'NO_RETURN') return 'returns_uncounted'
   const reverse = returns.nodes.map(r => r.reverseFulfillmentOrders)
   const lines = reverse.flatMap(o => o.nodes.map(n => n.lineItems))
   const restocked = lines.flatMap(l => l.nodes).filter(l => l.dispositions.some(d => d.type === 'RESTOCKED' && d.quantity > 0)).map(l => l.fulfillmentLineItem?.lineItem.id)

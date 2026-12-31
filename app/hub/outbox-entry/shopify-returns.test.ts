@@ -536,6 +536,13 @@ describe('a refund with a restock, on an order with returns', () => {
     }
   })
 
+  it('is refused when Shopify shows no return though the order says it has one', async () => {
+    const w = refunds()
+    w.patch(p => { p.nodes = [] })
+    expect(refusal(await w.refund())).toBe('returns_uncounted')
+    expect(w.sent()).toEqual([])
+  })
+
   it('is refused when the returns can\'t all be read, or Shopify ties restocked units to no line', async () => {
     const more = refunds()
     const one = more.named('#9001-R1')
