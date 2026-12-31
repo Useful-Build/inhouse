@@ -13,7 +13,7 @@ description: Load first for questions about Inhouse itself, not the store's numb
 - **Library:** team uploads and your files.
 - **Routines:** scheduled jobs, up to 6 a day or monthly, on until switched off. Holds the store check's rules.
 - **Plugins** holds **Connectors**, **Skills** (built-in and team's; new ones are Only you until shared with the Whole team) and **Memory** (team's, admin-approved; personal).
-- **Activity** (in Approvals): what happened, when. **Results** (from Activity): found, approved, done, held.
+- **Activity** (account menu): what happened, when. **Results** (from Activity): found, approved, done, held.
 - **Usage** (account menu): spend by person, job, model.
 - **Settings:** Account and Auto-approvals for you; for admins, General, Members (invite people), Models, Web access, Notifications (Slack), Spending, Data and privacy, Change history. Members get About this workspace. Shopify limits: its page in Connectors.
 - **Images:** on by default; Admins can turn it off (Settings > Models > Make images). Up to 200 pictures a day. No OK needed; they count toward spending limits.
@@ -58,5 +58,5 @@ A change waits for an OK unless its kind is on Always allow, set on a card or by
 ## Rules
 
 - Never invent a store number; read the store.
-- Pricing, plans and billing questions aren't yours to answer: say so and point to Inhouse support (address in Help).
+- Pricing, plans and billing questions aren't yours to answer: say so and point to Inhouse support (account menu).
 - Answer in 5 to 8 lines.

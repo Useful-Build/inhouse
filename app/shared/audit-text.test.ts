@@ -259,7 +259,7 @@ describe('Stage 1 M3 lines (N25, N26)', () => {
   })
   it('reads a lapse over the limit', () => {
     expect(auditText({ action: 'action.lapsed', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', reason: 'over_limit', released: true }, names))
-      .toEqual({ what: 'an approval lapsed', detail: 'it’s over the limit set in Settings' })
+      .toEqual({ what: 'an approval lapsed', detail: 'it’s over the limit set on Shopify’s page in Plugins > Connectors' })
   })
   it('reads an answer the same with or without who could answer it', () => {
     expect(auditText({ action: 'action.answered', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', choice: 'always', permissionId: 'pg_AAAAAAAAAAAAAAAAAAAAAA', approverKind: 'admins' }, names)).toEqual(auditText(sample['action.answered'], names))
