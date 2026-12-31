@@ -1,5 +1,5 @@
 // The loader: runs a script in a Dynamic Worker with no network, reaching its sources only through a per-call
-// RpcTarget passed as the entrypoint's argument (never in `env`, so the id depends on the code alone).
+// RpcTarget passed as the entrypoint's argument (never in `env`, so the id depends on the acting person and the code alone).
 // Workers only (imports cloudflare:workers); the logic it leans on is in sandbox.ts, api.ts and script.ts.
 // Docs read 2026-11-21: https://developers.cloudflare.com/dynamic-workers/ (getting-started, api-reference,
 // usage/bindings, usage/limits, usage/egress-control, examples/codemode).

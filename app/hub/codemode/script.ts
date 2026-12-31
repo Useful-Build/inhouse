@@ -5,8 +5,9 @@
 //   generation from strings, so the code is module source, never evaluated at runtime.
 // - `tools` is a Proxy built by that constant preamble over the one RpcTarget: `tools.<server>.<tool>(args)` becomes
 //   `call(server, tool, args)`, so nothing about which tools exist is in the module.
-// - The id is `cr1-` + SHA-256 of `code_run`, CODE_WRAPPER_VERSION and the code alone (the loader's "same id, same code"
-//   rule, and the pricing's count per id): never a run id, a scope, a connection, a time or a random value. Nothing per
+// - The id is `cr1-` + SHA-256 of `code_run`, CODE_WRAPPER_VERSION, the acting person and the code (the loader's "same id,
+//   same code" rule, and the pricing's count per id): never a run id, a connection, a time or a random value. The person is
+//   in it so runs by different people never share a warm sandbox; runs with no person share one of their own. Nothing per
 //   call is in `env`.
 // - The hub trusts nothing the sandbox returns: a string of at most MAX_RETURN_BYTES (UTF-8), parsed here. The wrapper
 //   refuses a non-string or over-long return before it crosses; the hub's check stays.
@@ -75,10 +76,14 @@ export default {
 export const codeUserModule = (code: string): string => `export default async (shop, tools) => {\n${code}\n}\n`
 
 
-/** code_run's loader id: a pure function of the code and CODE_WRAPPER_VERSION. */
-export const codeScriptId = async (code: string): Promise<string> => `cr1-${await sha256Hex(`code_run\n${CODE_WRAPPER_VERSION}\n${code}`)}`
+/**
+ * code_run's loader id: a pure function of CODE_WRAPPER_VERSION, the scope's acting person and the code. The person is
+ * written as JSON (`null` for none): one line whatever the member id holds, so no person and code read as another pair.
+ */
+export const codeScriptId = async (code: string, actingMemberId: string | undefined): Promise<string> =>
+  `cr1-${await sha256Hex(`code_run\n${CODE_WRAPPER_VERSION}\n${JSON.stringify(actingMemberId ?? null)}\n${code}`)}`
 
-/** The first 12 hex of the id's hash, for the log line. */
+/** The first 12 hex of the id's hash, for the log line: the same code run by two people logs two hashes. */
 export const codeHashForLog = (id: string): string => id.slice(4, 16)
 
 /** code_run's WorkerCode: the same sandbox (no network, nothing in env), its own wrapper. */

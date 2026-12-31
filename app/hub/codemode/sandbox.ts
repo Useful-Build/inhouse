@@ -1,6 +1,6 @@
 // Running one script in the loader's sandbox (a file of its own so the Node project
 // tests it with a stand-in loader). run.ts gives it the one Workers-only part, each script's RpcTarget (`bindingFor`).
-// - The id is a pure function of the code (script.ts); the deadline closes the ScriptApi, so a late call reaches nothing.
+// - The id is a pure function of the acting person and the code (script.ts); the deadline closes the ScriptApi, so a late call reaches nothing.
 // - One live run per id, and what a warm isolate may carry from earlier runs of its id
 //   (isolates.ts): the run waits for the id's last run to settle before it starts, learns from the loader whether it
 //   loaded the code cold, and answers `carried` (route.ts frames a code_run answer with it).
@@ -53,8 +53,8 @@ export function createSandbox(deps: SandboxDeps): CodeMode {
   const deadlineMs = deps.deadlineMs ?? DEADLINE_MS
   return {
     bumpCounter: (key, limit, ttlMs) => deps.bumpCounter(key, limit, ttlMs),
-    async run(code: string, api: ScriptApi): Promise<CodeModeOutcome> {
-      const id = await codeScriptId(code)
+    async run(code: string, api: ScriptApi, actingMemberId: string | undefined): Promise<CodeModeOutcome> {
+      const id = await codeScriptId(code, actingMemberId)
       // The deadline covers the whole run, its wait for a turn on the id included.
       const started = now()
       api.begin()

@@ -6,9 +6,9 @@ import type { ScriptApi } from './api'
 import type { Carried } from './isolates'
 
 /**
- * `carried` (isolates.ts): the connections whose data a warm isolate may still hold from earlier runs of the same
- * code, or `unknown`; route.ts frames a code_run answer with them. `cold`: this run had the loader load the code (a
- * new isolate) rather than reuse a warm one, so `ms` can be read apart from the script's own time. Both always set by
+ * `carried` (isolates.ts): the connections whose data a warm isolate may still hold from the same person's
+ * earlier runs of the same code, or `unknown`; route.ts frames a code_run answer with them. `cold`: this run had the
+ * loader load the code (a new isolate) rather than reuse a warm one, so `ms` can be read apart from the script's own time. Both always set by
  * the sandbox.
  */
 export type CodeModeOutcome =
@@ -19,8 +19,11 @@ export type CodeModeOutcome =
 export type CodeMode = {
   /** The Shopify SignIn's counter (`cm:` + key): one read-increment-write; `ok` false past `limit`. */
   bumpCounter(key: string, limit: number, ttlMs: number): Promise<HubResult<{ ok: boolean; count: number }>>
-  /** Runs `code` in a Dynamic Worker whose only reach is `api`. Closes `api` when it settles or times out. */
-  run(code: string, api: ScriptApi): Promise<CodeModeOutcome>
+  /**
+   * Runs `code` in a Dynamic Worker whose only reach is `api`. Closes `api` when it settles or times out.
+   * `actingMemberId`: the scope's, undefined when the run acts for nobody. Runs by different people never share a sandbox.
+   */
+  run(code: string, api: ScriptApi, actingMemberId: string | undefined): Promise<CodeModeOutcome>
 }
 
 /** What a script's call may still read: answer bytes and wall-clock time (code mode's caps, less what it spent). */
