@@ -608,6 +608,8 @@ const IMAGES_SKILL = '/opt/inhouse/plugin/skills/images'
 const KEEP_PY = `${IMAGES_SKILL}/scripts/keep.py`
 
 async function probeFacts() {
+  // Earlier 26.x releases have published security holes, so a base image pinned back to one must not ship.
+  record('facts.node-has-the-security-fixes', process.versions.node.localeCompare('26.15.1', undefined, { numeric: true }) >= 0, `Node ${process.versions.node}, needs 26.15.1 or newer`)
   const probes: ShellProbe[] = [
     { name: 'shell', cmd: 'echo "SHELL=[$SHELL]"; getent passwd "$(id -u)"; id' },
     { name: 'tmpdir', cmd: 'echo "TMPDIR=$TMPDIR"; umask; touch "$TMPDIR/p" && ls -ld "$TMPDIR" && echo wrote' },

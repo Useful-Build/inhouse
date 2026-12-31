@@ -3,7 +3,7 @@
 #   docker build -f Dockerfile -t inhouse-runner ..
 # Build stage (P3 R1): bundle the root entry and the session entry with app/shared/protocol/, app/shared/files/ and app/shared/chat-title.ts, zod resolved from the
 # runner's own node_modules (never app/node_modules). The Agent SDK stays external: it spawns its own CLI.
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 WORKDIR /runner
 COPY runner/package.json runner/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -17,7 +17,7 @@ RUN npm run build
 # each, pinned by version and sha256 in image/python/requirements.txt (why PyPI and not Debian is in that file). pip
 # installs exactly those (--no-deps --require-hashes --only-binary=:all:: nothing else fetched, nothing built) and runs
 # only in this stage, into an empty site folder that the image then copies whole, so pip never reaches the image.
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS wheels
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS wheels
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-pip=23.0.1+dfsg-1 \
  && rm -rf /var/lib/apt/lists/*
@@ -44,7 +44,7 @@ RUN pip install --no-deps --require-hashes --only-binary=:all: --no-cache-dir --
 # runner-libreoffice-<version> (`gh release create --prerelease --latest=false`), put its sha256 and that asset's URL
 # here and in test/image/libreoffice.test.ts, the folder name in convert.ts (SOFFICE), image/probes/run.ts and below,
 # and let CI's runner job build and run the deck-preview probe.
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS libreoffice
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS libreoffice
 COPY runner/image/libreoffice/fetch.mjs /tmp/fetch.mjs
 RUN node /tmp/fetch.mjs \
     https://github.com/Useful-Build/inhouse/releases/download/runner-libreoffice-26.8.3.1/LibreOffice_26.8.3.1_Linux_x86-64_deb.tar.gz \
@@ -58,7 +58,7 @@ RUN set -eu; mkdir /tmp/lo /debs; tar -xzf /tmp/lo.tgz -C /tmp/lo; \
     done; \
     test "$(ls /debs | wc -l)" -eq 12 || { ls /debs; echo "expected the 12 kept LibreOffice debs" >&2; exit 1; }
 
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 # - bubblewrap, socat: the Agent SDK's Bash sandbox on Linux (ripgrep ships inside the CLI).
 # - tini: PID 1 reaps orphans, so a session's leftovers don't linger as zombies the pool's release would wait on.
 # - python3 and its libraries: the file skills (PDF, Word, spreadsheet; decision Q7). Pillow and lxml (which reportlab
@@ -93,7 +93,7 @@ COPY --from=wheels /usr/local/lib/python3.11/dist-packages /usr/local/lib/python
 #   and Arial/Times, the fonts python-pptx's default theme names, so text wraps as it does in PowerPoint;
 # - the X, D-Bus, NSS, cairo, GLib and CUPS libraries soffice.bin links against even headless (the build checks none is
 #   missing). No JRE: nothing here pulls one in, and the build checks there is none.
-# Pinned to bookworm's versions as above (checked 2026-12-08). The conversion's own settings: macros off and locked,
+# Pinned to bookworm's versions as above (checked 2026-12-08; libdbus on 2026-12-31). The conversion's own settings: macros off and locked,
 # Java off (image/libreoffice/inhouse.xcd, installed as a registry layer LibreOffice reads before any user profile).
 COPY runner/image/libreoffice/inhouse.xcd /tmp/inhouse.xcd
 RUN --mount=type=bind,from=libreoffice,source=/debs,target=/tmp/lo-debs \
@@ -107,7 +107,7 @@ RUN --mount=type=bind,from=libreoffice,source=/debs,target=/tmp/lo-debs \
       libx11-xcb1=2:1.8.4-2+deb12u2 \
       libsm6=2:1.2.3-1 \
       libice6=2:1.0.10-1 \
-      libdbus-1-3=1.14.10-1~deb12u1 \
+      libdbus-1-3=1.14.10-1~deb12u2 \
       libnss3=2:3.87.1-1+deb12u4 \
       libcairo2=1.16.0-7 \
       libglib2.0-0=2.74.6-2+deb12u9 \
