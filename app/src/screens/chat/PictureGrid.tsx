@@ -1,15 +1,16 @@
 // An answer's pictures in a grid: three to a row, two in a narrow answer. A place an image model is still filling is covered
-// by drifting silk, which lifts off the picture when it's there to show, whatever the order they come in. Each picture opens
+// by window light, which opens onto the picture when it's there to show, whatever the order they come in. Each picture opens
 // large, and has its own Download; one the agent made can be edited, and one that failed says why and can be asked for again.
 // One that asking again can't help holds no place: it's a line under the grid.
-// In the media chunk (media-chunk.ts), with its styles and the silk's drawings.
-import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode, Ref } from 'react'
+// In the media chunk (media-chunk.ts), with its styles and the window light.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton } from '../../ui'
 import type { Place } from './made-images'
 import { NOT_MADE_TEXT, retryWords } from './made-words'
 import { ImagesSetting } from '../images-setting'
+import { StillLight, WindowLight } from './window-light/WindowLight'
 import './picture-grid.css'
 
 /** A saved picture that no image model made (a chart, a tool's photo). */
@@ -34,8 +35,6 @@ export interface PictureGridProps {
 const FOLD_OVER = 6
 const NARROW_SHOWN = 4
 const STRIP_MOST = 6
-/** A little longer than the lift, for a tile whose animation never runs (folded away, or a hidden page). */
-const LIFTED_MS = 820
 
 export default function PictureGrid({ places, saved, ...on }: PictureGridProps) {
   const [open, setOpen] = useState(false)
@@ -61,7 +60,7 @@ export default function PictureGrid({ places, saved, ...on }: PictureGridProps) 
       )}
       {folds && (
         <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="mx-auto mt-2 flex gap-2.5 text-muted-foreground">
-          {!open && <span aria-hidden="true" className="picture-strip">{cells.slice(NARROW_SHOWN, NARROW_SHOWN + STRIP_MOST).map((c, i) => <Thumb key={c.key} cell={c} i={i + NARROW_SHOWN} />)}</span>}
+          {!open && <span aria-hidden="true" className="picture-strip">{cells.slice(NARROW_SHOWN, NARROW_SHOWN + STRIP_MOST).map(c => <Thumb key={c.key} cell={c} />)}</span>}
           {open ? 'Show less' : `Show all ${cells.length}`}
           <Icon name={open ? 'expand_less' : 'expand_more'} size={16} />
         </Button>
@@ -85,21 +84,12 @@ function FailedMark() {
   return <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-warning-tint font-semibold text-warning-text">!</span>
 }
 
-/** `i`: the place in the grid, which picks the part of the ribbon it shows. */
-function Silk({ i }: { i: number }) {
-  return (
-    <span aria-hidden="true" data-silk className="silk" style={{ '--crop': `${((i % 4) * 100) / 3}%` } as CSSProperties}>
-      <span className="silk-cloth"><i className="silk-sheet" data-far="" /><i className="silk-sheet" /></span>
-    </span>
-  )
-}
-
-function Thumb({ cell, i }: { cell: Cell; i: number }) {
+function Thumb({ cell }: { cell: Cell }) {
   const src = 'saved' in cell ? cell.saved.src : cell.src
   const failed = 'place' in cell && cell.place.state === 'failed'
   return (
     <span className="picture-thumb">
-      {src !== undefined ? <img src={src} alt="" /> : failed ? <span className="flex h-full items-center justify-center bg-warning-tint text-xs text-warning-text">!</span> : <Silk i={i} />}
+      {src !== undefined ? <img src={src} alt="" /> : failed ? <span className="flex h-full items-center justify-center bg-warning-tint text-xs text-warning-text">!</span> : <StillLight />}
     </span>
   )
 }
@@ -107,22 +97,18 @@ function Thumb({ cell, i }: { cell: Cell; i: number }) {
 type On = Omit<PictureGridProps, 'places' | 'saved'>
 
 function MadeTile({ n, place, src, on }: { n: number; place: Place; src?: string; on: On }) {
-  const [silk, setSilk] = useState<'on' | 'lifting' | 'off'>(place.state === 'waiting' ? 'on' : 'off')
+  const [cover, setCover] = useState<'on' | 'arriving' | 'off'>(place.state === 'waiting' ? 'on' : 'off')
   const img = useRef<HTMLImageElement>(null)
-  // The silk stays until the picture can be drawn, so nothing blank shows between them.
+  // The light stays as it is until the picture can be drawn, so nothing blank shows between them.
   useEffect(() => {
-    if (silk !== 'on' || src === undefined) return
+    if (cover !== 'on' || src === undefined) return
     let gone = false
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     // One that can't be decoded is the image's own `error`, which takes the tile away.
-    img.current?.decode().then(() => { if (!gone) setSilk(still ? 'off' : 'lifting') }, () => { if (!gone) setSilk('off') })
+    img.current?.decode().then(() => { if (!gone) setCover(still ? 'off' : 'arriving') }, () => { if (!gone) setCover('off') })
     return () => { gone = true }
-  }, [silk, src])
-  useEffect(() => {
-    if (silk !== 'lifting') return
-    const id = setTimeout(() => setSilk('off'), LIFTED_MS)
-    return () => clearTimeout(id)
-  }, [silk])
+  }, [cover, src])
+  const arrived = useCallback(() => setCover('off'), [])
   const shape = { aspectRatio: `${place.width} / ${place.height}` }
   if (place.state === 'failed') {
     const words = retryWords(place.name, place.why)
@@ -138,12 +124,12 @@ function MadeTile({ n, place, src, on }: { n: number; place: Place; src?: string
   }
   const file = place.state === 'ready' ? place.file : undefined
   return (
-    <li className="picture-tile" style={shape} data-picture={silk === 'off' ? 'ready' : 'waiting'} data-lifting={silk === 'lifting' || undefined}>
-      {silk !== 'off' && <Silk i={n - 1} />}
+    <li className="picture-tile" style={shape} data-picture={cover === 'off' ? 'ready' : 'waiting'} data-arriving={cover === 'arriving' || undefined}>
+      {cover !== 'off' && <WindowLight n={n - 1} picture={img} arriving={cover === 'arriving'} onArrived={arrived} />}
       {file === undefined || src === undefined
         ? <span className="sr-only">Making image {n}</span>
-        : <Picture file={file} src={src} alt={`Image ${n}: ${file.name}`} img={img} eager={silk !== 'off'} on={on}>
-            {on.onEdit && silk === 'off' && (
+        : <Picture file={file} src={src} alt={`Image ${n}: ${file.name}`} img={img} eager={cover !== 'off'} on={on}>
+            {on.onEdit && cover === 'off' && (
               <Button variant="outline" size="sm" aria-label={`Edit image ${n}`} onClick={() => on.onEdit?.(file)} className={cn('picture-edit rounded-full', PILL)}>
                 <Icon name="edit" size={16} /><span data-word>Edit</span>
               </Button>
