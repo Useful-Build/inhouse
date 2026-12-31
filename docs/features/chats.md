@@ -76,8 +76,8 @@ Chat: its title in the top bar
             title, unless the list or the chat's own read failed (deleted, not found); on a reload every open chat shows the bar until the list is in, so a
             chat started in this browser never shows the words it was made with before the server's title. A reload while the title is made ends the bar: the chat shows
             its cut. Once
-            the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes or
-            trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
+            the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes,
+            wrapping tags or trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
             at once. In the demo the title is the question itself when it's
             one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
             you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
@@ -89,7 +89,7 @@ Chat: its title in the top bar
             `turns.titled` marks a title asked and come); after that no message names the chat again
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
             server's; the demo's short titles; property: every question gives a title the server takes, and a short
-            title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
+            title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown, wrapping tags and stops off; a
             refusal, an answer or a blank is no title; property: one clean line within the caps; `capitalFirst`: a capital first,
             mixed-case first words kept, property: only that letter changes), server/do/brand-agent/
             server/do/brand-agent/chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
