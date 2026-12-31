@@ -17,7 +17,7 @@ import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
 import type { ProposedRule, RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
-import type { ActiveRun, ModelCallTiming, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { ActiveRun, ModelCallTiming, PauseState, PlaceQueuedWhy, PlaceTry, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { CallImages, MadeImage } from '../../../shared/contract/images.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
 import type { SignalResult } from '../../ops/signals/types.ts'
@@ -62,6 +62,12 @@ export interface PoolHealth {
 /** A spare's answer: the root's own (`SpareAnswer`), or why it wasn't made (no runner up, its container not running, below `SPEED_VERSION`, or a container from before the route). */
 export type PrestartAnswer = SpareAnswer | { skipped: 'no_runner' | 'not_running' | 'protocol' | 'no_route' }
 
+/** What one placement asked of the runners (`RunnerPoolPort.takePlacement`). */
+export interface PlacementNote {
+  tries: PlaceTry[]
+  queuedWhy?: PlaceQueuedWhy
+}
+
 export interface RunnerPoolPort {
   /**
    * Place a turn (`rs.runId` is the turn id) on a runner. `admitted`: the runner's name; `queued`: in the placement
@@ -74,6 +80,11 @@ export interface RunnerPoolPort {
     | { admitted: string } | { queued: true } | { refused: 'pool_full' | 'files' | 'draining' } | { refused: 'rejected'; status: number }
     | { ambiguous: string }
   >
+  /**
+   * What the turn's last placement asked of the runners, once: each runner tried with its answer and time, and why it
+   * queued the turn when it did. For the turn's timing record only; absent on a pool that keeps none.
+   */
+  takePlacement?(turnId: string): PlacementNote | undefined
   /**
    * A new chat's spare session (`SESSION_PRESTART`, prestart.ts) on a runner already up: never wakes one, never queues.
    * `person`: whose it is (their member id), so the runner shares its waiting places fairly. Absent where no pool runs one.

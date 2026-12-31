@@ -27,9 +27,10 @@
 //   synchronously, so the BrandAgent's admission check, in the same object, sees them in the same step.
 import type { RunStart } from '../../../shared/protocol/index.ts'
 import { homeObject } from '../../../shared/home-region.ts'
-import type { BrandAgentParts, DrainState, PoolHealth, PrestartAnswer, Refusal, RunnerPoolPort } from '../brand-agent/ports.ts'
+import type { BrandAgentParts, DrainState, PlacementNote, PoolHealth, PrestartAnswer, Refusal, RunnerPoolPort } from '../brand-agent/ports.ts'
+import { TIMING_PLACEMENTS_MAX } from '../../../shared/contract/runs.ts'
 import type { SpareStart } from '../../../shared/protocol/spare.ts'
-import type { AdmitResult, StatusResult, WarmResult } from './runner.ts'
+import { admitOutcome, type AdmitResult, type StatusResult, type WarmResult } from './runner.ts'
 import type { DueTask } from '../brand-agent/scheduler.ts'
 import { safeError } from '../../safe-error.ts'
 
@@ -130,6 +131,8 @@ export class RunnerPool implements RunnerPoolPort {
    * flight past `SLOW_ADMIT_MS` isn't picked, unless that admission went to a sleeping or starting runner (`waking`: a cold start, not a hang).
    */
   readonly #placing = new Map<string, { runner: string; atMs: number; waking: boolean }>()
+  /** Each turn's last placement, until the BrandAgent takes it for the turn's timing record (`takePlacement`). */
+  readonly #placed = new Map<string, PlacementNote>()
 
   constructor(deps: PoolDeps) {
     if (!Number.isInteger(deps.size) || deps.size < 1) throw new Error(`RUNNER_POOL must be a whole number of at least 1, got ${deps.size}`)
@@ -146,14 +149,30 @@ export class RunnerPool implements RunnerPoolPort {
   // ---------- placement ----------
 
   async place(rs: RunStart, gen: number): Promise<PlaceAnswer> {
-    const turnId = rs.runId
-    // A second placement of a turn whose admission is in flight: that admission decides it.
-    const inFlight = this.#placing.get(turnId)
+    // A second placement of a turn whose admission is in flight: that admission decides it, and its note stands.
+    const inFlight = this.#placing.get(rs.runId)
     if (inFlight !== undefined) return { ambiguous: inFlight.runner }
+    const note: PlacementNote = { tries: [] }
+    try {
+      return await this.#place(rs, gen, note)
+    } finally {
+      this.#placed.set(rs.runId, note)
+    }
+  }
+
+  takePlacement(turnId: string): PlacementNote | undefined {
+    const note = this.#placed.get(turnId)
+    this.#placed.delete(turnId)
+    return note
+  }
+
+  async #place(rs: RunStart, gen: number, note: PlacementNote): Promise<PlaceAnswer> {
+    const turnId = rs.runId
     if (!this.#draining(this.#d.now()) && !this.#isQueued(turnId) && this.#queueHead() !== null) {
       // FIFO: a new turn waits behind the queue (the retry pass places queued turns in order).
       this.#enqueue(turnId)
       if (this.#pick(new Set()) !== null) this.#retrySoon()
+      note.queuedWhy = 'behind'
       return { queued: true }
     }
     const of = this.#d.sql.exec<{ owner_id: string; dropped_calls: string | null }>(
@@ -172,21 +191,32 @@ export class RunnerPool implements RunnerPoolPort {
       const r = this.#pick(tried, upOnly)
       if (r === null) {
         this.#enqueue(turnId)
+        note.queuedWhy = 'no_runner'
         return { queued: true }
       }
       tried.add(r.runner)
       this.#d.sql.exec('UPDATE turns SET runner = ? WHERE turn_id = ? AND gen = ?', r.runner, turnId, gen)
       if (r.state === 'sleeping') this.#setState(r.runner, 'starting')
       let a: AdmitResult
-      this.#placing.set(turnId, { runner: r.runner, atMs: this.#d.now(), waking: r.state === 'sleeping' || r.state === 'starting' })
+      let answered = true
+      const waking = r.state === 'sleeping' || r.state === 'starting'
+      const askedAt = this.#d.now()
+      this.#placing.set(turnId, { runner: r.runner, atMs: askedAt, waking })
       try {
         a = await this.#d.runner(r.runner).admit(rs, person, dropCalls)
       } catch {
         // The call to the Runner object failed: it may have sent the admission. Never another runner.
         a = { ambiguous: true, gen: -1 }
+        answered = false
       } finally {
         this.#placing.delete(turnId)
       }
+      const answer = answered ? admitOutcome(a) : 'no_answer'
+      const ms = Math.max(0, Math.round(this.#d.now() - askedAt))
+      const why = 'placementError' in a ? a.placementError.slice(0, 120) : undefined
+      if (note.tries.length < TIMING_PLACEMENTS_MAX) note.tries.push({ runner: r.idx, answer, ms, cold: waking, ...(why === undefined ? {} : { why }) })
+      // Every runner that didn't take the turn, so a placement that moved on or queued says where its time went.
+      if (answer !== 'accepted') console.log({ event: 'place_try', turnId, runner: r.runner, answer, ms, cold: waking, ...(why === undefined ? {} : { why }) })
       if ('accepted' in a) {
         this.#d.sql.exec("UPDATE pool_runners SET state = 'up', refused_until_ms = NULL, protocol = ?, container_gen = ? WHERE runner = ?", a.protocol, a.gen, r.runner)
         this.#dequeue(turnId)
@@ -234,6 +264,7 @@ export class RunnerPool implements RunnerPoolPort {
         case 'chat_live':
           this.#setState(r.runner, 'up')
           this.#enqueue(turnId)
+          note.queuedWhy = 'chat_live'
           return { queued: true }
         case 'run_live': // Answered above, before the turn's runner was cleared.
           break

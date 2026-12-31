@@ -17,6 +17,7 @@ import {
   ACCEPTED_VERSIONS, BootMarks, DROP_CALLS_HEADER, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
   negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
+import type { AdmitAnswer } from '../../../shared/contract/runs.ts'
 import type { PrestartAnswer, RunnerTurnStatus } from '../brand-agent/ports.ts'
 import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
 import { safeError } from '../../safe-error.ts'
@@ -133,8 +134,8 @@ export type AdmitResult =
   | { unavailable: string; gen: number }
   | { ambiguous: true; gen: number }
 
-/** Which kind of answer an admission got, as its span names it. */
-function admitOutcome(r: AdmitResult): string {
+/** Which kind of answer an admission got, as its span and the turn's timing record name it. */
+export function admitOutcome(r: AdmitResult): Exclude<AdmitAnswer, 'no_answer'> {
   if ('accepted' in r) return 'accepted'
   if ('refused' in r) return r.refused
   if ('placementError' in r) return 'placement_error'

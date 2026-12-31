@@ -529,7 +529,12 @@ export class AgentCoreStart extends AgentCoreAdmit {
       markOutcome(span, outcome, outcome === 'ambiguous' || outcome === 'rejected' || outcome === 'files')
       return a
     })
-    this.timed(turnId, 'place', placeSince)
+    const note = this.d.ports.pool.takePlacement?.(turnId)
+    this.timings.placement(turnId, placeSince, this.d.now(), t.claimed_at_ms, {
+      outcome: 'admitted' in answer ? 'admitted' : 'queued' in answer ? 'queued' : 'ambiguous' in answer ? 'ambiguous' : answer.refused,
+      ...(note?.queuedWhy === undefined ? {} : { queued_why: note.queuedWhy }),
+      tries: note?.tries ?? [],
+    })
     this.placed(turnId, gen, answer, tokenHash)
   }
 

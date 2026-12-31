@@ -408,6 +408,30 @@ describe('routing', () => {
     )
   })
 
+  it('a placement keeps a note of every runner it asked, with its answer and time, for the turn that takes it once', async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      sql.exec("INSERT INTO seed_turns (turn_id, state, gen) VALUES ('t_a', 'starting', 1)")
+      const clock = { now: T0 }
+      let failing = true
+      // Each admission takes 300 ms; while `failing`, no container comes up on either runner.
+      const pool = poolWith(sql, () => async () => {
+        clock.now += 300
+        return failing ? { placementError: 'the container stopped before it answered /protocol', booting: false } : { accepted: true, gen: 2, protocol: 2 }
+      }, clock)
+      expect(await pool.place(rs('t_a'), 1)).toEqual({ queued: true })
+      expect(pool.takePlacement('t_a')).toEqual({
+        queuedWhy: 'no_runner',
+        tries: [0, 1].map(runner => ({ runner, answer: 'placement_error', ms: 300, cold: true, why: 'the container stopped before it answered /protocol' })),
+      })
+      expect(pool.takePlacement('t_a')).toBeUndefined()
+      failing = false
+      clock.now += 5_000
+      expect(await pool.place(rs('t_a'), 1)).toEqual({ admitted: 'runner-0' })
+      expect(pool.takePlacement('t_a')).toEqual({ tries: [{ runner: 0, answer: 'accepted', ms: 300, cold: true }] })
+    })
+  })
+
   it('two placements racing for the 25th slot: the second goes to the next runner (barrier on the first admission)', async () => {
     await inObject(async sql => {
       w1Tables(sql)

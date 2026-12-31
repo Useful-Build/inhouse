@@ -55,6 +55,7 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { KEPT_FRESH_WHYS, McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
+import { runnerGens } from '../api/job-proof.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { actor, call, ensureFastDefault } from '../api/kit.ts'
 import { connectorsReady, removeBenchConnections, seedConnections } from '../api/speed-kit.ts'
@@ -471,16 +472,21 @@ test('S1 first send after the containers stopped', async ({ context, request }) 
   const ids: string[] = []
   try {
     const runs: Record<string, number>[] = []
+    // Per run: each placement of the start with the runners it asked (codes and times), and how many containers each runner started for it.
+    const placed: unknown[] = []
     for (let i = 0; i < COLD_RUNS; i++) {
       await withPage(context, '#/chats/new', async page => {
         await usable(page)
         await stopRunners(request)
+        const before = await runnerGens(request)
         const turn = await sendAndWait(page, `scenario:hello cold ${i}`, 8 * MINUTE)
+        const after = await runnerGens(request)
         ids.push(await chatIdOf(page))
         runs.push(sendMetrics(turn))
+        placed.push({ placements: TurnTimingSchema.parse(turn.finished.timing).placements ?? [], starts: Object.fromEntries(Object.entries(after).map(([r, gen]) => [r, gen - (before[r] ?? 0)])) })
       })
     }
-    report('S1', 'first send after the containers stopped, short answer', runs, [SEND_NOTE, 'the containers were stopped and polled until none ran, in place of waiting 10 idle minutes'], true)
+    report('S1', 'first send after the containers stopped, short answer', runs, [SEND_NOTE, 'the containers were stopped and polled until none ran, in place of waiting 10 idle minutes'], true, undefined, { placed })
   } finally { await deleteChats(request, ids) }
 })
 

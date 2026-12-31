@@ -18,6 +18,8 @@ export class FakeRunnerPool implements RunnerPoolPort {
   /** The placement queue: a `place` answered `{ queued: true }` adds the turn, in order. */
   queue: string[] = []
   healthAnswer: PoolHealth = { protocol: { ok: true }, restarts: { ok: true }, shortfall: { ok: true } }
+  /** Unset, as a pool that keeps no note of the runners a placement asked; a test sets it. */
+  takePlacement?: RunnerPoolPort['takePlacement']
 
   async place(rs: RunStart, gen: number): Promise<PlaceAnswer> {
     this.calls.push({ method: 'place', args: [rs, gen] })
