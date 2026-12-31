@@ -60,13 +60,23 @@ come up and its exit wasn't the Runner's own doing (a replacement at warm-up, a 
 one, the Runner logs `rewarm_soon` and moves the pending alarm to 10 s from then, so the next `runner.keep_warm` span
 is `starting` about 10 s after the `container_exited` line. At most 3 times in 10 minutes, counted in the Runner's
 storage so a restart of the object doesn't reset it: a container that keeps being stopped goes back to the 5-minute
-alarm. With no alarm pending (`on-open`, `off`) nothing is moved. Every exit of the kept-warm
-container that moves no alarm logs `rewarm_skipped` with `why`: `own_end`, `clean_exit`, `never_up`, `no_alarm`,
-`alarm_due` or `cap`. A `container_exited` line with neither `rewarm_soon` nor `rewarm_skipped` after it was handled by
-a Worker version from before these lines: on house's release of 2026-12-31 `runner-0`'s object stayed on the previous
-version (the version id on its log lines) until 2 minutes after the rollout stopped its container, so a release that
-changes the Runner doesn't run the new code for its own rollout's stop. An exit the object wasn't watching (it was evicted or
-restarted meanwhile; logged as `exited while the object was away`) is found only at the next alarm or send, as before.
+alarm. With no alarm pending (`on-open`, `off`) nothing is moved. Every exit of `runner-0`'s
+container logs one of three lines after its `container_exited`: `rewarm_soon`, `rewarm_soon_failed` (the alarm couldn't
+be read or moved; the 5-minute alarm stands) or `rewarm_skipped` with `why`: `own_end`, `clean_exit`, `never_up`,
+`away`, `no_alarm`, `alarm_due` or `cap`. `runner-1` and up log none of them: only `runner-0` is kept warm. `away` is an
+exit the object wasn't watching (it was evicted or reset meanwhile; `how` is `exited while the object was away`): it is
+found only at the next alarm or send, as before.
+
+**Which code handled an exit.** By default Cloudflare lets an active Durable Object keep its old code for up to 300 s
+after a deploy, or until it hibernates
+(https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/, read 2026-12-31), and a
+rollout's stops land inside that window. So a release that changes the Runner may not run the new code for its own
+rollout's stop: each object switches on its own, and the version id on a log line says which code wrote it. On house's
+release of 2026-12-31 (deployed 10:30:07 UTC) `runner-0`'s object was still on the previous version when its container
+was stopped at 10:31:45 and first ran the new one at the 10:36:24 alarm, while `runner-1`'s was on the new version from
+warm-up at 10:31:07. A `runner-0` `container_exited` with none of the three lines after it was written by a version from
+before them. The switch also resets the object, which drops its watch of the container: a stop between the reset and the
+object's next alarm or send is an `away` one.
 
 **A container no turn can use.** The inactivity limit never ends it while the alarm runs: the platform counts the limit
 from the last activity, and each alarm is one. So the keep-warm ends it itself and logs `container_ended` with `why`:

@@ -165,6 +165,9 @@ export interface StatusResult {
 
 export type WarmResult = { ok: true; gen: number; protocol: number } | { ok: false; why: 'protocol' | 'health' | 'start' | 'busy'; detail: string }
 
+/** How an exit is reported when no `monitor()` was pending for it: the object was evicted or reset meanwhile. */
+const AWAY = 'exited while the object was away'
+
 /**
  * A boot or call failure this core raises itself: its message is fixed text of ours, with any error under it by name
  * only, so `reasonOf` passes it through.
@@ -550,7 +553,7 @@ export class RunnerCore<B> {
       return { gen, protocol: known === undefined ? await this.#negotiate(gen) : known }
     }
     // The last container exited while this object wasn't watching it (evicted, or restarted): report that first.
-    if (s.gen() > 0) await this.#reportExit(s.gen(), 'exited while the object was away')
+    if (s.gen() > 0) await this.#reportExit(s.gen(), AWAY)
     const gen = s.gen() + 1
     s.setGen(gen)
     this.#peerAccepted = undefined
@@ -669,9 +672,9 @@ export class RunnerCore<B> {
     const why = reasonOf(how)
     this.#log({ event: 'container_exited', gen, cameUp, how: why })
     // An end of our own (`#ending`, or one reported in words) and a clean exit bring nothing back early: only a stop by the
-    // platform or a crash of the process does.
+    // platform or a crash of the process does. An exit nobody watched is found by the start that replaces it.
     if (this.#d.name === KEEP_WARM_RUNNER) {
-      const skip = this.#ending === gen || (typeof how === 'string' && how !== 'exit 0') ? 'own_end' : how === 'exit 0' ? 'clean_exit' : !cameUp ? 'never_up' : null
+      const skip = how === AWAY ? 'away' : this.#ending === gen || (typeof how === 'string' && how !== 'exit 0') ? 'own_end' : how === 'exit 0' ? 'clean_exit' : !cameUp ? 'never_up' : null
       if (skip === null) await this.#rewarmSoon(gen)
       else this.#log({ event: 'rewarm_skipped', gen, why: skip })
     }

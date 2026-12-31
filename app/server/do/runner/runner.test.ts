@@ -1090,8 +1090,7 @@ describe('kept warm', () => {
   }))
 
   // house's release of 2026-12-31, as its logs have it: warm-up replaced the old container and started a new one, the
-  // 5-minute alarm found it running 16 s later (the object's first watch of it: `monitor()` is pending from an alarm),
-  // and 22 s after that the rollout stopped it. That object was still on the Worker version from before the release, so
+  // 5-minute alarm found it running 16 s later, and 22 s after that the rollout stopped it. That object was still on the Worker version from before the release, so
   // nothing came back until a send 102 s later. On this code the same sequence moves the alarm.
   it("a release's sequence: replaced at warm-up, found running by the alarm, then stopped by the rollout", t(async state => {
     const c = new FakeContainer()
@@ -1120,6 +1119,20 @@ describe('kept warm', () => {
     m.alarm.at = null
     await m.core.alarm('always')
     expect(c.starts).toHaveLength(3)
+  }))
+
+  it('a stop the object missed is logged as away, not as an end of its own', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    await make(c, state).core.keepWarm('always')
+    // The object is reset (new code after a deploy); its monitor is gone with it, and the rollout then stops the container.
+    c.monitors.splice(0)
+    c.running = false
+    const m = make(c, state)
+    await m.core.alarm('always')
+    expect(m.logs.filter(l => l.event === 'container_exited')).toEqual([{ event: 'container_exited', gen: 1, cameUp: true, how: 'exited while the object was away' }])
+    expect(m.logs.filter(l => String(l.event).startsWith('rewarm'))).toEqual([{ event: 'rewarm_skipped', gen: 1, why: 'away' }])
+    expect(c.starts).toHaveLength(2)
   }))
 
   it.each<[string, (c: FakeContainer, m: Made) => void | Promise<void>, string | undefined, string | null]>([
