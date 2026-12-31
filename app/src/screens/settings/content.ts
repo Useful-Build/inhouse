@@ -22,6 +22,9 @@ import { hasSlack, IMAGE_MODELS_TITLE } from './menu'
 import type { SpendInfo } from './SpendBar'
 import { spendMeter } from './spend-meter'
 
+declare const __APP_VERSION__: string
+declare const __RELEASE_SHA__: string
+
 export type RowKind = 'select' | 'text' | 'value' | 'button' | 'toggle' | 'mode' | 'photo'
 /** A question asked before a row does what it does. `gives`: the action gives something or takes nothing away, so it's drawn as a normal one, not in the destructive colour. */
 export interface Question { title: string; text: string; action: string; gives?: true }
@@ -235,6 +238,10 @@ export interface NotifyView {
 }
 
 const R = (title: string, desc: string, kind: RowKind, value = '', more: Partial<Row> = {}): Row => ({ title, desc, kind, value, ...more })
+
+/** The app's version and the commit it was built from (`dev` without one). The demo has no version, so no row. */
+const versionRows = (): Row[] => __APP_VERSION__ === 'demo' ? []
+  : [R('Version', '', 'value', __RELEASE_SHA__ === 'dev' ? __APP_VERSION__ : `${__APP_VERSION__} (${__RELEASE_SHA__.slice(0, 7)})`)]
 
 /** Every channel a notice could go to, by its name: the listed ones, then the rest an Admin can add. */
 const channelsOf = (nv: NotifyView): { id: string; name: string }[] => {
@@ -469,6 +476,7 @@ export function settingsPage(tab: string, env: Env): Page {
         R('Websites it may open', '', 'value', WEB_REACH[reach].label === WEB_REACH.list.label ? 'Only the ones your admins listed' : WEB_REACH[reach].label, { keywords: 'internet web' }),
         R('Time zone', '', 'value', TIME_ZONES[timeZone] ?? timeZone),
         R('Tasks are kept for', '', 'value', saved['d:chats'] ?? '12 months', { keywords: 'data privacy retention' }),
+        ...versionRows(),
       ] },
       { label: 'People', needs: ['members'], rows: team.map(m => R(m.name, m.title ?? '', 'value', ROLE_NAMES[m.role], { avatar: { who: m.id, size: 36 }, tag: m.id === me.id ? 'You' : m.status === 'invited' ? 'Invited' : undefined })) },
     ] }),
@@ -476,6 +484,7 @@ export function settingsPage(tab: string, env: Env): Page {
       { label: '', rows: [
         txt('Brand name', 'Shown at the top of the sidebar.', 'b:name', meta.brand.name, 'text', { keywords: 'company workspace' }),
         sel('Time zone', 'For routines, daily limits and every date your team sees.', 'g:tz', DEFAULT_TIME_ZONE, supportedTimeZones(saved['g:tz']), { labels: TIME_ZONES, keywords: 'clock region dates' }),
+        ...versionRows(),
       ] },
       // Pause and Resume are Admin only (access-matrix rows 36 and 37). `editBrandSettings` is the `me().can` key with the
       // same class and allow list (row 10, pause-can.test.ts).

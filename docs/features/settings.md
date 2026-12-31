@@ -337,15 +337,17 @@ Settings: General (the workspace's)
             both survive a reload and Reset demo clears them; Pause stops the agent for the whole team, and the button,
             its toast and the top bar agree (the top bar's status pill, shown while paused, reads "Paused", named
             "Inhouse agent is paused", with Resume); a Pause sends every approval not yet claimed back to waiting; only an
-            Admin gets the page and the button (the server refuses a Member's pause)
+            Admin gets the page and the button (the server refuses a Member's pause); Version reads the app's version and
+            its short commit, `1.0.0 (abc1234)`, as text (also on About this workspace; the demo has no Version row)
   Covered:  e2e/settings-agent-data.spec.ts, e2e/settings-team-pages.spec.ts and e2e/state.spec.ts (Pause and its Undo),
             e2e/page-details.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/real/product-settings.spec.ts,
-            src/agent/http/client.test.ts, src/agent/mock.asking.test.ts (Pause in a card's hold)
+            src/agent/http/client.test.ts, src/agent/mock.asking.test.ts (Pause in a card's hold),
+            src/screens/settings/product-settings.test.ts (Version, and none in the demo)
 
 Settings: About this workspace
   Path:     a Member's Settings -> About this workspace (`#/settings/team-about`)
   Selector: "How Inhouse is set up" (default model, making images, websites it may open, time zone, how long tasks are
-            kept), People
+            kept, version), People
   Expected: everything reads as text, with who to ask for a change; an Admin's link to it opens General
   Covered:  src/screens/settings/product-settings.test.ts, e2e/real/settings-lock.spec.ts
 

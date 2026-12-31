@@ -7,6 +7,7 @@ import { EVAL_BUILD_FLAVOR } from '@eval-trace'
 
 declare const __INHOUSE_TEST_BUILD__: boolean
 declare const __INHOUSE_EVAL_BUILD__: boolean
+declare const __APP_VERSION__: string
 
 /**
  * The Worker version's id, from the version metadata binding when the config has one
@@ -18,7 +19,7 @@ export function versionOf(env: HandlerEnv): string | null {
 }
 
 /**
- * The deployed version and the build's flavor: `product`, `test`, or the eval
+ * The deployed Worker version, the app's own version and the build's flavor: `product`, `test`, or the eval
  * build's `eval (<canary>)`, so a release can see which bundle answers (the ops repo's release smoke refuses any flavor
  * but `product`). A release's config has the `version_metadata` binding (wrangler.product.jsonc), so a Worker without it
  * is misconfigured and fails. A test or eval bundle runs only with its runtime switch on (`INHOUSE_TEST_BUILD === '1'`,
@@ -40,7 +41,7 @@ export function versionSignal(
       const id = versionOf(env)
       const switchedOn = (env as { INHOUSE_TEST_BUILD?: unknown }).INHOUSE_TEST_BUILD === '1'
       if (compiledTestBuild && !switchedOn) return { ok: false, detail: `${id ?? 'no version metadata'} · ${flavor} build without its switch` }
-      if (id !== null) return { ok: true, detail: `${id} · ${flavor} build` }
+      if (id !== null) return { ok: true, detail: `${id} · ${__APP_VERSION__} · ${flavor} build` }
       return compiledTestBuild ? { ok: true, detail: `no version metadata (${flavor} build)` } : { ok: false, detail: 'no version metadata · product build' }
     },
   }
