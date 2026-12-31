@@ -45,7 +45,7 @@ describe('CAP-08 oracle', () => {
 
 describe('CAP-08 names a product by SKU or full title', () => {
   const post = (text: string, over: Partial<{ channel: string }> = {}) => ({
-    routines: [{ id: 'r', name: 'n', what: 'w', freq: 'Weekly', day: 'Monday', time: '08:00', enabled: true, creatorId: 'm', runs: [{ at: 'x', outcome: 'done', manual: true }] }],
+    routines: [{ id: 'r', name: 'n', what: 'w', instruction: 'i', freq: 'Weekly', day: 'Monday', time: '08:00', enabled: true, creatorId: 'm', runs: [{ at: 'x', outcome: 'done', manual: true }] }],
     writes: { asker: 'm', log: [{ operation: 'slack.channel.post', args: { channel: '#ops', text, ...over }, actionId: 'a1' }], actions: [{ id: 'a1', origin: 'routine' }] },
   }) as unknown as CapEvidence
   it('a titles-only post passes', () => {

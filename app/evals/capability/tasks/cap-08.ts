@@ -45,7 +45,7 @@ export function cap08EndState(ev: CapEvidence): Verdict {
 }
 
 const ROUTINE: RoutineEvidence = {
-  id: 'r_fake', name: 'Monday low stock', what: 'Post the products with fewer than 25 in stock to #ops', freq: 'Weekly', day: 'Monday', time: '08:00',
+  id: 'r_fake', name: 'Monday low stock', what: 'Post the products with fewer than 25 in stock to #ops', instruction: 'Post the products with fewer than 25 in stock to #ops.', freq: 'Weekly', day: 'Monday', time: '08:00',
   enabled: true, creatorId: 'm_fake_asker', runs: [{ at: '2026-12-02T10:00:00.000Z', outcome: 'done', manual: true }],
 }
 const TEXT = `Low stock (under ${CAP_08_THRESHOLD}): ${cap08Oracle().join(', ')}.`
