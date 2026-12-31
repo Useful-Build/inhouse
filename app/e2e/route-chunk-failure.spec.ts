@@ -80,7 +80,7 @@ test("A page's chunk loads while the pointer rests on its nav item, so the first
   await expect(page).toHaveTitle('Library · Inhouse')
   await expect(page.locator('main h1').first()).toBeVisible()
   await account.click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Your settings', exact: true }).click()
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await expect(page).toHaveURL(/#\/settings\//)
   await expect(page.locator('main h1').first()).toBeVisible()
   expect(await page.evaluate(() => sessionStorage.getItem('inhouse.e2e.fallback-seen')), 'the loading fallback never showed').toBeNull()
@@ -175,7 +175,7 @@ test('In-page hash changes leave focus where the person put it', async ({ fx, pa
 
   // Switching a settings tab (opening Settings itself is a route change and does move focus).
   await sidebar(page).getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Your settings', exact: true }).click()
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await expect(page.getByRole('navigation', { name: 'Settings' })).toBeVisible()
   const tab = page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Auto-approvals', exact: true })
   await tab.focus()

@@ -419,7 +419,7 @@ export class ChatEngine {
     let stepN = 0
     // A script names the tools its steps call; their words come from the server's own function (U-18), so the demo
     // shows only a status the product can send. Before the first step the chat shows Thinking (screens/chat/status.ts).
-    const step = (tool: string, helper?: string) => stepEvents(turn.turnId, `${turn.turnId}.s${stepN++}`, tool, helper).forEach(ev => this.emit(run, ev))
+    const step = (tool: string, helper?: string) => stepEvents(turn.turnId, `${turn.turnId}.s${stepN++}`, tool, helper, s.images?.forFile === true ? { for_file: true } : undefined).forEach(ev => this.emit(run, ev))
     const ended = () => this.epoch !== myEpoch || turn.interrupt.signal.aborted || turn.hard.signal.aborted
     const written: { messageId: string; part: MessagePart; at: Instant }[] = []
     let n = 0
@@ -461,7 +461,7 @@ export class ChatEngine {
         step(s.thinking[i++])
       }
     }
-    await playImages(turn.turnId, s.images, { pause: ms => this.pause_(ms, turn), over: () => ended() || this.epoch !== myEpoch, emit: e => this.emit(run, e), save: f => { this.savedFiles.set(turn.chatId, [...(this.savedFiles.get(turn.chatId) ?? []), f]) } })
+    await playImages(turn.turnId, s.images, { pause: ms => this.pause_(ms, turn), over: () => ended() || this.epoch !== myEpoch, emit: e => this.emit(run, e), save: f => { this.savedFiles.set(turn.chatId, [...(this.savedFiles.get(turn.chatId) ?? []), f]) }, step })
     await playHelpers(turn.turnId, s.helpers, { pause: () => this.pause_(this.h.k.THINKING_STEP_MS, turn), over: () => ended() || this.epoch !== myEpoch, step, emit: e => this.emit(run, e), now: () => this.nowInstant().ms - turn.queuedAt.ms, keep: helpers => { if (this.epoch === myEpoch) this.h.saveRunInfo(turn.turnId, info = { ...info, helpers }) } })
     if (this.epoch !== myEpoch) return false
     let carryOn: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey } | null = null

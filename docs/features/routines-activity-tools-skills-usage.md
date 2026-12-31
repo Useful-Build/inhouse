@@ -5,14 +5,17 @@ Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format an
 Routines: the list (Wave 4)
   Path:     Routines
   Selector: section "Built-in checks" (the store check: the Inhouse mark, "Built in", "Set up by Inhouse") and section
-            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does, the
+            "Team routines"; each row: the name (`data-routine-open`, its tap area the whole row), what it does (`data-routine-what`), the
             schedule chip (`data-schedule-chip`, its clock a tooltip trigger), the tool logos with
             "<n> tools · Read only", "Read only", "Drafts for your approval", "Posts to Slack" or "Makes changes",
             "Made by <name>", the personal note (`data-personal`), the last run line, the status
             (`data-routine-status`: "On", "Off" or "Paused") with "Next <date>", and "Actions for <name>"
             (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
             "Restore <name>", and "More for <name>" with Remove now)
-  Expected: route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
+  Expected: a row and its sheet say what a team routine does in the plain sentence written with it
+            (`routines.description`, migration 0965), never its instruction, which is written for the agent; one with none
+            (made before, or given a new instruction with no new sentence) leaves the line out, so its name and schedule
+            say it; route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
             times run on their own days (`moreDaysMask`), else the schedule sentence; the clock's tooltip reads "Runs on
             a schedule. Later it can also run when a tool sends an event."; the status is never "Always on"; "Drafts
@@ -44,9 +47,10 @@ Routines: the list (Wave 4)
             no app it read). A vendor outage after a call stays green.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
             src/screens/Routines.test.ts (the Deleted section, Restore and Remove now), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
-            shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/api/routines.test.ts
-            ("routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now), e2e/states.ts `act-routine-remove`
-  Gaps:     a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
+            shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/migrations/0965.test.ts, server/api/routines.test.ts
+            ("route 52: the list", no instruction in any answer; "routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now), e2e/states.ts `act-routine-remove`
+  Gaps:     a routine made before 0965 has no sentence until someone asks for one in a task;
+            a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
 
 Routines: runs that miss their time
@@ -370,7 +374,7 @@ Routines: links to a routine and a run (Wave 4)
 
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
-            "Created routine", its instruction, the next run and the switch on -> one click turns it off (route 53;
+            "Created routine", what it does in one plain sentence, the next run and the switch on -> one click turns it off (route 53;
             the Routines page's switch too)
   Selector: the card's switch "<name> on or off" (`data-routine-card="on"`); the Routines page's switch for the routine
   Expected: a routine the agent creates from the person's own message is saved on and its answer gives the next run and
@@ -386,11 +390,13 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             agent can delete an off routine and create it again, on. The card (the demo's and the product's alike:
             `routine_create` and `routine_update` add it to the asking turn) names the routine, its schedule and next run,
             and its Open lands on Routines with that routine's panel open. The agent has `routine_create`'s inputs in view
-            from the start of every chat (always loaded, about 540 tokens), so its first call needs no tool search
+            from the start of every chat (always loaded, about 600 tokens), so its first call needs no tool search.
+            `routine_create` needs a `description` (one plain sentence, at most 160 characters) and `routine_update` takes
+            one: the card shows it, never the instruction, an older card's saved one included
   Covered:  server/mcp/registry.test.ts (`routine_create` always loaded), server/mcp/tools/routines/tools.test.ts
             ("a routine the agent makes starts on, and only a person turns an off one on"; who reads a whole instruction),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
-            src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
+            src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its description, clamped to 3
             lines; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
             card in the chat's history), e2e/mock-behaviour.spec.ts (the demo's Open opens the routine's panel),
             e2e/ship/open-tools.spec.ts (S4: on on the Routines page, one click off, holds after a reload)
@@ -635,8 +641,8 @@ Tools: what Shopify's reads tell the agent
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
   Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
-            token's life, about 12 hours); a change or refund on an order older than 60 days is refused, since the write app reads only
-            the last 60 days; what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
+            token's life, about 12 hours); a store that adds `read_customers`, `read_discounts`, `read_reports` or
+            `read_shopify_payments_disputes` stays connected, but no tool uses them yet; what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
             order's total; the recorded fixture
             predates the new fields, so its orders show no shipment
 
@@ -660,13 +666,21 @@ Tools: Shopify's page lists each tool (route 152)
             from the Shopify pack's data (`shared/packs/ecommerce-shopify/pack.ts`, checked against the hub's read
             tools) and the writes are the pack's operations with the ceiling's state and limits, off with the suggested
             values until an Admin turns one on. A read says Always allow; its other two levels are held back and say
-            so. A write's level is the ceiling's `enabled` (route 151): on is Ask first, off is Block. Blocking asks first
-            ("Block "{title}"?") and then says "{title} is blocked.", with no Undo (the auto-approvals under it are
-            removed for good); Ask first saves at once ("{title} asks first.") and has Undo. The words beside the levels
-            and Overview's line say "unless someone's auto-approval covers it". Its tooltip says when it asks: first, unless someone's auto-approval covers it, or every time for a
-            change that always asks. Always allow is held back with why: a person turns it on from an approval card for
-            one kind of change, and
-            a change that moves money or reaches a customer always asks. The group's switch sets every write that isn't
+            so. A write has the same three levels as a tool server's action, set by an Admin for the whole workspace (route
+            151): off is Block, on is Ask first, and on with `always` is Always allow. Always allow asks first ("Always allow
+            "{title}"?", or "Always allow 6 actions?" for the group), then it runs without a card for everyone, routines
+            included, up to its daily limit; more at once than its limit still asks. It's a permission the brand holds on
+            every scope of that change (`server/permissions/grants.ts` `workspaceAlwaysStmts`), so it isn't listed on
+            Auto-approvals; it stays when a limit changes, and ends with Ask first, Block or a store connected anew. Six can
+            take it: add and remove order tags, create draft orders, add stock, stop and allow overselling. The other six
+            always ask (refunds, removing stock, pausing and resuming selling, holding an order and releasing it): their
+            Always allow is held back with why ("It moves money and it reaches a customer, so it always asks"), by the
+            operation's effects, which the server checks when it's set (400) and `decideCore` before any permission. Blocking
+            asks first ("Block "{title}"?") and then says "{title} is blocked.", with no Undo (the auto-approvals under it are
+            removed for good); the other levels say so ("{title} asks first.", "{title} is always allowed.") and have Undo. The words beside the levels
+            and Overview's line say "unless someone's auto-approval covers it": a person's own Always allow from an approval
+            card still runs its one kind of change at Ask first. With no store connected Always allow is refused ("Connect
+            the tool first, then set this to Always allow."). The group's switch sets every write that can take the level and isn't
             there yet, one after the other, stops at the first refusal and says how many it set, and reads Mixed when they differ. While the tool
             is paused or not connected every row says that (Paused, Off, Not yet) in place of its level. "Edit limits"
             opens the form under the row ("Action limits, on each tool's page" in settings.md); route 151 still refuses a Member; a stale change shows the row as it is now;
@@ -674,8 +688,10 @@ Tools: Shopify's page lists each tool (route 152)
             the agent can read it
   Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
-            resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch read back, a
-            Member's switch refused), e2e/api/matrix.spec.ts through e2e/api/cases.ts, server/api/tool-list.test.ts,
+            resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch and
+            Always allow read back, a Member's refused, and one that always asks refused),
+            server/outbox/workspace-always.test.ts (it runs with no card and is sent, what still asks, what ends it),
+            src/screens/tools/page/ShopifyPermissions.test.ts, e2e/api/matrix.spec.ts through e2e/api/cases.ts, server/api/tool-list.test.ts,
             server/auth/matrix.test.ts, server/freeze/routes.test.ts, hub/packs/ecommerce-shopify/tools.test.ts (the
             page's reads are the agent's read tools), src/agent/mock.questions-ceiling.test.ts (the demo's list),
             e2e/visual.spec.ts (act-tool-shopify, act-tool-shopify-permissions)

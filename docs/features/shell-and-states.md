@@ -251,8 +251,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
 
 Backend core: account menu, name and role (P2, test build)
   Path:     sign in as a seeded person -> sidebar -> account and settings
-  Selector: menu "Account" (the name with the role as a badge beside it, the email on its own line), items Your
-            settings, Team settings, Sign out
+  Selector: menu "Account" (the name with the role as a badge beside it, the email on its own line), items Settings,
+            Activity, Usage, Sign out
   Expected: the menu shows the signed-in person's own name, email and role (Admin or Member); Sign out navigates to the
             Access logout path and removes the saved session (drafts, view choices) from this browser, a change still
             waiting for its save included; another tab's later saves don't bring it back
@@ -269,8 +269,8 @@ Backend core: Members page, invite and remove (P2, test build)
   Covered:  e2e/ship/backend-core.spec.ts (S5, S8, S9), e2e/api/members.spec.ts
 
 Backend core: Settings, typed and with conflicts (P2, test build)
-  Path:     Settings -> General (Time zone), Spending limits
-  Selector: dropdown "Time zone", field "Monthly spending limit", toast "Someone changed this"
+  Path:     Settings -> General (Time zone), Spending
+  Selector: dropdown "Time zone", field "Monthly limit", toast "Someone changed this"
   Expected: a setting saves on the Worker and survives a reload; two tabs on one setting: the second save is refused and
             shows what the setting is now; a Member sees team settings as text
   Covered:  e2e/ship/backend-core.spec.ts (S2, S5, S6), e2e/api/revisions-paging.spec.ts
@@ -315,8 +315,10 @@ Backend core: audit log and its CSV (P2, test build)
   Selector: rows (person, what, detail, time), button "Download CSV"
   Expected: a change shows as a line with the person's name and the time; the CSV has the header When, Who, What, Detail
             and the same lines; the page is an Admin's, while the server still answers a Member (matrix rows 19 and 20); nothing can edit or
-            delete a line
-  Covered:  e2e/ship/backend-core.spec.ts (S3, S5, S7), e2e/api/audit.spec.ts
+            delete a line; a connected tool's ask says "it isn't reviewed yet" only while its stored card lacks the reviewed
+            mark, and gives no reason once the action is gone
+  Covered:  e2e/ship/backend-core.spec.ts (S3, S5, S7), e2e/api/audit.spec.ts, server/db/audit-read.test.ts,
+            shared/audit-text.test.ts
 
 Backend core: no support access (one door, test build)
   Path:     Settings -> Data and privacy -> Access
@@ -427,8 +429,8 @@ Sidebar
             group 2 and the avatar; the account row is selected on Settings and Usage; its avatar shows the person's own
             initials from the first paint, before the members list is read (`avatarName`,
             `src/state/avatar-name.test.ts`), never the first letter of their id; a skill's page keeps Skills selected;
-            collapses to a rail with focus kept on the button, stays collapsed after a reload, shows as the rail on Settings
-            whatever the person chose (no expand button there; `src/shell/rail.ts`), expands with the
+            collapses to a rail with focus kept on the button, stays collapsed after a reload, shows as the rail as Settings
+            opens whatever the person chose (the button and the shortcut expand it there for that visit; `src/shell/rail.ts`), expands with the
             shortcut; on desktop the full sidebar's right edge resizes it (the split's first handle,
             `src/shell/split.tsx`: a `col-resize` cursor and a soft line on hover (`border-strong`; a little stronger,
             `faint`, while dragging; both handles' line is one rule in `src/index.css`), a drag, ArrowLeft and ArrowRight by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
@@ -455,11 +457,11 @@ Sidebar
 
 Account menu
   Path:     sidebar -> account and settings
-  Selector: menu "Account" (name with the role badge, the email under it), items Your settings, Team settings, Usage |
+  Selector: menu "Account" (name with the role badge, the email under it), items Settings, Activity, Usage |
             Help and guides (demo only) | Sign out | the support line (`[data-support-line]`)
   Expected: the role (Admin or Member) is a badge beside the name, the email on its own line, both cut with an ellipsis
-            when long; Your settings opens General and Team settings Inhouse agent (Stage 1 M2-I; the demo since
-            decision A13, which took its Stage and plan) (on a phone the settings menu first); Usage opens the Usage
+            when long; one Settings item, the same for an Admin and a Member, opens Settings on Account (on a phone the
+            settings menu first); Activity opens the Activity page; Usage opens the Usage
             page; there is no team entry; the support line reads "Inhouse support · the support address
             (`shared/support-contact.ts`)" as plain text, not a link or an item; Help and guides is hidden in the
             product build; Sign out says it isn't connected in the demo
@@ -686,8 +688,8 @@ Toasts
 The product without stages (Stage 1 M2-I)
   Path:     the product (test build), every page and Settings page, the command palette, a skill's page, a routine's
             panel
-  Selector: stage tags (screen reader text "Locked, included in a later stage"), Settings -> Spending limits -> "Pause
-            Inhouse agent"
+  Selector: stage tags (screen reader text "Locked, included in a later stage"), Settings -> General -> "Pause
+            Inhouse"
   Expected: no stage word ("Watch", "Act", "Run", "stage"), stage tag or Stage and plan entry anywhere, whatever the
             stored technical `stage` setting says (kept, unread), and the same in the demo since decision A13 (option B:
             no Stage switch, the demo's view is the product's, `useCtx`; its sample words name no stage, and only

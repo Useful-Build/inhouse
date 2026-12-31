@@ -63,10 +63,26 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   const tag = main.locator('[data-ability="shopify.order.tag_add"]')
   await expect(tag).toContainText('Add tags to orders')
   for (const [, title] of LATER_WRITES) await expect(choice(title, 'Ask first')).toBeChecked()
-  // Always allow is given from an approval card, never here: its tooltip says so.
-  await expect(choice('Add tags to orders', 'Always allow')).toBeDisabled()
-  await choice('Add tags to orders', 'Always allow').hover()
-  await expect(page.getByRole('tooltip')).toContainText('Turn this on from an approval card')
+  // Always allow, as on a tool server's page: asked about once, then the level holds. What always asks holds it back and says why.
+  const allow = async (title: string) => {
+    const ask = page.getByRole('dialog', { name: title }).or(page.getByRole('alertdialog', { name: title }))
+    await ask.getByRole('button', { name: 'Always allow', exact: true }).click()
+    await expect(ask).toHaveCount(0)
+  }
+  await choice('Add tags to orders', 'Always allow').click()
+  await allow('Always allow "Add tags to orders"?')
+  await expect(choice('Add tags to orders', 'Always allow')).toBeChecked()
+  const said = page.locator('[data-toast]').filter({ hasText: 'Add tags to orders is always allowed.' })
+  await said.getByRole('button', { name: 'Undo' }).click()
+  await expect(choice('Add tags to orders', 'Ask first')).toBeChecked()
+  await choice('all changes', 'Always allow').click()
+  await allow('Always allow 6 actions?')
+  await expect(main.locator('[data-permission-group="write"] [data-ability]').getByRole('radio', { name: 'Always allow', checked: true })).toHaveCount(6)
+  await choice('all changes', 'Ask first').click()
+  await expect(choice('Add tags to orders', 'Ask first')).toBeChecked()
+  await expect(choice('Refund orders', 'Always allow')).toBeDisabled()
+  await choice('Refund orders', 'Always allow').hover()
+  await expect(page.getByRole('tooltip')).toContainText('It moves money and it reaches a customer, so it always asks')
   // Off the switch first: a tooltip stays while the pointer could be on its way to it.
   await page.mouse.move(0, 0)
   await expect(page.getByRole('tooltip')).toHaveCount(0)

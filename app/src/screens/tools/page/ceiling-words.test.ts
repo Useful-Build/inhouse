@@ -18,7 +18,7 @@ const { settingsRoute } = await import('../../../shell/settings-route')
 const row = (o: Partial<CeilingRow> = {}): CeilingRow => ({
   operation: 'shopify.order.tag_add', title: 'Add tags to orders', description: 'Add 1 to 5 tags to orders in Shopify.', tool: 'Shopify',
   measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person',
-  suggested: { perDayMax: 200, unitsMax: 100 }, rev: 3, updatedAt: null, updatedBy: null,
+  suggested: { perDayMax: 200, unitsMax: 100 }, always: false, rev: 3, updatedAt: null, updatedBy: null,
   enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ...o,
 })
 

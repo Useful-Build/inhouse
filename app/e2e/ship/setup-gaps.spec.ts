@@ -43,7 +43,7 @@ async function openMemory(page: Page) {
 
 test('S1: Notifications: send approvals and problems to a Slack channel, and the page shows which one', async ({ fx, page }) => {
   await start(page, fx)
-  await accountItem(page, 'Team settings')
+  await accountItem(page, 'Settings')
   await pickPage(page, 'Notifications')
   if (phone()) {
     await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
@@ -76,7 +76,7 @@ test('S2: Memory: forget a personal memory line, Undo brings it back', async ({ 
 
 test('S3: Web access: change which websites Inhouse may open, reload, the choice is kept', async ({ fx, page }) => {
   await start(page, fx)
-  await accountItem(page, 'Team settings')
+  await accountItem(page, 'Settings')
   await pickPage(page, 'Web access')
   if (phone()) {
     // Team pages are read-only on a phone: the reach shows as text.
@@ -94,7 +94,7 @@ test('S3: Web access: change which websites Inhouse may open, reload, the choice
 
 test('S4: Data and privacy: change how long chats are kept; deleting names Inhouse support as plain text', async ({ fx, page }) => {
   await start(page, fx)
-  await accountItem(page, 'Team settings')
+  await accountItem(page, 'Settings')
   await pickPage(page, 'Data and privacy')
   if (phone()) {
     // Retention reads as text on a phone.
@@ -114,7 +114,7 @@ test('S4: Data and privacy: change how long chats are kept; deleting names Inhou
 
 test('S5: Change history: pause Inhouse, the change history shows it at the top; resume', async ({ fx, page }) => {
   await start(page, fx)
-  await accountItem(page, 'Team settings')
+  await accountItem(page, 'Settings')
   await pickPage(page, 'General')
   await main(page).getByRole('button', { name: 'Pause Inhouse', exact: true }).click()
   await expect(toast(page, 'Your Inhouse agent is paused.')).toBeVisible()

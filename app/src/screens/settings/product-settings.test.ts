@@ -44,7 +44,7 @@ describe('the menu, the palette and the deep links (failures 2 and 3)', () => {
     expect(idsOf('member')).toEqual(['you-general', 'you-permissions', 'team-about'])
     expect([...settingsTabs].sort()).toEqual([...new Set([...idsOf('admin'), ...idsOf('member')])].sort())
   })
-  it("the account menu's Team settings opens a page each build has (no Stage and plan)", () => {
+  it("the page an Admin lands on from About this workspace is one each build has", () => {
     expect(settingsTabs).toContain(TEAM_SETTINGS_TAB)
   })
   it('Always allowed is in both builds (Stage 1 M2-H; the demo since its sample permissions)', () => {

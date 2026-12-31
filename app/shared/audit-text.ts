@@ -17,8 +17,8 @@ const REVIVE = { revived: 'restarted', not_quarantined: 'wasn’t stuck', not_fo
 const PRIVACY_TOPIC = { 'customers/data_request': 'A customer asked for their data', 'customers/redact': 'A customer asked to be erased', 'shop/redact': 'The store asked to be erased' } as const
 
 /** What a routine edit changed, in a fixed order whatever order the line lists them. */
-const CHANGED = { instruction: 'instructions', schedule: 'schedule', missed: 'missed runs' } as const
-const CHANGED_ORDER = ['instruction', 'schedule', 'missed'] as const
+const CHANGED = { instruction: 'instructions', description: 'description', schedule: 'schedule', missed: 'missed runs' } as const
+const CHANGED_ORDER = ['instruction', 'description', 'schedule', 'missed'] as const
 const NEED = ['Watch', 'Act', 'Run'] as const
 const SET_ASIDE = { snoozed: 'snoozed an item on Today', dismissed: 'dismissed an item on Today', declined: 'declined an item on Today', done: 'marked an item on Today done' } as const
 /** A Library file type, in words (the stored type is the sniffer's). */
@@ -178,11 +178,11 @@ const ANSWERED = { once: 'allowed an action once', always: 'allowed an action an
 /**
  * `name(id)`: the member's current name, or null when the id names no member. `routine(id)`: the routine's current name,
  * or null when it is gone; a line that only says what someone did to a routine names it, so two of them read apart.
- * `reviewed(id)`: whether the action's card says Inhouse reviewed its tool. The line stores only the guardrail, which is
- * `unreviewed` for every connected tool, so without this it would say a reviewed one isn't.
+ * `unreviewed(id)`: whether the action's card is still stored and doesn't say Inhouse reviewed its tool. The line stores
+ * only the guardrail, which is `unreviewed` for every connected tool, so without the card it can't say the tool isn't.
  */
 export function auditText(
-  args: AuditArgs | StoredAuditArgs, name: (memberId: string) => string | null, routine: (routineId: string) => string | null = () => null, reviewed: (actionId: string) => boolean = () => false,
+  args: AuditArgs | StoredAuditArgs, name: (memberId: string) => string | null, routine: (routineId: string) => string | null = () => null, unreviewed: (actionId: string) => boolean = () => false,
 ): AuditText {
   const who = (id: string) => name(id) ?? 'Former member'
   const named = (routineId: string) => routine(routineId) ?? ''
@@ -281,7 +281,7 @@ export function auditText(
         : { what: 'a permission ended', detail: `${operation(args.operation)}: ${REVOKED[args.reason]}` }
     case 'action.requested':
       if (args.verdict === 'run') return { what: 'the agent acted under a permission', detail: operation(args.operation) }
-      if (args.guardrail === 'unreviewed' && reviewed(args.actionId)) return { what: 'the agent asked for an approval', detail: `${operation(args.operation)}: needs an exact approval` }
+      if (args.guardrail === 'unreviewed' && !unreviewed(args.actionId)) return { what: 'the agent asked for an approval', detail: `${operation(args.operation)}: needs an exact approval` }
       return { what: 'the agent asked for an approval', detail: args.guardrail ? `${operation(args.operation)}: needs an exact approval, ${guardrailWords(args.guardrail, args.operation)}` : operation(args.operation) }
     case 'action.answered': return { what: ANSWERED[args.choice], detail: '' }
     case 'action.undone': return { what: 'undid an action before it went out', detail: '' }

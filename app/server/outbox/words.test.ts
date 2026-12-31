@@ -172,6 +172,13 @@ describe('failedText', () => {
     expect(failedText(null)).toBe(FAILED_TEXT)
   })
 
+  it('an order the write app can\u2019t reach: the card and the agent name the missing permission, and never say it doesn\u2019t exist', () => {
+    const refused = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: order_out_of_reach' }, sent: 'no' } })
+    if (refused.kind !== 'failed') throw new Error(refused.kind)
+    expect(failedText(failedJson(refused))).toBe('It didn’t go out. Inhouse’s write app can’t find the order in Shopify. It doesn’t have the read_all_orders permission, so it only reaches orders from the last 60 days. For an older order, an Admin needs to add that permission to Inhouse’s write app in Shopify.')
+    expect(failedForAgent(failedJson(refused))).toContain('don’t try again until they say the permission was added')
+  })
+
   it.each([
     ['restock_part_fulfilled', 'It didn’t go out. Some of its items have shipped in Shopify and some haven’t, so it isn’t clear which to put back in stock.', 'without a restock'],
     ['shipping_changed', 'It didn’t go out. What has shipped on this order in Shopify isn’t what this restock was approved for.', 'Read the order again'],

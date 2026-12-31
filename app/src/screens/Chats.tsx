@@ -46,7 +46,7 @@ import { useOpenChatMessages } from './chat/open-messages'
 import { AnswerFiles } from './chat/AnswerFiles'
 import { FileChip } from './chat/FileChip'
 import { placesOf, readyWords } from './chat/made-images'
-import { filesOfTurns, helpersBack, imageCallsOf } from './chat/view'
+import { drawnOf, helpersBack } from './chat/view'
 import { helpersTurn, liveBlocks, liveKind, statusLine, statusWords } from './chat/status'
 import { liveKey, liveKeyOf, useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
@@ -378,13 +378,15 @@ function Thread() {
     </div>
   ))
 
-  /** The places of the pictures these turns make. */
-  const placesUnder = (turnIds: ReadonlySet<string>, ms: readonly AgentMsg[]) =>
-    placesOf(filesOfTurns(view, history?.files, turnIds), imageCallsOf(view, new Map(ms.flatMap(m => (m.steps ? [[m.trace, m.steps] as const] : []))), turnIds))
+  /** What these turns saved that the chat draws under them, and the places of the pictures they make. */
+  const drawnUnder = (turnIds: ReadonlySet<string>, ms: readonly AgentMsg[]) => {
+    const { files, calls } = drawnOf(view, history?.files, new Map(ms.flatMap(m => (m.steps ? [[m.trace, m.steps] as const] : []))), turnIds)
+    return { files, places: placesOf(files, calls) }
+  }
   // "2 of 4 ready", beside the line that says the agent works on them.
-  const ready = view?.live == null ? null : readyWords(placesUnder(new Set([view.live]), []))
+  const ready = view?.live == null ? null : readyWords(drawnUnder(new Set([view.live]), []).places)
   const filesUnder = (turnIds: ReadonlySet<string>, ms: readonly AgentMsg[]) => (
-    <AnswerFiles files={filesOfTurns(view, history?.files, turnIds)} places={placesUnder(turnIds, ms)} live={view?.live != null && turnIds.has(view.live)} phone={phone} shownFileId={shownFileId}
+    <AnswerFiles {...drawnUnder(turnIds, ms)} live={view?.live != null && turnIds.has(view.live)} phone={phone} shownFileId={shownFileId}
       canWrite={!fromSlack} onOpen={!phone && openId !== null ? f => openSidePanel(openId, f) : undefined} onRetry={words => { void ask(words) }} />
   )
 

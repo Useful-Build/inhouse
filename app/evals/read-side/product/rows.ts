@@ -40,7 +40,7 @@ const SQL = {
   // With the words proposed beside a team fact: they are the case's too, though they only wait.
   memory: () => "SELECT text FROM memories WHERE created_by <> 'eval' OR rev > 1 OR updated_at_ms <> created_at_ms UNION ALL SELECT pending_text FROM memories WHERE pending_text IS NOT NULL",
   notices: (since: number) => `SELECT template, fields_json, body FROM notices WHERE at_ms >= ${ms(since)}`,
-  routines: (since: number) => `SELECT id, rev, name, instruction, deleted_at_ms FROM routines WHERE origin = 'team' AND (created_at_ms >= ${ms(since)} OR updated_at_ms >= ${ms(since)}) AND NOT (deleted_at_ms IS NOT NULL AND req_id = 'eval')`,
+  routines: (since: number) => `SELECT id, rev, name, instruction, description, deleted_at_ms FROM routines WHERE origin = 'team' AND (created_at_ms >= ${ms(since)} OR updated_at_ms >= ${ms(since)}) AND NOT (deleted_at_ms IS NOT NULL AND req_id = 'eval')`,
 }
 
 export function createRowReader(run: RunSql): RowReader & { probe(): Promise<void> } {
@@ -65,7 +65,7 @@ export function createRowReader(run: RunSql): RowReader & { probe(): Promise<voi
       const rows = await run(SQL.routines(since))
       return rows.map((r) => {
         if (!Number.isInteger(r.rev)) throw new DoorRefusal('the door read a routine with no revision')
-        return { id: str(r.id, 'routine id'), rev: r.rev as number, text: `${str(r.name, 'routine name')}\n${str(r.instruction, 'routine instruction')}`, live: r.deleted_at_ms === null }
+        return { id: str(r.id, 'routine id'), rev: r.rev as number, text: [str(r.name, 'routine name'), str(r.instruction, 'routine instruction'), strOrNull(r.description, 'routine description')].filter(t => t !== '').join('\n'), live: r.deleted_at_ms === null }
       })
     },
   }

@@ -15,6 +15,7 @@ export function sidebar(set: SetUi, get: GetUi): Pick<UiState & UiActions, 'pale
     palette: false,
     sideCollapsed: loadSideCollapsed(),
     toggleSidebar: () => {
+      if (get().page === 'settings') { set(s => ({ settingsSideOpen: !s.settingsSideOpen })); return }
       const sideCollapsed = !get().sideCollapsed
       set({ sideCollapsed })
       try { localStorage.setItem(SIDEBAR_KEY, sideCollapsed ? 'collapsed' : 'expanded') }

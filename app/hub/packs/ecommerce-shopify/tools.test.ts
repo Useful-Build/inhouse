@@ -41,9 +41,8 @@ describe('registration', () => {
     expect(ECOMMERCE_SHOPIFY.reads.map(r => r.key).sort()).toEqual([...agentReads].sort())
   })
 
-  it("required is exactly the five scopes; read adds only read_all_orders and the three protected reads' own, with no write_*", () => {
-    expect([...shopifyConnector.scopes.read]).toEqual([...SHOPIFY_READ_SCOPES, 'read_all_orders', 'read_customers', 'read_shopify_payments_disputes', 'read_reports'])
-    expect(shopifyConnector.scopes.read.filter(s => s.startsWith('write_'))).toEqual([])
+  it('required is exactly the five scopes, and read adds only the optional ones, with no write_*', () => {
+    expect([...shopifyConnector.scopes.read]).toEqual([...SHOPIFY_READ_SCOPES, 'read_all_orders', 'read_customers', 'read_discounts', 'read_reports', 'read_shopify_payments_disputes'])
     expect([...shopifyConnector.scopes.required]).toEqual([...SHOPIFY_READ_SCOPES])
     expect(SHOPIFY_READ_SCOPES).toEqual(['read_orders', 'read_products', 'read_inventory', 'read_locations', 'read_returns'])
     expect(shopifyConnector.apiVersion).toBe('2026-10')
@@ -53,12 +52,11 @@ describe('registration', () => {
     ['read_orders,read_products,read_inventory,read_locations,read_returns', true],
     ['read_returns, read_locations,read_inventory,read_products,read_orders', true],
     ['read_products,read_orders,read_inventory,read_customers,read_locations', false], // the fixture app's P0 grant
-    // An optional scope beside the five: it opens its own tool and nothing else (protected-reads.test.ts).
-    ['read_orders,read_products,read_inventory,read_locations,read_returns,read_customers', true],
-    ['read_orders,read_products,read_inventory,read_locations,read_returns,read_reports,read_shopify_payments_disputes', true],
     ['read_orders,read_products,read_inventory,read_locations,read_returns,write_orders', false],
     ['read_orders,read_products,read_inventory,read_locations', false],
     ['read_orders,read_products,read_inventory,read_locations,read_returns,read_all_orders', true],
+    ...['read_customers', 'read_discounts', 'read_reports', 'read_shopify_payments_disputes'].map((s): [string, boolean] => [`read_orders,read_products,read_inventory,read_locations,read_returns,${s}`, true]),
+    ['read_orders,read_products,read_inventory,read_locations,read_returns,read_themes', false], // one Inhouse never asked for
     ['read_products,read_inventory,read_locations,read_returns,read_all_orders', false], // it adds to read_orders, never stands in for it
   ])('a grant of %s passes: %s', (granted, pass) => {
     expect(checkGrantedScopes(granted, shopifyConnector.scopes).ok).toBe(pass)
@@ -87,6 +85,12 @@ describe('orders older than 60 days', () => {
     const c = await connected([...SHOPIFY_READ_SCOPES, ORDER_HISTORY_SCOPE])
     expect(c.read).toMatchObject({ ok: true, value: { items: [{ name: '#7001' }] } })
     expect(c.limited).toEqual([])
+  })
+
+  it.each(shopifyConnector.scopes.read.filter(s => !(SHOPIFY_READ_SCOPES as readonly string[]).includes(s)))('a connection given %s keeps its token and reads', async scope => {
+    const { client, core } = signInClient(createShopifyUpstream(handDataset as Dataset, { scope: [...SHOPIFY_READ_SCOPES, scope] }))
+    expect(await call('orders_search', {}, client)).toMatchObject({ ok: true })
+    expect(core.status('shopify:store')).toMatchObject({ ok: true, value: { state: 'active', scopes: expect.arrayContaining([scope]) } })
   })
 
   it('a connection without it still reads, and every tool that reads orders says the limit', async () => {

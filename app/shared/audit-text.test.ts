@@ -84,6 +84,7 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
     expect(auditText({ action: 'routine.updated', routineId: rt, changed: ['schedule'] }, names)).toEqual({ what: 'changed a routine', detail: 'Schedule' })
     expect(auditText({ action: 'routine.updated', routineId: rt, changed: ['missed', 'instruction'] }, names)).toEqual({ what: 'changed a routine', detail: 'Instructions, missed runs' })
     expect(auditText({ action: 'routine.updated', routineId: rt, changed: ['missed', 'schedule', 'instruction'] }, names)).toEqual({ what: 'changed a routine', detail: 'Instructions, schedule, missed runs' })
+    expect(auditText({ action: 'routine.updated', routineId: rt, changed: ['description'] }, names)).toEqual({ what: 'changed a routine', detail: 'Description' })
     expect(auditText({ action: 'routine.enabled', routineId: rt, on: true }, names)).toEqual({ what: 'turned a routine on', detail: '' })
     expect(auditText({ action: 'routine.enabled', routineId: rt, on: false }, names)).toEqual({ what: 'turned a routine off', detail: '' })
     expect(auditText({ action: 'routine.deleted', routineId: rt }, names)).toEqual({ what: 'deleted a routine', detail: '' })
@@ -235,8 +236,8 @@ describe('Stage 1 M2 lines (N18)', () => {
     expect(auditText({ ...sample['action.requested'], guardrail: 'customer' } as typeof sample['action.requested'], names).detail).toMatch(/it reaches a customer$/)
     // A connected tool Inhouse reviewed asks by its level: like its card, the line never says nobody reviewed it.
     const connected = { ...sample['action.requested'], operation: 'mcp.tool.call', guardrail: 'unreviewed' } as typeof sample['action.requested']
-    expect(auditText(connected, names).detail).toBe('Use a write tool in a connected tool: needs an exact approval, it isn’t reviewed yet')
-    expect(auditText(connected, names, () => null, () => true).detail).toBe('Use a write tool in a connected tool: needs an exact approval')
+    expect(auditText(connected, names, () => null, () => true).detail).toBe('Use a write tool in a connected tool: needs an exact approval, it isn’t reviewed yet')
+    expect(auditText(connected, names).detail).toBe('Use a write tool in a connected tool: needs an exact approval')
     expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the task' })
     expect(auditText({ action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'admins', options: 2 }, names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the admins' })
   })

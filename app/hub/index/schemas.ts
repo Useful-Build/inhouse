@@ -254,7 +254,7 @@ export const CardFactsSchema = z.strictObject({
       id: z.string().regex(ORDER_GID), found: z.literal(true), name: capped(CARD_FACTS_CAPS.orderName), customer: capped(CARD_FACTS_CAPS.customer).nullable(),
       total: z.strictObject({ amount: z.string().regex(/^-?\d{1,15}(?:\.\d{1,6})?$/), currencyCode: z.string().regex(/^[A-Z]{3}$/) }).nullable(),
     }),
-    z.strictObject({ id: z.string().regex(ORDER_GID), found: z.literal(false) }),
+    z.strictObject({ id: z.string().regex(ORDER_GID), found: z.literal(false), outOfReach: z.literal(true).optional() }),
   ])).max(100).nullable(),
   variants: z.array(z.discriminatedUnion('found', [
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(CARD_FACTS_CAPS.product), variant: capped(CARD_FACTS_CAPS.variant), sku: capped(CARD_FACTS_CAPS.sku).nullable() }),

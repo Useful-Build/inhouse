@@ -1,4 +1,4 @@
-// Settings: its menu beside the page. On a computer the app's sidebar stands next to them as its icons (shell/rail.ts).
+// Settings: its menu beside the page. On a computer the app's sidebar opens next to them as its icons (shell/rail.ts).
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -220,7 +220,9 @@ export function Settings() {
       {!phone && <i aria-hidden="true" className="side-rule relative -mt-2 flex-none" />}
       {!atMenu && (
       <div ref={contentRef} data-settings-content onScroll={phone ? undefined : () => { positions.current.set(setTab, contentRef.current!.scrollTop) }}
-        className={cn('box-border min-w-0 px-(--app-pad-x)', phone ? 'grow basis-full pt-3.5 pb-14' : 'grow basis-0 overflow-y-auto pt-11 pb-24')}>
+        // `relative`: it holds its own hidden parts (the read-out "Saved" at its end is placed absolutely). Placed against the
+        // page around it instead, they made that page scroll, and the menu went with it.
+        className={cn('relative box-border min-w-0 px-(--app-pad-x)', phone ? 'grow basis-full pt-3.5 pb-14' : 'grow basis-0 overflow-y-auto pt-11 pb-24')}>
         <div className="mx-auto max-w-page-settings">
           <div className={cn('flex items-start gap-1.5', phone ? 'mb-5' : 'mb-6.5')}>
             {phone && <IconButton icon="arrow_back" label="Back to settings" tip="Back" onClick={backToSettingsMenu} className={cn('-ml-2 flex-none', TAP)} />}

@@ -8,7 +8,7 @@ import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { CheckBackAnswer, CheckBackAsk } from '../../do/brand-agent/check-back.ts'
 import type { CheckOffDoor } from '../tools/routines/check-off.ts'
 import type { ImageChoices } from '../../../shared/image-models.ts'
-import type { ImagesAsk, ImagesMade, ImagesRefused } from '../../images/make.ts'
+import type { ImageRun, ImagesAsk, ImagesMade, ImagesRefused } from '../../images/make.ts'
 
 /** Who and what a call runs for: the run token's grant (the egress), plus this call's clock and request id. */
 export interface ToolScope {
@@ -124,8 +124,11 @@ export interface ToolDeps {
   checkOff?: CheckOffDoor
   // The image models (server/images/make.ts) and what the Admins chose for them, as it is now (null: switched off). Absent:
   // the image tools throw.
-  images?: { choices(): Promise<ImageChoices | null>; make(scope: ToolScope, ask: ImagesAsk, choices: ImageChoices): Promise<ImagesMade | ImagesRefused>; cutOut(scope: ToolScope, images: readonly string[], choices: ImageChoices): Promise<ImagesMade | ImagesRefused> }
+  images?: { choices(): Promise<ImageChoices | null>; make(scope: ImageScope, ask: ImagesAsk, choices: ImageChoices): Promise<ImagesMade | ImagesRefused>; cutOut(scope: ImageScope, images: readonly string[], choices: ImageChoices): Promise<ImagesMade | ImagesRefused> }
 }
+
+/** An image call's scope: the tool's own, and whether the call said its pictures go in a file of this answer. */
+export type ImageScope = ToolScope & Pick<ImageRun, 'forFile'>
 
 /**
  * One tool's handler: its input schema (zod; `tools/list` shows it as JSON Schema, `tools/call` parses the arguments

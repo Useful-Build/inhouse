@@ -105,7 +105,8 @@ export const RoutineIdSchema = z.string().regex(new RegExp(`^${ROUTINE_ID}$`))
  */
 export const SlotKeySchema = z.string().regex(new RegExp(`^(?:${ROUTINE_ID}\\|\\d{4}-\\d{2}-\\d{2}\\|\\d{2}:\\d{2}|now\\|${ROUTINE_ID}\\|[A-Za-z0-9_-]{8,64})$`))
 /** What a routine edit changed (never the new text). */
-export const RoutineChangeSchema = z.enum(['instruction', 'schedule', 'missed'])
+export const RoutineChangeSchema = z.enum(['instruction', 'description', 'schedule', 'missed'])
+export type RoutineChange = z.infer<typeof RoutineChangeSchema>
 /**
  * A Today item: `p_` + a 22-character hash of the problem key and date, or a status card's
  * `p_check_<local date>_<cause>_<hash>` (the slot key's hash; a `not_run` or an `off` card has no slot, so it hashes
@@ -269,7 +270,7 @@ const otherLines = [
   /** `changed`: which parts an edit changed, each once. */
   line('routine.updated', {
     routineId: RoutineIdSchema,
-    changed: z.array(RoutineChangeSchema).min(1).max(3).refine(c => new Set(c).size === c.length, 'Each part once'),
+    changed: z.array(RoutineChangeSchema).min(1).max(4).refine(c => new Set(c).size === c.length, 'Each part once'),
   }),
   line('routine.enabled', { routineId: RoutineIdSchema, on: z.boolean() }),
   line('routine.deleted', { routineId: RoutineIdSchema }),

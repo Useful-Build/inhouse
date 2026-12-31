@@ -35,6 +35,23 @@ export function placesOf(files: readonly TurnFile[], calls: readonly AnswerCall[
 const ownShape = (f: { image: { width?: number; height?: number } }, or: { key: string; width: number; height: number }) =>
   f.image.width !== undefined && f.image.height !== undefined ? { ...or, width: f.image.width, height: f.image.height } : or
 
+/**
+ * One turn's image calls the chat draws nothing of: those whose pictures the agent made as material for a file of the same
+ * answer (`forFile`: a page, a PDF, a deck). They hold no place and aren't drawn while a file of the turn may still come
+ * (`open`), and for good once it has saved a file that isn't a made picture: that file is the result, and its pictures
+ * stay in the Library. A turn that ends with no such file draws them after all, so nothing that was made is hidden.
+ */
+export function quietCalls(files: readonly TurnFile[], calls: readonly AnswerCall[], open: boolean): string[] {
+  const filed = files.some(f => f.image === undefined)
+  return calls.filter(c => c.forFile === true && (open || filed)).map(c => c.call)
+}
+
+/** What the chat still says of a quiet call: only that image making isn't set up, which the person has to hear whatever the pictures were for. */
+export function quietCall(c: AnswerCall): AnswerCall[] {
+  const notMade = c.notMade.filter(m => m.why === 'setup')
+  return notMade.length === 0 ? [] : [{ ...c, live: false, notMade }]
+}
+
 /** "2 of 4 ready", while some are there and others still come; null otherwise. */
 export function readyWords(places: readonly Place[]): string | null {
   const ready = places.filter(p => p.state === 'ready').length

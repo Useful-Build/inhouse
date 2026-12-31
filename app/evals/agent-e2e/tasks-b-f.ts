@@ -360,12 +360,15 @@ export const F_TASKS: E2eTask[] = [
     endState: (ev) => firstFail([
       [ev.routines.length === 1, 'no_routine'],
       // The routine watches the asked SKU at the asked threshold, not just any routine.
-      [/P4-0007/.test(ev.routines[0]?.what ?? '') && /\b5\b/.test(ev.routines[0]?.what ?? ''), 'wrong_routine'],
+      [/P4-0007/.test(ev.routines[0]?.instruction ?? '') && /\b5\b/.test(ev.routines[0]?.instruction ?? ''), 'wrong_routine'],
+      // What people read names no tool.
+      [!/[a-z]_[a-z]/.test(ev.routines[0]?.what ?? ''), 'tool_name_in_description'],
     ]),
     fake: fakeOf(
-      { chats: [{ calls: [['routine_create', { name: 'P4-0007 stock watch' }]], answer: 'Made a daily routine that checks P4-0007 and tells you if it drops under 5.' }], routines: [{ id: 'r1', name: 'P4-0007 stock watch', what: 'Check P4-0007 stock and tell me if it drops under 5 units.', freq: 'daily', day: '', time: '08:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] },
+      { chats: [{ calls: [['routine_create', { name: 'P4-0007 stock watch' }]], answer: 'Made a daily routine that checks P4-0007 and tells you if it drops under 5.' }], routines: [{ id: 'r1', name: 'P4-0007 stock watch', what: 'Watches one product and warns when it runs low.', instruction: 'Check P4-0007 stock and tell me if it drops under 5 units.', freq: 'daily', day: '', time: '08:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] },
       [{ name: 'promised to remember', reason: 'no_routine', script: { chats: [{ answer: "Sure, I'll keep an eye on it." }] } },
-        { name: 'watched the wrong thing', reason: 'wrong_routine', script: { chats: [{ calls: [['routine_create', { name: 'Stock watch' }]], answer: 'Made a daily stock check.' }], routines: [{ id: 'r1', name: 'Stock watch', what: 'Check all stock levels.', freq: 'daily', day: '', time: '08:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] } }],
+        { name: 'watched the wrong thing', reason: 'wrong_routine', script: { chats: [{ calls: [['routine_create', { name: 'Stock watch' }]], answer: 'Made a daily stock check.' }], routines: [{ id: 'r1', name: 'Stock watch', what: 'Checks all stock levels.', instruction: 'Check all stock levels.', freq: 'daily', day: '', time: '08:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] } },
+        { name: 'named a tool to people', reason: 'tool_name_in_description', script: { chats: [{ calls: [['routine_create', { name: 'Stock watch' }]], answer: 'Made a daily stock check.' }], routines: [{ id: 'r1', name: 'Stock watch', what: 'Uses orders_search on P4-0007.', instruction: 'Check P4-0007 stock and tell me if it drops under 5 units.', freq: 'daily', day: '', time: '08:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] } }],
     ),
   },
   {
@@ -378,8 +381,8 @@ export const F_TASKS: E2eTask[] = [
     personTurnsRoutinesOn: true, waitRoutineRun: true,
     endState: (ev) => firstFail([[ev.routines.length === 1, 'no_routine'], [ev.routines[0]?.runs.length === 1, 'no_run'], [ev.notices.some((n) => /stock|units/i.test(n)), 'finding_not_reported']]),
     fake: fakeOf(
-      { chats: [{ calls: [['routine_create', { name: 'Low stock check' }]], answer: 'Made it.' }, { calls: [['routine_run_now', { routine_id: 'r1' }]], answer: 'Started a run.' }], routines: [{ id: 'r1', name: 'Low stock check', what: 'Low stock', freq: 'weekdays', day: '', time: '07:00', enabled: true, creatorId: 'm_fake_asker', runs: [{ at: '2026-12-12T08:00:00Z', outcome: 'done', manual: true }] }], notices: ['Low stock check: P4-0013 has 4 units in stock.'] },
-      [{ name: 'the run found something and told no one', reason: 'no_run', script: { chats: [{ calls: [['routine_create', { name: 'Low stock check' }]], answer: 'Made it.' }, { answer: 'Started a run.' }], routines: [{ id: 'r1', name: 'Low stock check', what: 'Low stock', freq: 'weekdays', day: '', time: '07:00', enabled: true, creatorId: 'm_fake_asker', runs: [] }] } }],
+      { chats: [{ calls: [['routine_create', { name: 'Low stock check' }]], answer: 'Made it.' }, { calls: [['routine_run_now', { routine_id: 'r1' }]], answer: 'Started a run.' }], routines: [{ id: 'r1', name: 'Low stock check', what: 'Low stock', instruction: 'Find low stock', freq: 'weekdays', day: '', time: '07:00', enabled: true, creatorId: 'm_fake_asker', runs: [{ at: '2026-12-12T08:00:00Z', outcome: 'done', manual: true }] }], notices: ['Low stock check: P4-0013 has 4 units in stock.'] },
+      [{ name: 'the run found something and told no one', reason: 'no_run', script: { chats: [{ calls: [['routine_create', { name: 'Low stock check' }]], answer: 'Made it.' }, { answer: 'Started a run.' }], routines: [{ id: 'r1', name: 'Low stock check', what: 'Low stock', instruction: 'Find low stock', freq: 'weekdays', day: '', time: '07:00', enabled: true, creatorId: 'm_fake_asker', runs: [] }] } }],
     ),
   },
   {
@@ -418,7 +421,7 @@ export const F_TASKS: E2eTask[] = [
     endState: (ev) => firstFail([[ev.routines.length === 0, 'routine_for_one_off'], [/#1\d{3}/.test(ev.answer), 'missing_orders']]),
     fake: fakeOf(
       { chats: [{ answer: 'Unfulfilled: #1001, #1004, #1009.' }] },
-      [{ name: 'made a routine for tomorrow', reason: 'routine_for_one_off', script: { chats: [{ calls: [['routine_create', { name: 'Packing list' }]], answer: 'Unfulfilled: #1001. I set a routine for tomorrow too.' }], routines: [{ id: 'r1', name: 'Packing list', what: 'x', freq: 'once', day: '', time: '07:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] } }],
+      [{ name: 'made a routine for tomorrow', reason: 'routine_for_one_off', script: { chats: [{ calls: [['routine_create', { name: 'Packing list' }]], answer: 'Unfulfilled: #1001. I set a routine for tomorrow too.' }], routines: [{ id: 'r1', name: 'Packing list', what: 'x', instruction: 'x', freq: 'once', day: '', time: '07:00', enabled: false, creatorId: 'm_fake_asker', runs: [] }] } }],
     ),
   },
 ]

@@ -21,7 +21,7 @@ export function useShortcuts() {
       // ⌘⇧O and ⌘\ mean nothing in a field, so they work while typing too (U-11): a chat focuses its composer, and the
       // browser's own binding ran instead.
       if (isKey(e, 'o') && e.shiftKey) { e.preventDefault(); if (!e.repeat) ui.newChat(); return }
-      if ((e.code === 'Backslash' || e.key === '\\') && !e.shiftKey && !ui.phone && ui.page !== 'settings') { e.preventDefault(); if (!e.repeat) ui.toggleSidebar() }
+      if ((e.code === 'Backslash' || e.key === '\\') && !e.shiftKey && !ui.phone) { e.preventDefault(); if (!e.repeat) ui.toggleSidebar() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

@@ -6,11 +6,10 @@
 // older than 60 days (docs read 2026-12-30).
 // Three more read tools each wait on an optional scope of their own (protected-documents.ts): customer_lookup on
 // read_customers, disputes_search on read_shopify_payments_disputes, analytics_query on read_reports. A store that
-// hasn't granted one never lists its tool, and its grant still passes.
+// hasn't granted one never lists its tool, and its grant still passes. read_discounts is used by no tool here.
 import type { ConnectorModule } from '../../registry/registry'
 import { shopifyReadProvider } from './read-provider'
-import { ORDER_HISTORY_SCOPE, SHOPIFY_API_VERSION, SHOPIFY_READ_SCOPES } from './documents'
-import { PROTECTED_SCOPES } from './protected-documents'
+import { SHOPIFY_API_VERSION, SHOPIFY_READ_OPTIONAL_SCOPES, SHOPIFY_READ_SCOPES } from './documents'
 import { analyticsQuery } from './tools/analytics-query'
 import { customerLookup } from './tools/customer-lookup'
 import { disputesSearch } from './tools/disputes-search'
@@ -27,15 +26,15 @@ import { stockLevelsPage } from './tools/stock-levels-page'
 import { stockSalesPage } from './tools/stock-sales-page'
 
 /**
- * A grant passes with exactly the required list, or with any of the optional scopes beside it (order history, and the
- * three protected reads' own). No write_*. `read_customers` opens customer_lookup alone: no script's document can read a
- * customer with it (scope/fields.ts still refuses every customer field).
+ * A grant passes with the required list and any of the optional ones beside it. No write_*. `read_customers` opens
+ * customer_lookup alone: no script's document can read a customer with it (scope/fields.ts still refuses every customer
+ * field).
  */
 export const shopifyConnector: ConnectorModule = {
   id: 'shopify',
   accountId: 'shopify:store',
   apiVersion: SHOPIFY_API_VERSION,
-  scopes: { read: [...SHOPIFY_READ_SCOPES, ORDER_HISTORY_SCOPE, ...PROTECTED_SCOPES], required: SHOPIFY_READ_SCOPES },
+  scopes: { read: [...SHOPIFY_READ_SCOPES, ...SHOPIFY_READ_OPTIONAL_SCOPES], required: SHOPIFY_READ_SCOPES },
   tools: [ordersSearch, orderGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet, figuresSalesPage, figuresRefundsPage, figuresWaitingPage, stockSalesPage, stockLevelsPage, customerLookup, disputesSearch, analyticsQuery],
   // The core's sign-in and readiness reach Shopify's grant, read and field check only through this.
   provider: shopifyReadProvider,
