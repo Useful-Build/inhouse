@@ -54,6 +54,18 @@ test('a deleted routine is listed under Deleted with no Undo showing, and Restor
   expect(listed()).toContain(r.id)
 })
 
+test('a routine says what it does, and one with no description shows its name and schedule with no empty line', async () => {
+  const [said, bare] = [{ ...aTeamRoutine(), id: 'rt_said', name: 'Payouts', what: 'Checks each payout against its orders.' }, { ...aTeamRoutine(), id: 'rt_bare', name: 'Returns', what: '' }]
+  const data = { ...agent.read(), routines: [said, bare] }
+  vi.spyOn(agent, 'read').mockReturnValue(data)
+  await open()
+  const row = (id: string) => host.querySelector(`[data-routine-open="${id}"]`)!.closest('li')!
+  expect(row('rt_said').querySelector('[data-routine-what]')!.textContent).toBe('Checks each payout against its orders.')
+  expect(row('rt_bare').querySelector('[data-routine-what]')).toBeNull()
+  expect(row('rt_bare').textContent).toContain('Returns')
+  expect(row('rt_bare').querySelector('[data-schedule-chip]')!.textContent).not.toBe('')
+})
+
 test('the deleted routines the real client keeps apart are listed once each, and only who may restore one gets the button', async () => {
   const [a, b] = [{ ...aTeamRoutine(), id: 'rt_a', name: 'Payouts', by: 'Sam Mercer', canManage: false }, { ...aTeamRoutine(), id: 'rt_b', name: 'Returns' }]
   const from = agent.read(), snap = agent.getSnapshot()

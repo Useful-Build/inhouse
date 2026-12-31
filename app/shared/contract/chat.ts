@@ -38,8 +38,13 @@ export const RoutineCardSchema = z.object({
    * missing reads as on.
    */
   enabled: z.boolean().optional(),
-  /** What it does: the instruction the agent wrote (the demo: the original request). Missing on an older card. */
+  /**
+   * The demo: the person's original request. The product no longer sends it, and never shows a stored card's: there it is
+   * the instruction, written for the agent.
+   */
   what: z.string().optional(),
+  /** What it does, in one plain sentence for a person. Missing when the routine has none. */
+  description: z.string().optional(),
   /** What the agent did with it in this chat; missing reads as created. */
   change: z.enum(['created', 'updated']).optional(),
   /** Revision of this routine once a write moved it (delete, restore, regenerate); missing means its first. */

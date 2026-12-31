@@ -41,6 +41,13 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.nodes.returns.nodes.returnLineItems.nodes.fulfillmentLineItem.lineItem.sku',
     'orders.nodes.returns.nodes.returnLineItems.pageInfo.hasNextPage', 'orders.nodes.returns.pageInfo.hasNextPage',
   ],
+  // Tracking only: no origin address, no events (they carry a place), no link (it can carry a postcode or an email) and nothing of the customer's.
+  OrderTrackingGet: [
+    'orders.nodes.id', 'orders.nodes.name', 'orders.nodes.cancelledAt', 'orders.nodes.displayFulfillmentStatus',
+    'orders.nodes.fulfillments.createdAt', 'orders.nodes.fulfillments.status', 'orders.nodes.fulfillments.displayStatus',
+    'orders.nodes.fulfillments.estimatedDeliveryAt', 'orders.nodes.fulfillments.trackingInfo.company',
+    'orders.nodes.fulfillments.trackingInfo.number',
+  ],
   RefundsSearch: [
     'orders.nodes.id', 'orders.nodes.name', 'orders.nodes.test', 'orders.nodes.refunds.createdAt', 'orders.nodes.refunds.note',
     'orders.nodes.refunds.totalRefundedSet.shopMoney.amount',
@@ -135,7 +142,10 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.nodes.lineItems.nodes.originalUnitPriceSet.shopMoney.amount',
     'orders.nodes.lineItems.nodes.originalUnitPriceSet.shopMoney.currencyCode',
     'orders.nodes.lineItems.pageInfo.hasNextPage',
-    'orders.nodes.fulfillments.createdAt', 'orders.nodes.fulfillments.status', 'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
+    'orders.nodes.fulfillments.createdAt', 'orders.nodes.fulfillments.status', 'orders.nodes.fulfillments.displayStatus',
+    'orders.nodes.fulfillments.estimatedDeliveryAt', 'orders.nodes.fulfillments.trackingInfo.company',
+    'orders.nodes.fulfillments.trackingInfo.number',
+    'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
   ],
   RecordRefunds: [
     'orders.nodes.id', 'orders.nodes.refunds.createdAt', 'orders.nodes.refunds.note',
@@ -190,6 +200,12 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'order.returns.name', 'order.returns.status', 'order.returns.createdAt.iso', 'order.returns.createdAt.ms',
     'order.returns.lines.sku', 'order.returns.lines.quantity', 'order.returns.lines.unprocessedQuantity',
     'order.returns.lines.reason', 'order.returns.moreLines', 'order.moreReturns', 'order.truncated',
+  ],
+  order_tracking_get: [
+    'order.id', 'order.name', 'order.cancelled', 'order.fulfillmentStatus', 'order.shipments.shippedAt.iso', 'order.shipments.shippedAt.ms',
+    'order.shipments.status', 'order.shipments.deliveryStatus', 'order.shipments.expectedAt.iso', 'order.shipments.expectedAt.ms',
+    'order.shipments.tracking.carrier', 'order.shipments.tracking.number',
+    'order.shipments.moreTracking', 'order.moreShipments', 'order.truncated',
   ],
   refunds_search: [
     'items.orderId', 'items.orderName', 'items.test', 'items.createdAt.iso', 'items.createdAt.ms', 'items.note',

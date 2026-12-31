@@ -17,7 +17,7 @@ import { codeModeConnector, utcDay } from './route'
 import { DAY_CAP, DAY_CAP_MESSAGE, RUN_CAP, RUN_CAP_MESSAGE } from './caps'
 import type { CodeMode, CodeModeOutcome } from './types'
 
-const READS = ['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'discounts_search']
+const STORE_TOOLS = ['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'discounts_search']
 const runScope = (runId: string): CallerScope => ({ kind: 'run', runId, principalId: 'p-1', requestId: 'r-1' })
 const serverScope: CallerScope = { kind: 'server', job: 'morning-check', requestId: 'r-1' }
 const CODE = 'const r = await shop.graphql("{ shop { currencyCode } }"); return r.data'
@@ -64,7 +64,7 @@ describe('code_run: the module', () => {
     expect(t.description.length).toBeLessThanOrEqual(1024)
     expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false, required: ['code'] })
     const listed = (await listReadyTools(w.deps)).map(x => x.name)
-    expect(listed.sort()).toEqual([...READS, 'code_run', 'code_describe'].sort())
+    expect(listed.sort()).toEqual([...STORE_TOOLS, 'code_run', 'code_describe'].sort())
     expect(new Set((await listReadyTools(w.deps)).map(x => x.connector))).toEqual(new Set(['shopify']))
   })
 
@@ -180,7 +180,7 @@ describe('S-25: code mode with a trusted connection and no ready Shopify', () =>
     const { w, shopifyCalls } = scripted(true)
     expect(await call(w, runScope('run-1'))).toMatchObject({ ok: true, value: { data: { result: 'reached' } } })
     expect(shopifyCalls()).toBe(1)
-    expect((await listReadyTools(w.deps)).map(t => t.name)).toEqual(expect.arrayContaining([...READS, 'code_run', 'code_describe', 'desk_notes_search']))
+    expect((await listReadyTools(w.deps)).map(t => t.name)).toEqual(expect.arrayContaining([...STORE_TOOLS, 'code_run', 'code_describe', 'desk_notes_search']))
   })
 })
 

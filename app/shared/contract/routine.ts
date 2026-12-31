@@ -13,6 +13,7 @@ export const RoutineDefSchema = z.strictObject({
   /** The agent's own id for the routine: stable, and what runRoutine, deleteRoutine and restoreRoutine take. */
   id: z.string(),
   name: z.string(),
+  /** What it does, in plain words for a person. Empty when nobody wrote it: its name and schedule say it alone. Never the instruction. */
   what: z.string(),
   /** 'Daily', 'Weekdays', 'Weekly' (`day` lists the days) or 'Monthly' (`day` is "5th" or "last day"); any other text is shown as it is. */
   freq: z.string(),

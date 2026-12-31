@@ -18,6 +18,14 @@ export type ReturnLineNode = {
   fulfillmentLineItem: { lineItem: { sku: string | null } }
 }
 export type ReturnNode = { name: string; status: string; createdAt: string; returnLineItems: { nodes: ReturnLineNode[] } }
+/** What tracks it is optional: without it the shipment was only marked shipped (server.ts). */
+export type ShipmentNode = {
+  createdAt: string
+  status: string
+  displayStatus?: string | null
+  estimatedDeliveryAt?: string | null
+  trackingInfo?: { company: string | null; number: string | null }[]
+}
 export type OrderNode = {
   id: string
   name: string
@@ -44,7 +52,7 @@ export type OrderNode = {
   refunds: RefundNode[]
   returns: { nodes: ReturnNode[] }
   /** Optional as above: without it nothing has a shipment recorded. */
-  fulfillments?: { createdAt: string; status: string }[]
+  fulfillments?: ShipmentNode[]
 }
 export type LevelNode = { location: { id?: string; name: string }; quantities: { name: string; quantity: number }[] }
 export type VariantNode = {
@@ -192,7 +200,13 @@ const order = obj({
       ),
     }),
   ),
-  fulfillments: list(obj({ createdAt: instant, status: str })),
+  fulfillments: list(obj({
+    createdAt: instant,
+    status: str,
+    displayStatus: nullable(str),
+    estimatedDeliveryAt: nullable(instant),
+    trackingInfo: list(obj({ company: nullable(str), number: nullable(str) })),
+  }, ['displayStatus', 'estimatedDeliveryAt', 'trackingInfo'])),
 }, ['totalOutstandingSet', 'totalPriceSet', 'test', 'closedAt', 'fulfillments'])
 const product = obj({
   id: gid,
