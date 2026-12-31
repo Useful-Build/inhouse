@@ -469,13 +469,13 @@ Approvals: cancel an order
             send: it's "Sent" only once Shopify shows the order cancelled. A cancel still running after three reads, or a
             send whose answer was lost, is "Needs a check"; trying again reads the order first and never sends twice
   Covered:  hub/outbox-entry/shopify-order-cancel.test.ts (the three requests, the email default, never a refund, already
-            cancelled, an unknown send settled by a read, a job that doesn't finish), hub/outbox-entry/
-            shopify-scopes.test.ts (an order out of reach), server/outbox/workspace-always.test.ts and
-            e2e/api/ceiling.spec.ts (Always allow is refused), server/packs/ecommerce-shopify/
-            operations/order-cancel.test.ts (admins only, always exact under any grant, the card's lines, the ceiling),
-            hub/outbox-entry/shopify-ops.test.ts, server/outbox/operations/operations.test.ts,
-            server/prompt/actions.test.ts, server/outbox/demo-parity.test.ts, e2e/pages-polish.spec.ts (its row on the
-            Shopify page)
+            cancelled, an unknown send settled by a read, a job that doesn't finish),
+            hub/outbox-entry/shopify-scopes.test.ts (an order out of reach),
+            server/outbox/workspace-always.test.ts and e2e/api/ceiling.spec.ts (Always allow is refused),
+            server/packs/ecommerce-shopify/operations/order-cancel.test.ts (admins only, always exact under any grant,
+            the card's lines, the ceiling), hub/outbox-entry/shopify-ops.test.ts,
+            server/outbox/operations/operations.test.ts, server/prompt/actions.test.ts,
+            server/outbox/demo-parity.test.ts, e2e/pages-polish.spec.ts (its row on the Shopify page)
   Gaps:     the card isn't checked against the order before it's shown, so an already cancelled order is caught only
             at the send; the waits between the reads aren't tuned on a real store; no E2E drives a cancel
 
