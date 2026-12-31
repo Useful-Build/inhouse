@@ -100,7 +100,7 @@ function ChartCard({ block, source, Source }: { block: ChartBlock; source: strin
         {view === 'table' && <div data-chart-skip className="absolute inset-x-4 inset-y-0"><Suspense fallback={null}><Table block={block} label={`${name}, table`} /></Suspense></div>}
       </div>
       <div className={FOOT}>
-        {block.source !== undefined && <span data-chart-source className="min-w-0 flex-1 text-xs text-foreground-3 wrap-anywhere"><Source text={block.source} /></span>}
+        {block.source !== undefined && <span data-chart-source className="min-w-0 grow basis-40 text-xs text-foreground-3 wrap-anywhere"><Source text={block.source} /></span>}
         <span data-chart-skip className="ml-auto">
           <Actions
             onCsv={() => copyText(chartBlockCsv(block), 'CSV copied')}
