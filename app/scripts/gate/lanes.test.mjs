@@ -932,9 +932,17 @@ describe('app/test-removals/: a change declares its removals in a file of its ow
     // Alone, the second line would pair with 'adds one' as the first did.
     expect(classify({ files: [declares(OWN, 'adds too', 2), test_], sources }).renamed).toEqual([{ path: OWN, reason: "line 2: renamed to 'adds one'" }])
     expect(classify({ ...approved, approvedDeltaFiles: [declares(OWN, 'adds too', 2)] }).approval).toBe('stale')
-    // The first line, pushed after the approval, is the rename it was for the whole PR.
-    expect(classify({ ...approved, approvedDeltaFiles: [declares(OWN, 'adds', 1)] }).approval).toBe('approved (carried over: no Lane 4 item since)')    // A line the PR's own diff doesn't hold can't be judged with it: it's an item.
+    // Nor does where the new line is put decide it: above the approved line, or in a file that sorts before its file,
+    // it is still judged after the approved one. Which of the two was the rename can't be told, so it is an item.
+    expect(classify({ ...approved, approvedDeltaFiles: [declares(OWN, 'adds', 1)] }).approval).toBe('stale')
+    const earlier = declares('app/test-removals/a-sorts-first.txt', 'adds too')
+    expect(classify({ labels: [APPROVAL_LABEL], files: [earlier, declares(OWN, 'adds'), test_, file('.github/workflows/ci.yml')], sources, approvedDeltaFiles: [earlier] }).approval).toBe('stale')
+    // With the removal approved and the rename pushed after it, the new line is still the one without a pair.
+    expect(classify({ labels: [APPROVAL_LABEL], files: [earlier, declares(OWN, 'adds'), test_, file('.github/workflows/ci.yml')], sources, approvedDeltaFiles: [declares(OWN, 'adds')] }).approval).toBe('stale')
+    // A line the PR's own diff doesn't hold can't be judged with it: it's an item.
     expect(classify({ ...approved, approvedDeltaFiles: [declares(OWN, 'adds', 7)] }).approval).toBe('stale')
+    // One rename declared after the approval, with nothing else to take its pair, carries over.
+    expect(classify({ labels: [APPROVAL_LABEL], files: [declares(OWN, 'adds'), file('app/src/a.test.ts', { patch: "@@ -1,1 +1,1 @@\n-test('adds', () => {\n+test('adds one', () => {" }), file('.github/workflows/ci.yml')], sources: { 'app/src/a.test.ts': { before: "test('adds', () => {\n" + body, after: "test('adds one', () => {\n" + body } }, approvedDeltaFiles: [declares(OWN, 'adds')] }).approval).toBe('approved (carried over: no Lane 4 item since)')
   })
   test("ci.yml's inventory job reads its declarations from exactly the paths the gate holds", () => {
     const yml = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8')

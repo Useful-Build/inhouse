@@ -664,19 +664,25 @@ export function renameSourcePaths(files) {
 function removalVerdicts(files, sources) {
   const lines = addedDeclarations(files)
   const byPath = new Map()
-  renameVerdicts(lines, sources).forEach((v, i) => byPath.set(lines[i].path, [...(byPath.get(lines[i].path) ?? []), { ...v, text: lines[i].text }]))
+  renameVerdicts(lines, sources).forEach((v, i) => byPath.set(lines[i].path, [...(byPath.get(lines[i].path) ?? []), v]))
   return byPath
 }
 
 /**
- * The verdicts for the lines added since an approved head: each is the verdict the whole PR gave that line. Judged
- * alone, a removal declared after the approval would pair with the renamed test an earlier line had already taken.
+ * The verdicts for the lines added since an approved head, judged with the PR's other lines and after them. Judged
+ * alone, or first, a removal declared after the approval would pair with the renamed test an approved line had taken,
+ * wherever in its file, or in which file, the new line was put.
  */
-function carriedVerdicts(deltaFiles, judged) {
+function carriedVerdicts(deltaFiles, files, sources) {
+  const same = (a, b) => a.path === b.path && a.line === b.line && a.text === b.text
+  const since = addedDeclarations(deltaFiles)
+  const own = addedDeclarations(files)
+  const ordered = [...own.filter(l => !since.some(s => same(s, l))), ...own.filter(l => since.some(s => same(s, l)))]
+  const verdicts = renameVerdicts(ordered, sources)
   const byPath = new Map()
-  for (const l of addedDeclarations(deltaFiles)) {
-    const own = (judged.get(l.path) ?? []).find(v => v.line === l.line && v.text === l.text)
-    byPath.set(l.path, [...(byPath.get(l.path) ?? []), own ?? { line: l.line, why: "it isn't among the lines the PR's own diff adds, so it can't be judged with them" }])
+  for (const l of since) {
+    const at = ordered.findIndex(o => same(o, l))
+    byPath.set(l.path, [...(byPath.get(l.path) ?? []), at < 0 ? { line: l.line, why: "it isn't among the lines the PR's own diff adds, so it can't be judged with them" } : verdicts[at]])
   }
   return byPath
 }
@@ -886,8 +892,7 @@ const item = i => `${i.path}: ${i.reason}`
  *   (renameSourcePaths); a line whose file isn't here stays Lane 4.
  */
 export function classify({ files, labels = [], comments = [], approvedDeltaFiles = null, approvalNeedsLine = false, approvalProblem = null, incomplete = null, sources = {} }) {
-  const judged = removalVerdicts(files, sources)
-  const found = scan(files, sources, judged)
+  const found = scan(files, sources)
   const checks = gateChecks(comments)
   const lane4 = [...found.lane4]
   if (incomplete) lane4.push({ path: '(the PR)', reason: `file list incomplete: ${incomplete}` })
@@ -915,7 +920,7 @@ export function classify({ files, labels = [], comments = [], approvedDeltaFiles
   } else {
     const prPaths = new Set(files.flatMap(f => [f.filename, f.previous_filename].filter(Boolean)))
     const since = approvedDeltaFiles.filter(f => prPaths.has(f.filename) || (f.previous_filename && prPaths.has(f.previous_filename)))
-    const delta = scan(since, sources, carriedVerdicts(since, judged))
+    const delta = scan(since, sources, carriedVerdicts(since, files, sources))
     const deltaLane4 = [...delta.lane4, ...(checks.off ? delta.ledger.map(l => ({ path: l.path, reason: `off the ledger: ${l.reason}` })) : [])]
     if (deltaLane4.length) {
       approval = 'stale'
