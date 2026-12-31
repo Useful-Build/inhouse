@@ -68,9 +68,9 @@ import { savedWords } from './media-words.ts'
 import type { QuoteKeeper } from './spend-quote.ts'
 import { TOOL_LINK_MAX_CHARS } from '../../shared/protocol/tool-links.ts'
 import { ToolLinksSchema } from './tool-links.ts'
-import { connectionOf, NOT_LISTED_TEXT, notListedText } from './not-listed-words.ts'
+import { connectionOf, CUSTOMER_DETAILS_NOT_NOW_TEXT, NOT_LISTED_TEXT, notListedText } from './not-listed-words.ts'
 import { HubTurnCache, isolateTurnCache, turnKey } from './hub-turn-cache.ts'
-import { customerOf, readsCustomerDetails, type CustomerDetailsGate } from './customer-details.ts'
+import { customerOf, readsCustomerDetails, type CustomerDetailsGate, type CustomerDetailsMay } from './customer-details.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
 export type ReadGatewayLike = Pick<ReadGateway, 'listTools' | 'callTool'>
@@ -431,16 +431,18 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   // The connections the person switched off for this message go to the hub, which neither lists nor runs them (nor a
   // script's read of them). Sent only when there are some, so every other turn's scope is as before.
   const off = grant.connectionsOff ?? []
-  // Whether this turn may read customer details, read now for every list and every call of a read that answers them:
-  // the hub lists and runs such a read only for a scope that says so. A turn that may is kept apart in the turn cache,
-  // so a block mid-turn finds no listing from before it.
-  const asksCustomers = message.method === 'initialize' || message.method === 'tools/list' || (message.method === 'tools/call' && typeof params?.name === 'string' && readsCustomerDetails(params.name))
-  let customers = false
+  // What this turn may do with customer details, read now for every list and every call of a read that answers them:
+  // the hub lists and runs such a read only for a scope that says so. A list carries the word when the chat may list
+  // the read, a call only when this turn may read. A scope with the word is kept apart in the turn cache, so a block
+  // mid-turn finds no listing from before it.
+  const lists = message.method === 'initialize' || message.method === 'tools/list'
+  let may: CustomerDetailsMay = 'none'
   try {
-    customers = asksCustomers && deps.customers !== undefined && (await deps.customers.allowed(grant))
+    if (deps.customers !== undefined && (lists || (message.method === 'tools/call' && typeof params?.name === 'string' && readsCustomerDetails(params.name)))) may = await deps.customers.may(grant)
   } catch (err) {
     return done('binding_failed', rpcError(id, INTERNAL_ERROR, 'hub: internal', 503), safeError(err))
   }
+  const customers = lists ? may !== 'none' : may === 'read'
   const scope = (): CallerScope => ({
     kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: grant.requestId ?? deps.requestId(), ...(acting !== null ? { actingMemberId: acting } : {}),
     ...(off.length > 0 ? { connectionsOff: [...off] } : {}), ...(customers ? { customerDetails: true as const } : {}),
@@ -530,9 +532,10 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // turn cache kept for this turn and acting member is used as it is (a fresh acting read that differs asks again);
       // a tool not listed is asked again on every call.
       const entryKey = turnKey(grant, JSON.stringify(['tool', name, ...who]))
-      // A read of customer details on a turn that may not read them is not listed, whatever the hub would say.
+      // A read of customer details on a turn that may not read them never reaches the hub, whatever the hub would say:
+      // not listed for a chat that may not, and said so in words for a turn of a chat that lists it.
       if (readsCustomerDetails(name) && !customers) {
-        const refused = done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+        const refused = done('not_listed', rpcResult(id, { content: [{ type: 'text', text: may === 'list' ? CUSTOMER_DETAILS_NOT_NOW_TEXT : NOT_LISTED_TEXT }], isError: true }))
         unlisted.add(refused)
         return refused
       }

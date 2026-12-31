@@ -426,6 +426,17 @@ tasks' chat records: export it for a data request, and erase those tasks' record
 in the data map. For a `shop/redact`, do the same for every line. Closing the request clears the customer ID from the
 log's lines. The lines stay, so the task still counts as one that read customer details.
 
+Two more places hold what such a task wrote, in the agent's own words, from its first read on. Check both for a redact:
+
+- **Files the task made.** They're kept out of the Library and stay the chat's own, so they go when the chat's records
+  are erased. Confirm none is left: `SELECT id, name FROM chat_files WHERE chat_id = ? AND created_at_ms >= ?` (the
+  chat, and the `at_ms` of its first line in the log).
+- **Approval cards the task asked for.** A change to a connected tool, or one asked through `approval_request`, waits on
+  a card that shows the agent's words, and the card outlives the chat: `outbox_actions.args_json`, `card_json` and
+  `detail_json`, and a batch's `outbox_items`. List them with
+  `SELECT id, state, operation FROM outbox_actions WHERE chat_id = ? AND created_at_ms >= ?`. Deny any that still waits
+  (Approvals), then delete the finished rows as the retention job does; a batch's items go with its row.
+
 For redaction, check backups against the data map. Record any copies that age out and make sure a restore cannot
 reintroduce the erased data. Record completion in the private ops record using the internal request ID.
 
@@ -438,6 +449,12 @@ order and data request IDs.
 
 **Order.** Deploy the hub before the product Worker. The product's `HUB_WRITE` binding names the hub's `WriteGateway`
 entrypoint, which only a hub from M2-C on exports.
+
+**Never roll the hub back alone.** The product Worker sends the hub one more word, `customerDetails`, with the tool
+list of every person's task in the app, whether or not the store gave customer access (only a brand whose Admin blocked
+customer details sends none). A hub from before that word refuses a scope it doesn't know, so every app tool disappears
+from people's turns until the product is rolled back too. Nothing is read that shouldn't be (it fails closed), but the
+tools are gone. Roll the product Worker back first, or both together.
 
 **No rollback across `v2`.** The hub's `v2` migration creates the `ShopifyWriteSignIn` Durable Object class.
 Cloudflare doesn't allow a rollback when a Durable Object class change (exports or the `migrations` array) lies between

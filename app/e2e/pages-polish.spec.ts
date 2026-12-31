@@ -136,7 +136,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await main.getByRole('tab', { name: 'Permissions' }).click()
   await showAll.click()
-  await expect(rows).toHaveCount(18)
+  await expect(rows).toHaveCount(21)
   await expect(main.getByRole('radiogroup')).toHaveCount(0)
   await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await expect(tag.locator('[data-limits]')).toBeVisible()

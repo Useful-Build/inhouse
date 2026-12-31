@@ -5,8 +5,9 @@
 // `order_name`, `shipping_city`, `session_id` and more, shopifyql.test.ts keeps them out by name).
 // Docs read 2026-12-31:
 // - https://shopify.dev/docs/api/shopifyql/latest/syntax (FROM, SHOW, GROUP BY, SINCE/UNTIL, DURING, ORDER BY, LIMIT)
-// - https://shopify.dev/docs/api/shopifyql/latest/syntax/since-until-during (`DURING` takes a named range only;
-//   `SINCE startOfDay(-30d) UNTIL today` is the docs' own form for a rolling window)
+// - https://shopify.dev/docs/api/shopifyql/latest/syntax/since-until-during (`DURING` takes a named range only; `SINCE`
+//   and `UNTIL` are both inclusive, and `SINCE startOfDay(-30d) UNTIL endOfDay(-1d)` is the docs' own form for "from 30
+//   days ago through yesterday")
 // - https://shopify.dev/docs/api/shopifyql/latest/schemas/sales_revenue/sales and .../sessions_and_behavior/sessions
 import { z } from 'zod'
 import { PROTECTED_LIMITS } from '../protected-documents'
@@ -36,13 +37,17 @@ export const ANALYTICS = {
 export type AnalyticsDataset = keyof typeof ANALYTICS
 export const ANALYTICS_DATASETS = Object.keys(ANALYTICS) as [AnalyticsDataset, ...AnalyticsDataset[]]
 
-/** The date ranges, each as the ShopifyQL clause it becomes. `DURING` names Shopify's own range; the rolling ones count whole days back to today. */
+/**
+ * The date ranges, each as the ShopifyQL clause it becomes. `DURING` names Shopify's own range. A rolling one is exactly
+ * its count of whole days, the last of them yesterday: both ends are inclusive, so a range that ran to today would hold
+ * a day more than its name says, and a part of a day beside whole ones.
+ */
 export const ANALYTICS_RANGES = {
   today: 'DURING today',
   yesterday: 'DURING yesterday',
-  last_7_days: 'SINCE startOfDay(-7d) UNTIL today',
-  last_30_days: 'SINCE startOfDay(-30d) UNTIL today',
-  last_90_days: 'SINCE startOfDay(-90d) UNTIL today',
+  last_7_days: 'SINCE startOfDay(-7d) UNTIL endOfDay(-1d)',
+  last_30_days: 'SINCE startOfDay(-30d) UNTIL endOfDay(-1d)',
+  last_90_days: 'SINCE startOfDay(-90d) UNTIL endOfDay(-1d)',
   this_week: 'DURING this_week',
   this_month: 'DURING this_month',
   last_month: 'DURING last_month',
@@ -58,7 +63,11 @@ export const ANALYTICS_RANGE_KEYS = Object.keys(ANALYTICS_RANGES) as [AnalyticsR
 const ALL_METRICS = [...new Set(Object.values(ANALYTICS).flatMap(d => [...d.metrics]))] as [string, ...string[]]
 const ALL_GROUPINGS = [...new Set([...TIME_UNITS, ...Object.values(ANALYTICS).flatMap(d => [...d.dimensions])])] as [string, ...string[]]
 
-const isTimeUnit = (by: string): boolean => (TIME_UNITS as readonly string[]).includes(by)
+/** Whether a table is grouped by time: its rows are then a series, kept from the newest back. */
+export const byTime = (spec: { by?: string | undefined }): boolean => spec.by !== undefined && (TIME_UNITS as readonly string[]).includes(spec.by)
+
+/** The most rows a grouped table may be asked for: more by time (a quarter of days) than by anything else. */
+const rowsMax = (spec: { by?: string | undefined }): number => (byTime(spec) ? L.timeRows : L.maxRows)
 
 /**
  * What one analytics read asks. Strict, and checked against the dataset's own lists: a metric or a grouping of the
@@ -66,30 +75,32 @@ const isTimeUnit = (by: string): boolean => (TIME_UNITS as readonly string[]).in
  */
 export const AnalyticsSpecSchema = z
   .strictObject({
-    dataset: z.enum(ANALYTICS_DATASETS).describe('sales: money and orders. sessions: visits and conversion.'),
+    dataset: z.enum(ANALYTICS_DATASETS).describe('sales: money and orders (report numbers can differ a little from sums over orders). sessions: visits and conversion.'),
     metrics: z.array(z.enum(ALL_METRICS)).min(1).max(L.metrics).describe(`1 to ${L.metrics} metrics of that dataset, each once.`),
     by: z.enum(ALL_GROUPINGS).optional().describe('What to group the rows by: day, week, month, or one grouping of that dataset. Left out: one row of totals.'),
-    range: z.enum(ANALYTICS_RANGE_KEYS).describe("The period, in the store's own time zone."),
-    limit: z.number().int().min(1).max(L.maxRows).optional().describe(`Most rows when grouped, 1 to ${L.maxRows} (default ${L.defaultRows}).`),
+    range: z.enum(ANALYTICS_RANGE_KEYS).describe("The period, in the store's own time zone. last_7_days, last_30_days and last_90_days are that many whole days ending yesterday: today is not in them."),
+    limit: z.number().int().min(1).max(L.timeRows).optional().describe(`Most rows when grouped. By day, week or month: 1 to ${L.timeRows} (default ${L.timeRows}). By anything else: 1 to ${L.maxRows} (default ${L.defaultRows}).`),
   })
   .refine(s => new Set(s.metrics).size === s.metrics.length && s.metrics.every(m => (ANALYTICS[s.dataset].metrics as readonly string[]).includes(m)), { path: ['metrics'] })
-  .refine(s => s.by === undefined || isTimeUnit(s.by) || (ANALYTICS[s.dataset].dimensions as readonly string[]).includes(s.by), { path: ['by'] })
+  .refine(s => s.by === undefined || byTime(s) || (ANALYTICS[s.dataset].dimensions as readonly string[]).includes(s.by), { path: ['by'] })
+  .refine(s => s.limit === undefined || s.limit <= rowsMax(s), { path: ['limit'] })
 export type AnalyticsSpec = z.infer<typeof AnalyticsSpecSchema>
 
 /** The columns a spec's table has, in order: its grouping (when it has one), then its metrics. An answer with any other column is refused. */
 export const analyticsColumns = (spec: AnalyticsSpec): string[] => [...(spec.by === undefined ? [] : [spec.by]), ...spec.metrics]
 
-/** The most rows a spec's table may hold. */
-export const analyticsRows = (spec: AnalyticsSpec): number => (spec.by === undefined ? 1 : spec.limit ?? L.defaultRows)
+/** The most rows a spec's table may hold: one of totals, or the limit asked (by time the whole cap unless asked, so a series comes whole when it fits). */
+export const analyticsRows = (spec: AnalyticsSpec): number => (spec.by === undefined ? 1 : spec.limit ?? (byTime(spec) ? L.timeRows : L.defaultRows))
 
 /**
- * The ShopifyQL for a checked spec. Grouped by time, rows run oldest first; grouped by anything else, largest first
- * by the first metric, so a cut table keeps the rows that matter.
+ * The ShopifyQL for a checked spec. A grouped table is asked newest first by time, or largest first by the first metric,
+ * so a cut keeps the rows that matter: the latest days, the biggest groups. It asks for one row more than the table may
+ * hold, so the answer can say rows were left out (analytics-query.ts `more`).
  */
 export function buildShopifyQl(spec: AnalyticsSpec): string {
   const parts = [`FROM ${spec.dataset}`, `SHOW ${spec.metrics.join(', ')}`]
   if (spec.by !== undefined) parts.push(`GROUP BY ${spec.by}`)
   parts.push(ANALYTICS_RANGES[spec.range])
-  if (spec.by !== undefined) parts.push(isTimeUnit(spec.by) ? `ORDER BY ${spec.by}` : `ORDER BY ${spec.metrics[0]} DESC`, `LIMIT ${analyticsRows(spec)}`)
+  if (spec.by !== undefined) parts.push(`ORDER BY ${byTime(spec) ? spec.by : spec.metrics[0]} DESC`, `LIMIT ${analyticsRows(spec) + 1}`)
   return parts.join(' ')
 }

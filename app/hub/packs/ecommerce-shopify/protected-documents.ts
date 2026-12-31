@@ -27,11 +27,15 @@ export const PROTECTED_SCOPES = [CUSTOMERS_SCOPE, DISPUTES_SCOPE, REPORTS_SCOPE]
 export const PROTECTED_LIMITS = {
   customer: { found: 2, orders: 5 },
   disputes: { maxFirst: 20, defaultFirst: 10 },
-  analytics: { maxRows: 50, defaultRows: 30, metrics: 4 },
+  // `timeRows`: a table grouped by day, week or month may hold a quarter of days, so "last 90 days by day" comes whole.
+  analytics: { maxRows: 50, defaultRows: 30, timeRows: 92, metrics: 4 },
 } as const
 
-/** String caps, in bytes of the string's JSON encoding (shape.ts `cap`). */
-export const PROTECTED_CAPS = { customerName: 80, email: 254, reasonCode: 20, cell: 80, columnType: 40 } as const
+/**
+ * String caps, in bytes of the string's JSON encoding (shape.ts `cap`). `timeCell`: a cell of a table grouped by time (a
+ * date or a number), short enough that its longer table stays within a result's budget.
+ */
+export const PROTECTED_CAPS = { customerName: 80, email: 254, reasonCode: 20, cell: 80, timeCell: 32, columnType: 40 } as const
 
 const PL = PROTECTED_LIMITS
 const MONEY = '{ shopMoney { amount currencyCode } }'

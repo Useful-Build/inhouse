@@ -40,7 +40,8 @@ describe('test 8: the egress never hands HUB_DELIVERY to a route', () => {
       // `media`, the save of a read's pictures and videos (the files store's D1 and R2, the egress record's D1, the
       // BrandAgent and the outside network; never the delivery binding).
       // `quote`, a function that only saves a read's price quote with its turn (a BrandAgent call).
-      expect(Object.keys(hubDeps).sort()).toEqual(['actingMember', 'guard', 'hub', 'log', 'media', 'now', ...(HUB_PRELOAD_READS ? ['preloadReads'] : []), 'quote', 'readBudget', 'requestId', 'scripts', ...(SPEED_SWITCHES.HUB_TURN_CACHE ? ['turnCache'] : [])])
+      // `customers`, whether a turn may read a customer's details and the access log's write (D1 only, never the env).
+      expect(Object.keys(hubDeps).sort()).toEqual(['actingMember', 'customers', 'guard', 'hub', 'log', 'media', 'now', ...(HUB_PRELOAD_READS ? ['preloadReads'] : []), 'quote', 'readBudget', 'requestId', 'scripts', ...(SPEED_SWITCHES.HUB_TURN_CACHE ? ['turnCache'] : [])])
       if (testBuild === undefined) expect(hubDeps.hub).toBe(hub)
       else expect(Object.keys(hubDeps.hub as object).sort()).toEqual(['callTool', 'listTools'])
       const all = reachable(deps)

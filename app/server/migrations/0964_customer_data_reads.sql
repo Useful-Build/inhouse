@@ -16,5 +16,7 @@ CREATE TABLE customer_data_reads (
   -- shop, is closed: the row stays as the record that a read happened.
   customer_id TEXT CHECK (customer_id IS NULL OR (length(customer_id) BETWEEN 1 AND 32 AND customer_id NOT GLOB '*[^0-9]*'))
 ) STRICT;
-CREATE INDEX customer_data_reads_chat ON customer_data_reads(chat_id);
+-- By chat and time: "did this task read any" for every sink, and "which of its files came after the first read" for
+-- the Library's list.
+CREATE INDEX customer_data_reads_chat ON customer_data_reads(chat_id, at_ms);
 CREATE INDEX customer_data_reads_customer ON customer_data_reads(customer_id) WHERE customer_id IS NOT NULL;

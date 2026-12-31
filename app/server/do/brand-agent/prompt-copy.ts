@@ -27,6 +27,7 @@ import { safeError } from '../../safe-error.ts'
 import { sha256Hex } from '../../egress/http.ts'
 import type { ReadGatewayLike } from '../../egress/hub.ts'
 import { imageSettings } from '../../egress/index.ts'
+import { customerDetailsChosen } from '../../db/customer-reads.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { withTestShop } from '@test-shop'
 import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
@@ -97,12 +98,13 @@ export const promptAccounts = (accounts: readonly AccountSummary[]): AccountSumm
 }))
 
 /**
- * What the brand's Admins chose that this Worker's own lists follow: the operations that are on (the write tools), and
- * the image models, their default, quality and daily limit (`make_image`'s words). Read as it is now, at each stamp.
+ * What the brand's Admins chose that a turn's lists follow: the operations that are on (the write tools), the image
+ * models, their default, quality and daily limit (`make_image`'s words), and whether customer details are on (the
+ * egress lists the reads of them by it, egress/customer-details.ts). Read as it is now, at each stamp.
  */
 export const chosenForLists = async (db: D1Database) => {
-  const [operations, images] = await Promise.all([enabledOperations(db), imageSettings(db)])
-  return { operations, images }
+  const [operations, images, customerDetails] = await Promise.all([enabledOperations(db), imageSettings(db), customerDetailsChosen(db)])
+  return { operations, images, customerDetails }
 }
 
 /** Why a refresh ran, for its log line. */

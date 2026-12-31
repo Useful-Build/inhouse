@@ -70,6 +70,9 @@ export interface At {
 /**
  * The listed chat outputs in `from`, which joins `chat_files f`, `chats c` and `library_marks m`. Members' names only
  * while they have one (a pseudonymised member has none). An output of a chat the system owns (`m_system`) is a routine run's.
+ * A file a task made once it had read a customer's details (the access log's first line for its chat, db/customer-reads.ts)
+ * is never listed: the Library is the whole team's, and what that task holds stays in the chat that asked. The file is
+ * still the chat's own, for the person who asked.
  */
 const outputs = (from: string) => `
   SELECT 'chat' AS source, f.id AS id, f.name AS name, f.content_type AS content_type, f.bytes AS bytes,
@@ -78,7 +81,8 @@ const outputs = (from: string) => `
     (SELECT p.name FROM members p WHERE p.id = c.owner_id AND p.pseudonymised_at_ms IS NULL) AS person_name, f.sha256 AS sha256,
     COALESCE(m.rev, 1) AS rev, m.deleted_at_ms AS deleted_at_ms
   FROM ${from}
-  WHERE f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL`
+  WHERE f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL
+    AND NOT EXISTS (SELECT 1 FROM customer_data_reads r WHERE r.chat_id = f.chat_id AND r.at_ms <= f.created_at_ms)`
 /** The listed team uploads in `from`, which joins `library_uploads u` and `library_marks m`: the same columns. */
 const uploads = (from: string) => `
   SELECT 'upload' AS source, u.id AS id, u.name AS name, u.content_type AS content_type, u.bytes AS bytes,

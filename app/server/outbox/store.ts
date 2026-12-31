@@ -26,7 +26,7 @@ import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { chatClosed, customerDetailsStay, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
+import { afterCustomerRead, chatClosed, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
 import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
@@ -132,20 +132,21 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
    * `decideCore` on fresh facts; `ask_only` never runs (`approval_request`): a grant's run is an ask card, and a switch
    * run is the exact card the tool's write always is without its switch. A script's proposal (`script`) never runs on
    * the switch either (decision 0033, kept guard 9: connected writes never run from `code_run`); a grant's run stands.
+   * `exactOnly` (exists.ts `afterCustomerRead`): never a run and never an ask a grant could follow, only the exact card.
    */
-  function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean): Promise<Verdict> {
+  function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean, exactOnly: boolean): Promise<Verdict> {
     // The decision in a span: where the ask came from, how it was asked, and the verdict (never the write's content).
     return withSpan('outbox.decide', { 'inhouse.request_id': d.requestId, 'inhouse.origin': ctx.origin, 'inhouse.mode': mode, 'inhouse.script': script }, async span => {
-      const v = await decideOn(facts, ctx, r, mode, script)
+      const v = await decideOn(facts, ctx, r, mode, script, exactOnly)
       span.setAttribute('inhouse.outcome', v.verdict)
       return v
     })
   }
 
-  async function decideOn(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean): Promise<Verdict> {
+  async function decideOn(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean, exactOnly: boolean): Promise<Verdict> {
     const f = await facts.decideFacts(r, ctx satisfies DecideCtx)
     const v = decideCore(f, ctx, r)
-    if (script && v.verdict === 'run' && 'authority' in v) return { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' }
+    if ((exactOnly && (v.verdict === 'run' || v.verdict === 'ask')) || (script && v.verdict === 'run' && 'authority' in v)) return { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' }
     if (mode === 'ask_only' && v.verdict === 'run') {
       return 'authority' in v ? { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' } : { verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= NUDGE_AFTER }
     }
@@ -395,8 +396,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // Nothing new from a deleted chat or a set-aside fix's: that withdrew what it had, and this covers a request that lands before its turns end.
       const closed = await chatClosed(db, ctx.chatId)
       if (closed) return refusedRequest(closed)
-      if (await customerDetailsStay(db, ctx.chatId, [r.operation])) return refusedRequest('customer_details')
-      let v = await decide(facts, ctx, r, decideMode, script)
+      const kept = await afterCustomerRead(db, ctx.chatId, [r.operation], decideMode === 'ask_only')
+      if (kept === 'refused') return refusedRequest('customer_details')
+      let v = await decide(facts, ctx, r, decideMode, script, kept === 'exact')
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
       const dup = await alreadyWaiting(db, ctx, hashes.card, d.now())
       if (dup) return dup
@@ -413,7 +415,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const always = entry.always?.(r.args, rf)
       const spend = await spendOfCall(r, rf, ctx.invocation?.turnId, nowMs, facts.takeQuote)
       // Asked only because the tool is on Needs approval (a spend asks whatever its level): the one card "Always allow this tool" is true on.
-      const askMode = r.toolMode === 'ask' && decideMode === 'tool' && !script && spend === null && r.toolBulk !== true
+      const askMode = r.toolMode === 'ask' && decideMode === 'tool' && !script && spend === null && r.toolBulk !== true && kept === null
       const card = (nudge: boolean, words = entry.card(r.args, rf)): StoredCard => ({ title: storedTitle(spend, account.label, words.title), lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}), ...(r.toolReads === true ? { reads: true } : {}), ...(r.toolReviewed === true ? { reviewed: true } : {}), ...(spend ? { spend } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
@@ -498,7 +500,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           // Paused: nothing runs on the switch, and it never becomes a card to approve after the Resume.
           if (!(await gateOpen())) return refusedRequest('paused')
           // Past the cap: an exact card, once per call (it never runs on the switch again in this turn).
-          v = await holds(room) ? await decide(facts, ctx, r, decideMode, script) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
+          v = await holds(room) ? await decide(facts, ctx, r, decideMode, script, kept === 'exact') : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
           if (v.verdict === 'refuse') return refusedRequest(v.reason)
           // The asker could no longer use it at the insert but the facts read again say they may (a mark changed and
           // back): a card rather than another try, so a request never loops.
@@ -522,7 +524,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         const lost = await batchLost()
         if (lost) return lost
         // As a single `run` below: decide again; a run that still can't reserve is an exact `count` (collected).
-        v = await decide(facts, ctx, r, decideMode, script)
+        v = await decide(facts, ctx, r, decideMode, script, kept === 'exact')
         if (v.verdict === 'refuse') return refusedRequest(v.reason)
         if (v.verdict === 'run') v = (await gateOpen()) ? { verdict: 'exact', guardrail: 'count', approver: 'asker' } : { verdict: 'ask', nudge: false }
       } else if (v.verdict === 'run') {
@@ -556,7 +558,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         // The reservation lost (the day's units spent, the grant revoked meanwhile) or the gate closed: decide again. A
         // `run` that still can't reserve is an exact approval with guardrail `count`, never `run` and never `ask` (N10);
         // a closed gate leaves an ordinary card for after the Resume.
-        v = await decide(facts, ctx, r, decideMode, script)
+        v = await decide(facts, ctx, r, decideMode, script, kept === 'exact')
         if (v.verdict === 'refuse') return refusedRequest(v.reason)
         if (v.verdict === 'run') v = (await gateOpen()) ? { verdict: 'exact', guardrail: 'count', approver: 'asker' } : { verdict: 'ask', nudge: false }
       }

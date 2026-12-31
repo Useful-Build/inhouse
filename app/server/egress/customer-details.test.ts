@@ -1,14 +1,16 @@
 // Customer details at the egress: the gate on the real D1 tables, and the `hub` route with it against a fake
 // ReadGateway that, like the hub, lists and runs the read only for a scope carrying the word. Ways it can fail, written
 // down first:
-//  1. a turn that may not read them carries the word to the hub, or its call of the read reaches the hub at all: an
-//     Admin's block, a routine's or a job's run, a resumed turn, a task in a Slack thread, a member that isn't a person;
+//  1. a turn that may not read them reaches the hub with a call of the read: an Admin's block, a job's run, a resumed
+//     turn, a task in a Slack thread, a member that isn't a person; or a chat that may not list it carries the word;
 //  2. the block is read once and kept, so it only holds from the next turn;
 //  3. a turn that may read them doesn't carry the word (the read is off for every brand);
 //  4. an answer that names a customer reaches the model with no line in the access log, or the line holds a name or an
 //     email;
 //  5. a listing read while allowed is used again for the same turn after the block;
-//  6. the gate can't be read and the call goes on as if it were allowed, or as if nothing were wrong.
+//  6. the gate can't be read and the call goes on as if it were allowed, or as if nothing were wrong;
+//  7. a session that read its list before its first turn (a spare's prestart token) or in a turn that may not read (a
+//     kept session's) has no lookup when the person asks: the list must not follow the turn that read it.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
@@ -17,6 +19,7 @@ import { readCustomerDetails } from '../db/customer-reads.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { customerDetailsGate, customerOf, readsCustomerDetails, type CustomerDetailsGate } from './customer-details.ts'
 import { HubTurnCache, handleHub, resetKnownToolsForTests, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { CUSTOMER_DETAILS_NOT_NOW_TEXT, NOT_LISTED_TEXT } from './not-listed-words.ts'
 
 const db = env.DB
 const NOW = 1_800_000_000_000
@@ -51,39 +54,42 @@ beforeEach(async () => {
   ])
 })
 
+/** A turn that isn't a person's own message: a job's step, the turn after an approval or a question. */
+const { personAsking: _asking, ...RUN } = GRANT
+/** A spare's prestart token: its own ids, no turn, no models (tokens.ts `mintPrestart`). */
+const SPARE: RunGrant = { ...RUN, turnId: 'pre_cd_spare', runId: 'pre_cd_spare', model: '', sideModel: '', listOnly: true }
+
 describe('the gate, on the real tables (failures 1 to 3)', () => {
   const gate = customerDetailsGate(db)
   it("a person's own message in their own task may read them, with no setting stored or with it on", async () => {
-    expect(await gate.allowed(GRANT)).toBe(true)
+    expect(await gate.may(GRANT)).toBe('read')
     await setting(true)
-    expect(await gate.allowed(GRANT)).toBe(true)
+    expect(await gate.may(GRANT)).toBe('read')
   })
-  it("an Admin's block refuses, and so does any stored value that isn't the switch's", async () => {
+  it("an Admin's block refuses the read and the listing, and so does any stored value that isn't the switch's", async () => {
     await setting(false)
-    expect(await gate.allowed(GRANT)).toBe(false)
+    expect([await gate.may(GRANT), await gate.may(RUN), await gate.may(SPARE)]).toEqual(['none', 'none', 'none'])
     for (const odd of ['on', 1, {}, []]) {
       await setting(odd)
-      expect(await gate.allowed(GRANT), JSON.stringify(odd)).toBe(false)
+      expect([await gate.may(GRANT), await gate.may(RUN)], JSON.stringify(odd)).toEqual(['none', 'none'])
     }
   })
   it('the block holds from the very next call, and lifts the same way', async () => {
-    expect(await gate.allowed(GRANT)).toBe(true)
+    expect(await gate.may(GRANT)).toBe('read')
     await setting(false)
-    expect(await gate.allowed(GRANT)).toBe(false)
+    expect(await gate.may(GRANT)).toBe('none')
     await setting(true)
-    expect(await gate.allowed(GRANT)).toBe(true)
+    expect(await gate.may(GRANT)).toBe('read')
   })
-  it("a turn that isn't a person's own message never may: a routine's or a job's run, a resumed turn", async () => {
-    const { personAsking: _, ...run } = GRANT
-    expect(await gate.allowed(run)).toBe(false)
+  it("a turn that isn't a person's own message never reads them, and lists the read its chat may: a job's run, a resumed turn, a spare's token (failure 7)", async () => {
+    expect(await gate.may(RUN)).toBe('list')
+    expect(await gate.may(SPARE)).toBe('list')
   })
-  it('a task in a Slack thread never may, in a channel or in a direct message', async () => {
-    expect(await gate.allowed({ ...GRANT, chatId: SLACK_CHAT })).toBe(false)
-    expect(await gate.allowed({ ...GRANT, chatId: DM_CHAT })).toBe(false)
+  it('a task in a Slack thread neither reads nor lists, in a channel or in a direct message, whichever turn asks', async () => {
+    for (const chatId of [SLACK_CHAT, DM_CHAT]) expect([await gate.may({ ...GRANT, chatId }), await gate.may({ ...RUN, chatId })], chatId).toEqual(['none', 'none'])
   })
-  it("a member that isn't a person, or one that doesn't exist, never may", async () => {
-    expect(await gate.allowed({ ...GRANT, memberId: SERVICE })).toBe(false)
-    expect(await gate.allowed({ ...GRANT, memberId: 'm_cd_nobody' })).toBe(false)
+  it("a member that isn't a person, or one that doesn't exist, neither reads nor lists", async () => {
+    for (const memberId of [SERVICE, 'm_cd_nobody']) expect([await gate.may({ ...GRANT, memberId }), await gate.may({ ...RUN, memberId })], memberId).toEqual(['none', 'none'])
   })
 })
 
@@ -177,9 +183,7 @@ describe('the hub route with the gate', () => {
   const refusedBeforeTheHub = async (f: Fake, grant: RunGrant) => {
     expect(names(await post(f, grant, 'tools/list'))).toEqual(['orders_search'])
     const r = await lookup(f, grant)
-    expect(r.body.result!.isError).toBe(true)
-    expect(r.text).not.toContain('Ada')
-    expect(r.text).not.toContain(EMAIL)
+    expect(r.body.result).toEqual({ content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true })
     expect(f.calls).toEqual([])
     expect(worded(f)).toBe(0)
     expect(await rows()).toEqual([])
@@ -188,10 +192,35 @@ describe('the hub route with the gate', () => {
     await setting(false)
     await refusedBeforeTheHub(fake(), GRANT)
   })
-  it("a routine's or a job's run and a resumed turn are refused the same way, with the setting on (failure 1)", async () => {
+  it("a turn that isn't a person's own message: its list has the read, and its call is refused in words before the hub (failures 1, 7)", async () => {
     await setting(true)
-    const { personAsking: _, ...run } = GRANT
-    await refusedBeforeTheHub(fake(), run)
+    const f = fake()
+    expect(names(await post(f, RUN, 'tools/list'))).toEqual(['orders_search', 'customer_lookup'])
+    const r = await lookup(f, RUN)
+    expect(r.body.result).toEqual({ content: [{ type: 'text', text: CUSTOMER_DETAILS_NOT_NOW_TEXT }], isError: true })
+    expect(f.calls).toEqual([])
+    // Only the list carried the word: nothing of the call reached the hub.
+    expect(f.scopes).toHaveLength(1)
+    expect(await rows()).toEqual([])
+  })
+  it("a spare lists, before any turn, what the person's first message finds and may call; a kept session's list from a turn that may not read is the same one (failure 7)", async () => {
+    const f = fake()
+    await post(f, SPARE, 'initialize', { protocolVersion: '2025-11-25' })
+    const ahead = await post(f, SPARE, 'tools/list')
+    expect(names(ahead)).toEqual(['orders_search', 'customer_lookup'])
+    // The runner keeps a list only while it is the one the turn would read: all three are.
+    expect((await post(f, GRANT, 'tools/list')).body.result).toEqual(ahead.body.result)
+    expect((await post(f, RUN, 'tools/list')).body.result).toEqual(ahead.body.result)
+    expect((await lookup(f, SPARE)).body.result!.content![0]!.text).toBe(CUSTOMER_DETAILS_NOT_NOW_TEXT)
+    expect(f.calls).toEqual([])
+    expect((await lookup(f, GRANT)).body.result!.isError).toBeUndefined()
+    expect(f.calls).toEqual(['customer_lookup'])
+  })
+  it("a blocked brand's spare lists no such read, and neither does a Slack task's turn that may not read", async () => {
+    await setting(false)
+    expect(names(await post(fake(), SPARE, 'tools/list'))).toEqual(['orders_search'])
+    await setting(true)
+    expect(names(await post(fake(), { ...RUN, chatId: SLACK_CHAT }, 'tools/list'))).toEqual(['orders_search'])
   })
   it('a task in a Slack thread is refused the same way (failure 1)', async () => {
     await refusedBeforeTheHub(fake(), { ...GRANT, chatId: SLACK_CHAT })
@@ -219,7 +248,7 @@ describe('the hub route with the gate', () => {
 
   it('no line, no answer: a log that can not be written gives the model nothing of the customer (failure 4)', async () => {
     const real = customerDetailsGate(db)
-    const f = fake({ allowed: g => real.allowed(g), record: async () => { throw new Error('D1 down') } })
+    const f = fake({ may: g => real.may(g), record: async () => { throw new Error('D1 down') } })
     const r = await lookup(f, GRANT)
     expect(r.body.result!.isError).toBe(true)
     expect(r.text).not.toContain('Ada')
@@ -241,7 +270,7 @@ describe('the hub route with the gate', () => {
   })
 
   it('a gate that can not be read fails the call: nothing is listed, nothing reaches the hub (failure 6)', async () => {
-    const f = fake({ allowed: async () => { throw new Error('D1 down') }, record: async () => {} })
+    const f = fake({ may: async () => { throw new Error('D1 down') }, record: async () => {} })
     const list = await post(f, GRANT, 'tools/list')
     expect(list.status).toBe(503)
     expect(list.body.error).toEqual({ code: -32603, message: 'hub: internal' })

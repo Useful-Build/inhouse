@@ -2,7 +2,8 @@
 // and the block on customer details. Ways this can fail: a customer's name or email reaches a call that may not read
 // them (a blocked brand, a script, a routine); a script's own document reads a customer, a dispute or a ShopifyQL
 // table; a caller's words end up in the ShopifyQL; an analytics answer carries a column nobody asked for; a store that
-// never gave a permission is shown its tool, or loses its other tools.
+// never gave a permission is shown its tool, or loses its other tools; a table cut at its row cap loses its newest days,
+// or reads as the whole period.
 import { Kind, parse, type OperationDefinitionNode, type SelectionSetNode } from 'graphql'
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
@@ -359,7 +360,7 @@ describe('disputes_search', () => {
 })
 
 describe('analytics_query', () => {
-  type Table = { columns: { name: string; type: string }[]; rows: (string | number | null)[][] }
+  type Table = { columns: { name: string; type: string }[]; rows: (string | number | null)[][]; more: boolean }
   const table = (data: unknown): ShopifyReadClient => ({ graphql: async () => ({ ok: true, value: { data: {} } }), protectedRead: async () => ({ ok: true, value: { data } }) })
   const ask = (data: unknown, input: Record<string, unknown> = INPUTS.analytics_query!) => analyticsQuery.run({ shopify: table(data), scope: SCOPE, nowMs: START_MS }, analyticsQuery.input.parse(input))
   const answer = (columns: string[], rows: Record<string, unknown>[], parseErrors: string[] = []) => ({ shopifyqlQuery: { tableData: { columns: columns.map(name => ({ name, dataType: 'MONEY' })), rows }, parseErrors } })
@@ -370,7 +371,45 @@ describe('analytics_query', () => {
     expect(got.columns.map(c => c.name)).toEqual(['month', 'total_sales', 'orders'])
     expect(got.rows).toHaveLength(3)
     expect(got.rows.every(r => r.length === 3)).toBe(true)
+    // Asked newest first, answered oldest first, and nothing was left out.
+    expect(got.rows.map(r => r[0])).toEqual(['2026-08-01', '2026-09-01', '2026-10-01'])
+    expect(got.more).toBe(false)
     expect(s.sent).toEqual([PROTECTED_OPERATIONS.AnalyticsQuery])
+  })
+
+  it('"last 90 days by day" comes whole: 90 days, oldest first, the last of them yesterday', async () => {
+    const s = await store(ALL_SCOPES)
+    const got = dataOf<Table>(await callReadyTool(s.deps, run, 'analytics_query', { dataset: 'sales', metrics: ['total_sales'], by: 'day', range: 'last_90_days' }))
+    const days = got.rows.map(r => String(r[0]))
+    expect(days).toHaveLength(90)
+    // The recorded store's yesterday is 3 October 2026; 89 days before it is 6 July.
+    expect([days[0], days[89]]).toEqual(['2026-07-06', '2026-10-03'])
+    expect(days).toEqual([...days].sort())
+    expect(new Set(days).size).toBe(90)
+    expect(got.more).toBe(false)
+  })
+
+  it('a series cut at its limit keeps the newest days and says rows were left out', async () => {
+    const s = await store(ALL_SCOPES)
+    const got = dataOf<Table>(await callReadyTool(s.deps, run, 'analytics_query', { dataset: 'sales', metrics: ['total_sales'], by: 'day', range: 'last_90_days', limit: 30 }))
+    const days = got.rows.map(r => String(r[0]))
+    // The newest 30 of the 90, oldest first: 4 September to 3 October.
+    expect(days).toHaveLength(30)
+    expect([days[0], days[29]]).toEqual(['2026-09-04', '2026-10-03'])
+    expect(got.more).toBe(true)
+    // Exactly as many as there are: nothing was left out.
+    const whole = dataOf<Table>(await callReadyTool(s.deps, run, 'analytics_query', { dataset: 'sales', metrics: ['total_sales'], by: 'day', range: 'last_30_days', limit: 30 }))
+    expect([whole.rows.length, whole.more]).toEqual([30, false])
+  })
+
+  it('a table grouped by anything else, cut at its limit, keeps the largest rows in the order sent and says rows were left out', async () => {
+    const rows = Array.from({ length: 4 }, (_, i) => ({ product_title: `Sample ${i}`, net_sales: `${40 - i}.00` }))
+    const input = { dataset: 'sales', metrics: ['net_sales'], by: 'product_title', range: 'last_month', limit: 3 }
+    expect(await ask(answer(['product_title', 'net_sales'], rows), input)).toMatchObject({ ok: true, value: { rows: [['Sample 0', '40.00'], ['Sample 1', '39.00'], ['Sample 2', '38.00']], more: true } })
+    expect(await ask(answer(['product_title', 'net_sales'], rows.slice(0, 3)), input)).toMatchObject({ ok: true, value: { rows: [['Sample 0', '40.00'], ['Sample 1', '39.00'], ['Sample 2', '38.00']], more: false } })
+    // The row past the limit is checked like the rest before it is dropped.
+    const bad = [...rows.slice(0, 3), { product_title: 'Sample 3', net_sales: '37.00', customer_email: ADA_EMAIL }]
+    expect(await ask(answer(['product_title', 'net_sales'], bad), input)).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
   })
 
   it('totals with no grouping are one row', async () => {
@@ -388,7 +427,7 @@ describe('analytics_query', () => {
     ['a column twice', answer(['month', 'total_sales', 'total_sales'], [{ month: '2026-10-01', total_sales: '1.00' }])],
     ['a column short', answer(['month', 'total_sales'], [{ month: '2026-10-01', total_sales: '1.00' }])],
     ['a cell that is an object', answer(['month', 'total_sales', 'orders'], [{ month: '2026-10-01', total_sales: { email: ADA_EMAIL }, orders: '1' }])],
-    ['more rows than asked', answer(['month', 'total_sales', 'orders'], Array.from({ length: PROTECTED_LIMITS.analytics.defaultRows + 1 }, () => ({ month: '2026-10-01', total_sales: '1.00', orders: '1' })))],
+    ['more rows than the query could return', answer(['month', 'total_sales', 'orders'], Array.from({ length: PROTECTED_LIMITS.analytics.timeRows + 2 }, () => ({ month: '2026-10-01', total_sales: '1.00', orders: '1' })))],
     ['a query Shopify could not parse', answer(['month', 'total_sales', 'orders'], [], ['line 1: unknown column'])],
     ['no table', { shopifyqlQuery: { tableData: null, parseErrors: [] } }],
   ])('refused whole, never trimmed: %s', async (_what, data) => {
@@ -444,10 +483,13 @@ describe('whatever Shopify answers, a tool maps it or says upstream_unavailable,
     const dispute = { id: 'gid://shopify/ShopifyPaymentsDispute/99999999999999999999', status: 'NEEDS_RESPONSE', type: 'CHARGEBACK', initiatedAt: at, evidenceDueBy: at, evidenceSentOn: at, finalizedOn: at, amount: money, reasonDetails: { reason: 'PRODUCT_NOT_RECEIVED', networkReasonCode: long }, order: { name: long } }
     const widest = { dataset: 'sales', metrics: ['returning_customer_rate', 'average_order_value', 'returning_customers', 'shipping_charges'], by: 'new_or_returning_customer', range: 'last_90_days', limit: PROTECTED_LIMITS.analytics.maxRows }
     const columns = ['new_or_returning_customer', ...widest.metrics]
+    const series = { ...widest, by: 'day', limit: PROTECTED_LIMITS.analytics.timeRows }
+    const seriesColumns = ['day', ...widest.metrics]
     const cases: [typeof INPUT[number][1], Record<string, unknown>, unknown][] = [
       [customerLookup as never, { email: ADA_EMAIL }, { customers: { nodes: [customer] } }],
       [disputesSearch as never, { first: PROTECTED_LIMITS.disputes.maxFirst }, { disputes: { nodes: Array.from({ length: PROTECTED_LIMITS.disputes.maxFirst }, () => dispute), pageInfo: { hasNextPage: true, endCursor: 'c'.repeat(512) } } }],
-      [analyticsQuery as never, widest, { shopifyqlQuery: { tableData: { columns: columns.map(name => ({ name, dataType: long })), rows: Array.from({ length: PROTECTED_LIMITS.analytics.maxRows }, () => Object.fromEntries(columns.map(c => [c, long]))) }, parseErrors: [] } }],
+      [analyticsQuery as never, widest, { shopifyqlQuery: { tableData: { columns: columns.map(name => ({ name, dataType: long })), rows: Array.from({ length: PROTECTED_LIMITS.analytics.maxRows + 1 }, () => Object.fromEntries(columns.map(c => [c, long]))) }, parseErrors: [] } }],
+      [analyticsQuery as never, series, { shopifyqlQuery: { tableData: { columns: seriesColumns.map(name => ({ name, dataType: long })), rows: Array.from({ length: PROTECTED_LIMITS.analytics.timeRows + 1 }, () => Object.fromEntries(seriesColumns.map(c => [c, long]))) }, parseErrors: [] } }],
     ]
     for (const [tool, input, data] of cases) {
       const r = await tool.run({ shopify: { graphql: async () => ({ ok: true, value: { data } }), protectedRead: async () => ({ ok: true, value: { data } }) }, scope: SCOPE, nowMs: START_MS }, tool.input.parse(input) as never)
