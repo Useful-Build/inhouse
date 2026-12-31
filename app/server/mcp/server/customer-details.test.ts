@@ -36,7 +36,7 @@ beforeEach(async () => {
   await recordCustomerRead(db, { atMs: NOW, memberId: PERSON, chatId: READ_CHAT, turnId: 't_cdm_turn', tool: 'customer_lookup', customerId: '7001' })
 })
 
-const REFUSED = ['memory_save', 'memory_update', 'notification_send', 'routine_create', 'routine_update', 'skill_save']
+const REFUSED = ['memory_save', 'memory_update', 'notification_send', 'routine_create', 'routine_update', 'skill_save', 'supply_save']
 
 describe('after a task read customer details', () => {
   it('the tools that keep or send the agent\'s own words are exactly these six, and every tool has a decision (failures 4, 5)', () => {
@@ -69,6 +69,13 @@ describe('after a task read customer details', () => {
     for (const open of ['memory_forget', 'memory_list', 'question_ask', 'approval_request', 'history_search', 'check_back', 'routine_list']) {
       const r = await call(READ_CHAT, open, {})
       expect(r.result?.structuredContent?.error, open).not.toBe('customer_details')
+    }
+  })
+
+  it('a picture can still be made there: it stays in its own chat', async () => {
+    for (const image of ['make_image', 'remove_background']) {
+      const r = await call(READ_CHAT, image, {})
+      expect(r.result?.structuredContent?.error, image).not.toBe('customer_details')
     }
   })
 

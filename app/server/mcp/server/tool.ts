@@ -83,7 +83,9 @@ export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'r
  * Whether a tool keeps or sends the agent's own words where other people or later tasks read them: the team's memory, a
  * routine's prompt, a skill, a notice. Once a chat has read a customer's details (db/customer-reads.ts) those are
  * refused there, so a name or an email never rides the agent's words out of the chat that asked. `open`: it reads, it
- * asks the person in this chat, or it keeps only fixed fields. A new tool is decided here first.
+ * asks the person in this chat, or it keeps only fixed fields. A new tool is decided here first. Supply facts are refused
+ * because the supplier name is free text the whole team reads. The image tools stay open: a made picture stays in its own
+ * chat, and its prompt goes only to the image provider.
  */
 export const AFTER_CUSTOMER_DETAILS: Record<InhouseToolName, 'open' | 'refused'> = {
   memory_search: 'open', memory_save: 'refused', memory_update: 'refused', memory_forget: 'open', memory_list: 'open',
@@ -95,7 +97,7 @@ export const AFTER_CUSTOMER_DETAILS: Record<InhouseToolName, 'open' | 'refused'>
   skill_save: 'refused',
   library_search: 'open', library_get: 'open', library_delete: 'open',
   check_back: 'open',
-  supply_get: 'open', supply_save: 'open', purchase_order_close: 'open',
+  supply_get: 'open', supply_save: 'refused', purchase_order_close: 'open',
   make_image: 'open', remove_background: 'open',
 }
 /** What the agent reads when one of them is refused. */
