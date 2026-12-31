@@ -1,6 +1,7 @@
 // Settings beside the app (desktop): the sidebar steps back to its icons, Settings' own menu stands next to it, and the page
 // scrolls on its own. It would fail if:
 //  - the three didn't sit side by side, or anything scrolled sideways, at 1440 or 1024;
+//  - beside the expanded sidebar a page scrolled sideways, or a table squeezed its names away;
 //  - Settings changed the sidebar a person had chosen, by its button, its shortcut or by leaving;
 //  - the sidebar couldn't be expanded from Settings, or an expand there outlived the visit;
 //  - the menu and the page moved together, or the page around them scrolled and took the menu with it;
@@ -66,6 +67,25 @@ for (const width of [1440, 1024]) {
     await page.screenshot({ path: test.info().outputPath(`settings-sidebar-expanded-${width}.png`) })
   })
 }
+
+test('In a half-screen window with the sidebar expanded, no page scrolls sideways and every model can be read', async ({ fx, page }) => {
+  await page.setViewportSize({ width: 864, height: 900 })
+  await start(fx, '#/settings/you-general')
+  await toggle(page).click()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+  await atRest(page)
+  for (const name of PAGES) {
+    await nav(page).getByRole('button', { name, exact: true }).click()
+    await expect(h1(page, name)).toBeVisible()
+    await noSidewaysScroll(page)
+    await expect.poll(() => content(page).evaluate(el => el.scrollWidth - el.clientWidth), { message: name }).toBeLessThanOrEqual(1)
+    if (name !== 'Models') continue
+    await expect(page.locator('[data-model]')).toHaveCount(10)
+    // The room each model's name and line have, its price and level under them.
+    await expect.poll(() => page.locator('[data-model] > div:first-of-type').evaluateAll(els => Math.min(...els.map(el => el.getBoundingClientRect().width))), { message: 'the narrowest name' }).toBeGreaterThan(140)
+    await page.screenshot({ path: test.info().outputPath('settings-models-864.png') })
+  }
+})
 
 test('The Settings menu stays where it is on every page, however far the page scrolls', async ({ fx, page }) => {
   await page.setViewportSize({ width: 1440, height: 600 })
