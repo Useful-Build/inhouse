@@ -221,3 +221,11 @@ test('COLLECTOR names every local module the collector loads', () => {
     }
   }
 })
+
+// RUNNING_MS stands for the unit job's own limit: past it GitHub has ended the shard, so a longer wait waits for nothing
+// and a shorter one gives up on shards that would still pass.
+test("the wait for running shards is the unit job's time limit in ci.yml", () => {
+  const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  const limit = /^ {2}unit:\n(?:(?: {4}.*)?\n)*? {4}timeout-minutes: (\d+)\n/m.exec(yml)
+  expect(Number(limit?.[1]) * 60_000).toBe(RUNNING_MS)
+})
