@@ -21,7 +21,7 @@ const passes = (doc: string, variables?: Record<string, unknown>) => checkShopif
 
 const LEAVES = [...new Set(Object.values(DOCUMENT_FIELDS).flat())]
 const ROOTS = [...new Set(LEAVES.map(p => p.split('.')[0]!))]
-const CONNECTION_ROOTS = ['orders', 'products', 'productVariants', 'collections'] as const
+const CONNECTION_ROOTS = ['orders', 'products', 'productVariants', 'collections', 'discountNodes'] as const
 type Root = (typeof CONNECTION_ROOTS)[number]
 const BAD_ROOTS = ['node', 'nodes', 'customers', '__schema', '__type']
 const BAD_NAMES = ['email', 'phone', 'note', 'customAttributes', 'clientIp', 'customer', 'shippingAddress', 'billingAddress', 'firstName', 'displayName', 'zzInvented', 'secretField']
@@ -37,12 +37,14 @@ const SORTS: Record<Root, { good: string[]; bad: string[] }> = {
   products: { good: ['TITLE', 'INVENTORY_TOTAL', 'ID'], bad: ['VENDOR', 'RELEVANCE'] },
   productVariants: { good: [], bad: ['SKU', 'ID'] },
   collections: { good: ['TITLE'], bad: ['UPDATED_AT', 'RELEVANCE'] },
+  discountNodes: { good: ['CREATED_AT'], bad: ['TITLE', 'ENDS_AT'] },
 }
 const EQ_KEYS: Record<Root, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status'],
   products: ['status', 'sku'],
   productVariants: ['sku'],
   collections: ['id'],
+  discountNodes: ['method', 'status'],
 }
 const DENIED_QUERIES = ['email:"a@b.test"', 'phone:"+15550100"', 'note:"x"', 'customer_id:"1"', 'tag:"vip"', 'address1:"x"', 'sku:abc', 'sku:"a" email:a*']
 

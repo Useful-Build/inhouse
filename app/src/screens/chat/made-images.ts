@@ -46,9 +46,9 @@ export function quietCalls(files: readonly TurnFile[], calls: readonly AnswerCal
   return calls.filter(c => c.forFile === true && (open || filed)).map(c => c.call)
 }
 
-/** What the chat still says of a quiet call: only that image making isn't set up, which the person has to hear whatever the pictures were for. */
+/** What the chat still says of a quiet call: only that image making isn't set up or a model's key was refused, which the person has to hear whatever the pictures were for. */
 export function quietCall(c: AnswerCall): AnswerCall[] {
-  const notMade = c.notMade.filter(m => m.why === 'setup')
+  const notMade = c.notMade.filter(m => m.why === 'setup' || m.why === 'key')
   return notMade.length === 0 ? [] : [{ ...c, live: false, notMade }]
 }
 

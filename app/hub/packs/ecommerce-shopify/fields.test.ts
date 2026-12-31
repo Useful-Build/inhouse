@@ -2,9 +2,10 @@ import { Kind, parse, type OperationDefinitionNode, type SelectionSetNode } from
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { checkReadDocument } from '../../scope/graphql'
-import { OPERATIONS, RECORDER_OPERATIONS, SHOPIFY_READ_SCOPES, TOOL_OPERATIONS } from './documents'
+import { discountByCodeParser } from './tools/discounts-search'
+import { DISCOUNTS_SCOPE, OPERATIONS, RECORDER_OPERATIONS, SHOPIFY_READ_SCOPES, TOOL_OPERATIONS } from './documents'
 import { DENIED_FIELDS, DOCUMENT_FIELDS, ORDER_NOTE, RESULT_FIELDS } from './fields'
-import { call, dataClient, fakeClient, MAXIMAL, TOOLS } from './test-kit'
+import { call, dataClient, fakeClient, handDataset, MAXIMAL, TOOLS } from './test-kit'
 
 // Test 5 of the brief's section 9 (Acceptance 3): the field lists, the denylist, the read-only document check and the
 // scopes each document needs.
@@ -31,7 +32,8 @@ function documentPaths(document: string): Path[] {
   expect(ops).toHaveLength(1)
   const out: Path[] = []
   walk(ops[0]!.selectionSet, '', out)
-  return out
+  // A field each fragment of a union selects is one path.
+  return [...new Map(out.map(p => [p.path, p])).values()]
 }
 
 /** Leaf key paths of a zod parser (objects, arrays, nullables). */
@@ -80,6 +82,10 @@ describe('field lists', () => {
     })
   }
 
+  it('DiscountByCode: the parser reads exactly the document\'s list', () => {
+    expect(sorted(parserPaths(discountByCodeParser))).toEqual(sorted(DOCUMENT_FIELDS.DiscountByCode!))
+  })
+
   it('the parser drops a field the document did not select', async () => {
     const data = structuredClone(MAXIMAL.orders_search!.data) as any
     data.orders.nodes[0].email = 'someone@example.com'
@@ -117,7 +123,7 @@ describe('read-only documents', () => {
   }
 
   it('every tool document goes through the SignIn core path to the recorded upstream', async () => {
-    const client = fakeClient()
+    const client = fakeClient(handDataset, { scope: [...SHOPIFY_READ_SCOPES, DISCOUNTS_SCOPE] })
     for (const [name, spec] of Object.entries(TOOLS)) {
       const r = await spec.tool.run({ shopify: client, scope: { kind: 'server', job: 'test', requestId: 'r' }, nowMs: 0 }, spec.tool.input.parse(MAXIMAL[name]!.input))
       expect(r.ok, name).toBe(true)
@@ -149,6 +155,7 @@ const SCOPE_OF: Record<string, string | null> = {
   'orders.nodes.lineItems': 'read_orders',
   'orders.nodes.refunds': 'read_orders',
   'orders.nodes.fulfillments': 'read_orders',
+  'orders.nodes.fulfillments.trackingInfo': 'read_orders',
   'orders.nodes.refunds.refundLineItems': 'read_orders',
   'orders.nodes.refunds.refundLineItems.nodes.lineItem': 'read_orders',
   'orders.nodes.returns': 'read_returns',
@@ -189,6 +196,20 @@ const SCOPE_OF: Record<string, string | null> = {
   'nodes.inventoryItem.unitCost': 'read_inventory',
   'nodes.inventoryItem.inventoryLevels': 'read_inventory',
   'nodes.inventoryItem.inventoryLevels.nodes.quantities': 'read_inventory',
+  discountNodes: 'read_discounts',
+  'discountNodes.nodes.discount': 'read_discounts',
+  'discountNodes.nodes.discount.codesCount': 'read_discounts',
+  'discountNodes.nodes.discount.codes': 'read_discounts',
+  'discountNodes.nodes.discount.customerGets': 'read_discounts',
+  'discountNodes.nodes.discount.customerGets.value': 'read_discounts',
+  'discountNodes.nodes.discount.customerGets.value.amount': null,
+  codeDiscountNodeByCode: 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.codesCount': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.codes': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.customerGets': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.customerGets.value': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.customerGets.value.amount': null,
   shop: null,
   currentAppInstallation: null,
   'currentAppInstallation.accessScopes': null,
@@ -197,17 +218,18 @@ const FREE = /(^|\.)(nodes|pageInfo|shopMoney|currentTotalPriceSet|totalOutstand
 
 describe('scopes', () => {
   for (const [op, document] of Object.entries(OPERATIONS)) {
-    it(`${op}: every object it reaches needs only the five scopes`, () => {
+    it(`${op}: every object it reaches needs only ${op.startsWith('Discount') ? "the discount codes' own scope" : 'the five scopes'}`, () => {
       for (const { path, leaf } of documentPaths(document)) {
         if (leaf || FREE.test(path)) continue
         expect(Object.hasOwn(SCOPE_OF, path), `${op}: ${path} isn't in the scope table`).toBe(true)
         const scope = SCOPE_OF[path]
-        if (scope !== null) expect(SHOPIFY_READ_SCOPES as readonly string[], `${op}: ${path}`).toContain(scope)
+        const allowed: readonly string[] = op.startsWith('Discount') ? [DISCOUNTS_SCOPE] : SHOPIFY_READ_SCOPES
+        if (scope !== null) expect(allowed, `${op}: ${path}`).toContain(scope)
       }
     })
   }
 
-  it('the tools between them need every one of the five', () => {
+  it('the tools between them need every one of the five, and discount codes theirs', () => {
     const used = new Set<string>()
     for (const document of Object.values(TOOL_OPERATIONS)) {
       for (const { path, leaf } of documentPaths(document)) {
@@ -215,6 +237,6 @@ describe('scopes', () => {
         if (s) used.add(s)
       }
     }
-    expect(sorted(used)).toEqual(sorted(SHOPIFY_READ_SCOPES))
+    expect(sorted(used)).toEqual(sorted([...SHOPIFY_READ_SCOPES, DISCOUNTS_SCOPE]))
   })
 })

@@ -17,6 +17,7 @@ const EQ_KEYS: Record<SearchRoot, EqField[]> = {
   products: ['status', 'sku', 'id'],
   productVariants: ['sku'],
   collections: ['id'],
+  discountNodes: ['method', 'status'],
 }
 const INSTANT_EDGE = ['0000-01-01T00:00:00Z', '0000-01-01T00:00:30Z', '9999-12-31T23:59:00Z', '9999-12-31T23:59:30Z', '9999-12-31T23:59:59Z']
 const LAST_MS = 253_402_300_799_000
@@ -51,14 +52,17 @@ function queryFor(root: SearchRoot): fc.Arbitrary<string> {
   return fc.array(fc.oneof(...clauses), { minLength: 1, maxLength: 4 }).map(cs => buildQuery(cs)!)
 }
 
+/** A field the check lets each root read: a discount's own id isn't one. */
+const NODE: Record<SearchRoot, string> = { orders: 'id', products: 'id', productVariants: 'id', collections: 'id', discountNodes: 'discount { __typename }' }
+
 const docFor = (root: SearchRoot, q: string, form: number): { doc: string; variables: Record<string, unknown> | undefined } => {
   const lit = JSON.stringify(q)
-  if (form === 0) return { doc: `query { ${root}(first: 5, query: ${lit}) { nodes { id } } }`, variables: undefined }
-  if (form === 1) return { doc: `query($q: String) { ${root}(first: 5, query: $q) { nodes { id } } }`, variables: { q } }
-  return { doc: `query($q: String = ${lit}) { ${root}(first: 5, query: $q) { nodes { id } } }`, variables: {} }
+  if (form === 0) return { doc: `query { ${root}(first: 5, query: ${lit}) { nodes { ${NODE[root]} } } }`, variables: undefined }
+  if (form === 1) return { doc: `query($q: String) { ${root}(first: 5, query: $q) { nodes { ${NODE[root]} } } }`, variables: { q } }
+  return { doc: `query($q: String = ${lit}) { ${root}(first: 5, query: $q) { nodes { ${NODE[root]} } } }`, variables: {} }
 }
 
-const cases = fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants').chain(root =>
+const cases = fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants', 'discountNodes').chain(root =>
   fc.tuple(fc.constant(root), queryFor(root), fc.integer({ min: 0, max: 2 })),
 )
 

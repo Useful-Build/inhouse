@@ -10,7 +10,8 @@ import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
 import { png, tEXt } from '../files-io/testing/images.ts'
 import { libraryStore } from '../files/store.ts'
-import { IMAGE_MODELS } from '../model/image-models.ts'
+import { IMAGE_MODEL_OF, IMAGE_MODELS } from '../model/image-models.ts'
+import type { ImageModelKey } from '../../shared/contract/settings-table.ts'
 import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
 import { dayFrom } from './day.ts'
 import { makeImages, removeBackgrounds, type ImageDeps, type ImagesAsk } from './make.ts'
@@ -104,14 +105,29 @@ it('a route that turns out not to be set up when the request is made costs nothi
   expect([booked(w), await rows(), w.refusals]).toEqual([[[0, false]], [], []])
   expect(w.logs).toContainEqual({ event: 'image_call_failed', model: MUSE.id, route: 'direct', error: expect.stringContaining('PreSendError'), ms: 0 })
 })
+const DIRECT = Object.values(IMAGE_MODELS).filter(m => m.route === 'direct')
+it("there is a model on the direct route to hold the next rules to", () => expect(DIRECT).not.toEqual([]))
 it("a refusal of Muse's own key is Muse's alone, even where it's the brand's default: nothing of it is kept for Settings, and nothing is charged", async () => {
-  const ownKey = [orError(401, 'User not found.'), orError(402, 'Insufficient credits. Add more using https://openrouter.ai/credits'), orError(403, 'Key limit exceeded', { limit_source: 'openrouter_key_limit', remedy_hint: 'x' })]
-  for (const upstream of ownKey) {
-    const w = world(upstream, { choices: { ...NO_IMAGE_CHOICES, default: 'muse' } })
-    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual(['setup'])
-    expect(w.refusals).toEqual([])
-    expect(booked(w)).toEqual([[0, false]])
+  const ownKey = [orError(401, 'User not found.'), orError(402, 'Insufficient credits. Add more using https://openrouter.ai/credits'), orError(403, 'Forbidden'), orError(403, 'Key limit exceeded', { limit_source: 'openrouter_key_limit', remedy_hint: 'x' })]
+  // Held for whatever takes this route, Muse or a later model.
+  for (const model of DIRECT) {
+    for (const upstream of ownKey) {
+      const w = world(upstream, { choices: { ...NO_IMAGE_CHOICES, default: (Object.keys(IMAGE_MODEL_OF) as ImageModelKey[]).find(k => IMAGE_MODEL_OF[k] === model.id)! } })
+      expect(madeOf(await makeImages(run(), ask({ model }), w.d)).failed, model.id).toEqual(['key'])
+      expect(w.refusals, model.id).toEqual([])
+      expect(booked(w), model.id).toEqual([[0, false]])
+    }
   }
+})
+it.each(DIRECT)("a key trouble $name's provider passes on isn't said to be the model's own key", async model => {
+  const w = world(orError(401, 'Provider returned error', { provider_name: 'Meta', provider_code: 'invalid_api_key' }))
+  expect(madeOf(await makeImages(run(), ask({ model }), w.d)).failed).toEqual(['service'])
+  expect(w.refusals).toEqual([])
+})
+it.each(DIRECT)("a 403 with no word from OpenRouter, such as a block page, isn't blamed on $name's key", async model => {
+  const w = world(async () => new Response('<html>Access denied</html>', { status: 403 }))
+  expect(madeOf(await makeImages(run(), ask({ model }), w.d)).failed).toEqual(['service'])
+  expect([w.refusals, booked(w)]).toEqual([[], [[0, false]]])
 })
 it("a Muse picture says nothing of the gateway's key: a refusal kept for Settings stays until a model on the gateway makes one", async () => {
   const w = world(pictures)

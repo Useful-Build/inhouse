@@ -96,7 +96,7 @@ function shopifyWorld(opts: {
 describe('WriteGateway schema & operation checks', () => {
   it('refuses unknown operations with unknown_tool and sent: no', async () => {
     const w = shopifyWorld()
-    for (const op of ['shopify.order.refund', 'shopify.order.cancel', 'slack.dm.send', 'orders_update']) {
+    for (const op of ['shopify.order.refund', 'shopify.order.delete', 'slack.dm.send', 'orders_update']) {
       const r = await runWriteAction(w.deps, { ...baseShopifyReq(), operation: op as never })
       expect(WriteResultSchema.safeParse(r).success).toBe(true)
       expect(r).toMatchObject({ ok: false, error: { code: 'unknown_tool' }, sent: 'no' })

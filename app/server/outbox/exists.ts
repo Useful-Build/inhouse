@@ -25,8 +25,8 @@ export async function turnOver(turnLive: ((turnId: string) => Promise<boolean>) 
   return !(await turnLive(ctx.invocation.turnId))
 }
 
-export const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal['refused']['reason']): OutboxRefusal =>
-  ({ refused: { code, ...(reason ? { reason } : {}) } })
+export const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal['refused']['reason'], detail?: string): OutboxRefusal =>
+  ({ refused: { code, ...(reason ? { reason } : {}), ...(detail === undefined ? {} : { detail }) } })
 
 /** A purchase order is Inhouse's own: its record says whether it was made, and its units count as on their way only then. */
 export const matchesOrderRecord = async (db: D1Database, row: Pick<OutboxActionRow, 'id' | 'operation'>, outcome: 'sent' | 'failed'): Promise<boolean> =>

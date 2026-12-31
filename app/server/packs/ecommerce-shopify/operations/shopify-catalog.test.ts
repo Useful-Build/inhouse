@@ -24,7 +24,7 @@ const PRICES = 'shopify.product.change_prices', TEXT = 'shopify.product.edit_tex
 const facts = (o: Partial<ResolveFacts> = {}): ResolveFacts => ({
   nowMs: 1,
   accounts: { shopify: { accountId: 'shopify:store', connectedAtMs: 10, connected: true, paused: false, label: 'Shopify (Store A)', shop: 'store-a', currency: 'USD' }, slack: null },
-  listedChannels: [], connections: [], largestPriceDrop: priceDropLimit(undefined), ...o,
+  listedChannels: [], connections: [], largestPriceDrop: priceDropLimit(undefined), discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 }, ...o,
 })
 const priced = (n: number, from: number, to: number) => ({ productId: P(n), variants: [{ variantId: V(n), price: { from, to } }] })
 const many = (n: number) => ({ currency: 'USD', products: Array.from({ length: n }, (_, i) => priced(i + 1, 4000, 3200)) })

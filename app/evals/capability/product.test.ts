@@ -44,8 +44,8 @@ function fakeSql(db: Db): RunSql & { log: string[] } {
     if (sql.startsWith('SELECT turn_id FROM routine_slots')) return (db.slotTurns ?? []).map((turn_id) => ({ turn_id }))
     if (sql.includes('FROM routine_slots WHERE state IN')) return [{ n: db.openSlots?.() ?? 0 }]
     if (sql.includes('FROM usage_turns')) return [{ n: db.unsettled?.() ?? 0 }]
-    if (sql.startsWith('SELECT id, creator_id FROM routines')) return Object.entries(db.creators ?? {}).map(([id, creator_id]) => ({ id, creator_id }))
-    if (sql.includes('FROM routines')) return db.liveRoutine ? [{ id: 'r_left', rev: 2, name: 'Monday stock', instruction: 'post', deleted_at_ms: null }] : []
+    if (sql.startsWith('SELECT id, creator_id, instruction FROM routines')) return Object.entries(db.creators ?? {}).map(([id, creator_id]) => ({ id, creator_id, instruction: 'Post to #ops.' }))
+    if (sql.includes('FROM routines')) return db.liveRoutine ? [{ id: 'r_left', rev: 2, name: 'Monday stock', instruction: 'post', description: null, deleted_at_ms: null }] : []
     if (sql.includes('FROM notices')) return []
     throw new Error(`unexpected SQL: ${sql}`)
   }) as unknown as RunSql & { log: string[] }
@@ -438,7 +438,7 @@ describe('routines (route 52, route 86, N87.6)', () => {
     await r.target.prepare([CAP_01])
     const s = await r.target.start(CAP_01, { rep: 1 })
     const ev = await s.evidence([], { job: null })
-    expect(ev.routines).toEqual([{ id: 'r_mon', name: 'Monday low stock', what: 'Post products under 25 to #ops', freq: 'Weekly', day: 'Monday', time: '08:00', enabled: true, creatorId: 'm_ask', runs: [{ at: '2026-12-02T10:00:00.000Z', outcome: 'done', manual: true }] }])
+    expect(ev.routines).toEqual([{ id: 'r_mon', name: 'Monday low stock', what: 'Post products under 25 to #ops', instruction: 'Post to #ops.', freq: 'Weekly', day: 'Monday', time: '08:00', enabled: true, creatorId: 'm_ask', runs: [{ at: '2026-12-02T10:00:00.000Z', outcome: 'done', manual: true }] }])
   })
 
   it('a routine of the repeat with no creator row stops the evidence, loud', async () => {

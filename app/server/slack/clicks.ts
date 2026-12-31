@@ -114,9 +114,9 @@ async function press(c: Pick<WebhookContext, 'env' | 'requestId' | 'nowMs'>, sto
     ...(shown.upTo === undefined ? {} : { upTo: shown.upTo, totals: { records: shown.records, units: shown.units } }), ...(shown.steps === undefined ? {} : { steps: shown.steps }),
   }))
   if ('action' in change) return
-  const { code, reason } = change.refused
+  const { code, reason, detail } = change.refused
   if (code !== 'conflict') return notTheirs()
   if (reason === 'paused') return privately(d, at, words.pausedAnswerText())
-  if (reason === 'over_limit') return privately(d, at, words.overLimitText())
+  if (reason === 'over_limit') return privately(d, at, words.overLimitText(detail))
   if (!(await over(await cardRow(c.env.DB, shown.id)))) return changed()
 }

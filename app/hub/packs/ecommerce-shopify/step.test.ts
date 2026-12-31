@@ -27,6 +27,7 @@ const HAND_CASES: LiveCase[] = [
   { name: 'orders two pages', tool: 'orders_search', input: { first: 3 }, pages: 2 },
   { name: 'orders paid unfulfilled', tool: 'orders_search', input: { financialStatus: 'paid', fulfillmentStatus: 'unfulfilled', first: 20 } },
   { name: 'order 1001', tool: 'order_get', input: { name: '#1001' } },
+  { name: 'tracking of 1004', tool: 'order_tracking_get', input: { name: '#1004' } },
   { name: 'refunds', tool: 'refunds_search', input: { createdFrom: '2026-11-19T00:00:00Z', sku: 'HX-0062' } },
   { name: 'returns', tool: 'returns_search', input: { first: 1 }, pages: 3 },
   { name: 'products low', tool: 'products_search', input: { stockBelow: 1 } },

@@ -5,7 +5,7 @@
 import { stripFixed } from '../today/words.ts'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { MAX_TEAM_ROUTINES } from '../../shared/contract/keys.ts'
-import type { AuditArgs } from '../../shared/contract/audit.ts'
+import type { AuditArgs, RoutineChange } from '../../shared/contract/audit.ts'
 import type { RoutineRunOutcome } from '../../shared/contract/routines.ts'
 import { recordActivity } from '../activity/store.ts'
 import type { ActivityTemplateId } from '../activity/templates.ts'
@@ -94,6 +94,8 @@ async function whyNot(db: D1Database, id: string, ifRev: number, at: At, deleted
 export interface NewRoutine extends StoredSchedule {
   name: string
   instruction: string
+  /** What it does, in one plain sentence for a person. */
+  description: string
   missed: 'skip' | 'catch_up'
   /** Whether it is saved on (`personAsking`). */
   enabled: boolean
@@ -125,11 +127,11 @@ export async function createRoutine(db: D1Database, n: NewRoutine, at: At, sourc
   const stamp = writeStamp(at.requestId)
   const [made] = await db.batch([
     db.prepare(
-      `INSERT INTO routines (id, origin, kind, name, instruction, prompt_ref, days_mask, hour, minute, more_times, month_day, missed, need, enabled,
+      `INSERT INTO routines (id, origin, kind, name, instruction, description, prompt_ref, days_mask, hour, minute, more_times, month_day, missed, need, enabled,
           creator_id, instruction_by, source_chat_id, checked_until_ms, created_at_ms, updated_at_ms, rev, req_id)
-        SELECT ?, 'team', 'agent', ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 1, ?
+        SELECT ?, 'team', 'agent', ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 1, ?
         WHERE (${LIVE_TEAM_COUNT}) < ? RETURNING *`,
-    ).bind(id, n.name, n.instruction, n.days_mask, n.hour, n.minute, n.more_times, n.month_day, n.missed, n.enabled ? 1 : 0, at.actorId, at.actorId, sourceChatId, at.nowMs, at.nowMs, at.nowMs, stamp, MAX_TEAM_ROUTINES),
+    ).bind(id, n.name, n.instruction, n.description, n.days_mask, n.hour, n.minute, n.more_times, n.month_day, n.missed, n.enabled ? 1 : 0, at.actorId, at.actorId, sourceChatId, at.nowMs, at.nowMs, at.nowMs, stamp, MAX_TEAM_ROUTINES),
     routineAudit(db, at, { action: 'routine.created', routineId: id }, id, stamped(id, stamp)),
     personLine(db, 'routine_made', at, `${id}|created`, stamped(id, stamp)),
   ])
@@ -139,6 +141,7 @@ export async function createRoutine(db: D1Database, n: NewRoutine, at: At, sourc
 
 export interface RoutinePatch extends Partial<StoredSchedule> {
   instruction?: string
+  description?: string
   missed?: 'skip' | 'catch_up'
   enabled?: boolean
 }
@@ -149,20 +152,24 @@ export type UpdateOutcome = Exclude<WriteOutcome, { ok: RoutineRow }> | { ok: Ro
 /**
  * An edit by the creator or an Admin, against `ifRev`. `routine.updated` names what changed besides on/off; a change of
  * on/off is its own `routine.enabled` line. An edit that changes nothing writes nothing. A system routine
- * runs its `prompt_ref`, never its instruction, so an instruction for one is refused; its schedule,
- * missed-run rule and switch stay editable.
+ * runs its `prompt_ref`, never its instruction, and has a fixed description, so either for one is refused; its schedule,
+ * missed-run rule and switch stay editable. A new instruction with no description clears the old one: it may no longer be
+ * what the routine does.
  */
 export async function updateRoutine(db: D1Database, id: string, ifRev: number, p: RoutinePatch, at: At): Promise<UpdateOutcome> {
   const r = await readRoutine(db, id)
   if (!r || r.deleted_at_ms !== null) return { refused: 'not_found' }
-  if (r.origin === 'system' && p.instruction !== undefined) return { refused: 'system_instruction' }
+  if (r.origin === 'system' && (p.instruction !== undefined || p.description !== undefined)) return { refused: 'system_instruction' }
   const next = {
-    instruction: p.instruction ?? r.instruction, days_mask: p.days_mask ?? r.days_mask, hour: p.hour ?? r.hour,
+    instruction: p.instruction ?? r.instruction,
+    description: p.description ?? (p.instruction !== undefined && p.instruction !== r.instruction ? null : r.description),
+    days_mask: p.days_mask ?? r.days_mask, hour: p.hour ?? r.hour,
     minute: p.minute ?? r.minute, more_times: p.more_times === undefined ? r.more_times : p.more_times,
     month_day: p.month_day === undefined ? r.month_day : p.month_day, missed: p.missed ?? r.missed, enabled: p.enabled === undefined ? r.enabled : p.enabled ? 1 : 0,
   }
-  const changed: ('instruction' | 'schedule' | 'missed')[] = []
+  const changed: RoutineChange[] = []
   if (next.instruction !== r.instruction) changed.push('instruction')
+  if (next.description !== r.description) changed.push('description')
   if (next.days_mask !== r.days_mask || next.hour !== r.hour || next.minute !== r.minute || next.more_times !== r.more_times || next.month_day !== r.month_day) changed.push('schedule')
   if (next.missed !== r.missed) changed.push('missed')
   const enabledChanged = next.enabled !== r.enabled
@@ -180,12 +187,12 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   const instructionChanged = changed.includes('instruction') ? 1 : 0
   const stmts = [
     db.prepare(
-      `UPDATE routines SET instruction = ?, days_mask = ?, hour = ?, minute = ?, more_times = ?, month_day = ?, missed = ?, enabled = ?,
+      `UPDATE routines SET instruction = ?, description = ?, days_mask = ?, hour = ?, minute = ?, more_times = ?, month_day = ?, missed = ?, enabled = ?,
           more_days_mask = CASE WHEN ? = 1 THEN NULL ELSE more_days_mask END,
           instruction_by = CASE WHEN ? = 1 THEN ? ELSE instruction_by END,
           checked_until_ms = CASE WHEN ? = 1 THEN ? ELSE checked_until_ms END, updated_at_ms = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND deleted_at_ms IS NULL AND ${MAY_MANAGE} RETURNING *`,
-    ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, scheduleChanged, instructionChanged, at.actorId, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
+    ).bind(next.instruction, next.description, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, scheduleChanged, instructionChanged, at.actorId, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
   ]
   if (changed.length > 0) stmts.push(routineAudit(db, at, { action: 'routine.updated', routineId: id, changed }, id, stamped(id, stamp)))
   // A new instruction ends every grant made for the old one.

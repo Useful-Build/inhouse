@@ -3,9 +3,11 @@
 // A new pack adds its operation files here and its keys to its data in shared/packs.
 import type { OperationEntry } from '../outbox/operations/types.ts'
 import { shopifyChangePrices, shopifyCollectionAdd, shopifyCollectionRemove, shopifyEditText } from './ecommerce-shopify/operations/shopify-catalog.ts'
+import { shopifyDiscountCreate, shopifyDiscountEnd } from './ecommerce-shopify/operations/shopify-discount.ts'
 import { shopifyDraftOrderCreate } from './ecommerce-shopify/operations/shopify-draft-order-create.ts'
 import { shopifyInventoryReduce } from './ecommerce-shopify/operations/shopify-inventory-reduce.ts'
 import { shopifyInventoryRestock } from './ecommerce-shopify/operations/shopify-inventory-restock.ts'
+import { shopifyOrderCancel } from './ecommerce-shopify/operations/shopify-order-cancel.ts'
 import { shopifyOrderHold, shopifyOrderReleaseHold } from './ecommerce-shopify/operations/shopify-order-hold.ts'
 import { shopifyOrderTagAdd } from './ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import { shopifyOrderTagRemove } from './ecommerce-shopify/operations/shopify-order-tag-remove.ts'
@@ -25,6 +27,9 @@ export const PACK_OPERATIONS: readonly OperationEntry[] = [
   shopifyResumeSelling,
   shopifyOrderHold,
   shopifyOrderReleaseHold,
+  shopifyOrderCancel,
+  shopifyDiscountCreate,
+  shopifyDiscountEnd,
   shopifyChangePrices,
   shopifyEditText,
   shopifyCollectionAdd,

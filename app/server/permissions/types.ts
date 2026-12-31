@@ -3,6 +3,7 @@
 // pure and property-tested; `claimGuardSql` states the same rules for the outbox's claim.
 import type { Guardrail } from '../../shared/contract/permissions.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
+import type { DiscountLimits } from '../../shared/contract/settings-table.ts'
 import type { NamedCalls, ToolSpend } from '../../shared/spend.ts'
 import type { CeilingOperationKey, WriteOperationKey } from '../../shared/packs/installed.ts'
 import type { AccountConnector, Effects } from '../outbox/operations/types.ts'
@@ -174,6 +175,11 @@ export interface ResolveFacts {
   connections: readonly ConnectionFacts[]
   /** The most one price may drop in one change, in percent (`t:price_drop`). */
   largestPriceDrop: number
+  /**
+   * What a new discount code may have at most: percent off (its ceiling's largest call), uses in all (`t:discount_uses`) and
+   * days until it ends (`t:discount_days`).
+   */
+  discounts: DiscountLimits & { percentMax: number }
 }
 
 /**

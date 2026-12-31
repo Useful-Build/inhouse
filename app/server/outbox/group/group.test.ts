@@ -75,6 +75,21 @@ describe('storing the steps (failure 1)', () => {
     expect(await ask([refund(1, 1, 500), refund(2, 1)])).toMatchObject({ outcome: 'waiting' })
   })
 
+  it('a card takes one order cancel at most: a second, for any order, stores nothing; one beside another kind of step is a card', async () => {
+    await ceiling(db, 'shopify.order.cancel', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    const cancel = (order: number, more: Record<string, unknown> = {}): Proposed => ({ operation: 'shopify.order.cancel', args: { orderId: `gid://shopify/Order/${order}`, reason: 'customer', restock: true, ...more } })
+    const ask = (steps: Proposed[]) => port(db, clock).requestSteps(requestCtx({ nowMs: now, chatId: FIX }), steps)
+    for (const steps of [[cancel(9001), cancel(9002)], [tag([1]), cancel(9001), cancel(9001, { restock: false })], [cancel(9001), tag([1]), cancel(9003, { reason: 'fraud' })]]) {
+      const r = await ask(steps)
+      expect(r).toMatchObject({ outcome: 'refused', reason: 'invalid_args', step: steps.length })
+      if (r.outcome === 'refused') expect(r.text).toContain('A card cancels one order at most, and an earlier step already cancels one, so nothing was asked or sent.')
+    }
+    expect(await rows()).toBe(0)
+    const one = await ask([tag([1]), cancel(9001)])
+    expect(one).toMatchObject({ outcome: 'waiting' })
+    expect(await rows()).toBe(2)
+  })
+
   it('each step is the row its own call would have made, in order, a step of many records a batch', async () => {
     const proposed = [tag([1]), tag(range(5, 10)), tag([2], 'late')]
     const card = await cardWith(db, clock, proposed)
@@ -304,6 +319,15 @@ describe('what a yes covers (failure 4)', () => {
     const single = await port(db, clock).request(requestCtx({ nowMs: now, chatId: FIX }), tag([9]), { mode: 'tool' })
     if (single.outcome !== 'waiting') throw new Error(single.outcome)
     expect(await answer(single.action.id, { ifRev: single.action.rev, steps: 1 })).toMatchObject({ refused: { code: 'invalid' } })
+    expect(await statesOf(db, card.id)).toEqual(['waiting', 'waiting'])
+  })
+
+  it('a step past a limit an Admin lowered since is refused with the limit, and no step is approved', async () => {
+    await ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 50 })
+    const code = { operation: 'shopify.discount.create', args: { code: 'WINTER20', percentOff: 20, endsAt: new Date(now + 86_400_000).toISOString(), usageLimit: 500 } } as const
+    const card = await cardWith(db, clock, [tag([1]), code])
+    await ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 2, unitsMax: 10 })
+    expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toMatchObject({ refused: { code: 'conflict', reason: 'over_limit', detail: expect.stringContaining('at most 10% off') } })
     expect(await statesOf(db, card.id)).toEqual(['waiting', 'waiting'])
   })
 

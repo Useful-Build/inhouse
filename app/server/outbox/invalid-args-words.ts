@@ -67,6 +67,7 @@ const CUSTOM_WORDS: Readonly<Record<string, string>> = {
   'Not a currency': 'isn’t valid: not a currency',
   'Refund at least one line or the shipping': 'isn’t valid: refund at least one line or the shipping',
   'Nothing to restock': 'isn’t valid: nothing to restock',
+  'It ends after it starts': 'isn’t valid: it ends after it starts',
   'Each line says restockAs with a restock, and only then': 'isn’t valid: each line says restockAs with a restock, and only then',
   'Nothing changes': 'changes nothing: from and to are the same',
   'Name the price or the compare-at price to change': 'isn’t valid: name the price or the compare-at price to change',

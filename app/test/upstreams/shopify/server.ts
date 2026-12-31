@@ -6,7 +6,7 @@
 // Bundled into the hub's TEST build through app/hub/testing/index.ts, so: no npm package, relative imports and runtime
 // globals only; no clock and no randomness (every answer is a function of the dataset and the request).
 import { CARD_STOCK_QUERY, documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/packs/ecommerce-shopify/documents.ts'
-import { checkDataset, type CollectionNode, type Dataset, type MoneyBag, type OrderNode, type ProductNode } from './dataset.ts'
+import { checkDataset, type CollectionNode, type Dataset, type DiscountNode, type MoneyBag, type OrderNode, type ProductNode } from './dataset.ts'
 import { parseQuery } from './query.ts'
 
 /** Found in the test bundle, never in the deployable one (the orchestrator's bundle scan looks for this exact value). */
@@ -34,7 +34,8 @@ export type ShopifyUpstreamOptions = {
 // error, which the fake answers as a GraphQL error.
 
 type Arg = { var: string } | { value: unknown }
-export type Field = { name: string; args: Record<string, Arg>; selections: Field[] | null }
+/** `on`: the type of the inline fragment the field sits in. */
+export type Field = { name: string; args: Record<string, Arg>; selections: Field[] | null; on?: string }
 
 class GqlError extends Error {
   readonly code: string
@@ -102,8 +103,8 @@ class Parser {
       if (this.peek() === '...') {
         this.next()
         this.expect('on')
-        this.next()
-        out.push(...this.selections())
+        const on = this.next()
+        out.push(...this.selections().map(f => ({ ...f, on })))
         continue
       }
       const name = this.next()
@@ -232,6 +233,8 @@ function orderMatches(o: OrderNode, c: Clause): boolean {
         case 'id':
           hit = numberOf(o.id) === c.value
           break
+        default:
+          throw new GqlError(`orders can't filter on ${c.field}`, 'INVALID_SEARCH')
       }
       return c.negate ? !hit : hit
     }
@@ -278,6 +281,12 @@ function variantMatches(v: VariantRow, c: Clause): boolean {
   return v.sku !== null && lower(v.sku) === lower(c.value)
 }
 
+function discountMatches(n: DiscountNode, c: Clause): boolean {
+  if (c.kind !== 'eq') return false
+  if (c.field === 'method') return c.value === 'code'
+  return c.field === 'status' && lower(n.discount.status) === c.value
+}
+
 const idNumber = (gid: string) => BigInt(gid.slice(gid.lastIndexOf('/') + 1))
 const cmpId = (a: { id: string }, b: { id: string }) => {
   const x = idNumber(a.id)
@@ -297,6 +306,7 @@ const SORTS: Record<string, { default: string; keys: Record<string, (r: Row) => 
   },
   productVariants: { default: 'ID', keys: { ID: () => 0 } },
   collections: { default: 'ID', keys: { ID: () => 0, TITLE: r => lower(r.title as string) } },
+  discountNodes: { default: 'CREATED_AT', keys: { CREATED_AT: r => Date.parse(r.createdAt as string) } },
 }
 
 function b64url(s: string): string {
@@ -320,6 +330,7 @@ function checkClauses(root: string, clauses: Clause[]): void {
     }
     if (root === 'products') return c.kind === 'phrase' || c.kind === 'below' || (c.kind === 'eq' && (c.field === 'status' || c.field === 'id'))
     if (root === 'collections') return c.kind === 'phrase' || (c.kind === 'eq' && c.field === 'id' && !c.negate)
+    if (root === 'discountNodes') return c.kind === 'eq' && !c.negate && (c.field === 'method' || (c.field === 'status' && ['active', 'scheduled', 'expired'].includes(c.value)))
     return c.kind === 'eq' && c.field === 'sku' && !c.negate
   }
   for (const c of clauses) if (!ok(c)) throw new GqlError(`${root} can't filter on ${c.kind === 'eq' || c.kind === 'range' || c.kind === 'below' ? c.field : c.kind}`, 'INVALID_SEARCH')
@@ -348,7 +359,9 @@ function resolveRoot(d: Dataset, f: Field, variables: Record<string, unknown>) {
     rows = (d.collections ?? []).filter(c => parsed.clauses.every(x => collectionMatches(c, x))).map(({ productIds, ...c }) => ({
       ...c, productsCount: { count: productIds.length }, products: { nodes: productIds.flatMap(id => d.products.filter(p => p.id === id)) },
     }))
-  } else {
+  }
+  else if (f.name === 'discountNodes') rows = (d.discounts ?? []).filter(n => parsed.clauses.every(c => discountMatches(n, c)))
+  else {
     const all: VariantRow[] = d.products.flatMap(p => p.variants.nodes.map(v => ({ ...v, product: { id: p.id, title: p.title, status: p.status } })))
     rows = all.filter(v => parsed.clauses.every(c => variantMatches(v, c))) as unknown as Row[]
   }
@@ -391,6 +404,8 @@ function project(value: unknown, fields: Field[], variables: Record<string, unkn
   const src = value as Record<string, unknown>
   const out: Record<string, unknown> = {}
   for (const f of fields) {
+    // Where the recording says its type, a fragment on another type adds nothing, as Shopify answers.
+    if (f.on !== undefined && src.__typename !== undefined && src.__typename !== f.on) continue
     const v = src[f.name]
     if (v === undefined) throw new GqlError(`${path}.${f.name} isn't in the recording`, 'RE_RECORD_NEEDED')
     if (f.selections === null) {
@@ -432,7 +447,13 @@ function execute(d: Dataset, granted: readonly string[], fields: Field[], variab
     }
     else if (f.name === 'currentAppInstallation') {
       data[f.name] = project({ accessScopes: granted.map(handle => ({ handle })) }, f.selections, variables, f.name)
-    } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants' || f.name === 'collections') {
+    } else if ((f.name === 'discountNodes' || f.name === 'codeDiscountNodeByCode') && !granted.includes('read_discounts')) {
+      throw new GqlError('Access denied for discountNodes field. Required access: `read_discounts` access scope.', 'ACCESS_DENIED')
+    } else if (f.name === 'codeDiscountNodeByCode') {
+      const code = lower(argValue(f, 'code', variables) as string)
+      const found = (d.discounts ?? []).find(n => n.discount.codes.nodes.some(x => lower(x.code) === code))
+      data[f.name] = project(found ? { codeDiscount: found.discount } : null, f.selections, variables, f.name)
+    } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants' || f.name === 'collections' || f.name === 'discountNodes') {
       data[f.name] = project(resolveRoot(d, f, variables), f.selections, variables, f.name)
     } else throw new GqlError(`root ${f.name} isn't recorded`, 'BAD_REQUEST')
   }
@@ -458,7 +479,7 @@ const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> 
   RefundsSearch: ['97532501', 'e8d2d6fd'],
   ProductsSearch: ['3c181229', 'c08b0d0c'],
   InventoryLevelsGet: ['11073517', '0de5e126'],
-  RecordOrders: ['149abf6b', '5d2904b4'],
+  RecordOrders: ['149abf6b', '7f180d98'],
   RecordProducts: ['b73d1953', 'ad06a3c2'],
 }
 
@@ -467,7 +488,7 @@ const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> 
  * answers with what withLaterFields and withStockFields fill in. A change to one fails loud, as above.
  */
 const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = {
-  StockSalesPage: '69400938', StockLevelsPage: 'c615847e', ProductGet: 'b569272e', CollectionsSearch: 'ea2836e1', CollectionGet: '1b334b87',
+  OrderTrackingGet: 'f67f6b1c', StockSalesPage: '69400938', StockLevelsPage: 'c615847e', ProductGet: 'b569272e', CollectionsSearch: 'ea2836e1', CollectionGet: '1b334b87',
 }
 
 const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
@@ -499,7 +520,8 @@ function withLaterFields(d: Dataset): Dataset {
   return {
     ...d,
     orders: d.orders.map(o => ({
-      ...o, totalOutstandingSet: outstandingOf(o), fulfillments: o.fulfillments ?? [],
+      ...o, totalOutstandingSet: outstandingOf(o),
+      fulfillments: (o.fulfillments ?? []).map(f => ({ displayStatus: f.status === 'SUCCESS' ? 'FULFILLED' : 'CANCELED', estimatedDeliveryAt: null, trackingInfo: [], ...f })),
       lineItems: { nodes: o.lineItems.nodes.map((l, i) => ({
         ...l, id: l.id ?? `gid://shopify/LineItem/${numberOf(o.id)}${String(i + 1).padStart(2, '0')}`,
         discountedUnitPriceAfterAllDiscountsSet: l.discountedUnitPriceAfterAllDiscountsSet ?? l.originalUnitPriceSet,

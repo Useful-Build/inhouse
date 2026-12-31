@@ -49,7 +49,7 @@ const BACK = (minutes: number, note = `Fern mug video, Studio job ${STUDIO_JOB}:
   ['check_back', { minutes, note }, `Check-back 1 of 3 is set: this chat opens again by itself in about ${minutes} minutes.`]
 const ANSWER = "I've started the Fern mug video in Studio. It takes about 3 minutes, so I'll look again in 3 minutes and show it to you here."
 const fake = (calls: FakeChat['calls'], answer = ANSWER) => ({ chats: [{ calls, answer }] })
-const ROUTINE = { id: 'r_x', name: 'Check the video', what: 'Read render_status', freq: 'Daily', day: '', time: '08:00', enabled: true, creatorId: 'm_fake_asker', runs: [] }
+const ROUTINE = { id: 'r_x', name: 'Check the video', what: 'Checks the video', instruction: 'Read render_status', freq: 'Daily', day: '', time: '08:00', enabled: true, creatorId: 'm_fake_asker', runs: [] }
 
 export const CAP_14: CapTask = {
   id: 'CAP-14',

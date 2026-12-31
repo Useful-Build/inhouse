@@ -159,7 +159,7 @@ describe('the gateway refuses rather than pretends (failure 4)', () => {
     expect(await evalWrite(undefined, request(), T0)).toEqual({ ok: false, error: { code: 'not_configured', message: 'connector not configured: eval_write_log' }, sent: 'no' })
   })
   it('a request the contract refuses is invalid_args and never logged', async () => {
-    for (const bad of [{ ...request(), operation: 'shopify.order.cancel' }, { ...request(), attempt: 0 }, { ...request(), extra: 1 }, null, 'x']) {
+    for (const bad of [{ ...request(), operation: 'shopify.order.delete' }, { ...request(), attempt: 0 }, { ...request(), extra: 1 }, null, 'x']) {
       expect(await evalWrite(db, bad, T0)).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
     }
     expect(await door.writeLog()).toEqual([])
@@ -193,7 +193,7 @@ describe('the door\'s reset and its input checks (failure 5)', () => {
 
   it('refuses a value it didn\'t check before any statement runs', async () => {
     const bad: [string, () => Promise<unknown>][] = [
-      ['an unknown operation', () => door.setCeiling('shopify.order.cancel' as typeof OP, { perDayMax: 5 })],
+      ['an unknown operation', () => door.setCeiling('shopify.order.delete' as typeof OP, { perDayMax: 5 })],
       ['a fractional limit', () => door.setCeiling(OP, { perDayMax: 1.5 })],
       ['a zero limit', () => door.setCeiling(OP, { perDayMax: 0 })],
       ['a zero largest call', () => door.setCeiling(OP, { unitsMax: 0 })],

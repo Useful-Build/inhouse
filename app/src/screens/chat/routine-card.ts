@@ -10,7 +10,7 @@ export interface RoutineCardView {
   kicker: string
   name: string
   when: string
-  /** What it does (the list's words once it holds the routine), or null when the card has none. */
+  /** What it does (the list's words once it holds the routine), or null when the card has none. Never `card.what`: on an older card that is the agent's instruction. */
   what: string | null
   /** The line under the schedule: the next run, "Paused" while the agent is paused, "Switched off", or nothing (deleted). */
   line: string | null
@@ -28,7 +28,7 @@ export function routineCardView(
 ): RoutineCardView {
   const kicker = card.change === 'updated' ? 'Updated routine' : 'Created routine'
   const live = from.live
-  const what = live?.what ?? card.what ?? null
+  const what = live?.what ?? card.description ?? null
   if (from.deleted) return { kicker, name: live?.name ?? card.name, when: whenOf(live ?? card), what, line: null, status: 'deleted', toggle: null }
   if (!live) {
     // A routine made in the person's own chat starts on. One saved off (made elsewhere, rewritten by someone else, or

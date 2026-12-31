@@ -17,8 +17,8 @@ const REVIVE = { revived: 'restarted', not_quarantined: 'wasn’t stuck', not_fo
 const PRIVACY_TOPIC = { 'customers/data_request': 'A customer asked for their data', 'customers/redact': 'A customer asked to be erased', 'shop/redact': 'The store asked to be erased' } as const
 
 /** What a routine edit changed, in a fixed order whatever order the line lists them. */
-const CHANGED = { instruction: 'instructions', schedule: 'schedule', missed: 'missed runs' } as const
-const CHANGED_ORDER = ['instruction', 'schedule', 'missed'] as const
+const CHANGED = { instruction: 'instructions', description: 'description', schedule: 'schedule', missed: 'missed runs' } as const
+const CHANGED_ORDER = ['instruction', 'description', 'schedule', 'missed'] as const
 const NEED = ['Watch', 'Act', 'Run'] as const
 const SET_ASIDE = { snoozed: 'snoozed an item on Today', dismissed: 'dismissed an item on Today', declined: 'declined an item on Today', done: 'marked an item on Today done' } as const
 /** A Library file type, in words (the stored type is the sniffer's). */

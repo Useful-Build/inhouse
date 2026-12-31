@@ -39,7 +39,7 @@ const OPERATION_SET: { [K in WriteOperationKey]: true } = {
   'shopify.order.tag_add': true, 'slack.channel.post': true, 'shopify.order.tag_remove': true, 'shopify.draft_order.create': true,
   'shopify.inventory.restock': true, 'shopify.inventory.reduce': true, 'shopify.refund.create': true, 'mcp.tool.call': true,
   'shopify.product.stop_overselling': true, 'shopify.product.allow_overselling': true, 'shopify.product.pause_selling': true, 'shopify.product.resume_selling': true,
-  'shopify.order.hold': true, 'shopify.order.release_hold': true, 'purchase_order.create': true,
+  'shopify.order.hold': true, 'shopify.order.release_hold': true, 'shopify.order.cancel': true, 'shopify.discount.create': true, 'shopify.discount.end': true, 'purchase_order.create': true,
   'shopify.product.change_prices': true, 'shopify.product.edit_text': true, 'shopify.collection.add_products': true, 'shopify.collection.remove_products': true,
 }
 const EFFECT_FLAGS: { [K in keyof Effects]: true } = { money: true, customer: true, destructive: true, access: true, unreviewed: true }

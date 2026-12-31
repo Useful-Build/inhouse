@@ -490,7 +490,7 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
   const current = e.code === 'conflict' && e.current ? (e.current as unknown as ActionCard) : null
   // A pause or the permission's ceiling refuses an approval while the card itself is unchanged and still waits.
   if (e.code === 'conflict' && e.reason === REASON.paused) return { text: "Your Inhouse agent is paused. Answer again once it's resumed.", current }
-  if (e.code === 'conflict' && e.reason === OVER_LIMIT) return { text: 'This is over the limit one approval can cover.', current }
+  if (e.code === 'conflict' && e.reason === OVER_LIMIT) return { text: e.detail ?? 'This is over the limit one approval can cover.', current }
   if (e.code === 'conflict') return { text: current ? 'This changed before your answer arrived. Here it is now.' : 'This changed before your answer arrived.', current }
   if (e.code === 'forbidden') return { text: "You can't answer this one.", current: null }
   if (e.code === NOT_FOUND) return { text: "This isn't there any more.", current: null }

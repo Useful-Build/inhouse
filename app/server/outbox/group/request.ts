@@ -132,7 +132,7 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
     const problem = view && entry.problem?.(r.args, view)
     if (problem) return refusedStep('invalid_args', i + 1, problem)
     const takes = entry.oncePerCard?.(r.args) ?? []
-    if (takes.some(t => taken.has(t))) return refusedStep('invalid_args', i + 1, 'An earlier step already takes part of the same line or shipping, so nothing was asked or sent. Put it in one step.')
+    if (takes.some(t => taken.has(t))) return refusedStep('invalid_args', i + 1, entry.oncePerCardRefusal ?? 'An earlier step already takes part of the same line or shipping, so nothing was asked or sent. Put it in one step.')
     takes.forEach(t => taken.add(t))
     const detail = (a: unknown) => callDetail(entry, view, a)
     // As a card of its own would be: over the bulk threshold, a batch with an item a record.

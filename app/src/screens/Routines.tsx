@@ -209,7 +209,7 @@ function RoutineRow({ it, ctx, phone, paused, actions, current }: { it: Item; ct
           {r.builtIn && <Badge variant="secondary" className="bg-brand-tint text-brand-text">Built in</Badge>}
           {locked && <StageTag tag={STAGE_TAGS[r.need]} />}
         </div>
-        <div className={cn('mt-px text-sm', locked ? 'text-muted-foreground' : 'text-foreground-3')}>{r.what}</div>
+        {r.what !== '' && <div data-routine-what className={cn('mt-px text-sm', locked ? 'text-muted-foreground' : 'text-foreground-3')}>{r.what}</div>}
         <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground">
           <Badge variant="secondary" data-schedule-chip>
             <Tooltip>

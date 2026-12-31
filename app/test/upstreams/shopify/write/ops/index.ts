@@ -4,8 +4,10 @@ import { fakeCardOrders, fakeCardOrdersNoCustomer, fakeCardVariants } from './ca
 import {
   fakeAddToCollection, fakeChangePrices, fakeCollectionJob, fakeCollectionProducts, fakeEditText, fakeProductText, fakeRemoveFromCollection, fakeVariantPrices,
 } from './catalog.js'
+import { fakeDiscountByCode, fakeDiscountCreate, fakeDiscountEnd } from './discount.js'
 import { fakeDraftOrderCreate } from './draft-order-create.js'
 import { fakeInventoryReduce, fakeInventoryRestock } from './inventory.js'
+import { fakeOrderCancel, fakeOrderCancelState } from './order-cancel.js'
 import { fakeOrderHold, fakeOrderParts, fakeOrderReleaseHold } from './order-hold.js'
 import { fakeAllowOverselling, fakePauseSelling, fakeProductStatus, fakeResumeSelling, fakeStopOverselling, fakeVariantPolicy } from './product.js'
 import { fakeRefundCreate, fakeRefundSuggestion, fakeShopCurrency } from './refund.js'
@@ -33,6 +35,11 @@ const OPS = [
   fakeOrderParts, // a query
   fakeOrderHold,
   fakeOrderReleaseHold,
+  fakeOrderCancelState, // a query
+  fakeOrderCancel,
+  fakeDiscountByCode, // a query
+  fakeDiscountCreate,
+  fakeDiscountEnd,
   fakeVariantPrices, // a query
   fakeChangePrices,
   fakeProductText, // a query

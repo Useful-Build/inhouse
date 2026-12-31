@@ -10,7 +10,7 @@
 // tool result, an audit line or a notice. They're Shopify's text, which a customer can choose (a name): a person reads
 // them as data on a card; the agent never reads them at all.
 import { z } from 'zod'
-import type { CardFactsRequest, CardStockIds, RefundAsk, RefundProblem } from '../../hub/index/contract.ts'
+import type { CardDiscountFacts, CardFactsRequest, CardStockIds, RefundAsk, RefundProblem } from '../../hub/index/contract.ts'
 import { DETAIL_TEXT_MAX } from '../../shared/contract/actions.ts'
 import type { ActionDetail, ActionDetailRow } from '../../shared/contract/actions.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
@@ -18,7 +18,7 @@ import { cleanChars, removeLinks } from '../../shared/notify/bound.ts'
 import type { OperationEntry } from './operations/types.ts'
 
 /** What an operation asks the store for: its orders' ids, and its variants' (or a whole product's or collection's, for its title). */
-export interface FactsWanted { orderIds: string[]; variantIds: string[]; refund?: RefundAsk; stock?: CardStockIds }
+export interface FactsWanted { orderIds: string[]; variantIds: string[]; refund?: RefundAsk; stock?: CardStockIds; discountCode?: string }
 
 /** `FactsWanted` for the store: the hub names a stock change's ids in a read of its own (do/brand-agent/card-facts.ts). */
 export type CardFactsAsk = CardFactsRequest & { stock?: CardStockIds }
@@ -50,6 +50,8 @@ export interface CardFactsView {
   refund?: RefundFacts
   /** A stock change's names, each absent when it wasn't read. */
   stock?: StockFacts
+  /** What the store has under a discount code; absent when none was asked about or it wasn't read. */
+  discount?: CardDiscountFacts
 }
 
 /** A stock change's item and location as the store names them, cleaned. */
@@ -67,6 +69,7 @@ export interface CleanCardFacts {
   variants: ({ id: string } & (VariantFacts | NotFound))[] | null
   refund?: RefundFacts
   stock?: StockFacts
+  discount?: CardDiscountFacts
 }
 
 /** Reads the facts for one request; null when the store didn't answer. Never throws. */
@@ -76,7 +79,7 @@ export type CardFactsReader = (req: CardFactsAsk) => Promise<CardFactsView | nul
 export function factsView(c: CleanCardFacts): CardFactsView {
   const orders = new Map((c.orders ?? []).map(({ id, ...f }) => [id, f as OrderFacts | OrderNotFound]))
   const variants = new Map((c.variants ?? []).map(({ id, ...f }) => [id, f as VariantFacts | NotFound]))
-  return { order: id => orders.get(id), variant: id => variants.get(id), ...(c.refund ? { refund: c.refund } : {}), ...(c.stock ? { stock: c.stock } : {}) }
+  return { order: id => orders.get(id), variant: id => variants.get(id), ...(c.refund ? { refund: c.refund } : {}), ...(c.stock ? { stock: c.stock } : {}), ...(c.discount ? { discount: c.discount } : {}) }
 }
 
 /**
@@ -147,6 +150,13 @@ const Answer = z.discriminatedUnion('ok', [
         ])).max(50),
         payments: z.array(z.object({ name: z.string().max(1000), minor: z.number().int().min(1), manual: z.boolean() })).max(10),
       }).optional(),
+      discount: z.discriminatedUnion('state', [
+        z.object({ state: z.enum(['no_permission', 'missing']) }),
+        z.object({
+          state: z.enum(['active', 'scheduled', 'ended']), percent: z.number().min(0).max(100).nullable(), endsAtMs: z.number().int().nullable(),
+          uses: z.number().int().min(0), usageLimit: z.number().int().min(0).nullable(), shared: z.boolean(),
+        }),
+      ]).optional(),
     }),
   }),
   z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
@@ -172,7 +182,7 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
   const parsed = Answer.safeParse(raw)
   if (!parsed.success) return { facts: null, why: 'malformed' }
   if (!parsed.data.ok) return { facts: null, why: parsed.data.error.code.replace(/[^a-z_]/g, '').slice(0, 40) || 'hub_error' }
-  const { orders, variants, refund } = parsed.data.value
+  const { orders, variants, refund, discount } = parsed.data.value
   const same = (asked: readonly string[], got: readonly { id: string }[] | null) =>
     got === null || (got.length === asked.length && got.every((x, i) => x.id === asked[i]))
   if (!same(req.orderIds, orders) || !same(req.variantIds, variants)
@@ -193,6 +203,7 @@ export function readCardFacts(raw: unknown, req: Pick<CardFactsRequest, 'orderId
         lines: refund.lines.map(l => (l.found ? { id: l.id, ...named(l), left: l.left } : { id: l.id, found: false as const })),
         payments: refund.payments.map(p => ({ ...p, name: cardText(p.name, DETAIL_TEXT_MAX.product) })),
       } } : {}),
+      ...(discount ? { discount } : {}),
     },
   }
 }
@@ -306,5 +317,5 @@ export function callDetail(entry: Pick<OperationEntry, 'detail' | 'facts' | 'unr
   if (rows !== null && orderIds.some(id => { const o = view?.order(id); return o?.found === false && o.outOfReach })) return { ...rows, note: outOfReachNote(orderIds.length) }
   if (rows !== null || entry.unreadNote === undefined || !entry.facts) return rows
   const wanted = entry.facts(args)
-  return wanted.orderIds.length + wanted.variantIds.length > 0 ? { rows: [], note: entry.unreadNote } : null
+  return wanted.orderIds.length + wanted.variantIds.length > 0 || wanted.discountCode !== undefined ? { rows: [], note: entry.unreadNote } : null
 }
