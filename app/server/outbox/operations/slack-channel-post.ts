@@ -54,7 +54,7 @@ export const listedChannel = (channels: readonly ListedChannel[], named: string)
 export const slackChannelPost: OperationEntry<PostArgs> & { key: 'slack.channel.post' } = {
   key: 'slack.channel.post',
   tool: 'slack_channel_post',
-  description: 'Post a message to one Slack channel the brand listed for notices. Links are removed and mentions stay silent. A person approves it first unless they chose "Always allow".',
+  description: 'Post a message to one Slack channel the brand listed for notices. Links are removed and mentions stay silent. A person approves it first unless they or an Admin set it to "Always allow".',
   promptWords: 'post a message in a Slack channel the brand listed for notices',
   pageLine: "Post a message to a listed Slack channel. Links are removed and mentions don't trigger notifications.",
   args: PostArgsSchema,

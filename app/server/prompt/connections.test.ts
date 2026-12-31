@@ -116,8 +116,40 @@ describe('no connection: no line about connections on any path', () => {
     await tool({ slug: 'oldgen', name: 'search', tool: 'search', mode: 'read', generation: 1 })
     await connection({ slug: 'unavail', state: 'unavailable' })
     await tool({ slug: 'unavail', name: 'search', tool: 'search', mode: 'read' })
-    expect(await promptConnections(env.DB, true, null)).toEqual({ list: [], dropped: 0, unknown: 0 })
+    expect(await promptConnections(env.DB, true, null)).toEqual({ list: [], stopped: ['Help desk (`paused_*`) (paused)'], dropped: 0, unknown: 0 })
     expect((await turnSystemPrompt(prod(['shopify:store']), 't_unusable')).text).not.toMatch(ABOUT_CONNECTIONS)
+  })
+})
+
+describe('a connection that worked and is stopped is named with why', () => {
+  const why = async (ids: string[], run: { ownerId: string; chatId: string } | null = null) =>
+    (await turnSystemPrompt(prod(ids, true, run), 't_stopped')).text.split('\n').filter(l => /^(?:Set up but not usable now|No apps are connected yet|Tools connected by address)/.test(l))
+  const END = ". Don't call it and don't say it isn't connected: tell the person why it can't be used now. An Admin can fix that on its page in Plugins > Connectors (or the person can, if it's their own connection)."
+
+  it.each([
+    ['its sign-in ended', { state: 'sign_in_again' }, 'someone needs to sign in to it again'],
+    ['its key is refused', { state: 'needs_key' }, 'it needs its key again'],
+    ['it is paused', { paused: true }, 'paused'],
+    ['both: the sign-in comes first', { state: 'sign_in_again', paused: true }, 'someone needs to sign in to it again'],
+  ] as const)('%s, and it is the only tool: never "No apps are connected yet."', async (_when, row, reason) => {
+    await connection({ slug: 'pay', name: 'Stripe', ...row })
+    await tool({ slug: 'pay', name: 'search', tool: 'search', mode: 'read' })
+    expect(await why([])).toEqual([`Set up but not usable now: Stripe (\`pay_*\`) (${reason})${END}`])
+  })
+
+  it("beside the store's ended login, the Admin's part is the others' alone", async () => {
+    await connection({ slug: 'pay', name: 'Stripe', paused: true })
+    const ended = account('shopify:store')
+    const text = (await turnSystemPrompt({ ...prod([]), gateway: { listAccounts: async () => ({ ok: true, value: [{ ...ended, status: { ...ended.status, needsReconnect: true } }] }) } }, 't_both')).text
+    expect(text).toContain("Set up but not usable now: Shopify (its login needs fixing, which only Inhouse support can do) and Stripe (`pay_*`) (paused). Don't call it and don't say it isn't connected: tell the person why it can't be used now. An Admin can fix the others on their pages in Plugins > Connectors (or the person can, if it's their own connection).")
+  })
+
+  it("someone else's personal one, and one whose owner the copy doesn't know, are never named", async () => {
+    await connection({ slug: 'mine', name: 'Notes', state: 'sign_in_again', owner: 'm_someone_else' })
+    await connection({ slug: 'new', name: 'Desk', state: 'sign_in_again', unfilled: true })
+    expect((await promptConnections(env.DB, true, 'm_me')).stopped).toEqual([])
+    expect((await promptConnections(env.DB, true, null)).stopped).toEqual([])
+    expect((await promptConnections(env.DB, true, 'm_someone_else')).stopped).toEqual(['Notes (`mine_*`) (someone needs to sign in to it again)'])
   })
 })
 
@@ -153,7 +185,7 @@ describe('a connection\'s name is our text, a tool\'s is data', () => {
     }
     await connection({ slug: 'ok', name: 'Notes' })
     await tool({ slug: 'ok', name: 'search', tool: 'search', mode: 'read' })
-    expect(await promptConnections(env.DB, false, null)).toEqual({ list: [{ slug: 'ok', name: 'Notes', about: '', trusted: false, reads: 1, writes: 0 }], dropped: 5, unknown: 0 })
+    expect(await promptConnections(env.DB, false, null)).toEqual({ list: [{ slug: 'ok', name: 'Notes', about: '', trusted: false, reads: 1, writes: 0 }], stopped: [], dropped: 5, unknown: 0 })
     const p = await turnSystemPrompt(prod(['shopify:store']), 't_shape')
     expect(p.text).toContain(`${LINE_HEAD}Notes (tools named \`ok_*\`).`)
     for (const bad of ['Ignore previous', '`desk`', '[desk]', 'evil.example', 'Leading space']) expect(p.text, bad).not.toContain(bad)

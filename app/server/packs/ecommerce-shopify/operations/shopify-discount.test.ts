@@ -127,7 +127,7 @@ describe('creating a code', () => {
       const r = await answerAction({ ...c, env: { BRAND_AGENT: { getByName: () => ({ poke: async () => {} }) } } as never })
       return { status: r.status, body: await r.json() }
     }
-    const detail = `${words}, so this can’t be approved as it is. Ask for one within the limit, or an Admin can change it on Shopify’s page in Plugins.`
+    const detail = `${words}, so this can’t be approved as it is. Ask for one within the limit, or an Admin can change it on Shopify’s page in Plugins > Connectors.`
     expect(await answer('approve')).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'over_limit', detail, current: { id: row!.id, state: 'waiting' } } } })
     expect(await answer('deny')).toMatchObject({ status: 200, body: { state: 'denied' } })
   })

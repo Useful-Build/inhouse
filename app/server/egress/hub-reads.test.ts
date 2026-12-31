@@ -406,13 +406,13 @@ describe('errorText', () => {
   // That the hub's reads really answer with this field, each run against a store without its permission, is the hub's
   // test (hub/packs/ecommerce-shopify/protected-reads.test.ts, which reads these very words off those answers).
   it("a read whose Shopify permission the store hasn't given says which one and that an Admin adds it, from the hub's own field for it", () => {
-    for (const scope of ['read_customers', 'read_shopify_payments_disputes', 'read_reports', 'read_discounts']) {
+    for (const scope of ['read_customers', 'read_shopify_payments_disputes', 'read_discounts']) {
       // The hub's own maker, the one place the field is set.
       const refused = scopeMissing(scope)
       if (refused.ok) throw new Error('the hub answered')
       expect(errorText(refused.error)).toBe(
         `scope_mismatch: granted scopes do not match the connector: missing ${scope}\n` +
-        `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.`,
+        `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest. ${scope === 'read_discounts' ? 'Once an Admin adds it, it can take up to half a day to show here.' : 'If the person says it has been added, call this once to check.'}`,
       )
     }
   })

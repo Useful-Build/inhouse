@@ -21,11 +21,12 @@ export const REPORTS_SCOPE = 'read_reports'
 export const PROTECTED_SCOPES = [CUSTOMERS_SCOPE, DISPUTES_SCOPE, REPORTS_SCOPE] as const
 
 /**
- * What a read says, after what it is for, while the store hasn't given its permission: the same words as discounts_search's,
- * so the agent tells the person which permission and who adds it rather than guessing why it has no answer.
+ * What a read says, after what it is for, while the store hasn't given its permission: so the agent
+ * tells the person which permission and who adds it rather than guessing why it has no answer, and tries again once they
+ * say it's there (nothing else would notice).
  */
 export const permissionMissing = (scope: string): string =>
-  `The store hasn't given Inhouse the ${scope} permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that.`
+  `The store hasn't given Inhouse the ${scope} permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. If the person says it has been added, call this once to check.`
 
 /**
  * Nested limits, as documents.ts `LIMITS`. `found`: one more customer or order than the one wanted is asked for, to

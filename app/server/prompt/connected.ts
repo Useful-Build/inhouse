@@ -68,11 +68,14 @@ export const switchedOffLine = (names: readonly string[]): string => names.lengt
   ? `Switched off for this task: ${names[0]!}. It's still connected; don't call it and don't say it isn't connected.`
   : `Switched off for this task: ${joinNames(names)}. They're still connected; don't call them and don't say they aren't connected.`
 /**
- * v29: the built-in apps that are set up but stopped, each with why. Unnamed, the agent would say a paused store isn't
- * connected and send the person to connect it again.
+ * v29: the built-in apps that are set up but stopped, each with why; v37: and the tools connected by address. Unnamed, the
+ * agent would say a paused store isn't connected and send the person to connect it again.
  */
 export const stoppedAppsLine = (apps: readonly string[]): string =>
-  `Set up but not usable now: ${joinNames(apps)}. Don't call it and don't say it isn't connected: tell the person why it can't be used now. An admin can fix that in Plugins > Connectors.`
+  `Set up but not usable now: ${joinNames(apps)}. Don't call it and don't say it isn't connected: tell the person why it can't be used now.` +
+  (apps.every(a => a.endsWith(`(${LOGIN_BY_SUPPORT})`)) ? '' : ` ${apps.some(a => a.endsWith(`(${LOGIN_BY_SUPPORT})`)) ? 'An Admin can fix the others on their pages' : 'An Admin can fix that on its page'} in Plugins > Connectors (or the person can, if it's their own connection).`)
+/** A built-in app's ended login: its page in the product has no way to sign in, so no Admin can fix it there. */
+const LOGIN_BY_SUPPORT = 'its login needs fixing, which only Inhouse support can do'
 /**
  * The listed channels (W4's list). Since M2-N a post there is a `slack.channel.post` action (Q3 = A), so the line says
  * the agent may post only while that operation is enabled; otherwise a post reaches the bell, and it says so.
@@ -139,37 +142,47 @@ const PromptConnectionRow = { slug: ConnectionSlugSchema, name: ConnectionNameSc
  * personal ones). A row the copy hasn't been told the owner of (`owner_known = 0`) is left out and counted in `unknown`,
  * never read as everyone's: a personal connection must not be named to another person's run. Our text only, each field
  * checked again; a row whose text fails its shape is left out and counted in `dropped`. Sorted by slug.
+ * `stopped`: those that were working and are paused or whose login ended, by the same owner rule, each with why.
  */
-export async function promptConnections(db: D1Database, writes: boolean, acting: string | null): Promise<{ list: PromptConnection[]; dropped: number; unknown: number }> {
+export async function promptConnections(db: D1Database, writes: boolean, acting: string | null): Promise<NamedConnections> {
   return namePromptConnections(await readPromptRows(db), writes, acting)
 }
 
-type PromptRow = { slug: string; name: string; about: string; trusted: number; owner: string | null; owner_known: number; reads: number; writes: number }
+type NamedConnections = { list: PromptConnection[]; stopped: string[]; dropped: number; unknown: number }
 
-/** The copy's live, unpaused rows with their tool counts: it depends on neither the acting member nor the hub, so a turn starts it first. */
+/** Why a connection that was working can't be used: a login to fix comes before a pause, as for the built-in apps. */
+const STOPPED_WHY = { sign_in_again: 'someone needs to sign in to it again', needs_key: 'it needs its key again', live: 'paused' } as const
+
+type PromptRow = { slug: string; name: string; about: string; trusted: number; state: keyof typeof STOPPED_WHY; paused: number; owner: string | null; owner_known: number; reads: number; writes: number }
+
+/** The copy's rows that work or did (live, or a login that ended), with their tool counts: it depends on neither the acting member nor the hub, so a turn starts it first. */
 const readPromptRows = (db: D1Database): Promise<PromptRow[]> => all<PromptRow>(db, stmt(
-  `SELECT c.slug, c.name, c.about, c.trusted, c.owner, c.owner_known,
+  `SELECT c.slug, c.name, c.about, c.trusted, c.state, c.paused, c.owner, c.owner_known,
      COALESCE(SUM(CASE WHEN t.mode = 'read' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS reads,
      COALESCE(SUM(CASE WHEN t.mode IN ('write', 'ask') AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
    FROM tool_connections c
    LEFT JOIN tool_connection_tools t ON t.account_id = c.account_id AND t.generation = c.generation
-   WHERE c.removed IS NULL AND c.paused = 0 AND c.state = 'live'
+   WHERE c.removed IS NULL AND c.state IN ('live', 'sign_in_again', 'needs_key')
    GROUP BY c.account_id ORDER BY c.slug`,
 ))
 
-function namePromptConnections(rows: readonly PromptRow[], writes: boolean, acting: string | null): { list: PromptConnection[]; dropped: number; unknown: number } {
+function namePromptConnections(rows: readonly PromptRow[], writes: boolean, acting: string | null): NamedConnections {
   const list: PromptConnection[] = []
+  const stopped: string[] = []
   let dropped = 0
   let unknown = 0
   for (const r of rows) {
     const ok = PromptConnectionRow.slug.safeParse(r.slug).success && PromptConnectionRow.name.safeParse(r.name).success && PromptConnectionRow.about.safeParse(r.about).success
     if (!ok) { dropped++; continue }
     const c = { slug: r.slug, name: r.name, about: r.about, trusted: r.trusted === 1, reads: r.reads, writes: writes ? r.writes : 0 }
-    if (c.reads + c.writes === 0) continue
+    const works = r.state === 'live' && r.paused === 0
+    if (works && c.reads + c.writes === 0) continue
     if (r.owner_known !== 1) { unknown++; continue }
-    if (r.owner === null || (acting !== null && r.owner === acting)) list.push(c)
+    if (r.owner !== null && r.owner !== acting) continue
+    if (works) list.push(c)
+    else stopped.push(`${connectionLabel(c)} (${STOPPED_WHY[r.state]})`)
   }
-  return { list, dropped, unknown }
+  return { list, stopped, dropped, unknown }
 }
 
 /** Slack's channel name rule. A stored name outside it never reaches the prompt (it could carry prompt text). */
@@ -201,7 +214,7 @@ export function joinNames(names: readonly string[]): string {
  * account the catalog doesn't know is left out, never named by its id.
  */
 export function connectedLines(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts = false, connections: readonly PromptConnection[] = []): string {
-  return connectedParts(accounts, channels, slackPosts, connections, NONE_OFF).lines
+  return connectedParts(accounts, channels, slackPosts, connections, [], NONE_OFF).lines
 }
 
 /** The catalog's name of each connected account, once each (none for an account the catalog doesn't know). */
@@ -216,7 +229,7 @@ function stoppedApps(accounts: readonly AccountSummary[]): string[] {
     const name = catalogByAccount(a.accountId)?.name
     if (name === undefined || !a.configured || connected.includes(name)) continue
     // A login to fix comes before a pause, as Tools and a new chat say it: resuming alone wouldn't bring the app back.
-    if (a.status.state === 'failed' || (a.status.state === 'active' && a.status.needsReconnect)) stopped.set(name, 'its login needs fixing')
+    if (a.status.state === 'failed' || (a.status.state === 'active' && a.status.needsReconnect)) stopped.set(name, LOGIN_BY_SUPPORT)
     else if (a.status.state === 'active' && a.status.paused) stopped.set(name, 'paused by the team')
   }
   return [...stopped].map(([name, why]) => `${name} (${why})`).sort(byCodeUnit)
@@ -247,14 +260,15 @@ function switchedOff(accounts: readonly AccountSummary[], conns: readonly Prompt
 
 /**
  * connectedLines, with the app names its apps line names (recorded beside the turn's prompt version).
- * `off`: the connected tools switched off for this message.
+ * `stoppedConnections`: the tools connected by address that can't be used now, with why. `off`: the connected tools
+ * switched off for this message.
  */
-function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[], off: SwitchedOff): { lines: string; apps: string[]; scripts: boolean } {
+function connectedParts(accounts: readonly AccountSummary[] | null, channels: readonly string[], slackPosts: boolean, connections: readonly PromptConnection[], stoppedConnections: readonly string[], off: SwitchedOff): { lines: string; apps: string[]; scripts: boolean } {
   if (accounts === null) return { lines: '', apps: [], scripts: false }
   const names = catalogNames(accounts).sort(byCodeUnit)
   // A connected account the catalog can't name: "none" would be false, so no apps line at all (and Slack, which the
   // catalog names, isn't connected, so no channel line either).
-  const stopped = stoppedApps(accounts)
+  const stopped = [...stoppedApps(accounts), ...stoppedConnections]
   if (names.length === 0 && stopped.length === 0 && unknownConnected(accounts) > 0) return { lines: '', apps: [], scripts: false }
   // Code mode is listed while Shopify is connected (its module shares Shopify's account) and, since S-25, while a
   // trusted connection has a read tool (hub/registry/registry.ts `orTrustedConnection`): the same rule as the hub's list.
@@ -281,10 +295,10 @@ export type TurnPromptDeps = {
   /** The operations enabled for the brand. */
   operations: () => Promise<readonly WriteOperationKey[]>
   /**
-   * v7: the tools connected by address the prompt may name (`promptConnections`), and how many rows it left out.
+   * v7: the tools connected by address the prompt may name (`promptConnections`), those stopped now, and how many rows it left out.
    * Absent: none (a deps literal from before v7); `turnPromptDeps` always sets it.
    */
-  connections?: () => Promise<{ list: readonly PromptConnection[]; dropped: number; unknown?: number }>
+  connections?: () => Promise<{ list: readonly PromptConnection[]; stopped?: readonly string[]; dropped: number; unknown?: number }>
   /**
    * The tools' accounts the person switched off for this message (the run's `connectionsOff`): their tools aren't listed
    * or run this turn, so the prompt names none of them, as connected or as a connection.
@@ -366,9 +380,9 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
   // member and the connection rows are read side by side (the member and the rows are used only when a connection exists),
   // and the hub's write answer is awaited beside the rows read again after a sync, which is the only case that changes them.
   const connections = async () => {
-    if (connect === null) return { list: [], dropped: 0, unknown: 0 }
+    if (connect === null) return { list: [], stopped: [], dropped: 0, unknown: 0 }
     const [state, acting, early] = await Promise.all([connectionState(env.DB), run === null ? null : actingMemberFor(env.DB, run), readPromptRows(env.DB)])
-    if (!state.any) return { list: [], dropped: 0, unknown: 0 }
+    if (!state.any) return { list: [], stopped: [], dropped: 0, unknown: 0 }
     const now = Date.now()
     for (const [id, memo] of unfilled) if (memo.until <= now) unfilled.delete(id)
     const due = kept === undefined ? state.unfilled.filter(id => !unfilled.has(id)) : []
@@ -430,17 +444,20 @@ async function readOperations(deps: TurnPromptDeps, turnId: string, log: Log): P
   }
 }
 
-/** The connections the prompt names; a failed read names none (and so no connected write). */
-async function readConnections(deps: TurnPromptDeps, turnId: string, log: Log): Promise<readonly PromptConnection[]> {
-  if (!deps.connections) return []
+type ReadConnections = { list: readonly PromptConnection[]; stopped: readonly string[] }
+const NO_CONNECTIONS: ReadConnections = { list: [], stopped: [] }
+
+/** The connections the prompt names, working and stopped; a failed read names none (and so no connected write). */
+async function readConnections(deps: TurnPromptDeps, turnId: string, log: Log): Promise<ReadConnections> {
+  if (!deps.connections) return NO_CONNECTIONS
   try {
-    const { list, dropped, unknown } = await deps.connections()
+    const { list, stopped = [], dropped, unknown } = await deps.connections()
     if (dropped > 0) log({ event: 'prompt_connections_dropped', turnId, dropped })
     if (unknown !== undefined && unknown > 0) log({ event: 'prompt_connections_owner_unknown', turnId, unknown })
-    return list
+    return { list, stopped }
   } catch (err) {
     log({ event: 'prompt_connections_unread', turnId, error: safeError(err) })
-    return []
+    return NO_CONNECTIONS
   }
 }
 
@@ -483,13 +500,14 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     const deadline = new Promise<'timeout'>(resolve => {
       timer = setTimeout(() => { expired = true; resolve('timeout') }, PROMPT_READ_DEADLINE_MS)
     })
-    const [readOps, accounts, readConns] = await Promise.all([
+    const [readOps, accounts, connsRead] = await Promise.all([
       Promise.race([readOperations(deps, turnId, log), deadline]),
       Promise.race([readAccounts(deps, turnId, log), deadline]),
       Promise.race([readConnections(deps, turnId, log), deadline]),
     ])
     if (readOps === 'timeout') console.error({ event: 'prompt_operations_unread', turnId, code: 'timeout' })
-    if (readConns === 'timeout') console.error({ event: 'prompt_connections_unread', turnId, code: 'timeout' })
+    if (connsRead === 'timeout') console.error({ event: 'prompt_connections_unread', turnId, code: 'timeout' })
+    const { list: readConns, stopped } = connsRead === 'timeout' ? NO_CONNECTIONS : connsRead
     const off = deps.off ?? new Set<string>()
     // A built-in tool switched off for the message takes its write operations with it, as the `actions` server's list does.
     // Without the account list, which accounts those switched-off ids are can't be told: with any switched off, no built-in
@@ -497,9 +515,10 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     const offConnectors = new Set(Array.isArray(accounts) ? accounts.filter(a => off.has(a.accountId)).map(a => a.connector) : [])
     const offUnknown = !Array.isArray(accounts) && off.size > 0
     const opsUnread = readOps === 'timeout' || readOps === null
-    const ops = opsUnread || offUnknown ? [] : readOps.filter(k => !offConnectors.has(OPERATIONS[k].connector))
-    const conns = readConns === 'timeout' ? [] : readConns.filter(c => !off.has(`mcp:${c.slug}`))
-    const actions = opsUnread ? ACTIONS_UNREAD_LINE : actingLine(ops)
+    const enabled = opsUnread ? [] : readOps
+    const ops = offUnknown ? [] : enabled.filter(k => !offConnectors.has(OPERATIONS[k].connector))
+    const conns = readConns.filter(c => !off.has(`mcp:${c.slug}`))
+    const actions = opsUnread ? ACTIONS_UNREAD_LINE : actingLine(ops, [], false, false, enabled)
     const fallbackText = systemPromptV3('', actions, webText)
     const fallback: TurnPrompt = { text: fallbackText, version: fallbackText === SYSTEM_PROMPT_V2 ? 2 : SYSTEM_PROMPT_VERSION, apps: null, actions: ops.length > 0 }
     if (accounts === 'timeout') {
@@ -514,7 +533,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     // The connected tools switched off for this message, so the prompt says they're switched off rather than leave them
     // out as if never connected. An id that names no connected tool now (one disconnected since it was switched off)
     // names nothing.
-    const offTools = accounts === null ? NONE_OFF : switchedOff(accounts, readConns === 'timeout' ? [] : readConns, off)
+    const offTools = accounts === null ? NONE_OFF : switchedOff(accounts, readConns, off)
     let channels: readonly string[] = []
     if (shown !== null && deps.delivery && slackConnected(shown) && !expired) {
       const read = await Promise.race([readChannels(deps, turnId, log), deadline])
@@ -525,12 +544,12 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
         if (dropped > 0) log({ event: 'prompt_channel_names_dropped', turnId, dropped })
       }
     }
-    const { lines, apps, scripts } = connectedParts(shown, channels, ops.includes('slack.channel.post'), conns, offTools)
+    const { lines, apps, scripts } = connectedParts(shown, channels, ops.includes('slack.channel.post'), conns, stopped, offTools)
     if (lines === '') return fallback
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)
     // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected, or S-25 a trusted connection).
-    return { text: systemPromptV3(lines, opsUnread && writes.length === 0 ? actions : actingLine(ops, writes, scripts, opsUnread), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
+    return { text: systemPromptV3(lines, opsUnread && writes.length === 0 ? actions : actingLine(ops, writes, scripts, opsUnread, enabled), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
   } catch (err) {
     console.error({ event: 'prompt_build_failed', turnId, error: safeError(err) })
     return FALLBACK

@@ -90,7 +90,7 @@ const describe = (permission: string): string =>
 
 export const discountsSearch: ToolDef<Input> = {
   name: 'discounts_search',
-  description: describe(`The store hasn't given Inhouse the ${DISCOUNTS_SCOPE} permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. `),
+  description: describe(`The store hasn't given Inhouse the ${DISCOUNTS_SCOPE} permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app, and then it can take up to half a day to show here: tell the person that. `),
   withScope: { scope: DISCOUNTS_SCOPE, description: describe('') },
   mode: 'read',
   input,

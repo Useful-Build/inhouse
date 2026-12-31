@@ -645,8 +645,9 @@ Tools: what Shopify's reads tell the agent
             and ended, newest first: each one's percent or amount off, start, end, uses so far, limit on uses, whether it's once per
             customer and how many other codes share its discount. It never says which customers a code is for, nor a discount's own
             name, and leaves out automatic discounts. A connection without the optional `read_discounts` says so in the tool's own
-            words and when it's called: Shopify's refusal reaches the agent by the permission's name, with the same words
-            as the three reads below.
+            words and when it's called: Shopify's refusal reaches the agent by the permission's name, with the words
+            of the three reads below, but for one: a call can't notice a new permission here, so it says that one can
+            take up to half a day to show.
             `product_get` opens one product: its description
             (HTML), tags, search listing, up to four pictures and 25 variants a page with price and compare-at price; a
             part too long to show whole says so. `collections_search` finds collections by title and
@@ -734,7 +735,11 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             in again"), as for any other read. Only a grant that lacks the permission is refused by that permission's
             name, before any of the store's data is asked for: the agent is told nothing was read, which permission is
             missing and that an Admin adds it to Inhouse's Shopify app, so it says that to the person rather than
-            guessing. (A blocked brand's lookup stays unlisted and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
+            guessing, and calls once more when the person says it has been added. Analytics needs two things, and
+            Shopify can refuse it with `read_reports` given: both the listing and the refusal name `read_reports` and
+            level 2 protected customer data access (name, email, address and phone), and that an Admin adds them in the
+            app's settings at Shopify. Inside a script the refusal keeps the permission's name, and names
+            both needs for analytics. (A blocked brand's lookup stays unlisted and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
             (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
             exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what
@@ -748,7 +753,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             a row for every one of them in the period, oldest first, the ones nothing sold in too (zero, and no value
             for a rate), so an average over its rows is the period's; it holds up to 92 rows (a quarter of days). By
             anything else a table holds up to 50, largest first. A table cut at its limit keeps the newest days (or
-            the largest rows) and says `more: true`, so it's never read as the whole period. A script (`code_run`)
+            the largest rows) and says `more: true`, so it's never read as the whole period. Its periods are in the
+            store's own time zone and the order and sales reads' in the brand's; the tool says so, and that Shopify's
+            report numbers can differ a little from sums over orders. A script (`code_run`)
             can call chargebacks and analytics, never the customer lookup, and no script's own Shopify query can name
             a customer, dispute or analytics field, blocked or not.
             Customer details are on once the store gives the permission, and an Admin can block them: the brand's
@@ -812,7 +819,8 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             name; `discounts_search` asks for no new grant, so a `read_discounts` added since the grant is refused
             until the refresh; while a store's grant isn't known, `discounts_search` (unlike the three) still lists its
             "permission missing" words; a store that gave `read_customers` but whose app has no protected customer data access is
-            refused by Shopify itself, and the agent reads that plain rejection with no words of ours for it; a blocked
+            refused by Shopify itself, and the agent reads that plain rejection with no words of ours for it (the order
+            reads the same, for an app without level 1: Shopify documents no error code that tells that refusal apart); a blocked
             brand's agent isn't told why it has no lookup; the Permissions page lists the three rows
             whether or not the store gave the permission (the row's text says what it needs); no spec drives the
             block on the test build (the server and connector tests above hold it); fixing an order's address or note

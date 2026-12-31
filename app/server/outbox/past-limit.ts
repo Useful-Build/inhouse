@@ -14,7 +14,7 @@ export async function pastLimitNow(db: D1Database, card: OutboxActionRow, nowMs:
   const now = { discounts: await discountLimitsNow(db), nowMs }
   for (const r of limited) {
     const limit = operationEntry(r.operation)!.pastLimit!(JSON.parse(r.args_json), now)
-    if (limit !== null) return `${limit.words}, so this can’t be approved as it is. Ask for one within the limit, or an Admin can change it on Shopify’s page in Plugins.`
+    if (limit !== null) return `${limit.words}, so this can’t be approved as it is. Ask for one within the limit, or an Admin can change it on Shopify’s page in Plugins > Connectors.`
   }
   return null
 }

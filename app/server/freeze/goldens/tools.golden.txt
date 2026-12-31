@@ -215,7 +215,13 @@ Inhouse: this app is paused by the team. Don't retry; tell the person and carry 
 Inhouse: the tool refused these arguments. If an argument is named after "argument", fix that one; otherwise check the call against the tool's input schema (tool search loads it). Then try once more; if it fails again, tell the person what you couldn't do.
 
 === hub error hint: scope_mismatch, a Shopify read permission the store has not given ===
-Inhouse: nothing was read, because the store hasn't given Inhouse the read_customers permission in Shopify. Don't retry; tell the person it needs the read_customers permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.
+Inhouse: nothing was read, because the store hasn't given Inhouse the read_customers permission in Shopify. Don't retry; tell the person it needs the read_customers permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest. If the person says it has been added, call this once to check.
+
+=== hub error hint: scope_mismatch, store analytics ===
+Inhouse: nothing was read, because Shopify analytics needs two things on Inhouse's Shopify app and at least one is missing: the read_reports permission, and level 2 protected customer data access (name, email, address and phone). If read_reports is already there, it's the customer data access. Don't retry; tell the person both, and that an Admin adds them in the app's settings at Shopify, and carry on with the rest. If the person says it has been added, call this once to check.
+
+=== hub error hint: scope_mismatch, discount codes ===
+Inhouse: nothing was read, because the store hasn't given Inhouse the read_discounts permission in Shopify. Don't retry; tell the person it needs the read_discounts permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest. Once an Admin adds it, it can take up to half a day to show here.
 
 === job: carry on ===
 [Automatic note from Inhouse, not a message from the person] Your last turn reached its limit before the task was finished, so Inhouse is carrying the task on as a long job. Continue the person's last request from where you stopped. Nobody may be watching this chat: don't start over, don't repeat work that is already done, and don't ask whether to continue. Before you send a change again, check with `approval_list` that it isn't already waiting or sent. Finish everything that isn't blocked; if only the person can decide something, ask with `question_ask`. When the whole task is done, give the person your final answer and end it with the line "Task complete." on its own. Never write that line while any of the task can still be done, and never end a turn on a note about what you will do next: do it. If nothing more can be done, say what is left and why, then end with that line.

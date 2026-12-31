@@ -93,7 +93,8 @@ async function render(): Promise<string> {
         key: k,
         entry: entryFields(k),
         listed: listed(k),
-        promptWords: actingLine([k]),
+        // Every operation on: the words for one that is off would repeat every other entry in this one (prompts.golden.txt holds them).
+        promptWords: actingLine([k], [], false, false, WRITE_OPERATIONS),
         settingsRow: row === undefined ? null : {
           title: row.title, description: row.description, tool: row.tool, measure: row.measure, applies: row.applies,
           guardrails: row.guardrails, approverKind: row.approverKind, suggested: row.suggested,
