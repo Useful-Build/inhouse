@@ -77,12 +77,17 @@ Approvals: a card in its Slack thread (product)
             A connected tool's call done only in part says which part went out and which didn't, in the app too. A card
             whose message time wasn't saved loses its buttons when someone next presses it.
             An order is named as the store does (#1042), by its id only when its name isn't known.
+            A waiting card past a limit follows the app's card: it says why it can't be approved as it is and has no Approve,
+            only No, Change something and "Open in Inhouse". A card sent back to wait says why too. An Approve drawn before
+            the limit was lowered approves nothing, and whoever presses it is told why, privately.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
-            a refund), server/do/brand-agent/asks.test.ts
+            a refund, a card, a list and a fix past a limit and back within it), server/do/brand-agent/asks.test.ts
   Gaps:     a card whose post Slack took but whose answer was lost is found by its buttons before another is posted, or once its change ends; a card
             that has only an "open in Inhouse" link (a refund, a spend) has no button to find, so it isn't updated, and
             nothing can be approved from it; a lost card is looked for in its thread's last 30 messages only, so an older
-            one keeps its buttons until someone presses one.
+            one keeps its buttons until someone presses one. Changing a limit doesn't redraw the cards already in Slack: one
+            drawn before keeps its Approve (a press is refused with why), and one drawn without it gets it back only when it's
+            next drawn, so until then it's approved in Inhouse.
 
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Slack's page > Where Inhouse posts; Pause

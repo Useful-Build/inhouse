@@ -159,9 +159,11 @@ export function cardMessage(o: { card: ActionCard; came: Came; appOnly: string |
       : ['failed', 'needs_check'].includes(card.state) || (counted !== null && counted.done < counted.of) || (o.came !== null && 'part' in o.came) || card.toolError || shippedLines(card).length > 0 ? 'Open in Inhouse' : null
     return { text: plain(`${title}. ${outcome}`), blocks: [head, section(outcome), ...(look === null ? [] : [linkButton(look, page)])] }
   }
+  // Why it can't be approved as it is, or why it's asked again: the card's own sentence, as in Inhouse.
+  const why = card.lapsed === undefined ? [] : [section(card.lapsed)]
   if (appOnly !== null) {
     const text = `${appOnly} is waiting for ${admins ? 'an Admin' : 'you'}.`
-    return { text: plain(text), blocks: [section(text), section('It’s approved in Inhouse, where you see the whole card.'), linkButton('Review in Inhouse', page)] }
+    return { text: plain(text), blocks: [section(text), ...why, section('It’s approved in Inhouse, where you see the whole card.'), linkButton('Review in Inhouse', page)] }
   }
   // A header holds 150 characters; the rest of a longer title is never lost.
   const body = [...(title.length > 150 ? [title] : []), ...whatItDoes(card)]
@@ -172,12 +174,19 @@ export function cardMessage(o: { card: ActionCard; came: Came; appOnly: string |
   }
   const more = [card, ...(card.steps?.items ?? [])].some(c => c.batch !== undefined && c.batch.itemCount > c.batch.firstLines.length)
   const button = (label: string, action_id: ClickId, style?: 'primary') => ({ type: 'button', text: { type: 'plain_text', text: label }, action_id, value: JSON.stringify(shown), ...(style ? { style } : {}) })
+  // Only what the card says still works. Nothing redraws a card when a limit changes, so one with no yes also opens in
+  // Inhouse, where the yes is back as soon as the limit allows it.
+  const yes = card.can.approve || card.can.allowOnce
+  const answers = [
+    ...(yes ? [button(card.steps ? `Approve all ${card.steps.items.length} steps` : 'Approve', 'card_yes', 'primary')] : []),
+    ...(card.can.deny ? [button('No', 'card_no'), button('Change something', 'card_change')] : []),
+    ...(more ? linkButton('See them all in Inhouse', page).elements : yes ? [] : linkButton('Open in Inhouse', page).elements),
+  ]
   return {
     text: plain(title),
     blocks: [
-      head, ...(body.length === 0 ? [] : [section(body.join('\n'))]), { type: 'context', elements: [{ type: 'plain_text', text: factsOf(card) }] }, ...(admins ? [section('An Admin has to approve this.')] : []),
-      ...(o.answerable ? [{ type: 'actions', elements: [button(card.steps ? `Approve all ${card.steps.items.length} steps` : 'Approve', 'card_yes', 'primary'), button('No', 'card_no'), button('Change something', 'card_change'), ...(more ? linkButton('See them all in Inhouse', page).elements : [])] }]
-        : [linkButton('Open in Inhouse', page)]),
+      head, ...(body.length === 0 ? [] : [section(body.join('\n'))]), { type: 'context', elements: [{ type: 'plain_text', text: factsOf(card) }] }, ...why, ...(admins ? [section('An Admin has to approve this.')] : []),
+      o.answerable ? { type: 'actions', elements: answers } : linkButton('Open in Inhouse', page),
     ],
   }
 }

@@ -1,5 +1,6 @@
 // The words Inhouse says in Slack, as Slack blocks. Fixed texts of ours only: nothing a person or a tool wrote goes in one
 // without `plain`, which keeps Slack from reading it as a mention, a link or formatting.
+import { LAPSE_TEXT } from '../outbox/words.ts'
 import { SLACK_PAGE } from './link-page.ts'
 
 /** `text` is what a notification shows; `blocks` are what the thread shows. */
@@ -36,7 +37,7 @@ export const adminsOnlyText = () => says('Only an Admin can answer this one.')
 export const changedText = () => says('This card changed before your answer reached it. Read it again, then answer.')
 export const expiredText = () => says('This card has expired, so nothing was sent.')
 export const noteTooLateText = () => says('This card was answered before your change reached it. Write the change here in the thread instead.')
-export const overLimitText = (detail = 'That’s over the limit set for this kind of change, so nothing was approved.') => says(detail)
+export const overLimitText = (detail = LAPSE_TEXT.over_limit) => says(detail)
 export const pausedAnswerText = () => says('Inhouse is paused, so nothing was approved. An Admin can resume it.')
 export const fixedText = () => says('This one is fixed already.')
 export const notOnTodayText = (origin: string) => says('This one isn’t on Today any more.', openToday(origin))
