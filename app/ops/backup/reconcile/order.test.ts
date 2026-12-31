@@ -26,7 +26,7 @@ import { restore } from '../restore.ts'
 import { brandAgentRunner, confirmRestore, reconcile } from './index.ts'
 import { readRecord } from './record.ts'
 import { SKEW_MARGIN_MS } from './replay.ts'
-import { ftsStub } from './test-support.ts'
+import { ftsStub, migrations } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000
@@ -75,7 +75,7 @@ beforeAll(async () => {
 
 it('applies the removal before the replay, so deleting the restored database\'s last Admin finishes (L-a)', async () => {
   expect(await row(ids.admin)).toEqual({ status: 'active', role: 'admin', pseudonymised_at_ms: null })
-  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts, at: at(B + 60), registry })
+  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(B + 60), registry })
   if (!('ok' in out)) throw new Error(out.refused)
   expect(out.ok.reconcile?.members).toEqual({ removed: [ids.admin], roles: [] })
   expect(await row(ids.admin)).toEqual({ status: 'removed', role: 'admin', pseudonymised_at_ms: B + 60 })
@@ -123,7 +123,7 @@ it('applies SKEW_MARGIN_MS to BrandAgent recoveredAtMs and watermarkMs when reco
     durableObjects: [{ name: 'BrandAgent', recoveredAtMs: doRecovery }],
   })
   const out = await reconcile({
-    bucket: e.FILES, target: e.RESTORE_DB, restoreId: rec.restoreId, rebuildFts: ftsStub().rebuildFts,
+    bucket: e.FILES, target: e.RESTORE_DB, restoreId: rec.restoreId, migrations, rebuildFts: ftsStub().rebuildFts,
     at: at(B + 610_000), registry: doRegistry,
     runners: { BrandAgent: brandAgentRunner(recAgent as unknown as { personData(p: { personId: string; mode: 'count' | 'delete' }): Promise<PersonDataAnswer> }) },
   })

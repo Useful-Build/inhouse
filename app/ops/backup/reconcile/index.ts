@@ -1,6 +1,8 @@
 // The restore's reconcile (P8a R; plan "A restore, step by step"), run on a `restored_unreconciled` restore after G1's
 // snapshot, write and proof (steps 1 and 2, ops/backup/restore.ts). In order, each idempotent, so a refused or stopped
 // run is finished by running it again:
+//  2a. the target's applied migrations are exactly this release's (`migrations`). The import left it at the backup's, and
+//     from here this release's code reads and writes it: a skipped column, index or backfill wouldn't show by itself;
 //  2b. the FTS rebuild (C1's `rebuildAfterRestore`, ops/backup/fts/rebuild.ts): it writes
 //     `restore/<restoreId>/fts.json`, and the reconcile stops unless the call and that file both say rebuilt. It reads
 //     the record and never writes it, so the etag read before it still guards the reconcile's own write;
@@ -27,6 +29,7 @@ import { RestoreRefusal } from '../errors.ts'
 import { FtsRecordSchema, rebuildAfterRestore } from '../fts/rebuild.ts'
 import type { RebuildDeps, RebuildResult } from '../fts/rebuild.ts'
 import type { RestoreRecord } from '../manifest.ts'
+import { appliedMigrations, migrationMismatch } from '../migrations.ts'
 import { holdOutbox } from '../../../server/outbox/restore-hold.ts'
 import { reappendAudit, restoreStamp } from './audit.ts'
 import { reapplyMemberChanges } from './members.ts'
@@ -44,6 +47,8 @@ export interface ReconcileDeps {
   target: D1Database
   restoreId: string
   at: At
+  /** Every migration file name (`.sql`) of the release this code is from. */
+  migrations: readonly string[]
   registry?: readonly TableEntry[]
   deletionRules?: Readonly<Record<string, DeletionRule>>
   retentionRules?: Readonly<Record<string, RetentionRule>>
@@ -82,6 +87,9 @@ export async function reconcile(deps: ReconcileDeps): Promise<ReconcileResult> {
   if (record.status !== 'restored_unreconciled') return { refused: `not_reconcilable: ${record.status}`, record }
   const reconcile = record.reconcile ?? emptyReconcile()
   try {
+    // 2a. The target is at this release's schema, before anything reads or writes it.
+    const migrations = migrationMismatch(deps.migrations, await appliedMigrations(deps.target))
+    if (migrations !== null) throw new RestoreRefusal('target_not_migrated', migrations)
     // 2b. The derived indexes (FTS5), first: before the audit re-append and before any status change.
     const fts = await ftsRebuilt(deps)
     // 3. The audit lines newer than the backup's.

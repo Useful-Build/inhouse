@@ -362,21 +362,20 @@ Roles: the **operator** is an active Admin in the restored database who runs the
    night's run has finished and reach the switch (step 6) before the next, or step 5 refuses. Run no person deletion in between.
 3. Get an Admin's approval **in writing** (email, or a message from the brand to Inhouse support). Save the message. The
    confirm in step 4 names that Admin as `approvedBy`, so the approval must exist before it runs.
-4. Pick the backup id and write down why. **Pick one made after the newest release that added a table retention ages** (a
-   new store in `app/ops/retention/rules.ts`). An older backup can't be restored today
-   ([#594](https://github.com/Useful-Build/inhouse/issues/594)): newer code refuses it (step 5), and the backup's own code
-   stops at the replay (`replay_unknown_store`, under "Paths you may hit") once the nightly retention has run on that release.
-5. Find the commit the deployment ran when that backup was made: the ops repo's last release before it names it.
-   **Restore with that commit's own code** (`app/ops/` and `app/server/migrations/`), never newer code on an older backup.
-   Newer code looks for tables the backup doesn't have and refuses, for example
-   `target_schema: missing_table <name>`.
+4. Pick the backup id and write down why. Any complete backup still in the bucket works (they're kept 30 days), whatever
+   releases came after it.
+5. Find **the commit the deployment runs now**: the ops repo's last release names it. The whole restore runs on that
+   commit's code (`app/ops/` and `app/server/migrations/`), however old the backup is. Not the commit from the backup's
+   night, and not `main` when `main` is ahead: the switch hands the restored database to the Worker that's live.
+
+**The order, on that one checkout:**
+1. **Import** (step 2) into a new database that has exactly the backup's migrations.
+2. **Migrate forward** (step 2b): the same database gets every later migration of the checkout.
+3. **Finish** (steps 3 to 5): reconcile, confirm and the check before the switch.
 
 **On the house: the drill.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main` (`backup_id`,
-`operator_id`, `approved_by`; both ids are active Admins of the restored database, or `m_system` for both when it has
-none). Check its inputs first: if it takes the app's commit, give it the one from step 1. The limit on older backups
-there still holds. If it doesn't, it runs app main's code, so it refuses any backup from before the newest migration
-that added a table: pick a newer backup. It also still picks migrations by the backup's last one, not by its full list
-([#594](https://github.com/Useful-Build/inhouse/issues/594)). It runs steps 2 to 5 into a new D1
+`app_ref`, `operator_id`, `approved_by`; `app_ref` is the commit from step 1, and both ids are active Admins of the
+restored database, or `m_system` for both when it has none). It runs steps 2 to 5 into a new D1
 `inhouse-house-restore-r<run>-<attempt>`, reads the live database only, writes R2 only under `restore/<restoreId>/`,
 rewinds no Durable Object, stops instead of deleting a live R2 object when the deletion-log replay would (the stop names
 the key, which may already be gone from the bucket: check; those deletions belong to the switch), and stops after
@@ -387,14 +386,15 @@ reach). The switch is a separate, separately approved change.
 ### 2. Snapshot, write and prove (`app/ops/backup/restore.ts`)
 Run the restore against a freshly migrated target database. Pass each Durable Object's recovery time from point-in-time
 recovery. It runs, in order: snapshot the live audit log and the deletion log list to `restore/<restoreId>/snapshot/`;
-check the backup (manifest, format, the same set of applied migrations as the target, the same schema, every part's rows
-and sha256);
+check the backup (manifest, format, the same set of applied migrations as the target, the same schema, tables and
+columns, every part's rows and sha256);
 check the target is fresh; write each part; re-read and prove every table against the manifest; write the restore
-record. The migration check compares names, not the order they were applied in: a backup taken before a later
-migration, even an additive one, is refused on a target that has it, and the reason names each migration missing or
-extra on the target. Migrate the target to exactly the backup's migrations: apply them from a folder that holds only the
-files in the manifest's `migrations` list. Newer migrations reach the restored database after the switch, with the next
-release's deploy.
+record. The backup's manifest says which tables to import, not the checkout's registry, so an older backup imports too.
+
+Migrate the target to exactly the backup's migrations first: apply them from a folder that holds only the files in the
+manifest's `migrations` list. The check compares names, not the order they were applied in, and `migration_mismatch`
+names each one missing or extra on the target. Later migrations wait for step 2b: the proof compares the target with the
+backup as it was.
 
 `schema_mismatch` means the migration names agree and the tables, indexes or triggers don't: the refusal names the objects
 (comments, spacing and creation order don't count). A migration file was edited after the brand applied it, the two
@@ -405,13 +405,26 @@ backup without a schema fingerprint skips this check.
 A backup without a migration list (`migrations` in its manifest) is refused as `manifest_invalid: migrations`. Use a
 later backup, or take a new one if the live database is readable.
 
+`tables_mismatch`, `columns_mismatch` and any other `manifest_invalid` mean the manifest doesn't describe the target: a
+table, search index, column or key is in one and not the other. With the right migrations applied, that's a damaged
+manifest or a target changed by hand. Make a new target. If it refuses again, use another backup.
+
 The result is `restored_unreconciled`. That is not done. If the live database can't be read, the snapshot records the
 gap and the audit lines come from the daily copy, so lines after the last copied one are lost.
 
+### 2b. Migrate forward
+Only after step 2 says `restored_unreconciled`, apply every migration of the checkout to the same target
+(`wrangler d1 migrations apply`, with a config that names only the target and the checkout's whole
+`app/server/migrations/` folder). It skips the ones already applied. When the backup is from the release that runs now,
+there's nothing to apply. If a migration fails, stop: the target isn't usable. Fix the cause and start again from step 2
+with a new target.
+
 ### 3. Reconcile (`app/ops/backup/reconcile/`)
-Run it on the `restored_unreconciled` record. Each step is idempotent, so a refused or stopped run is finished by
+Run it on the `restored_unreconciled` record, and pass it `migrations`: the name of every `.sql` file in the checkout's
+`app/server/migrations/`. Before anything else it checks that the target has exactly those applied, and refuses with
+`target_not_migrated` if not. Each step is idempotent, so a refused or stopped run is finished by
 running it again. In order:
-1. **FTS rebuild** (`rebuildAfterRestore`, `app/ops/backup/fts/rebuild.ts`). It rebuilds both search indexes, runs
+1. **FTS rebuild** (`rebuildAfterRestore`, `app/ops/backup/fts/rebuild.ts`). It rebuilds the checkout's search indexes, runs
    FTS5's integrity check against the source and writes `restore/<restoreId>/fts.json`. The reconcile continues only if
    the call and that file both say `rebuilt`. **If it fails**, the search index isn't proven to match the data: don't
    confirm. Read `fts.json` for the failing index, fix the cause and run the reconcile again. Never switch with a
@@ -441,8 +454,11 @@ A refusal is stored on the record (`reconcile.refusal`) and returned. Read it by
 run wrote the record: stop the other run, then run the reconcile again.
 
 **Paths you may hit.**
+- **The target isn't at this release** (`target_not_migrated`). Nothing ran yet. `missing on the target` names the
+  migrations step 2b skipped: run step 2b, then the reconcile again. `extra on the target` means the checkout is older
+  than the target: use the commit the deployment runs now.
 - **Old team rows.** A backup from before the one-door release (decision 0032) may hold `kind='inhouse'` rows, and
-  audit lines they wrote. A backup taken after Release 2 holds them as retired Admins with no sign-in. A backup from before it restores at its own migration level (above), so the rows are still `kind='inhouse'` until 0902 is applied to that database. Either way they are inert:
+  audit lines they wrote. They're inert:
   they can't sign in and can't be the operator or the approver. A re-appended line whose actor has no row in the
   restored database gets the "Former member" placeholder, as for any other removed person.
 - **The operator and the approver.** Each must be an active Admin in the restored database. The restored `members`
@@ -457,11 +473,11 @@ run wrote the record: stop the other run, then run the reconcile again.
   switch is done.
 - **Replay stopped** (`replay_stopped`: a store is `busy`, or `last_admin` above). Fix the cause, then run the
   reconcile again. Each step is idempotent.
-- **Replay refused for a store it doesn't know** (`replay_unknown_store`). A release after the backup added a table that
-  retention ages. The nightly run has logged that table since, even with nothing to remove, and the backup's own code
-  doesn't know it. The replay is planned before it writes anything. Running it again doesn't help, and newer code refuses
-  the backup earlier (`target_schema`). Start again with a backup made after that release
-  ([#594](https://github.com/Useful-Build/inhouse/issues/594)).
+- **Replay refused for a store it doesn't know** (`replay_unknown_store`). The deletion log names a table the checkout's
+  code doesn't have. The replay is planned before it writes anything, and running it again doesn't help. Usually the
+  checkout is older than the deployment: start again from step 2 with a new target and the commit the deployment runs now.
+  If it is that commit, the deployment was rolled back past the release that added the table: go forward to a release
+  that has it, then restore with that one.
 - **Replay refused for a custom store with no runner** (`replay_custom_unrun`). The replay is planned before anything is
   written, so nothing was written. Don't skip it: the store's runner has to exist first. Stop and ask the orchestrator.
 

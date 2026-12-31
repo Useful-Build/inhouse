@@ -23,6 +23,7 @@ import { backup } from '../backup.ts'
 import { restore } from '../restore.ts'
 import { seedNotificationBackupRows } from '../test-support.ts'
 import { brandAgentRunner, confirmRestore, reconcile } from './index.ts'
+import { migrations } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const bucket = e.FILES
@@ -325,7 +326,7 @@ describe('backup, live retention and person deletion, restore and replay converg
     await runInDurableObject(recoveredAgent(), async (instance, state) => {
       await state.storage.deleteAlarm()
       seedAgent(state.storage.sql)
-      const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(AFTER + 110), retentionSql: state.storage.sql,
+      const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, at: at(AFTER + 110), retentionSql: state.storage.sql,
         runners: { BrandAgent: brandAgentRunner(instance) } }
       for (let pass = 0; pass < 2; pass++) {
         const reconciled = await reconcile(deps)
@@ -390,7 +391,7 @@ it('topology agentPoint > d1Point converges across D1, R2, BrandAgent and FTS', 
     await state.storage.deleteAlarm()
     // Recovered to R > T1: `early` was already deleted from the DO at T1, while `late` and `c_live` were present.
     seedChatRows(state.storage.sql, chats.filter(c => c.id !== 'c_early'))
-    const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(T2 + 20), retentionSql: state.storage.sql, runners: { BrandAgent: brandAgentRunner(instance) } }
+    const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, at: at(T2 + 20), retentionSql: state.storage.sql, runners: { BrandAgent: brandAgentRunner(instance) } }
     const out = await reconcile(deps)
     if (!('ok' in out)) throw new Error(out.refused)
     expect(await comparableHeld(e.RESTORE_DB)).toEqual(expected)
@@ -449,7 +450,7 @@ it('topology Until deleted replays trash-only without deleting old live chats or
   await runInDurableObject(recAgent, async (instance, state) => {
     await state.storage.deleteAlarm()
     seed(state.storage.sql)
-    const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(AFTER + 60), retentionSql: state.storage.sql, runners: { BrandAgent: brandAgentRunner(instance) } }
+    const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, at: at(AFTER + 60), retentionSql: state.storage.sql, runners: { BrandAgent: brandAgentRunner(instance) } }
     for (let pass = 0; pass < 2; pass++) {
       const out = await reconcile(deps)
       if (!('ok' in out)) throw new Error(out.refused)
@@ -507,7 +508,7 @@ it('topology busy DO recovery refuses replay_stopped until settled, then converg
       members.admin, stepCut - 20,
     )
 
-    const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, at: at(AFTER + 60), retentionSql: sql, runners: { BrandAgent: brandAgentRunner(instance) } }
+    const deps = { bucket, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, at: at(AFTER + 60), retentionSql: sql, runners: { BrandAgent: brandAgentRunner(instance) } }
     const refused = await reconcile(deps)
     expect(refused).toMatchObject({ refused: expect.stringMatching(/^replay_stopped: /), record: { status: 'restored_unreconciled' } })
     expect(await confirmRestore({ ...deps, at: at(AFTER + 65, members.admin), approvedBy: members.admin })).toMatchObject({ refused: 'not_reconciled: audit' })

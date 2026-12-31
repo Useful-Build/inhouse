@@ -6,8 +6,8 @@ import { emptyBucket } from '../../ops/backup/reconcile/test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 
-/** Drops every table, view and trigger of `db` and applies the migrations again. */
-export async function resetDb(db: D1Database): Promise<void> {
+/** Drops every table, view and trigger of `db` and applies the migrations again: every one, or only those given. */
+export async function resetDb(db: D1Database, migrations: D1Migration[] = e.TEST_MIGRATIONS): Promise<void> {
   const rows = (await db.prepare(
     "SELECT name, type FROM sqlite_master WHERE type IN ('trigger', 'view', 'table') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'd1_%' AND name NOT LIKE '_cf_%'",
   ).all<{ name: string; type: string }>()).results
@@ -38,7 +38,7 @@ export async function resetDb(db: D1Database): Promise<void> {
     stmts.push('DELETE FROM d1_migrations;')
   }
   if (stmts.length > 0) await db.exec(stmts.join('\n'))
-  await applyD1Migrations(db, e.TEST_MIGRATIONS)
+  await applyD1Migrations(db, migrations)
 }
 
 /** Both databases on a fresh schema, and an empty bucket. */
