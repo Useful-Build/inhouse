@@ -5,7 +5,8 @@
 # Lines already here are history: they never excuse a later removal.
 #
 # Add a file of your own, named after your branch (csl-runner-waits.txt), and never a line to someone else's file:
-# two changes that each add a file can't conflict. Every file in this folder is read, whatever its name, and every line
+# two changes that each add a file can't conflict. Any name of your own will do: scripts/check-scratch-files.mjs refuses
+# a few (one that starts or ends with "handoff" or "scratch"). Every file in this folder is read, whatever its name, and every line
 # of it that isn't blank or a # comment is a declaration. That's why this file is all comments.
 #
 # One line per removal:

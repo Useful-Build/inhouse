@@ -636,7 +636,10 @@ export const TEST_REMOVALS = 'app/test-removals.txt'
 export const TEST_REMOVALS_DIR = 'app/test-removals/'
 /** What ci.yml's inventory job and pre-push.mjs read added lines from. Every file under the folder counts, whatever its name. */
 export const REMOVALS_PATHS = [TEST_REMOVALS, TEST_REMOVALS_DIR]
-export const isRemovalsFile = path => path === TEST_REMOVALS || path.startsWith(TEST_REMOVALS_DIR)
+/** Any path git reads for those two: were the first file's name a folder, git would read the files in it too. */
+export const isRemovalsFile = path => path === TEST_REMOVALS || path.startsWith(`${TEST_REMOVALS}/`) || path.startsWith(TEST_REMOVALS_DIR)
+/** The ways a removals file can change whose patch shows every line CI reads as added. */
+const READ_WHOLE = new Set(['added', 'modified', 'removed'])
 
 /** The added lines of a patch that declare a removal (not a comment or a blank line), as { line, text }. */
 const declarationLines = hunks => hunks.flatMap(h => h.added).filter(({ text }) => text.trim() && !text.trim().startsWith('#'))
@@ -661,7 +664,20 @@ export function renameSourcePaths(files) {
 function removalVerdicts(files, sources) {
   const lines = addedDeclarations(files)
   const byPath = new Map()
-  renameVerdicts(lines, sources).forEach((v, i) => byPath.set(lines[i].path, [...(byPath.get(lines[i].path) ?? []), v]))
+  renameVerdicts(lines, sources).forEach((v, i) => byPath.set(lines[i].path, [...(byPath.get(lines[i].path) ?? []), { ...v, text: lines[i].text }]))
+  return byPath
+}
+
+/**
+ * The verdicts for the lines added since an approved head: each is the verdict the whole PR gave that line. Judged
+ * alone, a removal declared after the approval would pair with the renamed test an earlier line had already taken.
+ */
+function carriedVerdicts(deltaFiles, judged) {
+  const byPath = new Map()
+  for (const l of addedDeclarations(deltaFiles)) {
+    const own = (judged.get(l.path) ?? []).find(v => v.line === l.line && v.text === l.text)
+    byPath.set(l.path, [...(byPath.get(l.path) ?? []), own ?? { line: l.line, why: "it isn't among the lines the PR's own diff adds, so it can't be judged with them" }])
+  }
   return byPath
 }
 
@@ -740,9 +756,10 @@ function scanFile(f, verdicts) {
     lane4.push('no diff from the API to scan (too large): read it by hand')
   }
   // The API's patch for a moved or copied file holds only what changed from the file it came from (nothing, when it's the
-  // same), while ci.yml reads every line of a file that's new at its path as a declaration.
-  if (isRemovalsFile(f.filename) && (f.status === 'renamed' || f.status === 'copied')) {
-    lane4.push('check-weakening: a file moved or copied to a test removals path, where every line declares a removal: read it by hand')
+  // same), and none for a file that only changed its kind (a file made a link), while ci.yml reads every line of a file
+  // that's new at its path as a declaration. Any way of changing the API may name later is held the same.
+  if (isRemovalsFile(f.filename) && !READ_WHOLE.has(f.status)) {
+    lane4.push(`check-weakening: a file at a test removals path, where every line declares a removal, was ${f.status}, not added or edited: read it by hand`)
   }
   return { lane4: [...new Set(lane4)], lane3, ledger: [...new Set(ledger)], renamed, tests }
 }
@@ -751,12 +768,11 @@ export const NET_LOSS_PATH = '(the PR\'s test files)'
 
 /**
  * Every file's items, as { lane4: [{ path, reason }], lane3: [path], ledger: [{ path, reason }], renamed: [{ path, reason }] }.
- * `sources`: see renameSourcePaths.
+ * `sources`: see renameSourcePaths. `verdicts`: see removalVerdicts.
  */
-export function scan(files, sources = {}) {
+export function scan(files, sources = {}, verdicts = removalVerdicts(files, sources)) {
   const out = { lane4: [], lane3: [], ledger: [], renamed: [] }
   const tests = { removed: 0, added: 0 }
-  const verdicts = removalVerdicts(files, sources)
   for (const f of files) {
     const s = scanFile(f, verdicts)
     for (const reason of s.lane4) out.lane4.push({ path: f.filename, reason })
@@ -870,7 +886,8 @@ const item = i => `${i.path}: ${i.reason}`
  *   (renameSourcePaths); a line whose file isn't here stays Lane 4.
  */
 export function classify({ files, labels = [], comments = [], approvedDeltaFiles = null, approvalNeedsLine = false, approvalProblem = null, incomplete = null, sources = {} }) {
-  const found = scan(files, sources)
+  const judged = removalVerdicts(files, sources)
+  const found = scan(files, sources, judged)
   const checks = gateChecks(comments)
   const lane4 = [...found.lane4]
   if (incomplete) lane4.push({ path: '(the PR)', reason: `file list incomplete: ${incomplete}` })
@@ -897,7 +914,8 @@ export function classify({ files, labels = [], comments = [], approvedDeltaFiles
     failures.push(`add the line \`${APPROVAL_LABEL}: <sha>\` naming the approved head (in a PR comment made at or after the label)`)
   } else {
     const prPaths = new Set(files.flatMap(f => [f.filename, f.previous_filename].filter(Boolean)))
-    const delta = scan(approvedDeltaFiles.filter(f => prPaths.has(f.filename) || (f.previous_filename && prPaths.has(f.previous_filename))), sources)
+    const since = approvedDeltaFiles.filter(f => prPaths.has(f.filename) || (f.previous_filename && prPaths.has(f.previous_filename)))
+    const delta = scan(since, sources, carriedVerdicts(since, judged))
     const deltaLane4 = [...delta.lane4, ...(checks.off ? delta.ledger.map(l => ({ path: l.path, reason: `off the ledger: ${l.reason}` })) : [])]
     if (deltaLane4.length) {
       approval = 'stale'
