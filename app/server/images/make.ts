@@ -476,11 +476,13 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
           const status = !res.ok ? res.status : typeof error?.code === 'number' ? error.code : 502
           // One that went out and got no answer may have been billed: it stays counted whole, as one that timed out here is.
           if (!wentUnanswered(status, text)) spent -= cost
-          const why = failureOf(status, text, error)
+          const failed = failureOf(status, text, error)
+          // A direct model's account is a key of its own: set up, only refused. What a provider or a block page on the way says isn't about that key.
+          const why = route === 'direct' && failed === 'setup' ? (error !== null && ownWord(error) ? 'key' : 'service') : failed
           const refusal = refusalOf(status, text, error)
           // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
           if (shared && refusal !== null && (isDefault || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
-          if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
+          if (why === 'setup' || why === 'key' || (why === 'policy' && work.onePrompt)) halt = why
           d.log({ event: 'image_call_refused', model, route, status, why, ms: d.now() - since })
           return fail(these, why)
         }

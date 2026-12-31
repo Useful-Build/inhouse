@@ -281,7 +281,7 @@ describe('failures (failures 1 and 3)', () => {
   })
   it.each([[402, 'setup'], [403, 'setup'], [429, 'busy'], [413, 'rejected'], [500, 'service']])('a %i answer reads as %s and is free', async (status, why) => {
     const w = world(async () => new Response('{}', { status }))
-    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual([why])
+    expect(madeOf(await makeImages(run(), ask({ model: NANO }), w.d)).failed).toEqual([why])
     expect(booked(w)).toEqual([[0, false]])
   })
   it.each([
@@ -763,7 +763,8 @@ describe('what is kept of a refusal (failure 8)', () => {
   it('one bad prompt, a full or failing service, and a Stop say nothing of the account', async () => {
     for (const upstream of [refusedPrompt, answers(403, 7003, 'content_policy_violation'), answers(400, 7003, 'Bad shape'), answers(429, 2018, 'Rate limit'), answers(503, 7005, 'Unavailable'), async () => { throw new Error('reset') }]) {
       const w = world(upstream)
-      await makeImages(run(), ask(), w.d)
+      // A gateway model's: a direct model's refusals are never kept, whatever they say.
+      await makeImages(run(), ask({ model: NANO }), w.d)
       expect(w.refusals).toEqual([])
     }
     const w = world((_b, signal) => hang(signal))

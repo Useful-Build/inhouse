@@ -206,8 +206,8 @@ describe('what the agent reads', () => {
     expect(r.content[0]!.text).toBe("No picture was made. Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that.")
   })
   it("Muse, whose key is its own, says only that Muse isn't working, and sends the agent to another model", async () => {
-    const none = await door({ made: [], failed: [failed(1, 'setup'), failed(2, 'setup')] }).call({ prompt: 'p', count: 2, model: 'meta/muse-image-2.0' })
-    expect(none).toMatchObject({ isError: true, structuredContent: { error: 'setup' } })
+    const none = await door({ made: [], failed: [failed(1, 'key'), failed(2, 'key')] }).call({ prompt: 'p', count: 2, model: 'meta/muse-image-2.0' })
+    expect(none).toMatchObject({ isError: true, structuredContent: { error: 'key' } })
     expect(none.content[0]!.text).toBe("No picture was made. Muse Image 2.0 isn't working on this account right now (its own key was refused or has reached its limit). Make it with another of the models, and tell the person.")
     // The gateway's own models and the cut-out keep the sentence for an account that can't pay.
     const cut = await door({ made: [], failed: [failed(1, 'setup')] }).cut({ images: [REF] })

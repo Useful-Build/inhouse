@@ -44,7 +44,7 @@ export default function PictureGrid({ places, saved, ...on }: PictureGridProps) 
   const cells: (Cell & { n: number })[] = []
   const lost: { key: string; text: string; setup: boolean }[] = []
   asked.forEach((c, i) => {
-    if ('place' in c && c.place.state === 'failed' && retryWords(c.place.name, c.place.why) === null) lost.push({ key: c.key, text: NOT_MADE_TEXT[c.place.why], setup: c.place.why === 'setup' })
+    if ('place' in c && c.place.state === 'failed' && retryWords(c.place.name, c.place.why) === null) lost.push({ key: c.key, text: NOT_MADE_TEXT[c.place.why], setup: c.place.why === 'setup' || c.place.why === 'key' })
     else cells.push({ ...c, n: i + 1 })
   })
   // With nothing else to show and one reason for all, saying it once is enough.
