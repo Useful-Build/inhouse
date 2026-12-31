@@ -21,7 +21,7 @@ const parser = z.object({
               status: z.string(),
               displayStatus: z.string().nullable(),
               estimatedDeliveryAt: z.string().nullable(),
-              trackingInfo: z.array(z.object({ company: z.string().nullable(), number: z.string().nullable(), url: z.string().nullable() })),
+              trackingInfo: z.array(z.object({ company: z.string().nullable(), number: z.string().nullable() })),
             }),
           ),
         }),
@@ -31,7 +31,7 @@ const parser = z.object({
 })
 type Data = z.infer<typeof parser>
 
-/** Whole, or null and marked: a tracking number or link that lost its end names another parcel or none. */
+/** Whole, or null and marked: a tracking number that lost its end names another parcel or none. */
 function whole(cut: Cut, s: string | null, maxBytes: number): string | null {
   const kept = capNullable(cut, s, maxBytes)
   return kept === s ? s : null
@@ -60,7 +60,6 @@ function map(d: Data, name: string) {
           tracking: tracking.slice(0, L.tracking).map(t => ({
             carrier: capNullable(cut, t.company, CAPS.carrier),
             number: whole(cut, t.number, CAPS.trackingNumber),
-            url: whole(cut, t.url, CAPS.trackingUrl),
           })),
           moreTracking: tracking.length > L.tracking,
         }
@@ -76,8 +75,8 @@ const describe = (missing: string): string =>
   'Track one order by its name as shown in results (for example #1001): its fulfillmentStatus and up to ' +
   `${L.shipments} shipments, each with shippedAt, status (SUCCESS is a live shipment; a CANCELLED one never arrives), deliveryStatus (such as IN_TRANSIT, ` +
   'OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier), expectedAt (null when the carrier gave no date, so never guess one) and up to ' +
-  `${L.tracking} tracking entries (carrier, number, url). A chat answer can't show the url, so give the carrier and number. No shipments: nothing has ` +
-  'shipped. truncated: true means a number or url was too long to give and is null, or a name was cut. Returns order: null ' +
+  `${L.tracking} tracking entries (carrier, number). No shipments: nothing has ` +
+  'shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null ' +
   `${missing} Customer names, emails, phones and addresses are never available.`
 
 export const orderTrackingGet: ToolDef<z.infer<typeof input>> = {

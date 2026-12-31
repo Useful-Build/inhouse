@@ -41,12 +41,12 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.nodes.returns.nodes.returnLineItems.nodes.fulfillmentLineItem.lineItem.sku',
     'orders.nodes.returns.nodes.returnLineItems.pageInfo.hasNextPage', 'orders.nodes.returns.pageInfo.hasNextPage',
   ],
-  // Tracking only: no origin address, no events (they carry a place) and nothing of the customer's.
+  // Tracking only: no origin address, no events (they carry a place), no link (it can carry a postcode or an email) and nothing of the customer's.
   OrderTrackingGet: [
     'orders.nodes.id', 'orders.nodes.name', 'orders.nodes.cancelledAt', 'orders.nodes.displayFulfillmentStatus',
     'orders.nodes.fulfillments.createdAt', 'orders.nodes.fulfillments.status', 'orders.nodes.fulfillments.displayStatus',
     'orders.nodes.fulfillments.estimatedDeliveryAt', 'orders.nodes.fulfillments.trackingInfo.company',
-    'orders.nodes.fulfillments.trackingInfo.number', 'orders.nodes.fulfillments.trackingInfo.url',
+    'orders.nodes.fulfillments.trackingInfo.number',
   ],
   RefundsSearch: [
     'orders.nodes.id', 'orders.nodes.name', 'orders.nodes.test', 'orders.nodes.refunds.createdAt', 'orders.nodes.refunds.note',
@@ -131,7 +131,7 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'orders.nodes.lineItems.pageInfo.hasNextPage',
     'orders.nodes.fulfillments.createdAt', 'orders.nodes.fulfillments.status', 'orders.nodes.fulfillments.displayStatus',
     'orders.nodes.fulfillments.estimatedDeliveryAt', 'orders.nodes.fulfillments.trackingInfo.company',
-    'orders.nodes.fulfillments.trackingInfo.number', 'orders.nodes.fulfillments.trackingInfo.url',
+    'orders.nodes.fulfillments.trackingInfo.number',
     'orders.pageInfo.hasNextPage', 'orders.pageInfo.endCursor',
   ],
   RecordRefunds: [
@@ -191,7 +191,7 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   order_tracking_get: [
     'order.id', 'order.name', 'order.cancelled', 'order.fulfillmentStatus', 'order.shipments.shippedAt.iso', 'order.shipments.shippedAt.ms',
     'order.shipments.status', 'order.shipments.deliveryStatus', 'order.shipments.expectedAt.iso', 'order.shipments.expectedAt.ms',
-    'order.shipments.tracking.carrier', 'order.shipments.tracking.number', 'order.shipments.tracking.url',
+    'order.shipments.tracking.carrier', 'order.shipments.tracking.number',
     'order.shipments.moreTracking', 'order.moreShipments', 'order.truncated',
   ],
   refunds_search: [

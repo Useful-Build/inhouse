@@ -257,8 +257,8 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
               status: W.enum,
               displayStatus: W.enum,
               estimatedDeliveryAt: W.instant,
-              // Exactly at their caps: a longer number or link is left out whole.
-              trackingInfo: rep(L.orderTracking.tracking + 1, () => ({ company: W.str(CAPS.carrier), number: '🏕'.repeat(CAPS.trackingNumber / 4), url: '🏕'.repeat(CAPS.trackingUrl / 4) })),
+              // Exactly at its cap: a longer number is left out whole.
+              trackingInfo: rep(L.orderTracking.tracking + 1, () => ({ company: W.str(CAPS.carrier), number: '🏕'.repeat(CAPS.trackingNumber / 4) })),
             })),
           },
         ],

@@ -24,7 +24,7 @@ export type ShipmentNode = {
   status: string
   displayStatus?: string | null
   estimatedDeliveryAt?: string | null
-  trackingInfo?: { company: string | null; number: string | null; url: string | null }[]
+  trackingInfo?: { company: string | null; number: string | null }[]
 }
 export type OrderNode = {
   id: string
@@ -180,7 +180,7 @@ const order = obj({
     status: str,
     displayStatus: nullable(str),
     estimatedDeliveryAt: nullable(instant),
-    trackingInfo: list(obj({ company: nullable(str), number: nullable(str), url: nullable(str) })),
+    trackingInfo: list(obj({ company: nullable(str), number: nullable(str) })),
   }, ['displayStatus', 'estimatedDeliveryAt', 'trackingInfo'])),
 }, ['totalOutstandingSet', 'totalPriceSet', 'test', 'closedAt', 'fulfillments'])
 const product = obj({

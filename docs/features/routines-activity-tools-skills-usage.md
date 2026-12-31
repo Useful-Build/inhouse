@@ -633,17 +633,15 @@ Tools: what Shopify's reads tell the agent
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
             them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
             (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
-            three carriers, tracking numbers and links; a number or link too long to give whole is null, never cut. It
-            asks for no name, address or event place, and an answer in chat gives the carrier and number, not the link
+            three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
+            address, event place or tracking link, since a carrier can put a postcode or an email in the link
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
   Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
             token's life, about 12 hours); a store that adds `read_customers`, `read_discounts`, `read_reports` or
             `read_shopify_payments_disputes` stays connected, but no tool uses them yet; what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
             order's total; the recorded fixture
-            predates the new fields, so its orders show no shipment; a tracking link in a chat answer is removed ("[link
-            removed]"), as every address out of a record is (S-26), so the agent is told to give the number; a tracking
-            link is given as the store holds it, so one whose carrier or app puts a postcode or an email in it carries that
+            predates the new fields, so its orders show no shipment
 
 Tools: Shopify's page lists each tool (route 152)
   Path:     Plugins -> Tools -> Shopify (`#/tools/shopify`), the product and the demo

@@ -7,6 +7,7 @@ import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.
 import { codeModeConnector } from '../../codemode/route'
 import { ORDER_HISTORY_SCOPE, SHOPIFY_READ_SCOPES } from './documents'
 import { shopifyConnector } from './route'
+import { checkShopifyFields } from './scope/fields'
 import { RefundCreateArgsSchema } from './write/ops/refund-create'
 import { call, ctxFor, dataClient, fakeClient, MAXIMAL, signInClient, TOOLS, handDataset, usd, value, iso, orderNode } from './test-kit'
 import { START_MS } from '../../signin/testing/kit'
@@ -419,16 +420,22 @@ describe('planted cases on the hand dataset', () => {
       return fakeClient(d)
     }
     const shipment = { createdAt: '2026-11-12T09:00:00Z', status: 'SUCCESS', displayStatus: 'IN_TRANSIT', estimatedDeliveryAt: null, trackingInfo: [] as unknown[] }
-    const parcel = (number: string) => ({ company: 'Example Post', number, url: `https://track.example.com/?id=${number}` })
+    const parcel = (number: string) => ({ company: 'Example Post', number })
 
-    it('gives each shipment its carrier, number, link, delivery status and expected date', async () => {
+    it('gives each shipment its carrier, number, delivery status and expected date', async () => {
       const { order } = await value<{ order: any }>('order_tracking_get', { name: '#1004' })
       expect(order).toMatchObject({ name: '#1004', cancelled: false, fulfillmentStatus: 'FULFILLED', moreShipments: false, truncated: false })
       expect(order.shipments).toEqual([{
         shippedAt: { iso: '2026-11-11T09:00:00.000Z', ms: Date.UTC(2026, 10, 11, 9) }, status: 'SUCCESS', deliveryStatus: 'OUT_FOR_DELIVERY',
         expectedAt: { iso: '2026-11-14T18:00:00.000Z', ms: Date.UTC(2026, 10, 14, 18) },
-        tracking: [{ carrier: 'Example Post', number: 'EX1004A', url: 'https://track.example.com/?id=EX1004A' }], moreTracking: false,
+        tracking: [{ carrier: 'Example Post', number: 'EX1004A' }], moreTracking: false,
       }])
+    })
+
+    it('no read, a script\'s own query included, can ask for a tracking link, which can carry a postcode or an email', () => {
+      const query = (field: string) => `{ orders(first: 1) { nodes { fulfillments(first: 1) { trackingInfo(first: 1) { ${field} } } } } }`
+      expect(checkShopifyFields(query('company number'))).toEqual({ ok: true })
+      expect(checkShopifyFields(query('url'))).toEqual({ ok: false })
     })
 
     it('says nothing has shipped, and that no order has the name, as two different answers', async () => {
@@ -445,10 +452,10 @@ describe('planted cases on the hand dataset', () => {
       ])
     })
 
-    it('never gives part of a number or link: one past its cap is null and marked', async () => {
-      const long = { company: 'Example Post', number: 'N'.repeat(65), url: `https://track.example.com/?id=${'9'.repeat(400)}` }
+    it('never gives part of a number: one past its cap is null and marked', async () => {
+      const long = { company: 'Example Post', number: 'N'.repeat(65) }
       const { order } = await value<{ order: any }>('order_tracking_get', { name: '#1001' }, tracked([{ ...shipment, trackingInfo: [long, parcel('EX1')] }]))
-      expect(order.shipments[0].tracking).toEqual([{ carrier: 'Example Post', number: null, url: null }, { carrier: 'Example Post', number: 'EX1', url: 'https://track.example.com/?id=EX1' }])
+      expect(order.shipments[0].tracking).toEqual([{ carrier: 'Example Post', number: null }, { carrier: 'Example Post', number: 'EX1' }])
       expect(order.truncated).toBe(true)
     })
 

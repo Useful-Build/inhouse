@@ -444,7 +444,7 @@ const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> 
   RefundsSearch: ['97532501', 'e8d2d6fd'],
   ProductsSearch: ['3c181229', 'c08b0d0c'],
   InventoryLevelsGet: ['11073517', '0de5e126'],
-  RecordOrders: ['149abf6b', '5248096f'],
+  RecordOrders: ['149abf6b', '7f180d98'],
   RecordProducts: ['b73d1953', 'ad06a3c2'],
 }
 
@@ -452,7 +452,7 @@ const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> 
  * Documents written after the live recording, by the hash they had when added: such a recording has no hash of them and
  * answers with what withLaterFields and withStockFields fill in. A change to one fails loud, as above.
  */
-const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = { OrderTrackingGet: '59e237c9', StockSalesPage: '69400938', StockLevelsPage: 'c615847e' }
+const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = { OrderTrackingGet: 'f67f6b1c', StockSalesPage: '69400938', StockLevelsPage: 'c615847e' }
 
 const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
   const recorded = d.documentHashes[op]

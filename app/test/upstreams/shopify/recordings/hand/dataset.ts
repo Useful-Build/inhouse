@@ -116,7 +116,7 @@ const recorded = {
       refunds: [],
       fulfillments: [{
         createdAt: '2026-11-11T09:00:00Z', status: 'SUCCESS', displayStatus: 'OUT_FOR_DELIVERY', estimatedDeliveryAt: '2026-11-14T18:00:00Z',
-        trackingInfo: [{ company: 'Example Post', number: 'EX1004A', url: 'https://track.example.com/?id=EX1004A' }],
+        trackingInfo: [{ company: 'Example Post', number: 'EX1004A' }],
       }],
       returns: { nodes: [ret('#1004-R1', 'OPEN', '2026-11-17T08:00:00Z', [['HX-0089', 1, 1, 'Too small']])] },
     },
