@@ -473,7 +473,8 @@ Approvals: answer a return request and process a return
             is this change, so the return leaves Shopify's list once it went out. Processing is the restock, and its
             card says "This is the restock: don’t also restock these units with a refund or a stock add." It isn't sent
             when a refund made outside the return already put units of one of its items back ("...Processing it here
-            would add them a second time."). A closed return Shopify refuses says "...it may need reopening in Shopify
+            may add them a second time."), or when the order has more refunds than that check reads ("This return
+            can’t be checked from here... It has to be processed in Shopify."). A closed return Shopify refuses says "...it may need reopening in Shopify
             first." A fix card processes each return once: a second step for the same return makes no card
   Covered:  hub/outbox-entry/shopify-returns.test.ts (each refusal, a lost answer and a timed-out send, the email, the
             input's fields for any return, a missing permission), hub/outbox-entry/shopify-ops.test.ts,

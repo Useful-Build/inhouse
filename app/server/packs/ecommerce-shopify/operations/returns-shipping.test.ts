@@ -224,7 +224,7 @@ describe('what the agent reads', () => {
 
 describe('what a refusal says', () => {
   const NEW = ['return_not_found', 'return_status', 'return_units', 'third_party_ships', 'cannot_ship', 'nothing_to_ship', 'several_locations', 'not_shipped', 'tracking_not_found', 'which_tracking',
-    'restocked_by_refund', 'return_closed', 'shipped_without_tracking'] as const
+    'restocked_by_refund', 'refunds_uncounted', 'return_closed', 'shipped_without_tracking'] as const
 
   it('each of the hub\'s reasons has its own words on the card and a next step for the agent', () => {
     const said = NEW.map(token => failedText(JSON.stringify({ [token]: true })))
@@ -242,13 +242,15 @@ describe('what a refusal says', () => {
     expect(failedForAgent('{"third_party_ships":true}')).toContain('don’t try it again')
   })
 
-  it('an order shipped without the number asked for, a closed return Shopify refused and units a refund put back each say what to do next', () => {
+  it('an order shipped without the number asked for, a closed return Shopify refused, units a refund put back and refunds that can\'t be counted each say what to do next', () => {
     expect(failedText('{"shipped_without_tracking":true}')).toBe('It didn’t go out. The order is already marked shipped in Shopify, without this tracking number. Nothing was changed.')
     expect(failedForAgent('{"shipped_without_tracking":true}')).toContain('propose shopify_fulfillment_update_tracking')
     expect(failedText('{"return_closed":true}')).toBe('It didn’t go out. Shopify didn’t take this. The return is closed there, so it may need reopening in Shopify first.')
     expect(failedForAgent('{"return_closed":true}')).toContain('may need reopening in Shopify first')
-    expect(failedText('{"restocked_by_refund":true}')).toBe('It didn’t go out. A refund on this order already put units of an item in this return back in stock. Processing it here would add them a second time.')
+    expect(failedText('{"restocked_by_refund":true}')).toBe('It didn’t go out. A refund on this order already put units of an item in this return back in stock. Processing it here may add them a second time.')
     expect(failedForAgent('{"restocked_by_refund":true}')).toContain('processed in Shopify without restocking')
+    expect(failedText('{"refunds_uncounted":true}')).toBe('It didn’t go out. This return can’t be checked from here. The order’s refunds are more than Inhouse reads, so it can’t tell whether these units are back in stock already. It has to be processed in Shopify.')
+    expect(failedForAgent('{"refunds_uncounted":true}')).toContain('process this return in Shopify. Don’t try it again')
   })
 
   it('a return already processed, an order already shipped and tracking already set read as already so, not as a failure to explain', () => {

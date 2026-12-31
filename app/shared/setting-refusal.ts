@@ -13,7 +13,8 @@
 //   doesn't take the change: an answer to one that isn't waiting for it, or processing one never approved or one Shopify
 //   lets no unit of be processed). One that already is what the change would make it is `already`, and `return_units`
 //   is processing when its units left aren't the approved ones. `restocked_by_refund`: a refund outside the return
-//   already put units of one of its items back. `return_closed`: Shopify refused to process a closed return;
+//   already put units of one of its items back. `refunds_uncounted`: the order has more refunds, or one has more lines,
+//   than that check reads. `return_closed`: Shopify refused to process a closed return;
 // - marking an order shipped (ops/fulfillment.ts): `third_party_ships` (a fulfillment service ships what's left),
 //   `cannot_ship` (what's left is on hold or scheduled), `nothing_to_ship` or `several_locations` (its parts sit at more
 //   than one location). One with nothing left that has shipped is `already`, or `shipped_without_tracking` when a
@@ -25,7 +26,7 @@
 // which drive the hub's real answers through this) share it.
 export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'held_elsewhere', 'nothing_to_hold', 'cannot_hold', 'no_hold', 'shipping_changed', 'restock_part_fulfilled', 'stock_not_editable', 'order_out_of_reach',
   'return_not_found', 'return_status', 'return_units', 'third_party_ships', 'cannot_ship', 'nothing_to_ship', 'several_locations', 'not_shipped', 'tracking_not_found', 'which_tracking',
-  'restocked_by_refund', 'return_closed', 'shipped_without_tracking'] as const
+  'restocked_by_refund', 'refunds_uncounted', 'return_closed', 'shipped_without_tracking'] as const
 export type SettingRefusal = (typeof SETTING_REFUSALS)[number]
 const PREFIX = 'upstream rejected the request: '
 

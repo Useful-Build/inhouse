@@ -12,7 +12,8 @@
 //   processed though some are left (`return_status`, never `already`: that one reads as done);
 // - processing: a refund made outside any return already restocked shipped units of an order line this return still
 //   holds (`restocked_by_refund`). Those may be these very units, and processing would put them back a second time.
-//   Stock added by a plain stock change can't be seen here: no read ties it to a return.
+//   An order with more refunds, or a refund with more lines, than this reads can't be checked (`refunds_uncounted`):
+//   it is processed in Shopify. Stock added by a plain stock change can't be seen here: no read ties it to a return.
 // A closed return is let through, and one Shopify then refuses is `return_closed`: it may need reopening there first.
 //
 // Processing never refunds. `returnProcess` can (`financialTransfer`, `refundShipping`, `refundDuties`, `tipLineId`), and
@@ -77,7 +78,7 @@ const STATUSES = ['REQUESTED', 'OPEN', 'CLOSED', 'DECLINED', 'CANCELED'] as cons
 type Status = (typeof STATUSES)[number]
 
 const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } })
-const unread = (step: 'shape' | 'more_returns' | 'more_lines' | 'more_refunds' | 'dispositions'): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: lookupError('upstream_unavailable', step), sent: 'no' } })
+const unread = (step: 'shape' | 'more_returns' | 'more_lines' | 'dispositions'): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: lookupError('upstream_unavailable', step), sent: 'no' } })
 const finish = (outcome: ReturnType<typeof rootOutcome>, ref: string): WriteResult =>
   outcome === 'done' ? { ok: true, value: { ref } } : outcome === 'refused' ? writeErr('upstream_rejected', 'no') : writeErr('upstream_unavailable', 'unknown')
 
@@ -289,7 +290,8 @@ export const returnProcess: ShopifyWriteOp<ReturnProcessArgs, ToProcess> & { key
       if (units !== a.units) return refuse('return_units')
       const refunds = zRefunds.safeParse(data.order)
       if (!refunds.success) return unread('shape')
-      if (refunds.data.refunds.length >= PAGES.refunds || refunds.data.refunds.some(f => f.refundLineItems.pageInfo.hasNextPage)) return unread('more_refunds')
+      // Not `unread`: that reads as a tool that couldn't be reached, and trying again never gets past this.
+      if (refunds.data.refunds.length >= PAGES.refunds || refunds.data.refunds.some(f => f.refundLineItems.pageInfo.hasNextPage)) return refuse('refunds_uncounted')
       // A refund that belongs to a return restocked that return's units. One made by itself that put shipped units of
       // the same order line back may have been for these: which units it meant can't be read, so nothing is added on top.
       const back = new Set(refunds.data.refunds.filter(f => f.return === null).flatMap(f => f.refundLineItems.nodes)

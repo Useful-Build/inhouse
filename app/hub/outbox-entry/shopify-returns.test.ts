@@ -429,10 +429,25 @@ describe('units that are back in stock already', () => {
     expect(w.named('#9001-R1').restocked.reduce((n, r) => n + r.units, 0)).toBe(3)
   })
 
-  it('more refunds than the read holds can\'t be counted, so nothing is sent and the step is named', async () => {
+  it('more refunds than the read holds can\'t be counted: refused in its own words, since trying again never helps', async () => {
     const w = world()
     for (let n = 0; n < 6; n++) w.fake.refunds.push(refund(5001 + n))
-    expect(await w.process()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable', step: 'lookup more_refunds' }, sent: 'no' })
+    expect(refusal(await w.process())).toBe('refunds_uncounted')
+    expect(w.fake.writes).toEqual([])
+  })
+
+  it('a refund with more lines than the read holds is refused the same way', async () => {
+    const w = world()
+    w.fake.refunds.push(refund(5001))
+    const inner = w.fake.fetch
+    w.fake.fetch = async q => {
+      const r = await inner(q)
+      if (!new URL(q.url).pathname.endsWith('/graphql.json')) return r
+      const body = await r.json() as { data: { order?: { refunds?: { refundLineItems: { pageInfo: { hasNextPage: boolean } } }[] } } }
+      for (const f of body.data.order?.refunds ?? []) f.refundLineItems.pageInfo.hasNextPage = true
+      return Response.json(body, { headers: { 'X-Shopify-API-Version': '2026-10' } })
+    }
+    expect(refusal(await w.process())).toBe('refunds_uncounted')
     expect(w.fake.writes).toEqual([])
   })
 })
