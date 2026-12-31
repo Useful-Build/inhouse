@@ -638,15 +638,16 @@ Chat: pictures the agent makes
             another model. A refusal of Muse's own key (wrong, out of credits or at its limit) is Muse's alone: the agent
             is told Muse isn't working right now and to use another model, and Settings keeps nothing of it, as a Muse
             picture takes back nothing Settings kept of the gateway's key. An edit with no shape asked for takes the shape nearest to its first picture's that the
-            model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
+            model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size. A picture's name ends in the
+            type its bytes are (.png, .jpg, .webp), whatever was asked for: neither Nano Banana nor the cut-out can be asked for one
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
             src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            what each OpenRouter error reads as, the bytes kept as they came), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
+            what each OpenRouter error reads as, the bytes kept as they came, a name that ends in the type of its bytes), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
-            type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
+  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
+            are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. When Muse's own key is
             refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings

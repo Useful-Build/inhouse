@@ -21,7 +21,7 @@ import { FakeEgressRpc, until } from '../egress/testing/harness.ts'
 import type { ImageUpstream } from '../egress/gateway.ts'
 import { newFileId } from '../files-io/bytes.ts'
 import { fileStore } from '../files-io/store.ts'
-import { concat, png, pngChunk, tEXt, zlib } from '../files-io/testing/images.ts'
+import { concat, JPEG, png, pngChunk, tEXt, webp, zlib } from '../files-io/testing/images.ts'
 import { libraryStore } from '../files/store.ts'
 import { IMAGE_MODELS } from '../model/image-models.ts'
 import { NO_IMAGE_CHOICES } from '../../shared/image-models.ts'
@@ -129,7 +129,7 @@ describe('a call that works (failures 1 and 5)', () => {
     expect(r.made.map(m => m.name)).toEqual(saved.map(x => x.name))
     for (const x of saved) {
       expect(x.path).toBe(`outputs/${x.name}`)
-      expect(x.name).toMatch(/^a-steel-bottle-on-wet-[0-9a-f]{6}-[123]\.jpg$/)
+      expect(x.name).toMatch(/^a-steel-bottle-on-wet-[0-9a-f]{6}-[123]\.png$/)
       const kept = await env.FILES.get(x.r2_key as string)
       // Byte for byte what the model sent: its own AI mark (C2PA, IPTC) is in there.
       expect(sent).toContain(dataUrl(new Uint8Array(await kept!.arrayBuffer())))
@@ -137,6 +137,21 @@ describe('a call that works (failures 1 and 5)', () => {
       expect(w.rpc.callsOf('emitTurnFile').some(c => c.args[1] === x.path && c.args[2] === x.sha256)).toBe(true)
       // What the runner's copy is asked by.
       expect((await files.currentAt(chatId, x.path as string))?.id).toBe(x.id)
+    }
+  })
+  it.each([['WebP', webp(), 'image/webp', 'webp'], ['JPEG', JPEG, 'image/jpeg', 'jpg']] as const)('%s bytes are named by their own type, whatever was asked for, in the chat, the row and the tool\'s answer', async (_type, body, contentType, ending) => {
+    await lent('outputs/photo.png', await picture())
+    for (const make of [
+      // Asked for JPEG, for PNG, and for no type at all.
+      (d: ImageDeps) => makeImages(run(), ask({ model: FLUX }), d), (d: ImageDeps) => makeImages(run(), ask({ model: GPT }), d),
+      (d: ImageDeps) => makeImages(run(), ask({ model: NANO }), d), (d: ImageDeps) => removeBackgrounds(run(), ['outputs/photo.png'], d),
+    ]) {
+      const w = world(async () => answered([body]))
+      const [m] = madeOf(await make(w.d)).made
+      expect(m).toMatchObject({ name: expect.stringMatching(new RegExp(`^[a-z0-9-]+-1\\.${ending}$`)) as string, contentType })
+      // The path the runner asks for the agent's copy by.
+      expect(await files.currentAt(chatId, `outputs/${m!.name}`)).toMatchObject({ id: m!.fileId, name: m!.name, contentType })
+      expect(w.rpc.callsOf('emitTurnFile').map(c => c.args[1])).toEqual([`outputs/${m!.name}`])
     }
   })
   it('a large picture sent inline is kept byte for byte', async () => {
@@ -532,9 +547,9 @@ describe('a picture given by address (failure 7)', () => {
 })
 
 it('a name is the prompt\'s first words in plain letters, never a path', () => {
-  expect(pictureName('../../Crème brûlée: a "SPRING" hero, wide', 'abc123', 2, 'jpg')).toBe('cre-me-bru-le-e-abc123-2.jpg')
-  expect(pictureName('日本の茶碗', 'abc123', 1, 'png')).toBe('abc123-1.png')
-  expect(pictureName('x'.repeat(300), 'abc123', 1, 'png')).toBe(`${'x'.repeat(40)}-abc123-1.png`)
+  expect(pictureName('../../Crème brûlée: a "SPRING" hero, wide', 'abc123', 2)).toBe('cre-me-bru-le-e-abc123-2')
+  expect(pictureName('日本の茶碗', 'abc123', 1)).toBe('abc123-1')
+  expect(pictureName('x'.repeat(300), 'abc123', 1)).toBe(`${'x'.repeat(40)}-abc123-1`)
 })
 
 /** A grey PNG of this size. */
