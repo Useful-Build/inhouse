@@ -1,6 +1,6 @@
 // Help and guides and the account menu's other items, at 1440. Help shows one guide at a time and ends with where to
-// write, as plain text. The account menu ends with Inhouse support's address; Usage, Your
-// settings and Team settings open their pages. (Help's keyboard path is in overlays-keyboard.spec.ts, its focus return in
+// write, as plain text. The account menu ends with Inhouse support's address; Usage, Activity
+// and its one Settings item open their pages. (Help's keyboard path is in overlays-keyboard.spec.ts, its focus return in
 // cross-screen.spec.ts, Sign out in sample-data.spec.ts.)
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
@@ -48,12 +48,13 @@ test('Help: one guide open at a time, and the support line names Inhouse support
   await expect(help(page).locator('[data-support-line]')).toHaveText("Can't find it? Write to Inhouse support at wasim@usefulbuild.com.")
 })
 
-test('Account menu: no team entry, Inhouse support\'s address as plain text; Usage, Your settings and Team settings open their pages', async ({ page }) => {
+test('Account menu: no team entry, Inhouse support\'s address as plain text; Usage, Activity and the one Settings item open their pages', async ({ page }) => {
   await start(page, '#/today')
   // The menu ends with Inhouse support's address, as plain text.
   await side(page).getByRole('button', { name: /account and settings/i }).click()
   const menu = page.getByRole('menu', { name: 'Account' })
   await expect(menu).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: /settings/i })).toHaveText([/Settings$/])
   await expect(menu.locator('[data-support-line]')).toHaveText('Inhouse support · wasim@usefulbuild.com')
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
@@ -70,10 +71,7 @@ test('Account menu: no team entry, Inhouse support\'s address as plain text; Usa
   await expect(page).toHaveURL(/#\/activity$/)
   await expect(side(page).getByRole('button', { name: /account and settings/i })).toHaveAttribute('aria-current', 'page')
 
-  await accountItem(page, 'Your settings')
+  await accountItem(page, 'Settings')
   await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/settings\/you-general$/)
-  await accountItem(page, 'Team settings')
-  await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/#\/settings\/team-general$/)
 })

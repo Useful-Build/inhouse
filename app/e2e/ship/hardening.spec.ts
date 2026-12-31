@@ -108,7 +108,7 @@ test('S2: Heavy pages load on first visit without a crash, with the heading in f
   await goTo(page, 'Library', LIBRARY)
   await expect(page).toHaveTitle(/Library/)
   if (!phone()) await expect(h1(page, LIBRARY)).toBeFocused()
-  await accountItem(page, 'Your settings')
+  await accountItem(page, 'Settings')
   // Settings shows its own title on a phone (the menu) and the first tab's on a desktop.
   const settings = h1(page, phone() ? 'Settings' : 'Account')
   await expect(settings).toBeVisible()
