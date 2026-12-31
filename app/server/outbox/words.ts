@@ -355,6 +355,9 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
   not_shipped: { why: 'The order has no shipment in Shopify yet, so there’s nothing to put tracking on.', agent: 'Tell the person. If it has shipped, propose marking it shipped with the tracking instead.' },
   tracking_not_found: { why: 'No shipment on this order has the tracking number that was to be replaced.', agent: 'Read the order again and use the number its shipment has now.' },
   which_tracking: { why: 'It isn’t clear which shipment or tracking number on this order is meant.', agent: 'Read the order again. Name the number to replace, or tell the person it has to be done in Shopify.' },
+  restocked_by_refund: { why: 'A refund on this order already put units of an item in this return back in stock. Processing it here would add them a second time.', agent: 'Tell the person. If those were this return’s units, it has to be processed in Shopify without restocking. Don’t try it again.' },
+  return_closed: { why: 'Shopify didn’t take this. The return is closed there, so it may need reopening in Shopify first.', agent: 'Tell the person this return may need reopening in Shopify first. Don’t try it again until they say it was reopened.' },
+  shipped_without_tracking: { why: 'The order is already marked shipped in Shopify, without this tracking number. Nothing was changed.', agent: 'Tell the person. To put the number on it, propose shopify_fulfillment_update_tracking, which can also ask Shopify to email the customer.' },
 }
 
 /**

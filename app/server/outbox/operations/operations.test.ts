@@ -268,7 +268,8 @@ describe('the table', () => {
       // Every shopper sees a product leave or come back, a held order's customer waits, and a return's answer, a shipment and its tracking show on
       // the customer's order, so each one is an exact approval that no grant covers.
       if (shopperSees.includes(e.key)) {
-        expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: false, customer: true, destructive: false, access: false } })
+        // Marking shipped can take the payment in a store that captures on shipping, so only an Admin approves it.
+        expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: e.key !== 'shopify.fulfillment.create', effects: { money: false, customer: true, destructive: false, access: false } })
         continue
       }
       expect(e, e.key).toMatchObject({ defaults: { grant: { perDay: expect.any(Number) } }, memberMay: true, effects: { money: false, customer: false, destructive: false, access: false } })

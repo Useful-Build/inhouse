@@ -155,7 +155,8 @@ export type FakeReturn = {
   orderId: string
   name: string
   status: 'REQUESTED' | 'OPEN' | 'CLOSED' | 'DECLINED' | 'CANCELED'
-  lines: { id: string; fulfilled: string; quantity: number; processed: number; reverseId: string; disposed: number }[]
+  /** `item`: the order line a return line's units came from. Absent: one no refund names. */
+  lines: { id: string; fulfilled: string; item?: string; quantity: number; processed: number; reverseId: string; disposed: number }[]
   restocked: { line: string; location: string; units: number }[]
   answered?: { emailed: boolean; reason?: string; note?: string }
   processEmailed?: boolean
@@ -165,7 +166,7 @@ const startReturns = (): FakeReturn[] => [
   {
     id: 'gid://shopify/Return/3001', orderId: 'gid://shopify/Order/9001', name: '#9001-R1', status: 'OPEN', restocked: [],
     lines: [
-      { id: 'gid://shopify/ReturnLineItem/3101', fulfilled: 'gid://shopify/FulfillmentLineItem/3201', quantity: 2, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3301', disposed: 0 },
+      { id: 'gid://shopify/ReturnLineItem/3101', fulfilled: 'gid://shopify/FulfillmentLineItem/3201', item: 'gid://shopify/LineItem/90011', quantity: 2, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3301', disposed: 0 },
       { id: 'gid://shopify/ReturnLineItem/3102', fulfilled: 'gid://shopify/FulfillmentLineItem/3202', quantity: 1, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3302', disposed: 0 },
     ],
   },
@@ -216,7 +217,8 @@ export type FakeRefundOrder = {
    */
   transactions: { id: string; gateway: string; formattedGateway?: string; manual?: boolean; amountMinor: number; refundedMinor?: number }[]
 }
-export type FakeRefund = { id: string; orderId: string; amountMinor: number; notify: boolean }
+/** `restocked`: the shipped units it put back in stock, by order line. `returnId`: the return it was made for, when it wasn't made by itself. */
+export type FakeRefund = { id: string; orderId: string; amountMinor: number; notify: boolean; restocked?: { lineItemId: string; quantity: number }[]; returnId?: string }
 
 /** The shop's currency (`shop.currencyCode`). */
 export const FAKE_SHOP_CURRENCY = 'USD'

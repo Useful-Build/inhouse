@@ -403,7 +403,7 @@ describe('GET /api/today `can`', () => {
     const of = { item: 'gid://shopify/InventoryItem/7', location: 'gid://shopify/Location/1', unclear: false }
     expect(await restocksBefore(db, kind, NOW)).toEqual([{ ...of, units: 2, atMs: NOW - 3 * HOUR }, { ...of, units: 4, atMs: NOW - 4 * HOUR }])
     expect(await restocksBefore(db, 'oversold', NOW)).toEqual([])
-    expect(await text()).toBe('Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, so check these aren’t the same items before adding more.')
+    expect(await text()).toBe('Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, and processing one puts its units in stock again. For units already added, process the return in Shopify without restocking.')
   })
 
   it('a restock whose outcome is unclear may have added its units too, so the returns card says so', async () => {

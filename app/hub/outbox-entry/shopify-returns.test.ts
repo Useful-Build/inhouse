@@ -5,7 +5,9 @@
 // - Shopify emails the customer when nobody asked for it;
 // - another return than the approved one is changed: another name, or other units than the ones approved;
 // - a store without the returns permission isn't told which one is missing;
-// - an answer that doesn't show the change reads as done.
+// - an answer that doesn't show the change reads as done;
+// - units a refund already put back in stock are restocked a second time;
+// - a closed return Shopify won't process fails with no word about reopening it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import type { WriteResult } from '../index/contract'
@@ -281,11 +283,12 @@ describe('no refund is ever part of a processed return', () => {
       const data = {
         order: {
           id: OPEN.orderId,
+          refunds: [],
           returns: {
             pageInfo: { hasNextPage: false },
             nodes: [{
               id: 'gid://shopify/Return/3001', name: OPEN.returnName, status: 'OPEN',
-              returnLineItems: { pageInfo: { hasNextPage: false }, nodes: lines.map((l, i) => ({ id: `gid://shopify/ReturnLineItem/${i + 1}`, processableQuantity: l.units - l.done, unprocessedQuantity: l.units - l.done, fulfillmentLineItem: { id: `gid://shopify/FulfillmentLineItem/${i + 1}` } })) },
+              returnLineItems: { pageInfo: { hasNextPage: false }, nodes: lines.map((l, i) => ({ id: `gid://shopify/ReturnLineItem/${i + 1}`, processableQuantity: l.units - l.done, unprocessedQuantity: l.units - l.done, fulfillmentLineItem: { id: `gid://shopify/FulfillmentLineItem/${i + 1}`, lineItem: { id: `gid://shopify/LineItem/${i + 1}` } } })) },
               reverseFulfillmentOrders: {
                 pageInfo: { hasNextPage: false },
                 nodes: [{ lineItems: { pageInfo: { hasNextPage: false }, nodes: lines.map((l, i) => ({ id: `gid://shopify/ReverseFulfillmentOrderLineItem/${i + 1}`, totalQuantity: l.units, fulfillmentLineItem: { id: `gid://shopify/FulfillmentLineItem/${i + 1}` }, dispositions: l.done > 0 ? [{ quantity: l.done }] : [] })) } }],
@@ -315,16 +318,17 @@ describe('no refund is ever part of a processed return', () => {
   })
 
   it('the mutation asks Shopify for no money field back either', () => {
-    const { query } = returnProcess.document(ReturnProcessArgsSchema.parse(WHOLE), { idempotencyKey: 'k', looked: { returnId: 'gid://shopify/Return/3001', lines: [] } })
+    const { query } = returnProcess.document(ReturnProcessArgsSchema.parse(WHOLE), { idempotencyKey: 'k', looked: { returnId: 'gid://shopify/Return/3001', closed: false, lines: [] } })
     expect(query).not.toMatch(/refund|financial|exchange|transaction|amount/i)
   })
 
   it('two return lines from one shipped line share its reverse lines, and units no reverse line can take stop the send', () => {
     const a = ReturnProcessArgsSchema.parse({ ...OPEN, locationId: PLACE(601), units: 5 })
-    const from = { id: 'gid://shopify/FulfillmentLineItem/1' }
+    const from = { id: 'gid://shopify/FulfillmentLineItem/1', lineItem: { id: 'gid://shopify/LineItem/1' } }
     const lookup = (room: number) => returnProcess.lookup!.decide({
       order: {
         id: OPEN.orderId,
+        refunds: [],
         returns: {
           pageInfo: { hasNextPage: false },
           nodes: [{
@@ -402,5 +406,52 @@ describe('a store that can\'t reach the return', () => {
     }
     expect(refusal(await w.process())).toBe('return_status')
     expect(w.fake.writes).toEqual([])
+  })
+})
+
+describe('units that are back in stock already', () => {
+  const SHIRT = 'gid://shopify/LineItem/90011'
+  const refund = (n: number, more: { restocked?: { lineItemId: string; quantity: number }[]; returnId?: string } = {}) =>
+    ({ id: `gid://shopify/Refund/${n}`, orderId: ORDER(9001), amountMinor: 1245, notify: false, ...more })
+
+  it('a refund made by itself that restocked an item of the return stops the processing: nothing is restocked twice', async () => {
+    const w = world()
+    w.fake.refunds.push(refund(5001, { restocked: [{ lineItemId: SHIRT, quantity: 1 }] }))
+    expect(refusal(await w.process())).toBe('restocked_by_refund')
+    expect(w.fake.writes).toEqual([])
+    expect(w.named('#9001-R1').restocked).toEqual([])
+  })
+
+  it('a refund that restocked nothing, another item, or belongs to a return leaves the processing alone', async () => {
+    const w = world()
+    w.fake.refunds.push(refund(5001), refund(5002, { restocked: [{ lineItemId: 'gid://shopify/LineItem/90012', quantity: 1 }] }), refund(5003, { restocked: [{ lineItemId: SHIRT, quantity: 1 }], returnId: 'gid://shopify/Return/3009' }))
+    expect(await w.process()).toMatchObject({ ok: true })
+    expect(w.named('#9001-R1').restocked.reduce((n, r) => n + r.units, 0)).toBe(3)
+  })
+
+  it('more refunds than the read holds can\'t be counted, so nothing is sent and the step is named', async () => {
+    const w = world()
+    for (let n = 0; n < 6; n++) w.fake.refunds.push(refund(5001 + n))
+    expect(await w.process()).toMatchObject({ ok: false, error: { code: 'upstream_unavailable', step: 'lookup more_refunds' }, sent: 'no' })
+    expect(w.fake.writes).toEqual([])
+  })
+})
+
+describe('a closed return', () => {
+  it('with units left is processed when Shopify takes it', async () => {
+    const w = world()
+    w.named('#9001-R1').status = 'CLOSED'
+    expect(await w.process()).toMatchObject({ ok: true })
+    expect(w.named('#9001-R1').lines.every(l => l.processed === l.quantity)).toBe(true)
+  })
+
+  it('that Shopify refuses says it may need reopening, and an open one refused stays a plain refusal', async () => {
+    const w = world()
+    w.named('#9001-R1').status = 'CLOSED'
+    w.fake.faults['shopify.return.process'] = 'refuse'
+    expect(refusal(await w.process())).toBe('return_closed')
+    w.named('#9001-R1').status = 'OPEN'
+    expect(refusal(await w.process())).toBeNull()
+    expect(w.named('#9001-R1').restocked).toEqual([])
   })
 })

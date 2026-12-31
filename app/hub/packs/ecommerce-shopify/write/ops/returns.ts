@@ -9,7 +9,11 @@
 // - the return's status doesn't take the write (`return_status`): an answer to one that isn't waiting for it, or
 //   processing one that was never approved;
 // - processing: the units Shopify can still process aren't the units approved (`return_units`), or it lets none be
-//   processed though some are left (`return_status`, never `already`: that one reads as done).
+//   processed though some are left (`return_status`, never `already`: that one reads as done);
+// - processing: a refund made outside any return already restocked shipped units of an order line this return still
+//   holds (`restocked_by_refund`). Those may be these very units, and processing would put them back a second time.
+//   Stock added by a plain stock change can't be seen here: no read ties it to a return.
+// A closed return is let through, and one Shopify then refuses is `return_closed`: it may need reopening there first.
 //
 // Processing never refunds. `returnProcess` can (`financialTransfer`, `refundShipping`, `refundDuties`, `tipLineId`), and
 // none of those is ever built here: money leaves through the refund operation alone. Every unit is restocked
@@ -34,6 +38,10 @@
 //   (`processableQuantity`) and .../objects/ReverseFulfillmentOrderLineItem (`totalQuantity`, `dispositions`)
 // - https://shopify.dev/docs/apps/build/orders-fulfillment/returns-apps/build-return-management (a return closes once
 //   every item is processed)
+// - https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Order (`refunds(first:)` is a plain list),
+//   .../objects/Refund (`return`: "The return associated with the refund", null for one made by itself),
+//   .../objects/RefundLineItem (`restocked`, `restockType`, `lineItem`), .../enums/RefundLineItemRestockType (RETURN is
+//   for "line items that were fulfilled") and .../objects/FulfillmentLineItem (`lineItem`)
 import { z } from 'zod'
 import type { WriteResult } from '../../../../index/contract'
 import { hubError, lookupError } from '../../../../index/errors'
@@ -69,7 +77,7 @@ const STATUSES = ['REQUESTED', 'OPEN', 'CLOSED', 'DECLINED', 'CANCELED'] as cons
 type Status = (typeof STATUSES)[number]
 
 const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } })
-const unread = (step: 'shape' | 'more_returns' | 'more_lines' | 'dispositions'): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: lookupError('upstream_unavailable', step), sent: 'no' } })
+const unread = (step: 'shape' | 'more_returns' | 'more_lines' | 'more_refunds' | 'dispositions'): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: lookupError('upstream_unavailable', step), sent: 'no' } })
 const finish = (outcome: ReturnType<typeof rootOutcome>, ref: string): WriteResult =>
   outcome === 'done' ? { ok: true, value: { ref } } : outcome === 'refused' ? writeErr('upstream_rejected', 'no') : writeErr('upstream_unavailable', 'unknown')
 
@@ -166,11 +174,29 @@ export const returnDecline = answerRequest('shopify.return.decline', ReturnDecli
   ref: a => `return ${a.returnName} declined`,
 })
 
-/** The page sizes keep the query near 600 of Shopify's 1,000 points for one query. */
-const PAGES = { returns: 5, lines: 15, reverse: 2, reverseLines: 15 } as const
-export const ORDER_RETURN_LINES_QUERY = `query OrderReturnLines($id: ID!, $returns: Int!, $lines: Int!, $reverse: Int!, $reverseLines: Int!) {
+/** The page sizes keep the query near 800 of Shopify's 1,000 points for one query. `refunds` is a list with no page info: one that comes back full may have been cut. */
+const PAGES = { returns: 5, lines: 15, reverse: 2, reverseLines: 15, refunds: 6, refundLines: 10 } as const
+export const ORDER_RETURN_LINES_QUERY = `query OrderReturnLines($id: ID!, $returns: Int!, $lines: Int!, $reverse: Int!, $reverseLines: Int!, $refunds: Int!, $refundLines: Int!) {
   order(id: $id) {
     id
+    refunds(first: $refunds) {
+      return {
+        id
+      }
+      refundLineItems(first: $refundLines) {
+        nodes {
+          quantity
+          restocked
+          restockType
+          lineItem {
+            id
+          }
+        }
+        pageInfo {
+          hasNextPage
+        }
+      }
+    }
     returns(first: $returns) {
       nodes {
         id
@@ -184,6 +210,9 @@ export const ORDER_RETURN_LINES_QUERY = `query OrderReturnLines($id: ID!, $retur
               unprocessedQuantity
               fulfillmentLineItem {
                 id
+                lineItem {
+                  id
+                }
               }
             }
           }
@@ -222,12 +251,19 @@ export const ORDER_RETURN_LINES_QUERY = `query OrderReturnLines($id: ID!, $retur
 }`
 
 const zFulfilled = z.object({ id: z.string() })
-const zLine = z.object({ id: z.string().regex(RETURN_LINE_GID), processableQuantity: zCount, unprocessedQuantity: zCount, fulfillmentLineItem: zFulfilled })
+const zLine = z.object({ id: z.string().regex(RETURN_LINE_GID), processableQuantity: zCount, unprocessedQuantity: zCount, fulfillmentLineItem: zFulfilled.extend({ lineItem: z.object({ id: z.string() }) }) })
 const zReverseLine = z.object({ id: z.string().regex(REVERSE_LINE_GID), totalQuantity: zCount, fulfillmentLineItem: zFulfilled.nullable(), dispositions: z.array(z.object({ quantity: zCount })) })
 const zReturnLines = zReturn.extend({ returnLineItems: zPage(zLine), reverseFulfillmentOrders: zPage(z.object({ lineItems: zPage(zReverseLine) })) })
 
 type Disposition = { reverseFulfillmentOrderLineItemId: string; quantity: number; locationId: string; dispositionType: 'RESTOCKED' }
-type ToProcess = { returnId: string; lines: { id: string; quantity: number; dispositions: Disposition[] }[] }
+/** `closed`: the return was closed when read. Shopify may want it reopened before it takes this. */
+type ToProcess = { returnId: string; closed: boolean; lines: { id: string; quantity: number; dispositions: Disposition[] }[] }
+const zRefunds = z.object({
+  refunds: z.array(z.object({
+    return: z.object({ id: z.string() }).nullable(),
+    refundLineItems: zPage(z.object({ quantity: zCount, restocked: z.boolean(), restockType: z.string(), lineItem: z.object({ id: z.string() }) })),
+  })),
+})
 
 const sum = (ns: readonly number[]) => ns.reduce((a, b) => a + b, 0)
 
@@ -251,6 +287,14 @@ export const returnProcess: ShopifyWriteOp<ReturnProcessArgs, ToProcess> & { key
       // Units are left and Shopify lets none be processed: the return has to change in Shopify first.
       if (units === 0) return refuse('return_status')
       if (units !== a.units) return refuse('return_units')
+      const refunds = zRefunds.safeParse(data.order)
+      if (!refunds.success) return unread('shape')
+      if (refunds.data.refunds.length >= PAGES.refunds || refunds.data.refunds.some(f => f.refundLineItems.pageInfo.hasNextPage)) return unread('more_refunds')
+      // A refund that belongs to a return restocked that return's units. One made by itself that put shipped units of
+      // the same order line back may have been for these: which units it meant can't be read, so nothing is added on top.
+      const back = new Set(refunds.data.refunds.filter(f => f.return === null).flatMap(f => f.refundLineItems.nodes)
+        .filter(l => l.restocked && l.restockType === 'RETURN' && l.quantity > 0).map(l => l.lineItem.id))
+      if (lines.some(l => back.has(l.fulfillmentLineItem.lineItem.id))) return refuse('restocked_by_refund')
       // What each reverse line can still take: two return lines may come from one shipped line, so it counts down.
       const room = r.reverseFulfillmentOrders.nodes.flatMap(o => o.lineItems.nodes).map(l => ({ id: l.id, from: l.fulfillmentLineItem?.id, left: l.totalQuantity - sum(l.dispositions.map(d => d.quantity)) }))
       const toProcess: ToProcess['lines'] = []
@@ -268,7 +312,7 @@ export const returnProcess: ShopifyWriteOp<ReturnProcessArgs, ToProcess> & { key
         if (need > 0) return unread('dispositions')
         toProcess.push({ id: l.id, quantity: l.processableQuantity, dispositions })
       }
-      return { ok: true, value: { returnId: r.id, lines: toProcess } }
+      return { ok: true, value: { returnId: r.id, closed: r.status === 'CLOSED', lines: toProcess } }
     },
   },
   document: (a, { looked }) => ({
@@ -302,6 +346,7 @@ export const returnProcess: ShopifyWriteOp<ReturnProcessArgs, ToProcess> & { key
       const left = new Map(after.data.returnLineItems.nodes.flatMap(n => ('id' in n ? [[n.id, n.processableQuantity] as const] : [])))
       return looked.lines.every(l => left.get(l.id) === 0)
     })
+    if (outcome === 'refused' && looked.closed) return writeErr('upstream_rejected', 'no', 'return_closed')
     return finish(outcome, `return ${a.returnName} processed, ${a.units === 1 ? '1 unit' : `${a.units} units`} restocked at location ${LOCATION_GID.exec(a.locationId)![1]}, no refund issued${a.notifyCustomer ? ', Shopify was asked to email the customer' : ''}`)
   },
 }

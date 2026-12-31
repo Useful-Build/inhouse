@@ -137,6 +137,25 @@ describe('marking an order shipped', () => {
     expect(w.fake.writes).toEqual([])
   })
 
+  it('an order already shipped without the number asked for isn\'t called done: the number and its email would be lost', async () => {
+    const w = world()
+    // Shipped with another number, then with none: either way no shipment has the one asked for.
+    expect(refusal(await w.ship(9003, { tracking: TRACKING, notifyCustomer: true }))).toBe('shipped_without_tracking')
+    w.sent().tracking = []
+    expect(refusal(await w.ship(9003, { tracking: TRACKING }))).toBe('shipped_without_tracking')
+    // With no number asked for there's nothing to lose: it is as the card wanted it.
+    expect(refusal(await w.ship(9003))).toBe('already')
+    expect(w.fake.writes).toEqual([])
+  })
+
+  it('a shipment with tracking whose answer got lost still settles as done: its number is on the shipment', async () => {
+    const w = world()
+    w.loseAnswer()
+    expect(await w.ship(9001, { tracking: TRACKING })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(refusal(await w.ship(9001, { tracking: TRACKING }))).toBe('already')
+    expect(w.fake.writes).toHaveLength(1)
+  })
+
   it('a held part of ours beside an open one: the open one ships and the result says part is still to ship', async () => {
     const w = world()
     w.fake.parts.push({ ...structuredClone(w.parts(9001)[0]!), id: PART(1091), status: 'ON_HOLD', holds: [{ id: 'gid://shopify/FulfillmentHold/77', handle: '', ours: false }] })
@@ -260,6 +279,18 @@ describe('adding or fixing tracking', () => {
     expect(w.fake.writes).toEqual([])
     expect(await w.track(9003, { tracking: { number: 'TRK-OLD-1', company: 'Other Post' } })).toMatchObject({ ok: true })
     expect(w.sent().tracking).toEqual([{ number: 'TRK-OLD-1', company: 'Other Post', url: null }])
+  })
+
+  it('the new number on another shipment of the order doesn\'t make this one done: the shipment named is the one fixed', async () => {
+    const w = world()
+    w.fake.shipments.push({ ...structuredClone(w.sent()), id: SHIPMENT(4090), tracking: [{ company: null, number: 'TRK-WRONG', url: null }] })
+    const same = { number: 'TRK-OLD-1', company: 'Parcel Co' }
+    expect(await w.track(9003, { tracking: same, replaces: 'TRK-WRONG' })).toMatchObject({ ok: true })
+    expect(w.fake.writes[0]!.variables).toMatchObject({ fulfillmentId: SHIPMENT(4090), trackingInfoInput: same })
+    expect(w.shipments(9003).map(s => s.tracking.map(t => t.number))).toEqual([['TRK-OLD-1'], ['TRK-OLD-1']])
+    // Asked again, the number to replace is gone and the new one is there: done, and nothing more is sent.
+    expect(refusal(await w.track(9003, { tracking: same, replaces: 'TRK-WRONG' }))).toBe('already')
+    expect(w.fake.writes).toHaveLength(1)
   })
 
   it('an order with no shipment, a number to replace that no shipment has, and a new number with nothing named to replace are each refused by name', async () => {

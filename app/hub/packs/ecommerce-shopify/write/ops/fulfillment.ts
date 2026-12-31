@@ -5,9 +5,11 @@
 //
 // Marking shipped reads the order's parts first (Shopify splits an order into fulfillment orders by who ships them) and
 // sends one `fulfillmentCreate` for every part of ours Shopify lets be fulfilled, each in full. Refused, `sent: 'no'`:
-// - a shipment already has the tracking number asked for, or nothing of ours is left to ship and something of ours
-//   has shipped (`already`); a send that came back unclear is settled by this same read on the next try, never by
-//   sending again;
+// - a shipment already has the tracking number asked for, or nothing of ours is left to ship, something of ours has
+//   shipped and no number was asked for (`already`); a send that came back unclear is settled by this same read on the
+//   next try, never by sending again;
+// - it has shipped and no shipment has the number asked for (`shipped_without_tracking`): the number goes on with the
+//   tracking operation, and calling it done would lose it;
 // - what's left is a fulfillment service's (`third_party_ships`): a part whose request went to one, or units left that
 //   no part we're shown holds (Shopify leaves out the parts the grant has no permission for);
 // - what's left can't be fulfilled now (`cannot_ship`: on hold, scheduled), or nothing was ever left (`nothing_to_ship`);
@@ -15,7 +17,7 @@
 // A part of ours is one never requested of a service: `requestStatus` is UNSUBMITTED and no request is offered.
 //
 // Tracking is added to the one shipment that has none, or replaces a number the arguments name (`replaces`). Refused:
-// the shipment already has exactly this tracking (`already`), the order has no shipment (`not_shipped`), the number to
+// the shipment meant already has exactly this tracking (`already`), the order has no shipment (`not_shipped`), the number to
 // replace is on none (`tracking_not_found`), it isn't clear which shipment is meant, or the shipment holds several
 // numbers that one new number would wipe (`which_tracking`), or the shipment is a fulfillment service's
 // (`third_party_ships`).
@@ -196,12 +198,15 @@ export const fulfillmentCreate: ShopifyWriteOp<FulfillmentCreateArgs, ToShip> & 
       const left = sum(order.lineItems.nodes.map(l => Math.min(l.unfulfilledQuantity, Math.max(0, l.quantity - l.nonFulfillableQuantity))))
       const hidden = !cut && left > sum(open.flatMap(p => p.lineItems.nodes.map(l => l.remainingQuantity)))
       const theirs = hidden || open.some(p => !ours(p))
+      // Shipped, and no shipment has the number asked for (one that had it was `already` above): saying it's done would
+      // drop the number and its email, so it gets its own answer.
+      const was = asked !== undefined ? 'shipped_without_tracking' : 'already'
       if (ready.length === 0) {
         if (open.some(ours)) return refuse('cannot_ship')
         // Ours has shipped and only a service's part is left: that is what a lost answer's next try finds, so it comes first.
-        if (shipped.some(shippedByUs)) return refuse('already')
+        if (shipped.some(shippedByUs)) return refuse(was)
         if (theirs) return refuse('third_party_ships')
-        return refuse(shipped.length > 0 ? 'already' : 'nothing_to_ship')
+        return refuse(shipped.length > 0 ? was : 'nothing_to_ship')
       }
       const places = new Set(ready.map(p => p.assignedLocation.location?.id ?? null))
       if (places.size > 1 || (ready.length > 1 && places.has(null))) return refuse('several_locations')
@@ -282,14 +287,21 @@ export const trackingUpdate: ShopifyWriteOp<TrackingUpdateArgs, { fulfillmentId:
       if (parsed.data.fulfillments.length >= SHIPMENTS.shipments) return unread('more_shipments')
       const shipped = parsed.data.fulfillments.filter(f => f.status === 'SUCCESS')
       if (shipped.length === 0) return refuse('not_shipped')
-      if (shipped.some(f => f.trackingInfo.some(t => sameTracking(t, a.tracking)))) return refuse('already')
+      const has = (f: Shipment) => f.trackingInfo.some(t => sameTracking(t, a.tracking))
       const holding = (n: string) => shipped.filter(f => f.trackingInfo.some(t => t.number === n))
       // The new number already on a shipment with another carrier or link: that shipment's details are what's being fixed.
       const fits = a.replaces !== undefined ? holding(a.replaces) : holding(a.tracking.number).length > 0 ? holding(a.tracking.number) : shipped.filter(f => numbers(f).length === 0)
-      if (fits.length === 0) return refuse(a.replaces !== undefined ? 'tracking_not_found' : 'which_tracking')
+      if (fits.length === 0) {
+        // The number to replace is on no shipment and the new one is: what a send whose answer was lost leaves behind.
+        if (a.replaces !== undefined && shipped.some(has)) return refuse('already')
+        return refuse(a.replaces !== undefined ? 'tracking_not_found' : 'which_tracking')
+      }
+      if (fits.length > 1) return refuse('which_tracking')
       const target = fits[0]!
+      // Only the shipment meant counts: the same number on another one leaves this one as wrong as it was.
+      if (has(target)) return refuse('already')
       // One new number replaces every number the shipment has, so a shipment of several packages isn't touched.
-      if (fits.length > 1 || numbers(target).length > 1) return refuse('which_tracking')
+      if (numbers(target).length > 1) return refuse('which_tracking')
       if (!shippedByUs(target)) return refuse('third_party_ships')
       return { ok: true, value: { fulfillmentId: target.id } }
     },

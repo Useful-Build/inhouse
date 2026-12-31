@@ -57,9 +57,22 @@ describe('every one of them asks each time', () => {
   }
 
   it.each(CALLS)('%s is an exact card for a customer\'s sake, whoever asks and whatever grant exists', async (operation, args) => {
-    for (const role of ['member', 'admin'] as const) expect(await decide(operation, args, role)).toEqual({ verdict: 'exact', guardrail: 'customer', approver: 'asker' })
+    // Marking shipped can take a payment, so a Member's ask waits for an Admin; the other four are the asker's to approve.
+    const adminOnly = operation === 'shopify.fulfillment.create'
+    expect(await decide(operation, args, 'member')).toEqual({ verdict: 'exact', guardrail: 'customer', approver: adminOnly ? 'admins' : 'asker' })
+    expect(await decide(operation, args, 'admin')).toEqual({ verdict: 'exact', guardrail: 'customer', approver: 'asker' })
     const e = OPERATIONS[operation]
-    expect([e.defaults.grant, e.always, e.coalesces, e.idempotent, e.memberMay, e.customerNotTold]).toEqual([null, undefined, false, false, true, undefined])
+    expect([e.defaults.grant, e.always, e.coalesces, e.idempotent, e.memberMay, e.customerNotTold]).toEqual([null, undefined, false, false, !adminOnly, undefined])
+  })
+
+  it('one yes covers one shipment, and a return once: what a second step of a card would take is named', () => {
+    expect(ship.oncePerCard!(FulfillmentCreateArgsSchema.parse({ orderId: ORDER }))).toEqual(ship.oncePerCard!(FulfillmentCreateArgsSchema.parse({ orderId: 'gid://shopify/Order/7', tracking: TRACKING })))
+    const taken = (returnName: string, place: number) => process.oncePerCard!(ReturnProcessArgsSchema.parse({ ...WHOLE, returnName, locationId: `gid://shopify/Location/${place}` }))
+    expect(taken('#1042-R1', 601)).toEqual(taken('#1042-R1', 602))
+    expect(taken('#1042-R1', 601)).not.toEqual(taken('#1042-R2', 601))
+    for (const e of [approve, decline, track]) expect(e.oncePerCard, e.key).toBeUndefined()
+    expect(ship.oncePerCardRefusal).toMatch(/^A card marks one order shipped at most/)
+    expect(process.oncePerCardRefusal).toMatch(/^An earlier step already processes this return/)
   })
 
   it('each reaches a customer, none moves money, and only processing a return can\'t be taken back', () => {
@@ -132,7 +145,7 @@ describe('the cards', () => {
     expect(NO_REFUND_LINE).toBe('No refund is issued; use Refund for that.')
     expect(process.card(ReturnProcessArgsSchema.parse(WHOLE), facts)).toEqual({
       title: 'Process return #1042-R1 and restock 3 units',
-      lines: ['Order 1042. Its items are marked received and go back in stock at location 601.', NO_REFUND_LINE, 'The return closes in Shopify. This can’t be undone.', EMAIL('about the return', false)],
+      lines: ['Order 1042. Its items are marked received and go back in stock at location 601.', 'This is the restock: don’t also restock these units with a refund or a stock add.', NO_REFUND_LINE, 'The return closes in Shopify. This can’t be undone.', EMAIL('about the return', false)],
     })
     expect(process.card(ReturnProcessArgsSchema.parse({ ...WHOLE, units: 1, notifyCustomer: true }), facts)).toMatchObject({ title: 'Process return #1042-R1 and restock 1 unit', lines: expect.arrayContaining([NO_REFUND_LINE, EMAIL('about the return', true)]) })
     expect(process.itemLine(ReturnProcessArgsSchema.parse(WHOLE), facts)).toBe('Return #1042-R1 on order 1042 (store-a): process it and restock 3 units at location 601, no refund, email the customer: no')
@@ -184,8 +197,9 @@ describe('the cards', () => {
 
 describe('what the agent reads', () => {
   it('processing a return never refunds, and the refund tool is named as the one way money moves', () => {
-    expect(process.description).toMatch(/It never refunds: no money moves, so use shopify_refund_create for the refund, as its own card\./)
-    expect(process.description).toMatch(/Never also add the same units with shopify_inventory_restock\./)
+    expect(process.description).toMatch(/It never refunds: no money moves, so use shopify_refund_create for the refund, as its own card and with `restock: false`, since this already puts the units back\./)
+    expect(process.description).toMatch(/Never also add the same units with shopify_inventory_restock, and never process a return whose units a refund or a stock add already put back/)
+    expect(process.description).toMatch(/or a refund already restocked an item in it\. A closed return may need reopening in Shopify first\./)
     expect(process.promptWords).toMatch(/never refunds/)
     expect(process.pageLine).toMatch(/No refund is issued\./)
     expect(OPERATIONS['shopify.inventory.restock'].description).toMatch(/For the items of a return, use shopify_return_process instead/)
@@ -194,7 +208,7 @@ describe('what the agent reads', () => {
   it('every one says the customer is emailed only when asked, and that a person approves each one', () => {
     for (const e of [approve, decline, process, ship, track]) {
       expect(e.description, e.key).toMatch(/Shopify emails (the customer|them|the customer a shipping confirmation) only (when|then)/)
-      expect(e.description, e.key).toMatch(/A person approves every one exactly\.$/)
+      expect(e.description, e.key).toMatch(e === ship ? /One order to a card, and only an Admin approves it\.$/ : /A person approves every one exactly\.$/)
       expect(e.pageLine, e.key).not.toMatch(/Always allow/)
     }
   })
@@ -202,13 +216,15 @@ describe('what the agent reads', () => {
   it('marking shipped and tracking are only for what the brand ships itself', () => {
     expect(ship.description).toMatch(/Never for what a fulfillment service ships: that service marks it shipped itself, and the call is refused\./)
     expect(ship.description).toMatch(/In a store that takes payment when an order ships, this takes it\./)
+    expect(ship.description).toMatch(/An order already marked shipped is refused too: to put a number on it, use shopify_fulfillment_update_tracking\./)
     expect(track.description).toMatch(/Never for a shipment a fulfillment service made: the call is refused\./)
     expect(ship.promptWords).toMatch(/only for what the brand ships itself/)
   })
 })
 
 describe('what a refusal says', () => {
-  const NEW = ['return_not_found', 'return_status', 'return_units', 'third_party_ships', 'cannot_ship', 'nothing_to_ship', 'several_locations', 'not_shipped', 'tracking_not_found', 'which_tracking'] as const
+  const NEW = ['return_not_found', 'return_status', 'return_units', 'third_party_ships', 'cannot_ship', 'nothing_to_ship', 'several_locations', 'not_shipped', 'tracking_not_found', 'which_tracking',
+    'restocked_by_refund', 'return_closed', 'shipped_without_tracking'] as const
 
   it('each of the hub\'s reasons has its own words on the card and a next step for the agent', () => {
     const said = NEW.map(token => failedText(JSON.stringify({ [token]: true })))
@@ -224,6 +240,15 @@ describe('what a refusal says', () => {
   it('a fulfillment service\'s order is said plainly, and the agent is told not to try again', () => {
     expect(failedText('{"third_party_ships":true}')).toBe('It didn’t go out. A fulfillment service ships this, so it marks it shipped and sets the tracking itself. Inhouse only does that for what you ship yourself.')
     expect(failedForAgent('{"third_party_ships":true}')).toContain('don’t try it again')
+  })
+
+  it('an order shipped without the number asked for, a closed return Shopify refused and units a refund put back each say what to do next', () => {
+    expect(failedText('{"shipped_without_tracking":true}')).toBe('It didn’t go out. The order is already marked shipped in Shopify, without this tracking number. Nothing was changed.')
+    expect(failedForAgent('{"shipped_without_tracking":true}')).toContain('propose shopify_fulfillment_update_tracking')
+    expect(failedText('{"return_closed":true}')).toBe('It didn’t go out. Shopify didn’t take this. The return is closed there, so it may need reopening in Shopify first.')
+    expect(failedForAgent('{"return_closed":true}')).toContain('may need reopening in Shopify first')
+    expect(failedText('{"restocked_by_refund":true}')).toBe('It didn’t go out. A refund on this order already put units of an item in this return back in stock. Processing it here would add them a second time.')
+    expect(failedForAgent('{"restocked_by_refund":true}')).toContain('processed in Shopify without restocking')
   })
 
   it('a return already processed, an order already shipped and tracking already set read as already so, not as a failure to explain', () => {

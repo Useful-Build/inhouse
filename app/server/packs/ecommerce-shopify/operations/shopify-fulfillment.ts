@@ -46,7 +46,6 @@ const shipping = {
   facts: (a: { orderId: string }) => ({ orderIds: [a.orderId], variantIds: [] }),
   detail: (a: { orderId: string }, f: CardFactsView) => detailOf([orderRow(f, a.orderId)]),
   effects: { money: false, customer: true, destructive: false, access: false, unreviewed: false },
-  memberMay: true,
   idempotent: false,
   coalesces: false,
   defaults: { grant: null, ceiling: { perDayMax: 50, unitsMax: 1 } },
@@ -56,12 +55,17 @@ export const shopifyFulfillmentCreate: OperationEntry<FulfillmentCreateArgs> & {
   ...shipping,
   key: 'shopify.fulfillment.create',
   tool: 'shopify_fulfillment_create',
-  description: 'Mark one order in the connected Shopify store as shipped: everything of it that still ships from the brand\'s own locations, as one shipment. Only after the person said it has shipped. `tracking` is optional: the number (letters, digits and hyphens), and the carrier (`company`) and an https `url` when known. Shopify emails the customer a shipping confirmation only when `notifyCustomer` is true, and only say so when the person asked for the email. In a store that takes payment when an order ships, this takes it. Never for what a fulfillment service ships: that service marks it shipped itself, and the call is refused. Refused when nothing is left to ship, it\'s on hold, or it ships from more than one location. It isn\'t taken back from here. A person approves every one exactly.',
+  description: 'Mark one order in the connected Shopify store as shipped: everything of it that still ships from the brand\'s own locations, as one shipment. Only after the person said it has shipped. `tracking` is optional: the number (letters, digits and hyphens), and the carrier (`company`) and an https `url` when known. Shopify emails the customer a shipping confirmation only when `notifyCustomer` is true, and only say so when the person asked for the email. In a store that takes payment when an order ships, this takes it. Never for what a fulfillment service ships: that service marks it shipped itself, and the call is refused. Refused when nothing is left to ship, it\'s on hold, or it ships from more than one location. An order already marked shipped is refused too: to put a number on it, use shopify_fulfillment_update_tracking. It isn\'t taken back from here. One order to a card, and only an Admin approves it.',
   promptWords: 'mark an order in the Shopify store as shipped, with its tracking, only for what the brand ships itself',
   pageLine: 'Mark an order as shipped in Shopify, with tracking if there is any. Only for what you ship yourself. Shopify emails the customer only when the card says so.',
   args: FulfillmentCreateArgsSchema,
   scope: (_a, f) => shopScope('shopify.fulfillment.create', f),
   reversible: false,
+  // It can take the payment in a store that captures when an order ships, so it's an Admin's to approve, as a refund is.
+  memberMay: false,
+  // One yes can't mark several orders shipped: each may take a payment, and none is taken back.
+  oncePerCard: () => ['an order marked shipped'],
+  oncePerCardRefusal: 'A card marks one order shipped at most, and an earlier step already marks one, so nothing was asked or sent. Ask for each other one on its own.',
   itemLine: (a, f) => `Order ${orderNumber(a.orderId)}${at(f)}: mark shipped, ${a.tracking !== undefined ? `tracking ${trackingWords(a.tracking)}` : 'no tracking'}, ${emailWords(a)}`,
   card: a => ({
     title: `Mark order ${orderNumber(a.orderId)} as shipped`,
@@ -85,6 +89,7 @@ export const shopifyTrackingUpdate: OperationEntry<TrackingUpdateArgs> & { key: 
   scope: (_a, f) => shopScope('shopify.fulfillment.update_tracking', f),
   // The old number goes back the same way.
   reversible: true,
+  memberMay: true,
   itemLine: (a, f) => `Order ${orderNumber(a.orderId)}${at(f)}: ${a.replaces !== undefined ? `replace tracking ${a.replaces} with` : 'add tracking'} ${trackingWords(a.tracking)}, ${emailWords(a)}`,
   card: a => ({
     title: `${a.replaces !== undefined ? 'Replace the tracking on' : 'Add tracking to'} order ${orderNumber(a.orderId)}`,

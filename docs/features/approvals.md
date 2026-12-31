@@ -470,13 +470,20 @@ Approvals: answer a return request and process a return
             it isn't at a step that takes the change, or the units left to process aren't the ones approved. An unclear
             send is never sent again: the next try reads the return and finds it done. A store without `write_returns`
             is told that permission is missing and who adds it. On Today, "Restock the items" on returns not restocked
-            is this change, so the return leaves Shopify's list once it went out
+            is this change, so the return leaves Shopify's list once it went out. Processing is the restock, and its
+            card says "This is the restock: don’t also restock these units with a refund or a stock add." It isn't sent
+            when a refund made outside the return already put units of one of its items back ("...Processing it here
+            would add them a second time."). A closed return Shopify refuses says "...it may need reopening in Shopify
+            first." A fix card processes each return once: a second step for the same return makes no card
   Covered:  hub/outbox-entry/shopify-returns.test.ts (each refusal, a lost answer and a timed-out send, the email, the
             input's fields for any return, a missing permission), hub/outbox-entry/shopify-ops.test.ts,
             server/packs/ecommerce-shopify/operations/returns-shipping.test.ts (the cards, the words, no grant),
-            server/outbox/operations/operations.test.ts, server/today/can.test.ts, server/outbox/demo-parity.test.ts
+            server/outbox/operations/operations.test.ts, server/today/can.test.ts, server/outbox/demo-parity.test.ts,
+            server/outbox/group/group.test.ts (a return once to a card)
   Gaps:     nothing here ran against a real store: whether Shopify processes a closed return without reopening it isn't
-            proven (a refusal is said as one); a return's damaged or missing items can't be processed without a restock;
+            proven (a refusal says it may need reopening); units added by a plain stock change before processing can't
+            be seen in the store, so only the words warn of them; a refund that restocked other units of the same order
+            line stops the processing too; a return's damaged or missing items can't be processed without a restock;
             all of a return's units go to one location; no E2E drives these three
 
 Approvals: mark an order shipped and add or fix tracking
@@ -489,18 +496,23 @@ Approvals: mark an order shipped and add or fix tracking
             a store set to take payment when an order ships takes it then. "Add tracking to order 1042" and "Replace the
             tracking on order 1042" set one shipment's tracking and name the number replaced. Each is an exact card
             every time, never under "Always allow": the customer sees the shipment and follows the link, and marking
-            shipped can take the payment. Every card says whether Shopify is asked to email the customer, off unless the
-            person asked. What a fulfillment service ships is never marked or tracked from here: "A fulfillment service
+            shipped can take the payment. So only an Admin approves marking shipped (a Member's ask waits in Approvals
+            for one), and a fix card holds one of them at most. Every card says whether Shopify is asked to email the
+            customer, off unless the person asked. What a fulfillment service ships is never marked or tracked from here: "A fulfillment service
             ships this, so it marks it shipped and sets the tracking itself. Inhouse only does that for what you ship
             yourself." On an order that is partly theirs, ours ships and the result says part is still to ship. Nothing
             is sent, and the card says why, when the order already shipped or already has that tracking, is on hold, has
             nothing to ship, ships from more than one location, has no shipment yet, or it isn't clear which shipment or
-            number is meant. An unclear send is never sent again: the next try reads the order's shipments. A store
-            without the permission is told which one is missing
+            number is meant. An order already shipped without the tracking number asked for isn't called done: "The
+            order is already marked shipped in Shopify, without this tracking number. Nothing was changed.", and the
+            agent is pointed to the tracking change. A tracking fix looks only at the shipment it names: the same
+            number on another shipment doesn't make it done. An unclear send is never sent again: the next try reads
+            the order's shipments. A store without the permission is told which one is missing
   Covered:  hub/outbox-entry/shopify-fulfillment.test.ts (a fulfillment service's order shown, requested, accepted or
             hidden; each refusal; a lost answer and a timed-out send; the email; a missing permission),
             hub/outbox-entry/shopify-ops.test.ts, server/packs/ecommerce-shopify/operations/returns-shipping.test.ts,
-            server/outbox/operations/operations.test.ts, server/outbox/demo-parity.test.ts
+            server/outbox/operations/operations.test.ts, server/outbox/demo-parity.test.ts,
+            server/outbox/group/group.test.ts (one shipment to a card), server/prompt/actions.test.ts (Admin only)
   Gaps:     nothing here ran against a real store; one shipment and one tracking number at a time (no part shipments,
             no several packages); an order that ships from two of the brand's locations has to be marked in Shopify;
             the agent's order reads don't show a shipment's tracking, so it takes the number to replace from the person;

@@ -1,5 +1,5 @@
 // The fake's returns: the two lookups of an order's returns (their status, and their lines with what each reverse line
-// can still take) and the three mutations. As Shopify does, it answers only a request to a return that is REQUESTED,
+// can still take, beside the order's refunds and what each restocked) and the three mutations. As Shopify does, it answers only a request to a return that is REQUESTED,
 // processes no more units than a line has left, wants a location for every restock, and closes a return once every unit
 // is processed. Strict about the input: a field the hub is never meant to send (a refund, an exchange, a tip) is refused,
 // so a test that passes proves none was sent. No npm packages (bundled into the hub's test build).
@@ -29,13 +29,14 @@ export const fakeOrderReturnLines: FakeWriteOp<'shopify.order.return_lines'> = {
   key: 'shopify.order.return_lines',
   kind: 'query',
   name: 'OrderReturnLines',
-  document: () => `query OrderReturnLines($id: ID!, $returns: Int!, $lines: Int!, $reverse: Int!, $reverseLines: Int!) {
+  document: () => `query OrderReturnLines($id: ID!, $returns: Int!, $lines: Int!, $reverse: Int!, $reverseLines: Int!, $refunds: Int!, $refundLines: Int!) {
     order(id: $id) {
       id
+      refunds(first: $refunds) { return { id } refundLineItems(first: $refundLines) { nodes { quantity restocked restockType lineItem { id } } pageInfo { hasNextPage } } }
       returns(first: $returns) {
         nodes {
           id name status
-          returnLineItems(first: $lines) { nodes { ... on ReturnLineItem { id processableQuantity unprocessedQuantity fulfillmentLineItem { id } } } pageInfo { hasNextPage } }
+          returnLineItems(first: $lines) { nodes { ... on ReturnLineItem { id processableQuantity unprocessedQuantity fulfillmentLineItem { id lineItem { id } } } } pageInfo { hasNextPage } }
           reverseFulfillmentOrders(first: $reverse) {
             nodes { lineItems(first: $reverseLines) { nodes { id totalQuantity fulfillmentLineItem { id } dispositions { quantity } } pageInfo { hasNextPage } } }
             pageInfo { hasNextPage }
@@ -46,14 +47,18 @@ export const fakeOrderReturnLines: FakeWriteOp<'shopify.order.return_lines'> = {
     }
   }`,
   root: 'order',
-  cost: () => 600,
+  cost: () => 800,
   needs: 'read_returns',
   run: (fake, v) => ({
     order: known(fake, v.id) ? {
       id: v.id,
+      refunds: fake.refunds.filter(f => f.orderId === v.id).slice(0, Number(v.refunds)).map(f => ({
+        return: f.returnId !== undefined ? { id: f.returnId } : null,
+        refundLineItems: page((f.restocked ?? []).map(l => ({ quantity: l.quantity, restocked: true, restockType: 'RETURN', lineItem: { id: l.lineItemId } }))),
+      })),
       returns: page(fake.returns.filter(r => r.orderId === v.id).map(r => ({
         id: r.id, name: r.name, status: r.status,
-        returnLineItems: page(r.lines.map(l => ({ id: l.id, processableQuantity: left(l), unprocessedQuantity: left(l), fulfillmentLineItem: { id: l.fulfilled } }))),
+        returnLineItems: page(r.lines.map(l => ({ id: l.id, processableQuantity: left(l), unprocessedQuantity: left(l), fulfillmentLineItem: { id: l.fulfilled, lineItem: { id: l.item ?? l.fulfilled.replace('FulfillmentLineItem', 'LineItem') } } }))),
         reverseFulfillmentOrders: page([{
           lineItems: page(r.lines.map(l => ({ id: l.reverseId, totalQuantity: l.quantity, fulfillmentLineItem: { id: l.fulfilled }, dispositions: l.disposed > 0 ? [{ quantity: l.disposed }] : [] }))),
         }]),

@@ -108,7 +108,7 @@ export const shopifyReturnProcess: OperationEntry<ReturnProcessArgs> & { key: 's
   ...common,
   key: 'shopify.return.process',
   tool: 'shopify_return_process',
-  description: `Process one return in the connected Shopify store: mark its items received and put every one of them back in stock at one location, which closes the return in Shopify. Name the return by its order (\`orderId\`) and its name as returns_search or order_get gives it (\`returnName\`). \`units\` is every unit of it not processed yet (its lines' unprocessed quantities added up) and \`locationId\` is where they go back in stock. It never refunds: no money moves, so use shopify_refund_create for the refund, as its own card. Never also add the same units with shopify_inventory_restock. Only when the items came back fit to sell: for damaged or missing items, tell the person to process the return in Shopify. Shopify emails the customer only when \`notifyCustomer\` is true. Refused when the return was already processed, isn't approved yet, or its unprocessed units aren't \`units\` any more. Can't be undone. A person approves every one exactly.`,
+  description: `Process one return in the connected Shopify store: mark its items received and put every one of them back in stock at one location, which closes the return in Shopify. Name the return by its order (\`orderId\`) and its name as returns_search or order_get gives it (\`returnName\`). \`units\` is every unit of it not processed yet (its lines' unprocessed quantities added up) and \`locationId\` is where they go back in stock. It never refunds: no money moves, so use shopify_refund_create for the refund, as its own card and with \`restock: false\`, since this already puts the units back. Never also add the same units with shopify_inventory_restock, and never process a return whose units a refund or a stock add already put back: tell the person to process that one in Shopify without restocking. Only when the items came back fit to sell: for damaged or missing items, tell the person to process the return in Shopify. Shopify emails the customer only when \`notifyCustomer\` is true. Refused when the return was already processed, isn't approved yet, its unprocessed units aren't \`units\` any more, or a refund already restocked an item in it. A closed return may need reopening in Shopify first. Can't be undone. A person approves every one exactly.`,
   promptWords: 'process a return in the Shopify store, which restocks its items and never refunds',
   pageLine: 'Mark a return\'s items received and put them back in stock in Shopify. No refund is issued. Can\'t be undone.',
   args: ReturnProcessArgsSchema,
@@ -116,6 +116,9 @@ export const shopifyReturnProcess: OperationEntry<ReturnProcessArgs> & { key: 's
   units: a => a.units,
   unitsLabel: 'stock units',
   itemLine: (a, f) => `${ref(a)}${at(f)}: process it and restock ${unitsWords(a.units)} at location ${num(a.locationId)}, no refund, ${emailWords(a)}`,
+  // Each step reads the store as it is now, so a second one for the same return would restock it at another place too.
+  oncePerCard: a => [`return ${a.returnName} of ${a.orderId}`],
+  oncePerCardRefusal: 'An earlier step already processes this return, so nothing was asked or sent. A return is processed once, at one location.',
   // The stock goes up and the return closes: neither is taken back from here.
   effects: { money: false, customer: true, destructive: true, access: false, unreviewed: false },
   defaults: { grant: null, ceiling: { perDayMax: 1000, unitsMax: 500 } },
@@ -123,6 +126,7 @@ export const shopifyReturnProcess: OperationEntry<ReturnProcessArgs> & { key: 's
     title: `Process return ${a.returnName} and restock ${unitsWords(a.units)}`,
     lines: [
       `Order ${orderNumber(a.orderId)}. Its items are marked received and go back in stock at location ${num(a.locationId)}.`,
+      'This is the restock: don’t also restock these units with a refund or a stock add.',
       NO_REFUND_LINE,
       'The return closes in Shopify. This can’t be undone.',
       emailLine(a, 'about the return'),

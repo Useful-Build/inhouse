@@ -47,7 +47,7 @@ const alreadyAdded = (sent: readonly Restock[]): string => sent.length === 0 ? '
   "Inhouse's own record says earlier fixes of these returns already added stock. Shopify keeps listing a return as not restocked after its units were added, so one you find may be one of these:",
   ...sent.slice(0, RESTOCKS_NAMED).map(r => `- ${r.item} at ${r.location}: ${r.units} ${r.units === 1 ? 'unit' : 'units'} on ${new Date(r.atMs).toISOString().slice(0, 10)}${r.unclear ? ', not clear whether it went in: a person was asked to check' : ''}`),
   ...(sent.length > RESTOCKS_NAMED ? [`- and ${sent.length - RESTOCKS_NAMED} older ones: ask the person before you add stock of an item not listed here`] : []),
-  "Never propose these units again unless the person confirms they're different items.\n\n",
+  "Never propose these units again unless the person confirms they're different items. Processing a return (shopify_return_process) restocks its units too: for a return whose units are listed here, don't process it, and tell the person to process it in Shopify without restocking.\n\n",
 ].join('\n')
 
 /** `stopped`: Inhouse's record says what stops this problem was already done for all the card lists. `rules`: the team's open rules, of any kind. `restocks`: what earlier fixes of the kind added to stock. */
