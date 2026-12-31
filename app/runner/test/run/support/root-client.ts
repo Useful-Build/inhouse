@@ -5,6 +5,7 @@ import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, 
 import { createRoot, type Root } from '../../../src/server/app.ts'
 import { realTimers, type PushFetch, type Timers } from '../../../src/server/pusher.ts'
 import type { SpawnSession } from '../../../src/server/session-host.ts'
+import { nextLook } from './cli-harness.ts'
 import { cleanup, testSessionUsers, type TestUsers } from './test-seams.ts'
 
 /**
@@ -124,7 +125,7 @@ export type TestRoot = Root & { url: string; logs: Record<string, unknown>[]; us
 
 export async function startTestRoot(
   spawnSession: SpawnSession,
-  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushHeartbeatMs?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; sessionPrestart?: boolean; keepMax?: number; keepIdleMs?: number; storeDelta?: boolean; boot?: () => BootMarks; diskLow?: () => boolean } = {},
+  opts: { stopGraceMs?: number; runTimeoutMs?: number; spareReadyMs?: number; users?: TestUsers; egress?: TestEgress; pushHeartbeatMs?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; sessionPrestart?: boolean; keepMax?: number; keepIdleMs?: number; storeDelta?: boolean; boot?: () => BootMarks; diskLow?: () => boolean } = {},
 ): Promise<TestRoot> {
   const logs: Record<string, unknown>[] = []
   const users = opts.users ?? testSessionUsers()
@@ -147,6 +148,9 @@ export async function startTestRoot(
     pushHeartbeatMs: opts.pushHeartbeatMs,
     stopGraceMs: opts.stopGraceMs ?? 2000,
     runTimeoutMs: opts.runTimeoutMs ?? 60_000,
+    // Longer than any test may run. With the real 3 s, a slow machine's spare was ended before it said `ready`, and
+    // the test waiting for it failed for that. The limit itself has its own test, which sets it.
+    spareReadyMs: opts.spareReadyMs ?? 45_000,
     memory: () => ({ totalBytes: null, availableBytes: null, rssBytes: 1, heapUsedBytes: 1 }),
     apiPeerAllowed: async () => true,
     boot: opts.boot ?? (() => TEST_BOOT_MARKS),
@@ -291,11 +295,11 @@ export function heldRunTimeout() {
   }
 }
 
-/** Polls a condition on the event loop (no fixed sleep): resolves as soon as it holds, fails after 10 s. */
+/** Polls a condition (no fixed sleep): resolves as soon as it holds, fails after 10 s. */
 export async function waitFor(cond: () => boolean, what = 'condition') {
   const deadline = Date.now() + 10_000
   while (!cond()) {
     if (Date.now() > deadline) throw new Error(`${what} not met`)
-    await new Promise((r) => setImmediate(r))
+    await nextLook()
   }
 }

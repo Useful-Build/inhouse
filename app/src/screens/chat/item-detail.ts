@@ -17,6 +17,14 @@ export interface RowView { ref: string; main: string; sub?: string; amount?: str
 export const NOT_IN_STORE = 'Not in the store now'
 
 const isOrder = (r: ActionDetailRow) => r.ref.startsWith('Order ')
+/** A row for a variant, a product or a collection the server's own words name by its id. */
+const isNamed = (r: ActionDetailRow) => /^(Variant|Product|Collection) \d+$/.test(r.ref)
+/** `text` with "Variant 7001", "product 5001" and "collection 301" read by name, wherever a row has one. The words stay ids in storage, since the agent reads them back. */
+function withCatalogueNames(text: string, detail: ActionDetail | null | undefined): string {
+  const names = new Map((detail?.rows ?? []).filter(isNamed).flatMap(r => (r.product === undefined ? [] : [[r.ref, r.product] as const])))
+  // A function, so a "$" in a store's name is said as it is.
+  return names.size === 0 ? text : text.replace(/\b([Vv]ariant|[Pp]roduct|[Cc]ollection) (\d+)\b/g, (own, kind: string, id: string) => names.get(`${kind[0]!.toUpperCase()}${kind.slice(1)} ${id}`) ?? own)
+}
 const isPayment = (r: ActionDetailRow) => r.ref.startsWith('Payment ')
 /** A draft line counts its product ("2 × Linen shirt, M"); a product setting names it alone. */
 const productText = (r: ActionDetailRow) => `${r.quantity === undefined ? '' : `${r.quantity} × `}${r.notFound ? `${r.ref} (${NOT_IN_STORE.toLowerCase()})` : r.product ?? r.ref}`
@@ -39,6 +47,8 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
       ...(detail.note ? { note: detail.note } : {}),
     }
   }
+  // A price or collection change: its own words say what becomes of each variant or product, so the names go into them.
+  if (rows.length > 1 && rows.every(isNamed) && rows.some(r => r.ref === row.ref)) return { ref: withCatalogueNames(row.ref, detail), main: withCatalogueNames(row.change, detail) }
   // A draft order's lines: the products by name, the server's own words (ids, note, tags) under them.
   return { ref: row.ref, main: rows.map(productText).join(', '), sub: row.change, ...(row.amount ? { amount: row.amount } : {}) }
 }
@@ -46,11 +56,13 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
 /**
  * A single card's detail as rows: one per order ("#1042 · Alex Moore · $642.10"), per draft line or per refunded line
  * ("2 × Linen shirt, M" with its SKU) and per payment a refund goes back to ("To Gift card · $10.00"), or none when only
- * the note is there (`detailNote`).
+ * the note is there (`detailNote`). `own`: the card's words. A record of several that they name already isn't a row of its own.
  */
-export function detailRows(detail: ActionDetail): RowView[] {
+export function detailRows(detail: ActionDetail, own: Pick<ActionCard, 'title' | 'lines'> = { title: '', lines: [] }): RowView[] {
+  const said = (r: ActionDetailRow) => detail.rows.length > 1 && isNamed(r) && r.product !== undefined
+    && (own.lines.some(l => l === r.ref || l.startsWith(`${r.ref}:`)) || own.title.endsWith(` ${r.ref.toLowerCase()}`))
   // A stock change's names are read in its own words (title and lines).
-  return detail.rows.filter(r => !isStockRow(r)).map(r => (isOrder(r)
+  return detail.rows.filter(r => !isStockRow(r) && !said(r)).map(r => (isOrder(r)
     ? { ref: r.order ?? r.ref, main: r.notFound ? NOT_IN_STORE : r.customer ?? '', ...(r.amount ? { amount: r.amount } : {}) }
     : isPayment(r) ? { ref: '', main: `To ${r.product ?? r.ref}`, ...(r.amount ? { amount: r.amount } : {}) }
     : { ref: '', main: productText(r), ...(r.sku ? { sub: r.sku } : {}) }))
@@ -67,6 +79,7 @@ export function plainLines(card: Pick<ActionCard, 'lines' | 'detail'>): string[]
     .filter(l => { const id = /^\d+ × line (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Line ${id}`) })
     .filter(l => { const id = /^\d+ × variant (\d+)$/.exec(l)?.[1]; return id === undefined || !named.has(`Variant ${id}`) })
     .filter(l => !/^Orders: \d+(, \d+)*$/.test(l) || !l.slice('Orders: '.length).split(', ').every(n => named.has(`Order ${n}`)))
+    .map(l => (/^(Variant|Product) \d+(:|$)/.test(l) ? withCatalogueNames(l, card.detail) : l))
     .map(l => withStockNames(l.replace(/\d+ × line (\d+)/g, (own, id: string) => { const r = named.get(`Line ${id}`); return r ? productText(r) : own }), card.detail))
 }
 
@@ -89,6 +102,8 @@ export function cardTitle(card: Pick<ActionCard, 'title' | 'detail' | 'spend' | 
   const detail = card.detail ?? (card.batch?.itemCount === 1 ? card.batch.firstDetails?.[0] : undefined)
   if (detail?.rows.some(isStockRow) && !detail.rows.some(isOrder)) return withStockNames(card.title, detail)
   const all = detail?.rows ?? []
+  // A price or collection change holds a row for each variant or product; the title names one of them, or the collection.
+  if (all.length > 1 && all.every(isNamed)) return withCatalogueNames(card.title, detail)
   // A refund's order comes with its lines' rows.
   const rows = all.some(isOrder) ? all.filter(isOrder) : all
   const row = rows.length === 1 ? rows[0] : undefined

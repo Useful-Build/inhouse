@@ -10,6 +10,10 @@
       "call": "tools.shopify.order_get"
     },
     {
+      "name": "order_tracking_get",
+      "call": "tools.shopify.order_tracking_get"
+    },
+    {
       "name": "refunds_search",
       "call": "tools.shopify.refunds_search"
     },
@@ -24,6 +28,22 @@
     {
       "name": "inventory_levels_get",
       "call": "tools.shopify.inventory_levels_get"
+    },
+    {
+      "name": "product_get",
+      "call": "tools.shopify.product_get"
+    },
+    {
+      "name": "collections_search",
+      "call": "tools.shopify.collections_search"
+    },
+    {
+      "name": "collection_get",
+      "call": "tools.shopify.collection_get"
+    },
+    {
+      "name": "discounts_search",
+      "call": "tools.shopify.discounts_search"
     }
   ],
   "more": 0
@@ -34,10 +54,15 @@
   "described": [
     "orders_search",
     "order_get",
+    "order_tracking_get",
     "refunds_search",
     "returns_search",
     "products_search",
-    "inventory_levels_get"
+    "inventory_levels_get",
+    "product_get",
+    "collections_search",
+    "collection_get",
+    "discounts_search"
   ],
   "missing": [],
   "more": 0
@@ -70,6 +95,13 @@ declare const tools: {
      * Get one order by its name as shown in results (for example #1001): id, statuses, total, owed (still unpaid of that total; below 0 the store owes the customer), processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to 20 lines (sku, title, current and unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.
      */
     readonly order_get: (args: {
+      /** The order name as shown in results, for example #1001. */
+      name: string;
+    }) => Promise<unknown>;
+    /**
+     * Track one order by its name as shown in results (for example #1001): its fulfillmentStatus and up to 10 shipments, each with shippedAt, status (SUCCESS is a live shipment; a CANCELLED one never arrives), deliveryStatus (such as IN_TRANSIT, OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier; LABEL_PRINTED or LABEL_PURCHASED: a label exists but the carrier may not have the parcel yet, so never call it shipped), expectedAt (null when the carrier gave no date, so never guess one) and up to 3 tracking entries (carrier, number). No shipments: nothing has shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.
+     */
+    readonly order_tracking_get: (args: {
       /** The order name as shown in results, for example #1001. */
       name: string;
     }) => Promise<unknown>;
@@ -124,6 +156,48 @@ declare const tools: {
     readonly inventory_levels_get: (args: {
       /** The exact SKU (case-sensitive). Find one with products_search first. */
       sku: string;
+    }) => Promise<unknown>;
+    /**
+     * Open one product by its id: title, status, descriptionHtml (its description with HTML tags), tags, seoTitle and seoDescription (the search listing; empty when the shop set none), up to 4 pictures, and 25 variants at a time, each with id, sku, title, price and compareAtPrice (both in minor units; compareAtPrice is null when there is none). Pass nextCursor as 'after' for more variants. Read it right before you propose a change to a product's text or prices: the change names the old values exactly as they are here. descriptionCut or moreTags: true means that part is too long to be shown whole, so it can't be changed from here. product: null means no product has that id.
+     */
+    readonly product_get: (args: {
+      /** The product's id, as products_search returns it. */
+      productId: string;
+      /** nextCursor from the previous call, for the product's next variants. */
+      after?: string;
+    }) => Promise<unknown>;
+    /**
+     * Find collections by words in their title, or list them all by title. Returns at most 'first' (1 to 25, default 10): id, title, handle, productCount and automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here). Pass nextCursor as 'after' for more. For the products in one, use collection_get with its id.
+     */
+    readonly collections_search: (args?: {
+      /** Words in the collection's title. Leave it out to list them all. */
+      text?: string;
+      /** Collections per page, 1 to 25 (default 10). */
+      first?: number;
+      /** nextCursor from the previous page, with the same text. */
+      after?: string;
+    }) => Promise<unknown>;
+    /**
+     * Open one collection by its id: title, handle, productCount, automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here) and its products, 50 at a time: id, title and status. Pass nextCursor as 'after' for more. After a change to a collection that isn't clear, read it here to see which products are in it now. collection: null means no collection has that id.
+     */
+    readonly collection_get: (args: {
+      /** The collection's id, as collections_search returns it. */
+      collectionId: string;
+      /** nextCursor from the previous call, for the collection's next products. */
+      after?: string;
+    }) => Promise<unknown>;
+    /**
+     * List the store's discount codes, newest first. The store hasn't given Inhouse the read_discounts permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. Filters (all optional): status (active, scheduled, ended) and code (one code in full; on its own, an empty list means the store doesn't have it). Returns at most 'first' codes (1 to 20, default 10) and nextCursor; pass it as 'after' with the same filters for the next page. Each: code, status, kind (percent, amount, buy_x_get_y, free_shipping, app), percentOff or amountOff in minor units, startsAt, endsAt (null: no end), uses so far (it can run a little behind the orders), usageLimit in all (null: no limit), oncePerCustomer and moreCodes (how many other codes share the same discount and end with it). Automatic discounts, which need no code, aren't in it. Which customers a code is for is never available.
+     */
+    readonly discounts_search: (args?: {
+      /** Only codes in this state. */
+      status?: "active" | "scheduled" | "ended";
+      /** One code, in full; upper or lower case. */
+      code?: string;
+      /** Codes per page, 1 to 20 (default 10). */
+      first?: number;
+      /** nextCursor from the previous page, with the same filters. */
+      after?: string;
     }) => Promise<unknown>;
   };
 };

@@ -88,6 +88,8 @@ describe('pictures made for a file of the same answer', () => {
     const failed: ChatEvent = { type: 'images', turnId: A, call: 'm', count: 2, width: 4, height: 5, forFile: true, notMade: [{ n: 1, name: 'm-1', why: 'setup' }, { n: 2, name: 'm-2', why: 'late' }] }
     expect(drawn(view(open, ...begun(A), failed), A).places).toEqual(['m.1 setup'])
     expect(drawn(view(open, ...begun(A), failed, saved(A, page), done(A), closed), A)).toEqual({ files: [page.fileId], places: ['m.1 setup'] })
+    const refused: ChatEvent = { ...failed, notMade: [{ n: 1, name: 'm-1', why: 'key' }] }
+    expect(drawn(view(open, ...begun(A), refused), A).places).toEqual(['m.1 key'])
   })
   it('a call that says nothing is drawn as before, with a file beside it or not', () => {
     expect(quietCalls([file('a', 1), page], [call('a', 2)], true)).toEqual([])
@@ -103,10 +105,13 @@ test('readyWords counts only while some are there and others still come', () => 
 })
 
 test('every reason has its words, and Retry changes what the model refused', () => {
-  for (const why of IMAGE_NOT_MADE) if (why !== 'stopped') expect(NOT_MADE_TEXT[why]).toMatch(/^[A-Z][^.]+$/)
+  for (const why of IMAGE_NOT_MADE) if (why !== 'stopped') expect(NOT_MADE_TEXT[why]).toMatch(/^[A-Z](?:[^.]|\. [A-Z])+$/)
+  // The one reason that cost money says so.
+  expect(NOT_MADE_TEXT.unsaved).toBe("Made and paid for, but couldn't be saved")
   expect(retryWords('mug-7c1e40-3', 'late')).toBe('Try the image "mug-7c1e40-3" again.')
   expect(retryWords('mug-7c1e40-3', 'policy')).toBe('Try the image "mug-7c1e40-3" again with a different description.')
   expect(retryWords('mug-7c1e40-3', 'setup')).toBeNull()
+  expect(retryWords('mug-7c1e40-3', 'key')).toBeNull()
 })
 
 test.each([[1024, 1024, '1:1'], [896, 1120, '4:5'], [1344, 768, '16:9'], [768, 1344, '9:16'], [1536, 672, '21:9'], [1000, 370, '1000 x 370']])('%i by %i is %s', (w, h, words) => {

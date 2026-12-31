@@ -61,10 +61,16 @@ export interface OperationBase<A> {
   /**
    * The permission scope, or the refusal `resolve` gives: `not_listed` (the channel or other target isn't one the brand
    * listed); Stage 1 M3-S2: `invalid_args` (an argument the brand's account can't take, such as a refund in another
-   * currency than the shop's) and `account_unavailable` (the account lacks a fact the operation needs, such as the shop's
+   * currency than the shop's), `over_limit` (past a limit an Admin sets that isn't a count, such as the largest price drop or how long a discount code may last) and `account_unavailable` (the account lacks a fact the operation needs, such as the shop's
    * currency).
    */
   scope(a: A, f: ResolveFacts): ScopeOf | Promise<ScopeOf>
+  /**
+   * The limit an Admin sets that this call is past, beyond its units: `words` say it as it is now ("A new discount code can
+   * take at most 50% off"), `fix` what the agent may do. Null when it's within. `scope` refuses by it, and the yes reads it
+   * again (past-limit.ts).
+   */
+  pastLimit?(a: A, f: Pick<ResolveFacts, 'discounts' | 'nowMs'>): { words: string; fix: string } | null
   /** Records the call touches: more than the ceiling's `bulk_threshold` is an exact approval (`bulk`). */
   records(a: A): number
   /** What the daily count and `units_max` count (orders, stock units, minor currency units, posts). */
@@ -168,7 +174,7 @@ export interface OperationBase<A> {
 }
 
 /** A scope, or the refusal `resolve` gives. */
-export type ScopeOf = Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable'; detail?: string }
+export type ScopeOf = Record<string, string> | { refuse: 'not_listed' | 'invalid_args' | 'account_unavailable' | 'over_limit'; detail?: string }
 
 /** A noun for one and for more than one: "unit", "units". */
 export interface Noun { one: string; many: string }

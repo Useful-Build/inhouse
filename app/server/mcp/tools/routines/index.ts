@@ -102,6 +102,8 @@ const time = z.union([TimeSchema, z.array(TimeSchema).min(1).max(MAX_TIMES_PER_D
   `The time of day it runs in the brand's time zone, 24-hour "HH:MM", such as "06:00". To run more than once a day give a list such as ["08:00", "14:00"]: at most ${MAX_TIMES_PER_DAY} times, each at least ${MIN_GAP_MIN} minutes apart.`,
 )
 const checkTools = z.array(z.enum(CHECK_OFF_TOOLS)).min(1).max(CHECK_OFF_TOOLS.length)
+const description = z.string().trim().min(1).max(160)
+const DESCRIPTION_WORDS = 'What it does, for the people on the team: one short plain sentence, with no tool names or inputs (at most 160 characters).'
 const missed = z.enum(['skip', 'catch_up']).describe('A run missed while the system was off: "skip" it (the default), or "catch_up" with one late run within 6 hours.')
 
 const at = (scope: ToolScope): At => ({ actorId: scope.memberId, requestId: scope.requestId, nowMs: scope.nowMs })
@@ -129,8 +131,8 @@ function cardOf(r: RoutineRow, tz: BrandFacts['tz'], nowMs: number, change: 'cre
     id: r.id, name: r.name, ...freqAndDay(r.days_mask, r.month_day), time: { hour: r.hour, minute: r.minute },
     ...(r.more_times === null ? {} : { times: timesOf(r).map(parseTime) }),
     next: { iso: new Date(n.dueAtMs).toISOString(), ms: n.dueAtMs }, note: '', change,
-    // What it does, so the person sees what was made or changed before it runs.
-    what: r.instruction,
+    // What it does, for a person; the instruction is written for the agent, so the card never carries it.
+    ...(r.description === null ? {} : { description: r.description }),
     ...(r.enabled === 1 ? {} : { enabled: false }),
   }
 }
@@ -184,7 +186,7 @@ async function readWhole(id: string, scope: ToolScope, deps: ToolDeps): Promise<
   if (r.origin === 'system') return refusal('system_instruction', SYSTEM_INSTRUCTION_TEXT)
   if (!(await mayManage(deps.db, r, { actorId: scope.memberId }))) return refusal('not_allowed', READ_NOT_ALLOWED_TEXT)
   return answer(`"${r.name}" runs ${words(r)}${r.enabled === 1 ? '' : ', switched off'}. Its whole instruction is in \`instruction\`.`, {
-    routines: [{ routine_id: r.id, name: r.name, schedule: words(r), enabled: r.enabled === 1, instruction: r.instruction }],
+    routines: [{ routine_id: r.id, name: r.name, schedule: words(r), enabled: r.enabled === 1, description: r.description, instruction: r.instruction }],
   })
 }
 
@@ -194,6 +196,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: z.object({
       name: z.string().trim().min(1).max(80).describe('A short name people will recognise, at most 80 characters.'),
       instruction: z.string().trim().min(1).max(4000).describe('What to do on each run, written so it works with no chat history (at most 4000 characters).'),
+      description: description.describe(`${DESCRIPTION_WORDS} People see it on the routine's card in place of the instruction.`),
       days: days.optional(), day_of_month: dayOfMonth.optional(), time, missed: missed.optional(),
     }).strict(),
     async call(a, scope, deps) {
@@ -204,7 +207,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const t = timeColumns(a.time)
       if ('refused' in t) return t.refused
       const enabled = await personAsking(deps.db, scope)
-      const made = await createRoutine(deps.db, { name: a.name, instruction: a.instruction, ...day.ok, ...t.ok, missed: a.missed ?? 'skip', enabled }, at(scope), scope.chatId)
+      const made = await createRoutine(deps.db, { name: a.name, instruction: a.instruction, description: a.description, ...day.ok, ...t.ok, missed: a.missed ?? 'skip', enabled }, at(scope), scope.chatId)
       if ('refused' in made) return refusal(REASON.routineLimit, ROUTINE_LIMIT_TEXT)
       const r = made.ok
       const next = nextIso(r, made.tz, scope.nowMs)
@@ -265,6 +268,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: z.object({
       routine_id: routineId,
       instruction: z.string().trim().min(1).max(4000).optional().describe('The new instruction, written so it works with no chat history. It replaces the old one whole: unless you have the old one in this chat, read it first with `routine_list` and its `routine_id`, and keep what the person didn\'t ask to change.'),
+      description: description.optional().describe(`${DESCRIPTION_WORDS} Give it with every new instruction: without it the card loses its old one.`),
       days: days.optional(), day_of_month: dayOfMonth.optional(), time: time.optional(), missed: missed.optional(),
       enabled: z.boolean().optional().describe('false pauses it. Only a person can turn a routine on, so true is refused.'),
       tools_off: checkTools.optional().describe('Only for the built-in store check, in a call of its own: connected tools it should stop reading, such as ["stripe"]. Shopify is always read.'),
@@ -291,6 +295,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if ('refused' in t) return t.refused
       const o = await updateRoutine(deps.db, r.id, r.rev, {
         ...(a.instruction !== undefined ? { instruction: a.instruction } : {}),
+        ...(a.description !== undefined ? { description: a.description } : {}),
         ...day.ok,
         ...t.ok,
         ...(a.missed !== undefined ? { missed: a.missed } : {}),

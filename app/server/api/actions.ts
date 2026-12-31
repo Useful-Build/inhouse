@@ -86,10 +86,10 @@ async function answerOf(c: Ctx, id: string, change: OutboxChange): Promise<Respo
     const card = await cardFor(c, change.action, viewer)
     return apiJson(change.routineChanged ? { ...card, routineChanged: true } : card)
   }
-  const { code, reason } = change.refused
+  const { code, reason, detail } = change.refused
   if (code === 'conflict') {
     const row = await storesOf(c).outbox.get(viewer, id)
-    return apiError('conflict', { ...(reason ? { reason } : {}), current: row ? await cardFor(c, row, viewer) : undefined })
+    return apiError('conflict', { ...(reason ? { reason } : {}), detail, current: row ? await cardFor(c, row, viewer) : undefined })
   }
   return apiError(code, reason ? { reason } : {})
 }

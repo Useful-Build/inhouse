@@ -709,9 +709,10 @@ jobs:
       contents: read
       # Finding and downloading the base's test-ids artifact from the run that tested it.
       actions: read
-    # About 2.5 minutes when the base's ids are reused and 16 when they're collected here, after up to 8 of waiting for
-    # the run ahead's; 35 leaves room for a slow runner.
-    timeout-minutes: 35
+    # About 2.5 minutes when the base's ids are reused and 16 when they're collected here. Before either it waits for the
+    # run ahead's unit shards: up to 8 minutes for them to get machines, then while they run (a unit job's limit is 15).
+    # 50 leaves room for all of it on a slow runner.
+    timeout-minutes: 50
     defaults:
       run:
         working-directory: app

@@ -10,7 +10,7 @@ Run `keep.py upright PHOTO outputs/photo.jpg` on the person's photo. Phones stor
 
 ## The cut-out
 
-`remove_background` takes 1 to 10 pictures in one call, about 1 cent each, and returns each as a transparent PNG: the photo's own pixels, with the background gone. Open it before you build on it:
+`remove_background` takes 1 to 10 pictures in one call, about 1 cent each, and returns each as a transparent picture: the photo's own pixels, with the background gone. Open it before you build on it:
 
 - **Gaps and thin parts.** The inside of a handle, straps, cables, a pump's spout. A missed gap carries the old background into every picture after.
 - **Cut off by the photo's frame.** A product that touches the edge can't stand free in a new scene. `keep.py` warns. Ask for a photo that shows all of it.

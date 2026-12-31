@@ -14,7 +14,7 @@ const SAM = 'm_w2_store_sam'
 const NOW = at('2026-06-01T12:00:00Z')
 let n = 0
 const by = (actorId: string) => ({ actorId, requestId: `req-store-${++n}`, nowMs: NOW })
-const NEW = { name: 'Stock', instruction: 'Check stock.', days_mask: 31, hour: 6, minute: 0, more_times: null, month_day: null, missed: 'skip' as const, enabled: true }
+const NEW = { name: 'Stock', instruction: 'Check stock.', description: 'Checks the stock.', days_mask: 31, hour: 6, minute: 0, more_times: null, month_day: null, missed: 'skip' as const, enabled: true }
 
 const lines = async (id: string) =>
   (await db.prepare("SELECT template, actor_id, source_key FROM activity_lines WHERE source = 'routine' AND source_key LIKE ? ORDER BY at_ms, source_key").bind(`${id}|%`).all()).results
@@ -150,6 +150,18 @@ describe('the cap on restore (route 56)', () => {
   })
 })
 
+describe("a routine's description", () => {
+  it('changed alone is audited as the description, never its words, and leaves the instruction, its writer, the switch and the cursor', async () => {
+    const admin = await addPerson('m_w2_store_desc_admin', 'admin')
+    const made = await createRoutine(db, NEW, by(ALEX), null)
+    if (!('ok' in made)) throw new Error('create refused')
+    const o = await updateRoutine(db, made.ok.id, 1, { description: 'Counts the socks.' }, { ...by(admin), nowMs: NOW + MIN })
+    expect(o).toMatchObject({ ok: { rev: 2, description: 'Counts the socks.', instruction: NEW.instruction, instruction_by: ALEX, enabled: 1, checked_until_ms: made.ok.checked_until_ms }, grantsEnded: 0 })
+    const line = await db.prepare("SELECT args_json FROM audit_log WHERE action = 'routine.updated' AND target_id = ?").bind(made.ok.id).first<string>('args_json')
+    expect(JSON.parse(line!)).toEqual({ routineId: made.ok.id, changed: ['description'] })
+  })
+})
+
 // A system routine runs its `prompt_ref`, never its instruction. Ways it can fail: an instruction edit is
 // answered as a success and audited though it changes nothing that runs; the refusal also blocks its schedule or switch.
 describe('a system routine', () => {
@@ -158,7 +170,8 @@ describe('a system routine', () => {
     const sys = await insertRoutine(routine({ origin: 'system', kind: 'morning_check', prompt_ref: 'morning-check', need: 0, creator_id: 'm_system', checked_until_ms: NOW }))
     expect(await updateRoutine(db, sys.id, 1, { instruction: 'Do something else.' }, by(admin))).toEqual({ refused: 'system_instruction' })
     expect(await updateRoutine(db, sys.id, 1, { instruction: 'Do something else.', hour: 7 }, by(admin))).toEqual({ refused: 'system_instruction' })
-    expect(await readRoutine(db, sys.id)).toMatchObject({ rev: 1, hour: 6, instruction: sys.instruction })
+    expect(await updateRoutine(db, sys.id, 1, { description: 'Does something else.' }, by(admin))).toEqual({ refused: 'system_instruction' })
+    expect(await readRoutine(db, sys.id)).toMatchObject({ rev: 1, hour: 6, instruction: sys.instruction, description: null })
     expect(await audits(sys.id)).toEqual([])
     expect(await updateRoutine(db, sys.id, 1, { hour: 7, enabled: false }, by(admin))).toMatchObject({ ok: { rev: 2, hour: 7, enabled: 0 } })
     expect(await audits(sys.id)).toEqual(['routine.updated', 'routine.enabled'])

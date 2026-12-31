@@ -426,6 +426,8 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
     accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
     writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64), inputSchema: { type: 'object' } }],
   }],
+  largestPriceDrop: 50,
+  discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
   ...over,
 })
 const validArgs = {
@@ -443,6 +445,13 @@ const validArgs = {
   'shopify.product.resume_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
   'shopify.order.hold': { orderId: 'gid://shopify/Order/42', reason: 'oversold' },
   'shopify.order.release_hold': { orderId: 'gid://shopify/Order/42' },
+  'shopify.order.cancel': { orderId: 'gid://shopify/Order/42', reason: 'customer', restock: false, notifyCustomer: false },
+  'shopify.discount.create': { code: 'WINTER1', percentOff: 1, endsAt: '2027-01-31T23:59:00+01:00', usageLimit: 100 },
+  'shopify.discount.end': { code: 'WINTER1' },
+  'shopify.product.change_prices': { currency: 'USD', products: [{ productId: 'gid://shopify/Product/5', variants: [{ variantId: 'gid://shopify/ProductVariant/7', price: { from: 200, to: 150 } }] }] },
+  'shopify.product.edit_text': { productId: 'gid://shopify/Product/5', title: { from: 'Mug', to: 'Tall mug' } },
+  'shopify.collection.add_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
+  'shopify.collection.remove_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
   'shopify.return.approve': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1' },
   'shopify.return.decline': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1', reason: 'final_sale' },
   'shopify.return.process': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1', locationId: 'gid://shopify/Location/6', units: 1 },

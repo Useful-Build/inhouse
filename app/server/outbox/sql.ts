@@ -4,8 +4,9 @@
 import type { AuditArgs } from '../../shared/contract/audit.ts'
 import type { LapseReasonSchema } from '../../shared/contract/audit.ts'
 import type { z } from 'zod'
+import { PRICE_DROP_SETTING, priceDropLimit } from '../../shared/contract/settings-table.ts'
 import { auditInsert } from '../db/audit.ts'
-import { stmt } from '../db/sql.ts'
+import { first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import type { Exists } from '../permissions/grants.ts'
 import type { ReleaseReason } from '../permissions/policy.ts'
@@ -41,6 +42,20 @@ export const FIX_SET_ASIDE = (chat: string): string => `EXISTS (SELECT 1 FROM to
  * either may land after any read. One parameter, the chat's id.
  */
 export const CHAT_TAKES_ACTIONS = `EXISTS (SELECT 1 FROM (SELECT ? AS id) tc WHERE NOT EXISTS (SELECT 1 FROM chats WHERE id = tc.id AND deleted_at_ms IS NOT NULL) AND NOT ${FIX_SET_ASIDE('tc.id')})`
+
+/** The brand's largest price drop in percent (`t:price_drop`). */
+export async function largestPriceDrop(db: D1Database): Promise<number> {
+  const row = await first<{ value_json: string }>(db, stmt("SELECT value_json FROM settings WHERE owner = 'brand' AND key = ?", PRICE_DROP_SETTING))
+  return priceDropLimit(row === null ? null : JSON.parse(row.value_json))
+}
+/** The same in SQL. */
+const DROP_LIMIT = `COALESCE((SELECT CAST(json_extract(ps.value_json, '$') AS INTEGER) FROM settings ps WHERE ps.owner = 'brand' AND ps.key = '${PRICE_DROP_SETTING}'), ${priceDropLimit(null)})`
+/**
+ * No price of the action drops by more than the brand allows now (its scope's `drop`, the deepest; an action with none
+ * passes). The limit was read when the card was made, and an Admin may have lowered it since.
+ */
+export const dropKept = (a: string): string =>
+  `COALESCE(CAST(json_extract(${a}.scope_json, '$.drop') AS INTEGER) <= ${DROP_LIMIT}, 1)`
 
 /** The gate is open: not paused and not held for a restore (N12). */
 export const GATE_OPEN = 'SELECT 1 FROM outbox_gate WHERE id = 1 AND paused = 0 AND restore_hold = 0'

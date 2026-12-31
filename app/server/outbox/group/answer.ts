@@ -11,15 +11,15 @@ import { MEMBERS_APPROVE_OPERATION, membersApproveSql } from '../../permissions/
 import { changeNoteParams } from '../batch/answer.ts'
 import { existsNow, refusal } from '../exists.ts'
 import { operationEntry } from '../operations/index.ts'
-import { ANSWERER, CHAT_NOT_DELETED, GATE_OPEN, linesForStamped, mayDo } from '../sql.ts'
+import { ANSWERER, CHAT_NOT_DELETED, dropKept, GATE_OPEN, linesForStamped, mayDo } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxActor, OutboxChange, OutboxPort } from '../types.ts'
 import { cardRow, stepsOfOne } from './read.ts'
 
-/** Steps no single card could be sent for now: their operation off, or one call of them over the largest allowed. */
+/** Steps no single card could be sent for now: their operation off, one call of them over the largest allowed, or a price drop past the brand's limit. */
 const OVER_LIMIT = `SELECT 1 FROM outbox_actions s LEFT JOIN permission_ceiling lim ON lim.operation = s.operation AND lim.enabled = 1
   WHERE s.group_id = ? AND s.operation <> '${MEMBERS_APPROVE_OPERATION}' AND (lim.operation IS NULL
-    OR (CASE WHEN s.kind = 'batch' THEN (SELECT MAX(i.units) FROM outbox_items i WHERE i.action_id = s.id) ELSE s.units END) > lim.units_max)`
+    OR (CASE WHEN s.kind = 'batch' THEN (SELECT MAX(i.units) FROM outbox_items i WHERE i.action_id = s.id) ELSE s.units END) > lim.units_max OR NOT ${dropKept('s')})`
 
 /** Whether the actor's role covers every step: one an Admin alone may approve makes the whole card theirs. */
 function mayDoAll(steps: readonly Pick<OutboxActionRow, 'operation'>[]): string {

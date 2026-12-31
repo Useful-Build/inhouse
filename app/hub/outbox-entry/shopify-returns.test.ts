@@ -297,9 +297,9 @@ describe('no refund is ever part of a processed return', () => {
           },
         },
       }
-      const looked = returnProcess.lookup!.decide(data, a, ['write_returns'])
+      const looked = returnProcess.lookup!.decide(data, a, ['write_returns'], START_MS)
       if (!looked.ok) throw new Error('the lookup refused a return it can process')
-      const { variables } = returnProcess.document(a, { idempotencyKey: 'k', looked: looked.value })
+      const { variables } = returnProcess.document(a, { idempotencyKey: 'k', looked: looked.value, nowMs: START_MS })
       const sent = variables.input as { returnLineItems: { quantity: number; dispositions: { quantity: number; dispositionType: string; locationId: string }[] }[]; notifyCustomer: boolean }
       expect(Object.keys(variables).sort()).toEqual(['input', 'lines'])
       expect(keys(sent)).toEqual(ALLOWED)
@@ -318,7 +318,7 @@ describe('no refund is ever part of a processed return', () => {
   })
 
   it('the mutation asks Shopify for no money field back either', () => {
-    const { query } = returnProcess.document(ReturnProcessArgsSchema.parse(WHOLE), { idempotencyKey: 'k', looked: { returnId: 'gid://shopify/Return/3001', closed: false, lines: [] } })
+    const { query } = returnProcess.document(ReturnProcessArgsSchema.parse(WHOLE), { idempotencyKey: 'k', looked: { returnId: 'gid://shopify/Return/3001', closed: false, lines: [] }, nowMs: START_MS })
     expect(query).not.toMatch(/refund|financial|exchange|transaction|amount/i)
   })
 
@@ -344,7 +344,7 @@ describe('no refund is ever part of a processed return', () => {
           }],
         },
       },
-    }, a, ['write_returns'])
+    }, a, ['write_returns'], START_MS)
     const fits = lookup(1)
     expect(fits.ok && fits.value.lines.map(l => l.dispositions.map(d => [d.reverseFulfillmentOrderLineItemId.slice(-1), d.quantity]))).toEqual([[['1', 3]], [['1', 1], ['2', 1]]])
     const short = lookup(0)

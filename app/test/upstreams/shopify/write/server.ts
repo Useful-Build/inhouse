@@ -26,6 +26,7 @@
 
 import { gqlError, json } from '../server.js'
 import { GqlError, mismatch, parseDocument } from './gql.js'
+import { startDiscounts, type FakeDiscount } from './ops/discount.js'
 import { FAKE_WRITE_OPS, type FakeWriteOperationKey } from './ops/index.js'
 import { levelKey } from './ops/inventory.js'
 
@@ -41,7 +42,7 @@ export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'writ
 /** The read scopes the write app may also hold for an approval card's facts; granted by default. */
 export const SHOPIFY_WRITE_CARD_SCOPES = ['read_customers', 'read_products'] as const
 /** The optional permissions this store has granted. A store without it: set `scope`. */
-export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders', 'read_all_orders', 'write_returns'] as const
+export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders', 'read_all_orders', 'write_discounts', 'write_returns'] as const
 type OptionalScope = (typeof SHOPIFY_WRITE_GRANTED_OPTIONAL)[number]
 /** What a grant lists while the store gives every permission but these. */
 const scopesWithout = (withheld: readonly OptionalScope[]): string[] =>
@@ -83,24 +84,48 @@ export const WRITE_PRODUCTS: ReadonlyMap<string, FakeProduct> = new Map([
 ])
 
 /**
- * What sells and how: each product's title and status, each variant's product and whether it sells past zero stock.
- * Product 5001 (variants 7001 and 7002) is active, 5002 (variant 7003) is unlisted, 5003 is a draft with no variant here.
+ * What sells and how: each product's words and status, each variant's product, prices and whether it sells past zero stock,
+ * and the collections. Product 5001 (variants 7001 and 7002) is active, 5002 (variant 7003) is unlisted, 5003 is a draft
+ * with no variant here. Collection 301 is filled by hand, 302 by its own rule. `jobs`: the changes to a collection taken
+ * in and not applied yet; `jobsStall` keeps them that way.
  */
+export type FakeSellingProduct = { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED'; descriptionHtml: string; tags: string[]; seo: { title: string | null; description: string | null } }
+export type FakeSellingVariant = { productId: string; policy: 'DENY' | 'CONTINUE'; price: string; compareAtPrice: string | null }
+/** What fills a collection: conditions and picks of its own or an app's (`shareable`), or, with `collections`, other collections. */
+export type FakeCollectionSource = { id: string; shareable: boolean; targetType: 'PRODUCTS' | 'VARIANTS'; conditions: string[]; leavesOut: string[] } | { id: string; collections: string[] }
+export type FakeCollection = { title: string; sources: FakeCollectionSource[]; productIds: string[] }
+export type FakeCollectionJob = { id: string; collectionId: string; productIds: string[]; adds: boolean }
 export type FakeSelling = {
-  products: Map<string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }>
-  variants: Map<string, { productId: string; policy: 'DENY' | 'CONTINUE' }>
+  products: Map<string, FakeSellingProduct>
+  variants: Map<string, FakeSellingVariant>
+  collections: Map<string, FakeCollection>
+  jobs: FakeCollectionJob[]
+  jobsTaken: number
+  jobsStall: boolean
+  /** Shopify may also change a collection within its answer, with no job. */
+  answersAtOnce: boolean
 }
+/** A source that holds only products a person picked. */
+export const handPicked = (n: number) => ({ id: `gid://shopify/CollectionConditionsSource/${n}`, shareable: false, targetType: 'PRODUCTS' as const, conditions: [] as string[], leavesOut: [] as string[] })
 const startSelling = (): FakeSelling => ({
   products: new Map([
-    ['gid://shopify/Product/5001', { title: 'Linen shirt', status: 'ACTIVE' }],
-    ['gid://shopify/Product/5002', { title: 'Canvas tote', status: 'UNLISTED' }],
-    ['gid://shopify/Product/5003', { title: 'Wool scarf', status: 'DRAFT' }],
+    ['gid://shopify/Product/5001', { title: 'Linen shirt', status: 'ACTIVE', descriptionHtml: '<p>A light shirt.</p>', tags: ['linen', 'summer'], seo: { title: null, description: null } }],
+    ['gid://shopify/Product/5002', { title: 'Canvas tote', status: 'UNLISTED', descriptionHtml: '', tags: [], seo: { title: 'Canvas tote bag', description: 'A tote that holds a week of shopping.' } }],
+    ['gid://shopify/Product/5003', { title: 'Wool scarf', status: 'DRAFT', descriptionHtml: '<p>Warm.</p>', tags: ['wool'], seo: { title: null, description: null } }],
   ]),
   variants: new Map([
-    ['gid://shopify/ProductVariant/7001', { productId: 'gid://shopify/Product/5001', policy: 'CONTINUE' }],
-    ['gid://shopify/ProductVariant/7002', { productId: 'gid://shopify/Product/5001', policy: 'DENY' }],
-    ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE' }],
+    ['gid://shopify/ProductVariant/7001', { productId: 'gid://shopify/Product/5001', policy: 'CONTINUE', price: '40.00', compareAtPrice: null }],
+    ['gid://shopify/ProductVariant/7002', { productId: 'gid://shopify/Product/5001', policy: 'DENY', price: '40.00', compareAtPrice: '50.00' }],
+    ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE', price: '15.00', compareAtPrice: null }],
   ]),
+  collections: new Map([
+    ['gid://shopify/Collection/301', { title: 'Summer picks', sources: [handPicked(1)], productIds: ['gid://shopify/Product/5001'] }],
+    ['gid://shopify/Collection/302', { title: 'New in', sources: [{ ...handPicked(2), conditions: ['gid://shopify/CollectionSourceInclusionConditionProductTag/1'] }], productIds: ['gid://shopify/Product/5002'] }],
+  ]),
+  jobs: [],
+  jobsTaken: 0,
+  jobsStall: false,
+  answersAtOnce: false,
 })
 
 /**
@@ -182,6 +207,12 @@ const startReturns = (): FakeReturn[] => [
 
 /** The places stock is kept (the ones `INITIAL_STOCK` names). */
 export const WRITE_LOCATIONS: readonly string[] = ['gid://shopify/Location/601', 'gid://shopify/Location/602']
+
+/**
+ * A cancel the fake took: what it asked, whether its refund method asked for money back, and how many reads of the order
+ * still show it open (Shopify cancels in a job).
+ */
+export type FakeCancel = { orderId: string; reason: string; restock: boolean; notifyCustomer: boolean; refunded: boolean; readsLeft: number }
 
 export const INITIAL_WRITE_ORDERS: readonly FakeWriteOrder[] = [
   { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
@@ -313,9 +344,12 @@ export type FakeShopifyWriteCore = {
   drafts: FakeDraftOrder[]
   stock: [string, number][]
   adjustments: number
-  selling: { products: [string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }][]; variants: [string, { productId: string; policy: 'DENY' | 'CONTINUE' }][] }
+  selling: Omit<FakeSelling, 'products' | 'variants' | 'collections'> & { products: [string, FakeSellingProduct][]; variants: [string, FakeSellingVariant][]; collections: [string, FakeCollection][] }
   parts: FakePart[]
   holdsPlaced: number
+  cancels: FakeCancel[]
+  cancelJobReads: number
+  discounts: FakeDiscount[]
   shipments: FakeShipment[]
   shipmentsMade: number
   returns: FakeReturn[]
@@ -334,7 +368,7 @@ export type FakeShopifyWriteCore = {
 type IdempotentEntry = { variables: string; data: Record<string, unknown> | null }
 
 /** The kept state's layout. Bump it when `FakeShopifyWriteCore` or a log entry's shape changes meaning. */
-const WRITE_STATE_SCHEMA = 5
+const WRITE_STATE_SCHEMA = 7
 
 /** FNV-1a, 32 bits, as hex: a short stable name for a text (not a security hash). */
 function fnv1a(text: string): string {
@@ -355,6 +389,10 @@ export class FakeShopifyWriteUpstream {
   parts = startParts()
   /** Holds placed so far, for the next one's id. */
   holdsPlaced = 0
+  cancels: FakeCancel[] = []
+  /** How many reads of an order after its cancel still show it open: 0, the job has run by the first read. */
+  cancelJobReads = 0
+  discounts = startDiscounts()
   shipments = startShipments()
   /** Shipments made so far, for the next one's id. */
   shipmentsMade = 0
@@ -399,9 +437,12 @@ export class FakeShopifyWriteUpstream {
       drafts: this.drafts,
       stock: [...this.stock],
       adjustments: this.adjustments,
-      selling: { products: [...this.selling.products], variants: [...this.selling.variants] },
+      selling: { ...this.selling, products: [...this.selling.products], variants: [...this.selling.variants], collections: [...this.selling.collections] },
       parts: this.parts,
       holdsPlaced: this.holdsPlaced,
+      cancels: this.cancels,
+      cancelJobReads: this.cancelJobReads,
+      discounts: this.discounts,
       shipments: this.shipments,
       shipmentsMade: this.shipmentsMade,
       returns: this.returns,
@@ -439,9 +480,12 @@ export class FakeShopifyWriteUpstream {
     this.drafts = c.drafts
     this.stock = new Map(c.stock)
     this.adjustments = c.adjustments
-    this.selling = { products: new Map(c.selling.products), variants: new Map(c.selling.variants) }
+    this.selling = { ...c.selling, products: new Map(c.selling.products), variants: new Map(c.selling.variants), collections: new Map(c.selling.collections) }
     this.parts = c.parts
     this.holdsPlaced = c.holdsPlaced
+    this.cancels = c.cancels
+    this.cancelJobReads = c.cancelJobReads
+    this.discounts = c.discounts
     this.shipments = c.shipments
     this.shipmentsMade = c.shipmentsMade
     this.returns = c.returns
@@ -459,6 +503,15 @@ export class FakeShopifyWriteUpstream {
     this.reads = l.reads
     this.documentErrors = l.documentErrors
     return true
+  }
+
+  /** Applies every collection change taken in so far, as Shopify's jobs do in their own time. */
+  finishJobs(): void {
+    for (const j of this.selling.jobs) {
+      const c = this.selling.collections.get(j.collectionId)
+      if (c) c.productIds = j.adds ? [...new Set([...c.productIds, ...j.productIds])] : c.productIds.filter(id => !j.productIds.includes(id))
+    }
+    this.selling.jobs = []
   }
 
   /**
@@ -482,6 +535,9 @@ export class FakeShopifyWriteUpstream {
     this.selling = startSelling()
     this.parts = startParts()
     this.holdsPlaced = 0
+    this.cancels = []
+    this.cancelJobReads = 0
+    this.discounts = startDiscounts()
     this.shipments = startShipments()
     this.shipmentsMade = 0
     this.returns = startReturns()

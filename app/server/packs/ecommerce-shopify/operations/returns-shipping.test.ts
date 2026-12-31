@@ -24,6 +24,7 @@ const facts: ResolveFacts = {
   },
   listedChannels: [],
   connections: [],
+  largestPriceDrop: 50, discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
 }
 
 const ORDER = 'gid://shopify/Order/1042'

@@ -77,7 +77,7 @@ describe('the call', () => {
   it('the schema takes 1 to 10 pictures, 16 references and the listed models, and nothing it does not know', () => {
     const ok = (args: object) => MakeImageInputSchema.safeParse({ prompt: 'p', ...args }).success
     expect([ok({ count: 10 }), ok({ references: Array(16).fill(REF) })]).toEqual([true, true])
-    for (const bad of [{ prompt: ' ' }, { count: 0 }, { count: 11 }, { count: 1.5 }, { references: Array(17).fill(REF) }, { references: ['https://x.example/a.png'] }, { references: ['inputs/a.png'] }, { references: ['outputs/'] }, { mask: '/work/mask.png' }, { model: 'openai/gpt-image-2.5-flare' }, { resolution: '8K' }, { quality: 'auto' }, { aspect: '7:3' }, { seed: 4 }]) {
+    for (const bad of [{ prompt: ' ' }, { count: 0 }, { count: 11 }, { count: 1.5 }, { references: Array(17).fill(REF) }, { references: ['https://x.example/a.png'] }, { references: ['inputs/a.png'] }, { references: ['outputs/'] }, { mask: '/work/mask.png' }, { model: 'openai/gpt-image-2.5-flare' }, { resolution: '8K' }, { quality: 'auto' }, { aspect: '7:3' }, { seed: 4 }, { colors: [] }, { colors: ['green'] }, { colors: ['#1F4'] }, { colors: Array(11).fill('#1F4D3A') }]) {
       expect(ok(bad), JSON.stringify(bad)).toBe(false)
     }
   })
@@ -127,6 +127,25 @@ describe("what the brand's Admins chose", () => {
     expect(await says({ 'im:muse:on': 'off' })).toMatch(/Pick one of those, or a model that makes 4:1: google\/nano-banana-3\.$/)
     expect(await says({ 'im:muse:on': 'off', 'im:nano:on': 'off' })).toMatch(/Pick one of those: no model that's on makes 4:1\.$/)
   })
+  it('Recraft Vector is in the list, with its colors and its price, only once an Admin turned it on, and refused by name before', async () => {
+    const VECTOR = 'recraft/recraft-v4.1-vector'
+    const mark = { prompt: 'A leaf mark', model: VECTOR, colors: ['#1F4D3A'] }
+    const listed = (c: ImageChoices) => (z.toJSONSchema(makeImageInput(c), { io: 'input' }) as { properties: Record<string, { enum?: string[] }> }).properties
+    const off = door()
+    expect(await off.call(mark)).toMatchObject({ isError: true, structuredContent: { error: 'model_off' } })
+    expect(off.asks).toEqual([])
+    expect(makeImageWords(NO_IMAGE_CHOICES)).not.toMatch(/[Rr]ecraft|SVG/)
+    expect(listed(NO_IMAGE_CHOICES).model!.enum).not.toContain(VECTOR)
+
+    const c = imageChoices({ 'im:vector:on': 'on' })
+    const on = door(undefined, c)
+    await on.call(mark)
+    expect(on.asks[0]!.ask).toMatchObject({ model: { id: VECTOR }, colors: ['#1F4D3A'] })
+    expect(makeImageWords(c)).toContain(`\`${VECTOR}\` is about 8 cents a picture: logos, icons and simple marks as an SVG file`)
+    expect(listed(c).model!.enum!.at(-1)).toBe(VECTOR)
+    expect(listed(c)).toHaveProperty('colors')
+    expect((await on.call({ prompt: 'p', colors: ['#1F4D3A'] })).content[0]!.text).toContain(`${FLUX} has no colors, only ${VECTOR} does`)
+  })
   it('with every model off nothing is made, and a cut-out, which has a model of its own, still is', async () => {
     const d = door(undefined, imageChoices(Object.fromEntries(IMAGE_MODEL_KEYS.map(k => [`im:${k}:on`, 'off']))))
     expect(await d.call({ prompt: 'p' })).toMatchObject({ isError: true, structuredContent: { error: 'switched_off' } })
@@ -137,7 +156,8 @@ describe("what the brand's Admins chose", () => {
     expect(makeImageWords(NO_IMAGE_CHOICES)).toBe(INHOUSE_TOOLS.find(t => t.name === 'make_image')!.description)
     const listed = (c: ImageChoices) => z.toJSONSchema(makeImageInput(c), { io: 'input' }) as { properties: Record<string, { enum?: string[]; default?: string; description?: string }>; additionalProperties?: boolean; required?: string[] }
     const usual = listed(NO_IMAGE_CHOICES)
-    expect(Object.keys(usual.properties)).toEqual(Object.keys(MakeImageInputSchema.shape))
+    // `colors` is only a model's that is off until an Admin turns it on.
+    expect(Object.keys(usual.properties)).toEqual(Object.keys(MakeImageInputSchema.shape).filter(k => k !== 'colors'))
     expect(usual.properties.model).toMatchObject({ default: FLUX, enum: [FLUX, GPT, SUNBURST, SUNBURST_25, NANO, 'meta/muse-image-2.0'] })
     expect(usual.properties.quality!.description).toBe('GPT Image only, each model with its own. GPT Image 2.6 Flare: low unless you say (about 2 cents), medium (4), high (5), xhigh (9) or max (21). '
       + 'GPT Image 2.6 Sunburst: low unless you say (about 2 cents), medium (4), high (5), xhigh (9) or max (21). GPT Image 2.5 Sunburst: low unless you say (about 0.6 cents), medium (1.3), high (5), xhigh (9) or max (21).')
@@ -195,6 +215,31 @@ describe('what the agent reads', () => {
     expect(dataOf(r)).toMatchObject({ not_made: [{ n: 1, name: 'mug-abc123-1', why: 'late' }, { n: 2, why: 'service' }, { n: 4, why: 'late' }] })
     expect(r.content[0]!.text).toMatch(/Not made: "mug-abc123-1" \(1 of 4\), "mug-abc123-4" \(4 of 4\): the model took too long\..* "mug-abc123-2" \(2 of 4\): the model failed\..*asks for one again by its name, do only that one: the same call with `count` 1\. Say which\./)
   })
+  it('one that was paid for and not saved says so: while it is kept the same call fetches it, and after that a new one costs again', async () => {
+    const same = 'with nothing else changed (the same prompt, pictures and settings, and only as many as are missing)'
+    const owed = await door({ made: [made(2)], failed: [{ ...failed(1, 'unsaved'), owed: true }] }).call({ prompt: 'p', count: 2 })
+    expect(owed.content[0]!.text).toContain(`Not made: "mug-abc123-1" (1 of 2): it was made and paid for, but couldn't be saved. It is kept for some hours: asking for it again ${same} fetches this picture and isn't paid for twice. Ask once more now. If the person asks`)
+    expect(dataOf(owed)).toMatchObject({ not_made: [{ n: 1, why: 'unsaved', owed: true }] })
+    const lost = await door({ made: [], failed: [failed(1, 'unsaved')] }).call({ prompt: 'p' })
+    expect(lost.content[0]!.text).toBe("No picture was made. \"mug-abc123-1\" (1 of 1): it was made and paid for, but couldn't be saved, and it can't be fetched again. Making it again costs again: tell the person, and make it again only if they ask. If the person asks for one again by its name, do only that one: the same call with `count` 1.")
+  })
+  it('a call that only tried to fetch one says it charged nothing, whether the picture is still kept or given up', async () => {
+    const kept = await door({ made: [], failed: [{ ...failed(1, 'unsaved'), owed: true, again: true }] }).call({ prompt: 'p' })
+    expect(kept.content[0]!.text).toContain("\"mug-abc123-1\" (1 of 1): it is a picture an earlier call made and paid for, and fetching it failed again. This call charged nothing. It is still kept: don't try again in this answer, and tell the person that asking again later with nothing else changed")
+    const gone = await door({ made: [], failed: [{ ...failed(1, 'unsaved'), again: true }] }).call({ prompt: 'p' })
+    expect(gone.content[0]!.text).toContain("\"mug-abc123-1\" (1 of 1): it is a picture an earlier call made and paid for, and it can't be fetched any more. This call charged nothing, but making a new one costs again: tell the person, and make one only if they ask.")
+  })
+  it('a picture that was only fetched is said so, under the name it keeps, so no new one is said to be made, paid for or wanted', async () => {
+    const one = await door({ made: [{ ...made(1), again: true }], failed: [] }).call({ prompt: 'p' })
+    expect(one.content[0]!.text).toContain("in outputs/ from the next one). \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already here: say so, and make another only if they want a new one.\n- inputs/")
+    const some = await door({ made: [{ ...made(1), again: true }, made(2), { ...made(3), again: true }], failed: [] }).call({ prompt: 'p', count: 3 })
+    expect(some.content[0]!.text).toContain("\"mug-abc123-1.jpg\", \"mug-abc123-3.jpg\" are pictures an earlier call made and paid for")
+    expect(some.content[0]!.text).toContain('asks for one of them again by that name, it is already here')
+    // Made for a file, it is said after those words too: the charge is the same whatever the picture is for.
+    const forFile = await door({ made: [{ ...made(1), again: true }], failed: [] }).call({ prompt: 'p', for_file: true })
+    expect(forFile.content[0]!.text).toContain("Open it in inputs/ to use in the file. \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already here: say so, and make another only if they want a new one.\n- inputs/")
+    expect((await door().call({ prompt: 'p' })).content[0]!.text).not.toContain('earlier call')
+  })
   it('a refused prompt is a plain refusal, not to be sent again', async () => {
     const r = await door({ made: [], failed: [failed(1, 'policy')] }).call({ prompt: 'p' })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'policy' } })
@@ -206,8 +251,8 @@ describe('what the agent reads', () => {
     expect(r.content[0]!.text).toBe("No picture was made. Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that.")
   })
   it("Muse, whose key is its own, says only that Muse isn't working, and sends the agent to another model", async () => {
-    const none = await door({ made: [], failed: [failed(1, 'setup'), failed(2, 'setup')] }).call({ prompt: 'p', count: 2, model: 'meta/muse-image-2.0' })
-    expect(none).toMatchObject({ isError: true, structuredContent: { error: 'setup' } })
+    const none = await door({ made: [], failed: [failed(1, 'key'), failed(2, 'key')] }).call({ prompt: 'p', count: 2, model: 'meta/muse-image-2.0' })
+    expect(none).toMatchObject({ isError: true, structuredContent: { error: 'key' } })
     expect(none.content[0]!.text).toBe("No picture was made. Muse Image 2.0 isn't working on this account right now (its own key was refused or has reached its limit). Make it with another of the models, and tell the person.")
     // The gateway's own models and the cut-out keep the sentence for an account that can't pay.
     const cut = await door({ made: [], failed: [failed(1, 'setup')] }).cut({ images: [REF] })

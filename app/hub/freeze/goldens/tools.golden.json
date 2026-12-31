@@ -105,6 +105,28 @@
       "trust": "own"
     },
     {
+      "name": "order_tracking_get",
+      "connector": "shopify",
+      "description": "Track one order by its name as shown in results (for example #1001): its fulfillmentStatus and up to 10 shipments, each with shippedAt, status (SUCCESS is a live shipment; a CANCELLED one never arrives), deliveryStatus (such as IN_TRANSIT, OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier; LABEL_PRINTED or LABEL_PURCHASED: a label exists but the carrier may not have the parcel yet, so never call it shipped), expectedAt (null when the carrier gave no date, so never guess one) and up to 3 tracking entries (carrier, number). No shipments: nothing has shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^#?[A-Za-z0-9-]{1,32}$",
+            "description": "The order name as shown in results, for example #1001."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
       "name": "refunds_search",
       "connector": "shopify",
       "description": "List refunds created in a time window, optionally only on orders with one sku. Only orders from the last 60 days can be read: anything older is unread, not zero, so say so. createdFrom (required) and createdTo are ISO 8601 instants. Scans up to `first` refunded orders per call (1 to 10, default 10), most recently updated first, and returns their refunds in the window, up to 2 per order: order name, test (a test order, not a real sale), date, note (up to 120 characters), amount in minor units and up to 3 refunded lines (sku, quantity, restock type). moreRefunds on an item: the order has more refunds in the window than shown; order_get shows up to 5 of an order's refunds. These tools read only an order's first 5 refunds: an order named in ordersWithUnreadRefunds has refunds they can't show (truncated: true means one such order's name was too long to list). A page can hold few refunds, even none: while nextCursor is set, pass it as `after` with the same filters. Use it for refund spikes by product and reason.",
@@ -257,6 +279,129 @@
         "required": [
           "sku"
         ],
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "product_get",
+      "connector": "shopify",
+      "description": "Open one product by its id: title, status, descriptionHtml (its description with HTML tags), tags, seoTitle and seoDescription (the search listing; empty when the shop set none), up to 4 pictures, and 25 variants at a time, each with id, sku, title, price and compareAtPrice (both in minor units; compareAtPrice is null when there is none). Pass nextCursor as `after` for more variants. Read it right before you propose a change to a product's text or prices: the change names the old values exactly as they are here. descriptionCut or moreTags: true means that part is too long to be shown whole, so it can't be changed from here. product: null means no product has that id.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "pattern": "^gid:\\/\\/shopify\\/Product\\/[1-9][0-9]{0,19}$",
+            "description": "The product's id, as products_search returns it."
+          },
+          "after": {
+            "description": "nextCursor from the previous call, for the product's next variants.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
+        "required": [
+          "productId"
+        ],
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "collections_search",
+      "connector": "shopify",
+      "description": "Find collections by words in their title, or list them all by title. Returns at most `first` (1 to 25, default 10): id, title, handle, productCount and automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here). Pass nextCursor as `after` for more. For the products in one, use collection_get with its id.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "text": {
+            "description": "Words in the collection's title. Leave it out to list them all.",
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{N}][^\"\\\\\\p{C}\\p{Zl}\\p{Zp}]{0,59}$"
+          },
+          "first": {
+            "description": "Collections per page, 1 to 25 (default 10).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          },
+          "after": {
+            "description": "nextCursor from the previous page, with the same text.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "collection_get",
+      "connector": "shopify",
+      "description": "Open one collection by its id: title, handle, productCount, automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here) and its products, 50 at a time: id, title and status. Pass nextCursor as `after` for more. After a change to a collection that isn't clear, read it here to see which products are in it now. collection: null means no collection has that id.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "collectionId": {
+            "type": "string",
+            "pattern": "^gid:\\/\\/shopify\\/Collection\\/[1-9][0-9]{0,19}$",
+            "description": "The collection's id, as collections_search returns it."
+          },
+          "after": {
+            "description": "nextCursor from the previous call, for the collection's next products.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
+        "required": [
+          "collectionId"
+        ],
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "discounts_search",
+      "connector": "shopify",
+      "description": "List the store's discount codes, newest first. The store hasn't given Inhouse the read_discounts permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. Filters (all optional): status (active, scheduled, ended) and code (one code in full; on its own, an empty list means the store doesn't have it). Returns at most `first` codes (1 to 20, default 10) and nextCursor; pass it as `after` with the same filters for the next page. Each: code, status, kind (percent, amount, buy_x_get_y, free_shipping, app), percentOff or amountOff in minor units, startsAt, endsAt (null: no end), uses so far (it can run a little behind the orders), usageLimit in all (null: no limit), oncePerCustomer and moreCodes (how many other codes share the same discount and end with it). Automatic discounts, which need no code, aren't in it. Which customers a code is for is never available.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "Only codes in this state.",
+            "type": "string",
+            "enum": [
+              "active",
+              "scheduled",
+              "ended"
+            ]
+          },
+          "code": {
+            "description": "One code, in full; upper or lower case.",
+            "type": "string",
+            "pattern": "^[^\\p{C}\\p{Zl}\\p{Zp}]{1,100}$"
+          },
+          "first": {
+            "description": "Codes per page, 1 to 20 (default 10).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "after": {
+            "description": "nextCursor from the previous page, with the same filters.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
         "additionalProperties": false
       },
       "source": "shopify:store",

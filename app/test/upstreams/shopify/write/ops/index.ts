@@ -1,9 +1,14 @@
 // The fake Shopify write upstream's operations: one line per operation (a shared entry file). No npm packages (bundled into the hub's test build). Imports end in `.js` (resolved to the `.ts` file) so
 // both the hub's bundler resolution and the app's nodenext resolution take them.
 import { fakeCardOrders, fakeCardOrdersNoCustomer, fakeCardVariants } from './card-facts.js'
+import {
+  fakeAddToCollection, fakeChangePrices, fakeCollectionJob, fakeCollectionProducts, fakeEditText, fakeProductText, fakeRemoveFromCollection, fakeVariantPrices,
+} from './catalog.js'
+import { fakeDiscountByCode, fakeDiscountCreate, fakeDiscountEnd } from './discount.js'
 import { fakeDraftOrderCreate } from './draft-order-create.js'
 import { fakeFulfillmentCreate, fakeOrderShipments, fakeOrderShipping, fakeTrackingUpdate } from './fulfillment.js'
 import { fakeInventoryReduce, fakeInventoryRestock } from './inventory.js'
+import { fakeOrderCancel, fakeOrderCancelState } from './order-cancel.js'
 import { fakeOrderHold, fakeOrderParts, fakeOrderReleaseHold } from './order-hold.js'
 import { fakeAllowOverselling, fakePauseSelling, fakeProductStatus, fakeResumeSelling, fakeStopOverselling, fakeVariantPolicy } from './product.js'
 import { fakeRefundCreate, fakeRefundSuggestion, fakeShopCurrency } from './refund.js'
@@ -32,6 +37,19 @@ const OPS = [
   fakeOrderParts, // a query
   fakeOrderHold,
   fakeOrderReleaseHold,
+  fakeOrderCancelState, // a query
+  fakeOrderCancel,
+  fakeDiscountByCode, // a query
+  fakeDiscountCreate,
+  fakeDiscountEnd,
+  fakeVariantPrices, // a query
+  fakeChangePrices,
+  fakeProductText, // a query
+  fakeEditText,
+  fakeCollectionProducts, // a query
+  fakeCollectionJob, // a query
+  fakeAddToCollection,
+  fakeRemoveFromCollection,
   fakeOrderReturns, // a query
   fakeReturnApprove,
   fakeReturnDecline,

@@ -10,7 +10,6 @@ import { GPT_IMAGE_KEYS, type ImageModelKey } from '../../../../shared/contract/
 import { IMAGE_MODEL_FACTS, NO_IMAGE_CHOICES, type ImageChoices } from '../../../../shared/image-models.ts'
 import { REFERENCES_MAX_BYTES } from '../../../images/limits.ts'
 import type { ImageFailure, ImagesMade, ImagesRefused } from '../../../images/make.ts'
-import type { ImageRoute } from '../../../model/image-models.ts'
 import { CUTOUT_MODEL, IMAGE_ASPECTS, IMAGE_BACKGROUNDS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../../model/image-models.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { ImageScope, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
@@ -53,11 +52,12 @@ export const MakeImageInputSchema = z.strictObject({
   quality: z.enum(IMAGE_QUALITIES).optional().describe(qualityWords(NO_IMAGE_CHOICES)),
   resolution: z.enum(IMAGE_RESOLUTIONS).optional().describe(resolutionWords(NO_IMAGE_CHOICES)),
   background: z.enum(IMAGE_BACKGROUNDS).optional().describe('GPT Image and Nano Banana only: transparent for a made object with nothing behind it. To cut out a real product, use remove_background.'),
+  colors: z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(10).optional().describe('Recraft Vector only: the colors to draw it in, 1 to 10 as hex ("#1F4D3A"). Pass the brand\'s own here: named only in the prompt, they come out near and not exact.'),
   for_file: FOR_FILE,
 })
 
 /** The options only some models take. */
-const OPTIONS = ['quality', 'resolution', 'background', 'mask'] as const
+const OPTIONS = ['quality', 'resolution', 'background', 'mask', 'colors'] as const
 const modelsOn = (c: ImageChoices) => c.on.map(k => IMAGE_MODELS[IMAGE_MODEL_OF[k]])
 
 /** `make_image`'s input as the agent reads it: the models that are on, the brand's default and quality, and no option that none of those models takes. */
@@ -117,21 +117,39 @@ const FAILED: Record<ImageNotMade, string> = {
   service: "the model failed. You can try once more, or with another of the models",
   busy: 'the model has too many requests right now. Try another of the models',
   setup: "Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that",
-  unsaved: "it was made but couldn't be saved. You can try once more",
+  key: 'its own key was refused',
+  unsaved: "it was made and paid for, but couldn't be saved, and it can't be fetched again. Making it again costs again: tell the person, and make it again only if they ask",
   stopped: 'the task was stopped',
 }
+/**
+ * One that couldn't be saved, by what stands of it (images/make.ts). `owed`: the model was paid, and the same call
+ * fetches that picture again. `again`: this call only tried to fetch it, so it charged nothing, which the agent must be
+ * able to tell the person. A stopped or late one that is owed is fetched the same way, should the person ask again.
+ */
+const SAME_CALL = 'with nothing else changed (the same prompt, pictures and settings, and only as many as are missing)'
+const UNSAVED: Record<'new' | 'again', Record<'owed' | 'lost', string>> = {
+  new: {
+    owed: `it was made and paid for, but couldn't be saved. It is kept for some hours: asking for it again ${SAME_CALL} fetches this picture and isn't paid for twice. Ask once more now`,
+    lost: FAILED.unsaved,
+  },
+  again: {
+    owed: `it is a picture an earlier call made and paid for, and fetching it failed again. This call charged nothing. It is still kept: don't try again in this answer, and tell the person that asking again later ${SAME_CALL} fetches it`,
+    lost: "it is a picture an earlier call made and paid for, and it can't be fetched any more. This call charged nothing, but making a new one costs again: tell the person, and make one only if they ask",
+  },
+}
+const wordsOf = (f: ImageFailure): string => (f.why === 'unsaved' ? UNSAVED[f.again === true ? 'again' : 'new'][f.owed === true ? 'owed' : 'lost'] : FAILED[f.why])
 
 /**
- * `setup` for a model on the direct route: its key is its own (egress/gateway.ts `imageUpstream`), so the models on the
- * gateway still work, and the agent is sent to them.
+ * `key`: a model's own key was refused (egress/gateway.ts `imageUpstream`), so the models on the gateway still work, and
+ * the agent is sent to them.
  */
 const ownKeyWords = (name: string) => `${name} isn't working on this account right now (its own key was refused or has reached its limit). Make it with another of the models, and tell the person`
 
 /** The pictures that failed, each by the name Retry gives, and why. An account that can't pay is one sentence for all. */
-function failedWords(failed: readonly ImageFailure[], asked: number, model: { name: string; route: ImageRoute }): string {
-  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' ? `${model.route === 'direct' ? ownKeyWords(model.name) : FAILED.setup}.`
-    : `${failed.filter(f => f.why === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${FAILED[w]}.`))
-  const again = failed.every(f => f.why === 'setup' || f.why === 'stopped') ? []
+function failedWords(failed: readonly ImageFailure[], asked: number, model: { name: string }): string {
+  const why = [...new Set(failed.map(wordsOf))].map(w => (w === FAILED.setup || w === FAILED.key ? `${w === FAILED.key ? ownKeyWords(model.name) : FAILED.setup}.`
+    : `${failed.filter(f => wordsOf(f) === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${w}.`))
+  const again = failed.every(f => f.why === 'setup' || f.why === 'key' || f.why === 'stopped') ? []
     : [`If the person asks for one again by its name, do only that one: the same call with ${failed[0]!.input === undefined ? '`count` 1' : 'only its picture'}.`]
   return [...why, ...again].join(' ')
 }
@@ -140,17 +158,22 @@ function failedWords(failed: readonly ImageFailure[], asked: number, model: { na
  * What came of a call: the files made, and plainly which of the pictures failed and why. `did`: what it does to a picture.
  * `forFile`: the call said they go in a file, so the chat draws none of them.
  */
-function madeWords(r: ImagesMade, model: { id: string; name: string; route: ImageRoute }, did: string, forFile: boolean): ToolResult {
+function madeWords(r: ImagesMade, model: { id: string; name: string }, did: string, forFile: boolean): ToolResult {
   const why = failedWords(r.failed, r.made.length + r.failed.length, model)
   if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
   const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))
   const one = images.length === 1
+  const again = r.made.filter(m => m.again === true)
+  // Said so the agent doesn't tell the person a new picture was made, or paid for, when one was only fetched. It keeps
+  // the name its place had when it couldn't be saved, so a later Retry of that name isn't taken as a wish for one more.
+  const fetched = again.length === 0 ? '' : ` ${again.map(m => `"${m.name}"`).join(', ')} ${again.length === 1 ? 'is a picture' : 'are pictures'} an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for ${again.length === 1 ? 'it' : 'one of them'} again by that name, it is already here: say so, and make another only if they want a new one.`
   return answer(
     `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. `
     + (forFile
       ? `${one ? "It's" : "They're"} saved in the Library, and the chat shows the file you put ${one ? 'it' : 'them'} in, not ${one ? 'the picture' : 'the pictures'}: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. Open ${one ? 'it' : 'them'} in inputs/ to use in the file.`
       : `The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
         + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).`)
+    + fetched
     + `${r.failed.length === 0 ? '' : ` Not made: ${why} Say which.`}\n${images.map(i => `- ${i.path} (file_id: ${i.file_id}, ${i.type}, ${i.size})`).join('\n')}`,
     { model: model.id, images, ...(r.failed.length > 0 ? { not_made: r.failed } : {}) },
   )

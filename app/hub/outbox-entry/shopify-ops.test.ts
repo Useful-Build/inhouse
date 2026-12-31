@@ -47,6 +47,13 @@ const ARGS: Record<ShopifyKey, unknown> = {
   'shopify.product.resume_selling': { productId: PRODUCT(5003), status: 'ACTIVE' },
   'shopify.order.hold': { orderId: ORDER(9001), reason: 'bad_batch' },
   'shopify.order.release_hold': { orderId: ORDER(9005) },
+  'shopify.order.cancel': { orderId: ORDER(9002), reason: 'customer', restock: false },
+  'shopify.discount.create': { code: 'WINTER20', percentOff: 20, endsAt: '2027-01-31T22:59:00Z', usageLimit: 500 },
+  'shopify.discount.end': { code: 'WELCOME10' },
+  'shopify.product.change_prices': { currency: 'USD', products: [{ productId: PRODUCT(5001), variants: [{ variantId: VARIANT(7001), price: { from: 4000, to: 3200 } }] }] },
+  'shopify.product.edit_text': { productId: PRODUCT(5001), title: { from: 'Linen shirt', to: 'Relaxed linen shirt' } },
+  'shopify.collection.add_products': { collectionId: 'gid://shopify/Collection/301', productIds: [PRODUCT(5003)] },
+  'shopify.collection.remove_products': { collectionId: 'gid://shopify/Collection/301', productIds: [PRODUCT(5001)] },
   'shopify.return.approve': { orderId: ORDER(9002), returnName: '#9002-R1' },
   'shopify.return.decline': { orderId: ORDER(9002), returnName: '#9002-R1', reason: 'final_sale' },
   'shopify.return.process': { orderId: ORDER(9001), returnName: '#9001-R1', locationId: 'gid://shopify/Location/601', units: 3 },
@@ -55,10 +62,16 @@ const ARGS: Record<ShopifyKey, unknown> = {
   'shopify.fulfillment.update_tracking': { orderId: ORDER(9003), tracking: { number: 'TRK-NEW-2' }, replaces: 'TRK-OLD-1' },
 }
 const KEYS = Object.keys(ARGS) as ShopifyKey[]
-/** A refund, a product setting and an order's hold send their lookup query first, so each makes two GraphQL requests (one write). */
+/**
+ * A refund, a product setting, an order's hold and a discount code send their lookup query first, so each makes two GraphQL requests (one
+ * write). A cancel also reads the order back after its write, which Shopify only queues: three.
+ */
 const REQUESTS: Partial<Record<ShopifyKey, number>> = {
   'shopify.refund.create': 2, 'shopify.product.stop_overselling': 2, 'shopify.product.allow_overselling': 2, 'shopify.product.pause_selling': 2, 'shopify.product.resume_selling': 2,
-  'shopify.order.hold': 2, 'shopify.order.release_hold': 2,
+  'shopify.order.hold': 2, 'shopify.order.release_hold': 2, 'shopify.order.cancel': 3, 'shopify.discount.create': 2, 'shopify.discount.end': 2,
+  'shopify.product.change_prices': 2, 'shopify.product.edit_text': 2,
+  // A collection's change is read back once more after the send.
+  'shopify.collection.add_products': 3, 'shopify.collection.remove_products': 3,
   'shopify.return.approve': 2, 'shopify.return.decline': 2, 'shopify.return.process': 2, 'shopify.fulfillment.create': 2, 'shopify.fulfillment.update_tracking': 2,
 }
 
@@ -103,7 +116,7 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
   /** Write requests that reached the GraphQL endpoint (the token grant isn't one). */
   const graphql = () => fake.requests.filter(q => q.path.endsWith('/graphql.json'))
   /** Everything an operation can change in the fake store. */
-  const snapshot = () => JSON.stringify({ orders: [...fake.orders.values()], drafts: fake.drafts, stock: [...fake.stock], refunds: fake.refunds, refundOrders: [...fake.refundOrders.values()], products: [...fake.selling.products], variants: [...fake.selling.variants], parts: fake.parts, returns: fake.returns, shipments: fake.shipments })
+  const snapshot = () => JSON.stringify({ orders: [...fake.orders.values()], drafts: fake.drafts, stock: [...fake.stock], refunds: fake.refunds, refundOrders: [...fake.refundOrders.values()], products: [...fake.selling.products], variants: [...fake.selling.variants], collections: [...fake.selling.collections], jobs: fake.selling.jobs, parts: fake.parts, returns: fake.returns, shipments: fake.shipments })
   return { fake, run, graphql, snapshot }
 }
 

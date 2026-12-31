@@ -50,10 +50,10 @@ import type { Asker, DecideCtx, GrantFacts, Origin, Resolved, WriteOperationKey 
 const db = env.DB
 const ASKER = 'm_claim_asker', OTHER = 'm_claim_other'
 const CHANNEL = 'C0CLAIM0001'
-const LATER_SHOPIFY = <T>(v: T) => ({ 'shopify.product.stop_overselling': v, 'shopify.product.allow_overselling': v, 'shopify.product.pause_selling': v, 'shopify.product.resume_selling': v, 'shopify.order.hold': v, 'shopify.order.release_hold': v, 'shopify.return.approve': v, 'shopify.return.decline': v, 'shopify.return.process': v, 'shopify.fulfillment.create': v, 'shopify.fulfillment.update_tracking': v })
+const SHOP_ONLY = <T>(v: T) => ({ 'shopify.product.stop_overselling': v, 'shopify.product.allow_overselling': v, 'shopify.product.pause_selling': v, 'shopify.product.resume_selling': v, 'shopify.order.hold': v, 'shopify.order.release_hold': v, 'shopify.order.cancel': v, 'shopify.discount.create': v, 'shopify.discount.end': v, 'shopify.product.change_prices': v, 'shopify.product.edit_text': v, 'shopify.collection.add_products': v, 'shopify.collection.remove_products': v, 'shopify.return.approve': v, 'shopify.return.decline': v, 'shopify.return.process': v, 'shopify.fulfillment.create': v, 'shopify.fulfillment.update_tracking': v })
 const ACCOUNT: Record<WriteOperationKey, string> = {
   'shopify.order.tag_add': 'shopify:store', 'slack.channel.post': 'mcp:teamslack', 'shopify.order.tag_remove': 'shopify:store', 'shopify.draft_order.create': 'shopify:store',
-  'shopify.inventory.restock': 'shopify:store', 'shopify.inventory.reduce': 'shopify:store', 'shopify.refund.create': 'shopify:store', ...LATER_SHOPIFY('shopify:store'),
+  'shopify.inventory.restock': 'shopify:store', 'shopify.inventory.reduce': 'shopify:store', 'shopify.refund.create': 'shopify:store', ...SHOP_ONLY('shopify:store'),
   'mcp.tool.call': 'mcp:notes', 'purchase_order.create': 'inhouse', // neither has a connector_accounts row (writeState)
 }
 const SHOP = { shop: 'store-a' }
@@ -61,7 +61,7 @@ const SHOP = { shop: 'store-a' }
 const TAGS = { shop: 'store-a', tags: VIP_TAGS }
 const SCOPE: Record<WriteOperationKey, Record<string, string>> = {
   'shopify.order.tag_add': TAGS, 'slack.channel.post': { channelId: CHANNEL }, 'shopify.order.tag_remove': TAGS, 'shopify.draft_order.create': SHOP,
-  'shopify.inventory.restock': SHOP, 'shopify.inventory.reduce': SHOP, 'shopify.refund.create': SHOP, ...LATER_SHOPIFY(SHOP),
+  'shopify.inventory.restock': SHOP, 'shopify.inventory.reduce': SHOP, 'shopify.refund.create': SHOP, ...SHOP_ONLY(SHOP),
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', defHash: 'a'.repeat(64), policyRev: '4' }, 'purchase_order.create': {},
 }
 const scopeKey = (s: Record<string, string>) => Object.entries(s).map(([k, v]) => `${k}=${v}`).join('&')
@@ -109,15 +109,15 @@ const flagsArb = fc.record({
     { weight: 1, arbitrary: fc.constant({ money: false, customer: false, destructive: false, access: false, unreviewed: true } as const) },
   ),
 })
-const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: flagsArb, untag: flagsArb, draft: flagsArb, restock: flagsArb, reduce: flagsArb, refund: flagsArb, stop: flagsArb, allow: flagsArb, pause: flagsArb, resume: flagsArb, hold: flagsArb, release: flagsArb, answer: flagsArb, refuse: flagsArb, receive: flagsArb, ship: flagsArb, track: flagsArb, mcp: flagsArb, own: flagsArb })
-  .map(({ shop, slack, untag, draft, restock, reduce, refund, stop, allow, pause, resume, hold, release, answer, refuse, receive, ship, track, mcp, own }) => ({
+const tableArb: fc.Arbitrary<GuardTable> = fc.record({ shop: flagsArb, slack: flagsArb, untag: flagsArb, draft: flagsArb, restock: flagsArb, reduce: flagsArb, refund: flagsArb, stop: flagsArb, allow: flagsArb, pause: flagsArb, resume: flagsArb, hold: flagsArb, release: flagsArb, cancel: flagsArb, make: flagsArb, end: flagsArb, prices: flagsArb, text: flagsArb, add: flagsArb, remove: flagsArb, answer: flagsArb, refuse: flagsArb, receive: flagsArb, ship: flagsArb, track: flagsArb, mcp: flagsArb, own: flagsArb })
+  .map(({ shop, slack, untag, draft, restock, reduce, refund, stop, allow, pause, resume, hold, release, cancel, make, end, prices, text, add, remove, answer, refuse, receive, ship, track, mcp, own }) => ({
     'shopify.order.tag_add': { connector: 'shopify', ...shop },
     'slack.channel.post': { connector: 'slack', ...slack },
     'shopify.order.tag_remove': { connector: 'shopify', ...untag },
     'shopify.draft_order.create': { connector: 'shopify', ...draft },
     'shopify.inventory.restock': { connector: 'shopify', ...restock },
     'shopify.inventory.reduce': { connector: 'shopify', ...reduce },
-    'shopify.refund.create': { connector: 'shopify', ...refund }, 'shopify.product.stop_overselling': { connector: 'shopify', ...stop }, 'shopify.product.allow_overselling': { connector: 'shopify', ...allow }, 'shopify.product.pause_selling': { connector: 'shopify', ...pause }, 'shopify.product.resume_selling': { connector: 'shopify', ...resume }, 'shopify.order.hold': { connector: 'shopify', ...hold }, 'shopify.order.release_hold': { connector: 'shopify', ...release }, 'shopify.return.approve': { connector: 'shopify', ...answer }, 'shopify.return.decline': { connector: 'shopify', ...refuse }, 'shopify.return.process': { connector: 'shopify', ...receive }, 'shopify.fulfillment.create': { connector: 'shopify', ...ship }, 'shopify.fulfillment.update_tracking': { connector: 'shopify', ...track },
+    'shopify.refund.create': { connector: 'shopify', ...refund }, 'shopify.product.stop_overselling': { connector: 'shopify', ...stop }, 'shopify.product.allow_overselling': { connector: 'shopify', ...allow }, 'shopify.product.pause_selling': { connector: 'shopify', ...pause }, 'shopify.product.resume_selling': { connector: 'shopify', ...resume }, 'shopify.order.hold': { connector: 'shopify', ...hold }, 'shopify.order.release_hold': { connector: 'shopify', ...release }, 'shopify.order.cancel': { connector: 'shopify', ...cancel }, 'shopify.discount.create': { connector: 'shopify', ...make }, 'shopify.discount.end': { connector: 'shopify', ...end }, 'shopify.product.change_prices': { connector: 'shopify', ...prices }, 'shopify.product.edit_text': { connector: 'shopify', ...text }, 'shopify.collection.add_products': { connector: 'shopify', ...add }, 'shopify.collection.remove_products': { connector: 'shopify', ...remove }, 'shopify.return.approve': { connector: 'shopify', ...answer }, 'shopify.return.decline': { connector: 'shopify', ...refuse }, 'shopify.return.process': { connector: 'shopify', ...receive }, 'shopify.fulfillment.create': { connector: 'shopify', ...ship }, 'shopify.fulfillment.update_tracking': { connector: 'shopify', ...track },
     'mcp.tool.call': { connector: 'mcp', ...mcp }, 'purchase_order.create': { connector: 'inhouse', ...own }, // flags drawn like the rest, so every branch runs on their rows too
   }))
 const resolvedArb = (table: GuardTable): fc.Arbitrary<Resolved> => fc.record({

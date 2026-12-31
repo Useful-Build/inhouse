@@ -1094,7 +1094,8 @@ Today: the composer that opens
             field (`--app-composer-input-max`): its extra height grows the field, the rows over it (the attached chip) and
             the box by that extra, keeping the bottom-anchored morph (buttons stay at the foot), and past the cap it
             scrolls with the top fade; clearing the text to empty with focus kept shrinks the field and box back to the
-            open height at once, measured without the height transition holding the old height. Attach + and its menu, the model picker,
+            open height at once, measured without the height transition holding the old height. Attach + and its menu
+            (in the product, the file picker it opens: "Chat: Google Drive and Slack stubs" in chats.md), the model picker,
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
             box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an

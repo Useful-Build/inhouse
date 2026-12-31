@@ -32,7 +32,7 @@ const TIMED_OUT = Symbol('timed out')
 /** The store's facts for one request, cleaned, or null (logged with a closed reason only: never a name or an id). */
 export async function cardFactsVia(d: CardFactsDeps, ask: CardFactsAsk): Promise<CleanCardFacts | null> {
   const { stock, ...req } = ask
-  const none = req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined
+  const none = req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined && req.discountCode === undefined
   const [facts, names] = await Promise.all([
     none ? null : storeFacts(d, req),
     stock === undefined ? null : stockFacts(d, req, stock),

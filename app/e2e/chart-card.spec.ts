@@ -25,8 +25,8 @@ async function recordHeights(page: Page) {
   })
 }
 
-async function ask(page: Page) {
-  await fxFor(page, undefined).seed({ scenario: 'Normal', theme: 'light' })
+async function ask(page: Page, theme: 'light' | 'dark' = 'light') {
+  await fxFor(page, undefined).seed({ scenario: 'Normal', theme })
   await page.goto('/?demo#/chats/new')
   await recordHeights(page)
   await page.getByRole('textbox', { name: 'Message Inhouse' }).fill(Q)
@@ -188,3 +188,31 @@ test('Chart card: table, Copy CSV, Code, Enlarge, Save PNG and the failed card',
   await expect(failed.getByRole('region', { name: 'Chart source' })).toContainText('Damaged,n/a')
   await expect(failed.locator('svg[role="img"]')).toHaveCount(0)
 })
+
+// The widths a card has in a 1440 px window with a file open beside the chat: one where the buttons themselves must
+// wrap, and one where a single row of them would fit but leave the source line a sliver.
+for (const theme of ['light', 'dark'] as const) {
+  test(`Chart card: in a narrow card every button stays inside and the source line stays readable, ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await ask(page, theme)
+    const bar = card(page, BAR)
+    await drawnAs(bar, 'bar')
+    for (const width of [274, 340]) {
+      await bar.evaluate((el, w) => { (el as HTMLElement).style.width = `${w}px` }, width)
+      const box = (await bar.boundingBox())!
+      expect(box.width).toBe(width)
+      for (const name of ['Copy CSV', 'Save PNG', 'Enlarge', 'Code']) {
+        const button = (await bar.getByRole('button', { name }).boundingBox())!
+        expect(button.x, `${name} starts inside the ${width} px card`).toBeGreaterThanOrEqual(box.x)
+        expect(button.x + button.width, `${name} ends inside the ${width} px card`).toBeLessThanOrEqual(box.x + box.width)
+      }
+      const source = (await bar.locator('[data-chart-source]').boundingBox())!
+      expect(source.width, `the source line's width in the ${width} px card`).toBeGreaterThanOrEqual(160)
+      const shot = test.info().outputPath(`chart-card-${width}-${theme}.png`)
+      // Clear of the fade above the composer, which would grey the card's foot in the picture.
+      await bar.evaluate(el => el.scrollIntoView({ block: 'center' }))
+      await bar.screenshot({ path: shot })
+      await test.info().attach(`chart-card-${width}-${theme}`, { path: shot, contentType: 'image/png' })
+    }
+  })
+}

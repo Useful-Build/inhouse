@@ -24,14 +24,15 @@ import { stopRest } from './batch/stop-rest.ts'
 import { outboxNotifier } from './notify.ts'
 import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
+import { pastLimitNow } from './past-limit.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
 import { chatClosed, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
-import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
+import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, overBulk, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
 import {
-  ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
+  ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, dropKept, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
   unreleasedUse, type Exists,
 } from './sql.ts'
 import { insertAction } from './insert.ts'
@@ -94,11 +95,11 @@ export const mayView = (row: Pick<OutboxActionRow, 'asked_by' | 'approver'>, v: 
   v.role === 'admin' || row.asked_by === v.memberId || row.approver === v.memberId
 
 /**
- * Stage 1 M3-L (N23): the row's units are within the ceiling's largest single call now. An approval past it is refused
- * at the answer (the ceiling was lowered since the card was made); a missing row is the claim's `over_ceiling`.
+ * The row's units and price drop are within the ceiling and the brand's limit now. An approval past
+ * either (lowered since the card was made) is refused at the answer; a missing row is the claim's `over_ceiling`.
  */
-const WITHIN_UNITS_MAX = `NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = outbox_actions.operation
-  AND outbox_actions.units > pc.units_max)`
+const WITHIN_UNITS_MAX = `(NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = outbox_actions.operation
+  AND outbox_actions.units > pc.units_max) AND ${dropKept('outbox_actions')})`
 
 /** Stage 1 M3-X (N25): who may undo an approval in its hold: the approver, or for an admins card the admin who approved it. */
 const UNDOER = "(CASE WHEN approver_kind = 'admins' THEN approved_by = ? ELSE approver = ? END)"
@@ -224,6 +225,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     // M2-D (N11): a card whose chat was deleted can't be answered (its deletion withdraws it; this covers the race).
     if (await chatDeleted(before.chat_id)) return refusal('conflict')
     if (input.changeNote !== undefined && input.choice !== 'deny') return refusal('invalid')
+    const past = input.choice === 'approve' && before.state === 'waiting' ? await pastLimitNow(db, before, nowMs) : null
+    if (past !== null) return refusal('conflict', 'over_limit', past)
     if (before.group_id !== null) return answerSteps({ db, requestId: d.requestId, hook, nowMs, schedule: scheduleSend }, actor, before, input)
     if (input.steps !== undefined) return refusal('invalid')
     const kind = kindOf(before)
@@ -562,7 +565,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
 
       // Stage 1 M3-X (N25): an admins card is always one single waiting card (no batch ever needs an admin).
       const admins = v.verdict === 'exact' && v.approver === 'admins'
-      if (v.verdict === 'exact' && v.guardrail === 'bulk' && splits && !admins) {
+      if (v.verdict === 'exact' && splits && !admins && await overBulk(db, r.operation, r.records)) {
         // Way 1 (N22): over the bulk threshold, one exact card with the full list.
         if (await overBatchMax(db, r.operation, r.records)) return refusedRequest('batch_full')
         const made = await oneCallBatch(bd, call, { kind: 'exact' })
