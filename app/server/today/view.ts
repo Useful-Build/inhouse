@@ -228,7 +228,7 @@ export function skippedToolsOf(cards: readonly Card[]): TodaySkippedTool[] {
 
 /** The store check's sources, in reading order, and the Shopify reads each is made of (the prompt's tool list). */
 export const CHECK_SOURCES: readonly { label: string; unit: StoredGap; reads: readonly string[] }[] = [
-  { label: 'Orders', unit: 'orders', reads: ['orders_search', 'order_get'] },
+  { label: 'Orders', unit: 'orders', reads: ['orders_search', 'order_get', 'order_tracking_get'] },
   { label: 'Stock', unit: 'inventory', reads: ['products_search', 'inventory_levels_get'] },
   { label: 'Returns', unit: 'returns', reads: ['returns_search'] },
   { label: 'Refunds', unit: 'refunds', reads: ['refunds_search'] },

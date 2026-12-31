@@ -22,7 +22,7 @@ const orderGetDescription = () => TOOLS.order_get!.tool.description
 describe('registration', () => {
   it('builds in the registry with nine resource_action tools (the last three server only), each description within 1,024 characters', () => {
     const registry = buildRegistry([shopifyConnector])
-    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
+    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
     expect([...registry.tools.values()].filter(t => t.audience === 'server').map(t => t.name)).toEqual(['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
     for (const t of registry.tools.values()) {
       expect(t.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION)
@@ -30,7 +30,7 @@ describe('registration', () => {
     }
     const listed = listReadTools({ registry, isConfigured: () => true, shopifyFor: () => dataClient({}), nowMs: () => 0 })
     // Without a server scope the server-only tools aren't listed (figures-tools.test.ts has the rest).
-    expect(listed).toHaveLength(6)
+    expect(listed).toHaveLength(7)
     for (const t of listed) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
   })
 
@@ -63,7 +63,7 @@ describe('registration', () => {
 
 describe('orders older than 60 days', () => {
   const registry = buildRegistry([shopifyConnector, codeModeConnector])
-  const ORDER_READS = ['code_run', 'order_get', 'orders_search', 'refunds_search', 'returns_search']
+  const ORDER_READS = ['code_run', 'order_get', 'order_tracking_get', 'orders_search', 'refunds_search', 'returns_search']
   /** The tools a connection lists after its first grant of `scope`, and the core that holds it. */
   async function connected(scope: readonly string[]) {
     const old = orderNode({ id: 'gid://shopify/Order/7000000001', name: '#7001', processedAt: iso(START_MS - 400 * 86_400_000) })
@@ -292,6 +292,7 @@ describe('no "today" (test 8)', () => {
     ['orders_search', { first: 20 }],
     ['orders_search', { processedFrom: '2026-11-12T00:00:00Z', processedTo: '2026-11-16T00:00:00Z' }],
     ['order_get', { name: '#1006' }],
+    ['order_tracking_get', { name: '#1004' }],
     ['refunds_search', { createdFrom: '2026-11-19T00:00:00Z' }],
     ['returns_search', {}],
     ['products_search', { stockBelow: 100 }],
@@ -402,6 +403,55 @@ describe('planted cases on the hand dataset', () => {
     expect(v.order.returns).toHaveLength(5)
     expect(v.order.moreReturns).toBe(true)
     expect(v.order.returns[0].lines).toHaveLength(5)
+  })
+
+  describe('order_tracking_get', () => {
+    const tracked = (fulfillments: unknown[]) => {
+      const d = structuredClone(handDataset) as any
+      d.orders.find((o: any) => o.name === '#1001').fulfillments = fulfillments
+      return fakeClient(d)
+    }
+    const shipment = { createdAt: '2026-11-12T09:00:00Z', status: 'SUCCESS', displayStatus: 'IN_TRANSIT', estimatedDeliveryAt: null, trackingInfo: [] as unknown[] }
+    const parcel = (number: string) => ({ company: 'Example Post', number, url: `https://track.example.com/?id=${number}` })
+
+    it('gives each shipment its carrier, number, link, delivery status and expected date', async () => {
+      const { order } = await value<{ order: any }>('order_tracking_get', { name: '#1004' })
+      expect(order).toMatchObject({ name: '#1004', cancelled: false, fulfillmentStatus: 'FULFILLED', moreShipments: false, truncated: false })
+      expect(order.shipments).toEqual([{
+        shippedAt: { iso: '2026-11-11T09:00:00.000Z', ms: Date.UTC(2026, 10, 11, 9) }, status: 'SUCCESS', deliveryStatus: 'OUT_FOR_DELIVERY',
+        expectedAt: { iso: '2026-11-14T18:00:00.000Z', ms: Date.UTC(2026, 10, 14, 18) },
+        tracking: [{ carrier: 'Example Post', number: 'EX1004A', url: 'https://track.example.com/?id=EX1004A' }], moreTracking: false,
+      }])
+    })
+
+    it('says nothing has shipped, and that no order has the name, as two different answers', async () => {
+      expect(await value('order_tracking_get', { name: '1001' })).toMatchObject({ order: { name: '#1001', shipments: [], moreShipments: false } })
+      expect(await value('order_tracking_get', { name: '#100' })).toEqual({ order: null })
+    })
+
+    it('a shipment with no carrier news has no expected date and no tracking, and a cancelled one says so', async () => {
+      const { order } = await value<{ order: any }>('order_tracking_get', { name: '#1001' }, tracked([
+        { ...shipment, displayStatus: 'FULFILLED' }, { ...shipment, status: 'CANCELLED', displayStatus: 'CANCELED' }, { ...shipment, displayStatus: null },
+      ]))
+      expect(order.shipments.map((s: any) => [s.status, s.deliveryStatus, s.expectedAt, s.tracking])).toEqual([
+        ['SUCCESS', 'FULFILLED', null, []], ['CANCELLED', 'CANCELED', null, []], ['SUCCESS', null, null, []],
+      ])
+    })
+
+    it('never gives part of a number or link: one past its cap is null and marked', async () => {
+      const long = { company: 'Example Post', number: 'N'.repeat(65), url: `https://track.example.com/?id=${'9'.repeat(400)}` }
+      const { order } = await value<{ order: any }>('order_tracking_get', { name: '#1001' }, tracked([{ ...shipment, trackingInfo: [long, parcel('EX1')] }]))
+      expect(order.shipments[0].tracking).toEqual([{ carrier: 'Example Post', number: null, url: null }, { carrier: 'Example Post', number: 'EX1', url: 'https://track.example.com/?id=EX1' }])
+      expect(order.truncated).toBe(true)
+    })
+
+    it.each([[3, 10, false], [4, 11, true]])('%i parcels in each of %i shipments: more is %s', async (parcels, shipments, more) => {
+      const trackingInfo = Array.from({ length: parcels }, (_, i) => parcel(`EX${i}`))
+      const { order } = await value<{ order: any }>('order_tracking_get', { name: '#1001' }, tracked(Array.from({ length: shipments }, () => ({ ...shipment, trackingInfo }))))
+      expect(order.shipments).toHaveLength(10)
+      expect(order.shipments[0].tracking).toHaveLength(3)
+      expect([order.moreShipments, order.shipments[0].moreTracking]).toEqual([more, more])
+    })
   })
 
   it('refunds_search: the refunds with a note on one SKU, in the window', async () => {

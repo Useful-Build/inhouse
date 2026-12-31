@@ -12,6 +12,7 @@ import { figuresSalesPage } from './tools/figures-sales-page'
 import { figuresWaitingPage } from './tools/figures-waiting-page'
 import { inventoryLevelsGet } from './tools/inventory-levels-get'
 import { orderGet } from './tools/order-get'
+import { orderTrackingGet } from './tools/order-tracking-get'
 import { ordersSearch } from './tools/orders-search'
 import { productsSearch } from './tools/products-search'
 import { refundsSearch } from './tools/refunds-search'
@@ -25,7 +26,7 @@ export const shopifyConnector: ConnectorModule = {
   accountId: 'shopify:store',
   apiVersion: SHOPIFY_API_VERSION,
   scopes: { read: [...SHOPIFY_READ_SCOPES, ORDER_HISTORY_SCOPE], required: SHOPIFY_READ_SCOPES },
-  tools: [ordersSearch, orderGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet, figuresSalesPage, figuresRefundsPage, figuresWaitingPage, stockSalesPage, stockLevelsPage],
+  tools: [ordersSearch, orderGet, orderTrackingGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet, figuresSalesPage, figuresRefundsPage, figuresWaitingPage, stockSalesPage, stockLevelsPage],
   // The core's sign-in and readiness reach Shopify's grant, read and field check only through this.
   provider: shopifyReadProvider,
 }

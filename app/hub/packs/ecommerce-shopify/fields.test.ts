@@ -149,6 +149,7 @@ const SCOPE_OF: Record<string, string | null> = {
   'orders.nodes.lineItems': 'read_orders',
   'orders.nodes.refunds': 'read_orders',
   'orders.nodes.fulfillments': 'read_orders',
+  'orders.nodes.fulfillments.trackingInfo': 'read_orders',
   'orders.nodes.refunds.refundLineItems': 'read_orders',
   'orders.nodes.refunds.refundLineItems.nodes.lineItem': 'read_orders',
   'orders.nodes.returns': 'read_returns',
