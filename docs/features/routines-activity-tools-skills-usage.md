@@ -2135,7 +2135,7 @@ Plugins: Connectors, Skills and Memory behind one switch
             palette (all are also found by "plugins"), so older links and notices still open them; Plugins stays the
             selected sidebar row on all three and on a tool's or a skill's own page; the switch doesn't move between the
             pages, and the arrow keys go on working from the page they opened; a page opened from the sidebar puts focus
-            on its title; on Connectors and Skills, a card's line that is cut short (`[data-card-line]`) shows in full in the
+            on its title; on Connectors and Skills, a card's line that is cut short (`[data-plugin-line]`) shows in full in the
             tooltip of the card's button, under the pointer and on keyboard focus, and one that shows whole has none
   Covered:  src/screens/plugin-card.test.ts (the card's line), e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
 

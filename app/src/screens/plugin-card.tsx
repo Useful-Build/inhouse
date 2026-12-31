@@ -53,7 +53,7 @@ const ACTIONS = 'pointer-events-auto flex items-center gap-1 opacity-0 transitio
 
 /** The line of this button's card, when it's cut short. */
 function cutLine(button: HTMLElement | null): string | null {
-  const line = button?.closest('[data-card-face]')?.querySelector('[data-card-line]')
+  const line = button?.closest('[data-card-face]')?.querySelector('[data-plugin-line]')
   return line && (line.scrollWidth > line.clientWidth || line.scrollHeight > line.clientHeight + 1) ? line.textContent : null
 }
 
@@ -122,7 +122,7 @@ export function PluginCard({ tile, name, tag, line, lines = 1, warn, status, act
               : <span className={title}>{name}</span>}
             {tag && <span id={tagId} className="contents">{tag}</span>}
           </span>
-          {line && <span id={id} data-card-line className={cn('text-sm', warn ? 'block text-pretty text-warning-text' : cn('text-muted-foreground', lines === 2 ? 'line-clamp-2 leading-menu text-pretty' : 'ellipsis block'))}>{line}</span>}
+          {line && <span id={id} data-plugin-line className={cn('text-sm', warn ? 'block text-pretty text-warning-text' : cn('text-muted-foreground', lines === 2 ? 'line-clamp-2 leading-menu text-pretty' : 'ellipsis block'))}>{line}</span>}
         </span>
         {(status || actions) && (
           <span className="pointer-events-none relative z-raised grid min-h-8 min-w-8 flex-none items-center justify-items-end *:col-start-1 *:row-start-1 pointer-coarse:flex pointer-coarse:gap-1">
