@@ -47,11 +47,16 @@ export function ViewSwitch({ view, onChange }: { view: 'chart' | 'table'; onChan
 
 export function Actions({ onCsv, onPng, onEnlarge, code, onCode }: { onCsv: () => void; onPng: () => void; onEnlarge: () => void; code: boolean; onCode: () => void }) {
   return (
-    <span className="ml-auto flex gap-0.5">
-      <Button variant="ghost" size="sm" onClick={onCsv}>Copy CSV</Button>
-      <Button variant="ghost" size="sm" onClick={onPng}>Save PNG</Button>
-      <Button variant="ghost" size="sm" onClick={onEnlarge}>Enlarge</Button>
-      <Button variant="ghost" size="sm" aria-pressed={code} onClick={onCode}>Code</Button>
+    // A narrow card wraps the buttons two and two, so none is left alone on its row.
+    <span className="ml-auto flex flex-wrap justify-end gap-0.5">
+      <span className="flex gap-0.5">
+        <Button variant="ghost" size="sm" onClick={onCsv}>Copy CSV</Button>
+        <Button variant="ghost" size="sm" onClick={onPng}>Save PNG</Button>
+      </span>
+      <span className="flex gap-0.5">
+        <Button variant="ghost" size="sm" onClick={onEnlarge}>Enlarge</Button>
+        <Button variant="ghost" size="sm" aria-pressed={code} onClick={onCode}>Code</Button>
+      </span>
     </span>
   )
 }
