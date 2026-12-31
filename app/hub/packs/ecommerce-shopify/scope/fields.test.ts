@@ -42,7 +42,7 @@ const EQ_KEYS: Record<Root, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status'],
   products: ['status', 'sku'],
   productVariants: ['sku'],
-  discountNodes: ['method', 'status', 'code'],
+  discountNodes: ['method', 'status'],
 }
 const DENIED_QUERIES = ['email:"a@b.test"', 'phone:"+15550100"', 'note:"x"', 'customer_id:"1"', 'tag:"vip"', 'address1:"x"', 'sku:abc', 'sku:"a" email:a*']
 

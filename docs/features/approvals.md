@@ -424,7 +424,8 @@ Approvals: create and end a discount code
             customer.", "It doesn’t combine with other discounts." and "No customer is told." The percent is whole; an end date and
             a limit on uses are always needed, and a code is once per customer unless the person says otherwise. Past the brand's
             limits (50 percent, 1,000 uses and 90 days unless an Admin changed them, see "Limits on a new discount code" in settings.md)
-            it's refused before anyone is asked, and the agent reads the limit. "End discount code “WELCOME10”" shows how much it's used and
+            it's refused before anyone is asked, and the agent reads the limit; a yes to a card past a limit lowered since is refused with
+            the limit as it is now, and No still works. The card says Shopify has no such code yet, or that it couldn't be asked. "End discount code “WELCOME10”" shows how much it's used and
             its terms ("Used 214 of 1,000 times. Active, 10% off, ends 31 Jan 2027 (UTC).") and says it can be turned on again in Shopify. Each is an
             exact card every time, never under "Always allow", an Admin's own included. The store is read before the card: a code that exists
             (in any case), one to end that is missing, has ended or shares its discount with other codes, and a write app without the
@@ -433,7 +434,7 @@ Approvals: create and end a discount code
             needs a check, and it's never sent twice
   Covered:  server/packs/ecommerce-shopify/operations/shopify-discount.test.ts (the limits, the card, what is refused before it),
             hub/outbox-entry/shopify-discount.test.ts (the terms sent, a code that exists, an answer that never came, the permission)
-  Gaps:     the uses and days limits are checked when the agent asks, not again at the yes (the percent is); a code takes a percent off
+  Gaps:     a limit lowered in the moments between the yes and the send is checked again for the percent only; a code takes a percent off
             everything only: no amount off, no chosen products or customers; a code that ended can't be turned on again from Inhouse;
             Shopify's count of uses can run a little behind the orders
 

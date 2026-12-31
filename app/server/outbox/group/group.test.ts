@@ -307,6 +307,15 @@ describe('what a yes covers (failure 4)', () => {
     expect(await statesOf(db, card.id)).toEqual(['waiting', 'waiting'])
   })
 
+  it('a step past a limit an Admin lowered since is refused with the limit, and no step is approved', async () => {
+    await ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 50 })
+    const code = { operation: 'shopify.discount.create', args: { code: 'WINTER20', percentOff: 20, endsAt: new Date(now + 86_400_000).toISOString(), usageLimit: 500 } } as const
+    const card = await cardWith(db, clock, [tag([1]), code])
+    await ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 2, unitsMax: 10 })
+    expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toMatchObject({ refused: { code: 'conflict', reason: 'over_limit', detail: expect.stringContaining('at most 10% off') } })
+    expect(await statesOf(db, card.id)).toEqual(['waiting', 'waiting'])
+  })
+
   it('nothing is approved while the agent is paused, a step’s tool is off or a call is over the limit; No still works', async () => {
     const card = await cardWith(db, clock, two())
     await db.prepare('UPDATE outbox_gate SET paused = 1 WHERE id = 1').run()

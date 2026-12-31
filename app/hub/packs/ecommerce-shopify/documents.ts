@@ -250,18 +250,28 @@ export const PRODUCTS_SEARCH = `query ProductsSearch($first: Int!, $after: Strin
 // its own name. Who may use it (`context`) and its name (`title`) are never selected: either can name a customer. Docs read 2026-12-31:
 // discountNodes, DiscountCodeBasic, DiscountCodeBxgy, DiscountCodeFreeShipping, DiscountCodeApp.
 const DISCOUNT = 'status startsAt endsAt usageLimit appliesOncePerCustomer asyncUsageCount codesCount { count } codes(first: 1) { nodes { code } }'
+const ANY_DISCOUNT = `__typename
+        ... on DiscountCodeBasic { ${DISCOUNT} customerGets { value { ... on DiscountPercentage { percentage } ... on DiscountAmount { amount { amount currencyCode } } } } }
+        ... on DiscountCodeBxgy { ${DISCOUNT} }
+        ... on DiscountCodeFreeShipping { ${DISCOUNT} }
+        ... on DiscountCodeApp { ${DISCOUNT} }`
 export const DISCOUNTS_SEARCH = `query DiscountsSearch($first: Int!, $after: String, $query: String!) {
   discountNodes(first: $first, after: $after, query: $query, sortKey: CREATED_AT, reverse: true) {
     nodes {
       discount {
-        __typename
-        ... on DiscountCodeBasic { ${DISCOUNT} customerGets { value { ... on DiscountPercentage { percentage } ... on DiscountAmount { amount { amount currencyCode } } } } }
-        ... on DiscountCodeBxgy { ${DISCOUNT} }
-        ... on DiscountCodeFreeShipping { ${DISCOUNT} }
-        ... on DiscountCodeApp { ${DISCOUNT} }
+        ${ANY_DISCOUNT}
       }
     }
     pageInfo { hasNextPage endCursor }
+  }
+}`
+// One code by its own lookup: the list's `code:` filter leaves out a discount with many codes. Any case; null when there is none.
+// https://shopify.dev/docs/api/admin-graphql/latest/queries/codeDiscountNodeByCode (read 2026-12-31).
+export const DISCOUNT_BY_CODE = `query DiscountByCode($code: String!) {
+  codeDiscountNodeByCode(code: $code) {
+    codeDiscount {
+        ${ANY_DISCOUNT}
+    }
   }
 }`
 
@@ -360,6 +370,7 @@ export const TOOL_OPERATIONS = {
   ProductsSearch: PRODUCTS_SEARCH,
   InventoryLevelsGet: INVENTORY_LEVELS_GET,
   DiscountsSearch: DISCOUNTS_SEARCH,
+  DiscountByCode: DISCOUNT_BY_CODE,
   FiguresSalesPage: FIGURES_SALES_PAGE,
   FiguresRefundsPage: FIGURES_REFUNDS_PAGE,
   FiguresWaitingPage: FIGURES_WAITING_PAGE,
@@ -402,7 +413,7 @@ export function currentDocumentHashes(): Record<string, string> {
 }
 
 // The search-query clauses search.ts builds and the recorded upstream's query.ts parses back. Types only.
-export type EqField = 'financial_status' | 'fulfillment_status' | 'return_status' | 'sku' | 'name' | 'status' | 'id' | 'method' | 'code'
+export type EqField = 'financial_status' | 'fulfillment_status' | 'return_status' | 'sku' | 'name' | 'status' | 'id' | 'method'
 export type EqClause = { kind: 'eq'; field: EqField; value: string; negate?: true }
 export type Clause =
   | EqClause

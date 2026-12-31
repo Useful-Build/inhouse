@@ -276,7 +276,7 @@ function variantMatches(v: VariantRow, c: Clause): boolean {
 function discountMatches(n: DiscountNode, c: Clause): boolean {
   if (c.kind !== 'eq') return false
   if (c.field === 'method') return c.value === 'code'
-  return c.field === 'status' ? lower(n.discount.status) === c.value : n.discount.codes.nodes.some(x => lower(x.code) === lower(c.value))
+  return c.field === 'status' && lower(n.discount.status) === c.value
 }
 
 const idNumber = (gid: string) => BigInt(gid.slice(gid.lastIndexOf('/') + 1))
@@ -320,7 +320,7 @@ function checkClauses(root: string, clauses: Clause[]): void {
       return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name' || c.field === 'id'
     }
     if (root === 'products') return c.kind === 'phrase' || c.kind === 'below' || (c.kind === 'eq' && (c.field === 'status' || c.field === 'id'))
-    if (root === 'discountNodes') return c.kind === 'eq' && !c.negate && (c.field === 'method' || c.field === 'code' || (c.field === 'status' && ['active', 'scheduled', 'expired'].includes(c.value)))
+    if (root === 'discountNodes') return c.kind === 'eq' && !c.negate && (c.field === 'method' || (c.field === 'status' && ['active', 'scheduled', 'expired'].includes(c.value)))
     return c.kind === 'eq' && c.field === 'sku' && !c.negate
   }
   for (const c of clauses) if (!ok(c)) throw new GqlError(`${root} can't filter on ${c.kind === 'eq' || c.kind === 'range' || c.kind === 'below' ? c.field : c.kind}`, 'INVALID_SEARCH')
@@ -432,8 +432,12 @@ function execute(d: Dataset, granted: readonly string[], fields: Field[], variab
     }
     else if (f.name === 'currentAppInstallation') {
       data[f.name] = project({ accessScopes: granted.map(handle => ({ handle })) }, f.selections, variables, f.name)
-    } else if (f.name === 'discountNodes' && !granted.includes('read_discounts')) {
+    } else if ((f.name === 'discountNodes' || f.name === 'codeDiscountNodeByCode') && !granted.includes('read_discounts')) {
       throw new GqlError('Access denied for discountNodes field. Required access: `read_discounts` access scope.', 'ACCESS_DENIED')
+    } else if (f.name === 'codeDiscountNodeByCode') {
+      const code = lower(argValue(f, 'code', variables) as string)
+      const found = (d.discounts ?? []).find(n => n.discount.codes.nodes.some(x => lower(x.code) === code))
+      data[f.name] = project(found ? { codeDiscount: found.discount } : null, f.selections, variables, f.name)
     } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants' || f.name === 'discountNodes') {
       data[f.name] = project(resolveRoot(d, f, variables), f.selections, variables, f.name)
     } else throw new GqlError(`root ${f.name} isn't recorded`, 'BAD_REQUEST')

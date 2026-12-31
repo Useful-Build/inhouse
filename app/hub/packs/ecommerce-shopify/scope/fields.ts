@@ -9,7 +9,7 @@
 //   of an allowed path, and every leaf must be an allowed path exactly. DENIED_FIELDS and ORDER_NOTE apply on top.
 // - Arguments: a root connection takes first, after, reverse, query, sortKey; a nested selection first, after; the
 //   tools' one other argument (`quantities(names:)`, inventory_levels_get) only the recorded quantity names; anything
-//   else none, but `nodes(ids:)`, which takes product variants' ids and nothing else's. Values are checked whether
+//   else none, but `nodes(ids:)`, which takes product variants' ids and nothing else's, and `codeDiscountNodeByCode(code:)`. Values are checked whether
 //   literal or passed as variables: `query` by the search grammar and its keys per root (search-query.ts), `sortKey` by
 //   a fixed table. A variable the operation doesn't declare is refused.
 // - At most 3 root fields (aliased fan-out per call).
@@ -44,6 +44,8 @@ export const MAX_SPREAD_DEPTH = 20
 export const MAX_VISITS = 10_000
 export const MAX_FIRST = 250
 const MAX_CURSOR = 1_000
+/** Longer than any code `discounts_search` takes. */
+const MAX_CODE = 100
 const QUANTITIES_PATH = /\.inventoryLevels\.nodes\.quantities$/
 const DENIED = new Set(DENIED_FIELDS)
 
@@ -143,6 +145,8 @@ function args(w: Walk, f: FieldNode, path: string[], p: string): void {
     if (connectionRoot && ['first', 'after', 'reverse', 'query', 'sortKey'].includes(arg)) rootArg(name as SearchRoot, arg, value)
     else if (root && name === 'nodes' && arg === 'ids') {
       if (value !== undefined && (!Array.isArray(value) || value.length > MAX_FIRST || value.some(id => typeof id !== 'string' || !VARIANT_GID.test(id)))) refuse()
+    } else if (root && name === 'codeDiscountNodeByCode' && arg === 'code') {
+      if (value !== undefined && (typeof value !== 'string' || value.length > MAX_CODE)) refuse()
     } else if (!root && f.selectionSet && (arg === 'first' || arg === 'after')) rootArg(null, arg, value)
     else if (!root && arg === 'names' && QUANTITIES_PATH.test(p)) {
       if (!Array.isArray(value) || value.some(n => typeof n !== 'string' || !(QUANTITY_NAMES as readonly string[]).includes(n))) refuse()

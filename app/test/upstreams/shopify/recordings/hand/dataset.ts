@@ -252,7 +252,7 @@ const discounts: DiscountNode[] = ([
   { code: 'SPRING10', status: 'EXPIRED', startsAt: '2026-03-01T00:00:00Z', endsAt: '2026-04-01T00:00:00Z', usageLimit: 500, uses: 212, once: true, percentage: 0.1 },
   { code: 'FREESHIP', status: 'ACTIVE', type: 'DiscountCodeFreeShipping', startsAt: '2026-06-01T00:00:00Z', endsAt: null, usageLimit: null, uses: 1048, once: false },
   { code: 'FIVEOFF', status: 'ACTIVE', startsAt: '2026-09-01T00:00:00Z', endsAt: '2027-03-01T00:00:00Z', usageLimit: 1000, uses: 37, once: true, amount: '5.00' },
-  { code: 'TWOFORONE', status: 'ACTIVE', type: 'DiscountCodeBxgy', startsAt: '2026-10-01T00:00:00Z', endsAt: null, usageLimit: null, uses: 9, once: false, count: 2 },
+  { code: 'TWOFORONE', status: 'ACTIVE', type: 'DiscountCodeBxgy', startsAt: '2026-10-01T00:00:00Z', endsAt: null, usageLimit: null, uses: 9, once: false, more: ['TWOFORONE-VIP'] },
   { code: 'WINTER20', status: 'SCHEDULED', startsAt: '2027-01-02T08:00:00Z', endsAt: '2027-01-31T22:59:00Z', usageLimit: 250, uses: 0, once: true, percentage: 0.2 },
 ] as const).map((c, i): DiscountNode => ({
   id: `gid://shopify/DiscountCodeNode/${900 + i}`,
@@ -260,8 +260,8 @@ const discounts: DiscountNode[] = ([
   discount: {
     __typename: 'type' in c ? c.type : 'DiscountCodeBasic',
     status: c.status, startsAt: c.startsAt, endsAt: c.endsAt, usageLimit: c.usageLimit, appliesOncePerCustomer: c.once, asyncUsageCount: c.uses,
-    codesCount: { count: 'count' in c ? c.count : 1 },
-    codes: { nodes: [{ code: c.code }] },
+    codesCount: { count: 'more' in c ? c.more.length + 1 : 1 },
+    codes: { nodes: [c.code, ...('more' in c ? c.more : [])].map(code => ({ code })) },
     ...('percentage' in c ? { customerGets: { value: { __typename: 'DiscountPercentage', percentage: c.percentage } } } : {}),
     ...('amount' in c ? { customerGets: { value: { __typename: 'DiscountAmount', amount: { amount: c.amount, currencyCode: 'USD' } } } } : {}),
   },

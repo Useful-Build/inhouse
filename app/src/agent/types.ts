@@ -223,11 +223,14 @@ export class AgentError extends Error {
   readonly code: AgentErrorCode
   /** Why, when the code alone doesn't say (not invited, the last Admin). */
   readonly reason?: ErrorReason
+  /** The refusal in the server's own words, where the reason's words need a value. */
+  readonly detail?: string
   /** On a stale `ifRev`, the current record or null if it is gone. */
   readonly current?: Record<string, unknown> | null
-  constructor(code: AgentErrorCode, message: string, extra: { reason?: ErrorReason; current?: Record<string, unknown> | null } = {}) {
+  constructor(code: AgentErrorCode, message: string, extra: { reason?: ErrorReason; detail?: string; current?: Record<string, unknown> | null } = {}) {
     super(message); this.name = 'AgentError'; this.code = code
     if (extra.reason !== undefined) this.reason = extra.reason
+    if (extra.detail !== undefined) this.detail = extra.detail
     if (extra.current !== undefined) this.current = extra.current
   }
 }

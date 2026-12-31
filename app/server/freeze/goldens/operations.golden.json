@@ -1773,9 +1773,11 @@
         },
         "functions": [
           "card",
+          "detail",
           "facts",
           "itemLine",
           "itemRow",
+          "pastLimit",
           "problem",
           "records",
           "scope",

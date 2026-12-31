@@ -2,7 +2,8 @@
 // any code in it turned off. Both change what customers pay, so each is an exact approval (`customer`), never under a
 // grant, and no customer is told. What a new code may give away is bounded three ways, each an Admin's to change on
 // Shopify's page: the percent is the call's `units` (the ceiling's largest call), and the uses and the days it may last are
-// brand settings (`t:discount_uses`, `t:discount_days`) checked in `scope`. A code always has an end and a limit on uses,
+// brand settings (`t:discount_uses`, `t:discount_days`). All three are checked when the agent asks and again at the yes
+// (`pastLimit`). A code always has an end and a limit on uses,
 // and never combines with another discount.
 // The store is read before a person is asked (`problem`), and again by the hub right before it sends
 // (hub/packs/ecommerce-shopify/write/ops/discount.ts).
@@ -46,12 +47,19 @@ const at = (f: ResolveFacts) => (f.accounts.shopify?.shop ? ` (${f.accounts.shop
 const once = (a: DiscountCreateArgs) => a.oncePerCustomer ?? true
 const onceWords = (a: DiscountCreateArgs) => (once(a) ? 'once per customer' : 'any number of times per customer')
 
+type Limits = Pick<ResolveFacts, 'discounts' | 'nowMs'>
+/** The limit these terms are past, or null. */
+function createPast(a: DiscountCreateArgs, { discounts: most, nowMs }: Limits): { words: string; fix: string } | null {
+  if (a.percentOff > most.percentMax) return { words: `A new discount code can take at most ${most.percentMax}% off`, fix: 'Propose a smaller percentOff' }
+  if (a.usageLimit > most.usesMax) return { words: `A new discount code can be used at most ${n(most.usesMax)} times in all`, fix: 'Propose a lower usageLimit' }
+  return Date.parse(a.endsAt) - nowMs > most.daysMax * DAY_MS ? { words: `A new discount code can end at most ${most.daysMax} days from now`, fix: 'Propose an earlier end' } : null
+}
+
 /** Shop, or why these terms are refused: an end that has passed, or past what an Admin allows. */
 function createScope(a: DiscountCreateArgs, f: ResolveFacts): ScopeOf {
-  const left = Date.parse(a.endsAt) - f.nowMs
-  if (left <= 0) return { refuse: 'invalid_args', detail: `That end date has passed, ${NOTHING} Ask the person when the code should end.` }
-  if (left > f.discounts.daysMax * DAY_MS) return { refuse: 'over_limit', detail: `A new discount code can end at most ${f.discounts.daysMax} days from now, ${NOTHING} Propose an earlier end, or tell the person an Admin can change that limit on Shopify’s page in Plugins.` }
-  if (a.usageLimit > f.discounts.usesMax) return { refuse: 'over_limit', detail: `A new discount code can be used at most ${n(f.discounts.usesMax)} times in all, ${NOTHING} Propose a lower usageLimit, or tell the person an Admin can change that limit on Shopify’s page in Plugins.` }
+  if (Date.parse(a.endsAt) <= f.nowMs) return { refuse: 'invalid_args', detail: `That end date has passed, ${NOTHING} Ask the person when the code should end.` }
+  const past = createPast(a, f)
+  if (past !== null) return { refuse: 'over_limit', detail: `${past.words}, ${NOTHING} ${past.fix}, or tell the person an Admin can change that limit on Shopify’s page in Plugins.` }
   return shopScope('shopify.discount.create', f)
 }
 
@@ -104,10 +112,12 @@ export const shopifyDiscountCreate: OperationEntry<DiscountCreateArgs> & { key: 
   pageLine: 'Make a percent-off code in Shopify that always has an end date and a limit on uses. No customer is told.',
   args: DiscountCreateArgsSchema,
   scope: createScope,
+  pastLimit: createPast,
   units: a => a.percentOff,
   unitsLabel: 'percent',
   itemLine: (a, f) => `Discount code “${a.code}”${at(f)}: ${a.percentOff}% off everything; starts ${a.startsAt === undefined ? 'when approved' : whenWords(a.startsAt)}; ends ${whenWords(a.endsAt)}; at most ${n(a.usageLimit)} uses in all, ${onceWords(a)}; doesn’t combine with other discounts`,
   itemRow: a => ({ ref: `Code ${a.code}`, change: `create, ${a.percentOff}% off` }),
+  detail: (a, f) => (f.discount?.state === 'missing' ? { rows: [], note: `Shopify has no code “${a.code}” yet.` } : null),
   problem: createProblem,
   reversible: true,
   defaults: { grant: null, ceiling: { perDayMax: 50, unitsMax: 50 } },

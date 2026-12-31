@@ -38,13 +38,28 @@ describe('discounts_search', () => {
     expect(next).toMatchObject({ items: [{ code: 'FREESHIP' }], nextCursor: null })
   })
 
-  it('asks only for discounts with a code, whatever is typed as one', () => {
+  it('finds one code in any case, even one of many on a discount, under the name asked for', async () => {
+    expect(await codes({ code: 'twoforone' })).toEqual(['TWOFORONE active'])
+    expect(await codes({ code: 'TWOFORONE-VIP' })).toEqual(['TWOFORONE-VIP active'])
+    expect(await codes({ code: 'TWOFORONE-VIP', status: 'ended' })).toEqual([])
+    expect(await codes({ code: 'NOSUCH' })).toEqual([])
+  })
+
+  it('looks a code up by its own query, since the list leaves out a discount with many codes', async () => {
+    const asked: [string, unknown][] = []
+    const inner = granted()
+    await value<Page>('discounts_search', { code: 'WINTER20' }, { graphql: (doc, variables, v) => { asked.push([/^query (\w+)/.exec(doc)![1]!, variables]); return inner.graphql(doc, variables, v) } })
+    expect(asked).toEqual([['DiscountByCode', { code: 'WINTER20' }]])
+  })
+
+  it('asks only for discounts with a code', () => {
     expect(variablesFor({}).query).toBe('method:"code"')
-    expect(variablesFor({ status: 'ended', code: 'A" OR status:"active' }).query).toBe('method:"code" status:"expired" code:"A\\" OR status:\\"active"')
+    expect(variablesFor({ status: 'ended' }).query).toBe('method:"code" status:"expired"')
   })
 
   it('a store without the permission is told so by name, before and after the call', async () => {
     expect(await call('discounts_search', {}, fakeClient())).toMatchObject({ ok: false, error: { code: 'scope_mismatch', message: expect.stringContaining('missing read_discounts') } })
+    expect(await call('discounts_search', { code: 'WINTER20' }, fakeClient())).toMatchObject({ ok: false, error: { code: 'scope_mismatch', message: expect.stringContaining('missing read_discounts') } })
     expect(discountsSearch.description).toContain('hasn\'t given Inhouse the read_discounts permission')
     expect(discountsSearch.withScope).toMatchObject({ scope: 'read_discounts', description: expect.not.stringContaining('permission') })
   })

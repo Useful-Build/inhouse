@@ -2,6 +2,7 @@ import { Kind, parse, type OperationDefinitionNode, type SelectionSetNode } from
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { checkReadDocument } from '../../scope/graphql'
+import { discountByCodeParser } from './tools/discounts-search'
 import { DISCOUNTS_SCOPE, OPERATIONS, RECORDER_OPERATIONS, SHOPIFY_READ_SCOPES, TOOL_OPERATIONS } from './documents'
 import { DENIED_FIELDS, DOCUMENT_FIELDS, ORDER_NOTE, RESULT_FIELDS } from './fields'
 import { call, dataClient, fakeClient, handDataset, MAXIMAL, TOOLS } from './test-kit'
@@ -80,6 +81,10 @@ describe('field lists', () => {
       expect(sorted(resultPaths(r.value))).toEqual(sorted(RESULT_FIELDS[name]!))
     })
   }
+
+  it('DiscountByCode: the parser reads exactly the document\'s list', () => {
+    expect(sorted(parserPaths(discountByCodeParser))).toEqual(sorted(DOCUMENT_FIELDS.DiscountByCode!))
+  })
 
   it('the parser drops a field the document did not select', async () => {
     const data = structuredClone(MAXIMAL.orders_search!.data) as any
@@ -183,6 +188,13 @@ const SCOPE_OF: Record<string, string | null> = {
   'discountNodes.nodes.discount.customerGets': 'read_discounts',
   'discountNodes.nodes.discount.customerGets.value': 'read_discounts',
   'discountNodes.nodes.discount.customerGets.value.amount': null,
+  codeDiscountNodeByCode: 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.codesCount': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.codes': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.customerGets': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.customerGets.value': 'read_discounts',
+  'codeDiscountNodeByCode.codeDiscount.customerGets.value.amount': null,
   shop: null,
   currentAppInstallation: null,
   'currentAppInstallation.accessScopes': null,
@@ -191,12 +203,12 @@ const FREE = /(^|\.)(nodes|pageInfo|shopMoney|currentTotalPriceSet|totalOutstand
 
 describe('scopes', () => {
   for (const [op, document] of Object.entries(OPERATIONS)) {
-    it(`${op}: every object it reaches needs only ${op === 'DiscountsSearch' ? "the discount codes' own scope" : 'the five scopes'}`, () => {
+    it(`${op}: every object it reaches needs only ${op.startsWith('Discount') ? "the discount codes' own scope" : 'the five scopes'}`, () => {
       for (const { path, leaf } of documentPaths(document)) {
         if (leaf || FREE.test(path)) continue
         expect(Object.hasOwn(SCOPE_OF, path), `${op}: ${path} isn't in the scope table`).toBe(true)
         const scope = SCOPE_OF[path]
-        const allowed: readonly string[] = op === 'DiscountsSearch' ? [DISCOUNTS_SCOPE] : SHOPIFY_READ_SCOPES
+        const allowed: readonly string[] = op.startsWith('Discount') ? [DISCOUNTS_SCOPE] : SHOPIFY_READ_SCOPES
         if (scope !== null) expect(allowed, `${op}: ${path}`).toContain(scope)
       }
     })

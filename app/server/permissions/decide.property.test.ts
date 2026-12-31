@@ -426,7 +426,7 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
     accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
     writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64), inputSchema: { type: 'object' } }],
   }],
-  discounts: { usesMax: 1000, daysMax: 90 },
+  discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
   ...over,
 })
 const validArgs = {

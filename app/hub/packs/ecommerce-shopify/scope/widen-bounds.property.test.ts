@@ -16,7 +16,7 @@ const EQ_KEYS: Record<SearchRoot, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status', 'id'],
   products: ['status', 'sku', 'id'],
   productVariants: ['sku'],
-  discountNodes: ['method', 'status', 'code'],
+  discountNodes: ['method', 'status'],
 }
 const INSTANT_EDGE = ['0000-01-01T00:00:00Z', '0000-01-01T00:00:30Z', '9999-12-31T23:59:00Z', '9999-12-31T23:59:30Z', '9999-12-31T23:59:59Z']
 const LAST_MS = 253_402_300_799_000

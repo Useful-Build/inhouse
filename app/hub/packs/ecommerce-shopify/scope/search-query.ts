@@ -21,8 +21,9 @@ export const SEARCH_KEYS: Readonly<Record<SearchRoot, { eq: readonly EqField[]; 
   // id: one product's page of variants (products_search's productId).
   products: { eq: ['status', 'sku', 'id'], range: [], below: ['inventory_total'], phrase: true },
   productVariants: { eq: ['sku'], range: [], below: [], phrase: false },
-  // Never `customer_ids` or `context`: which customers a discount is for is theirs.
-  discountNodes: { eq: ['method', 'status', 'code'], range: [], below: [], phrase: false },
+  // Never `customer_ids` or `context`: which customers a discount is for is theirs. Nor `code`, which misses a discount with
+  // many codes: `codeDiscountNodeByCode` finds one code.
+  discountNodes: { eq: ['method', 'status'], range: [], below: [], phrase: false },
 }
 
 class Cursor {

@@ -631,7 +631,7 @@ Tools: what Shopify's reads tell the agent
             part, about 4,000 orders each. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
-            them, rounded, as Shopify shares a discount over the units). `discounts_search` lists discount codes, active, scheduled
+            them, rounded, as Shopify shares a discount over the units). `discounts_search` finds one code by its name (any of a discount's codes) or lists discount codes, active, scheduled
             and ended, newest first: each one's percent or amount off, start, end, uses so far, limit on uses, whether it's once per
             customer and how many other codes share its discount. It never says which customers a code is for, nor a discount's own
             name, and leaves out automatic discounts. A connection without the optional `read_discounts` says so in the tool's own

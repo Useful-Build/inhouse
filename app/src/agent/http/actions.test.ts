@@ -84,6 +84,11 @@ describe('actions (routes 120 to 124)', () => {
     expect(calls.map(body)).toEqual([{ choice: 'deny', ifRev: 1, changeNote: 'Only the M' }])
   })
 
+  test('a refusal past a limit keeps the words that name it', async () => {
+    const { agent } = client({ [`POST /api/actions/${AC}/answer`]: { status: 409, body: { error: { code: 'conflict', reason: 'over_limit', detail: 'At most 100 uses.' } } } })
+    expect(await refused(agent.answerAction(AC, 1, 'approve'))).toMatchObject({ code: 'conflict', reason: 'over_limit', detail: 'At most 100 uses.' })
+  })
+
   // Routes 122, 124 to 126: a batch's answer with what it covers, an item's resolve, the items' pages and
   // the asker's withdraw.
   test("a batch's answer carries upTo and totals; an item's resolve its position; withdraw its rev; the items page by `after`", async () => {

@@ -74,6 +74,12 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'discountNodes.nodes.discount.customerGets.value.percentage', 'discountNodes.nodes.discount.customerGets.value.amount.amount', 'discountNodes.nodes.discount.customerGets.value.amount.currencyCode',
     'discountNodes.pageInfo.hasNextPage', 'discountNodes.pageInfo.endCursor',
   ],
+  DiscountByCode: [
+    'codeDiscountNodeByCode.codeDiscount.__typename', 'codeDiscountNodeByCode.codeDiscount.status', 'codeDiscountNodeByCode.codeDiscount.startsAt',
+    'codeDiscountNodeByCode.codeDiscount.endsAt', 'codeDiscountNodeByCode.codeDiscount.usageLimit', 'codeDiscountNodeByCode.codeDiscount.appliesOncePerCustomer',
+    'codeDiscountNodeByCode.codeDiscount.asyncUsageCount', 'codeDiscountNodeByCode.codeDiscount.codesCount.count', 'codeDiscountNodeByCode.codeDiscount.codes.nodes.code',
+    'codeDiscountNodeByCode.codeDiscount.customerGets.value.percentage', 'codeDiscountNodeByCode.codeDiscount.customerGets.value.amount.amount', 'codeDiscountNodeByCode.codeDiscount.customerGets.value.amount.currencyCode',
+  ],
   InventoryLevelsGet: [
     'productVariants.nodes.id', 'productVariants.nodes.sku', 'productVariants.nodes.title',
     'productVariants.nodes.product.title',

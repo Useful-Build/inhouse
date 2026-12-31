@@ -28,7 +28,7 @@ const facts: ResolveFacts = {
   },
   listedChannels: [{ id: 'C0123ABCD', name: 'Ops' }],
   connections: [],
-  discounts: { usesMax: 1000, daysMax: 90 },
+  discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
 }
 
 describe('shopify.order.tag_add', () => {

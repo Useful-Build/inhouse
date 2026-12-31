@@ -5,13 +5,17 @@
 //  3. a permission someone gave (or an Admin asking) lets one out without its card;
 //  4. a person approves a code the store already has, or an end that can't work: no such code, ended, shared, no permission;
 //  5. the card for an end hides how much the code is used, or what a code gives away;
-//  6. the agent is told a refusal it can't act on.
+//  6. the agent is told a refusal it can't act on;
+//  7. a card asked for within the limits is approved after an Admin lowered them.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CardDiscountFacts } from '../../../../hub/index/contract.ts'
 import { ActionCardSchema } from '../../../../shared/contract/actions.ts'
 import { discountLimits } from '../../../../shared/contract/settings-table.ts'
 import { FakeBrandAgentRpc } from '../../../do/brand-agent/testing/fake-brand-agent-rpc.ts'
+import { answerAction } from '../../../api/actions.ts'
+import { openStores } from '../../../db/stores.ts'
+import { ctx as handlerCtx, personPrincipal } from '../../../db/test-support.ts'
 import { callAction } from '../../../egress/actions.ts'
 import { readCardFacts } from '../../../outbox/detail.ts'
 import { outcomeOf } from '../../../outbox/hub-call.ts'
@@ -69,6 +73,7 @@ describe('creating a code', () => {
         '20% off everything in the store, for any customer with the code.', 'Starts when it’s approved.', 'Ends 31 Jan 2027, 23:59 (UTC+01:00).',
         'At most 500 uses in all, once per customer.', 'It doesn’t combine with other discounts.', 'No customer is told.',
       ],
+      detail: { rows: [], note: 'Shopify has no code “WINTER20” yet.' },
     })
   })
 
@@ -88,7 +93,7 @@ describe('creating a code', () => {
   })
 
   it.each([
-    ['more than half off', { percentOff: 51 }, 'over the limit'],
+    ['more than half off', { percentOff: 51 }, 'at most 50% off'],
     ['more uses than the limit', { usageLimit: 1001 }, 'at most 1,000 times'],
     ['an end past the limit', { endsAt: inDays(90.1) }, 'at most 90 days from now'],
     ['an end that has passed', { endsAt: inDays(0) }, 'That end date has passed'],
@@ -108,6 +113,23 @@ describe('creating a code', () => {
     expect((await ask('create', { ...NEW, usageLimit: 5000, endsAt: inDays(8) })).said).toContain('at most 7 days from now')
     expect((await ask('create', { ...NEW, usageLimit: 5001, endsAt: inDays(7) })).said).toContain('at most 5,000 times')
     expect((await ask('create', { ...NEW, usageLimit: 5000, endsAt: inDays(7) })).card).not.toBeNull()
+  })
+
+  it.each([
+    ['percent', () => ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 2, unitsMax: 10 }), 'A new discount code can take at most 10% off'],
+    ['uses', () => setting('t:discount_uses', '100'), 'A new discount code can be used at most 100 times in all'],
+    ['days', () => setting('t:discount_days', '7 days'), 'A new discount code can end at most 7 days from now'],
+  ])('%s lowered while a card waits: the yes is refused with the limit as it is now, and No still works', async (_name, lower, words) => {
+    const { row } = await ask('create', NEW)
+    await lower()
+    const answer = async (choice: 'approve' | 'deny') => {
+      const { c } = handlerCtx(openStores(env), personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${row!.id}/answer`, params: { id: row!.id }, body: { choice, ifRev: row!.rev }, nowMs: T0 })
+      const r = await answerAction({ ...c, env: { BRAND_AGENT: { getByName: () => ({ poke: async () => {} }) } } as never })
+      return { status: r.status, body: await r.json() }
+    }
+    const detail = `${words}, so this can’t be approved as it is. Ask for one within the limit, or an Admin can change it on Shopify’s page in Plugins.`
+    expect(await answer('approve')).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'over_limit', detail, current: { id: row!.id, state: 'waiting' } } } })
+    expect(await answer('deny')).toMatchObject({ status: 200, body: { state: 'denied' } })
   })
 
   it('a limit that was reset or isn\'t one of the list is the default, never none', () => {

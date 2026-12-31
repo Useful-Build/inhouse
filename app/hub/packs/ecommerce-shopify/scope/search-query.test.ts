@@ -15,7 +15,7 @@ const KEYS: Record<SearchRoot, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status', 'id'],
   products: ['status', 'sku', 'id'],
   productVariants: ['sku'],
-  discountNodes: ['method', 'status', 'code'],
+  discountNodes: ['method', 'status'],
 }
 const value = fc.string({ maxLength: 16 })
 const instant = fc.integer({ min: 0, max: 253402300799000 }).map(ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'))

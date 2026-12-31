@@ -24,7 +24,7 @@ const facts = (currency: string | null = 'USD'): ResolveFacts => ({
   },
   listedChannels: [],
   connections: [],
-  discounts: { usesMax: 1000, daysMax: 90 },
+  discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
 })
 
 const ITEM = 'gid://shopify/InventoryItem/8001'

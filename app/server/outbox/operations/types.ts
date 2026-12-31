@@ -65,6 +65,12 @@ export interface OperationBase<A> {
    * currency).
    */
   scope(a: A, f: ResolveFacts): ScopeOf | Promise<ScopeOf>
+  /**
+   * The limit an Admin sets that this call is past, beyond its units: `words` say it as it is now ("A new discount code can
+   * take at most 50% off"), `fix` what the agent may do. Null when it's within. `scope` refuses by it, and the yes reads it
+   * again (past-limit.ts).
+   */
+  pastLimit?(a: A, f: Pick<ResolveFacts, 'discounts' | 'nowMs'>): { words: string; fix: string } | null
   /** Records the call touches: more than the ceiling's `bulk_threshold` is an exact approval (`bulk`). */
   records(a: A): number
   /** What the daily count and `units_max` count (orders, stock units, minor currency units, posts). */
