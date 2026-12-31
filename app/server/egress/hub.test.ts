@@ -354,7 +354,7 @@ describe('the scope the hub sees (failure 4)', () => {
   it.prop([id, fc.constantFrom('tools/list', 'tools/call'), fc.option(id, { nil: null })])('the acting member is the deps\' word on the grant, never the body\'s; none read, none sent', async (memberId, method, acting) => {
     const f = fake()
     const asked: RunGrant[] = []
-    f.deps = { ...f.deps, actingMember: async g => { asked.push(g); return acting } }
+    f.deps = { ...f.deps, actingMember: async g => { asked.push(g); return { reads: acting, off: [] } } }
     const grant = { ...GRANT, memberId }
     await call(f, { jsonrpc: '2.0', id: 1, method, params: { name: 'orders_search', actingMemberId: 'm_body' }, actingMemberId: 'm_body' }, undefined, grant)
     expect(asked).toEqual([grant])
@@ -512,7 +512,7 @@ describe("a hub call's timing (numbers only)", () => {
     // A clock each step moves by its own amount, so every number names the one step it measured.
     let clock = 1_000
     const f = fake()
-    f.deps = { ...f.deps, now: () => clock, actingMember: async () => ((clock += 3), null) }
+    f.deps = { ...f.deps, now: () => clock, actingMember: async () => ((clock += 3), { reads: null, off: [] }) }
     const list = f.list
     f.list = async () => ((clock += 5), list())
     f.call = async () => ((clock += 7), { ok: true, value: { data: { count: 2 } } })
@@ -545,7 +545,7 @@ describe('the turn cache', () => {
       ...f.deps,
       now: () => clock.now,
       turnCache: new HubTurnCache(),
-      actingMember: async g => (acting.push(g), `acting-of-${g.memberId}-${g.turnId}`),
+      actingMember: async g => (acting.push(g), { reads: `acting-of-${g.memberId}-${g.turnId}`, off: [] }),
       hub: {
         listTools: async (scope, options) => (lists.push(options?.name ?? '*'), f.scopes.push(scope), (await f.list()) as HubResult<ToolInfo[]>),
         callTool: async (scope, name, args) => (f.scopes.push(scope), f.calls.push({ name, args }), (await f.call()) as HubResult<{ data: unknown }>),
@@ -578,7 +578,7 @@ describe('the turn cache', () => {
     const clock = { now: 1_800_000_000_000 }
     const { f, lists } = cached(clock)
     let who = 'acting-1'
-    f.deps = { ...f.deps, actingMember: async () => who }
+    f.deps = { ...f.deps, actingMember: async () => ({ reads: who, off: [] }) }
     expect((await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(200)
     clock.now += HUB_TURN_CACHE_MS - 1
     await call(f, callBody('orders_search'))

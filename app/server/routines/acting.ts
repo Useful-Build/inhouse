@@ -6,12 +6,14 @@ import { first, stmt } from '../db/sql.ts'
 import { OTHERS_READ } from '../slack/shared.ts'
 
 /**
- * `writes`: only an active Admin may change anything through a connection of their own, so a Member who still holds one
- * (made a Member, and the hub hasn't removed it yet) isn't offered its writes; the send checks the same (outbox/hub-call.ts
- * `actingOf`). `reads` still names them: the hub keeps each person's `code_run` sandbox apart by that id.
+ * A personal connection works only for its owner while they're an active Admin. A Member may still hold one (made a
+ * Member, and the hub hasn't removed it yet). `writes`: null for them, so none of its writes is offered; the send checks
+ * the same (outbox/hub-call.ts `actingOf`). `reads` still names them, as the hub keeps each person's `code_run` sandbox
+ * apart by that id, so `off` holds those connections: each turn switches them off beside the ones its message did. One
+ * whose owner the copy doesn't know yet may be theirs, so it's off for a Member too, as the prompt leaves it out.
  */
-export interface Acting { reads: string | null; writes: string | null }
-const NO_ONE: Acting = { reads: null, writes: null }
+export interface Acting { reads: string | null; writes: string | null; off: readonly string[] }
+const NO_ONE: Acting = { reads: null, writes: null, off: [] }
 
 /**
  * A chat or a job: its owner, while an active person; no one in a task others read (slack/shared.ts). A routine run (owned by the routine principal): its creator, only
@@ -23,8 +25,11 @@ const NO_ONE: Acting = { reads: null, writes: null }
  */
 export async function actingFor(db: D1Database, run: { ownerId: string; chatId: string }): Promise<Acting> {
   const person = async (id: string): Promise<Acting> => {
-    const m = await first<{ id: string; role: string }>(db, stmt(`SELECT id, role FROM members WHERE id = ? AND kind = 'person' AND status = 'active' AND NOT ${OTHERS_READ}`, id, run.chatId))
-    return m === null ? NO_ONE : { reads: m.id, writes: m.role === 'admin' ? m.id : null }
+    const m = await first<{ id: string; role: string; own: string }>(db, stmt(
+      `SELECT id, role, (SELECT json_group_array(account_id) FROM tool_connections WHERE (owner = members.id OR owner_known = 0) AND removed IS NOT 'removed') AS own
+       FROM members WHERE id = ? AND kind = 'person' AND status = 'active' AND NOT ${OTHERS_READ}`, id, run.chatId))
+    if (m === null) return NO_ONE
+    return m.role === 'admin' ? { reads: m.id, writes: m.id, off: [] } : { reads: m.id, writes: null, off: (JSON.parse(m.own) as string[]).sort() }
   }
   if (run.ownerId !== SYSTEM_MEMBER_ID) return person(run.ownerId)
   // By the run's chat, as `askerFor` finds it: a routine's slot owns its chat.

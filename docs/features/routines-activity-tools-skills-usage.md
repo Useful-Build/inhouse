@@ -1430,7 +1430,9 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             cards on those connections are withdrawn with the role change itself (one the copy doesn't know the owner of
             yet is handed to the Admins until the hub's removal lands), and nothing new is sent on a connection of
             someone who isn't an active Admin: a Member's agent isn't offered its changes, and a card an Admin approves
-            all the same ends "It didn't go out."; a team tool they connected stays, and its cards go to the Admins. It finishes for
+            all the same ends "It didn't go out.". Nor is anything read on it: each turn of a Member's switches it off
+            beside what the message did (`off`, `server/routines/acting.ts`), so its tools aren't listed, called or in a
+            script, and the prompt says it's switched off for the task; a team tool they connected stays, and its cards go to the Admins. It finishes for
             an Admin who demotes themselves too, whose "Members can use changes" mark on it may stay behind: it covers
             nothing, and a later connection of that name starts unmarked. One left behind is removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
             (including a connection the hub listed but couldn't read now when the copy names the member its owner, and one a removal
@@ -1455,6 +1457,8 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             (failure 8), server/prompt/connection-owner.test.ts (the copy's owner against the old hub-list path, an
             unfilled row, random partly filled copies),
             server/egress/hub.test.ts (the acting member from the grant only),
+            server/egress/acting-reads.test.ts (a Member's own isn't offered, called or read by a script, the member read
+            ahead included; an Admin's own and team tools are), server/do/brand-agent/prompt-copy.test.ts (failure 8),
             server/egress/acting-writes.test.ts, server/outbox/hub-call.test.ts, server/api/tools.test.ts (route C to
             its owner only; the retry runs after the answer with the unreadable entries), server/db/tool-connections.test.ts
             (the owner's notice; unreadable entries; two removals at once write one line),
@@ -1473,8 +1477,11 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
             drives Only me end to end; a personal
             connection whose removal the hub refused stays, with its stored sign-in, until the next Admin load of the
-            Tools list, and no screen says so: until then nothing can be sent on it, but its demoted owner's agent can
-            still read through it, and the prompt may still name it as one that takes changes; an owner made an Admin again
+            Tools list, and no screen says so: until then nobody's agent can read or send through it (a turn already
+            running when its owner is made a Member may read for up to 5 minutes more); one the hub removed whose last
+            step here didn't finish keeps its waiting cards and Slack grants, with no history line and possibly one of
+            the 20 places, until that load too; the prompt tells the owner of one that was paused, or whose login ended,
+            that they can fix it, which a Member can't; an owner made an Admin again
             while the removal is under way still loses it and connects it again; the demo keeps a tool made there with Just me
             when its owner is demoted; Members connecting
             their own tools comes with the Gmail build

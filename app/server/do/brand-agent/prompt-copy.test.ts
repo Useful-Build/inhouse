@@ -11,7 +11,8 @@
 //     described anew, a write tool, an account, an operation, the image models an Admin chose, a connection switched off, the Worker's version), or
 //     differs for the same lists; or is given with no lists read for the member, or for a system run;
 //  7. a change on a brand with thousands of kept members reads the hub for all of them at once, or a person whose answer
-//     it didn't read again gets the "no writes" kept from before it.
+//     it didn't read again gets the "no writes" kept from before it;
+//  8. the prompt names a former Admin's own connection as one they can use, or loses an Admin's or a team one.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
@@ -19,10 +20,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary, HubResult } from '../../../hub/index/contract.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { promptHubReads, turnPromptDeps, turnSystemPrompt, type TurnPrompt } from '../../prompt/connected.ts'
+import { ADMIN, ASKER, world } from '../../outbox/test-support.ts'
 import { resetPermissions } from '../../permissions/test-support.ts'
+import { actingFor } from '../../routines/acting.ts'
 import type { BrandAgent } from './index.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
-import { CHANGE_WAIT_MS, chosenForLists, hubMemberLists, PromptCopy, REFRESH_MEMBERS_MAX } from './prompt-copy.ts'
+import { CHANGE_WAIT_MS, chosenForLists, hubMemberLists, PromptCopy, REFRESH_MEMBERS_MAX, withOwnOff } from './prompt-copy.ts'
 
 type Hub = { accounts: HubResult<AccountSummary[]> | Promise<HubResult<AccountSummary[]>> | 'throws' | 'never'; writes: boolean | Promise<boolean> | 'throws'; calls: number; writesPartial?: true; reads?: 'ask' | 'write' }
 
@@ -646,5 +649,37 @@ describe("the tool lists' stamp", () => {
       await copy.refresh('socket', OWNER)
       expect(await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)).toBeUndefined()
     })
+  })
+})
+
+describe("the acting member's own connection in the prompt", () => {
+  const OFF_LINE = 'Switched off for this task: Help desk.'
+  const promptFor = async (ownerId: string, owner: string | null, acting = () => actingFor(env.DB, { ownerId, chatId: 'c_own' })) => {
+    await env.DB.prepare('UPDATE tool_connections SET owner = ?').bind(owner).run()
+    const hub = { DB: env.DB, HUB_CONNECT: fakeHub({ accounts: { ok: true, value: [SHOPIFY] }, writes: true, calls: 0 }) }
+    return turnSystemPrompt(withOwnOff(turnPromptDeps(hub, { ownerId, chatId: 'c_own' }, undefined, promptHubReads(hub)), acting()), 't_own')
+  }
+  beforeEach(async () => {
+    await world(env.DB)
+    await seedConnection()
+  })
+
+  it("a former Admin's is said to be switched off, never as one to read or change; an Admin's own and a Member's team tool are named as before", async () => {
+    const former = (await promptFor(ASKER, ASKER)).text
+    expect(former).toContain(OFF_LINE)
+    expect(former).not.toContain('desk_*')
+    for (const [who, owner] of [[ADMIN, ADMIN], [ASKER, null]] as const) {
+      const { text } = await promptFor(who, owner)
+      expect(text).toContain('Tools connected by address: Help desk (tools named `desk_*`)')
+      expect(text).not.toContain('Switched off for this task')
+    }
+  })
+
+  it('an acting read that fails names no connection, and is logged', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failed = async () => { throw new Error('D1 is away') }
+    expect((await promptFor(ASKER, ASKER, failed)).text).not.toContain('Help desk')
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ event: 'prompt_connections_unread' }))
+    error.mockRestore()
   })
 })

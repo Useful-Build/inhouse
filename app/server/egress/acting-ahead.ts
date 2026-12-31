@@ -2,7 +2,7 @@
 // and the check waits on the brand's one BrandAgent object, which is at its busiest just then (the model call that asked
 // for the tool is closing, and its events and audit record land in the same moment). Read here, by an earlier call of
 // the same turn, the member is in the turn cache by then, so the tool call goes from its check to the hub with no read
-// of ours on top of that wait.
+// of ours on top of that wait. The connections of theirs that are off for them come with it (routines/acting.ts `off`).
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { turnKey, type HubRouteDeps, type HubTurnCache } from './hub.ts'
 

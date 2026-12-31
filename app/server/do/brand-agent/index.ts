@@ -22,7 +22,7 @@ import { createInvocationTables, keepScriptRun, markScriptPlain, readScriptRun, 
 import { hubAccountFacts } from './hub-accounts.ts'
 import { hubWriteTools, type HubWriteTools } from './write-tools.ts'
 import { syncToolConnections } from './connections-sync.ts'
-import { PromptCopy, chosenForLists, hubMemberLists } from './prompt-copy.ts'
+import { PromptCopy, chosenForLists, hubMemberLists, withOwnOff } from './prompt-copy.ts'
 import { cardFactsVia } from './card-facts.ts'
 import type { CardFactsAsk } from '../../outbox/detail.ts'
 import { keepQuote, takeQuote } from './quotes.ts'
@@ -153,10 +153,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         systemPrompt: async (turnId, web, run) => {
           const acting = run === undefined ? null : actingFor(env.DB, run)
           const [prompt, toolStamp] = await Promise.all([
-            turnSystemPrompt(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), turnId, web),
-            // Whether they may write through a connection of their own is in the stamp: a role change lists the tools again.
+            turnSystemPrompt(withOwnOff(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), acting), turnId, web),
+            // What they may do with a connection of their own is in the stamp: a role change lists the tools again.
             run === undefined || acting === null ? undefined : this.promptCopy.toolStamp(
-              run, env.CF_VERSION_METADATA.id, async () => ({ ...await chosenForLists(env.DB), ownWrites: (await acting).writes !== null }), async () => (await acting).reads,
+              run, env.CF_VERSION_METADATA.id, async () => ({ ...await chosenForLists(env.DB), ownWrites: (await acting).writes !== null, ownOff: (await acting).off }), async () => (await acting).reads,
             ),
           ])
           return { ...prompt, ...(toolStamp === undefined ? {} : { toolStamp }) }

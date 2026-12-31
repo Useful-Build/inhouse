@@ -20,7 +20,8 @@
 // skips reading them again (runner/src/server/kept-tools.ts). And it keeps the names of the tools that only read and
 // still ask first, so their steps are worded as reads (`asksToRead`).
 import type { AccountSummary, CallerScope, ConnectGateway } from '../../../hub/index/contract.ts'
-import { enabledOperations, PROMPT_READ_DEADLINE_MS, type PromptHubReads } from '../../prompt/connected.ts'
+import { enabledOperations, PROMPT_READ_DEADLINE_MS, type PromptHubReads, type TurnPromptDeps } from '../../prompt/connected.ts'
+import type { Acting } from '../../routines/acting.ts'
 import { plainAnswer, settledAnswer } from '../../../shared/rpc-answer.ts'
 import { canonicalJson } from '../../../shared/protocol/index.ts'
 import { safeError } from '../../safe-error.ts'
@@ -105,6 +106,25 @@ export const promptAccounts = (accounts: readonly AccountSummary[]): AccountSumm
 export const chosenForLists = async (db: D1Database) => {
   const [operations, images, customerDetails] = await Promise.all([enabledOperations(db), imageSettings(db), customerDetailsChosen(db)])
   return { operations, images, customerDetails }
+}
+
+/**
+ * A turn's prompt deps with the acting member's connections that are off for them (routines/acting.ts `off`) added to the
+ * ones its message switched off, as the egress adds them (egress/hub.ts). Read beside the connections, so the prompt
+ * waits for nothing more; a read that fails names no connection, as a failed read of the connections does.
+ */
+export function withOwnOff(deps: TurnPromptDeps, acting: Promise<Pick<Acting, 'off'>> | null): TurnPromptDeps {
+  const { connections } = deps
+  if (acting === null || connections === undefined) return deps
+  const off = new Set(deps.off)
+  return {
+    ...deps, off,
+    connections: async () => {
+      const [named, own] = await Promise.all([connections(), acting])
+      for (const id of own.off) off.add(id)
+      return named
+    },
+  }
 }
 
 /** Why a refresh ran, for its log line. */

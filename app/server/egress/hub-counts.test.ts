@@ -11,7 +11,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { countGuard } from '../../shared/testing/count-guard.ts'
 import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
-import { actingMemberFor } from '../routines/acting.ts'
+import { actingFor } from '../routines/acting.ts'
 import { addPerson } from '../routines/test-kit.ts'
 import { countingD1 } from '../testing/counting-d1.ts'
 import { handleEgress } from './index.ts'
@@ -45,7 +45,7 @@ async function setup(trust: ToolInfo['trust']) {
   const h = await harness()
   h.deps = {
     ...h.deps,
-    hub: { ...hubRouteDeps(hub, () => {}, guard, g => actingMemberFor(d1.db, { ownerId: g.memberId, chatId: g.chatId })), turnCache: new HubTurnCache() },
+    hub: { ...hubRouteDeps(hub, () => {}, guard, g => actingFor(d1.db, { ownerId: g.memberId, chatId: g.chatId })), turnCache: new HubTurnCache() },
   }
   return { h, asked, d1 }
 }

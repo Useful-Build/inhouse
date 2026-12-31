@@ -54,6 +54,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { parseJson, readCapped } from './http.ts'
 import { safeError } from '../safe-error.ts'
+import type { Acting } from '../routines/acting.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
 import { HUB_PRELOAD_READS, SPEED_SWITCHES } from '../speed-switches.ts'
@@ -123,10 +124,11 @@ export interface HubRouteDeps {
   /** The proposals leg's deps (the actions route's, with BrandAgent's stored sets). Absent: no call is ever admitted to propose. */
   scripts?: ScriptRouteDeps
   /**
-   * The run's acting member (routines/acting.ts), whose personal connections the hub lists and runs for this call.
-   * Absent, or null: no personal connection, anyone's.
+   * The run's acting member (routines/acting.ts), whose personal connections the hub lists and runs for this call, and
+   * the ones of theirs that are off for them. Absent, or null: no personal connection, anyone's. A read that throws
+   * fails the call before the hub is asked.
    */
-  actingMember?: (grant: RunGrant) => Promise<string | null>
+  actingMember?: (grant: RunGrant) => Promise<Pick<Acting, 'reads' | 'off'>>
   /** The turn cache (`HUB_TURN_CACHE`). Absent: the acting member and the listing are read on every call. */
   turnCache?: HubTurnCache
   /** The store check's per-connection read budget (read-budget.ts). Absent: no call is budgeted. */
@@ -420,18 +422,18 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   // chat id, a token or anything from the body. The acting member is read once per call that reaches the hub, from the
   // grant only (or from the turn cache, which keeps what it read for this grant's turn and person).
   const cache = deps.turnCache
-  const readActing = async (read: (grant: RunGrant) => Promise<string | null>): Promise<string | null> => {
+  const readActing = async (read: NonNullable<HubRouteDeps['actingMember']>): Promise<Pick<Acting, 'reads' | 'off'>> => {
     const key = turnKey(grant, 'acting')
     const kept = cache?.get(key, deps.now())
-    if (kept !== undefined) return kept.value as string | null
+    if (kept !== undefined) return kept.value as Pick<Acting, 'reads' | 'off'>
     const value = await timed('member_ms', () => read(grant))
     cache?.set(key, value, deps.now())
     return value
   }
-  const acting = (message.method === 'initialize' || message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await readActing(deps.actingMember) : null
-  // The connections the person switched off for this message go to the hub, which neither lists nor runs them (nor a
+  const { reads: acting, off: ownOff } = (message.method === 'initialize' || message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await readActing(deps.actingMember) : { reads: null, off: [] }
+  // The connections the person switched off for this message, and a Member's own, go to the hub, which neither lists nor runs them (nor a
   // script's read of them). Sent only when there are some, so every other turn's scope is as before.
-  const off = grant.connectionsOff ?? []
+  const off = [...new Set([...(grant.connectionsOff ?? []), ...ownOff])]
   // What this turn may do with customer details, read now for every list and every call of a read that answers them:
   // the hub lists and runs such a read only for a scope that says so. A list carries the word when the chat may list
   // the read, a call only when this turn may read. A scope with the word is kept apart in the turn cache, so a block
@@ -446,9 +448,9 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   const customers = lists ? may !== 'none' : may === 'read'
   const scope = (): CallerScope => ({
     kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: grant.requestId ?? deps.requestId(), ...(acting !== null ? { actingMemberId: acting } : {}),
-    ...(off.length > 0 ? { connectionsOff: [...off] } : {}), ...(customers ? { customerDetails: true as const } : {}),
+    ...(off.length > 0 ? { connectionsOff: off } : {}), ...(customers ? { customerDetails: true as const } : {}),
   })
-  const who = customers ? [acting, 'customers'] : [acting]
+  const who = [acting, ownOff, ...(customers ? ['customers'] : [])]
   // What a connect's `initialize` read, for every `tools/list` of the same turn, run, person, acting member and
   // switched-off set (the key is the grant's, checked against the run token before this handler runs).
   const connectKey = turnKey(grant, JSON.stringify(['connect', ...who]))
