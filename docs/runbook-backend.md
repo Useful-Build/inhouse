@@ -60,7 +60,12 @@ come up and its exit wasn't the Runner's own doing (a replacement at warm-up, a 
 one, the Runner logs `rewarm_soon` and moves the pending alarm to 10 s from then, so the next `runner.keep_warm` span
 is `starting` about 10 s after the `container_exited` line. At most 3 times in 10 minutes, counted in the Runner's
 storage so a restart of the object doesn't reset it: a container that keeps being stopped goes back to the 5-minute
-alarm. With no alarm pending (`on-open`, `off`) nothing is moved. An exit the object wasn't watching (it was evicted or
+alarm. With no alarm pending (`on-open`, `off`) nothing is moved. Every exit of the kept-warm
+container that moves no alarm logs `rewarm_skipped` with `why`: `own_end`, `clean_exit`, `never_up`, `no_alarm`,
+`alarm_due` or `cap`. A `container_exited` line with neither `rewarm_soon` nor `rewarm_skipped` after it was handled by
+a Worker version from before these lines: on house's release of 2026-12-31 `runner-0`'s object stayed on the previous
+version (the version id on its log lines) until 2 minutes after the rollout stopped its container, so a release that
+changes the Runner doesn't run the new code for its own rollout's stop. An exit the object wasn't watching (it was evicted or
 restarted meanwhile; logged as `exited while the object was away`) is found only at the next alarm or send, as before.
 
 **A container no turn can use.** The inactivity limit never ends it while the alarm runs: the platform counts the limit

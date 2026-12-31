@@ -646,7 +646,10 @@ export class RunnerCore<B> {
       // A time ahead of now is a clock that stepped back: it counts as old, never as a wait until the clock catches up.
       const recent = this.#d.state.rewarms().filter(at => at <= now && now - at < REWARM_WINDOW_MS)
       const pending = await this.#d.alarm.get()
-      if (pending === null || pending <= now + REWARM_MS || recent.length >= REWARM_MAX) return
+      // Every way out says why: an early alarm that didn't come must be told from code that never ran (an object still on
+      // the Worker version from before a release logs neither line).
+      const skip = pending === null ? 'no_alarm' : pending <= now + REWARM_MS ? 'alarm_due' : recent.length >= REWARM_MAX ? 'cap' : null
+      if (skip !== null) return this.#log({ event: 'rewarm_skipped', gen, why: skip })
       this.#d.state.setRewarms([...recent, now])
       await this.#d.alarm.set(now + REWARM_MS)
       this.#log({ event: 'rewarm_soon', gen })
@@ -667,7 +670,11 @@ export class RunnerCore<B> {
     this.#log({ event: 'container_exited', gen, cameUp, how: why })
     // An end of our own (`#ending`, or one reported in words) and a clean exit bring nothing back early: only a stop by the
     // platform or a crash of the process does.
-    if (typeof how !== 'string' && this.#ending !== gen && cameUp && this.#d.name === KEEP_WARM_RUNNER) await this.#rewarmSoon(gen)
+    if (this.#d.name === KEEP_WARM_RUNNER) {
+      const skip = this.#ending === gen || (typeof how === 'string' && how !== 'exit 0') ? 'own_end' : how === 'exit 0' ? 'clean_exit' : !cameUp ? 'never_up' : null
+      if (skip === null) await this.#rewarmSoon(gen)
+      else this.#log({ event: 'rewarm_skipped', gen, why: skip })
+    }
     // The exit and its report in a span: the runner, the generation and the exit reason (anything but a clean exit fails).
     await withSpan('runner.exit', { 'inhouse.runner': this.#d.name, 'inhouse.gen': gen, 'inhouse.came_up': cameUp }, async span => {
       markOutcome(span, why, why !== 'exit 0')

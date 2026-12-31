@@ -1089,12 +1089,45 @@ describe('kept warm', () => {
     expect(m.alarm.at).toBe(NOW + FIVE_MIN)
   }))
 
-  it.each<[string, (c: FakeContainer, m: Made) => void | Promise<void>, string?]>([
-    ['a clean exit (its idle limit)', c => c.exit(0)],
-    ['an exit with no alarm pending (the setting is not always)', (c, m) => { m.alarm.at = null; c.exit(1) }],
-    ['an alarm already due sooner', (c, m) => { m.alarm.at = NOW + 5_000; c.exit(1) }],
-    ['any runner but the first', c => c.exit(1), 'runner-1'],
-  ])('%s moves no alarm', (_what, end, name) => t(async state => {
+  // house's release of 2026-12-31, as its logs have it: warm-up replaced the old container and started a new one, the
+  // 5-minute alarm found it running 16 s later (the object's first watch of it: `monitor()` is pending from an alarm),
+  // and 22 s after that the rollout stopped it. That object was still on the Worker version from before the release, so
+  // nothing came back until a send 102 s later. On this code the same sequence moves the alarm.
+  it("a release's sequence: replaced at warm-up, found running by the alarm, then stopped by the rollout", t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const before = make(c, state)
+    await before.core.keepWarm('always')
+    // A new object over the same storage (its watch of the old container is gone); warm-up replaces that container.
+    c.monitors.splice(0)
+    const m = make(c, state)
+    m.alarm.at = NOW + 18_000
+    expect(await m.core.warm(1)).toMatchObject({ ok: true, gen: 2 })
+    await settle()
+    expect(m.logs.filter(l => String(l.event).startsWith('rewarm'))).toEqual([{ event: 'rewarm_skipped', gen: 1, why: 'own_end' }])
+    m.clock.now = NOW + 18_000
+    m.alarm.at = null
+    await m.core.alarm('always')
+    expect(m.alarm.at).toBe(NOW + 18_000 + FIVE_MIN)
+    m.clock.now = NOW + 40_000
+    c.running = false
+    c.monitors.splice(0).forEach(x => x.reject(new Error('the container was stopped')))
+    await settle()
+    expect(m.logs.filter(l => l.event === 'container_exited').at(-1)).toEqual({ event: 'container_exited', gen: 2, cameUp: true, how: 'Error' })
+    expect(m.logs.filter(l => l.event === 'rewarm_soon')).toEqual([{ event: 'rewarm_soon', gen: 2 }])
+    expect(m.alarm.at).toBe(NOW + 50_000)
+    m.clock.now = NOW + 50_000
+    m.alarm.at = null
+    await m.core.alarm('always')
+    expect(c.starts).toHaveLength(3)
+  }))
+
+  it.each<[string, (c: FakeContainer, m: Made) => void | Promise<void>, string | undefined, string | null]>([
+    ['a clean exit (its idle limit)', c => c.exit(0), undefined, 'clean_exit'],
+    ['an exit with no alarm pending (the setting is not always)', (c, m) => { m.alarm.at = null; c.exit(1) }, undefined, 'no_alarm'],
+    ['an alarm already due sooner', (c, m) => { m.alarm.at = NOW + 5_000; c.exit(1) }, undefined, 'alarm_due'],
+    ['any runner but the first', c => c.exit(1), 'runner-1', null],
+  ])('%s moves no alarm, and the kept-warm runner logs why', (_what, end, name, why) => t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([10, 9])
     const m = make(c, state, undefined, name)
@@ -1105,6 +1138,7 @@ describe('kept warm', () => {
     await settle()
     expect(m.alarm.at).toBe(at)
     expect(m.alarm.sets).toBe(0)
+    expect(m.logs.filter(l => l.event === 'rewarm_skipped')).toEqual(why === null ? [] : [{ event: 'rewarm_skipped', gen: 1, why }])
   })())
 
   it('a container that never came up moves no alarm, and one stopped again and again moves it 3 times, then waits for the 5-minute one', t(async state => {
@@ -1115,6 +1149,7 @@ describe('kept warm', () => {
     await m.core.admit(RS)
     await settle()
     expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+    expect(m.logs.filter(l => l.event === 'rewarm_skipped')).toEqual([{ event: 'rewarm_skipped', gen: 1, why: 'never_up' }])
     c.route = fakeRunner([10, 9])
     const stopped = async (on: Made) => {
       await on.core.admit(RS)
@@ -1124,6 +1159,7 @@ describe('kept warm', () => {
       return on.alarm.at - on.clock.now
     }
     for (const wait of [10_000, 10_000, 10_000, FIVE_MIN]) expect(await stopped(m)).toBe(wait)
+    expect(m.logs.filter(l => l.event === 'rewarm_skipped').at(-1)).toEqual({ event: 'rewarm_skipped', gen: 5, why: 'cap' })
     // The count is the object's stored state: one built again over it (a restart) is still at the cap.
     const again = make(c, state)
     expect(await stopped(again)).toBe(FIVE_MIN)
@@ -1154,6 +1190,7 @@ describe('kept warm', () => {
     await settle()
     expect(m.logs.filter(l => l.event === 'container_ended')).toHaveLength(1)
     expect(m.logs.filter(l => l.event === 'rewarm_soon')).toEqual([{ event: 'rewarm_soon', gen: 2 }])
+    expect(m.logs.filter(l => l.event === 'rewarm_skipped')).toEqual([{ event: 'rewarm_skipped', gen: 1, why: 'own_end' }, { event: 'rewarm_skipped', gen: 3, why: 'own_end' }])
     expect(m.alarm.at).toBe(NOW + FIVE_MIN)
   }))
 
