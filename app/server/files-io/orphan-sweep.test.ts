@@ -230,18 +230,26 @@ describe('the registered task (failure 6)', () => {
     await put('files/c/o1')
     const done: unknown[] = []
     expect(await chatFileSweep(task(), ctxAt(OLD(), done))).toEqual({ done: true })
-    expect(done).toEqual([{ id: 'chat-file-sweep', kind: 'chat-file-sweep', dueAtMs: OLD() + 21_600_000 }])
+    // Booked before the work, as a pass that failed; then the next scan.
+    expect(done).toEqual([
+      { id: 'chat-file-sweep', kind: 'chat-file-sweep', dueAtMs: OLD() + 30_000, payload: undefined, attempts: 1 },
+      { id: 'chat-file-sweep', kind: 'chat-file-sweep', dueAtMs: OLD() + 21_600_000 },
+    ])
     expect(await keys()).toEqual([])
 
     for (let i = 0; i < 520; i += 50) await Promise.all(Array.from({ length: Math.min(50, 520 - i) }, (_, j) => put(`files/c/g${String(i + j).padStart(4, '0')}`)))
     const more: { payload?: { cursor: string } }[] = []
     await chatFileSweep(task(), ctxAt(OLD(), more))
-    expect(more).toHaveLength(1)
-    expect(more[0]).toMatchObject({ id: 'chat-file-sweep', dueAtMs: OLD() + 60_000 })
-    expect(typeof more[0].payload?.cursor).toBe('string')
+    expect(more).toHaveLength(2)
+    expect(more[1]).toMatchObject({ id: 'chat-file-sweep', dueAtMs: OLD() + 60_000 })
+    expect(typeof more[1].payload?.cursor).toBe('string')
     const last: unknown[] = []
-    await chatFileSweep(task(more[0].payload), ctxAt(OLD(), last))
-    expect(last).toEqual([{ id: 'chat-file-sweep', kind: 'chat-file-sweep', dueAtMs: OLD() + 21_600_000 }])
+    await chatFileSweep(task(more[1].payload), ctxAt(OLD(), last))
+    // The first booking keeps the cursor this pass resumed from, so a failed one resumes there too.
+    expect(last).toEqual([
+      { id: 'chat-file-sweep', kind: 'chat-file-sweep', dueAtMs: OLD() + 30_000, payload: more[1].payload, attempts: 1 },
+      { id: 'chat-file-sweep', kind: 'chat-file-sweep', dueAtMs: OLD() + 21_600_000 },
+    ])
     expect(await keys()).toEqual([])
   })
 })

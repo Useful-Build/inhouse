@@ -11,12 +11,15 @@
 //     failures or on an unknown kind;
 //  6. a crash between a handler's success and its delete loses the task (it must run once more, its keyed write
 //     showing one effect);
-//  7. some other file in the object's folder or a handler sets or deletes the alarm.
+//  7. some other file in the object's folder or a handler sets or deletes the alarm;
+//  8. a task that books its next run before its work (`bookNext`) stops for good when it keeps failing, piles up
+//     bookings, or fails with the signal green; `ensure` with `retryFailed` brings back anything but a quarantined task of
+//     its kind, or clears its failures before a run worked; a log line doesn't name the task.
 import { fc, test } from '@fast-check/vitest'
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { afterEach, describe, expect, it } from 'vitest'
-import { alarmPort, backoffMs, createScheduler } from './scheduler.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { alarmPort, backoffMs, bookNext, createScheduler } from './scheduler.ts'
 import type { AlarmPort, DueTask, SqlScheduler, TaskHandler, TaskResult } from './scheduler.ts'
 import { recordSpans, stopRecordingSpans } from '../../testing/trace.ts'
 
@@ -79,20 +82,23 @@ const rows = (stub: Stub) => inObject(stub, s =>
 
 // ---------- the reference model (no code shared with scheduler.ts) ----------
 
-type Outcome = { result: 'done' | 'throw' | { retryIn: number }; during: null | { reschedule: number } | { cancel: true } | { replace: number } | { other: string; dueIn: number } }
+type Outcome = { result: 'done' | 'throw' | { retryIn: number }; during: null | { reschedule: number } | { book: number } | { cancel: true } | { replace: number } | { other: string; dueIn: number } }
 interface RefTask { kind: string; due: number; attempts: number; state: 'ready' | 'quarantined'; gen: number; why?: 'unknown' | 'attempts' }
 const KNOWN = new Set(['a', 'b', 'authority-sweep'])
 
 class Reference {
   tasks = new Map<string, RefTask>()
   private gen = 0
-  schedule(id: string, kind: string, due: number) { this.tasks.set(id, { kind, due, attempts: 0, state: 'ready', gen: ++this.gen }) }
-  ensure(id: string, kind: string, due: number) {
+  schedule(id: string, kind: string, due: number, attempts = 0) { this.tasks.set(id, { kind, due, attempts, state: 'ready', gen: ++this.gen }) }
+  ensure(id: string, kind: string, due: number, retryFailed: boolean) {
     const t = this.tasks.get(id)
     // Only a task quarantined as an unknown kind comes back; one quarantined for its failures stays.
     if (!t || (t.state === 'quarantined' && t.why === 'unknown' && t.kind === kind)) this.schedule(id, kind, due)
+    else if (retryFailed && t.state === 'quarantined' && t.kind === kind) this.schedule(id, kind, due, t.attempts)
   }
   cancel(id: string) { this.tasks.delete(id) }
+  /** What the scheduler signal counts: stopped, or failed 10 times in a row and still booked. */
+  red(): number { return [...this.tasks.values()].filter(t => t.state === 'quarantined' || t.attempts >= 10).length }
   earliest(): number | null {
     let best: number | null = null
     for (const t of this.tasks.values()) if (t.state === 'ready' && (best === null || t.due < best)) best = t.due
@@ -117,6 +123,7 @@ class Reference {
       const startGen = t.gen, startAttempts = t.attempts
       const o = outcome()
       if (o.during && 'reschedule' in o.during) this.schedule(id, t.kind, now + o.during.reschedule)
+      else if (o.during && 'book' in o.during) this.schedule(id, t.kind, now + o.during.book, startAttempts + 1)
       else if (o.during && 'cancel' in o.during) this.cancel(id)
       else if (o.during && 'replace' in o.during) { this.cancel(id); this.schedule(id, t.kind, now + o.during.replace) }
       else if (o.during) this.schedule(o.during.other, 'b', now + o.during.dueIn)
@@ -144,7 +151,7 @@ const ids = fc.constantFrom('x1', 'x2', 'x3', 'g1')
 const kinds = fc.constantFrom('a', 'b', 'authority-sweep', 'mystery')
 const op = fc.oneof(
   fc.record({ schedule: ids, kind: kinds, dueIn: offset(300_000) }),
-  fc.record({ ensure: ids, kind: kinds, dueIn: offset(300_000) }),
+  fc.record({ ensure: ids, kind: kinds, dueIn: offset(300_000), retryFailed: fc.boolean() }),
   fc.record({ cancel: ids }),
   fc.record({ advance: fc.integer({ min: 0, max: 400_000 }) }),
   fc.constant({ alarm: true as const }),
@@ -155,6 +162,7 @@ const outcome: fc.Arbitrary<Outcome> = fc.record({
   during: fc.oneof(
     fc.constant(null), fc.constant(null),
     fc.record({ reschedule: offset(200_000) }),
+    fc.record({ book: offset(200_000) }),
     fc.constant({ cancel: true as const }),
     fc.record({ replace: offset(200_000) }),
     fc.record({ other: ids, dueIn: offset(200_000) }),
@@ -174,6 +182,7 @@ describe('the scheduler against its reference (failures 1-5)', () => {
         const o = outcomes[implNext++ % outcomes.length]
         await null // the race window: a change from another request lands here
         if (o.during && 'reschedule' in o.during) sched.schedule({ id: task.id, kind: task.kind, dueAtMs: ctx.nowMs + o.during.reschedule })
+        else if (o.during && 'book' in o.during) bookNext(sched, task, ctx.nowMs + o.during.book)
         else if (o.during && 'cancel' in o.during) sched.cancel(task.id)
         else if (o.during && 'replace' in o.during) {
           sched.cancel(task.id)
@@ -199,16 +208,17 @@ describe('the scheduler against its reference (failures 1-5)', () => {
         } else {
           await inObject(h.stub, async () => {
             if ('schedule' in o) sched.schedule({ id: o.schedule, kind: o.kind, dueAtMs: h.clock.now + o.dueIn })
-            else if ('ensure' in o) sched.ensure({ id: o.ensure, kind: o.kind, dueAtMs: h.clock.now + o.dueIn })
+            else if ('ensure' in o) sched.ensure({ id: o.ensure, kind: o.kind, dueAtMs: h.clock.now + o.dueIn }, o.retryFailed)
             else sched.cancel(o.cancel)
             await sched.settled()
           })
           if ('schedule' in o) ref.schedule(o.schedule, o.kind, h.clock.now + o.dueIn)
-          else if ('ensure' in o) ref.ensure(o.ensure, o.kind, h.clock.now + o.dueIn)
+          else if ('ensure' in o) ref.ensure(o.ensure, o.kind, h.clock.now + o.dueIn, o.retryFailed)
           else ref.cancel(o.cancel)
         }
         expect(await rows(h.stub), 'the table').toEqual(ref.rows())
         expect(await alarmAt(h.stub), 'the alarm').toBe(ref.earliest())
+        expect(await inObject(h.stub, () => sched.quarantinedCount()), 'the signal').toBe(ref.red())
       }
     },
   )
@@ -258,6 +268,67 @@ describe('quarantine (failures 4, 5)', () => {
     expect(await runDurableObjectAlarm(h.stub)).toBe(true)
     expect(await inObject(h.stub, s => s.storage.sql.exec('SELECT state, payload_json FROM due_tasks').one())).toEqual({ state: 'quarantined', payload_json: '{"x":1}' })
     expect(await alarmAt(h.stub)).toBeNull()
+  })
+})
+
+describe('a task that books its next run before its work (failure 8)', () => {
+  const failures = (log: { mock: { calls: unknown[][] } }) => log.mock.calls.map(c => c[0] as { event: string }).filter(l => l.event.startsWith('due_task_'))
+
+  it('keeps one booking through any number of failures, is red and named from the 10th, and green once a run works', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let broken = true
+    let h!: Harness<{ nowMs: number }>
+    h = await harness({ handlers: { a: async (task, ctx) => {
+      bookNext(h.sched, task, ctx.nowMs + 60_000)
+      await null
+      if (broken) throw new Error('D1 is down')
+      h.sched.schedule({ id: task.id, kind: 'a', dueAtMs: ctx.nowMs + 60_000 })
+      return { done: true }
+    } } })
+    const red = () => inObject(h.stub, () => h.sched.quarantinedCount())
+    await inObject(h.stub, async () => { h.sched.schedule({ id: 'sweep', kind: 'a', dueAtMs: T, payload: { cursor: 'c1' } }); await h.sched.settled() })
+    for (let i = 1; i <= 15; i++) {
+      expect(await runDurableObjectAlarm(h.stub), `run ${i}`).toBe(true)
+      expect(await rows(h.stub), `run ${i}`).toEqual([{ id: 'sweep', kind: 'a', due_at_ms: h.clock.now + 60_000, attempts: i, state: 'ready' }])
+      expect(await alarmAt(h.stub)).toBe(h.clock.now + 60_000)
+      expect(await red(), `run ${i}`).toBe(i >= 10 ? 1 : 0)
+      h.clock.now += 60_000
+    }
+    expect(await inObject(h.stub, s => s.storage.sql.exec('SELECT payload_json FROM due_tasks').one().payload_json)).toBe('{"cursor":"c1"}')
+    expect(failures(log)).toHaveLength(6)
+    expect(failures(log)[0]).toMatchObject({ event: 'due_task_failing', kind: 'a', id: 'sweep', attempts: 10 })
+    broken = false
+    expect(await runDurableObjectAlarm(h.stub)).toBe(true)
+    expect(await rows(h.stub)).toEqual([{ id: 'sweep', kind: 'a', due_at_ms: h.clock.now + 60_000, attempts: 0, state: 'ready' }])
+    expect(await red()).toBe(0)
+    log.mockRestore()
+  })
+
+  it('a quarantined task is named in its log line; `retryFailed` runs it again, red until a run works', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let broken = true
+    const h = await harness({ handlers: { a: async (_t, ctx) => (broken ? { retryAtMs: ctx.nowMs, error: 'no' } : { done: true }) } })
+    const retry = () => inObject(h.stub, async () => { h.sched.ensure({ id: 'send:1', kind: 'a', dueAtMs: h.clock.now }, true); await h.sched.settled(); return h.sched.quarantinedCount() })
+    await inObject(h.stub, async () => {
+      h.sched.schedule({ id: 'send:1', kind: 'a', dueAtMs: T })
+      h.sched.schedule({ id: 'gone:1', kind: 'nope', dueAtMs: T })
+      await h.sched.settled()
+    })
+    for (let i = 0; i < 10; i++) await runDurableObjectAlarm(h.stub)
+    expect(failures(log)).toEqual([
+      { event: 'due_task_quarantined', kind: 'nope', id: 'gone:1', why: 'unknown_kind' },
+      { event: 'due_task_quarantined', kind: 'a', id: 'send:1', why: 'attempts' },
+    ])
+    await inObject(h.stub, () => h.sched.cancel('gone:1'))
+    // Still broken: one more run, then stopped again, and never green in between.
+    expect(await retry()).toBe(1)
+    await runDurableObjectAlarm(h.stub)
+    expect(await rows(h.stub)).toEqual([{ id: 'send:1', kind: 'a', due_at_ms: T, attempts: 11, state: 'quarantined' }])
+    broken = false
+    expect(await retry()).toBe(1)
+    await runDurableObjectAlarm(h.stub)
+    expect(await rows(h.stub)).toEqual([])
+    log.mockRestore()
   })
 })
 

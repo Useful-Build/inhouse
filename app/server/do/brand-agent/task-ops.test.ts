@@ -5,13 +5,16 @@
 //     time in the past instead of now;
 //  3. `revive` changes the payload, leaves attempts or the due time as they were, revives a task that wasn't
 //     quarantined, one of another kind, or an unregistered kind; the runs signal clears while another task is still
-//     quarantined.
+//     quarantined;
+//  4. a sweep stops for good after a long D1 outage, or fails all through it with the signal green.
+import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { MIN, inAgent } from '../../testing/brand-agent/core-harness.ts'
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import { registrySeeds, withSeed } from './scheduler.ts'
 import type { TaskHandler } from './scheduler.ts'
 import { poke, revive } from './task-ops.ts'
+import { taskHandlers } from './tasks/index.ts'
 
 const done: TaskHandler = async () => ({ done: true })
 const row = (h: Harness, id: string) => h.sql.exec<{ kind: string; due_at_ms: number; payload_json: string | null; attempts: number; state: string; gen: number; last_error: string | null }>(
@@ -33,6 +36,39 @@ describe('D: seeds a registry entry declares (failure 1)', () => {
     // A kind with no seed declared is never seeded.
     expect(row(again, 'plain')).toBeNull()
   }, { handlers: { beat: withSeed(async () => ({ retryAtMs: 1, error: 'never runs here' }), { id: 'beat' }), plain: done } }))
+})
+
+describe('the sweeps through a long D1 outage (failure 4)', () => {
+  const HOUR = 60 * MIN
+  it.each([['outbox-sweep', MIN], ['asks-sweep', MIN], ['usage-sweep', HOUR], ['chat-file-sweep', 6 * HOUR]] as const)(
+    '%s stays booked once through every failed pass, turns the signal red, and runs again when D1 is back', async (kind, everyMs) => {
+      let down = true
+      let passes = 0
+      const refuse = () => { throw new Error('D1 is down') }
+      const real = taskHandlers[kind]
+      const sweep: TaskHandler = (task, ctx) => {
+        passes++
+        return real(task, Object.create(ctx, { env: { value: down ? { ...env, DB: { prepare: refuse, batch: refuse } } : env } }) as typeof ctx)
+      }
+      await inAgent(async h => {
+        const red = () => !h.core.runsHealth(h.sched.quarantinedCount()).quarantined.ok
+        h.sched.schedule({ id: kind, kind, dueAtMs: h.clock.now })
+        await h.tick(0)
+        for (let i = 1; i <= 12; i++) {
+          expect(passes, `pass ${i}`).toBe(i)
+          expect(h.sql.exec("SELECT id, state, attempts FROM due_tasks WHERE kind = ?", kind).toArray(), `pass ${i}`).toEqual([{ id: kind, state: 'ready', attempts: i }])
+          expect(red(), `pass ${i}`).toBe(i >= 10)
+          const wait = row(h, kind)!.due_at_ms - h.clock.now
+          expect(wait).toBeGreaterThan(0)
+          expect(wait).toBeLessThanOrEqual(HOUR)
+          down = i < 12
+          await h.tick(wait)
+        }
+        expect(passes).toBe(13)
+        expect(row(h, kind)).toMatchObject({ state: 'ready', attempts: 0, due_at_ms: h.clock.now + everyMs })
+        expect(red()).toBe(false)
+      }, { handlers: { [kind]: sweep } })
+    })
 })
 
 describe('E: poke (failure 2)', () => {

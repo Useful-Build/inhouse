@@ -41,14 +41,16 @@ export interface Scheduler {
    * Upsert: sets the kind, due time and payload, a new generation, attempts 0 and `ready` (a quarantined task too).
    * `running`: the running task, when it re-arms its own id. It then changes nothing if that task was scheduled again or
    * cancelled since its run began, as its result wouldn't: a lane's task runs beside the ones that schedule it.
+   * `attempts`: the failures so far, for a sweep that books its next run before its work (`bookNext`).
    */
-  schedule(t: { id: string; kind: string; dueAtMs: number; payload?: unknown }, running?: Pick<DueTask, 'gen'>): void
+  schedule(t: { id: string; kind: string; dueAtMs: number; payload?: unknown; attempts?: number }, running?: Pick<DueTask, 'gen'>): void
   /**
    * Insert only if no task has this id; never moves an existing ready one. A task of the same kind quarantined as an
    * unknown kind is revived (new generation, attempts 0, `ready`), so a seed whose handler was missing comes back once
-   * it exists. One quarantined after 10 failures stays quarantined (its signal stays red until someone fixes it).
+   * it exists. One quarantined after 10 failures stays quarantined (its signal stays red until someone fixes it), unless
+   * `retryFailed`: it then gets one more run with its failures kept, so the signal stays red until a run works.
    */
-  ensure(t: { id: string; kind: string; dueAtMs: number; payload?: unknown }): void
+  ensure(t: { id: string; kind: string; dueAtMs: number; payload?: unknown }, retryFailed?: boolean): void
   cancel(id: string): void
 }
 
@@ -72,6 +74,14 @@ export function withSeed<C>(handler: TaskHandler<C>, seed: { id: string }): Task
   const entry = (task: DueTask, ctx: C) => handler(task, ctx)
   return Object.assign(entry, { seed: { id: seed.id } })
 }
+
+/**
+ * Books a sweep's next run before its work, so a pass that throws can't end the chain: the booking's new generation
+ * outlives the failed run's result. The pass counts as failed until it ends well and schedules its next run itself (which
+ * puts attempts back to 0), so a sweep that keeps failing still turns the scheduler signal red.
+ */
+export const bookNext = (scheduler: Pick<Scheduler, 'schedule'>, task: DueTask, dueAtMs: number): void =>
+  scheduler.schedule({ id: task.id, kind: task.kind, dueAtMs, payload: task.payload ?? undefined, attempts: task.attempts + 1 })
 
 /** Every seed the registry declares, as `{ id, kind }`, in the registry's order. */
 export function registrySeeds(handlers: Readonly<Record<string, TaskHandler<never>>>): { id: string; kind: string }[] {
@@ -171,7 +181,7 @@ export const TASK_LANES: Readonly<Record<string, string>> = {
 }
 export const PASS_MAX_TASKS = 20
 export const PASS_MAX_MS = 10_000
-/** A task that failed this many times is quarantined. */
+/** A task that failed this many times is quarantined; one that booked its next run first (`bookNext`) runs on, counted with them. */
 export const MAX_ATTEMPTS = 10
 /** The retry delay after `attempts` failures: 30 s doubling, at most an hour. */
 export const backoffMs = (attempts: number): number => Math.min(2 ** attempts * 30_000, 3_600_000)
@@ -190,7 +200,7 @@ export interface SqlScheduler extends Scheduler {
   syncAlarm(): Promise<void>
   /** Waits until every alarm change made so far is stored; throws the first one that failed. */
   settled(): Promise<void>
-  /** How many tasks are quarantined (the runs signal goes red on any). */
+  /** How many tasks are quarantined, or still booked after as many failures (the scheduler signal goes red on any). */
   quarantinedCount(): number
   /**
    * Clears one quarantined task of this kind: `ready`, attempts 0, due now, a new generation, its payload kept byte for
@@ -270,11 +280,11 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
     }
   }
 
-  const insert = (t: { id: string; kind: string; dueAtMs: number; payload?: unknown }, onConflict: string) =>
+  const insert = (t: { id: string; kind: string; dueAtMs: number; payload?: unknown; attempts?: number }, onConflict: string) =>
     sql.exec(
-      `INSERT INTO due_tasks (id, kind, gen, due_at_ms, payload_json, attempts, state) VALUES (?, ?, ?, ?, ?, 0, 'ready')
+      `INSERT INTO due_tasks (id, kind, gen, due_at_ms, payload_json, attempts, state) VALUES (?, ?, ?, ?, ?, ?, 'ready')
         ON CONFLICT(id) DO ${onConflict}`,
-      t.id, t.kind, ++lastGen, t.dueAtMs, t.payload === undefined ? null : JSON.stringify(t.payload),
+      t.id, t.kind, ++lastGen, t.dueAtMs, t.payload === undefined ? null : JSON.stringify(t.payload), t.attempts ?? 0,
     )
 
   const next = (nowMs: number, ran: ReadonlySet<string>): Row | undefined => {
@@ -326,8 +336,12 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
       stored = false
       console.error({ event: 'due_task_commit_failed', kind: task.kind, error: safeError(err) })
     }
-    if (applied && !('done' in result) && task.attempts + 1 >= MAX_ATTEMPTS) {
-      console.error({ event: 'due_task_quarantined', kind: task.kind, why: 'attempts' })
+    if (!('done' in result) && task.attempts + 1 >= MAX_ATTEMPTS) {
+      if (applied) console.error({ event: 'due_task_quarantined', kind: task.kind, id: task.id, why: 'attempts' })
+      // It booked its next run before it failed, so it isn't stopped; the row tells it from a task someone else scheduled anew.
+      else if (sql.exec('SELECT 1 FROM due_tasks WHERE id = ? AND attempts >= ?', task.id, MAX_ATTEMPTS).toArray().length > 0) {
+        console.error({ event: 'due_task_failing', kind: task.kind, id: task.id, attempts: task.attempts + 1, error: result.error })
+      }
     }
     return stored
   }
@@ -373,7 +387,7 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
           "UPDATE due_tasks SET state = 'quarantined', last_error = ? WHERE id = ? AND gen = ?",
           `unknown kind ${task.kind}`.slice(0, 500), task.id, task.gen,
         )
-        console.error({ event: 'due_task_quarantined', kind: task.kind, why: 'unknown_kind' })
+        console.error({ event: 'due_task_quarantined', kind: task.kind, id: task.id, why: 'unknown_kind' })
         withSpan('task.unknown', { 'inhouse.task_id': task.id, 'inhouse.quarantine': true }, span => markOutcome(span, 'unknown_kind', true))
         continue
       }
@@ -387,13 +401,17 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
     schedule(t, running) {
       if (running !== undefined && sql.exec('SELECT 1 FROM due_tasks WHERE id = ? AND gen = ?', t.id, running.gen).toArray().length === 0) return
       insert(t, `UPDATE SET kind = excluded.kind, gen = excluded.gen, due_at_ms = excluded.due_at_ms,
-        payload_json = excluded.payload_json, attempts = 0, state = 'ready', last_error = NULL`)
+        payload_json = excluded.payload_json, attempts = excluded.attempts, state = 'ready', last_error = NULL`)
       changed()
     },
-    ensure(t) {
+    ensure(t, retryFailed = false) {
       insert(t, `UPDATE SET gen = excluded.gen, due_at_ms = excluded.due_at_ms, payload_json = excluded.payload_json,
         attempts = 0, state = 'ready', last_error = NULL WHERE due_tasks.state = 'quarantined' AND due_tasks.kind = excluded.kind
           AND due_tasks.last_error = 'unknown kind ' || due_tasks.kind`)
+      if (retryFailed) {
+        sql.exec("UPDATE due_tasks SET state = 'ready', due_at_ms = ?, gen = ? WHERE id = ? AND kind = ? AND state = 'quarantined'",
+          t.dueAtMs, ++lastGen, t.id, t.kind)
+      }
       changed()
     },
     cancel(id) {
@@ -424,7 +442,7 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
       await settled()
     },
     settled,
-    quarantinedCount: () => sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM due_tasks WHERE state = 'quarantined'").one().n,
+    quarantinedCount: () => sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM due_tasks WHERE state = 'quarantined' OR attempts >= ?", MAX_ATTEMPTS).one().n,
     revive(id, kind) {
       const row = sql.exec<{ kind: string; state: string }>('SELECT kind, state FROM due_tasks WHERE id = ?', id).toArray()[0]
       if (!row || row.kind !== kind) return 'not_found'
