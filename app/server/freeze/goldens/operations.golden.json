@@ -13,6 +13,11 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.return.approve",
+    "shopify.return.decline",
+    "shopify.return.process",
+    "shopify.fulfillment.create",
+    "shopify.fulfillment.update_tracking",
     "mcp.tool.call",
     "purchase_order.create"
   ],
@@ -30,6 +35,11 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.return.approve",
+    "shopify.return.decline",
+    "shopify.return.process",
+    "shopify.fulfillment.create",
+    "shopify.fulfillment.update_tracking",
     "mcp.tool.call"
   ],
   "shared WriteOperationArgSchema.options": [
@@ -46,6 +56,11 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.return.approve",
+    "shopify.return.decline",
+    "shopify.return.process",
+    "shopify.fulfillment.create",
+    "shopify.fulfillment.update_tracking",
     "mcp.tool.call",
     "purchase_order.create"
   ],
@@ -63,6 +78,11 @@
     "shopify.product.resume_selling",
     "shopify.order.hold",
     "shopify.order.release_hold",
+    "shopify.return.approve",
+    "shopify.return.decline",
+    "shopify.return.process",
+    "shopify.fulfillment.create",
+    "shopify.fulfillment.update_tracking",
     "mcp.tool.call",
     "purchase_order.create"
   ],
@@ -79,7 +99,12 @@
     "shopify.product.pause_selling",
     "shopify.product.resume_selling",
     "shopify.order.hold",
-    "shopify.order.release_hold"
+    "shopify.order.release_hold",
+    "shopify.return.approve",
+    "shopify.return.decline",
+    "shopify.return.process",
+    "shopify.fulfillment.create",
+    "shopify.fulfillment.update_tracking"
   ],
   "operations": [
     {
@@ -624,7 +649,7 @@
               "unitsMax": 500
             }
           },
-          "description": "Raise the available stock of one inventory item at one location in the connected Shopify store by a number of units, with a reason (default restock). A person approves it first unless they chose \"Always allow\".",
+          "description": "Raise the available stock of one inventory item at one location in the connected Shopify store by a number of units, with a reason (default restock). For the items of a return, use shopify_return_process instead: it restocks them and marks the return in Shopify, and this can't. A person approves it first unless they chose \"Always allow\".",
           "effects": {
             "money": false,
             "customer": false,
@@ -662,7 +687,7 @@
       },
       "listed": {
         "name": "shopify_inventory_restock",
-        "description": "Raise the available stock of one inventory item at one location in the connected Shopify store by a number of units, with a reason (default restock). A person approves it first unless they chose \"Always allow\".",
+        "description": "Raise the available stock of one inventory item at one location in the connected Shopify store by a number of units, with a reason (default restock). For the items of a return, use shopify_return_process instead: it restocks them and marks the return in Shopify, and this can't. A person approves it first unless they chose \"Always allow\".",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1728,6 +1753,643 @@
         {
           "what": "changed what the agent can do",
           "detail": "Release order holds in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.return.approve",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Approve one return request in the connected Shopify store, so the customer can send the items back. Name the return by its order (`orderId`) and its name as returns_search or order_get gives it (`returnName`). Only for a return that is still requested. It refunds nothing and restocks nothing. Shopify emails the customer only when `notifyCustomer` is true, and only say so when the person asked for the email. Refused when the return was already approved or isn't waiting for an answer. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.return.approve",
+          "memberMay": true,
+          "reversible": false,
+          "tool": "shopify_return_approve",
+          "unitsLabel": "returns"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_return_approve",
+        "description": "Approve one return request in the connected Shopify store, so the customer can send the items back. Name the return by its order (`orderId`) and its name as returns_search or order_get gives it (`returnName`). Only for a return that is still requested. It refunds nothing and restocks nothing. Shopify emails the customer only when `notifyCustomer` is true, and only say so when the person asked for the email. Refused when the return was already approved or isn't waiting for an answer. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "returnName": {
+              "type": "string",
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,40}$"
+            },
+            "notifyCustomer": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "orderId",
+            "returnName"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: approve a customer's return request in the Shopify store (`shopify_return_approve`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): approve a customer's return request in the Shopify store (`shopify_return_approve`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: approve a customer's return request in the Shopify store (`shopify_return_approve`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Approve return requests",
+        "description": "Approve a customer's return request in Shopify. Shopify emails the customer only when the card says so.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "returns"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Approve return requests",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Approve return requests in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Approve return requests in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.return.decline",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Decline one return request in the connected Shopify store, with a reason: return_period_ended, final_sale or other. Name the return by its order (`orderId`) and its name as returns_search or order_get gives it (`returnName`). Only for a return that is still requested, and only when the person said to decline it. A declined return can't be reopened. `note` is recorded on the return, and it is what the customer reads when `notifyCustomer` is true: Shopify emails them only then. Refused when the return was already declined or isn't waiting for an answer. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.return.decline",
+          "memberMay": true,
+          "reversible": false,
+          "tool": "shopify_return_decline",
+          "unitsLabel": "returns"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_return_decline",
+        "description": "Decline one return request in the connected Shopify store, with a reason: return_period_ended, final_sale or other. Name the return by its order (`orderId`) and its name as returns_search or order_get gives it (`returnName`). Only for a return that is still requested, and only when the person said to decline it. A declined return can't be reopened. `note` is recorded on the return, and it is what the customer reads when `notifyCustomer` is true: Shopify emails them only then. Refused when the return was already declined or isn't waiting for an answer. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "returnName": {
+              "type": "string",
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,40}$"
+            },
+            "notifyCustomer": {
+              "default": false,
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "return_period_ended",
+                "final_sale",
+                "other"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "^[^\\p{Cc}\\p{Cf}]*(?:\\n[^\\p{Cc}\\p{Cf}]*)*$"
+            }
+          },
+          "required": [
+            "orderId",
+            "returnName",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: decline a customer's return request in the Shopify store, only when the person said to (`shopify_return_decline`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): decline a customer's return request in the Shopify store, only when the person said to (`shopify_return_decline`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: decline a customer's return request in the Shopify store, only when the person said to (`shopify_return_decline`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Decline return requests",
+        "description": "Decline a customer's return request in Shopify, with a reason. Can't be undone. Shopify emails the customer only when the card says so.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "returns"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Decline return requests",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Decline return requests in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Decline return requests in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.return.process",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 1000,
+              "unitsMax": 500
+            }
+          },
+          "description": "Process one return in the connected Shopify store: mark its items received and put every one of them back in stock at one location, which closes the return in Shopify. Name the return by its order (`orderId`) and its name as returns_search or order_get gives it (`returnName`). `units` is every unit of it not processed yet (its lines' unprocessed quantities added up) and `locationId` is where they go back in stock. It never refunds: no money moves, so use shopify_refund_create for the refund, as its own card. Never also add the same units with shopify_inventory_restock. Only when the items came back fit to sell: for damaged or missing items, tell the person to process the return in Shopify. Shopify emails the customer only when `notifyCustomer` is true. Refused when the return was already processed, isn't approved yet, or its unprocessed units aren't `units` any more. Can't be undone. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": true,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.return.process",
+          "memberMay": true,
+          "reversible": false,
+          "tool": "shopify_return_process",
+          "unitsLabel": "stock units"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_return_process",
+        "description": "Process one return in the connected Shopify store: mark its items received and put every one of them back in stock at one location, which closes the return in Shopify. Name the return by its order (`orderId`) and its name as returns_search or order_get gives it (`returnName`). `units` is every unit of it not processed yet (its lines' unprocessed quantities added up) and `locationId` is where they go back in stock. It never refunds: no money moves, so use shopify_refund_create for the refund, as its own card. Never also add the same units with shopify_inventory_restock. Only when the items came back fit to sell: for damaged or missing items, tell the person to process the return in Shopify. Shopify emails the customer only when `notifyCustomer` is true. Refused when the return was already processed, isn't approved yet, or its unprocessed units aren't `units` any more. Can't be undone. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "returnName": {
+              "type": "string",
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,40}$"
+            },
+            "notifyCustomer": {
+              "default": false,
+              "type": "boolean"
+            },
+            "locationId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Location\\/[1-9][0-9]{0,19}$"
+            },
+            "units": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            }
+          },
+          "required": [
+            "orderId",
+            "returnName",
+            "locationId",
+            "units"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: process a return in the Shopify store, which restocks its items and never refunds (`shopify_return_process`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): process a return in the Shopify store, which restocks its items and never refunds (`shopify_return_process`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: process a return in the Shopify store, which restocks its items and never refunds (`shopify_return_process`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Process returns and restock",
+        "description": "Mark a return's items received and put them back in stock in Shopify. No refund is issued. Can't be undone.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "stock units"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer",
+          "destructive"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 1000,
+          "unitsMax": 500
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Process returns and restock",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Process returns and restock in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Process returns and restock in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.fulfillment.create",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Mark one order in the connected Shopify store as shipped: everything of it that still ships from the brand's own locations, as one shipment. Only after the person said it has shipped. `tracking` is optional: the number (letters, digits and hyphens), and the carrier (`company`) and an https `url` when known. Shopify emails the customer a shipping confirmation only when `notifyCustomer` is true, and only say so when the person asked for the email. In a store that takes payment when an order ships, this takes it. Never for what a fulfillment service ships: that service marks it shipped itself, and the call is refused. Refused when nothing is left to ship, it's on hold, or it ships from more than one location. It isn't taken back from here. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.fulfillment.create",
+          "memberMay": true,
+          "reversible": false,
+          "tool": "shopify_fulfillment_create",
+          "unitsLabel": "orders"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_fulfillment_create",
+        "description": "Mark one order in the connected Shopify store as shipped: everything of it that still ships from the brand's own locations, as one shipment. Only after the person said it has shipped. `tracking` is optional: the number (letters, digits and hyphens), and the carrier (`company`) and an https `url` when known. Shopify emails the customer a shipping confirmation only when `notifyCustomer` is true, and only say so when the person asked for the email. In a store that takes payment when an order ships, this takes it. Never for what a fulfillment service ships: that service marks it shipped itself, and the call is refused. Refused when nothing is left to ship, it's on hold, or it ships from more than one location. It isn't taken back from here. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "tracking": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$"
+                },
+                "company": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "pattern": "^https:\\/\\/[^\\s\\p{Cc}\\p{Cf}]+$"
+                }
+              },
+              "required": [
+                "number"
+              ],
+              "additionalProperties": false
+            },
+            "notifyCustomer": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "orderId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: mark an order in the Shopify store as shipped, with its tracking, only for what the brand ships itself (`shopify_fulfillment_create`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): mark an order in the Shopify store as shipped, with its tracking, only for what the brand ships itself (`shopify_fulfillment_create`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: mark an order in the Shopify store as shipped, with its tracking, only for what the brand ships itself (`shopify_fulfillment_create`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Mark orders shipped",
+        "description": "Mark an order as shipped in Shopify, with tracking if there is any. Only for what you ship yourself. Shopify emails the customer only when the card says so.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "orders"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Mark orders shipped",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Mark orders shipped in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Mark orders shipped in Shopify: on, 3,400 at most in one call (was off)"
+        }
+      ]
+    },
+    {
+      "key": "shopify.fulfillment.update_tracking",
+      "entry": {
+        "values": {
+          "coalesces": false,
+          "connector": "shopify",
+          "defaults": {
+            "grant": null,
+            "ceiling": {
+              "perDayMax": 50,
+              "unitsMax": 1
+            }
+          },
+          "description": "Add tracking to a shipped order in the connected Shopify store, or fix it. `tracking` is the new number (letters, digits and hyphens), and the carrier (`company`) and an https `url` when known. To fix a number, pass the one on the shipment now as `replaces`; leave `replaces` out only to add tracking to a shipment that has none. The customer sees the new tracking on their order page; Shopify emails them only when `notifyCustomer` is true, and only say so when the person asked for the email. Never for a shipment a fulfillment service made: the call is refused. Refused when the order hasn't shipped, the shipment already has this tracking, `replaces` is on no shipment, or it isn't clear which shipment is meant. A person approves every one exactly.",
+          "effects": {
+            "money": false,
+            "customer": true,
+            "destructive": false,
+            "access": false,
+            "unreviewed": false
+          },
+          "idempotent": false,
+          "key": "shopify.fulfillment.update_tracking",
+          "memberMay": true,
+          "reversible": true,
+          "tool": "shopify_fulfillment_update_tracking",
+          "unitsLabel": "orders"
+        },
+        "functions": [
+          "card",
+          "detail",
+          "facts",
+          "itemLine",
+          "records",
+          "scope",
+          "units"
+        ]
+      },
+      "listed": {
+        "name": "shopify_fulfillment_update_tracking",
+        "description": "Add tracking to a shipped order in the connected Shopify store, or fix it. `tracking` is the new number (letters, digits and hyphens), and the carrier (`company`) and an https `url` when known. To fix a number, pass the one on the shipment now as `replaces`; leave `replaces` out only to add tracking to a shipment that has none. The customer sees the new tracking on their order page; Shopify emails them only when `notifyCustomer` is true, and only say so when the person asked for the email. Never for a shipment a fulfillment service made: the call is refused. Refused when the order hasn't shipped, the shipment already has this tracking, `replaces` is on no shipment, or it isn't clear which shipment is meant. A person approves every one exactly.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string",
+              "pattern": "^gid:\\/\\/shopify\\/Order\\/[1-9][0-9]{0,19}$"
+            },
+            "tracking": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$"
+                },
+                "company": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "pattern": "^https:\\/\\/[^\\s\\p{Cc}\\p{Cf}]+$"
+                }
+              },
+              "required": [
+                "number"
+              ],
+              "additionalProperties": false
+            },
+            "replaces": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+$"
+            },
+            "notifyCustomer": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "orderId",
+            "tracking"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: add or fix the tracking of a shipped order in the Shopify store (`shopify_fulfillment_update_tracking`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): add or fix the tracking of a shipped order in the Shopify store (`shopify_fulfillment_update_tracking`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: add or fix the tracking of a shipped order in the Shopify store (`shopify_fulfillment_update_tracking`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "settingsRow": {
+        "title": "Add or fix tracking",
+        "description": "Add a tracking number to a shipped order in Shopify, or replace a wrong one. Shopify emails the customer only when the card says so.",
+        "tool": "Shopify",
+        "measure": {
+          "kind": "count",
+          "label": "orders"
+        },
+        "applies": {
+          "perDay": false,
+          "batch": false
+        },
+        "guardrails": [
+          "customer"
+        ],
+        "approverKind": "person",
+        "suggested": {
+          "perDayMax": 50,
+          "unitsMax": 1
+        }
+      },
+      "limits": {
+        "perDay": false,
+        "batch": false,
+        "money": false
+      },
+      "permission": {
+        "title": "Add or fix tracking",
+        "tool": "Shopify"
+      },
+      "auditLines": [
+        {
+          "what": "removed a permission",
+          "detail": "Add or fix tracking in Shopify"
+        },
+        {
+          "what": "changed what the agent can do",
+          "detail": "Add or fix tracking in Shopify: on, 3,400 at most in one call (was off)"
         }
       ]
     },

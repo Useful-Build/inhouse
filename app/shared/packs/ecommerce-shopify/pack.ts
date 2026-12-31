@@ -26,5 +26,10 @@ export const ECOMMERCE_SHOPIFY = {
     { key: 'shopify.product.resume_selling', order: 11, title: 'Resume selling', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
     { key: 'shopify.order.hold', order: 12, title: 'Hold orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
     { key: 'shopify.order.release_hold', order: 13, title: 'Release order holds', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
+    { key: 'shopify.return.approve', order: 30, title: 'Approve return requests', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.return.decline', order: 31, title: 'Decline return requests', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.return.process', order: 32, title: 'Process returns and restock', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.fulfillment.create', order: 33, title: 'Mark orders shipped', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.fulfillment.update_tracking', order: 34, title: 'Add or fix tracking', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
   ],
 } as const satisfies PackData

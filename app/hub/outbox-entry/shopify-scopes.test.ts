@@ -178,8 +178,8 @@ describe('the permissions the store gave, for its account row', () => {
     expect(full.fake.issuedTokens).toHaveLength(1)
   })
 
-  it('one of the two permissions to hold orders is enough, and a paused or disconnected store isn\'t asked', async () => {
-    const [products, merchant, thirdParty] = SHOPIFY_WRITE_OPTIONAL_SCOPES
+  it('a store that can run every operation isn\'t asked again, one that lacks any is, and a paused or disconnected store never', async () => {
+    const [products, merchant, thirdParty, returns] = SHOPIFY_WRITE_OPTIONAL_SCOPES
     const asks = async (scope: readonly string[], state: Partial<AccountStatus> = {}) => {
       const w = world(scope)
       await w.run(...REQUIRED_OPS[0]!)
@@ -189,8 +189,10 @@ describe('the permissions the store gave, for its account row', () => {
       await settle()
       return w.fake.issuedTokens.length > 1
     }
-    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, merchant])).toBe(false)
-    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, thirdParty])).toBe(false)
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, merchant, returns])).toBe(false)
+    // A hold takes either fulfillment permission; marking shipped takes only the brand's own, and a return its own.
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, thirdParty, returns])).toBe(true)
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, merchant])).toBe(true)
     expect(await asks([...SHOPIFY_WRITE_SCOPES, products])).toBe(true)
     expect(await asks(SHOPIFY_WRITE_SCOPES)).toBe(true)
     expect(await asks(SHOPIFY_WRITE_SCOPES, { paused: true })).toBe(false)

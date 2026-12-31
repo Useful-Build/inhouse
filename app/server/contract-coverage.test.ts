@@ -40,6 +40,7 @@ const OPERATION_SET: { [K in WriteOperationKey]: true } = {
   'shopify.inventory.restock': true, 'shopify.inventory.reduce': true, 'shopify.refund.create': true, 'mcp.tool.call': true,
   'shopify.product.stop_overselling': true, 'shopify.product.allow_overselling': true, 'shopify.product.pause_selling': true, 'shopify.product.resume_selling': true,
   'shopify.order.hold': true, 'shopify.order.release_hold': true, 'purchase_order.create': true,
+  'shopify.return.approve': true, 'shopify.return.decline': true, 'shopify.return.process': true, 'shopify.fulfillment.create': true, 'shopify.fulfillment.update_tracking': true,
 }
 const EFFECT_FLAGS: { [K in keyof Effects]: true } = { money: true, customer: true, destructive: true, access: true, unreviewed: true }
 const ACCOUNT_CONNECTORS: { [K in AccountConnector]: true } = { shopify: true, slack: true }

@@ -37,7 +37,7 @@ const conn = (tool: CheckTool, over: Partial<HubConnection> = {}): HubConnection
   list: { fetchedAtMs: 1, ttlMs: 1, complete: true }, tools: toolsOf(tool, 'ask'), owner: null, logo: tool as never, ...over,
 })
 const each = (over: (tool: CheckTool) => Partial<HubConnection>) => VENDORS.map(t => conn(t, over(t)))
-const OPS = ['shopify.inventory.restock', 'shopify.product.stop_overselling', 'shopify.product.pause_selling']
+const OPS = ['shopify.return.process', 'shopify.product.stop_overselling', 'shopify.product.pause_selling']
 const READY: CanFacts = { shopify: { connected: true, paused: false, writes: true }, allowed: new Set(OPS), scopes: null, missing: new Map(), connections: each(() => ({})), unreadable: false, admins: null }
 
 const FACTS = {
@@ -193,7 +193,10 @@ describe('the permissions the store gave (failure 9)', () => {
   const ALL = ['write_inventory', 'write_products', 'write_third_party_fulfillment_orders']
   it('names the missing one before anyone presses, and the hub’s word outranks an older refusal', () => {
     expect(brief(canDo('oversold', { ...READY, scopes: ['write_inventory'] }))).toBe('permission shopify')
-    expect(brief(canDo('returns-not-restocked', { ...READY, scopes: ['write_inventory'] }))).toBe('agent')
+    // Restocking a return's items processes the return, so it needs the returns permission, not the stock one.
+    expect(brief(canDo('returns-not-restocked', { ...READY, scopes: ['write_inventory'] }))).toBe('permission shopify')
+    expect(canDo('returns-not-restocked', { ...READY, scopes: ['write_inventory'] })).toMatchObject({ step: { text: expect.stringContaining('write_returns') } })
+    expect(brief(canDo('returns-not-restocked', { ...READY, scopes: ['write_returns'] }))).toBe('agent')
     expect(brief(canDo('oversold', { ...FACTS.noPermission, scopes: ALL }))).toBe('agent')
   })
   it('without either permission to hold orders the card says so and still starts', () => {

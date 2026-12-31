@@ -126,6 +126,11 @@ describe('about-inhouse: what it can change', () => {
     'shopify.product.resume_selling': 'pause or resume selling',
     'shopify.order.hold': 'hold orders or release its own holds',
     'shopify.order.release_hold': 'hold orders or release its own holds',
+    'shopify.return.approve': 'approve, decline or process returns',
+    'shopify.return.decline': 'approve, decline or process returns',
+    'shopify.return.process': 'approve, decline or process returns',
+    'shopify.fulfillment.create': 'mark orders shipped',
+    'shopify.fulfillment.update_tracking': 'set tracking',
   }
   it("lists exactly the Shopify pack's operations (and says the lot waits for an OK)", () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())

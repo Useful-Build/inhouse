@@ -2,10 +2,12 @@
 // both the hub's bundler resolution and the app's nodenext resolution take them.
 import { fakeCardOrders, fakeCardOrdersNoCustomer, fakeCardVariants } from './card-facts.js'
 import { fakeDraftOrderCreate } from './draft-order-create.js'
+import { fakeFulfillmentCreate, fakeOrderShipments, fakeOrderShipping, fakeTrackingUpdate } from './fulfillment.js'
 import { fakeInventoryReduce, fakeInventoryRestock } from './inventory.js'
 import { fakeOrderHold, fakeOrderParts, fakeOrderReleaseHold } from './order-hold.js'
 import { fakeAllowOverselling, fakePauseSelling, fakeProductStatus, fakeResumeSelling, fakeStopOverselling, fakeVariantPolicy } from './product.js'
 import { fakeRefundCreate, fakeRefundSuggestion, fakeShopCurrency } from './refund.js'
+import { fakeOrderReturnLines, fakeOrderReturns, fakeReturnApprove, fakeReturnDecline, fakeReturnProcess } from './returns.js'
 import { fakeOrderTagAdd, fakeOrderTagRemove } from './tags.js'
 import type { FakeWriteOp } from './types.js'
 
@@ -30,6 +32,15 @@ const OPS = [
   fakeOrderParts, // a query
   fakeOrderHold,
   fakeOrderReleaseHold,
+  fakeOrderReturns, // a query
+  fakeReturnApprove,
+  fakeReturnDecline,
+  fakeOrderReturnLines, // a query
+  fakeReturnProcess,
+  fakeOrderShipping, // a query
+  fakeFulfillmentCreate,
+  fakeOrderShipments, // a query
+  fakeTrackingUpdate,
 ] as const
 
 /** The operation keys the fake answers (and keys its faults and call log by). */
