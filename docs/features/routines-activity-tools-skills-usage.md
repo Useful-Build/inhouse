@@ -779,9 +779,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             which task, Shopify's customer id; never a name or an email) before the agent gets the answer; no line, no
             answer. From then on, in that task: staff traces carry no content (the message, the answer, each model
             call and each tool's arguments and result are left out; the lookup's own are never kept); saving or
-            changing a memory, making or changing a routine, saving a skill and sending a notice are refused ("this
-            chat read a customer's details, and those stay in the chat that asked"); and a Slack post is refused
-            before any card, under an auto-approval too. A change in a connected tool, and anything asked through
+            changing a memory, making or changing a routine, saving a skill, sending a notice and saving supply facts
+            (the supplier name is free text the whole team reads) are refused ("this chat read a customer's
+            details, and those stay in the chat that asked"); and a Slack post is refused before any card, under an auto-approval too. A change in a connected tool, and anything asked through
             `approval_request`, waits on a card the person answers with a yes for that one action: a tool on Always
             allow doesn't run on its own, and the card offers no "Always allow". A change to the store by its own
             tool asks as it always did. A file the task makes from then on stays in its chat and opens only for its
@@ -806,7 +806,7 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             server/egress/customer-details.test.ts (the gate on the real tables, the hub route with it, the access
             log, a block in the middle of a turn), server/egress/customer-details-trace.test.ts and
             server/do/brand-agent/customer-details-trace.test.ts (traces), server/mcp/server/customer-details.test.ts
-            (memory, routines, skills, notices, the history tools), server/outbox/customer-details.test.ts (Slack
+            (memory, routines, skills, notices, supply facts, the history tools; pictures stay open), server/outbox/customer-details.test.ts (Slack
             posts), server/outbox/customer-details-cards.test.ts (connected tools and `approval_request`),
             server/api/library-customer-details.test.ts and server/mcp/tools/library/tools.test.ts (the Library),
             server/api/attachments.test.ts and server/files-io/preview.test.ts (such a file opens only for its owner),
