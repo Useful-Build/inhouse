@@ -58,7 +58,7 @@ import { Tab, createChat, send } from '../api/chat-kit.ts'
 import { runnerGens } from '../api/job-proof.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { actor, call, ensureFastDefault } from '../api/kit.ts'
-import { connectorsReady, removeBenchConnections, seedConnections } from '../api/speed-kit.ts'
+import { connectorsReady, removeBenchConnections, seedConnections, stopRunners } from '../api/speed-kit.ts'
 import { KEY_EVERY_MS, SPARE_RUNS, countedDiffs, launchDiffers, pageOpened, signalSent, spareCodes, spareTally, untilSignalCounts } from '../api/spare-kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { calibrationLine, keepFacts, readCalibration, startCalibration } from '../support/speed-calibration.ts'
@@ -326,23 +326,6 @@ async function withPage<T>(context: BrowserContext, hash: string, run: (page: Pa
 }
 
 // ---------- containers ----------
-
-/**
- * Stops every container, then polls until none is running. The control (route 67) destroys a running container and says
- * whether there was one, so a pass that finds none anywhere is the state read, not a wait.
- */
-async function stopRunners(request: APIRequestContext): Promise<void> {
-  await expect.poll(async () => {
-    let anyRunning = false
-    for (let i = 0; i < 64; i++) {
-      const r = await call(request, actor('release'), 'POST', '/api/ops/alarm', { json: { action: 'killRunner', runner: `runner-${i}` } })
-      if (r.status === 404) return anyRunning
-      expect(r.status, r.text).toBe(200)
-      anyRunning ||= (r.json as { killed: boolean }).killed
-    }
-    throw new Error('route 67 never answered 404 for a runner up to runner-63')
-  }, { timeout: 2 * MINUTE, intervals: [2000], message: 'no container is running' }).toBe(false)
-}
 
 type ChatEvent = { type: string; turnId?: string; outcome?: string; reason?: string; why?: string; code?: string; timing?: unknown }
 

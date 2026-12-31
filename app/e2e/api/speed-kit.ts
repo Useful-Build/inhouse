@@ -83,3 +83,20 @@ export async function seedConnections(request: APIRequestContext): Promise<numbe
   expect(connections.length, 'the brand has house\'s count of connections').toBeGreaterThanOrEqual(CONNECTIONS)
   return connections.length
 }
+
+/**
+ * Stops every container, then polls until none is running. The control (route 67) destroys a running container and says
+ * whether there was one, so a pass that finds none anywhere is the state read, not a wait.
+ */
+export async function stopRunners(request: APIRequestContext): Promise<void> {
+  await expect.poll(async () => {
+    let anyRunning = false
+    for (let i = 0; i < 64; i++) {
+      const r = await call(request, actor('release'), 'POST', '/api/ops/alarm', { json: { action: 'killRunner', runner: `runner-${i}` } })
+      if (r.status === 404) return anyRunning
+      expect(r.status, r.text).toBe(200)
+      anyRunning ||= (r.json as { killed: boolean }).killed
+    }
+    throw new Error('route 67 never answered 404 for a runner up to runner-63')
+  }, { timeout: 120_000, intervals: [2000], message: 'no container is running' }).toBe(false)
+}
