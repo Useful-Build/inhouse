@@ -193,13 +193,15 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
      * Turns a picture's place into one that is owed: the model was paid and the picture never reached the chat. The row
      * stays pending, off its turn (it counts toward no answer's files and no day's pictures), with the address the picture
      * can still be fetched from and `ask`, what was asked for it. `sinceMs`: when it was first made, which a later call
-     * that fails to fetch it must not move. `tries`: how often fetching it again has failed. False when the place is gone.
+     * that fails to fetch it must not move. `tries`: how often fetching it again has failed. `name` and `path`: the
+     * place's own, less the ending `completeOutput` may have given them, as an owed place has no bytes to say its type.
+     * False when the place is gone.
      */
-    async oweImage(id: string, owed: { source: string; ask: string; sinceMs: number; tries: number }): Promise<boolean> {
+    async oweImage(id: string, owed: { source: string; ask: string; sinceMs: number; tries: number; name: string; path: string }): Promise<boolean> {
       const [r] = await runBatch(db, [stmt(
-        `UPDATE chat_files SET ai_source = ?, ai_ask = ?, ai_tries = ?, created_at_ms = ?, turn_id = NULL, bytes = 0, sha256 = '', content_type = '', width = NULL, height = NULL
+        `UPDATE chat_files SET ai_source = ?, ai_ask = ?, ai_tries = ?, created_at_ms = ?, name = ?, path = ?, turn_id = NULL, bytes = 0, sha256 = '', content_type = '', width = NULL, height = NULL
          WHERE id = ? AND state = 'pending'`,
-        owed.source, owed.ask, owed.tries, owed.sinceMs, id,
+        owed.source, owed.ask, owed.tries, owed.sinceMs, owed.name, owed.path, id,
       )])
       return (r?.meta.changes ?? 0) === 1
     },

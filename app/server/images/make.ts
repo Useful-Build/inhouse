@@ -466,7 +466,7 @@ async function drop(p: Place, written: boolean, d: ImageDeps): Promise<void> {
  */
 async function owe(p: Place, o: Owed, ask: string, written: boolean, d: ImageDeps): Promise<boolean> {
   try {
-    if (!(await d.files.oweImage(p.id, { source: o.source, sinceMs: o.sinceMs, tries: o.tries, ask }))) return false
+    if (!(await d.files.oweImage(p.id, { source: o.source, sinceMs: o.sinceMs, tries: o.tries, ask, name: p.name, path: p.path }))) return false
   } catch (e) {
     d.log({ event: 'image_owe_failed', error: safeError(e) })
     return false

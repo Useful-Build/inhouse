@@ -308,17 +308,21 @@ describe('the limits and the money (failures 4 and 5)', () => {
       keys.push(...(await db.prepare('SELECT r2_key FROM chat_files WHERE chat_id = ?').bind(chatId).all<{ r2_key: string }>()).results.map(r => r.r2_key))
       return false
     }
-    expect(await makeImages(run(), ask(), w.d)).toEqual({ made: [], failed: [{ n: 1, name: expect.any(String) as string, why: 'stopped', owed: true }] })
+    const first = done(await makeImages(run(), ask(), w.d))
+    expect(first).toEqual({ made: [], failed: [{ n: 1, name: expect.stringMatching(/-[0-9a-f]{6}-1$/) as string, why: 'stopped', owed: true }] })
+    const { name } = first.failed[0]!
     // More often than a failing address is tried.
     for (const hours of [1, 2, 3, 4]) {
       w.now = NOW + hours * HOUR
-      expect(await makeImages(run(), ask(), w.d)).toEqual({ made: [], failed: [{ n: 1, name: expect.any(String) as string, why: 'stopped', owed: true, again: true }] })
+      expect(await makeImages(run(), ask(), w.d)).toEqual({ made: [], failed: [{ n: 1, name, why: 'stopped', owed: true, again: true }] })
     }
     expect(await owed()).toEqual([{ ai_source: FIRST, state: 'pending', turn_id: null, bytes: 0, created_at_ms: NOW }])
+    // Its bytes had given the place their type's ending, and they are gone: it has the name it was first given.
+    expect((await db.prepare('SELECT name, path FROM chat_files WHERE chat_id = ?').bind(chatId).all()).results).toEqual([{ name, path: `outputs/${name}` }])
     expect(keys).toHaveLength(5)
     for (const key of keys) expect(await env.FILES.head(key)).toBeNull()
     w.rpc.emitTurnFile = async () => true
-    expect(again(await makeImages(run(), ask(), w.d))).toEqual([true])
+    expect(done(await makeImages(run(), ask(), w.d)).made.map(m => [m.name, m.again])).toEqual([[`${name}.png`, true]])
     expect([w.sent.length, booked(w)]).toEqual([1, [10_000]])
   })
   it('is owed for 20 hours from when it was made: after that its address gives nothing, and the same call buys a new one', async () => {
