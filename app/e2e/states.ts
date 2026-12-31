@@ -102,7 +102,7 @@ export const STATES: UiState[] = [
     name: 'act-tool-shopify-permissions', scenario: 'Normal', hash: '#/tools/shopify', ready: 'On its own', a11y: true,
     act: async page => {
       await page.locator('main').getByRole('tab', { name: 'Permissions', exact: true }).click()
-      // Six reads, and the first six of the twelve changes until Show all.
+      // Six reads, and the first six of the thirteen changes until Show all.
       await expect(page.locator('main [data-ability]')).toHaveCount(12)
       await toTop(page)
       await pointerAway(page)

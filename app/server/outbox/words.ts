@@ -345,6 +345,7 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
     why: 'Inhouse’s write app can’t find the order in Shopify. It doesn’t have the read_all_orders permission, so it only reaches orders from the last 60 days. For an older order, an Admin needs to add that permission to Inhouse’s write app in Shopify.',
     agent: 'Tell the person that. For an older order, don’t try again until they say the permission was added. For a newer one, check the order’s id.',
   },
+  already_cancelled: { why: 'The order was already cancelled in Shopify.', agent: NOTHING_LEFT },
 }
 
 /**

@@ -36,6 +36,7 @@ export class ShopifyWriteSignIn extends DurableObject<Env> {
       keyring: () => keyRingFor(hubEnv),
       config: () => parseShopifyWriteConfig(hubEnv),
       accountStatus: async accountId => (await settledAnswer(signInFor(env, accountId).status(accountId))) as HubResult<AccountStatus>,
+      wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
     })
   }
 

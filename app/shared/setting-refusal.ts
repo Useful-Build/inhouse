@@ -9,9 +9,10 @@
 // - a stock change (ops/inventory.ts): `stock_not_editable` (Shopify doesn't let apps change that item's stock);
 // - any change to an order (ops/types.ts `orderUnseen`): `order_out_of_reach` (Shopify didn't show the order, and without
 //   the `read_all_orders` permission it never shows one older than 60 days).
+// - a cancel (ops/order-cancel.ts): `already_cancelled` (the order was cancelled before this one was sent).
 // No imports: the server and the hub's own tests (hub/outbox-entry/shopify-product.test.ts and shopify-order-hold.test.ts,
 // which drive the hub's real answers through this) share it.
-export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'held_elsewhere', 'nothing_to_hold', 'cannot_hold', 'no_hold', 'shipping_changed', 'restock_part_fulfilled', 'stock_not_editable', 'order_out_of_reach'] as const
+export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'held_elsewhere', 'nothing_to_hold', 'cannot_hold', 'no_hold', 'shipping_changed', 'restock_part_fulfilled', 'stock_not_editable', 'order_out_of_reach', 'already_cancelled'] as const
 export type SettingRefusal = (typeof SETTING_REFUSALS)[number]
 const PREFIX = 'upstream rejected the request: '
 

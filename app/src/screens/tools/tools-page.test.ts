@@ -124,7 +124,7 @@ test('Shopify and a sample tool fill the same page: what applies shows, and what
   expect(host.querySelector('[data-connection-note]')?.textContent).toBe('Connected through a custom app on your store, set up by Inhouse support.')
   expect(host.querySelectorAll('[data-try-asking]').length).toBeGreaterThan(0)
   expect([...host.querySelectorAll('[data-can-line] h3')].map(l => l.textContent)).toEqual(['On its own', 'Asks first'])
-  expect([...host.querySelectorAll('[role="tab"]')].map(t => t.textContent)).toEqual(['Overview', 'Permissions18'])
+  expect([...host.querySelectorAll('[role="tab"]')].map(t => t.textContent)).toEqual(['Overview', 'Permissions19'])
   expect(host.querySelector('[data-remove-tool]')).toBeNull()
   expect(buttons('Disconnect')).toEqual([])
   act(() => root!.unmount()); host.remove()

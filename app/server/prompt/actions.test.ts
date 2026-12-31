@@ -210,8 +210,8 @@ describe('no member name reaches the system prompt (v6)', () => {
 // v6: the approver and batch words, from the operation table. The table's facts are written out here (the plan's
 // section 0 and N21), never read through the helpers under test.
 describe('the acting line names exact-only and admin-only operations, and the batch words (v6)', () => {
-  const EXACT = ['purchase_order.create', 'shopify.inventory.reduce', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.refund.create']
-  const ADMIN = ['shopify.refund.create']
+  const EXACT = ['purchase_order.create', 'shopify.inventory.reduce', 'shopify.order.cancel', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.refund.create']
+  const ADMIN = ['shopify.order.cancel', 'shopify.refund.create']
   const MANY = ['shopify.order.tag_add', 'shopify.order.tag_remove']
   const COLLECTS = ['shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.allow_overselling', 'shopify.product.stop_overselling']
   const sentence = (line: string, head: string): string => {

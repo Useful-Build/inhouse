@@ -324,7 +324,7 @@ describe('Stage 1 M3 (N25, N26): the ceiling line and who could answer', () => {
   it('takes switches and counts only, inside the ceiling bounds', () => {
     expect(ok(line({}))).toBe(true)
     expect(ok(line({ old: { ...values, enabled: false } }))).toBe(true)
-    expect(ok(line({ operation: 'shopify.order.cancel' }))).toBe(false)
+    expect(ok(line({ operation: 'shopify.order.delete' }))).toBe(false)
     expect(ok(line({ new: { ...values, bulkThreshold: 6 } }))).toBe(false)
     expect(ok(line({ new: { ...values, batchMax: 501 } }))).toBe(false)
     expect(ok(line({ new: { ...values, unitsMax: 0 } }))).toBe(false)
