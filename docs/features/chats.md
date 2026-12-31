@@ -2439,7 +2439,8 @@ Chat: tool calls wait less (audit record and the hub's per-turn read)
             (`mcp__actions__*`, `approval_request`, `notification_send`, `code_run`: shared/protocol/writes.ts) still waits
             for the Worker to store its record, so its write proposal is admitted at once, and is refused once the
             session has ended. The audit route closes at the turn's `released`, not at its end. With `HUB_TURN_CACHE`, the
-            acting member and a connected tool's listing are read once per turn (5 minutes at most): a tool turned off
+            acting member and a connected tool's listing are read once per turn (5 minutes at most; the acting member by
+            the turn's first call that is no tool call, so its first tool call doesn't wait for that read): a tool turned off
             mid-turn can still be called until then, and the argument check runs on every call, against the trust read at
             most 5 minutes earlier in the same turn; a tool not listed is asked again on every call, and a write's approval
             runs on every call. A routine's or store check's turn waits for each audit record to be stored, whatever the
