@@ -684,6 +684,18 @@ describe('what the chat is told', () => {
       { call: 'i_1', count: 3, width: 4, height: 5, notMade: [] }, { call: 'i_1', count: 3, width: 4, height: 5, notMade: [{ n: 2, name: expect.stringMatching(/-[0-9a-f]{6}-2$/) as string, why: 'service' }] },
     ])
   })
+  it('pictures made for a file of the answer say so in every word of their call, and no other call does', async () => {
+    const forFile = world(async (_b, _s, i) => (i === 1 ? new Response('down', { status: 503 }) : flux()))
+    await makeImages({ ...run(), forFile: true }, ask({ model: FLUX, count: 2 }), forFile.d)
+    expect(forFile.rpc.callsOf('imagesNoted').map(c => c.args[1])).toEqual([expect.objectContaining({ count: 2, notMade: [], forFile: true }), expect.objectContaining({ notMade: [expect.objectContaining({ n: 2 })], forFile: true })])
+    await lent('outputs/a.png', await picture())
+    const cut = world(async () => flux())
+    await removeBackgrounds({ ...run(), forFile: true }, ['outputs/a.png'], cut.d)
+    expect(cut.rpc.callsOf('imagesNoted').map(c => c.args[1])).toEqual([expect.objectContaining({ forFile: true })])
+    const own = world(async () => flux())
+    await makeImages(run(), ask({ model: FLUX }), own.d)
+    for (const c of own.rpc.callsOf('imagesNoted')) expect(c.args[1]).not.toHaveProperty('forFile')
+  })
   it('two calls of one answer: a failure has its place in its own call, the input it was of, and one name for the agent and the chat', async () => {
     for (const x of ['a', 'b', 'c']) await lent(`outputs/${x}.png`, await picture())
     const first = world(async (_b, _s, i) => (i === 0 ? refusedPrompt() : flux()))

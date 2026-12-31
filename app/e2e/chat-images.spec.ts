@@ -53,7 +53,7 @@ test('Images: silk covers each place until its picture comes, in any order; one 
   await expect(tiles(page).first()).toHaveAttribute('data-picture', 'ready')
 })
 
-test('Images: once the pictures of a page are in, the line stops saying it works on them while the page is made', async ({ page }) => {
+test('Images: pictures made for a page take no place in the chat, and the page is what the answer shows', async ({ page }) => {
   await page.clock.install()
   try {
     await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
@@ -65,31 +65,29 @@ test('Images: once the pictures of a page are in, the line stops saying it works
     await field.fill('Make two Riviera prints and put them on a page')
     await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
     const line = page.locator('[data-thinking]')
-    const count = async () => (await line.locator('[data-count]').allInnerTexts()).join()
-    const states = () => tiles(page).evaluateAll(l => l.map(t => (t as HTMLElement).dataset.picture))
-    // While a picture is still to come the line says so, with how many are there.
-    await advanceUntil(page, async () => (await count()) === '1 of 2 ready', 100, 'one picture is in, the other still to come')
-    await expect(line).toContainText('Working on your images')
+    const quiet = async () => {
+      await expect(tiles(page)).toHaveCount(0)
+      await expect(log(page).locator('[data-silk]')).toHaveCount(0)
+      await expect(line.locator('[data-count]')).toHaveCount(0)
+    }
+    // While the pictures are made the line says what they are for, as a plain step: no places, no silk, no count.
+    await advanceUntil(page, async () => (await line.allInnerTexts()).join().includes('Making images for your file'), 100, "the pictures' step shows")
+    await expect(line).toHaveAttribute('data-status', 'step')
+    await quiet()
     // Both are in and the answer isn't over: its page is still being written, and no step of it is stored yet.
-    await advanceUntil(page, async () => (await count()) === '', 100, 'both pictures are in')
-    await expect(tiles(page)).toHaveCount(2)
-    await expect(line).toHaveAttribute('data-status', 'thinking')
+    await advanceUntil(page, async () => (await line.getAttribute('data-status')) === 'thinking', 100, 'both pictures are in')
     await expect(line).toContainText('Thinking')
-    await expect(line).not.toContainText('Working on your images')
+    await quiet()
     await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
-    // The silk lifts once each picture can be drawn (the browser's own time), then is gone (the page's).
-    await expect.poll(() => tiles(page).evaluateAll(l => l.every(t => (t as HTMLElement).dataset.picture === 'ready' || (t as HTMLElement).dataset.lifting !== undefined))).toBe(true)
-    await advanceUntil(page, async () => (await states()).join() === 'ready,ready', 100, 'the silk is off both')
-    await expect(grid(page).locator('[data-silk]')).toHaveCount(0)
-    await expect(line).toHaveAttribute('data-status', 'thinking')
-    // The page's own step names the line next, and the pictures stay as they are.
+    // The page's own step names the line next.
     await advanceUntil(page, async () => (await line.getAttribute('data-status')) === 'step', 100, "the page's step shows")
     await expect(line).toContainText('Making a file for you')
-    expect(await states()).toEqual(['ready', 'ready'])
+    await quiet()
+    // The page is the result: its card, and none of the pictures in it.
     await advanceUntil(page, async () => (await line.count()) === 0 && (await log(page).getAttribute('aria-busy')) === null, 100, 'the answer ends')
     await expect(log(page)).toContainText("at the top of this week's numbers page")
     await expect(log(page).locator('[data-file-card]')).toHaveCount(1)
-    expect(await states()).toEqual(['ready', 'ready'])
+    await quiet()
   } finally {
     // Running again before the fixtures tear down (the CSP guard waits for an animation frame).
     await page.clock.resume()

@@ -9,6 +9,7 @@ import { withFrames, withStored } from '../../state/live-words'
 import type { LiveTurn } from '../../state/live-words'
 import type { LiveFrame } from '../../agent/types'
 import { NOTICE } from '../../../shared/contract/chat-codes'
+import { FILE_IMAGES_LABEL } from '../../../shared/step-words'
 import { NOTICE_TEXT } from './notes'
 import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, helpersTurn, liveKind, statusLine as lineOf } from './status'
 import { emptyView, reduce } from './view'
@@ -124,6 +125,12 @@ describe("the image step's line ends with its pictures", () => {
     expect(line(...first, making(1), places('b', 2), picture('b', 1))).toEqual(working)
     expect(line(...first, making(1), places('b', 2), picture('b', 1), picture('b', 2))).toEqual(thinking)
     expect(line(places('a', 1), making(0))).toEqual(working)
+  })
+
+  test('pictures made for a file say so as a plain step, and that line ends with them too, though the chat draws none', () => {
+    const forFile = [{ ...making(0), label: FILE_IMAGES_LABEL }, { ...places('a', 2), forFile: true as const }, picture('a', 1)]
+    expect(line(...forFile)).toEqual({ kind: 'step', text: FILE_IMAGES_LABEL })
+    expect(line(...forFile, picture('a', 2))).toEqual(thinking)
   })
 
   test('a refused call makes no picture, so its line ends with its refusal', () => {

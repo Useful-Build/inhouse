@@ -14,6 +14,7 @@
 // A step's label has no end of its own: it stands until the turn's next step or part. The image tools' is the one step
 // whose result is on screen before then, so its label ends with its pictures (`picturesIn`), not with the next event.
 import { NOTICE } from '../../../shared/contract/chat-codes'
+import { IMAGE_TOOL_NAMES } from '../../../shared/step-label'
 import type { LiveTurn } from '../../state/live-words'
 import { placesOf } from './made-images'
 import { NOTICE_TEXT } from './notes'
@@ -61,9 +62,6 @@ export function liveBlocks(v: ChatView | undefined, live: LiveTurn | undefined):
   return shown.length === 0 ? null : shown.map(b => b.block).join(',')
 }
 
-/** The image tools' calls, as a step names them (shared/step-words.ts: both say "Working on your images"). */
-const IMAGE_TOOLS: ReadonlySet<string> = new Set(['mcp__inhouse__make_image', 'mcp__inhouse__remove_background'])
-
 /**
  * Whether the step the line would say is the image tools' and its pictures are all in: every image call of the turn that
  * wasn't refused has said its places, and each place has its picture or its reason. From the pictures' own state (the
@@ -73,7 +71,7 @@ const IMAGE_TOOLS: ReadonlySet<string> = new Set(['mcp__inhouse__make_image', 'm
  */
 export function picturesIn(v: ChatView | undefined): boolean {
   if (v?.live == null) return false
-  const isImages = (s: { tool?: string }) => s.tool !== undefined && IMAGE_TOOLS.has(s.tool)
+  const isImages = (s: { tool?: string }) => s.tool !== undefined && IMAGE_TOOL_NAMES.has(s.tool)
   const last = v.liveSteps.at(-1)
   if (last === undefined || !isImages(last) || last.label !== v.thinking) return false
   const turn = new Set([v.live])

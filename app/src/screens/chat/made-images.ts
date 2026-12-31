@@ -35,6 +35,19 @@ export function placesOf(files: readonly TurnFile[], calls: readonly AnswerCall[
 const ownShape = (f: { image: { width?: number; height?: number } }, or: { key: string; width: number; height: number }) =>
   f.image.width !== undefined && f.image.height !== undefined ? { ...or, width: f.image.width, height: f.image.height } : or
 
+/**
+ * What of an answer's files and image calls the chat draws under it. Pictures the agent made as material for a file of the
+ * same answer (`forFile`: a page, a PDF, a deck) hold no place and aren't drawn, while the answer runs and once it has saved
+ * a file that isn't a made picture: that file is the result, and its pictures stay in the Library. An answer that ends
+ * with no such file draws them after all, so nothing that was made and paid for is hidden.
+ */
+export function inlineOf<F extends TurnFile>(files: readonly F[], calls: readonly AnswerCall[]): { files: readonly F[]; calls: readonly AnswerCall[] } {
+  const filed = files.some(f => f.image === undefined)
+  const quiet = new Set(calls.filter(c => c.forFile === true && (c.live || filed)).map(c => c.call))
+  if (quiet.size === 0) return { files, calls }
+  return { files: files.filter(f => f.image === undefined || !quiet.has(f.image.call)), calls: calls.filter(c => !quiet.has(c.call)) }
+}
+
 /** "2 of 4 ready", while some are there and others still come; null otherwise. */
 export function readyWords(places: readonly Place[]): string | null {
   const ready = places.filter(p => p.state === 'ready').length

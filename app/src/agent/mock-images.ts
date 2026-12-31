@@ -5,9 +5,10 @@ import { rivieraFiles } from './demo-files'
 
 /**
  * `make` pictures of call `call`, coming in `order` (by place); the place in `missed` fails instead. `then`: the tools the
- * answer calls after them, for the file its pictures go in (a page, a PDF, a deck).
+ * answer calls after them, for the file its pictures go in (a page, a PDF, a deck). `forFile`: the call says they are
+ * material for that file, as the product's call can say.
  */
-export interface DemoImages { call: number; make: number; order: readonly number[]; missed?: { n: number; why: ImageNotMade }; then?: readonly string[] }
+export interface DemoImages { call: number; make: number; order: readonly number[]; missed?: { n: number; why: ImageNotMade }; then?: readonly string[]; forFile?: true }
 
 /** One picture after another. */
 const IMAGE_MS = 1200
@@ -18,7 +19,7 @@ export async function playImages(turnId: string, images: DemoImages | undefined,
   if (images === undefined || h.over()) return
   const files = rivieraFiles(images.call, images.make)
   const { call, width, height } = files[0]!.image
-  const shown = { type: 'images' as const, turnId, call, count: files.length, width, height }
+  const shown = { type: 'images' as const, turnId, call, count: files.length, width, height, ...(images.forFile === true ? { forFile: true as const } : {}) }
   h.emit({ ...shown, notMade: [] })
   for (const n of images.order) {
     await h.pause(IMAGE_MS)

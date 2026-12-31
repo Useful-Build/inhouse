@@ -1,11 +1,12 @@
 // The places of an answer's made pictures. Ways it can fail, written first: a picture lands in another's place, or in the
 // order it came instead of its own; a place waits for ever once the turn is over, or a failed one shows as waiting; a Stop
 // leaves empty places; two calls mix; a turn with its trace gone loses its pictures; the ratio's words say another shape;
-// Retry offers what can't help, or sends a refused prompt as it was.
+// Retry offers what can't help, or sends a refused prompt as it was; a picture made for a file takes a place in the chat, or
+// one that ended up in no file is hidden for good.
 import { describe, expect, it, test } from 'vitest'
 import { IMAGE_NOT_MADE } from '../../../shared/contract/images'
 import type { TurnFile } from '../../../shared/contract/runs'
-import { placesOf, readyWords, type AnswerCall } from './made-images'
+import { inlineOf, placesOf, readyWords, type AnswerCall } from './made-images'
 import { NOT_MADE_TEXT, retryWords, shapeWords } from './made-words'
 
 const file = (call: string, n: number, size = {}): TurnFile => ({ turnId: 't_1', fileId: `f_${call}${n}`, name: `${call}-${n}.png`, bytes: 1, contentType: 'image/png', image: { call, n, model: 'Muse Image 2.0', ...size } })
@@ -26,6 +27,28 @@ describe('placesOf', () => {
   })
   it("a picture's own size is its place's shape; until then it is the one asked for", () => {
     expect(placesOf([file('a', 1, { width: 1200, height: 800 }), file('a', 2)], [call('a', 3)]).map(p => [p.width, p.height])).toEqual([[1200, 800], [4, 5], [4, 5]])
+  })
+})
+
+describe('inlineOf: pictures made for a file of the same answer', () => {
+  const { image: _, ...page } = file('page', 1)
+  const drawn = (files: TurnFile[], calls: AnswerCall[]) => {
+    const inline = inlineOf(files, calls)
+    return { files: inline.files.map(f => f.fileId), places: said([...inline.files], [...inline.calls]) }
+  }
+  it('hold no place and draw no picture while the answer runs, and the answer\'s own pictures keep theirs', () => {
+    expect(drawn([file('m', 1), file('a', 1)], [call('m', 2, { forFile: true }), call('a', 2)])).toEqual({ files: ['f_a1'], places: ['a.1 f_a1', 'a.2 waiting'] })
+    expect(drawn([], [call('m', 2, { forFile: true })])).toEqual({ files: [], places: [] })
+  })
+  it('stay out once the file is saved: the file is the result', () => {
+    expect(drawn([file('m', 1), file('m', 2), page], [call('m', 2, { forFile: true, live: false })])).toEqual({ files: [page.fileId], places: [] })
+  })
+  it('are drawn after all when the answer ends with no file to hold them', () => {
+    expect(drawn([file('m', 1), file('m', 2)], [call('m', 2, { forFile: true, live: false })])).toEqual({ files: ['f_m1', 'f_m2'], places: ['m.1 f_m1', 'm.2 f_m2'] })
+  })
+  it('a call that says nothing is drawn as before, with a file beside it or not', () => {
+    const [files, calls] = [[file('a', 1), page], [call('a', 2)]]
+    expect(inlineOf(files, calls)).toEqual({ files, calls })
   })
 })
 

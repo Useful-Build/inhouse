@@ -60,6 +60,8 @@ export const MCP_LABELS: Readonly<Record<string, string>> = {
 }
 
 /** A script is its own step. `code_run` on the `apps` server (invocations.ts `CODE_RUN_TOOL`). */
+/** An image tool's step when its pictures go in a file the answer makes: the chat shows the file, so the step is all it says of them. */
+export const FILE_IMAGES_LABEL = 'Making images for your file'
 export const SCRIPT_LABEL = 'Working through your data'
 /** Code mode's listing of what a script can call (`code_describe` on the `apps` server). */
 export const DESCRIBE_LABEL = 'Checking what your tools can do'

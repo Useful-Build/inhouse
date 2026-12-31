@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import type { ImageNotMade } from '../../../../shared/contract/images.ts'
 import type { ImagesAsk, ImagesMade, ImagesRefused } from '../../../images/make.ts'
 import { dataOf } from '../../server/test-support.ts'
-import type { ToolDeps, ToolScope } from '../../server/tool.ts'
+import type { ImageScope, ToolDeps, ToolScope } from '../../server/tool.ts'
 import { z } from 'zod'
 import { IMAGE_MODEL_KEYS } from '../../../../shared/contract/settings-table.ts'
 import { NO_IMAGE_CHOICES, imageChoices, type ImageChoices } from '../../../../shared/image-models.ts'
@@ -25,14 +25,15 @@ const failed = (n: number, why: ImageNotMade, input?: string) => ({ n, name: `mu
 const made = (n: number) => ({ fileId: `f_${n}`, name: `mug-abc123-${n}.jpg`, bytes: 204_800, contentType: 'image/jpeg' })
 
 function door(result: ImagesMade | ImagesRefused = { made: [made(1)], failed: [] }, choices: ImageChoices | null = NO_IMAGE_CHOICES) {
-  const asks: { scope: ToolScope; ask: ImagesAsk }[] = []
+  const asks: { scope: ImageScope; ask: ImagesAsk }[] = []
   const cuts: (readonly string[])[] = []
+  const cutScopes: ImageScope[] = []
   const deps = {
     db: {} as D1Database,
-    images: { choices: async () => choices, make: async (scope: ToolScope, ask: ImagesAsk) => (asks.push({ scope, ask }), result), cutOut: async (_scope: ToolScope, images: readonly string[]) => (cuts.push(images), result) },
+    images: { choices: async () => choices, make: async (scope: ImageScope, ask: ImagesAsk) => (asks.push({ scope, ask }), result), cutOut: async (scope: ImageScope, images: readonly string[]) => (cutScopes.push(scope), cuts.push(images), result) },
   } satisfies ToolDeps
   return {
-    asks, cuts, call: (args: Record<string, unknown>) => makeImage.call(MakeImageInputSchema.parse(args), SCOPE, deps),
+    asks, cuts, cutScopes, call: (args: Record<string, unknown>) => makeImage.call(MakeImageInputSchema.parse(args), SCOPE, deps),
     cut: (args: Record<string, unknown>) => removeBackground.call(RemoveBackgroundInputSchema.parse(args), SCOPE, deps),
   }
 }
@@ -172,6 +173,21 @@ describe('what the agent reads', () => {
     expect(r.content[0]!.text).toContain('Made 2 pictures with FLUX 3.1.')
     expect(r.content[0]!.text).toContain('- inputs/mug-abc123-1.jpg (file_id: f_1, JPG, 200 KB)')
     expect(JSON.stringify(r)).not.toMatch(/base64|https:/)
+  })
+  it('pictures for a file: the call says so to what makes them, and reads that the chat shows the file and not the pictures', async () => {
+    const d = door({ made: [made(1), made(2)], failed: [] })
+    const [forFile, own] = [await d.call({ prompt: 'p', count: 2, for_file: true }), await d.call({ prompt: 'p', count: 2, for_file: false })]
+    expect(d.asks.map(a => a.scope)).toEqual([{ ...SCOPE, forFile: true }, SCOPE])
+    for (const a of d.asks) expect(a.ask).not.toHaveProperty('for_file')
+    expect(forFile.content[0]!.text).toContain("Made 2 pictures with FLUX 3.1. They're saved in the Library, and the chat shows the file you put them in, not the pictures: don't link or list the files, and don't copy them to outputs/. Open them in inputs/ to use in the file.\n- inputs/mug-abc123-1.jpg")
+    expect(own.content[0]!.text).toContain('The person sees them under your answer')
+    expect(dataOf(forFile)).toEqual(dataOf(own))
+    const one = door()
+    expect((await one.cut({ images: [REF], for_file: true })).content[0]!.text).toContain("Cut out 1 picture with")
+    expect((await one.cut({ images: [REF], for_file: true })).content[0]!.text).toContain("It's saved in the Library, and the chat shows the file you put it in, not the picture:")
+    await one.cut({ images: [REF] })
+    expect(one.cutScopes).toEqual([{ ...SCOPE, forFile: true }, { ...SCOPE, forFile: true }, SCOPE])
+    expect(RemoveBackgroundInputSchema.safeParse({ images: [REF], for_file: 'yes' }).success).toBe(false)
   })
   it('the ones that came and, by reason, the ones that did not', async () => {
     const r = await door({ made: [made(3)], failed: [failed(1, 'late'), failed(2, 'service'), failed(4, 'late')] }).call({ prompt: 'p', count: 4 })

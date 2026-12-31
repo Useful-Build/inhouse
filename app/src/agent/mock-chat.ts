@@ -419,7 +419,7 @@ export class ChatEngine {
     let stepN = 0
     // A script names the tools its steps call; their words come from the server's own function (U-18), so the demo
     // shows only a status the product can send. Before the first step the chat shows Thinking (screens/chat/status.ts).
-    const step = (tool: string, helper?: string) => stepEvents(turn.turnId, `${turn.turnId}.s${stepN++}`, tool, helper).forEach(ev => this.emit(run, ev))
+    const step = (tool: string, helper?: string) => stepEvents(turn.turnId, `${turn.turnId}.s${stepN++}`, tool, helper, s.images?.forFile === true ? { for_file: true } : undefined).forEach(ev => this.emit(run, ev))
     const ended = () => this.epoch !== myEpoch || turn.interrupt.signal.aborted || turn.hard.signal.aborted
     const written: { messageId: string; part: MessagePart; at: Instant }[] = []
     let n = 0

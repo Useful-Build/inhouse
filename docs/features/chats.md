@@ -606,11 +606,20 @@ Chat: what the agent made (S-50, S-51)
 Chat: pictures the agent makes
   Path:     an answer that uses the built-in `make_image` or `remove_background` tool; the demo: "Make four Riviera prints"
             (the third fails), "Make ten Riviera prints" and "Make two Riviera prints and put them on a page" (the
-            pictures come, then the answer goes on to the page they go in)
+            pictures are material for the page, so the chat draws none of them)
   Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-silk]` while it's covered,
             `[data-lifting]` as the silk goes; "Enlarge <name>", "Edit image <n>", "Download <name>", "Retry image <n>",
             "Show all <n>"; the viewer's `[data-viewer-foot]`; the status line's `[data-count]`
-  Expected: as soon as the call starts, a place per picture asked for shows under the status line ("Working on your
+  Expected: the rule for the picture-making motion (the places, the silk, the count and "Working on your images"): it
+            shows only for a picture that will stand in the chat as the answer's own result. Pictures the agent makes as
+            material for a file of the same answer (a page, a PDF, a deck; the agent says so on the call with
+            `for_file`) get no place, no silk and no count, and aren't drawn under the answer: the status line says the
+            plain step "Making images for your file" until they're in, the steps list keeps "Made images for your
+            file", the file's card is the result, and the pictures are in the Library like any other. If such an answer
+            ends without saving a file that isn't one of those pictures (the agent changed its mind, or the file
+            failed), the pictures are drawn under it after all, still, with no silk, so nothing that was made is
+            hidden. A call that doesn't say what its pictures are for is drawn as the answer's own, as follows.
+            As soon as the call starts, a place per picture asked for shows under the status line ("Working on your
             images"), at the shape asked for; drifting silk covers each place, one ribbon across the grid, and lifts off a
             picture once it can be drawn, whatever order they come in, with "2 of 4 ready" at the line's end; with less
             motion asked for the silk rests and a picture is simply there. The line says "Working on your images" only
@@ -646,12 +655,20 @@ Chat: pictures the agent makes
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
-            src/screens/chat/made-images.test.ts, src/screens/chat/status.test.ts (the image step's line ends with its
-            pictures: one, several, a second call, a refused one, inside a file's making), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
+            src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, all of them when the
+            answer ends with no file), src/screens/chat/status.test.ts (the image step's line ends with its
+            pictures: one, several, a second call, a refused one, inside a file's making, made for a file),
+            server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
+            words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
+            reads back), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
             what each OpenRouter error reads as, the bytes kept as they came), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
+  Gaps:     whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
+            measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
+            chat with their motion, as before; when it says it for a picture that was the answer and saves another
+            file too, that picture is only in the Library. A picture made for a file in one answer and used in a
+            later one is the first answer's own picture. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. When Muse's own key is

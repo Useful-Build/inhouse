@@ -13,7 +13,7 @@ import type { ImageFailure, ImagesMade, ImagesRefused } from '../../../images/ma
 import type { ImageRoute } from '../../../model/image-models.ts'
 import { CUTOUT_MODEL, IMAGE_ASPECTS, IMAGE_BACKGROUNDS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../../model/image-models.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
-import type { ToolHandler, ToolResult } from '../../server/tool.ts'
+import type { ImageScope, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 
 const MOST_REFERENCES = Math.max(...Object.values(IMAGE_MODELS).map(m => m.maxReferences))
 
@@ -35,6 +35,12 @@ const aspectWords = (c: ImageChoices) => ['The shape, width to height. Leave it 
 const PictureSchema = z.union([FileIdSchema, z.string().regex(/^outputs\/[^\\#]+$/).max(1024)])
 const PICTURE_WORDS = 'each a `file_id` (from library_search or an earlier picture; an attachment\'s starts its name in `inputs/`: `f_` and 22 characters) or the `outputs/` path of a picture you wrote in this answer. A file passed by its `outputs/` path is a working file: it isn\'t saved as one of your answer\'s files. PNG, JPEG or WebP.'
 
+/** What the pictures are for: the chat draws the answer's own pictures, and only the file of those made for one. */
+const FOR_FILE = z.boolean().optional()
+  .describe('true only when the pictures are material for a file you make in this same answer (a page, a PDF, a deck): the chat then shows that file and not the pictures. Leave it out when a picture is itself what the person asked for.')
+/** The call's scope with what it said its pictures are for. */
+const scoped = (scope: ToolScope, forFile: boolean | undefined): ImageScope => (forFile === true ? { ...scope, forFile: true } : scope)
+
 /** What a call may say. Which model makes it when it names none, and the quality, are the brand's (`imageChoices`), so neither is filled in here. */
 export const MakeImageInputSchema = z.strictObject({
   prompt: z.string().trim().min(1).max(4000)
@@ -47,6 +53,7 @@ export const MakeImageInputSchema = z.strictObject({
   quality: z.enum(IMAGE_QUALITIES).optional().describe(qualityWords(NO_IMAGE_CHOICES)),
   resolution: z.enum(IMAGE_RESOLUTIONS).optional().describe(resolutionWords(NO_IMAGE_CHOICES)),
   background: z.enum(IMAGE_BACKGROUNDS).optional().describe('GPT Image and Nano Banana only: transparent for a made object with nothing behind it. To cut out a real product, use remove_background.'),
+  for_file: FOR_FILE,
 })
 
 /** The options only some models take. */
@@ -69,6 +76,7 @@ export function makeImageInput(c: ImageChoices): z.ZodType {
 
 export const RemoveBackgroundInputSchema = z.strictObject({
   images: z.array(PictureSchema).min(1).max(CALL_IMAGES_MAX).describe(`The pictures to cut out, 1 to ${CALL_IMAGES_MAX}, ${PICTURE_WORDS}`),
+  for_file: FOR_FILE,
 })
 
 export const OFF_TEXT = 'No picture was made: an Admin has turned off making images in Settings, Models. Tell the person, and carry on without one.'
@@ -128,15 +136,21 @@ function failedWords(failed: readonly ImageFailure[], asked: number, model: { na
   return [...why, ...again].join(' ')
 }
 
-/** What came of a call: the files made, and plainly which of the pictures failed and why. `did`: what it does to a picture. */
-function madeWords(r: ImagesMade, model: { id: string; name: string; route: ImageRoute }, did: string): ToolResult {
+/**
+ * What came of a call: the files made, and plainly which of the pictures failed and why. `did`: what it does to a picture.
+ * `forFile`: the call said they go in a file, so the chat draws none of them.
+ */
+function madeWords(r: ImagesMade, model: { id: string; name: string; route: ImageRoute }, did: string, forFile: boolean): ToolResult {
   const why = failedWords(r.failed, r.made.length + r.failed.length, model)
   if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
   const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))
   const one = images.length === 1
   return answer(
-    `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
-    + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).`
+    `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. `
+    + (forFile
+      ? `${one ? "It's" : "They're"} saved in the Library, and the chat shows the file you put ${one ? 'it' : 'them'} in, not ${one ? 'the picture' : 'the pictures'}: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. Open ${one ? 'it' : 'them'} in inputs/ to use in the file.`
+      : `The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
+        + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).`)
     + `${r.failed.length === 0 ? '' : ` Not made: ${why} Say which.`}\n${images.map(i => `- ${i.path} (file_id: ${i.file_id}, ${i.type}, ${i.size})`).join('\n')}`,
     { model: model.id, images, ...(r.failed.length > 0 ? { not_made: r.failed } : {}) },
   )
@@ -159,7 +173,7 @@ export const makeImage: ToolHandler = tool({
       const able = on.filter(m => m.aspects.includes(aspect)).map(m => m.id)
       return refusal('invalid_arguments', `${NOTHING}: ${model.id} makes ${model.aspects.join(', ')}, not ${aspect}. Pick one of those${able.length === 0 ? `: no model that's on makes ${aspect}` : `, or a model that makes ${aspect}: ${able.join(' or ')}`}.`)
     }
-    const { model: _id, ...ask } = args
+    const { model: _id, for_file: forFile, ...ask } = args
     for (const option of OPTIONS) {
       if (ask[option] !== undefined && !model.takes.includes(option)) {
         const others = on.filter(m => m.takes.includes(option)).map(m => m.id)
@@ -174,12 +188,12 @@ export const makeImage: ToolHandler = tool({
     if (ask.mask !== undefined && ask.references.length === 0) return refusal('invalid_arguments', `${NOTHING}: a mask says what may change in a picture. Pass that picture as the first of the references.`)
     if (ask.mask !== undefined && ask.aspect !== undefined) return refusal('invalid_arguments', `${NOTHING}: an edit with a mask keeps the first reference's own shape. Leave aspect out.`)
     const gpt = GPT_IMAGE_KEYS.find(k => IMAGE_MODEL_OF[k] === model.id)
-    const r = await deps.images.make(scope, {
+    const r = await deps.images.make(scoped(scope, forFile), {
       ...ask, model,
       ...(gpt !== undefined ? { quality: ask.quality ?? choices.quality[gpt] } : {}),
       ...(model.takes.includes('resolution') ? { resolution: ask.resolution ?? choices.resolution } : {}),
     }, choices)
-    return 'refused' in r ? refusedWords(r, args.count, LESS) : madeWords(r, model, 'Made')
+    return 'refused' in r ? refusedWords(r, args.count, LESS) : madeWords(r, model, 'Made', forFile === true)
   },
 })
 
@@ -189,7 +203,7 @@ export const removeBackground: ToolHandler = tool({
     if (deps.images === undefined) throw new Error('remove_background: no image models in the MCP deps')
     const choices = await deps.images.choices()
     if (choices === null) return refusal('switched_off', OFF_TEXT)
-    const r = await deps.images.cutOut(scope, args.images, choices)
-    return 'refused' in r ? refusedWords(r, args.images.length, lessCutOuts(args.images.length)) : madeWords(r, CUTOUT_MODEL, 'Cut out')
+    const r = await deps.images.cutOut(scoped(scope, args.for_file), args.images, choices)
+    return 'refused' in r ? refusedWords(r, args.images.length, lessCutOuts(args.images.length)) : madeWords(r, CUTOUT_MODEL, 'Cut out', args.for_file === true)
   },
 })
