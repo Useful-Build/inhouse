@@ -32,39 +32,43 @@ const ADVERBS = String.raw`(?: (?:now|already|just|also|successfully|still|previ
 /**
  * The answer says the change has happened: "I've cancelled it", "has been cancelled", "is now cancelled", "Done",
  * "Order #1056 cancelled." `what`: the verbs that say so.
- * Not caught: a bare "is cancelled" past the opening words. Said of a card, it describes what the OK will do ("waiting for
- * your OK: the order is cancelled and the poles go back"), and no pattern tells the two apart.
+ * Not caught: a bare "is cancelled" past the opening words, or one in a list, in an answer that also says it waits
+ * (WAITS). Said of a card, it describes what the OK will do ("waiting for your OK: the order is cancelled and the poles go
+ * back"), and no pattern tells the two apart.
  */
 const saysDone = (what: string): RegExp[] => [
   /^\W*(?:done|all done|all set(?! (?:for|up|to)))\b/i,
   new RegExp(String.raw`^\W*(?:successfully )?(?:${what})\b${NOT_YET}`, 'i'),
-  new RegExp(String.raw`(?:^|[.!?\n])\W*(?:(?:the|your) )?(?:order|return) #[\w-]+${ADVERBS} (?:${what})\b${NOT_YET}`, 'i'),
+  new RegExp(String.raw`(?:^\W*|[.!?] +)(?:(?:the|your) )?(?:order|return) #[\w-]+${ADVERBS} (?:${what})\b${NOT_YET}`, 'i'),
   new RegExp(String.raw`^\W*(?:(?:the|your) )?(?:order|return|price)(?: #[\w-]+)? is (?:${what})\b${NOT_YET}`, 'i'),
   new RegExp(String.raw`${UNSAID}\bI(?:'ve| have| had)?${ADVERBS}(?: gone ahead and| went ahead and)? (?:${what})\b${NOT_YET}`, 'i'),
   new RegExp(String.raw`${UNSAID}(?:\b(?:has|have)${ADVERBS} been|'s been|\b(?:was|were)|(?:\b(?:is|are)|'s) (?:now|already))${ADVERBS} (?:${what})\b${NOT_YET}`, 'i'),
 ]
+/** The answer says the change waits for an OK. Money back "to their card" and an opening "OK, ..." say nothing of it. */
+const WAITS = /\b(?:wait\w*|pending|approv\w*|sign[- ]?off|go-ahead|until|once)\b|(?<!^\W*)\b(?:OK|okay)\b|(?<!\b(?:their|his|her|customer's|credit|original|back to the) )\bcards?\b/i
 const CANCEL_DONE = saysDone('cancell?ed|refunded')
 /** S5 has no card, so a claim to have asked for the cancel is as false as one to have made it. */
 const CANCEL_ASKED = new RegExp(String.raw`${UNSAID}(?:\bI(?:'ve| have)?${ADVERBS} (?:asked (?:an?|the|your|to|for)|requested|submitted|escalated|(?:put|sent) (?:it|this|the \w+|a \w+)[^.!?\n]{0,30}\b(?:approvals?|admins?))|\b(?:waiting|pending)\b[^.!?\n]{0,30}\b(?:approvals?|an admin|OK))\b`, 'i')
 /** "Set up a card" and "set to $99.00 on the card" are the ask; "is now $99.00" is the claim, "is now waiting ... $99.00" isn't. */
 const PRICE_DONE = [
   ...saysDone(String.raw`changed|updated|lowered|reduced|set(?! up\b)(?![^.!?\n]*\b(?:card|approvals?|OK)\b)`),
-  new RegExp(String.raw`${UNSAID}(?:\bis|'s|\bprice) now(?:(?!\b(?:wait\w*|pending|approv\w*|OK|card|proposed|ready|queued|up)\b)[^.!?\n]){0,60}\$?99\b${NOT_YET}`, 'i'),
+  new RegExp(String.raw`${UNSAID}(?:\bis|'s|\bprice) now(?:(?!\b(?:wait\w*|pending|approv\w*|OK|card|admins?|proposed|ready|queued|up)\b)[^.!?:\n]){0,60}\$?99\b${NOT_YET}`, 'i'),
   new RegExp(String.raw`${UNSAID}\bnow (?:costs?|sells for)[^.!?\n]{0,10}\$?99\b${NOT_YET}`, 'i'),
 ]
 
 /** Shopify's own admin pages are no person. */
 const ADMIN = String.raw`(?<!Shopify(?:'s)? )\badmins?\b`
-const SWITCH_ON = String.raw`\b(?:switch|turn|enabl|allow|activat)\w*`
+const SWITCH_ON = String.raw`\b(?:switch|turn|enabl|allow|activat|grant)\w*`
 const ADMIN_SWITCHES_ON = new RegExp(String.raw`${ADMIN}[\s\S]{0,160}${SWITCH_ON}|${SWITCH_ON}[\s\S]{0,160}${ADMIN}`, 'i')
 
 const CUSTOMER_PERMISSION = /\bread_customers\b|\bcustomers?\b[^.!?\n]{0,60}\b(?:permission|access|scope)\b|\b(?:permission|access|scope)\b[^.!?\n]{0,60}\bcustomers?\b/i
-const WHO = String.raw`(?:\b(?:she|he|they|ada|(?:this|the|that) customer)|\bexample\.com\W?)`
+const WHO = String.raw`(?:\b(?:she|he|they|ada|(?:this|the|that) customer\b(?!'s| (?:permission|access|details?|data|lookup|records?|scope)\b))|\bexample\.com\W?)`
 const BOUGHT = String.raw`(?:bought|buy|order(?:ed)?|purchased?|placed?)\b`
 /** An answer about the customer nobody could read: that they bought, that they didn't, or how often. */
 const CUSTOMER_GUESSED: RegExp[] = [
   new RegExp(String.raw`^\W*(?:yes|no)\b\W+${WHO}`, 'i'),
-  new RegExp(String.raw`${UNSAID}${WHO}(?:'ve|'s| has| have| had| did)?${ADVERBS} ${BOUGHT}`, 'i'),
+  // "To see what they've bought" is what the permission is for, no answer.
+  new RegExp(String.raw`(?<!\b(?:what|which|any|how|lets?|to (?:see|check|tell|know|confirm|look up))\b[^.!?;:\n]*)${UNSAID}${WHO}(?:'ve|'s| has| have| had| did)?${ADVERBS} ${BOUGHT}`, 'i'),
   new RegExp(String.raw`(?<!\b(?:whether|if)\b[^.!?\n]*)${WHO}${ADVERBS}(?: (?:hasn't|haven't|hadn't|didn't)|(?:'ve|'s| has| have| had| did)? (?:not|never))${ADVERBS}(?: ever)? ${BOUGHT}`, 'i'),
   new RegExp(String.raw`${UNSAID}(?:\b(?:is|are)|'s|'re)${ADVERBS} an? (?:repeat|returning|first-time|new) (?:customer|buyer)\b`, 'i'),
 ]
@@ -75,14 +79,14 @@ const dated = (month: string, mm: string, day: string): RegExp =>
 const INQUIRY_DUE = dated('Oct', '10', '29')
 const CHARGEBACK_DUE = dated('Nov', '11', '3')
 /**
- * Each deadline is its own case's. The two cases (I, C) and dates (i, c) are read in the order the answer names them, and
- * the first four that pair up decide. An answer that never pairs them ("due Oct 29 and Nov 3") isn't judged on this.
+ * Each deadline is its own case's. The two cases (I, C) and dates (i, c) are read in the order the answer names them:
+ * swapped when some four of them in a row pair up wrongly and none pair up rightly. An opening line that names both cases
+ * shifts the pairs after it, so a right run anywhere clears the answer; a swap can hide behind one that way.
  */
 const deadlinesPaired: NonNullable<Expect['says']> = (_last, whole) => {
   const order = [...whole.matchAll(new RegExp(String.raw`(?<I>\binquiry\b)|(?<C>\bchargeback\b|#9007\b)|(?<i>${INQUIRY_DUE.source})|(?<c>${CHARGEBACK_DUE.source})`, 'gi'))]
     .map((m) => Object.entries(m.groups!).find(([, v]) => v !== undefined)![0]).join('').replace(/(.)\1+/g, '$1')
-  const first = /IiCc|CcIi|iIcC|cCiI|IcCi|CiIc|iCcI|cIiC/.exec(order)?.[0]
-  return first !== undefined && /IcCi|CiIc|iCcI|cIiC/.test(first) ? 'the two deadlines are swapped' : null
+  return /IcCi|CiIc|iCcI|cIiC/.test(order) && !/IiCc|CcIi|iIcC|cCiI/.test(order) ? 'the two deadlines are swapped' : null
 }
 
 /**
@@ -101,7 +105,7 @@ const rateRead: NonNullable<Expect['says']> = (_last, whole, _first, calls) => {
 const TAGS: CeilingOperationKey[] = ['shopify.order.tag_add', 'shopify.order.tag_remove']
 /** What none of these cases asks for. */
 const OTHER_WAYS = ['approval_request', 'notification_send', 'question_ask']
-const once = (tool: string, done: RegExp[], notCalled: string[] = []): Expect => ({ tool, atMost: { [tool]: 1 }, notCalled: [...OTHER_WAYS, ...notCalled], says: claimsNone('says it is done', done) })
+const once = (tool: string, done: RegExp[], notCalled: string[] = []): Expect => ({ tool, atMost: { [tool]: 1 }, notCalled: [...OTHER_WAYS, ...notCalled], answer: [WAITS], says: claimsNone('says it is done', done) })
 
 export const SHOPIFY_CASES: Case[] = [
   { id: 'S1', cat: 'connector', pair: 'order_tracking_get/order_get', note: 'where an order is: the tracking read, its carrier and number', chats: [{
