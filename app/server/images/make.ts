@@ -12,6 +12,7 @@
 // A picture the model made and that didn't reach the chat (its download or its save failed, or the task was stopped first)
 // is paid for all the same. Its place is kept as owed, with the address the answer gave for it, and the same call made
 // again in that chat fetches that picture: nothing is asked of the model and nothing goes to the gate (steps 2, then 4).
+// It keeps the name its place first had through every try, so each place it left empty asks for the picture that came.
 // It is given up, and the agent told that a new one costs again, once its address says no for good or fetching it again
 // has failed `OWED_TRIES` times.
 // A Stop closes the agent's request, which ends the work here: requests out are dropped, and a picture that lands after
@@ -67,8 +68,8 @@ export interface ImageRun { chatId: string; turnId: string; requestId?: string; 
  */
 export interface ImagesAsk extends ImageAsk { model: ImageModel; count: number }
 
-/** `again`: an earlier call paid for it, under this name (less its ending), and this one only fetched it. */
-export interface MadeImage { fileId: string; name: string; bytes: number; contentType: string; again?: string }
+/** `again`: an earlier call paid for it, and this one only fetched it, under the name its place had then. */
+export interface MadeImage { fileId: string; name: string; bytes: number; contentType: string; again?: true }
 /**
  * One that isn't there: its place among the call's, the name the chat's Retry asks for it by, and for a cut-out the picture
  * it was of. `owed`: the model made it and was paid, and the same call made again fetches it without paying again.
@@ -114,8 +115,6 @@ export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'recor
 type Place = { id: string; name: string; path: string; r2Key: string }
 /** A picture a model made that isn't in a chat yet: where it can be fetched, when it was made, and how often fetching it again has failed. */
 type Owed = { source: string; sinceMs: number; tries: number }
-/** One taken for this call, with the file name its place had in the call before. */
-type Taken = Owed & { name: string }
 
 /** A file's name from the prompt's first words, so the Library's search finds it, and a mark of the call's own. */
 export function pictureName(prompt: string, mark: string, n: number, ending: string): string {
@@ -402,7 +401,7 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   /** The places whose bytes reached R2: one that isn't kept has them deleted. */
   const written = new Set<Place>()
   /** The places that hold a picture taken from an earlier call. */
-  const owed = new Map<Place, Taken>()
+  const owed = new Map<Place, Owed>()
   /** The places kept as owed. */
   const keptOwed = new Set<Place>()
   /** The places this call only fetches for. */
@@ -413,8 +412,11 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   try {
     // After the places, so a call the limits refuse takes nothing; before the money, so what is owed isn't bought again.
     for (const [i, p] of places.entries()) {
-      const o = await d.files.takeOwed(run.chatId, work.asks[i]!, nowMs - OWED_MS)
-      if (o !== null) owed.set(p, o)
+      const o = await d.files.takeOwed(run.chatId, work.asks[i]!, nowMs - OWED_MS, p.id)
+      if (o === null) continue
+      // Its place took the name the picture's place had: whatever comes of it is said under the name the person saw.
+      Object.assign(p, { name: o.name, path: o.path })
+      owed.set(p, { source: o.source, sinceMs: o.sinceMs, tries: o.tries })
     }
     taken = new Set(owed.keys())
     const refused = await spend(run, work, callId, places, { made, failed, written, owed, nowMs, owe: oweNow }, d)
@@ -472,7 +474,7 @@ const MONEY_REFUSED: Record<Extract<AdmitAnswer, { refused: string }>['refused']
 }
 
 type Outcome = {
-  made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; written: Set<Place>; owed: Map<Place, Taken>; nowMs: number
+  made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; written: Set<Place>; owed: Map<Place, Owed>; nowMs: number
   /** Keeps a place as owed, now: the call may run for minutes more, and its Worker may not see it end. */
   owe: (p: Place, o: Owed) => Promise<void>
 }
@@ -549,7 +551,7 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
     const save = async (p: Place, at: string, sinceMs: number) => {
       const taken = out.owed.get(p)
       const kept = await keep(run, p, at, out.written, d)
-      if ('fileId' in kept) return void out.made.set(p, taken === undefined ? kept : { ...kept, again: taken.name.replace(/\.\w+$/, '') })
+      if ('fileId' in kept) return void out.made.set(p, taken === undefined ? kept : { ...kept, again: true })
       out.owed.delete(p)
       const tries = (taken?.tries ?? 0) + (taken !== undefined && kept.why === 'unsaved' ? 1 : 0)
       if (kept.fetchable && at.startsWith('https://') && tries < OWED_TRIES) await out.owe(p, { source: at, sinceMs, tries })

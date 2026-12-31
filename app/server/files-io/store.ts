@@ -205,19 +205,22 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
-     * Takes the chat's oldest owed picture that was asked for as `ask` and made since `sinceMs`: its address, when it
-     * was made, how often fetching it again has failed, and the file name its place had. The row goes in the same
-     * statement, so two calls at one moment can't both fetch the same picture. Null when none is owed.
+     * Takes the chat's oldest owed picture that was asked for as `ask` and made since `sinceMs`, for the place `intoId`.
+     * The place gets the name and path that picture's place had: the name the person saw where it stayed empty, and asks
+     * for it again by. The owed row goes in the same batch, so two calls at one moment can't both fetch the same
+     * picture. Its address, when it was made, how often fetching it again has failed, and that name and path; null when
+     * none is owed.
      */
-    async takeOwed(chatId: string, ask: string, sinceMs: number): Promise<{ source: string; sinceMs: number; tries: number; name: string } | null> {
-      const r = await first<{ ai_source: string; created_at_ms: number; ai_tries: number | null; name: string }>(db, stmt(
-        `DELETE FROM chat_files WHERE id = (
-           SELECT id FROM chat_files WHERE chat_id = ? AND ai_ask = ? AND ai_source IS NOT NULL AND created_at_ms >= ? AND state = 'pending' AND turn_id IS NULL
-           ORDER BY created_at_ms, id LIMIT 1)
-         RETURNING ai_source, created_at_ms, ai_tries, name`,
-        chatId, ask, sinceMs,
-      ))
-      return r === null ? null : { source: r.ai_source, sinceMs: r.created_at_ms, tries: r.ai_tries ?? 0, name: r.name }
+    async takeOwed(chatId: string, ask: string, sinceMs: number, intoId: string): Promise<{ source: string; sinceMs: number; tries: number; name: string; path: string } | null> {
+      const oldest = `SELECT id FROM chat_files WHERE chat_id = ? AND ai_ask = ? AND ai_source IS NOT NULL AND created_at_ms >= ? AND state = 'pending' AND turn_id IS NULL
+           ORDER BY created_at_ms, id LIMIT 1`
+      const which = [chatId, ask, sinceMs] as const
+      const [, taken] = await runBatch(db, [
+        stmt(`UPDATE chat_files SET (name, path) = (SELECT name, path FROM chat_files WHERE id = (${oldest})) WHERE id = ? AND state = 'pending' AND EXISTS (${oldest})`, ...which, intoId, ...which),
+        stmt(`DELETE FROM chat_files WHERE id = (${oldest}) RETURNING ai_source, created_at_ms, ai_tries, name, path`, ...which),
+      ])
+      const r = (taken?.results as { ai_source: string; created_at_ms: number; ai_tries: number | null; name: string; path: string }[] | undefined)?.[0]
+      return r === undefined ? null : { source: r.ai_source, sinceMs: r.created_at_ms, tries: r.ai_tries ?? 0, name: r.name, path: r.path }
     },
 
     /** How many pictures the brand's models made since `dayFrom`, the ones being made now included. */

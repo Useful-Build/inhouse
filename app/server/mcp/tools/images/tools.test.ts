@@ -193,12 +193,12 @@ describe('what the agent reads', () => {
     const gone = await door({ made: [], failed: [{ ...failed(1, 'unsaved'), again: true }] }).call({ prompt: 'p' })
     expect(gone.content[0]!.text).toContain("\"mug-abc123-1\" (1 of 1): it is a picture an earlier call made and paid for, and it can't be fetched any more. This call charged nothing, but making a new one costs again: tell the person, and make one only if they ask.")
   })
-  it('a picture that was only fetched is said so by the name the person knows, so no new one is said to be made, paid for or wanted', async () => {
-    const one = await door({ made: [{ ...made(1), again: 'mug-0a1b2c-1' }], failed: [] }).call({ prompt: 'p' })
-    expect(one.content[0]!.text).toContain("in outputs/ from the next one). \"mug-abc123-1.jpg\" is \"mug-0a1b2c-1\", which an earlier call made and paid for and couldn't save: fetched now, with nothing new charged. If the person asks for that earlier name again, the picture is already here: say so, and make another only if they want a new one.\n- inputs/")
-    const some = await door({ made: [{ ...made(1), again: 'mug-0a1b2c-1' }, made(2), { ...made(3), again: 'mug-0a1b2c-2' }], failed: [] }).call({ prompt: 'p', count: 3 })
-    expect(some.content[0]!.text).toContain("\"mug-abc123-1.jpg\" is \"mug-0a1b2c-1\", \"mug-abc123-3.jpg\" is \"mug-0a1b2c-2\", which an earlier call made and paid for")
-    expect(some.content[0]!.text).toContain('asks for one of those earlier names again')
+  it('a picture that was only fetched is said so, under the name it keeps, so no new one is said to be made, paid for or wanted', async () => {
+    const one = await door({ made: [{ ...made(1), again: true }], failed: [] }).call({ prompt: 'p' })
+    expect(one.content[0]!.text).toContain("in outputs/ from the next one). \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already here: say so, and make another only if they want a new one.\n- inputs/")
+    const some = await door({ made: [{ ...made(1), again: true }, made(2), { ...made(3), again: true }], failed: [] }).call({ prompt: 'p', count: 3 })
+    expect(some.content[0]!.text).toContain("\"mug-abc123-1.jpg\", \"mug-abc123-3.jpg\" are pictures an earlier call made and paid for")
+    expect(some.content[0]!.text).toContain('asks for one of them again by that name, it is already here')
     expect((await door().call({ prompt: 'p' })).content[0]!.text).not.toContain('earlier call')
   })
   it('a refused prompt is a plain refusal, not to be sent again', async () => {

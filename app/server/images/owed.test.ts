@@ -107,8 +107,8 @@ describe('the same call made again (failures 1 and 3)', () => {
     expect(await owed()).toEqual([{ ai_source: FIRST, state: 'pending', turn_id: null, bytes: 0, created_at_ms: NOW }])
     const before = w.rpc.calls.length
     const second = done(await makeImages(run(), ask(), w.d))
-    // `again`: the name the person saw on the place that stayed empty.
-    expect(second).toEqual({ made: [{ fileId: expect.any(String) as string, name: expect.stringMatching(/-1\.jpg$/) as string, bytes: expect.any(Number) as number, contentType: 'image/png', again: first.failed[0]!.name }], failed: [] })
+    // Under the name the person saw on the place that stayed empty, not one of this call's own.
+    expect(second).toEqual({ made: [{ fileId: expect.any(String) as string, name: `${first.failed[0]!.name}.jpg`, bytes: expect.any(Number) as number, contentType: 'image/png', again: true }], failed: [] })
     expect(w.sent).toHaveLength(1)
     // Of the gate, nothing: the chat is told of the place and the file, and that is all.
     expect(w.rpc.calls.slice(before).map(c => c.method)).toEqual(['imagesNoted', 'emitTurnFile'])
@@ -124,6 +124,23 @@ describe('the same call made again (failures 1 and 3)', () => {
     for (const _ of [1, 2]) expect(await makeImages(run(), ask(), w.d)).toEqual({ made: [], failed: [notSaved({ owed: true, again: true })] })
     expect(again(await makeImages(run(), ask(), w.d))).toEqual([true])
     expect([w.sent.length, admitted(w), booked(w)]).toEqual([1, [10_000], [10_000]])
+  })
+  it('keeps the name the person first saw through every try, so a Retry of any place that stayed empty names the picture that came', async () => {
+    const w = world(failing(FIRST, 3))
+    const { name } = done(await makeImages(run(), ask(), w.d)).failed[0]!
+    const kept = () => db.prepare('SELECT name, path FROM chat_files WHERE chat_id = ?').bind(chatId).all()
+    for (const _ of [1, 2]) {
+      expect(done(await makeImages(run(), ask(), w.d)).failed.map(f => f.name)).toEqual([name])
+      expect((await kept()).results).toEqual([{ name: `${name}.jpg`, path: `outputs/${name}.jpg` }])
+    }
+    expect(done(await makeImages(run(), ask(), w.d)).made.map(m => m.name)).toEqual([`${name}.jpg`])
+    expect((await kept()).results).toEqual([{ name: `${name}.jpg`, path: `outputs/${name}.jpg` }])
+    expect(w.rpc.callsOf('emitTurnFile').map(c => c.args[1])).toEqual([`outputs/${name}.jpg`])
+  })
+  it('each of two that were not saved comes back under its own name', async () => {
+    const w = world((_at, nth) => (nth > 0 ? 200 : 502))
+    const names = done(await makeImages(run(), ask({ count: 2 }), w.d)).failed.map(f => `${f.name}.jpg`)
+    expect(done(await makeImages(run(), ask({ count: 2 }), w.d)).made.map(m => m.name).sort()).toEqual(names.sort())
   })
   it('is given up after 3 tries that failed, and only the call after that buys a new one', async () => {
     const w = world(failing(FIRST, 4))
