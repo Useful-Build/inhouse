@@ -372,10 +372,11 @@ one is.
   and ops sends an Admin invite after the switch.
 
 ### 1. Freeze and approve
-1. Pause the brand and switch its routines off ("Pause a brand", above). Run no person deletion until the restore is over.
+1. Pause the brand ("Pause a brand", above). In Routines, write down which ones are on, then switch them off: nothing switches
+   them back on by itself. Run no person deletion until the restore is over.
 2. **Only for a drill, pick the time.** Retention runs inside the Worker at 03:30 UTC. Nothing turns it off, a pause included.
    Start after one night's run has finished and end step 5 before the next. A real restore doesn't wait. If a nightly run
-   lands in the middle of it, step 5 refuses: start again from step 2 with a new copy.
+   lands in the middle of it, step 4 or 5 refuses: once that run has finished, start again from step 2 with a new copy.
 3. Get an Admin's approval **in writing** (email, or a message from the brand to Inhouse support). Save the message. Step 4
    names that Admin as `approvedBy`, so the approval must exist before it runs.
 4. Pick the backup id and write down why. Take the newest good one.
@@ -401,9 +402,17 @@ one is.
 - It makes a new D1, `inhouse-house-restore-r<run>-<attempt>`. It won't start while an earlier `inhouse-house-restore-*` copy
   exists: delete that one by hand first (it holds brand data that later deletions don't reach).
 - It only reads the live database, writes to R2 only under `restore/<restoreId>/` and rewinds no Durable Object.
-- It deletes nothing from the live bucket. Step 3 repeats the deletions logged since the backup, and if one would remove a live
-  R2 object, the drill stops and names the key. It may already be gone from the bucket: check. Those deletions belong to the
-  switch.
+- It can't go on with a copy it stopped on. Wherever a step below says to run something again or to start again, delete the copy
+  by hand and dispatch the drill again.
+- You give it both ids before the copy exists: use people who were already Admins at the backup. If one is wrong, step 4 refuses
+  `not_admin` and the summary lists the ids that work.
+- It deletes nothing from the live bucket. Step 3 repeats the deletions logged since the backup, and if one would remove an R2
+  object that's still there, the drill stops ("the replay would delete ... live R2 object(s)") and names the first key. Look in
+  the bucket's `deletion-log/` for an entry since the backup that lists that exact key under `removed`, in `keys` (a `small/...`
+  key is a picture's small copy: look for the key after `small/`).
+  - **An entry lists it, and the object is still there:** it's left over from that deletion. Get an Admin's written approval,
+    delete it by hand, with every other key of that entry that's still there. Then delete the copy and dispatch again.
+  - **No entry lists it:** don't delete it, it may be in use. Stop and ask the orchestrator.
 - It ends after step 5, and its summary says what the switch would do. The switch is separate, with its own approval.
 
 ### 2. Snapshot, write and prove (`app/ops/backup/restore.ts`)
@@ -426,9 +435,9 @@ If it refuses:
 | Refusal | What it means | What to do |
 |---|---|---|
 | `migration_mismatch` | The copy's migrations aren't the backup's. It names each one missing or extra (the order they were applied in doesn't matter) | Make a new copy with exactly the manifest's list |
-| `schema_mismatch` | The migrations agree, but the named tables, indexes or triggers differ (comments, spacing and order don't count). A migration file was edited after the brand applied it, the order gave another result, or a database was changed by hand | Compare the named objects' `sql` in `sqlite_master` with the live database's, make the fresh copy match and run it again |
+| `schema_mismatch` | The migrations agree, but the named tables, indexes or triggers differ (comments, spacing and order don't count). A migration file was edited after the brand applied it, the order gave another result, or a database was changed by hand | Compare the named objects' `sql` in `sqlite_master` with the live database's, make the fresh copy match and run it again. The drill builds its own copy, so there it refuses again until the cause is fixed: stop and ask the orchestrator. The same if the live database is lost |
 | `tables_mismatch`, `columns_mismatch` | A table, search index or column is in the backup or the copy, but not in both | Make a new copy. If it refuses again, use another backup |
-| `manifest_invalid` | The backup's manifest can't be used: it can't be read, a field is missing or wrong (a migration list that's missing or out of order included), it carries another backup's id, it names a key that isn't one of the table's columns, or it lists a part under the wrong name | Use another backup, or take a new one if the live database can be read |
+| `manifest_invalid` | The backup's manifest can't be used: it can't be read, a field is missing or wrong (a migration list that's missing or out of order included), it carries another backup's id, it names a key that isn't one of the table's columns, or it lists a part under the wrong name | Use another backup |
 | `part_...`, `table_sha256` | A file of the backup is missing or damaged | Use another backup |
 
 A backup without a schema fingerprint skips the `schema_mismatch` check. The others still run.
@@ -503,8 +512,10 @@ run wrote the record: stop the other run, then run the reconcile again.
   Never hand-INSERT a row into the copy. If that query returns nothing, see the next item.
 - **Replay stopped on `last_admin`.** The replay deletes a person the same way person deletion does, and person
   deletion refuses the last active Admin. If the replay stops on `last_admin`, the brand has no other Admin in the
-  copy. Don't skip it. Have the Admin make a second Admin (or invite one), run the reconcile again, then
-  go on. If the copy has no active Admin at all, step 4 takes `m_system` as both the
+  copy: its Admins now joined after the backup. Don't skip it. In Settings on the live app, have an Admin make someone an Admin
+  who was already on the team at the backup (an invite doesn't help, the copy doesn't get new people). Then start again from
+  step 2: running only the reconcile again doesn't see that change. If the live database is lost, stop and ask the orchestrator.
+  If the copy has no active Admin at all, step 4 takes `m_system` as both the
   actor and `approvedBy`, but only then, and you record why in writing. Send the brand's owner an Admin invite once the
   switch is done.
 - **Replay stopped** (`replay_stopped`: a store is `busy`, or `last_admin` above). Fix the cause, then run the
@@ -526,6 +537,13 @@ in the same batch (and sets `do_gen` back to -1, so nothing is claimed until the
 switch), and the record becomes `restored`. A record from before the hold existed (`outbox: 'p8b_pending'`)
 is refused: run the reconcile again first.
 
+`not_admin` means one of the two ids isn't an active Admin in the copy: pick them with the query under "The operator and the
+approver" in step 3.
+
+`replay_stale` means a deletion was logged after the replay read the log, usually by the nightly retention run (03:30 UTC).
+Nothing was confirmed. Wait until `deletion-log/` in the bucket has stopped growing, run the reconcile again, then the
+confirm (with the drill: delete the copy and dispatch again).
+
 `members_unreviewed` means the live database couldn't be read, so some audit lines are lost. Follow "When the live database is
 lost", after step 6.
 
@@ -535,7 +553,8 @@ anything but `{ ok: true }`. It refuses on `deletion_after_replay` (a deletion w
 log) and `audit_after_snapshot` (the live database wrote an audit line after the snapshot). Either means the brand wasn't
 frozen, or a nightly run landed in between. Start again from step 2 with a new copy.
 
-A drill ends here.
+**A drill ends here**, or wherever you give it up. Delete the copy by hand, switch the routines you wrote down in step 1 back
+on, and resume the brand.
 
 ### 6. Switch
 **6a. Erase again.** A backup from before a Shopify erasure still holds the customer's details, and the replay doesn't know
@@ -553,20 +572,26 @@ says all is well while Shopify's 30 days run out.
 2. For each `requestId`, copy its whole `privacy_requests` row from the live database, over the restored one if there is one.
    A closed request comes across closed.
 3. Check that `SELECT id, status, due_at_ms FROM privacy_requests` gives the same rows on both.
-4. If the live database is lost, ask the merchant which requests were made since the backup. Write them in the private ops
-   record with their due dates and work from there.
+4. If the live database is lost, items 2 and 3 can't be done. Take the requests item 1 lists and the ones the brand's owner
+   named, write them in the private ops record with their due dates and work from there.
 
 **6c. Switch.** Run step 5's check again, then point the deployment's D1 binding at the copy: a new Worker version with
 the new database id, through the ops repo's deploy. **Not automated yet:** no workflow can do that today, because the house
-release refuses any database but its own. It takes a reviewed change to the ops repo and Wasim's OK, so plan for that time
-while the brand is paused.
+release refuses any database but its own, and none runs step 5's check alone on a copy that's already there. Both take a
+reviewed change to the ops repo and Wasim's OK: ask the orchestrator, and plan for that time while the brand is paused.
 
 **6d. Resume the brand.** If the live database was lost, first do what "When the live database is lost" lists for before Resume.
 
 **6e. After Resume.**
 1. Run the store check (Run now). Today stays on the backup's day until a new check has run.
-2. The routines you switched off for the freeze are on again, as the backup had them. Switch off any that should stay off.
-3. If you erased again in 6a: have an Admin say on each card you wrote down whether it went out, and wait until each question
+2. Open Routines and compare it with the list of the ones that were on (step 1, or step 11 after a lost database). Switch on
+   each one on that list that's off, and switch off any that should stay off. After a normal restore most are on already, as the
+   backup had them. After a lost database they're all still off, because you switched them off on the new one.
+3. Every "Always allow" ended with the restore, a routine's too, and none comes back by itself. The next change asks for approval,
+   and people can allow it again on that card.
+4. Go through the cards that say "Needs a check" (the record lists them in `reconcile.outbox.held`). The person who approves that
+   card, or an Admin, looks in the tool and says on the card whether it went out.
+5. If you erased again in 6a: have an Admin say on each card you wrote down whether it went out, and wait until each question
    has closed by itself, up to 7 days after it was asked. Retention removes that task on the night after, and the other tasks
    at its next run. Then run the two deletes of "Erase a customer's details" step 4 again, and do its step 6.
 
@@ -574,11 +599,12 @@ while the brand is paused.
 list work. A person deleted after the backup is still gone. The audit log runs unbroken: ids continue past the backup's
 last line. The operator records the restore in the rehearsal record and the incident notes.
 
-**Roll back.** Before the switch, the live database is as it was. In the live bucket, the replay may have removed files the
-deletion log says were already deleted, and nothing else. Delete the target database, and keep the `restore/<restoreId>/`
+**Roll back.** Before the switch, the live database is as it was. In the live bucket, the replay (or you, by hand) may have
+removed files the deletion log says were already deleted, and nothing else. Delete the copy, and keep the `restore/<restoreId>/`
 prefix as the record (it expires with the backups, after 30 days). After the switch and **before Resume**, redeploy the
 previous release's database binding: nobody could approve anything in between. Files a nightly run (03:30 UTC) removed since
-the switch don't come back, and the old database may still list them.
+the switch don't come back, and the old database may still list them. Either way, then switch the routines from step 1 back on
+and resume the brand. If the live database is lost, there's nothing to go back to: keep the brand paused and ask the orchestrator.
 
 **After Resume, don't point back at the old database.** It doesn't know what happened on the new one. A card that waited at
 the switch, and was approved and sent since, is waiting there again, and a person can approve the same refund twice. Treat it
@@ -594,14 +620,14 @@ as a new restore: start at step 1 with a backup of the database in use. If it ca
 5. List what else was written since the confirm, with step 2's query and `member.removed`, `member.role_changed`,
    `permission.revoked`, `slack.linked`, `slack.unlinked`, `privacy.requested`, `privacy.closed` and `action.sent` as the
    actions. Do the member changes again in Settings, end those permissions again, and have those people unlink Slack or link it
-   again. Carry the privacy requests over as in step 6. For an `action.sent` whose card isn't in the old database, tell the person who asked
-   that it went out, so nobody asks for it again.
-6. Resume the brand.
+   again. Carry the privacy requests over as in 6b. For an `action.sent` whose card isn't in the old database, tell the person
+   who asked that it went out, so nobody asks for it again.
+6. Switch the routines from step 1 back on: on the old database they're still off. Then resume the brand.
 
 ### When the live database is lost
 Lost means that a direct query on it fails too, not only the app. Nothing can check that for you: "lost" is your word, and
 calling a short outage a loss throws away changes. **If the live database answers at any point below, stop** and do a normal
-restore from step 2: then nothing is lost.
+restore from step 1, which starts with the pause: then nothing is lost.
 
 **What's lost.** Everything after the backup, except the audit lines up to the last daily copy (02:00 UTC). Someone removed or
 made a Member after that copy has their old access back in the restored database, and nothing in it says so. So the brand's
@@ -638,7 +664,8 @@ runs now. A brand has no tool for it: stop and ask the orchestrator.
 8. Take everyone you left off the list out of the sign-in policy too ("Remove a member", step 2).
 9. **Second run.** Delete the first copy by hand. Try one read of the live database (`SELECT MAX(id) FROM audit_log`): if it
    answers, stop. If not, dispatch the drill again with the same backup and commit, `live_lost`, the list as
-   `reviewed_members`, and two Admins from the list as `operator_id` and `approved_by`. It does steps 2 to 5:
+   `reviewed_members`, the Admin who approved in writing as `approved_by` and an Admin as `operator_id` (it can be the same
+   person). Both must be Admins on the list: if the approver isn't, get the written approval from one who is. It does steps 2 to 5:
    - The confirm applies the list in the same write, with an audit line for each change. The record keeps the list and what it
      changed (`reconcile.confirm.review`). Check who was removed and who was made a Member against the owner's answer.
    - `checkBeforeSwitch` still checks the deletion log. It can't compare the live audit log, so it checks that the review is
@@ -648,7 +675,8 @@ runs now. A brand has no tool for it: stop and ask the orchestrator.
 
 **After the switch, before Resume**
 
-11. Have an Admin pause the brand now and switch its routines off ("Pause a brand"), before anything else.
+11. Have an Admin pause the brand now, before anything else. Then, in Routines, write down which ones are on and switch them
+    off. They stay off until you switch them back on in 6e.
 12. **Find what already went out.** A change that was created and sent in the lost time, a refund for example, left no card and
     no line in the restored database. Someone who doesn't see it can ask for it again, and it goes out twice. Look in Shopify and
     in every other connected tool for changes made after the backup, and tell the team what already went out.
@@ -670,8 +698,9 @@ list with the owner, delete the copy and do the second run again.
 | `member_review_changed` | This restore was already confirmed with another list. Use the same one |
 | `member_review_unexpected` | No line is lost, so the reconcile already applied every change. Leave the list out |
 | `not_admin` | The operator or the approver isn't both an active Admin in the copy and an Admin on the list |
+| `replay_stale`, `deletion_after_replay` | The deployment logged a deletion since the reconcile, so its database may be working. Try the read from step 9. If it answers, do a normal restore from step 1. If not, wait until `deletion-log/` has stopped growing and do the second run again |
 | `live_not_lost` | `checkBeforeSwitch` got `unreadable`, but this restore read the live database. Pass the live database |
-| `audit_copied_after_reconcile` | A daily copy was made since the reconcile, so the live database works. Do a normal restore from step 2 |
+| `audit_copied_after_reconcile` | A daily copy was made since the reconcile, so the live database works. Do a normal restore from step 1 |
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Backup id: ___ Result: ___
 
