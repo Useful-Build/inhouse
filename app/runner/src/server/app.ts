@@ -26,7 +26,7 @@ import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch
 import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
 import { createKeptTable, personOf, wipeForKeep, type KeptProcess, type Person, type SpareProcess } from './kept.ts'
-import { createSpares } from './spare-start.ts'
+import { SPARE_READY_MS, createSpares } from './spare-start.ts'
 import { coldCode, createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { newerFieldsRefusal } from './start-version.ts'
@@ -111,6 +111,11 @@ export type RootDeps = Pick<Parameters<typeof createKeptTable>[0], 'diskLow'> & 
   pushHeartbeatMs?: number
   /** The intercept CA's path for the sessions (the entrypoint's NODE_EXTRA_CA_CERTS), when there is one. */
   extraCaCerts?: string
+  /**
+   * How long a spare's process has to say `ready` (`SPARE_READY_MS` when absent). Tests give it longer: their machines
+   * differ several times over in speed, and one that ends a spare for being slow fails a test about something else.
+   */
+  spareReadyMs?: number
   /** After a stop (or a run's end) the session gets this long to exit before its process group is killed. */
   stopGraceMs: number
   /** A run still going after this long ends with `timeout`. */
@@ -278,6 +283,7 @@ export function createRoot(deps: RootDeps): Root {
     chatBusy: (chatId) => chats.has(chatId),
     uidBusy: (uid) => [...runs.values()].some((r) => r.uid === uid),
     stopping: () => stopping,
+    readyMs: deps.spareReadyMs ?? SPARE_READY_MS,
     spawn: (user) => deps.spawnSession(user, sessionEnv(user, deps.proxyPort, deps.extraCaCerts)),
     release: (chatId, user, id) => keptRelease(chatId, user, id),
     stopGraceMs: deps.stopGraceMs,

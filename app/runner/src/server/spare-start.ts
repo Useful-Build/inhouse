@@ -24,7 +24,7 @@ import type { Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
 import { hostSession } from './session-host.ts'
 
-/** How long a spare's process has to say `ready`. */
+/** How long a spare's process has to say `ready`, unless the root is given another time. */
 export const SPARE_READY_MS = 3_000
 /** A prestart token as the Worker mints a run token: printable ASCII, as `RunStart.runToken` takes it. */
 const PRESTART_TOKEN = /^[\x21-\x7e]{16,512}$/
@@ -59,6 +59,8 @@ export function createSpares(deps: {
   /** A listed run holds this uid: the proxy maps a uid to one token, so a spare never shares one. */
   uidBusy: (uid: number) => boolean
   stopping: () => boolean
+  /** How long a spare's process has to say `ready` (`SPARE_READY_MS`). */
+  readyMs: number
   spawn: (user: SessionUser) => ChildProcess
   release: (chatId: string, user: SessionUser, id: string) => Promise<void>
   stopGraceMs: number
@@ -133,7 +135,7 @@ export function createSpares(deps: {
     })
     // The session says `ready` as soon as it runs (its CLI starts after): one that doesn't soon is no spare, and a first
     // start waiting on this setup waits no longer than this.
-    const readyBy = deps.timers.setTimeout(() => handle.kill(), SPARE_READY_MS)
+    const readyBy = deps.timers.setTimeout(() => handle.kill(), deps.readyMs)
     const how = await handle.done
     deps.timers.clearTimeout(readyBy)
     // Added with nothing awaited since the check, even when the chat's first start is waiting on this setup: that start
