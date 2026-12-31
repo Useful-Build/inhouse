@@ -18,13 +18,15 @@ import { ctx, lastLineId, linesSince, personPrincipal } from '../../db/test-supp
 import { MEMBERS_APPROVE_KEY } from '../../permissions/members-approve.ts'
 import { ceiling } from '../../permissions/test-support.ts'
 import type { Proposed } from '../../permissions/types.ts'
-import { ADMINS_APPROVER } from '../card.ts'
+import { ADMINS_APPROVER, cardsOf } from '../card.ts'
+import type { Viewer } from '../card.ts'
 import { WAITING_SINGLES_MAX } from '../batch/request.ts'
 import { itemsOf } from '../batch/test-support.ts'
 import { factsView } from '../detail.ts'
 import { outboxFacts } from '../facts.ts'
 import { openOutbox, outboxStore } from '../store.ts'
 import { ADMIN, ASKER, fresh, HUB_FACTS, OTHER, requestCtx, rowOf } from '../test-support.ts'
+import { LAPSE_TEXT, LIMIT_RAISED_TEXT } from '../words.ts'
 import { STEPS, usesEarlierStep } from './request.ts'
 import { aroundBatch, askSteps, cardWith, drain, FIX, fixWorld, ME, NOTES, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
 
@@ -350,6 +352,23 @@ describe('what a yes covers (failure 4)', () => {
     await ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 2, unitsMax: 10 })
     expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toMatchObject({ refused: { code: 'conflict', reason: 'over_limit', detail: expect.stringContaining('at most 10% off') } })
     expect(await statesOf(db, card.id)).toEqual(['waiting', 'waiting'])
+  })
+
+  it('a card sent back over a limit names the step still past it, to whoever reads it, not the first step the raised limit now takes', async () => {
+    const set = (unitsMax: number, loweredRev: number) => ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev, unitsMax, bulkThreshold: 5, batchMax: 100 })
+    const shown = async (viewer: Viewer = ME) => (await cardsOf(db, [(await outboxStore({ db }).get(ME, id))!], viewer, now))[0]!
+    await set(5, 1)
+    const { id, rev } = await cardWith(db, clock, [tag([1, 2, 3]), tag([4, 5, 6, 7])])
+    expect(await answer(id, { ifRev: rev, steps: 2 })).toMatchObject({ action: { state: 'approved' } })
+    await set(2, 2)
+    now += 60_000
+    await drain(db, id, stepHub(db, () => 'ok').gateway, clock)
+    expect(await statesOf(db, id)).toEqual(['waiting', 'waiting'])
+    await set(3, 3)
+    expect(await shown()).toMatchObject({ lapsed: LAPSE_TEXT.over_limit, can: { approve: false, deny: true } })
+    expect((await shown(AN_ADMIN)).lapsed).toBe(LAPSE_TEXT.over_limit)
+    await set(4, 4)
+    expect(await shown()).toMatchObject({ lapsed: LIMIT_RAISED_TEXT, can: { approve: true } })
   })
 
   it('nothing is approved while the agent is paused, a step’s tool is off or a call is over the limit; No still works', async () => {

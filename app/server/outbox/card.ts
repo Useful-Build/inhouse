@@ -148,6 +148,16 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
 /** The deepest price drop of a row's call, in percent (its scope's `drop`); 0 for one that lowers no price. */
 const dropOfRow = (row: Pick<OutboxActionRow, 'scope_json'>): number => Number((JSON.parse(row.scope_json) as { drop?: string }).drop ?? 0)
 
+/** Why a waiting row can't be approved as it is: past the largest price drop, or the largest single call, as they are now. */
+function pastLimitText(row: OutboxActionRow, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, priceDropMax?: number): string | undefined {
+  if (row.state !== 'waiting' || row.expires_at_ms <= nowMs) return undefined
+  if (priceDropMax !== undefined && dropOfRow(row) > priceDropMax) return dropTooDeepText(priceDropMax)
+  const entry = operationEntry(row.operation)
+  const ceiling = ceilings?.get(row.operation)
+  // A limit on one call: a batch's is read against its largest item, as its answer reads it.
+  return entry && onCeiling(entry) && ceiling !== undefined && (batch?.largest ?? row.units) > ceiling.unitsMax ? LAPSE_TEXT.over_limit : undefined
+}
+
 /** Who may stop what's left of a batch going out: the person who asked, and the person who approved it (batch/stop-rest.ts says the same in its update). */
 export const mayStopRest = (row: Pick<OutboxActionRow, 'asked_by' | 'approved_by'>, memberId: string): boolean =>
   row.asked_by === memberId || row.approved_by === memberId
@@ -172,12 +182,9 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const kind = kindOf(row)
   const reason = row.lapsed_reason as LapseReason | null
   const ceiling = ceilings?.get(row.operation)
-  const tooDeep = waiting && priceDropMax !== undefined && dropOfRow(row) > priceDropMax
-  // A limit on one call: a batch's is read against its largest item, as its answer reads it.
-  const tooLarge = waiting && onCeiling(entry) && ceiling !== undefined && (batch?.largest ?? row.units) > ceiling.unitsMax
-  const mayAllow = own && waiting && !tooDeep && !tooLarge
-  const lapsed = tooDeep ? dropTooDeepText(priceDropMax!)
-    : tooLarge ? LAPSE_TEXT.over_limit
+  const past = pastLimitText(row, nowMs, batch, ceilings, priceDropMax)
+  const mayAllow = own && waiting && past === undefined
+  const lapsed = past !== undefined ? past
     : reason === null ? undefined
     : waiting && reason === 'over_limit' ? LIMIT_RAISED_TEXT
     // #507: only a batch left with no item (every one moved on when it stopped) says its changes moved; a moved card its
@@ -319,7 +326,9 @@ export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], 
   // A whole fix's row (group/read.ts) shows every step; its approver and its buttons are the first one's, as they all share them.
   return rows.map(r => {
     const of = r.group_id === null ? undefined : steps.get(r.group_id)
-    return of === undefined ? own(r) : ActionCardSchema.parse(groupCard(own(r), of, of.map(own)))
+    if (of === undefined) return own(r)
+    const past = of.map(s => pastLimitText(s, nowMs, lines.get(s.id), ceilings, priceDropMax)).find(t => t !== undefined)
+    return ActionCardSchema.parse(groupCard(own(r), of, of.map(own), past))
   })
 }
 
