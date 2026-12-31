@@ -2,7 +2,7 @@
 // Fixtures are built in real temporary git repositories so the range diff, declarations and printed lines match what
 // the hook and CI's changes job see.
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -194,6 +194,44 @@ test('added', () => {})
     const r = removed(root, base, head)
     expect(r.status).toBe(1)
     expect(r.stderr).toContain(`git show ${base}:app/src/example.test.ts failed`)
+  })
+
+  test("passes when the lines are added in a file of the change's own in app/test-removals/; a line already in the folder excuses nothing", () => {
+    const root = tempRepo()
+    write(root, 'app/test-removals/earlier.txt', 'node|src/example.test.ts|suite > removed -- an old declaration does not excuse a new removal\n')
+    write(root, 'app/src/example.test.ts', baseFile)
+    const base = commit(root, 'base')
+    write(root, 'app/src/example.test.ts', headFile)
+    const undeclared = commit(root, 'rename and remove tests')
+    expect(removed(root, base, undeclared).status).toBe(1)
+    write(root, 'app/test-removals/my-branch.txt', 'node|src/example.test.ts|suite > removed -- covered elsewhere\nnode|src/example.test.ts|suite > renamed old -- renamed to renamed new, same assertions\n')
+    const head = commit(root, 'declared in a file of its own')
+    expect(removed(root, base, head).status).toBe(0)
+  })
+
+  test("ci.yml's Declared removals step, run as written, reads the same lines: added in the first file or in any file of the folder, and every line of a file moved in", () => {
+    const step = /- name: Declared removals\n[^]*?run: \|\n((?: {10}.*\n)+)/.exec(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'))[1]
+    const root = tempRepo()
+    write(root, 'app/test-removals.txt', '# header\nnode|a.test.ts|old -- history\n')
+    write(root, 'app/test-removals/earlier.txt', 'node|b.test.ts|older -- history\n')
+    write(root, 'docs/list.txt', 'node|c.test.ts|parked -- was outside the folder\n')
+    const base = commit(root, 'base')
+    write(root, 'app/test-removals.txt', '# header\nnode|a.test.ts|old -- history\nnode|a.test.ts|first file -- still read\n')
+    write(root, 'app/test-removals/my-branch.txt', '# a note\n\nnode|d.test.ts|own -- in a file of its own\n')
+    git(root, 'mv', 'docs/list.txt', 'app/test-removals/moved.txt')
+    commit(root, 'head')
+    const temp = mkdtempSync(path.join(os.tmpdir(), 'inhouse-declared-'))
+    dirs.push(temp)
+    mkdirSync(path.join(temp, 'ids'))
+    const r = run(path.join(root, 'app'), 'bash', ['-c', step], undefined, { BASE: base, RUNNER_TEMP: temp })
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+    expect(readFileSync(path.join(temp, 'ids/declared.txt'), 'utf8').split('\n').filter(Boolean).sort()).toEqual([
+      '# a note',
+      'node|a.test.ts|first file -- still read',
+      'node|c.test.ts|parked -- was outside the folder',
+      'node|d.test.ts|own -- in a file of its own',
+    ])
   })
 
   test('passes when each removed title has a line added to app/test-removals.txt in the range', () => {

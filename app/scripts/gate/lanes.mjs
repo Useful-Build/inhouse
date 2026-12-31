@@ -628,25 +628,48 @@ function dockerInstallChange(view, changed) {
 // Files the API may give no patch for that can't hide a check-weakening line: binaries, and data or prose (eval results).
 const UNSCANNED_OK = /\.(?:png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|pdf|zip|gz|mp4|webm|mov|wasm|json|jsonl|ndjson|csv|txt|md|svg)$/i
 
-/** The inventory job's declared removals (app/scripts/test-inventory.mjs `removed`). */
+/**
+ * The inventory job's declared removals (app/scripts/test-inventory.mjs `removed`): the first file, and the folder where
+ * each change adds a file of its own, so two changes never edit the same lines.
+ */
 export const TEST_REMOVALS = 'app/test-removals.txt'
+export const TEST_REMOVALS_DIR = 'app/test-removals/'
+/** What ci.yml's inventory job and pre-push.mjs read added lines from. Every file under the folder counts, whatever its name. */
+export const REMOVALS_PATHS = [TEST_REMOVALS, TEST_REMOVALS_DIR]
+export const isRemovalsFile = path => path === TEST_REMOVALS || path.startsWith(TEST_REMOVALS_DIR)
 
 /** The added lines of a patch that declare a removal (not a comment or a blank line), as { line, text }. */
 const declarationLines = hunks => hunks.flatMap(h => h.added).filter(({ text }) => text.trim() && !text.trim().startsWith('#'))
 
+/** The declarations a PR adds, in every removals file it touches, as { path, line, text }. */
+const addedDeclarations = files => files.filter(f => isRemovalsFile(f.filename) && typeof f.patch === 'string')
+  .flatMap(f => declarationLines(parsePatch(f.patch)).map(l => ({ ...l, path: f.filename })))
+
 /**
- * The test files that the lines a PR adds to app/test-removals.txt name and that the PR changes in place: run.mjs reads
- * each at the merge base and at the head (as `sources`), and renames.mjs pairs a removed test with a renamed one there.
+ * The test files that the declarations a PR adds name and that the PR changes in place: run.mjs reads each at the merge
+ * base and at the head (as `sources`), and renames.mjs pairs a removed test with a renamed one there.
  */
 export function renameSourcePaths(files) {
-  const removals = files.find(f => f.filename === TEST_REMOVALS)
-  if (typeof removals?.patch !== 'string') return []
   const modified = new Set(files.filter(f => f.status === 'modified').map(f => f.filename))
-  return [...new Set(declarationLines(parsePatch(removals.patch)).map(l => declaredTest(l.text).path).filter(p => p && modified.has(p)))]
+  return [...new Set(addedDeclarations(files).map(l => declaredTest(l.text).path).filter(p => p && modified.has(p)))]
 }
 
-/** One file's items: { lane4: [reason], lane3: bool, ledger: [reason], renamed: [note], tests: { removed, added } }. */
-function scanFile(f, sources) {
+/**
+ * Each removals file's verdicts (renames.mjs), by its path. Every added line of the PR is judged in one pass: judged file
+ * by file, one renamed test would pair with a removal declared in each.
+ */
+function removalVerdicts(files, sources) {
+  const lines = addedDeclarations(files)
+  const byPath = new Map()
+  renameVerdicts(lines, sources).forEach((v, i) => byPath.set(lines[i].path, [...(byPath.get(lines[i].path) ?? []), v]))
+  return byPath
+}
+
+/**
+ * One file's items: { lane4: [reason], lane3: bool, ledger: [reason], renamed: [note], tests: { removed, added } }.
+ * `verdicts`: see removalVerdicts.
+ */
+function scanFile(f, verdicts) {
   const lane4 = []
   const ledger = []
   const renamed = []
@@ -705,18 +728,21 @@ function scanFile(f, sources) {
     }
     // A declared test removal (ci.yml's inventory job lets each added line excuse removed test ids), unless the test
     // was only renamed in its own file: the same body under a new title (renames.mjs).
-    if (f.filename === TEST_REMOVALS) {
-      for (const v of renameVerdicts(declarationLines(hunks), sources)) {
-        if (v.why) lane4.push(`check-weakening: declares a test removal in ${TEST_REMOVALS} (line ${v.line}): ${v.why}`)
-        else renamed.push(`line ${v.line}: renamed to ${v.renamed}`)
-      }
+    for (const v of verdicts.get(f.filename) ?? []) {
+      if (v.why) lane4.push(`check-weakening: declares a test removal in ${f.filename} (line ${v.line}): ${v.why}`)
+      else renamed.push(`line ${v.line}: renamed to ${v.renamed}`)
     }
     if (DOCKERFILE.test(f.filename) && hunks.some(h => dockerInstallChange(h.lines, 'added') || dockerInstallChange(h.old, 'removed'))) {
       lane4.push('dependency change: a Dockerfile install line')
     }
-  } else if (f.status !== 'removed' && (f.changes ?? 1) > 0 && (!UNSCANNED_OK.test(f.filename) || f.filename === TEST_REMOVALS)) {
-    // app/test-removals.txt is a .txt, but its added lines excuse removed tests: never let it through unread.
+  } else if (f.status !== 'removed' && (f.changes ?? 1) > 0 && (!UNSCANNED_OK.test(f.filename) || isRemovalsFile(f.filename))) {
+    // A removals file is a .txt, but its added lines excuse removed tests: never let one through unread.
     lane4.push('no diff from the API to scan (too large): read it by hand')
+  }
+  // The API's patch for a moved or copied file holds only what changed from the file it came from (nothing, when it's the
+  // same), while ci.yml reads every line of a file that's new at its path as a declaration.
+  if (isRemovalsFile(f.filename) && (f.status === 'renamed' || f.status === 'copied')) {
+    lane4.push('check-weakening: a file moved or copied to a test removals path, where every line declares a removal: read it by hand')
   }
   return { lane4: [...new Set(lane4)], lane3, ledger: [...new Set(ledger)], renamed, tests }
 }
@@ -730,8 +756,9 @@ export const NET_LOSS_PATH = '(the PR\'s test files)'
 export function scan(files, sources = {}) {
   const out = { lane4: [], lane3: [], ledger: [], renamed: [] }
   const tests = { removed: 0, added: 0 }
+  const verdicts = removalVerdicts(files, sources)
   for (const f of files) {
-    const s = scanFile(f, sources)
+    const s = scanFile(f, verdicts)
     for (const reason of s.lane4) out.lane4.push({ path: f.filename, reason })
     for (const reason of s.renamed) out.renamed.push({ path: f.filename, reason })
     for (const reason of s.ledger) out.ledger.push({ path: f.filename, reason })

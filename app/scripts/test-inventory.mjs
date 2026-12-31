@@ -29,7 +29,7 @@
 //       ci.yml's inventory job (CH-05's compare, automated in the codebase health round's PR-7): every test id the base
 //       collected is still collected at the head, as often, unless a declaration names it. New ids are fine. A
 //       declaration is a line `<selector> -- <why it goes and what covers it now>` (blank lines and # comments skipped);
-//       ci.yml passes the lines a change adds to app/test-removals.txt, so a removal is declared in the change that
+//       ci.yml passes the lines a change adds under app/test-removals/, so a removal is declared in the change that
 //       makes it. A declaration that matches no removed id fails too (it names nothing, so it's a typo or stale).
 //       A declaration names a file or one test, never a whole project:
 //         - `project|file`: the whole file, only when the head has no test left in it (else name each test);
@@ -203,7 +203,7 @@ const section = (title, items) => [`- ${title}: ${items.length}`, ...items.map(i
 
 export function removalsMarkdown(r) {
   const lines = [`Test inventory, base against head: ${r.base} before, ${r.head} after. ${r.ok ? 'No undeclared removal.' : 'FAIL.'}`, '']
-  lines.push(...section('Removed and not declared (declare each in app/test-removals.txt, or bring it back)', r.undeclared))
+  lines.push(...section('Removed and not declared (declare each in a file of this change\'s own in app/test-removals/, or bring it back)', r.undeclared))
   lines.push(...section('Removed as declared', r.declared))
   lines.push(...section('Ids each declaration excused', r.perDeclaration))
   lines.push(...section('Declarations too broad', r.tooBroad))

@@ -8,6 +8,9 @@
 # removal plus an addition, so it needs its line too; the gate doesn't count the line as Lane 4 when the same file has the
 # same test body under the new title (docs/ci.md, "Removed tests"). `node scripts/test-inventory.mjs removed` (its
 # header) says how the compare reads this file.
+#
+# New lines go in a file of the change's own in app/test-removals/ (its README.txt): every change appended here, so any
+# two of them conflicted. A line added here still counts, for the changes that were open when the folder came.
 
 node|scripts/targeted-unit.test.mjs|the Vitest command names the project, the grep, both reporters and the files -- renamed for its third reporter (the unit metrics, CH-44): "... the three reporters and the files", same assertions plus the new reporter
 server|ops/backup/round-trip.test.ts|restores the seeded brand plus generated rows exactly, and the target works as the source did (seed* -- the random seed left the title (it made every run's id differ): same test, same assertions, now titled without "(seed ...)"; it prints the seed when it fails

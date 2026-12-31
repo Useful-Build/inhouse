@@ -13,7 +13,7 @@
 //   Lists test titles added and removed in test files changed between <base> and <head>. Vitest files are read
 //   statically from git (`test(`/`it(`/`describe(` string titles, nested describes joined with ` > `); Playwright
 //   specs are listed at each commit with `playwright test --list` in a temporary worktree, so loops and dynamic titles
-//   expand as the run sees them. Any removed test not named by a line ADDED to app/test-removals.txt in the range
+//   expand as the run sees them. Any removed test not named by a line ADDED under app/test-removals/ in the range
 //   fails the check and prints the exact declaration line to add. This is a fast early check, not the proof:
 //   ci.yml's inventory job remains the full base/head inventory comparison.
 //
@@ -27,6 +27,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BUILD_PLACEHOLDERS, PLAYWRIGHT_ENV } from './test-ids.mjs'
 import { normalTitle, parseDeclarations, toInventory } from './test-inventory.mjs'
+import { REMOVALS_PATHS } from './gate/lanes.mjs'
 
 const FULL_SHA = /^[0-9a-f]{40}$/
 const ZERO_SHA = '0'.repeat(40)
@@ -376,7 +377,8 @@ function changedPaths(root, base, head) {
 }
 
 function addedDeclarations(root, base, head) {
-  const diff = git(root, ['diff', '--no-color', '--unified=0', `${base}...${head}`, '--', 'app/test-removals.txt'])
+  // As ci.yml's "Declared removals" step reads them: a file that's new at its path is added lines from first to last.
+  const diff = git(root, ['diff', '--no-color', '--no-renames', '--unified=0', `${base}...${head}`, '--', ...REMOVALS_PATHS])
   const lines = diff.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1))
   return parseDeclarations(lines.join('\n'))
 }
@@ -392,7 +394,7 @@ function countIds(tests) {
 
 /**
  * Compare test titles in changed test files between base and head. Returns the undeclared removals, each with the
- * exact app/test-removals.txt line to add. `log` receives the failure text.
+ * exact line to add under app/test-removals/. `log` receives the failure text.
  */
 export function changedRemovals({ root, base, head, log = console.error }) {
   const baseTip = git(root, ['rev-parse', '--verify', `${base}^{commit}`]).trim()
@@ -467,9 +469,9 @@ export function changedRemovals({ root, base, head, log = console.error }) {
     removed.push({ key, test: t, line })
   }
   if (removed.length) {
-    log(`Test removal check: ${removed.length} test(s) removed from changed test files with no line added to app/test-removals.txt:`)
+    log(`Test removal check: ${removed.length} test(s) removed from changed test files with no line added under app/test-removals/:`)
     for (const r of removed) log(r.line)
-    log('Add each line to app/test-removals.txt (replace the angle-bracket text with why it goes and what covers it now), or bring the test back. The inventory job remains the full proof.')
+    log('Add each line to a file of this change\'s own in app/test-removals/, named after its branch (replace the angle-bracket text with why it goes and what covers it now), or bring the test back. The inventory job remains the full proof.')
   }
   return { removed, checkedFiles: changed.length }
 }

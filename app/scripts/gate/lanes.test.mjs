@@ -1,8 +1,9 @@
 // The gate check's rules (lanes.mjs), held by example and by property. Every rule has a case that fires and a near miss
 // that doesn't, so a rule that stops firing, or starts firing on a neighbour, fails here.
+import { readFileSync } from 'node:fs'
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, renameSourcePaths, report, whyNotInPr } from './lanes.mjs'
+import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isRemovalsFile, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, REMOVALS_PATHS, renameSourcePaths, report, whyNotInPr } from './lanes.mjs'
 
 const BENIGN = '@@ -1,2 +1,2 @@\n const a = 1\n-const b = 2\n+const b = 3'
 const file = (filename, extra = {}) => ({ filename, status: 'modified', changes: 2, patch: BENIGN, ...extra })
@@ -865,6 +866,66 @@ describe('app/test-removals.txt: a declared test removal is Lane 4 (PR-7 round 1
   })
   test('a comment, a blank line or a removed line is not', () => {
     expect(removals('@@ -1,2 +1,3 @@\n # header\n+# a new note\n+\n-node|old.test.ts -- gone long ago')).toEqual([])
+  })
+})
+
+describe('app/test-removals/: a change declares its removals in a file of its own, held as the first file is', () => {
+  const OWN = 'app/test-removals/csl-own-branch.txt'
+  const reasons = files => classify({ files }).lane4.map(i => `${i.path}: ${i.reason}`)
+  const declares = (path, title, line = 1) => file(path, { status: 'added', patch: `@@ -0,0 +${line},1 @@\n+node|src/a.test.ts|${title} -- gone` })
+  test('each added line of any file in the folder is an item, under that file and its line; a comment or a blank line is not', () => {
+    const patch = '@@ -0,0 +1,4 @@\n+# why these go\n+\n+node|a.test.ts|one -- folded into two\n+server|s.test.ts -- moved to t.test.ts'
+    for (const path of [OWN, 'app/test-removals/notes.md', 'app/test-removals/deep/er.txt', 'app/test-removals/README.txt']) {
+      expect(reasons([file(path, { status: 'added', patch })])).toEqual([
+        `${path}: check-weakening: declares a test removal in ${path} (line 3): its test file was not read at both the base and the head (gone, moved or unchanged)`,
+        `${path}: check-weakening: declares a test removal in ${path} (line 4): it doesn't name one test (project|file|title -- why)`,
+      ])
+    }
+    expect(reasons([file('app/test-removals-old/x.txt', { status: 'added', patch })])).toEqual([])
+    expect(reasons([file('docs/test-removals/x.txt', { status: 'added', patch })])).toEqual([])
+  })
+  test('with no diff from the API it is read by hand', () => {
+    expect(reasons([file(OWN, { status: 'added', patch: undefined, changes: 900 })])).toEqual([`${OWN}: no diff from the API to scan (too large): read it by hand`])
+  })
+  test('a file moved or copied there is an item whole: the API shows only what changed in it, and CI reads every line', () => {
+    const MOVED = 'check-weakening: a file moved or copied to a test removals path, where every line declares a removal: read it by hand'
+    for (const status of ['renamed', 'copied']) {
+      expect(reasons([file(OWN, { status, previous_filename: 'docs/list.txt', patch: undefined, changes: 0 })])).toEqual([`${OWN}: ${MOVED}`])
+      expect(reasons([file('app/test-removals.txt', { status, previous_filename: 'docs/list.txt', patch: undefined, changes: 0 })])).toEqual([`app/test-removals.txt: ${MOVED}`])
+    }
+    // Out of the folder, nothing is declared.
+    expect(reasons([file('docs/list.txt', { status: 'renamed', previous_filename: OWN, patch: undefined, changes: 0 })])).toEqual([])
+  })
+  test('one renamed test pairs with one removal, also when two files each declare one', () => {
+    const body = "  expect(f(1)).toBe(1)\n})\n"
+    const sources = { 'app/src/a.test.ts': { before: "test('adds', () => {\n" + body + "test('adds too', () => {\n" + body, after: "test('adds one', () => {\n" + body } }
+    const test_ = file('app/src/a.test.ts', { patch: "@@ -1,2 +1,1 @@\n-test('adds', () => {\n-test('adds too', () => {\n+test('adds one', () => {" })
+    const NO_PAIR = 'no new plain test at the head has the same body (one new test pairs with one removed test)'
+    const one = classify({ files: [declares('app/test-removals.txt', 'adds', 8), declares(OWN, 'adds too'), test_], sources })
+    expect(one.renamed).toEqual([{ path: 'app/test-removals.txt', reason: "line 8: renamed to 'adds one'" }])
+    expect(one.lane4.filter(i => i.path === OWN).map(i => i.reason)).toEqual([`check-weakening: declares a test removal in ${OWN} (line 1): ${NO_PAIR}`])
+    const two = classify({ files: [declares(OWN, 'adds'), declares('app/test-removals/second.txt', 'adds too'), test_], sources })
+    expect(two.renamed).toEqual([{ path: OWN, reason: "line 1: renamed to 'adds one'" }])
+    expect(two.lane4.filter(i => i.path === 'app/test-removals/second.txt').map(i => i.reason)).toEqual([`check-weakening: declares a test removal in app/test-removals/second.txt (line 1): ${NO_PAIR}`])
+  })
+  test('renameSourcePaths reads the lines of every removals file the PR touches', () => {
+    const adds = (path, text) => file(path, { status: 'added', patch: `@@ -0,0 +1,1 @@\n+${text}` })
+    const files = [adds('app/test-removals.txt', 'node|src/a.test.ts|one -- x'), adds(OWN, 'node|src/b.test.ts|two -- x'), file('app/src/a.test.ts'), file('app/src/b.test.ts')]
+    expect(renameSourcePaths(files)).toEqual(['app/src/a.test.ts', 'app/src/b.test.ts'])
+  })
+  test("an approval stays when another change's file comes in with main, and goes stale when the PR's own file gets a line", () => {
+    const own = declares(OWN, 'adds')
+    const approved = { labels: [APPROVAL_LABEL], files: [own, file('app/src/a.test.ts')] }
+    const theirs = declares('app/test-removals/their-branch.txt', 'theirs')
+    expect(classify({ ...approved, approvedDeltaFiles: [theirs, file('app/src/other.ts')] }).approval).toBe('approved (carried over: no Lane 4 item since)')
+    expect(classify({ ...approved, approvedDeltaFiles: [declares(OWN, 'one more', 2)] }).approval).toBe('stale')
+  })
+  test("ci.yml's inventory job reads its declarations from exactly the paths the gate holds", () => {
+    const yml = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+    const command = yml.slice(yml.indexOf('git diff ', yml.indexOf('- name: Declared removals\n'))).split(' | ')[0]
+    // The job runs in app/.
+    expect(command).toBe(`git diff --no-renames --unified=0 "$BASE" HEAD -- ${REMOVALS_PATHS.map(p => p.slice('app/'.length)).join(' ')}`)
+    expect(REMOVALS_PATHS.every(isRemovalsFile) && isRemovalsFile(OWN)).toBe(true)
   })
 })
 
