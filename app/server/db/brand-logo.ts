@@ -62,11 +62,11 @@ export function brandLogoStore({ db, files, hook = s => s, beforeBatch }: BrandL
     ])
     return change.meta.changes > 0
   }
+  const mayWrite = async (actorId: string): Promise<boolean> =>
+    (await first(db, stmt(`SELECT 1 AS one FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER}`, actorId))) !== null
   /** Why a write changed nothing. */
   const whyNot = async (actorId: string): Promise<LogoWrite> =>
-    (await first(db, stmt(`SELECT 1 AS one FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER}`, actorId))) === null
-      ? { refused: 'not_admin' }
-      : { conflict: (await read()).version }
+    (await mayWrite(actorId)) ? { conflict: (await read()).version } : { refused: 'not_admin' }
 
   return {
     version: async (): Promise<string | null> => (await read()).version,
@@ -96,9 +96,19 @@ export function brandLogoStore({ db, files, hook = s => s, beforeBatch }: BrandL
 
     /** Also when there was none: nothing changes, nothing is logged. */
     async remove(at: At): Promise<LogoWrite> {
+      if (!(await mayWrite(at.actorId))) return { refused: 'not_admin' }
       const before = await read()
       if (before.version === null) return { version: null }
-      if (!(await write(null, before.rev, { action: 'logo.removed' }, at))) return whyNot(at.actorId)
+      let changed: boolean
+      try {
+        changed = await write(null, before.rev, { action: 'logo.removed' }, at)
+      } catch (err) {
+        // As in `set`, the batch may have committed: a row that names no logo says it did.
+        const now = await read().catch(() => undefined)
+        if (now === undefined || now.version !== null) throw err
+        changed = true
+      }
+      if (!changed) return whyNot(at.actorId)
       await dropOld(before.version)
       return { version: null }
     },

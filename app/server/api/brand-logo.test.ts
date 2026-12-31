@@ -117,7 +117,7 @@ describe('upload, replace, remove (failures 3, 4, 6 and 7)', () => {
     expect((await listed()).logoUrl).toBe(logoUrl)
   })
 
-  it('a batch that committed but whose reply was lost keeps the new logo', async () => {
+  it('a batch that committed but whose reply was lost still counts: a new logo or a removal, and the old object goes', async () => {
     const lostReply = new Proxy(db, {
       get(t, prop) {
         if (prop === 'batch') return async (stmts: D1PreparedStatement[]) => { await t.batch(stmts); throw new Error('reply lost') }
@@ -125,10 +125,15 @@ describe('upload, replace, remove (failures 3, 4, 6 and 7)', () => {
         return typeof v === 'function' ? v.bind(t) : v
       },
     })
-    const done = await put(PNG, 'image/png', { ...stores, brandLogo: brandLogoStore({ db: lostReply, files }) })
+    const lost = { ...stores, brandLogo: brandLogoStore({ db: lostReply, files }) }
+    await put(JPEG, 'image/jpeg')
+    const done = await put(PNG, 'image/png', lost)
     expect(done.status).toBe(200)
     expect((await listed()).logoUrl).toBe(done.body.logoUrl)
-    expect(await objects()).toHaveLength(1)
+    expect(await objects()).toEqual([`brand-logo/${done.body.logoUrl!.split('=')[1]}`])
+    expect(await remove(lost)).toEqual({ status: 200, body: { logoUrl: null } })
+    expect((await listed()).logoUrl).toBeNull()
+    expect(await objects()).toEqual([])
   })
 
   it('an old object that can\'t be deleted is logged, and the new logo stands', async () => {
@@ -167,6 +172,10 @@ describe('who may write it, and by which door (failures 2 and 5)', () => {
     expect((await listed()).logoUrl).toBe(logoUrl)
     expect(await objects()).toHaveLength(1)
     expect(await linesSince(db, mark)).toEqual([])
+  })
+  it('someone who is no longer an active Admin is refused a removal when there is no logo too', async () => {
+    await db.prepare("UPDATE members SET role = 'member' WHERE id = ?").bind(admin).run()
+    expect(await remove()).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
   })
   it('its version is no setting: not listed, and a settings write to it is 404', async () => {
     await put(PNG, 'image/png')
