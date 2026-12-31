@@ -1,10 +1,14 @@
 // Small things the outbox's writes share: whether a condition holds now, to say why nothing changed, the refusal a route
 // answers with, and whether an answer fits a purchase order's own record.
 import { OWN_OPERATION } from '../../shared/packs/installed.ts'
+import type { CoreOperationKey } from '../../shared/packs/installed.ts'
+import { readCustomerDetails } from '../db/customer-reads.ts'
 import { first, stmt } from '../db/sql.ts'
 import { FIX_SET_ASIDE } from './sql.ts'
 import type { Exists } from './sql.ts'
 import type { OutboxActionRow, OutboxRefusal, OutboxRequestCtx } from './types.ts'
+
+const SLACK_POST: CoreOperationKey = 'slack.channel.post'
 
 export const existsNow = async (db: D1Database, e: Exists): Promise<boolean> =>
   (await first<{ one: number }>(db, stmt(`SELECT 1 AS one WHERE EXISTS (${e.sql})`, ...e.params))) !== null
@@ -13,6 +17,14 @@ export const existsNow = async (db: D1Database, e: Exists): Promise<boolean> =>
 export const chatClosed = async (db: D1Database, chatId: string): Promise<'chat_deleted' | 'fix_set_aside' | null> =>
   (await first<{ why: 'chat_deleted' | 'fix_set_aside' | null }>(db, stmt(
     `SELECT CASE WHEN EXISTS (SELECT 1 FROM chats WHERE id = c.id AND deleted_at_ms IS NOT NULL) THEN 'chat_deleted' WHEN ${FIX_SET_ASIDE('c.id')} THEN 'fix_set_aside' END AS why FROM (SELECT ? AS id) c`, chatId)))!.why
+
+/**
+ * Whether one of `operations` would carry the agent's words to Slack from a task that read a customer's details. Such a
+ * post is never asked or sent, whoever would approve it: the words are the agent's, and a channel is read by people the
+ * details were never shown to.
+ */
+export const customerDetailsStay = async (db: D1Database, chatId: string, operations: readonly string[]): Promise<boolean> =>
+  operations.includes(SLACK_POST) && await readCustomerDetails(db, chatId)
 
 /**
  * Whether the asking turn stopped running since its call was admitted. Asked right before a change that needs no card is

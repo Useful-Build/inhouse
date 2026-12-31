@@ -34,17 +34,26 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   const rows = main.locator('[data-ability]')
   const showAll = main.getByRole('button', { name: 'Show all 12', exact: true })
   await showAll.click()
-  await expect(rows).toHaveCount(18)
-  await expect(main.getByRole('heading', { name: 'Reads 6' })).toBeVisible()
+  await expect(rows).toHaveCount(21)
+  await expect(main.getByRole('heading', { name: 'Reads 9' })).toBeVisible()
   await expect(main.getByRole('heading', { name: 'Changes 12' })).toBeVisible()
   /** A level's switch, by its row's or its group's name, and one of its three choices. */
   const choice = (name: string, value: string) => main.getByRole('radiogroup', { name: `Permission for ${name}`, exact: true }).getByRole('radio', { name: value, exact: true })
-  for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns']]) {
+  for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns'], ['disputes_search', 'Find chargebacks'], ['analytics_query', 'Read store analytics']]) {
     await expect(main.locator(`[data-ability="${key}"]`)).toContainText(title)
     // A read is always allowed: the other two can't be picked.
     await expect(choice(title, 'Always allow')).toBeChecked()
     await expect(choice(title, 'Block')).toBeDisabled()
   }
+  // The one read an Admin can block: it answers a customer's name and email. A read has no Ask first.
+  await expect(main.locator('[data-ability="customer_lookup"]')).toContainText('Look up a customer')
+  await expect(choice('Look up a customer', 'Always allow')).toBeChecked()
+  await expect(choice('Look up a customer', 'Ask first')).toBeDisabled()
+  await choice('Look up a customer', 'Block').click()
+  await expect(choice('Look up a customer', 'Block')).toBeChecked()
+  await expect(main.locator('[data-permission-group="read"]')).toHaveAttribute('data-level', 'mixed')
+  await choice('Look up a customer', 'Always allow').click()
+  await expect(choice('Look up a customer', 'Always allow')).toBeChecked()
   // The question is gone before the next step.
   const answer = async (title: string) => {
     const ask = page.getByRole('dialog', { name: title }).or(page.getByRole('alertdialog', { name: title }))

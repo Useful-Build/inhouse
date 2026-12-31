@@ -22,14 +22,15 @@ const orderGetDescription = () => TOOLS.order_get!.tool.description
 describe('registration', () => {
   it('builds in the registry with nine resource_action tools (the last three server only), each description within 1,024 characters', () => {
     const registry = buildRegistry([shopifyConnector])
-    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
+    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page', 'customer_lookup', 'disputes_search', 'analytics_query'])
     expect([...registry.tools.values()].filter(t => t.audience === 'server').map(t => t.name)).toEqual(['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
     for (const t of registry.tools.values()) {
       expect(t.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION)
       expect(t.description).toMatch(/\S/)
     }
     const listed = listReadTools({ registry, isConfigured: () => true, shopifyFor: () => dataClient({}), nowMs: () => 0 })
-    // Without a server scope the server-only tools aren't listed (figures-tools.test.ts has the rest).
+    // Without a server scope the server-only tools aren't listed (figures-tools.test.ts has the rest), nor is a tool that
+    // waits on an optional scope: only the ready listing knows the grant (protected-reads.test.ts).
     expect(listed).toHaveLength(6)
     for (const t of listed) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
   })
@@ -40,8 +41,9 @@ describe('registration', () => {
     expect(ECOMMERCE_SHOPIFY.reads.map(r => r.key).sort()).toEqual([...agentReads].sort())
   })
 
-  it('required is exactly the five scopes and read adds only read_all_orders, with no write_* and no read_customers', () => {
-    expect([...shopifyConnector.scopes.read]).toEqual([...SHOPIFY_READ_SCOPES, 'read_all_orders'])
+  it("required is exactly the five scopes; read adds only read_all_orders and the three protected reads' own, with no write_*", () => {
+    expect([...shopifyConnector.scopes.read]).toEqual([...SHOPIFY_READ_SCOPES, 'read_all_orders', 'read_customers', 'read_shopify_payments_disputes', 'read_reports'])
+    expect(shopifyConnector.scopes.read.filter(s => s.startsWith('write_'))).toEqual([])
     expect([...shopifyConnector.scopes.required]).toEqual([...SHOPIFY_READ_SCOPES])
     expect(SHOPIFY_READ_SCOPES).toEqual(['read_orders', 'read_products', 'read_inventory', 'read_locations', 'read_returns'])
     expect(shopifyConnector.apiVersion).toBe('2026-10')
@@ -51,7 +53,9 @@ describe('registration', () => {
     ['read_orders,read_products,read_inventory,read_locations,read_returns', true],
     ['read_returns, read_locations,read_inventory,read_products,read_orders', true],
     ['read_products,read_orders,read_inventory,read_customers,read_locations', false], // the fixture app's P0 grant
-    ['read_orders,read_products,read_inventory,read_locations,read_returns,read_customers', false],
+    // An optional scope beside the five: it opens its own tool and nothing else (protected-reads.test.ts).
+    ['read_orders,read_products,read_inventory,read_locations,read_returns,read_customers', true],
+    ['read_orders,read_products,read_inventory,read_locations,read_returns,read_reports,read_shopify_payments_disputes', true],
     ['read_orders,read_products,read_inventory,read_locations,read_returns,write_orders', false],
     ['read_orders,read_products,read_inventory,read_locations', false],
     ['read_orders,read_products,read_inventory,read_locations,read_returns,read_all_orders', true],

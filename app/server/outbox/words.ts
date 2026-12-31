@@ -36,6 +36,7 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
   paused: 'Your Inhouse agent is paused, so this change didn’t run and nothing was sent. It can be tried again once the agent is resumed.',
   turn_over: 'This turn was already over, so nothing was asked or sent.',
+  customer_details: 'This task read a customer’s details, and those stay in the chat that asked, so nothing was asked or sent to Slack. Say so, and offer to post from a new chat without the customer’s details.',
   unclear: 'It isn’t clear whether this change already went out, so it can’t be asked for again until a person says so. Nothing was asked or sent.',
   not_a_fix: 'Steps on one card are only for a fix started from a Today card, so nothing was asked or sent. Make each change with its own tool.',
   steps_count: 'One card holds 2 to 10 steps, so nothing was asked or sent. Make a single change with its own tool, put the same change to many records in one step and split a longer fix into two cards, one after the other.',

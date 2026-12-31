@@ -12,6 +12,10 @@ export const ECOMMERCE_SHOPIFY = {
     { key: 'inventory_levels_get', title: 'Check stock', text: 'Stock by location for one SKU', connector: 'shopify', step: 'Checking stock' },
     { key: 'refunds_search', title: 'Find refunds', text: 'Refunds made in a date range', connector: 'shopify', step: 'Reading refunds' },
     { key: 'returns_search', title: 'Find returns', text: 'Returns and where each one stands', connector: 'shopify', step: 'Reading returns' },
+    // Each of these three waits on a Shopify permission of its own, which a store may not have given: its line says which.
+    { key: 'customer_lookup', title: 'Look up a customer', text: "One customer's name, email, orders and spend. Needs customer access in Shopify", connector: 'shopify', step: 'Looking up a customer', customerDetails: true },
+    { key: 'disputes_search', title: 'Find chargebacks', text: 'Open cases and when evidence is due. Needs Shopify Payments dispute access', connector: 'shopify', step: 'Reading chargebacks' },
+    { key: 'analytics_query', title: 'Read store analytics', text: 'Sales, visits and conversion. Needs reports access in Shopify', connector: 'shopify', step: 'Reading store analytics' },
   ],
   operations: [
     { key: 'shopify.order.tag_add', order: 1, title: 'Add tags to orders', toolLabel: 'Shopify', limits: { perDay: true, batch: true, money: false } },

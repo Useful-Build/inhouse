@@ -80,6 +80,9 @@ async function gatewayDeps(env: Env, testShop: string | null = null): Promise<Re
   }
 }
 
+/** Whether the call may read customer details: only a run whose scope says so (contract.ts `customerDetails`). */
+const customerDetailsOf = (scope: CallerScope): boolean => scope.kind === 'run' && scope.customerDetails === true
+
 /** The accounts (connections and built-in tools) a run's scope switched off for its turn; none for any other caller. */
 const offOf = (scope: CallerScope): ReadonlySet<string> => new Set(scope.kind === 'run' ? scope.connectionsOff ?? [] : [])
 
@@ -100,7 +103,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       const off = offOf(parsedScope.data)
       let short = false
       const connections = connectionReads(await connectionDeps(this.env), acting, off, undefined, () => { short = true })
-      const deps = { ...(await gatewayDeps(this.env)), connections, off }
+      const deps = { ...(await gatewayDeps(this.env)), connections, off, customerDetails: customerDetailsOf(parsedScope.data) }
       const value = await listReadyTools(deps, name === undefined ? { scope } : { name, scope })
       if (name === undefined) return { ok: true, value, ...(short ? { partial: true as const } : {}) }
       // The per-call check found nothing: why, when the name is a connection's read tool the hub can speak of.
@@ -141,7 +144,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // Also the tools connected by address (connections/read.ts), each run inside its own object.
       // As the run's acting member (a script's reads and proposals too): someone else's personal connection is not there.
       const off = offOf(parsedScope.data)
-      return callReadyTool({ ...(await gatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, off, parsedScope.data.requestId, undefined, n => { held ||= n === parsedName.data }), off }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
+      return callReadyTool({ ...(await gatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, off, parsedScope.data.requestId, undefined, n => { held ||= n === parsedName.data }), off, customerDetails: customerDetailsOf(parsedScope.data) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
     }, scope)
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)

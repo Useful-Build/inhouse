@@ -20,6 +20,12 @@ export type GrantFail = { ok: false; code: Extract<HubErrorCode, 'upstream_unava
 
 export type ReadOutcome = { kind: 'unauthorized' } | { kind: 'result'; result: HubResult<{ data: unknown }> }
 
+/**
+ * A read the provider writes itself, by name, from checked arguments: never a caller's document, so it may select what
+ * the field allowlist refuses any script. `blocked`: it reads customer details and the call may not.
+ */
+export type ProtectedRead = { ok: true; document: string; variables: Record<string, unknown> } | { ok: false; why: 'unknown' | 'args' | 'blocked' }
+
 export type ReadProvider = {
   /** This deployment's settings from the hub's env. Null: not configured. */
   readConfig(env: Env): ClientCredentialsConfig | null
@@ -36,6 +42,11 @@ export type ReadProvider = {
   cardStockRead(stock: CardStockIds): { document: string; variables: Record<string, unknown>; apiVersion: string }
   /** The names that read answered, or null when it doesn't read. */
   readCardStock(stock: CardStockIds, data: unknown): CardStockFacts | null
+  /**
+   * One of the provider's own fixed reads (`ProtectedRead`). `customerDetails`: whether this call may read a customer's
+   * name and email; a read that selects them is `blocked` without it.
+   */
+  protectedRead(name: string, args: unknown, policy: { customerDetails: boolean }): ProtectedRead
   /** The client credentials grant. Never throws on an upstream answer. */
   requestGrant(upstream: Upstream, config: ClientCredentialsConfig, nowMs: () => number): Promise<GrantOk | GrantFail>
   /** One read with the access token. Never throws on an upstream answer; a 401 is `unauthorized`, re-sent once by the core. */

@@ -11,7 +11,10 @@ Two places hold traces:
   scheduled task as spans and logs. No chat content. Kept 7 days.
 - **Langfuse Cloud (US)**, one project per brand: each turn as one trace with full content (the person's message, the
   answer, and each model call's input and output, which carry the tool arguments and results), credentials scrubbed.
-  Staff only. Deleted after 90 days.
+  Staff only. Deleted after 90 days. One exception: a task that read a customer's details from Shopify (a name, an
+  email) sends its traces with their shape, timing and cost and no content. Every content field reads
+  `[left out: this task read customer details]` or is absent, from the lookup's own call onwards, and the lookup's
+  arguments and result are never kept at all. Which tasks those are is in `customer_data_reads`.
 
 Ground rules: no Langfuse key, Cloudflare token or trace content goes in chat, an issue, a log line or this repo. Keys
 go through a T3 secret card or the ops repo.

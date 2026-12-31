@@ -2,6 +2,7 @@
 // (trace-export.ts). Kept only while this brand exports traces, and gone with the row. Route 33 never reads them. A
 // failed call's text is already on the row (`error_text`), so it is not kept twice.
 import { capUtf8 } from '../../../shared/cap-utf8.ts'
+import { answersCustomerDetails } from '../../../shared/packs/installed.ts'
 import { scrubDeep, scrubSecrets } from '../../trace/scrub.ts'
 import { TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
@@ -9,6 +10,12 @@ import { TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 export const TOOL_IO_TURN_MAX_BYTES = 256 * 1024
 /** Each string is cut to this before the scrubber reads it: one large value must not be read whole for what is kept. */
 const SCRUB_INPUT_MAX_BYTES = TOOL_ERROR_MAX_BYTES * 8
+
+/**
+ * Whether a tool's arguments and result may be kept at all: never those of a read that answers customer details (its
+ * arguments name the customer, its result is their name and email), whoever reads traces.
+ */
+export const keepsToolIo = (tool: string): boolean => !answersCustomerDetails(tool)
 
 /** Each tool_use block's input in one SDK assistant message, by its id. */
 export function toolInputs(message: Record<string, unknown>): Map<string, unknown> {

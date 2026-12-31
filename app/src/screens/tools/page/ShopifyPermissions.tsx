@@ -12,6 +12,7 @@ import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { useLiveRead } from '../../../state/store-hooks'
 import { Badge } from '@/components/ui/badge'
+import { CustomerDetailsLevel, useCustomerDetailsLevel } from './CustomerDetailsLevel'
 import { Confirm } from '../../../ui/fields'
 import { ActionGroup, ActionRow } from './ActionRows'
 import { approvalFact, valuesOf } from './ceiling-words'
@@ -114,6 +115,8 @@ export function useShopifyActions(on: boolean) {
 export function ShopifyPermissions({ list, busy, pick, limit, onForm, readTag }: { list: ToolList; busy: boolean; pick: (rows: readonly CeilingRow[], level: Level) => void; limit: (row: CeilingRow, next: CeilingValues) => Promise<boolean>; onForm: (by: 1 | -1) => void; readTag: string }) {
   const [all, setAll] = useState(false)
   const { reads, writes, can } = list
+  // The one read an Admin can block: with it blocked, the reads aren't all at one level.
+  const readLevel: GroupLevel = useCustomerDetailsLevel() === 'blocked' && reads.some(r => r.customerDetails) ? 'mixed' : 'allow'
   // Shopify paused or not connected: nothing runs, whatever a level says, so a row shows that instead. An Admin's changes keep
   // their switch: what must not run once it's back is blocked before it is.
   const held = heldOf(readTag)
@@ -123,10 +126,11 @@ export function ShopifyPermissions({ list, busy, pick, limit, onForm, readTag }:
   const folds = writes.length > SHOWN + 1
   return (
     <div data-permissions aria-busy={busy || undefined} className="flex flex-col gap-8.5">
-      <ActionGroup kind="read" count={String(reads.length)} level={held === null ? 'allow' : null} busy={false} onPick={can.edit ? NOTHING : undefined} notes={READ_NOTES}>
+      <ActionGroup kind="read" count={String(reads.length)} level={held === null ? readLevel : null} busy={false} onPick={can.edit ? NOTHING : undefined} notes={READ_NOTES}>
         {reads.map(r => (
           <ActionRow key={r.key} hooks={{ 'data-ability': r.key }} title={r.title} text={r.text}
-            end={heldBadge || (can.edit ? <LevelSwitch value="allow" label={`Permission for ${r.title}`} busy={false} onPick={NOTHING} notes={READ_NOTES} /> : <LevelText level="allow" />)} />
+            end={r.customerDetails ? (can.edit ? null : heldBadge) || <CustomerDetailsLevel title={r.title} edits={can.edit} />
+              : heldBadge || (can.edit ? <LevelSwitch value="allow" label={`Permission for ${r.title}`} busy={false} onPick={NOTHING} notes={READ_NOTES} /> : <LevelText level="allow" />)} />
         ))}
       </ActionGroup>
       <ActionGroup kind="write" count={String(writes.length)} level={held === null || can.edit ? writeLevel : null} busy={busy} onPick={can.edit ? l => pick(writes, l) : undefined} notes={GROUP_NOTES}

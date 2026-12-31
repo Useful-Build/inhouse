@@ -20,7 +20,10 @@ export type CallerScope =
   // the runner, through the egress route. `connectionsOff`: the accounts the person switched off for this turn's message
   // (connections, `mcp:<slug>`, and built-in tools, `shopify:store`), which the hub neither lists, runs, scripts nor
   // takes a proposal for (connections/read.ts; registry.ts `off` for a built-in tool and code mode). Absent: none.
-  | { kind: 'run'; runId: string; principalId: string; requestId: string; actingMemberId?: string; connectionsOff?: string[] }
+  // `customerDetails`: the product's word that this turn may read a customer's name and email (the brand's Admins haven't
+  // blocked them, and a person asked in their own chat). Absent: it may not (fails closed), so a product deployed before
+  // the field reads none. The hub hands it only to a tool marked for it, never to a script (registry.ts).
+  | { kind: 'run'; runId: string; principalId: string; requestId: string; actingMemberId?: string; connectionsOff?: string[]; customerDetails?: true }
   | { kind: 'server'; job: string; requestId: string; actingMemberId?: string } // product Worker code
 
 export type HubErrorCode =

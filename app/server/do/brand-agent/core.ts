@@ -35,7 +35,7 @@ import { runAuthoritySweep, sweepBy } from './authority.ts'
 import type { AuthorityDeps } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
-import { WATCH_EVERY_MS, TURN_MAX_MS, CONFIRM_GAP_MS, INACTIVITY_MS, PUSH_SILENT_MS, PUSH_PROBLEM_MS, RELEASE_WAIT_MS, refuse, ACTIVE, resumeKeyOf, waitRefusal, RESUME_RETRY_MS, questionIdOf, stoppedSince } from './core-shared.ts'
+import { WATCH_EVERY_MS, TURN_MAX_MS, CONFIRM_GAP_MS, INACTIVITY_MS, PUSH_SILENT_MS, PUSH_PROBLEM_MS, RELEASE_WAIT_MS, refuse, ACTIVE, resumeKeyOf, waitRefusal, RESUME_RETRY_MS, questionIdOf, stoppedSince, auditedInput } from './core-shared.ts'
 import type { TurnRow } from './core-shared.ts'
 import { AgentCoreIngest } from './core-ingest.ts'
 import { prepareChat, type PrestartDeps, type PrestartOutcome } from './prestart.ts'
@@ -546,7 +546,7 @@ export class AgentCore extends AgentCoreIngest {
       const io = ioRecord(this.sql, turnId, entry)
       if (io !== null) this.trace(turnId, this.d.now(), io)
     }
-    const input = new TextEncoder().encode(JSON.stringify(entry.input ?? null))
+    const input = new TextEncoder().encode(JSON.stringify(auditedInput(entry)))
     const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', input))].map(b => b.toString(16).padStart(2, '0')).join('')
     await this.d.db.prepare(
       `INSERT INTO tool_calls (turn_id, n, chat_id, member_id, hook, tool, tool_use_id, decision, input_bytes, input_sha256, at_ms)

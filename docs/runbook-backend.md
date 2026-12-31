@@ -418,6 +418,14 @@ keyed by order, not by customer: find the rows whose `args_json` names one of th
 `detail_json` rows carry `ref: "Order <id>"`) and set `detail_json` to NULL on those rows. The card then shows its IDs
 only.
 
+Customer lookups keep one line each in `customer_data_reads` (the access log Shopify asks for): who looked, when,
+in which task and Shopify's customer ID, never a name or an email. For a `customers/data_request` or a
+`customers/redact`, list the tasks that read the named customer with
+`SELECT DISTINCT chat_id, member_id, at_ms FROM customer_data_reads WHERE customer_id = ?`. What was read is in those
+tasks' chat records: export it for a data request, and erase those tasks' records for a redact, as for any stored copy
+in the data map. For a `shop/redact`, do the same for every line. Closing the request clears the customer ID from the
+log's lines. The lines stay, so the task still counts as one that read customer details.
+
 For redaction, check backups against the data map. Record any copies that age out and make sure a restore cannot
 reintroduce the erased data. Record completion in the private ops record using the internal request ID.
 

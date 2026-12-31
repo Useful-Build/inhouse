@@ -146,7 +146,8 @@ test('with Shopify paused an Admin still sets what changes may do once it is bac
   const badges = (kind: string) => host.querySelectorAll(`[data-permission-group=${kind}] [data-ability-held]`).length
   await draw('Paused')
   const { reads, writes, ...list } = await agent.shopifyTools()
-  expect([badges('read'), badges('write')]).toEqual([reads.length, 0])
+  // Every read but the customer lookup: an Admin keeps its switch, as for a change, to block it before Shopify is back.
+  expect([badges('read'), badges('write')]).toEqual([reads.length - 1, 0])
   const set = vi.spyOn(agent, 'setCeiling')
   await act(async () => { choice('Add tags to orders', 'Block').click() })
   await pressed('Block')

@@ -7,4 +7,8 @@ import type { TableEntry } from './types.ts'
 
 export const privacyTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'privacy_requests', retention: 'config', personKeys: [], export: false },
+  // The access log of customer details (0964, server/db/customer-reads.ts): who read a customer's name and email from the
+  // store, when, in which task, and Shopify's id of the customer. Ids only. Kept while the deployment lives, as an access
+  // log is; the customer's id is cleared when a redact request for them, or for the shop, is closed. Not exported.
+  { kind: 'd1', name: 'customer_data_reads', retention: 'config', personKeys: ['member_id'], export: false },
 ]

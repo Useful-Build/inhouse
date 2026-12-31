@@ -8,6 +8,7 @@
 import { CARD_STOCK_QUERY, documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/packs/ecommerce-shopify/documents.ts'
 import { checkDataset, type Dataset, type MoneyBag, type OrderNode, type ProductNode } from './dataset.ts'
 import { parseQuery } from './query.ts'
+import { answerProtected } from './protected.ts'
 
 /** Found in the test bundle, never in the deployable one (the orchestrator's bundle scan looks for this exact value). */
 export const SHOPIFY_UPSTREAM_CANARY = 'INHOUSE_SHOPIFY_UPSTREAM_CANARY_7c2d'
@@ -604,6 +605,11 @@ export function createShopifyUpstream(datasetValue: unknown, options: ShopifyUps
     // The hub's own read of a stock card's names (hub/packs/ecommerce-shopify/card-stock.ts): no tool's, so not recorded.
     if (kind === 'query' && text === CARD_STOCK_QUERY) {
       return json({ data: cardStockNodes(d, (variables.ids as string[])) }, 200, { 'X-Shopify-API-Version': d.apiVersion })
+    }
+    // The hub's own protected reads (./protected.ts): no script's document, so not in OPERATIONS either.
+    const fixed = kind === 'query' ? answerProtected(text, variables, granted) : null
+    if (fixed !== null) {
+      return fixed.ok ? json({ data: fixed.data }, 200, { 'X-Shopify-API-Version': d.apiVersion }) : gqlError(fixed.message, 'ACCESS_DENIED', d.apiVersion)
     }
     if (kind !== 'query' || !Object.hasOwn(OPERATIONS, op)) {
       return gqlError(`Access denied: operation not recorded (${SHOPIFY_UPSTREAM_CANARY})`, 'ACCESS_DENIED', d.apiVersion)

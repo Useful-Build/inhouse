@@ -1,0 +1,458 @@
+// The three reads that wait on a Shopify permission of their own (customer_lookup, disputes_search, analytics_query)
+// and the block on customer details. Ways this can fail: a customer's name or email reaches a call that may not read
+// them (a blocked brand, a script, a routine); a script's own document reads a customer, a dispute or a ShopifyQL
+// table; a caller's words end up in the ShopifyQL; an analytics answer carries a column nobody asked for; a store that
+// never gave a permission is shown its tool, or loses its other tools.
+import { Kind, parse, type OperationDefinitionNode, type SelectionSetNode } from 'graphql'
+import { fc, test } from '@fast-check/vitest'
+import { describe, expect, it } from 'vitest'
+import type { CallerScope, HubResult } from '../../index/contract'
+import { listScriptTools, scriptTools } from '../../codemode/tools-binding'
+import { buildRegistry, callReadTool, callReadyTool, listReadTools, listReadyTools, type ReadyGatewayDeps, type ShopifyReadClient, type ToolContext } from '../../registry/registry'
+import { START_MS } from '../../signin/testing/kit'
+import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.ts'
+import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
+import { SAMPLE_CUSTOMERS, SAMPLE_DISPUTES, SAMPLE_GUEST_ORDER } from '../../../test/upstreams/shopify/protected'
+import { SHOPIFY_READ_SCOPES } from './documents'
+import { DENIED_FIELDS } from './fields'
+import { CUSTOMER_OPERATIONS, CUSTOMERS_SCOPE, DISPUTES_SCOPE, PROTECTED_FIELDS, PROTECTED_LIMITS, PROTECTED_OPERATIONS, PROTECTED_SCOPES, REPORTS_SCOPE, type ProtectedOperation } from './protected-documents'
+import { shopifyConnector } from './route'
+import { ALLOWED_PATHS, checkShopifyFields } from './scope/fields'
+import { shopifyProtectedRead } from './scope/protected-reads'
+import { RESULT_BUDGET_BYTES } from './shape'
+import { bytes, coreClient, handDataset, SCOPE, signInClient } from './test-kit'
+import { analyticsQuery } from './tools/analytics-query'
+import { customerLookup } from './tools/customer-lookup'
+import { disputesSearch } from './tools/disputes-search'
+
+const ALL_SCOPES = [...SHOPIFY_READ_SCOPES, ...PROTECTED_SCOPES]
+const ADA = SAMPLE_CUSTOMERS[0]!
+const ADA_EMAIL = ADA.defaultEmailAddress!.emailAddress
+const BEN = SAMPLE_CUSTOMERS[1]!
+const GATED = ['customer_lookup', 'disputes_search', 'analytics_query']
+const INPUTS: Record<string, Record<string, unknown>> = {
+  customer_lookup: { email: ADA_EMAIL },
+  disputes_search: {},
+  analytics_query: { dataset: 'sales', metrics: ['total_sales', 'orders'], by: 'month', range: 'last_90_days' },
+}
+const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-1' }
+/** Every string a customer's details could show up as, in any answer. */
+const PERSONAL = SAMPLE_CUSTOMERS.flatMap(c => [c.displayName, c.defaultEmailAddress!.emailAddress, c.id])
+
+/** A connected store that granted `scope`, behind the registry as the hub wires it; `sent` is every document Shopify was asked. */
+async function store(scope: readonly string[], customerDetails?: boolean) {
+  const sent: string[] = []
+  const up = createShopifyUpstream(handDataset, { scope })
+  const { core } = signInClient(async req => {
+    if (req.url.endsWith('/graphql.json')) sent.push(((await req.clone().json()) as { query: string }).query)
+    return up(req)
+  })
+  const deps: ReadyGatewayDeps = {
+    registry: buildRegistry([shopifyConnector]),
+    isConfigured: () => true,
+    // As signin.ts: the client's fixed reads carry the registry's word for this one tool and call, and nothing else's.
+    shopifyFor: (_c, details) => coreClient(core, details === true),
+    nowMs: () => START_MS,
+    isReady: async () => ({ ready: true }),
+    grantedScopes: async id => {
+      const s = core.status(id)
+      return s.ok ? s.value.scopes : []
+    },
+    ...(customerDetails === undefined ? {} : { customerDetails }),
+  }
+  // The first read makes the grant, so the listing knows what the store gave.
+  expect((await callReadyTool(deps, run, 'orders_search', {})).ok).toBe(true)
+  sent.length = 0
+  return { deps, core, sent }
+}
+const names = async (deps: ReadyGatewayDeps, scope: CallerScope = run) => (await listReadyTools(deps, { scope })).map(t => t.name)
+const dataOf = <T>(r: HubResult<{ data: unknown }>): T => {
+  if (!r.ok) throw new Error(`refused: ${r.error.code}`)
+  return r.value.data as T
+}
+
+function leafPaths(document: string): string[] {
+  const out: string[] = []
+  const walk = (set: SelectionSetNode, prefix: string) => {
+    for (const s of set.selections) {
+      if (s.kind !== Kind.FIELD || s.alias) throw new Error('the protected documents use plain fields only')
+      const path = prefix ? `${prefix}.${s.name.value}` : s.name.value
+      if (s.selectionSet) walk(s.selectionSet, path)
+      else out.push(path)
+    }
+  }
+  const ops = parse(document).definitions.filter((d): d is OperationDefinitionNode => d.kind === Kind.OPERATION_DEFINITION)
+  expect(ops).toHaveLength(1)
+  walk(ops[0]!.selectionSet, '')
+  return out
+}
+
+describe('the protected documents', () => {
+  const operations = Object.keys(PROTECTED_OPERATIONS) as ProtectedOperation[]
+
+  it.each(operations)('%s selects exactly its listed fields', op => {
+    expect(leafPaths(PROTECTED_OPERATIONS[op]).sort()).toEqual([...PROTECTED_FIELDS[op]].sort())
+  })
+
+  it('only the two customer reads name a denied field, and of those only a name and an email', () => {
+    const denied = (op: ProtectedOperation) => [...new Set(PROTECTED_FIELDS[op].flatMap(p => p.split('.')).filter(part => DENIED_FIELDS.includes(part)))].sort()
+    for (const op of operations) expect(denied(op), op).toEqual(CUSTOMER_OPERATIONS.includes(op) ? (op === 'CustomerByOrder' ? ['customer', 'displayName'] : ['displayName']) : [])
+    for (const op of CUSTOMER_OPERATIONS) expect(PROTECTED_FIELDS[op].filter(p => /email|phone|address|note|tags|firstName|lastName/i.test(p)).map(p => p.split('.').slice(-2).join('.'))).toEqual(['defaultEmailAddress.emailAddress'])
+  })
+
+  it.each(operations)("%s is refused by the field check every script's document must pass", op => {
+    expect(checkShopifyFields(PROTECTED_OPERATIONS[op], { query: 'x', first: 1 })).toEqual({ ok: false })
+  })
+
+  it('no field of a customer, a dispute or a ShopifyQL table is in the allowlist a script reads by', () => {
+    const allowed = [...ALLOWED_PATHS]
+    expect(allowed.filter(p => /^(customers|disputes|shopifyqlQuery)(\.|$)/.test(p))).toEqual([])
+    expect(allowed.filter(p => p.split('.').some(part => DENIED_FIELDS.includes(part)))).toEqual([])
+  })
+})
+
+describe("a script's own document never reads what the protected reads do, whatever the store granted or the brand allows", () => {
+  const DOCUMENTS = [
+    '{ customers(first: 1) { nodes { id } } }',
+    '{ customers(first: 1) { nodes { displayName defaultEmailAddress { emailAddress } } } }',
+    '{ orders(first: 1) { nodes { name customer { id } } } }',
+    '{ orders(first: 1) { nodes { name customer { displayName } } } }',
+    '{ orders(first: 1) { nodes { email } } }',
+    '{ orders(first: 1) { nodes { shippingAddress { city } } } }',
+    '{ disputes(first: 1) { nodes { id } } }',
+    '{ shopifyqlQuery(query: "FROM sales SHOW customer_email") { tableData { rows } } }',
+    'query($q: String!) { shopifyqlQuery(query: $q) { tableData { columns { name } rows } parseErrors } }',
+    ...Object.values(PROTECTED_OPERATIONS),
+  ]
+
+  it.each(DOCUMENTS)('%s', async document => {
+    const s = await store(ALL_SCOPES, true)
+    // shop.graphql's door (codemode's ScriptApi sends through this client), for a call that may read customer details.
+    const r = await coreClient(s.core, true).graphql(document, { q: 'FROM sales SHOW total_sales', query: `email:"${ADA_EMAIL}"`, first: 1 })
+    expect(r).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    expect(s.sent).toEqual([])
+  })
+})
+
+describe('the SignIn sends a customer read only with the word that the call may read customer details', () => {
+  const request = (name: string, args: unknown, customerDetails?: unknown) => ({ accountId: shopifyConnector.accountId, name, args, apiVersion: '2026-10', ...(customerDetails === undefined ? {} : { customerDetails: customerDetails as boolean }) })
+
+  it.each([
+    ['CustomerByEmail', { email: ADA_EMAIL }],
+    ['CustomerByOrder', { orderName: '#9001' }],
+  ])('%s: refused without it, whatever stands in for it, and nothing is sent', async (name, args) => {
+    const s = await store(ALL_SCOPES)
+    for (const word of [undefined, false, 'true', 1, {}, null]) {
+      expect(await s.core.protectedRead(request(name, args, word)), String(word)).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: field not allowed' } })
+    }
+    expect(s.sent).toEqual([])
+    const served = await s.core.protectedRead(request(name, args, true))
+    expect(JSON.stringify(dataOf(served))).toContain(ADA.displayName)
+    expect(s.sent).toEqual([PROTECTED_OPERATIONS[name as ProtectedOperation]])
+  })
+
+  it('a blocked call gets the one answer whatever it asked: the arguments are never read', () => {
+    for (const args of [{ email: ADA_EMAIL }, { email: 'not an email' }, null, 'x']) expect(shopifyProtectedRead('CustomerByEmail', args, { customerDetails: false })).toEqual({ ok: false, why: 'blocked' })
+  })
+
+  it('only the four names are reads, and only checked arguments are sent', async () => {
+    const s = await store(ALL_SCOPES)
+    for (const name of ['OrdersSearch', 'customers', '__proto__', 'constructor', 'toString', '']) {
+      expect(shopifyProtectedRead(name, {}, { customerDetails: true }), name).toEqual({ ok: false, why: 'unknown' })
+      expect((await s.core.protectedRead(request(name, {}, true))).ok, name).toBe(false)
+    }
+    const bad: [string, unknown][] = [
+      ['CustomerByEmail', { email: 'a@b.co" OR email:*' }],
+      ['CustomerByEmail', { email: 'a b@c.co' }],
+      ['CustomerByEmail', { email: ADA_EMAIL, query: 'x' }],
+      ['CustomerByOrder', { orderName: '#1001 OR name:*' }],
+      ['DisputesSearch', { first: 10, status: 'needs_response OR status:won' }],
+      ['DisputesSearch', { first: 10, query: 'id:1' }],
+      ['DisputesSearch', { first: 21 }],
+      ['AnalyticsQuery', { dataset: 'sales', metrics: ['total_sales'], range: 'today', query: 'FROM sales SHOW customer_email' }],
+      ['AnalyticsQuery', 'FROM sales SHOW customer_email'],
+    ]
+    for (const [name, args] of bad) {
+      expect(shopifyProtectedRead(name, args, { customerDetails: true }), JSON.stringify(args)).toEqual({ ok: false, why: 'args' })
+      expect(await s.core.protectedRead(request(name, args, true)), JSON.stringify(args)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    }
+    expect(s.sent).toEqual([])
+  })
+
+  it('an email or an order name is sent inside one quoted search value', () => {
+    expect(shopifyProtectedRead('CustomerByEmail', { email: "o'neil+tag@example.com" }, { customerDetails: true })).toMatchObject({ ok: true, variables: { query: 'email:"o\'neil+tag@example.com"' } })
+    expect(shopifyProtectedRead('CustomerByOrder', { orderName: '#9001' }, { customerDetails: true })).toMatchObject({ ok: true, variables: { query: 'name:"#9001"' } })
+    expect(shopifyProtectedRead('DisputesSearch', { first: 5, status: 'under_review', after: 'd2' }, { customerDetails: false })).toMatchObject({ ok: true, variables: { first: 5, after: 'd2', query: 'status:under_review' } })
+    expect(shopifyProtectedRead('DisputesSearch', { first: 5 }, { customerDetails: false })).toMatchObject({ ok: true, variables: { first: 5 } })
+  })
+})
+
+describe('each tool waits on its own permission from the store', () => {
+  it('a store that gave none of the three lists none of them, keeps every other tool, and answers a call as for an unknown tool', async () => {
+    const s = await store(SHOPIFY_READ_SCOPES, true)
+    const listed = await names(s.deps)
+    expect(listed.filter(n => GATED.includes(n))).toEqual([])
+    expect(listed).toEqual(expect.arrayContaining(['orders_search', 'order_get', 'products_search']))
+    for (const name of GATED) {
+      expect(await callReadyTool(s.deps, run, name, INPUTS[name])).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+      expect((await listReadyTools(s.deps, { scope: run, name })).map(t => t.name)).toEqual([])
+    }
+    expect(s.sent).toEqual([])
+  })
+
+  it.each([
+    [CUSTOMERS_SCOPE, 'customer_lookup'],
+    [DISPUTES_SCOPE, 'disputes_search'],
+    [REPORTS_SCOPE, 'analytics_query'],
+  ])('%s opens %s and neither of the other two', async (scope, name) => {
+    const s = await store([...SHOPIFY_READ_SCOPES, scope], true)
+    expect((await names(s.deps)).filter(n => GATED.includes(n))).toEqual([name])
+    expect((await callReadyTool(s.deps, run, name, INPUTS[name])).ok).toBe(true)
+    for (const other of GATED.filter(n => n !== name)) expect(await callReadyTool(s.deps, run, other, INPUTS[other])).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+  })
+
+  it('the listing without a grant to read (no ready gateway) never has them, nor runs them', async () => {
+    const s = await store(ALL_SCOPES, true)
+    expect(listReadTools(s.deps, run).map(t => t.name).filter(n => GATED.includes(n))).toEqual([])
+    for (const name of GATED) expect(await callReadTool(s.deps, run, name, INPUTS[name])).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect(s.sent).toEqual([])
+  })
+
+  it("the Tools page marks as customer details exactly the reads the hub does, and a tool's scope is one the connector may hold", () => {
+    const registry = buildRegistry([shopifyConnector])
+    expect(ECOMMERCE_SHOPIFY.reads.filter(r => 'customerDetails' in r && r.customerDetails === true).map(r => r.key)).toEqual([...registry.tools.values()].filter(t => t.customerDetails === true).map(t => t.name))
+    expect([...registry.tools.values()].filter(t => t.needsScope !== undefined).map(t => [t.name, t.needsScope])).toEqual([['customer_lookup', CUSTOMERS_SCOPE], ['disputes_search', DISPUTES_SCOPE], ['analytics_query', REPORTS_SCOPE]])
+    expect(() => buildRegistry([{ ...shopifyConnector, tools: [{ ...customerLookup, needsScope: 'read_orders' }] }])).toThrow(/optional scope/)
+    expect(() => buildRegistry([{ ...shopifyConnector, tools: [{ ...customerLookup, needsScope: 'read_everything' }] }])).toThrow(/optional scope/)
+    expect(() => buildRegistry([{ ...shopifyConnector, tools: [{ ...customerLookup, customerDetails: false as never }] }])).toThrow(/customerDetails/)
+  })
+})
+
+describe('the block: a call without the word on customer details', () => {
+  // Blocked by the Admin, a routine's run, a Slack thread: each is a scope without the word, and reads the same.
+  it.each([[false], [undefined]])('customerDetails %s: customer_lookup is not listed and not run; chargebacks and analytics still are', async word => {
+    const s = await store(ALL_SCOPES, word)
+    expect((await names(s.deps)).filter(n => GATED.includes(n))).toEqual(['disputes_search', 'analytics_query'])
+    expect((await listReadyTools(s.deps, { scope: run, name: 'customer_lookup' })).map(t => t.name)).toEqual([])
+    for (const input of [{ email: ADA_EMAIL }, { orderName: '#9001' }]) expect(await callReadyTool(s.deps, run, 'customer_lookup', input)).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect(s.sent).toEqual([])
+    for (const name of ['disputes_search', 'analytics_query']) {
+      const answer = JSON.stringify(dataOf(await callReadyTool(s.deps, run, name, INPUTS[name])))
+      for (const personal of PERSONAL) expect(answer, name).not.toContain(personal)
+    }
+  })
+
+  it('no other read answers a customer field, with every permission granted and the brand allowing them', async () => {
+    const s = await store(ALL_SCOPES, true)
+    for (const name of await names(s.deps)) {
+      if (name === 'customer_lookup') continue
+      const r = await callReadyTool(s.deps, run, name, INPUTS[name] ?? (name === 'order_get' ? { name: '#9001' } : name === 'inventory_levels_get' ? { sku: 'SKU-1' } : {}))
+      if (!r.ok) continue
+      const answer = JSON.stringify(r.value.data)
+      for (const personal of PERSONAL) expect(answer, name).not.toContain(personal)
+      expect(answer, name).not.toMatch(/"(displayName|email|phone|firstName|lastName|customer)"/)
+    }
+  })
+
+  it('the tool itself, handed a client without the word, gets the refusal and answers nothing', async () => {
+    const s = await store(ALL_SCOPES)
+    const ctx: ToolContext = { shopify: coreClient(s.core, false), scope: SCOPE, nowMs: START_MS }
+    expect(await customerLookup.run(ctx, { email: ADA_EMAIL })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    expect(s.sent).toEqual([])
+  })
+})
+
+describe('a script never reads customer details, even on a call that may', () => {
+  it('code mode neither describes nor calls customer_lookup; its other reads run and name no customer', async () => {
+    const s = await store(ALL_SCOPES, true)
+    const described = (await listScriptTools(s.deps)).map(t => t.name)
+    expect(described).toEqual(expect.arrayContaining(['orders_search', 'disputes_search', 'analytics_query']))
+    expect(described).not.toContain('customer_lookup')
+    const api = scriptTools(s.deps, run)
+    for (const input of [{ email: ADA_EMAIL }, { orderName: '#9001' }]) {
+      expect(await api.call('shopify', 'customer_lookup', input, { bytes: 1_000_000, ms: 10_000 })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    }
+    expect(s.sent).toEqual([])
+    for (const name of ['disputes_search', 'analytics_query']) {
+      const r = await api.call('shopify', name, INPUTS[name]!, { bytes: 1_000_000, ms: 10_000 })
+      expect(r.ok, name).toBe(true)
+      for (const personal of PERSONAL) expect(JSON.stringify(r)).not.toContain(personal)
+    }
+  })
+
+  it("what a tool reaches other tools through never carries the word: a tool's own gateway is without it", async () => {
+    const s = await store(ALL_SCOPES, true)
+    let seen: ReadyGatewayDeps | undefined
+    const probe = { ...analyticsQuery, name: 'probe_read', needsScope: undefined, run: async (ctx: ToolContext) => { seen = ctx.gateway; return { ok: true as const, value: {} } } }
+    const deps = { ...s.deps, registry: buildRegistry([{ ...shopifyConnector, tools: [...shopifyConnector.tools, probe] }]) }
+    expect((await callReadyTool(deps, run, 'probe_read', INPUTS.analytics_query)).ok).toBe(true)
+    expect(seen?.customerDetails).toBe(false)
+    // And the client a tool not marked for them is handed can't read them either.
+    let client: ShopifyReadClient | undefined
+    const reader = { ...probe, name: 'probe_reader', run: async (ctx: ToolContext) => { client = ctx.shopify; return { ok: true as const, value: {} } } }
+    const again = { ...s.deps, registry: buildRegistry([{ ...shopifyConnector, tools: [...shopifyConnector.tools, reader] }]) }
+    expect((await callReadyTool(again, run, 'probe_reader', INPUTS.analytics_query)).ok).toBe(true)
+    expect(await client!.protectedRead!('CustomerByEmail', { email: ADA_EMAIL })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    expect(s.sent).toEqual([])
+  })
+})
+
+describe('customer_lookup, for a call that may read customer details', () => {
+  type Found = { customer: { id: string; name: string; email: string | null; orders: number; repeatBuyer: boolean; spent: { minor: number; currency: string }; recentOrders: { name: string }[]; moreOrders: boolean } | null; why?: string }
+  const lookup = async (input: Record<string, unknown>) => dataOf<Found>(await callReadyTool((await store(ALL_SCOPES, true)).deps, run, 'customer_lookup', input))
+
+  it('by email: the customer, how many orders, what they spent, a repeat buyer, and their latest orders', async () => {
+    const found = await lookup({ email: ADA_EMAIL.toUpperCase() })
+    expect(found.customer).toMatchObject({ id: ADA.id, name: ADA.displayName, email: ADA_EMAIL, orders: 7, repeatBuyer: true, spent: { minor: 61240, currency: 'USD' }, moreOrders: true })
+    expect(found.customer!.recentOrders.map(o => o.name)).toEqual(ADA.orders.slice(0, PROTECTED_LIMITS.customer.orders).map(o => o.name))
+  })
+
+  it('by an order they placed; one order is not a repeat buyer', async () => {
+    expect((await lookup({ orderName: '9010' })).customer).toMatchObject({ id: BEN.id, orders: 1, repeatBuyer: false, moreOrders: false })
+  })
+
+  it('says why there is no customer: no such email, no such order, an order without one', async () => {
+    expect(await lookup({ email: 'nobody@example.com' })).toEqual({ customer: null, why: 'no_customer_with_email' })
+    expect(await lookup({ orderName: '#9999' })).toEqual({ customer: null, why: 'order_not_found' })
+    expect(await lookup({ orderName: SAMPLE_GUEST_ORDER })).toEqual({ customer: null, why: 'order_has_no_customer' })
+  })
+
+  it('takes exactly one of an email or an order name', async () => {
+    const s = await store(ALL_SCOPES, true)
+    for (const input of [{}, { email: ADA_EMAIL, orderName: '#9001' }, { email: 'a b@c.co' }, { name: 'Ada' }]) {
+      expect(await callReadyTool(s.deps, run, 'customer_lookup', input), JSON.stringify(input)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    }
+    expect(s.sent).toEqual([])
+  })
+
+  it('a near match is not the customer: only the exact address is answered', async () => {
+    const near = { customers: { nodes: [{ ...ADA, orders: { nodes: [], pageInfo: { hasNextPage: false } } }] } }
+    const ctx: ToolContext = { shopify: { graphql: async () => ({ ok: true, value: { data: {} } }), protectedRead: async () => ({ ok: true, value: { data: near } }) }, scope: SCOPE, nowMs: START_MS }
+    expect(await customerLookup.run(ctx, { email: 'ada@example.com' })).toEqual({ ok: true, value: { customer: null, why: 'no_customer_with_email' } })
+  })
+})
+
+describe('disputes_search', () => {
+  type Page = { items: { id: string; status: string; evidenceDueBy: { iso: string } | null; orderName: string | null; amount: { minor: number } }[]; nextCursor: string | null }
+  const search = async (input: Record<string, unknown>) => dataOf<Page>(await callReadyTool((await store(ALL_SCOPES)).deps, run, 'disputes_search', input))
+
+  it('by default the cases still waiting on the store, each with its evidence deadline', async () => {
+    const page = await search({})
+    expect(page.items.map(d => [d.id, d.status, d.evidenceDueBy?.iso, d.orderName])).toEqual(
+      SAMPLE_DISPUTES.filter(d => d.status === 'NEEDS_RESPONSE').map(d => [d.id, d.status, new Date(d.evidenceDueBy).toISOString(), d.order?.name ?? null]),
+    )
+    expect(page.nextCursor).toBeNull()
+  })
+
+  it('another status, every case, and a page at a time', async () => {
+    expect((await search({ status: 'under_review' })).items.map(d => d.status)).toEqual(['UNDER_REVIEW'])
+    const first = await search({ status: 'all', first: 3 })
+    expect(first.items).toHaveLength(3)
+    const rest = await search({ status: 'all', first: 3, after: first.nextCursor })
+    expect([...first.items, ...rest.items].map(d => d.id)).toEqual(SAMPLE_DISPUTES.map(d => d.id))
+    expect(rest.nextCursor).toBeNull()
+  })
+
+  it('reads on a call that may not read customer details: a case names no customer', async () => {
+    expect((await search({ status: 'all' })).items).toHaveLength(SAMPLE_DISPUTES.length)
+  })
+})
+
+describe('analytics_query', () => {
+  type Table = { columns: { name: string; type: string }[]; rows: (string | number | null)[][] }
+  const table = (data: unknown): ShopifyReadClient => ({ graphql: async () => ({ ok: true, value: { data: {} } }), protectedRead: async () => ({ ok: true, value: { data } }) })
+  const ask = (data: unknown, input: Record<string, unknown> = INPUTS.analytics_query!) => analyticsQuery.run({ shopify: table(data), scope: SCOPE, nowMs: START_MS }, analyticsQuery.input.parse(input))
+  const answer = (columns: string[], rows: Record<string, unknown>[], parseErrors: string[] = []) => ({ shopifyqlQuery: { tableData: { columns: columns.map(name => ({ name, dataType: 'MONEY' })), rows }, parseErrors } })
+
+  it('the table asked for: its grouping, then its metrics, and Shopify was sent the query built from them', async () => {
+    const s = await store(ALL_SCOPES)
+    const got = dataOf<Table>(await callReadyTool(s.deps, run, 'analytics_query', INPUTS.analytics_query))
+    expect(got.columns.map(c => c.name)).toEqual(['month', 'total_sales', 'orders'])
+    expect(got.rows).toHaveLength(3)
+    expect(got.rows.every(r => r.length === 3)).toBe(true)
+    expect(s.sent).toEqual([PROTECTED_OPERATIONS.AnalyticsQuery])
+  })
+
+  it('totals with no grouping are one row', async () => {
+    const s = await store(ALL_SCOPES)
+    const got = dataOf<Table>(await callReadyTool(s.deps, run, 'analytics_query', { dataset: 'sessions', metrics: ['sessions', 'conversion_rate'], range: 'last_month' }))
+    expect(got.columns.map(c => c.name)).toEqual(['sessions', 'conversion_rate'])
+    expect(got.rows).toHaveLength(1)
+  })
+
+  it.each([
+    ['a customer column beside the ones asked', answer(['month', 'total_sales', 'orders', 'customer_email'], [{ month: '2026-10-01', total_sales: '1.00', orders: '1', customer_email: ADA_EMAIL }])],
+    ['a customer column in place of one asked', answer(['month', 'total_sales', 'customer_name'], [{ month: '2026-10-01', total_sales: '1.00', customer_name: ADA.displayName }])],
+    ['a row with a cell no column names', answer(['month', 'total_sales', 'orders'], [{ month: '2026-10-01', total_sales: '1.00', orders: '1', customer_email: ADA_EMAIL }])],
+    ['a row missing a cell', answer(['month', 'total_sales', 'orders'], [{ month: '2026-10-01', total_sales: '1.00' }])],
+    ['a column twice', answer(['month', 'total_sales', 'total_sales'], [{ month: '2026-10-01', total_sales: '1.00' }])],
+    ['a column short', answer(['month', 'total_sales'], [{ month: '2026-10-01', total_sales: '1.00' }])],
+    ['a cell that is an object', answer(['month', 'total_sales', 'orders'], [{ month: '2026-10-01', total_sales: { email: ADA_EMAIL }, orders: '1' }])],
+    ['more rows than asked', answer(['month', 'total_sales', 'orders'], Array.from({ length: PROTECTED_LIMITS.analytics.defaultRows + 1 }, () => ({ month: '2026-10-01', total_sales: '1.00', orders: '1' })))],
+    ['a query Shopify could not parse', answer(['month', 'total_sales', 'orders'], [], ['line 1: unknown column'])],
+    ['no table', { shopifyqlQuery: { tableData: null, parseErrors: [] } }],
+  ])('refused whole, never trimmed: %s', async (_what, data) => {
+    const r = await ask(data)
+    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
+    expect(JSON.stringify(r)).not.toContain(ADA_EMAIL)
+  })
+
+  it('the same table in another column order is answered in the order asked', async () => {
+    const r = await ask(answer(['orders', 'month', 'total_sales'], [{ orders: '2', total_sales: '9.50', month: '2026-10-01' }]))
+    expect(r).toMatchObject({ ok: true, value: { columns: [{ name: 'month' }, { name: 'total_sales' }, { name: 'orders' }], rows: [['2026-10-01', '9.50', '2']] } })
+  })
+
+  it('refuses a metric or a grouping that is not the dataset\'s own, and anything that is not a listed word', () => {
+    const bad = [
+      { dataset: 'sales', metrics: ['sessions'], range: 'today' },
+      { dataset: 'sessions', metrics: ['total_sales'], range: 'today' },
+      { dataset: 'sales', metrics: ['total_sales'], by: 'session_country', range: 'today' },
+      { dataset: 'sales', metrics: ['total_sales'], by: 'customer_email', range: 'today' },
+      { dataset: 'sales', metrics: ['customer_email'], range: 'today' },
+      { dataset: 'customers', metrics: ['total_sales'], range: 'today' },
+      { dataset: 'sales', metrics: ['total_sales', 'total_sales'], range: 'today' },
+      { dataset: 'sales', metrics: [], range: 'today' },
+      { dataset: 'sales', metrics: ['total_sales'], range: 'SINCE -1d' },
+      { dataset: 'sales', metrics: ['total_sales'], range: 'today', where: "customer_email = 'x'" },
+      { dataset: 'sales', metrics: ['total_sales FROM customers SHOW email'], range: 'today' },
+    ]
+    for (const input of bad) expect(analyticsQuery.input.safeParse(input).success, JSON.stringify(input)).toBe(false)
+  })
+})
+
+describe('whatever Shopify answers, a tool maps it or says upstream_unavailable, and stays small', () => {
+  const INPUT: [string, { run: typeof customerLookup.run; input: typeof customerLookup.input }, Record<string, unknown>][] = [
+    ['customer_lookup by email', customerLookup as never, { email: ADA_EMAIL }],
+    ['customer_lookup by order', customerLookup as never, { orderName: '#9001' }],
+    ['disputes_search', disputesSearch as never, {}],
+    ['analytics_query', analyticsQuery as never, INPUTS.analytics_query!],
+  ]
+  for (const [name, tool, input] of INPUT) {
+    test.prop([fc.anything()])(`${name}: arbitrary data is ok or upstream_unavailable`, async data => {
+      const shopify: ShopifyReadClient = { graphql: async () => ({ ok: true, value: { data } }), protectedRead: async () => ({ ok: true, value: { data } }) }
+      const r = await tool.run({ shopify, scope: SCOPE, nowMs: START_MS }, tool.input.parse(input) as never)
+      if (!r.ok) expect(r.error.code).toBe('upstream_unavailable')
+    })
+  }
+
+  it('the widest answer each can give is under the budget', async () => {
+    const long = '"\u{1F600}\u0001é'.repeat(200)
+    const money = { amount: '99999999999.99', currencyCode: 'USD' }
+    const at = '2026-10-18T09:30:00.123456789+05:30'
+    const order = { name: long, processedAt: at, cancelledAt: at, displayFinancialStatus: 'PARTIALLY_REFUNDED', displayFulfillmentStatus: 'PARTIALLY_FULFILLED', currentTotalPriceSet: { shopMoney: money } }
+    const customer = { id: 'gid://shopify/Customer/99999999999999999999', displayName: long, defaultEmailAddress: { emailAddress: ADA_EMAIL }, numberOfOrders: '999999999', amountSpent: money, createdAt: at, orders: { nodes: Array.from({ length: PROTECTED_LIMITS.customer.orders }, () => order), pageInfo: { hasNextPage: true } } }
+    const dispute = { id: 'gid://shopify/ShopifyPaymentsDispute/99999999999999999999', status: 'NEEDS_RESPONSE', type: 'CHARGEBACK', initiatedAt: at, evidenceDueBy: at, evidenceSentOn: at, finalizedOn: at, amount: money, reasonDetails: { reason: 'PRODUCT_NOT_RECEIVED', networkReasonCode: long }, order: { name: long } }
+    const widest = { dataset: 'sales', metrics: ['returning_customer_rate', 'average_order_value', 'returning_customers', 'shipping_charges'], by: 'new_or_returning_customer', range: 'last_90_days', limit: PROTECTED_LIMITS.analytics.maxRows }
+    const columns = ['new_or_returning_customer', ...widest.metrics]
+    const cases: [typeof INPUT[number][1], Record<string, unknown>, unknown][] = [
+      [customerLookup as never, { email: ADA_EMAIL }, { customers: { nodes: [customer] } }],
+      [disputesSearch as never, { first: PROTECTED_LIMITS.disputes.maxFirst }, { disputes: { nodes: Array.from({ length: PROTECTED_LIMITS.disputes.maxFirst }, () => dispute), pageInfo: { hasNextPage: true, endCursor: 'c'.repeat(512) } } }],
+      [analyticsQuery as never, widest, { shopifyqlQuery: { tableData: { columns: columns.map(name => ({ name, dataType: long })), rows: Array.from({ length: PROTECTED_LIMITS.analytics.maxRows }, () => Object.fromEntries(columns.map(c => [c, long]))) }, parseErrors: [] } }],
+    ]
+    for (const [tool, input, data] of cases) {
+      const r = await tool.run({ shopify: { graphql: async () => ({ ok: true, value: { data } }), protectedRead: async () => ({ ok: true, value: { data } }) }, scope: SCOPE, nowMs: START_MS }, tool.input.parse(input) as never)
+      expect(r.ok, JSON.stringify(input)).toBe(true)
+      expect(bytes(r.ok ? r.value : null)).toBeLessThan(RESULT_BUDGET_BYTES)
+    }
+  })
+})

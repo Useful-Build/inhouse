@@ -214,6 +214,9 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   't:webfetch_on': safe('brand', bool),
   // Whether the agent may make images, an Admin's: on unless set to false (`imagesOn`).
   't:images': safe('brand', bool),
+  // Whether the agent may read a customer's details (a name, an email) from the brand's store, an Admin's: on unless set
+  // to false (`customerDetailsOn`). Off, no read that answers them is listed or run (server/egress/customer-details.ts).
+  't:customer_details': safe('brand', bool),
   // How it makes them, an Admin's too (`imageChoices`, shared/image-models.ts): the model it uses unless the task needs
   // another, which models it may use at all (on unless set to `off`), their quality, and how many pictures a day.
   'im:default': safe('brand', oneOf(IMAGE_MODEL_KEYS)),
@@ -269,6 +272,14 @@ export const webSearchOn = (stored: unknown): boolean => stored === true
 export const webFetchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 /** Whether the agent may make images, from `t:images` as stored: on by default, and off for `false` or any value that isn't a switch's, as `webFetchOn`. */
 export const imagesOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
+
+/** The key of the Admin's block on customer details. */
+export const CUSTOMER_DETAILS_SETTING = 't:customer_details'
+/**
+ * Whether the agent may read a customer's details, from `t:customer_details` as stored: on by default (a brand that
+ * gave the store's permission gets the read), and off for `false` or any value that isn't a switch's, as `webFetchOn`.
+ */
+export const customerDetailsOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
 /** The key of "Members can use changes": the connected tools whose writes members may use. */
 export const MEMBERS_APPROVE_SETTING = 't:mcp_member_approve'

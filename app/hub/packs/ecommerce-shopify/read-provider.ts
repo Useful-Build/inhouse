@@ -7,6 +7,7 @@ import { API_VERSION, parseShopifyConfig, requestGrant, sendRead } from './signi
 import { checkShopifyFields } from './scope/fields'
 import { widenSearchBounds } from './scope/widen-bounds'
 import { cardStockRead, readCardStock } from './card-stock'
+import { shopifyProtectedRead } from './scope/protected-reads'
 
 export const shopifyReadProvider: ReadProvider = {
   readConfig: parseShopifyConfig,
@@ -17,4 +18,5 @@ export const shopifyReadProvider: ReadProvider = {
   sendRead,
   cardStockRead,
   readCardStock,
+  protectedRead: shopifyProtectedRead,
 }

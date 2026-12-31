@@ -26,7 +26,7 @@ import { answerSteps, withdrawSteps } from './group/answer.ts'
 import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { chatClosed, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
+import { chatClosed, customerDetailsStay, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
 import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
@@ -395,6 +395,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // Nothing new from a deleted chat or a set-aside fix's: that withdrew what it had, and this covers a request that lands before its turns end.
       const closed = await chatClosed(db, ctx.chatId)
       if (closed) return refusedRequest(closed)
+      if (await customerDetailsStay(db, ctx.chatId, [r.operation])) return refusedRequest('customer_details')
       let v = await decide(facts, ctx, r, decideMode, script)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
       const dup = await alreadyWaiting(db, ctx, hashes.card, d.now())

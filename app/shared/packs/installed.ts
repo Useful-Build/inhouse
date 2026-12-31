@@ -102,5 +102,14 @@ export function operationData(key: CeilingOperationKey): OperationData {
   return d
 }
 
+/**
+ * The reads whose answer names a customer, by the hub tool's name: what an Admin's block on customer details stops
+ * (`customerDetailsOn`, shared/contract/settings-table.ts).
+ */
+export const CUSTOMER_DETAIL_READS: ReadonlySet<string> = new Set((PACKS as readonly PackData[]).flatMap(p => p.reads.filter(r => r.customerDetails === true).map(r => r.key)))
+const APPS_TOOL = 'mcp__apps__'
+/** The same, of a tool by the name the model calls it (`mcp__apps__customer_lookup`). */
+export const answersCustomerDetails = (tool: string): boolean => tool.startsWith(APPS_TOOL) && CUSTOMER_DETAIL_READS.has(tool.slice(APPS_TOOL.length))
+
 /** The installed pack that owns a connector id (`shopify`), or undefined when none does. */
 export const packOfConnector = (connector: string): PackData | undefined => (PACKS as readonly PackData[]).find(p => p.connectors.includes(connector))

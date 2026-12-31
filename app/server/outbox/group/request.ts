@@ -22,7 +22,7 @@ import { insertItemsStmt } from '../batch/rows.ts'
 import { ADMINS_APPROVER } from '../card.ts'
 import type { StoredCard } from '../card.ts'
 import { callDetail } from '../detail.ts'
-import { chatClosed, existsNow } from '../exists.ts'
+import { chatClosed, customerDetailsStay, existsNow } from '../exists.ts'
 import { accountOf, cardFactsFor } from '../facts.ts'
 import type { OutboxFacts } from '../facts.ts'
 import { insertAction } from '../insert.ts'
@@ -115,6 +115,7 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   }
   const alike = hashes.findIndex((h, i) => hashes.indexOf(h) !== i)
   if (alike >= 0) return refusedStep('steps_alike', alike + 1)
+  if (await customerDetailsStay(db, ctx.chatId, resolved.map(r => r.operation))) return refusedStep('customer_details')
 
   const asker = ctx.asker
   const steps: Step[] = []
