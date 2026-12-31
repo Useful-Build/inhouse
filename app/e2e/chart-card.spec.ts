@@ -193,6 +193,7 @@ test('Chart card: table, Copy CSV, Code, Enlarge, Save PNG and the failed card',
 // wrap, and one where a single row of them would fit but leave the source line a sliver.
 for (const theme of ['light', 'dark'] as const) {
   test(`Chart card: in a narrow card every button stays inside and the source line stays readable, ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     await ask(page, theme)
     const bar = card(page, BAR)
     await drawnAs(bar, 'bar')
@@ -208,6 +209,8 @@ for (const theme of ['light', 'dark'] as const) {
       const source = (await bar.locator('[data-chart-source]').boundingBox())!
       expect(source.width, `the source line's width in the ${width} px card`).toBeGreaterThanOrEqual(160)
       const shot = test.info().outputPath(`chart-card-${width}-${theme}.png`)
+      // Clear of the fade above the composer, which would grey the card's foot in the picture.
+      await bar.evaluate(el => el.scrollIntoView({ block: 'center' }))
       await bar.screenshot({ path: shot })
       await test.info().attach(`chart-card-${width}-${theme}`, { path: shot, contentType: 'image/png' })
     }
