@@ -19,6 +19,7 @@ const ADMIN = 'm_w2_tools_admin'
 const NOW = at('2026-06-01T12:00:00Z')
 const NAME = 'Zebra stock watch'
 const INSTRUCTION = 'Check the zebra-striped socks and tell me what is low.'
+const DESCRIPTION = 'Checks the sock stock and says what is low.'
 
 let n = 0
 /** A call from the person's own message in their chat, as its grant says (`personAsking`). */
@@ -44,7 +45,7 @@ const text = (r: ToolResult) => r.content[0].text
 const data = (r: ToolResult) => r.structuredContent as Record<string, unknown>
 
 async function create(by = ALEX, over: Record<string, unknown> = {}): Promise<string> {
-  const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'weekdays', time: '06:00', ...over }, scope(by))
+  const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: 'weekdays', time: '06:00', ...over }, scope(by))
   expect(r.isError, text(r)).toBeUndefined()
   return data(r).routine_id as string
 }
@@ -82,13 +83,15 @@ describe('legacy stage settings do not gate routines', () => {
 
 describe('the routine card in the chat', () => {
   it('create sends the card of what it made, and update the card of what it changed, to the turn that called', async () => {
-    const made = await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, days: ['mon', 'thu'], time: '07:30' }, scope(ALEX))
+    const made = await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: ['mon', 'thu'], time: '07:30' }, scope(ALEX))
     const id = data(made.result).routine_id as string
     expect(made.cards).toHaveLength(1)
     expect(made.cards[0]!.card).toEqual({
       id, name: NAME, freq: 'Weekly', day: 'Monday, Thursday', time: { hour: 7, minute: 30 },
-      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created', what: INSTRUCTION,
+      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created', description: DESCRIPTION,
     })
+    // The card is a person's to read: the instruction, written for the agent, isn't on it.
+    expect(JSON.stringify(made.cards)).not.toContain(INSTRUCTION)
     const s2 = scope(ALEX)
     const changed = await callWithCards('routine_update', { routine_id: id, time: ['08:00', '14:00'], enabled: false }, s2)
     expect(changed.cards).toHaveLength(1)
@@ -97,7 +100,7 @@ describe('the routine card in the chat', () => {
 
   it('a refused call sends no card: a routine run, a stranger\'s routine, a routine that is not there, a schedule it cannot read', async () => {
     const id = await create()
-    expect((await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, scope('m_system', { chatId: 'rc_routinechat' }))).cards).toEqual([])
+    expect((await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: 'daily', time: '06:00' }, scope('m_system', { chatId: 'rc_routinechat' }))).cards).toEqual([])
     expect((await callWithCards('routine_update', { routine_id: id, enabled: false }, scope(SAM))).cards).toEqual([])
     expect((await callWithCards('routine_update', { routine_id: 'rt_AAAAAAAAAAAAAAAAAAAAAA', enabled: false }, scope(ALEX))).cards).toEqual([])
     expect((await callWithCards('routine_update', { routine_id: id, time: ['08:00', '08:10'] }, scope(ALEX))).cards).toEqual([])
@@ -109,7 +112,7 @@ describe('the routine card in the chat', () => {
   })
 
   it('a card that cannot reach the chat is logged and never fails the tool: the routine is made', async () => {
-    const r = await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, scope(ALEX), true)
+    const r = await callWithCards('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: 'daily', time: '06:00' }, scope(ALEX), true)
     expect(r.result.isError, text(r.result)).toBeUndefined()
     expect(await db.prepare('SELECT COUNT(*) AS n FROM routines').first('n')).toBe(1)
   })
@@ -117,7 +120,7 @@ describe('the routine card in the chat', () => {
 
 describe('the routine tools (test 9)', () => {
   it('create answers the id, the next run and the schedule in words; Activity and audit carry no name or text', async () => {
-    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: ['mon', 'thu'], time: '07:30', missed: 'catch_up' }, scope(ALEX))
+    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: ['mon', 'thu'], time: '07:30', missed: 'catch_up' }, scope(ALEX))
     const id = data(r).routine_id as string
     expect(id).toMatch(/^rt_[A-Za-z0-9_-]{22}$/)
     // Saved on, so its next run is the first time still ahead (2026-06-01 is a Monday; 07:30 EDT is 11:30Z, already
@@ -136,7 +139,7 @@ describe('the routine tools (test 9)', () => {
     const id = await create()
     const sys = scope('m_system', { chatId: 'rc_routinechat' })
     for (const [name, args] of [
-      ['routine_create', { name: 'x', instruction: 'y', days: 'daily', time: '01:00' }],
+      ['routine_create', { name: 'x', instruction: 'y', description: 'z', days: 'daily', time: '01:00' }],
       ['routine_update', { routine_id: id, enabled: false }],
       ['routine_delete', { routine_id: id }],
       ['routine_run_now', { routine_id: id }],
@@ -190,6 +193,25 @@ describe('the routine tools (test 9)', () => {
     expect(text(again)).not.toContain('Always allow')
   })
 
+  it('a routine is made only with a plain description, and an edit changes it, keeps it, or clears it with a new instruction that brings none', async () => {
+    const h = TOOL_HANDLERS.get('routine_create')!
+    const input = { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }
+    expect(h.input.safeParse(input).success).toBe(false)
+    for (const [description, ok] of [['', false], ['  ', false], ['x'.repeat(161), false], ['x'.repeat(160), true]] as const) expect(h.input.safeParse({ ...input, description }).success, description).toBe(ok)
+    const id = await create()
+    const now = () => db.prepare('SELECT description FROM routines WHERE id = ?').bind(id).first('description')
+    expect(await now()).toBe(DESCRIPTION)
+    await call('routine_update', { routine_id: id, time: '08:00' }, scope(ALEX))
+    await call('routine_update', { routine_id: id, instruction: INSTRUCTION }, scope(ALEX))
+    expect(await now()).toBe(DESCRIPTION)
+    await call('routine_update', { routine_id: id, instruction: 'Count the hats.', description: 'Counts the hats.' }, scope(ALEX))
+    expect(await now()).toBe('Counts the hats.')
+    const cleared = await callWithCards('routine_update', { routine_id: id, instruction: 'Use orders_search with processedFrom.' }, scope(ALEX))
+    expect(await now()).toBeNull()
+    expect(JSON.stringify(cleared.cards)).not.toContain('orders_search')
+    expect(cleared.cards[0]!.card).not.toHaveProperty('description')
+  })
+
   it('a schedule edit moves the cursor to now (no backfill)', async () => {
     const id = await create()
     await db.prepare('UPDATE routines SET checked_until_ms = ? WHERE id = ?').bind(NOW - 3 * 86_400_000, id).run()
@@ -199,11 +221,11 @@ describe('the routine tools (test 9)', () => {
 
   it("the creator and an Admin read a routine's whole instruction back from any chat; nobody else does, nor does a routine's own run", async () => {
     const long = `Check the socks. ${'Leave out the samples and tell Dana when under 40 are left. '.repeat(20)}End with the total.`
-    const id = data(await call('routine_create', { name: NAME, instruction: long, days: 'daily', time: '06:00' }, scope(ALEX))).routine_id as string
+    const id = data(await call('routine_create', { name: NAME, instruction: long, description: DESCRIPTION, days: 'daily', time: '06:00' }, scope(ALEX))).routine_id as string
     for (const who of [scope(ALEX, { chatId: 'c_tools_another_chat' }), scope(ADMIN)]) {
       const r = await call('routine_list', { routine_id: id }, who)
       expect(r.isError, text(r)).toBeUndefined()
-      expect(data(r).routines).toMatchObject([{ routine_id: id, name: NAME, schedule: 'Every day at 06:00', instruction: long }])
+      expect(data(r).routines).toMatchObject([{ routine_id: id, name: NAME, schedule: 'Every day at 06:00', description: DESCRIPTION, instruction: long }])
     }
     for (const [who, error] of [[scope(SAM), 'not_allowed'], [scope('m_system', { chatId: 'rc_routinechat' }), 'forbidden']] as const) {
       const r = await call('routine_list', { routine_id: id }, who)
@@ -324,7 +346,7 @@ describe('a routine the agent makes starts on, and only a person turns an off on
   }
 
   it('routine_create in the person\'s own chat saves the routine on with its next run, and tells the agent the card turns it off', async () => {
-    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, scope(ALEX))
+    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: 'daily', time: '06:00' }, scope(ALEX))
     const id = data(r).routine_id as string
     expect(await enabledOf(id)).toBe(1)
     // 06:00 EDT (10:00Z) already passed at 12:00Z, so the next run is tomorrow's.
@@ -336,7 +358,7 @@ describe('a routine the agent makes starts on, and only a person turns an off on
 
   it('routine_create in any turn but the person\'s own message (a job\'s step, an approved write\'s resume) or by the smoke service member saves the routine off, with the reason', async () => {
     for (const s of [notOwnMessage(ALEX), scope('m_smoke')]) {
-      const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, s)
+      const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: 'daily', time: '06:00' }, s)
       expect(r.isError, text(r)).toBeUndefined()
       expect(await enabledOf(data(r).routine_id as string), s.memberId).toBe(0)
       expect(data(r)).toMatchObject({ enabled: false, next: null })
@@ -549,7 +571,7 @@ describe('no read after a committed write (#250 review)', () => {
       },
     } as unknown as D1Database
     const h = TOOL_HANDLERS.get('routine_create')!
-    const made = await h.call(h.input.parse({ name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }), scope(ALEX), { db: flaky })
+    const made = await h.call(h.input.parse({ name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: 'daily', time: '06:00' }), scope(ALEX), { db: flaky })
     expect(made.isError, text(made)).toBeUndefined()
     expect(await db.prepare('SELECT COUNT(*) AS n FROM routines').first('n')).toBe(1)
 
@@ -565,7 +587,7 @@ describe('no read after a committed write (#250 review)', () => {
 describe('refusals the agent can explain (#312 review)', () => {
   it('routine_create past 50 live team routines is refused with routine_limit and what to do', async () => {
     for (let i = 0; i < 50; i++) await create()
-    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, scope(ALEX))
+    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: 'daily', time: '06:00' }, scope(ALEX))
     expect([r.isError, data(r).error, text(r)]).toEqual([true, 'routine_limit', 'This brand already has 50 routines, the most it can have. Delete one on the Routines page, then try again.'])
   })
   it('routine_update with an instruction for a system routine is refused; a schedule edit still works', async () => {
@@ -587,7 +609,7 @@ describe('routine schedules: several times a day and a day of the month (S-44)',
   }
 
   it('create with a list of times stores the earliest in hour and minute and the rest in more_times, in words and in order', async () => {
-    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: ['14:00', '08:00', '11:00'] }, scope(ALEX))
+    const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, days: 'daily', time: ['14:00', '08:00', '11:00'] }, scope(ALEX))
     expect(r.isError, text(r)).toBeUndefined()
     const id = data(r).routine_id as string
     expect(data(r).schedule).toBe('Every day at 08:00, 11:00 and 14:00')
@@ -597,19 +619,19 @@ describe('routine schedules: several times a day and a day of the month (S-44)',
   })
 
   it('create monthly: day_of_month 5, and "last"; the weekday mask is stored as Monday only and never read', async () => {
-    const a = await call('routine_create', { name: NAME, instruction: INSTRUCTION, day_of_month: 5, time: '09:00' }, scope(ALEX))
+    const a = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, day_of_month: 5, time: '09:00' }, scope(ALEX))
     expect(a.isError, text(a)).toBeUndefined()
     expect(data(a).schedule).toBe('On the 5th of every month at 09:00')
     expect(await columns(data(a).routine_id as string)).toEqual({ days_mask: 1, hour: 9, minute: 0, more_times: null, month_day: 5 })
     expect(await nextOf(data(a).routine_id as string)).toBe('2026-06-05T13:00:00.000Z')
-    const b = await call('routine_create', { name: NAME, instruction: INSTRUCTION, day_of_month: 'last', time: ['09:00', '17:00'] }, scope(ALEX))
+    const b = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, day_of_month: 'last', time: ['09:00', '17:00'] }, scope(ALEX))
     expect(data(b).schedule).toBe('On the last day of every month at 09:00 and 17:00')
     expect(await columns(data(b).routine_id as string)).toEqual({ days_mask: 1, hour: 9, minute: 0, more_times: '17:00', month_day: -1 })
     expect(await nextOf(data(b).routine_id as string)).toBe('2026-06-30T13:00:00.000Z')
   })
 
   it('refuses in words the agent can act on: both or neither of days and day_of_month, a repeat, times under an hour apart', async () => {
-    const make = (over: Record<string, unknown>) => call('routine_create', { name: NAME, instruction: INSTRUCTION, time: '06:00', ...over }, scope(ALEX))
+    const make = (over: Record<string, unknown>) => call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, time: '06:00', ...over }, scope(ALEX))
     const refused = async (over: Record<string, unknown>) => { const r = await make(over); return [r.isError, data(r).error, text(r)] }
     expect(await refused({ days: 'daily', day_of_month: 3 })).toEqual([true, 'invalid', 'Give "days" (such as "daily" or ["mon", "thu"]) or "day_of_month" (1 to 28, or "last"), not both.'])
     expect(await refused({})).toEqual([true, 'invalid', 'Say when it runs: "days" (such as "daily" or ["mon", "thu"]) or "day_of_month" (1 to 28, or "last").'])
@@ -645,7 +667,7 @@ describe('routine schedules: several times a day and a day of the month (S-44)',
 
   it('routine_list words a monthly and a several-times routine', async () => {
     await create(ALEX, { days: 'weekdays', time: ['06:00', '12:00'] })
-    const m = await call('routine_create', { name: NAME, instruction: INSTRUCTION, day_of_month: 'last', time: '09:00' }, scope(ALEX))
+    const m = await call('routine_create', { name: NAME, instruction: INSTRUCTION, description: DESCRIPTION, day_of_month: 'last', time: '09:00' }, scope(ALEX))
     expect(m.isError, text(m)).toBeUndefined()
     const listed = await call('routine_list', {}, scope(ALEX))
     expect((data(listed).routines as { schedule: string }[]).map(r => r.schedule).sort()).toEqual(['On the last day of every month at 09:00', 'Weekdays at 06:00 and 12:00'])

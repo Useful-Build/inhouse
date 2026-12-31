@@ -147,6 +147,14 @@ describe("the Admin's switch", () => {
     for (const k of ['gpt', 'sunburst', 'sunburst25', 'nano', 'muse']) expect(imageChoices({ 'im:default': k, [`im:${k}:on`]: 'off' }).default, k).toBe('flux')
     expect(imageChoices({ 'im:flux:on': 'off' }).default).toBe('gpt')
   })
+  it('Recraft Vector is off until an Admin turns it on, and off again after a reset; saved as the default while it is off, it makes nothing', async () => {
+    expect(NO_IMAGE_CHOICES.on).toEqual(['flux', 'gpt', 'sunburst', 'sunburst25', 'nano', 'muse'])
+    expect(imageChoices({ 'im:default': 'vector' })).toEqual(NO_IMAGE_CHOICES)
+    for (const [value, on] of [['on', true], ['off', false], ['on', true], [null, false]] as const) {
+      expect((await sets('admin', value, 'im:vector:on')).status).toBe(200)
+      expect((await imageSettings(db))!.on.includes('vector'), String(value)).toBe(on)
+    }
+  })
   it("a quality saved before there were more still reads the same, and is that model's alone", () => {
     for (const saved of ['low', 'medium', 'high'] as const) expect(imageChoices({ 'im:gpt:quality': saved }).quality).toEqual({ gpt: saved, sunburst: 'low', sunburst25: 'low' })
   })

@@ -248,11 +248,12 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
-     * The reserved output's bytes are in R2: its type, size and hash, and a made picture's pixels (still `pending`). False when no pending row of that
+     * The reserved output's bytes are in R2: its type, size and hash, and a made picture's pixels and
+     * its name and path, now that its type gives them their ending (still `pending`). False when no pending row of that
      * id was there to change (the sweep expired it, or a purge deleted it, while the bytes were written).
      */
-    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string; width?: number; height?: number }): Promise<boolean> {
-      const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ?, width = ?, height = ? WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, f.width ?? null, f.height ?? null, id)])
+    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string; width?: number; height?: number; name?: string; path?: string }): Promise<boolean> {
+      const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ?, width = ?, height = ?, name = COALESCE(?, name), path = COALESCE(?, path) WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, f.width ?? null, f.height ?? null, f.name ?? null, f.path ?? null, id)])
       return (r?.meta.changes ?? 0) === 1
     },
 

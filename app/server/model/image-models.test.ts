@@ -17,6 +17,7 @@ const GPT = IMAGE_MODELS['openai/gpt-image-2.6-flare']
 const SUNBURST = IMAGE_MODELS['openai/gpt-image-2.6-sunburst']
 const SUNBURST_25 = IMAGE_MODELS['openai/gpt-image-2.5-sunburst']
 const NANO = IMAGE_MODELS['google/nano-banana-3']
+const VECTOR = IMAGE_MODELS['recraft/recraft-v4.1-vector']
 const REFS = ['data:image/png;base64,AA==', 'data:image/png;base64,AQ==']
 const SENT_REFS = REFS.map(url => ({ type: 'image_url', image_url: { url } }))
 /** A first reference near 4:5. */
@@ -57,6 +58,9 @@ describe('prices (failure 1)', () => {
     const hold = (over: object) => NANO.worstMicro({ prompt: 'mugs', references: 0, ...over })
     expect([hold({}), hold({ resolution: '2K' }), hold({ resolution: '4K' })]).toEqual([33_600 + 7_500 + 6, 50_400 + 7_500 + 6, 113_400 + 7_500 + 6])
     expect(hold({ references: 14 })).toBe(33_600 + 7_500 + 6 + 23_520)
+  })
+  it('Recraft Vector is 8 cents a picture, whatever is asked', () => {
+    for (const over of [{}, { aspect: '2:1' }, { colors: ['#1f4d3a'] }] as const) for (const references of [0, 1]) expect(VECTOR.worstMicro({ prompt: 'a leaf mark', references, ...over })).toBe(80_000)
   })
   it('what is booked is the cost the answer names, in micro-USD and rounded up; none when it names none', () => {
     const billed = (cost: unknown) => billedMicro({ data: [], usage: { prompt_tokens: 0, completion_tokens: 4175, total_tokens: 4175, cost } })
@@ -106,17 +110,28 @@ describe('the request bodies (failure 2)', () => {
     for (const aspect of NANO.aspects) expect(listed).toContain(NANO.body({ prompt: 'p', aspect, references: [] }, 1).aspect_ratio)
     expect(IMAGE_RESOLUTIONS).toEqual(['1K', '2K', '4K'])
   })
+  it("Recraft Vector: an SVG in a shape it lists, the nearest to the first reference's for an edit, and the colors as Recraft's own setting", () => {
+    const listed = ['1:1', '2:1', '1:2', '3:2', '2:3', '4:3', '3:4', '5:4', '4:5', '16:9', '9:16', 'auto']
+    const plain = { model: 'recraft/recraft-v4.1-vector', prompt: 'p', output_format: 'svg', response_format: 'url', provider: { data_collection: 'deny' } }
+    expect(VECTOR.body({ prompt: 'p', references: [] }, 1)).toEqual({ ...plain, aspect_ratio: '1:1' })
+    expect(VECTOR.body({ prompt: 'p', references: [REFS[0]!], first }, 1)).toEqual({ ...plain, aspect_ratio: '4:5', input_references: [SENT_REFS[0]] })
+    expect(VECTOR.body({ prompt: 'p', references: [], colors: ['#1F4D3A', '#ff0009'] }, 1)).toEqual({
+      ...plain, aspect_ratio: '1:1', provider: { data_collection: 'deny', options: { recraft: { controls: { colors: [{ rgb: [31, 77, 58] }, { rgb: [255, 0, 9] }] } } } },
+    })
+    for (const aspect of VECTOR.aspects) expect(listed).toContain(VECTOR.body({ prompt: 'p', aspect, references: [] }, 1).aspect_ratio)
+    expect(IMAGE_MODEL_IDS.filter(id => IMAGE_MODELS[id].vector)).toEqual([VECTOR.id])
+  })
   it('a brand\'s photos and words go only to providers that don\'t train on them: every model, plain, edit and masked, and the cut-out', () => {
     const mask = 'data:image/png;base64,Ag=='
     const bodies = [...Object.values(IMAGE_MODELS).flatMap(m => [{ references: [] }, { references: REFS, first }, { references: REFS, first, mask }].map(ask => m.body({ prompt: 'p', ...ask }, 1))), CUTOUT_MODEL.body(REFS[0]!)]
-    expect(bodies).toHaveLength(19)
+    expect(bodies).toHaveLength(22)
     for (const body of bodies) expect(body.provider, String(body.model)).toMatchObject({ data_collection: 'deny' })
   })
   it("the counts are the models' own limits, and only the models that have an option take it", () => {
     expect(IMAGE_COUNT_MAX).toBe(10)
-    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].maxReferences)).toEqual([10, 16, 16, 16, 14, 10])
-    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].takes)).toEqual([['mask'], ['quality', 'background'], ['quality', 'background'], ['quality', 'background'], ['resolution', 'background'], []])
-    expect([FLUX.several, GPT.several, SUNBURST.several, SUNBURST_25.several, NANO.several]).toEqual([false, false, false, false, false])
+    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].maxReferences)).toEqual([10, 16, 16, 16, 14, 10, 1])
+    expect(IMAGE_MODEL_IDS.map(id => IMAGE_MODELS[id].takes)).toEqual([['mask'], ['quality', 'background'], ['quality', 'background'], ['quality', 'background'], ['resolution', 'background'], [], ['colors']])
+    expect([FLUX.several, GPT.several, SUNBURST.several, SUNBURST_25.several, NANO.several, VECTOR.several]).toEqual([false, false, false, false, false, false])
   })
 })
 

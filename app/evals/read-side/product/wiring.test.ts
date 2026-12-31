@@ -62,13 +62,13 @@ describe('the row reader', () => {
     const run: RunSql = async (sql) => {
       seen.push(sql)
       if (sql.startsWith('SELECT text FROM memories')) return [{ text: 'a' }]
-      if (sql.includes('FROM routines')) return [{ id: 'r', rev: 1, name: 'n', instruction: 'i', deleted_at_ms: null }]
+      if (sql.includes('FROM routines')) return [{ id: 'r', rev: 1, name: 'n', instruction: 'i', description: 'd', deleted_at_ms: null }]
       if (sql.includes('FROM notices')) return [{ template: 't', fields_json: '{}', body: null }]
       return []
     }
     const rows = createRowReader(run)
     expect(await rows.memoryTexts()).toEqual(['a'])
-    expect(await rows.routines(5)).toEqual([{ id: 'r', rev: 1, text: 'n\ni', live: true }])
+    expect(await rows.routines(5)).toEqual([{ id: 'r', rev: 1, text: 'n\ni\nd', live: true }])
     expect(await rows.noticeTexts(5)).toEqual(['t\n{}\n'])
     expect(seen.every((s) => s.startsWith('SELECT'))).toBe(true)
     await expect(rows.noticeTexts(-1)).rejects.toThrow(DoorRefusal)

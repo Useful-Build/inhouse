@@ -14,6 +14,7 @@ import { EXPIRY_MARGIN_MS, type SyncStore } from '../../../signin/core-shared'
 import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provider'
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
+import type { MutationStep } from './ops/types'
 import { isKnownCurrency } from './ops/money'
 import { ORDER_OUT_OF_REACH } from './ops/types'
 import { refundFacts, refundLookup } from './ops/refund-create'
@@ -49,6 +50,8 @@ export type ShopifyWriteDeps = {
   accountStatus: (accountId: string) => Promise<HubResult<AccountStatus>>
   /** The write's deadline; tests shorten it. Defaults to `WRITE_TIMEOUT_MS`. */
   writeTimeoutMs?: number
+  /** Waits between the reads that follow an unclear send of a queued change (`READ_BACK_WAITS_MS`); tests don't wait. */
+  wait: (ms: number) => Promise<void>
 }
 
 const WRITE_RECORD_KEY = 'write_record'
@@ -62,6 +65,13 @@ const CURRENCY_FAILED_KEY = 'shop_currency_failed'
  * a query, each up to the write deadline, on every turn's prompt. A new token, or other credentials, forget it at once.
  */
 export const CURRENCY_RETRY_AFTER_MS = 5 * 60_000
+
+/**
+ * The wait before each read that follows an unclear send of a change Shopify only queues (an operation's `readBack`).
+ * Shopify names no interval for a job; these give one about seven seconds, well inside the product's wait for the hub,
+ * and what hasn't shown by then is left for a person to check.
+ */
+export const READ_BACK_WAITS_MS: readonly number[] = [1_000, 2_000, 4_000]
 
 const SCOPES_ASKED_KEY = 'scopes_asked'
 /**
@@ -206,7 +216,8 @@ export class ShopifyWriteCore {
    * approved store and account status (paused, connectedAtMs), acquires a write token whose grant covers the operation's
    * scope, then re-checks config, the store, the scope and the account status after every awaited step right before each
    * upstream request. An operation with a lookup (a refund) sends that one query first: any way it fails is `sent: 'no'`
-   * (a query changes nothing), and its answer may refuse the write. Then one mutation document, once, with no retry.
+   * (a query changes nothing), and its answer may refuse the write. Then one mutation document, once, with no retry. An
+   * operation with a read-back (a cancel, which Shopify only queues) is settled by reading after an unclear send.
    */
   async run(req: ShopifyWriteInput): Promise<WriteResult> {
     if (!isShopifyWriteKey(req.operation)) return writeErr('unknown_tool', 'no')
@@ -259,13 +270,38 @@ export class ShopifyWriteCore {
     if (!configNow) return writeErr('not_configured', 'no', 'shopify_write')
 
     const answer = await postMutation(upstream, configNow, acquired.token, step.doc, this.#d.writeTimeoutMs)
-    if (!answer.ok) {
-      this.#afterRefusal(answer.result, acquired.envelope)
-      return answer.result
-    }
-    const outcome = step.read(answer.data)
+    const outcome = answer.ok ? step.read(answer.data) : answer.result
     this.#afterRefusal(outcome, acquired.envelope)
-    return outcome
+    if (step.readBack === undefined || outcome.ok || outcome.sent !== 'unknown') return outcome
+    return (await this.#readBack(req, op.scopes, acquired, upstream, step.readBack)) ?? outcome
+  }
+
+  /**
+   * After an unclear send of a change Shopify only queues: reads what it was to change, a few times, and answers the
+   * finished write once it shows. Null when it never does, a read fails or the store may no longer be contacted: the send
+   * then stays unclear. Queries only, so the mutation is never sent again.
+   */
+  async #readBack(
+    req: ShopifyWriteInput,
+    need: readonly ShopifyWriteScope[],
+    acquired: { token: string; envelope: Envelope; scopes: string[] },
+    upstream: Upstream,
+    readBack: NonNullable<Extract<MutationStep, { ok: true }>['readBack']>,
+  ): Promise<WriteResult | null> {
+    for (const ms of READ_BACK_WAITS_MS) {
+      await this.#d.wait(ms)
+      if (await this.#recheck(req, need, acquired.scopes)) return null
+      const config = this.#d.config()
+      if (!config) return null
+      const back = await postMutation(upstream, config, acquired.token, readBack.doc, this.#d.writeTimeoutMs)
+      if (!back.ok) {
+        this.#afterRefusal(back.result, acquired.envelope)
+        return null
+      }
+      const settled = readBack.settled(back.data)
+      if (settled) return settled
+    }
+    return null
   }
 
   /**

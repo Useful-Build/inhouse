@@ -196,7 +196,7 @@ function Thread() {
     const chip = chips[Math.min(f.at, chips.length - 1)]
     const send = document.querySelector<HTMLButtonElement>('[data-composer] [data-composer-send][aria-label="Send"]')
     const away = !window.matchMedia(PHONE_QUERY).matches ? document.querySelector<HTMLElement>('[data-composer] textarea')
-      : send && !send.disabled ? send : document.querySelector<HTMLElement>('[data-composer] button[aria-label^="Attach"]')
+      : send && !send.disabled ? send : document.querySelector<HTMLElement>('[data-composer] [data-composer-attach]')
     const target = chip?.querySelector<HTMLElement>(`[data-queued-${f.button}]:not(:disabled)`) ?? away
     target?.focus()
   }, [queue])

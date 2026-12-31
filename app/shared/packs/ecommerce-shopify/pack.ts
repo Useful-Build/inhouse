@@ -8,6 +8,7 @@ export const ECOMMERCE_SHOPIFY = {
   reads: [
     { key: 'orders_search', title: 'Find orders', text: 'By date, payment, fulfillment, return status or SKU', connector: 'shopify', step: 'Reading orders' },
     { key: 'order_get', title: 'Open an order', text: "One order's items, refunds and returns", connector: 'shopify', step: 'Reading an order' },
+    { key: 'order_tracking_get', title: 'Track an order', text: "One order's shipments: carrier, tracking number and delivery", connector: 'shopify', step: 'Checking tracking' },
     { key: 'products_search', title: 'Find products', text: 'Products and their stock', connector: 'shopify', step: 'Reading products' },
     { key: 'inventory_levels_get', title: 'Check stock', text: 'Stock by location for one SKU', connector: 'shopify', step: 'Checking stock' },
     { key: 'refunds_search', title: 'Find refunds', text: 'Refunds made in a date range', connector: 'shopify', step: 'Reading refunds' },
@@ -26,5 +27,6 @@ export const ECOMMERCE_SHOPIFY = {
     { key: 'shopify.product.resume_selling', order: 11, title: 'Resume selling', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
     { key: 'shopify.order.hold', order: 12, title: 'Hold orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
     { key: 'shopify.order.release_hold', order: 13, title: 'Release order holds', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
+    { key: 'shopify.order.cancel', order: 14, title: 'Cancel orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
   ],
 } as const satisfies PackData

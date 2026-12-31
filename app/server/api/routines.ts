@@ -70,8 +70,8 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   return {
     id: r.id,
     name: r.name,
-    // A team routine's instruction, its first 200 characters; a system routine's fixed description.
-    what: r.origin === 'system' ? systemDescription(r.prompt_ref) : firstChars(r.instruction, 200),
+    // Never the instruction: it is written for the agent and names its tools.
+    what: r.origin === 'system' ? systemDescription(r.prompt_ref) : r.description ?? '',
     ...freqAndDay(r.days_mask, r.month_day),
     time: { hour: r.hour, minute: r.minute },
     // Every time of the day, earliest first, only for a routine that runs more than once a day.

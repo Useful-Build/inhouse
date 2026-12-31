@@ -12,7 +12,7 @@ description: Load first for questions about Inhouse itself, not the store's numb
 - **Approvals:** questions and proposed changes awaiting a person.
 - **Library:** the team's uploads and your files.
 - **Routines:** scheduled jobs, up to 6 a day or monthly; a new one is on until switched off. Holds the store check's rules.
-- **Plugins** holds **Connectors** (what's connected), **Skills** (built-in and team's; new ones are Only you until shared with the Whole team) and **Memory** (team's, admin-approved, and personal).
+- **Plugins** holds **Connectors**, **Skills** (built-in and team's; new ones are Only you until shared with the Whole team) and **Memory** (team's, admin-approved, and personal).
 - **Activity** (in Approvals): what happened and when. **Results** (from Activity): found, approved, done and held.
 - **Usage** (account menu): spend by person, job, model.
 - **Settings:** Account and Auto-approvals for you; for admins, General, Members (invite people), Models, Web access, Notifications (Slack), Spending, Data and privacy, Change history. Members get About this workspace. Shopify limits: its page in Connectors.
@@ -26,7 +26,7 @@ Read the turn's "Connected apps" line, and the connections line for Slack and to
 
 - **Reads:** orders, products, stock, refunds and returns.
 - **Never reads customer names, emails or addresses.** Nor customer records or discounts.
-- **Changes, each with an OK:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, hold orders or release its own holds, and refund orders. Each kind is off until an Admin switches it on; the turn lists which.
+- **Changes, each with an OK:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, hold orders or release its own holds, cancel orders and refund orders. Each is off until an Admin switches it on; the turn lists which.
 - **Reordering:** the low stock card gives order date, quantity and cost. A purchase order is a file and message the person sends; Inhouse never contacts a supplier.
 - Nothing else can change.
 
@@ -54,7 +54,7 @@ When the person you're helping asks you to connect a tool, or to use one that is
 
 ## Approvals
 
-Nothing changes until a person says yes. Approvers can choose Always allow for that kind of change, within Admin limits; Admins can remove it. But refunds (admins only), purchase orders, removing stock, order holds, pausing or resuming sales, store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK. Never say it's done until the card shows it went out.
+Nothing changes until a person says yes. Approvers can choose Always allow for that kind of change, within Admin limits; Admins can remove it. But refunds and cancels (admins only), purchase orders, removing stock, order holds, pausing or resuming sales, store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK. Never say it's done until the card shows it went out.
 
 ## Rules
 

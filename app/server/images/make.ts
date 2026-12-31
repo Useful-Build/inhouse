@@ -19,22 +19,23 @@
 // its turn is over is deleted.
 import { z } from 'zod'
 import type { ImageAsk, ImageModel, ImageRoute, ReferenceSize } from '../model/image-models.ts'
-import { billedMicro, CUTOUT_MODEL, endingOf, IMAGE_MODEL_OF, picturesOf } from '../model/image-models.ts'
+import { billedMicro, CUTOUT_MODEL, IMAGE_MODEL_OF, picturesOf } from '../model/image-models.ts'
 import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
 import { IMAGE_CALL_MS, PreSendError, type CallMeta, type ImageUpstream } from '../egress/gateway.ts'
 import { endsWith, fetchChecked, PICTURE_TYPES, type MediaDeps } from '../egress/media.ts'
 import { readCapped } from '../db/handler-kit.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
-import { FILE_CAPS } from '../files-io/caps.ts'
+import { downloadName, FILE_CAPS } from '../files-io/caps.ts'
 import type { FileStore } from '../files-io/store.ts'
 import type { LibraryStore } from '../files/store.ts'
 import { safeError } from '../safe-error.ts'
 import type { ImageChoices } from '../../shared/image-models.ts'
 import { dayFrom } from './day.ts'
 import { OWED_MS, OWED_TRIES, REFERENCES_MAX_BYTES } from './limits.ts'
-import { isTurned, pixelSize, type PixelSize } from './size.ts'
+import { isTurned, pixelSize, svgShape, type PixelSize } from './size.ts'
 import type { ImageNotMade, ImageRefusal } from '../../shared/contract/images.ts'
+import { cleanSvg, MARKUP_MAX_BYTES } from '../../shared/files/safe-markup.ts'
 import { sniffType } from '../../shared/files/sniff.ts'
 
 /** What each picture is counted at toward the answer's file total until its size is known: the total's share of one file. */
@@ -116,14 +117,15 @@ export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'recor
   clearInterval(t: ReturnType<typeof setInterval>): void
 }
 
+/** Its name and path have no ending until its bytes say what type it is (`keep`): a provider may answer another than it was asked for. */
 type Place = { id: string; name: string; path: string; r2Key: string }
 /** A picture a model made that isn't in a chat yet: where it can be fetched, when it was made, and how often fetching it again has failed. */
 type Owed = { source: string; sinceMs: number; tries: number }
 
-/** A file's name from the prompt's first words, so the Library's search finds it, and a mark of the call's own. */
-export function pictureName(prompt: string, mark: string, n: number, ending: string): string {
+/** A file's name, less its ending, from the prompt's first words, so the Library's search finds it, and a mark of the call's own. */
+export function pictureName(prompt: string, mark: string, n: number): string {
   const words = prompt.normalize('NFKD').toLowerCase().match(/[a-z0-9]+/g) ?? []
-  return `${[...words.slice(0, 5).join('-').slice(0, 40).split('-').filter(w => w !== ''), mark, n].join('-')}.${ending}`
+  return [...words.slice(0, 5).join('-').slice(0, 40).split('-').filter(w => w !== ''), mark, n].join('-')
 }
 
 const base64 = (b: Uint8Array): string => {
@@ -269,7 +271,7 @@ interface Work {
   price: number
   /** Their shape, for the places the chat holds for them. */
   shape: PixelSize
-  /** Each picture's file name. */
+  /** Each picture's file name, less its ending. */
   names: readonly string[]
   /** What is asked for each picture, as a hash: two places with the same one are the same request to the same model. */
   asks: readonly string[]
@@ -283,6 +285,8 @@ interface Work {
   callMs: number
   /** One request makes all of them. */
   several: boolean
+  /** They come as SVG files (`ImageModel.vector`). */
+  vector: boolean
   /** The way its requests go out. */
   route: ImageRoute
   /** All are of one prompt: once it's refused, it isn't sent again. */
@@ -335,7 +339,6 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   // picture before it asks for its next; the last one's save has its own time after the work's.
   const most = model.several ? count : Math.floor((WORK_MS + DOWNLOAD_MS) / (callMs + DOWNLOAD_MS)) * lanes
   if (count > most) return { refused: 'too_slow', most }
-  const ending = endingOf(model.body(sent, 1))
   const mark = newMark()
   const [w, h] = (ask.aspect ?? '1:1').split(':').map(Number) as [number, number]
   const kept = ask.aspect === undefined && ask.references.length > 0 && model.keepsShape ? first : null
@@ -343,9 +346,9 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   const asked1 = await askOf(model.id, model.route, model.body(mask === undefined ? { ...rest, references: marks } : { ...rest, references: marks.slice(0, -1), mask: marks.at(-1)! }, 1))
   return produce(run, {
     shape: kept ?? { width: w, height: h }, model: model.id, price: model.worstMicro({ ...asked, references: ask.references.length, ...(mask === undefined || first === null ? {} : { first }) }),
-    names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1, ending)),
+    names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1)),
     asks: Array.from({ length: count }, () => asked1),
-    large, lanes, callMs, several: model.several, route: model.route, onePrompt: true,
+    large, lanes, callMs, several: model.several, vector: model.vector === true, route: model.route, onePrompt: true,
     body: async these => model.body(sent, these.length),
   }, d)
 }
@@ -356,7 +359,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   if ('refused' in found) return found
   const over = found.filter(f => f.bytes > REFERENCES_MAX_BYTES)
   if (over.length > 0) return { refused: 'references_too_large', fileIds: over.map(f => f.ref) }
-  // A cut-out is a new PNG: one that lost the photo's note to turn it would come back on its side.
+  // A cut-out is a new file: one that lost the photo's note to turn it would come back on its side.
   const turned: string[] = []
   const asks: string[] = []
   let first: Uint8Array | null = null
@@ -371,8 +374,8 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   const mark = newMark()
   return produce(run, {
     shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, price: CUTOUT_MODEL.micro,
-    names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')), asks, inputs: refs,
-    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, callMs: IMAGE_CALL_MS, several: false, route: CUTOUT_MODEL.route, onePrompt: false,
+    names: found.map((_, i) => pictureName('cut-out', mark, i + 1)), asks, inputs: refs,
+    large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, callMs: IMAGE_CALL_MS, several: false, vector: false, route: CUTOUT_MODEL.route, onePrompt: false,
     body: async ([i]) => {
       const f = found[i!]!
       const bytes = await bytesOfFound(f)
@@ -443,9 +446,9 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   }
 }
 
-/** The places that stay empty. The name is the file's it would have been, less its ending: no other call's picture has it. */
+/** The places that stay empty, each by its name: no other call's picture has it. */
 const notMadeOf = (places: readonly Place[], failed: ReadonlyMap<Place, ImageNotMade>) =>
-  places.flatMap((p, i) => (failed.has(p) ? [{ n: i + 1, name: p.name.replace(/\.\w+$/, ''), why: failed.get(p)! }] : []))
+  places.flatMap((p, i) => (failed.has(p) ? [{ n: i + 1, name: p.name, why: failed.get(p)! }] : []))
 
 /** Frees a place with no picture kept in it. The object goes only once its row has: a row the turn's own confirm saved keeps it. */
 async function drop(p: Place, written: boolean, d: ImageDeps): Promise<void> {
@@ -554,7 +557,7 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
      */
     const save = async (p: Place, at: string, sinceMs: number) => {
       const taken = out.owed.get(p)
-      const kept = await keep(run, p, at, out.written, d)
+      const kept = await keep(run, p, at, work.vector, out.written, d)
       if ('fileId' in kept) return void out.made.set(p, taken === undefined ? kept : { ...kept, again: true })
       out.owed.delete(p)
       const tries = (taken?.tries ?? 0) + (taken !== undefined && kept.why === 'unsaved' ? 1 : 0)
@@ -589,11 +592,13 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
           const status = !res.ok ? res.status : typeof error?.code === 'number' ? error.code : 502
           // One that went out and got no answer may have been billed: it stays counted whole, as one that timed out here is.
           if (!wentUnanswered(status, text)) spent -= cost
-          const why = failureOf(status, text, error)
+          const failed = failureOf(status, text, error)
+          // A direct model's account is a key of its own: set up, only refused. What a provider or a block page on the way says isn't about that key.
+          const why = route === 'direct' && failed === 'setup' ? (error !== null && ownWord(error) ? 'key' : 'service') : failed
           const refusal = refusalOf(status, text, error)
           // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
           if (shared && refusal !== null && (isDefault || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal
-          if (why === 'setup' || (why === 'policy' && work.onePrompt)) halt = why
+          if (why === 'setup' || why === 'key' || (why === 'policy' && work.onePrompt)) halt = why
           d.log({ event: 'image_call_refused', model, route, status, why, ms: d.now() - since })
           return fail(these, why)
         }
@@ -660,7 +665,7 @@ const saysNoForGood = (status: number): boolean => status >= 400 && status < 500
  * says the picture isn't there (any more), or what came is more than a picture kept here may be.
  */
 async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayBuffer> | 'lost' | 'never'> {
-  const inline = /^data:image\/[a-z]+;base64,/.exec(address)
+  const inline = /^data:image\/[a-z+]+;base64,/.exec(address)
   if (inline !== null) {
     // A plain loop: a 4K picture is tens of millions of characters, and `Uint8Array.from` would list them all first.
     const text = atob(address.slice(inline[0].length))
@@ -684,33 +689,51 @@ async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayB
 /** A picture that isn't kept. `fetchable`: its address may still give it, so it can be owed. */
 type NotKept = { why: 'unsaved' | 'stopped'; fetchable: boolean }
 
+const SVG_TYPE = 'image/svg+xml'
+/** An SVG with nothing in it that runs or reaches out, and its size; null when it can't be made so, or is over what a kept one may be. */
+function safeSvg(bytes: Uint8Array): { bytes: Uint8Array<ArrayBuffer>; size: PixelSize | null } | null {
+  if (bytes.length > MARKUP_MAX_BYTES) return null
+  const text = cleanSvg(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  if (text === null) return null
+  const clean = new TextEncoder().encode(text)
+  // Escaped again, it can be longer than it came.
+  return clean.length > MARKUP_MAX_BYTES ? null : { bytes: clean, size: svgShape(text) }
+}
+
 /**
- * Saves one picture in its place and shows it in the chat; or why it isn't kept. Its bytes are stored exactly as they came:
+ * Saves one picture in its place and shows it in the chat; or why it isn't kept. An SVG is markup, which can carry a
+ * script: only a vector model's is kept, and only once cleaned. Any other picture's bytes are stored exactly as they came:
  * the mark that says a model made it (C2PA, IPTC `trainedAlgorithmicMedia`) is inside the file, and shops such as Google
  * Shopping require it to stay there.
  */
-async function keep(run: ImageRun, p: Place, address: string, written: Set<Place>, d: ImageDeps): Promise<MadeImage | NotKept> {
+async function keep(run: ImageRun, p: Place, address: string, vector: boolean, written: Set<Place>, d: ImageDeps): Promise<MadeImage | NotKept> {
   // Once the turn may have been told of the file, its own confirm can still save this place: it isn't owed from there on.
   let told = false
   try {
-    const bytes = await bytesOf(address, d)
-    if (bytes === 'lost') return { why: 'unsaved', fetchable: true }
-    if (bytes === 'never') return { why: 'unsaved', fetchable: false }
-    const contentType = sniffType(bytes, p.name)
-    // Bytes that came and aren't a picture would come the same again.
-    if (!PICTURE_TYPES.includes(contentType)) return { why: 'unsaved', fetchable: false }
+    const came = await bytesOf(address, d)
+    if (came === 'lost') return { why: 'unsaved', fetchable: true }
+    if (came === 'never') return { why: 'unsaved', fetchable: false }
+    const contentType = sniffType(came, p.name)
+    const isSvg = vector && contentType === SVG_TYPE
+    // Bytes that came and aren't a picture, or an SVG that can't be made safe, would come the same again.
+    if (!isSvg && !PICTURE_TYPES.includes(contentType)) return { why: 'unsaved', fetchable: false }
+    const kept = isSvg ? safeSvg(came) : { bytes: came, size: pixelSize(came) }
+    if (kept === null) return { why: 'unsaved', fetchable: false }
+    const { bytes, size } = kept
+    const name = downloadName(p.name, contentType)
+    const path = `outputs/${name}`
     const sha256 = await hex(bytes)
     written.add(p)
     await d.files.putBytes(p.r2Key, bytes, sha256, contentType)
     // Its place is gone (the chat was deleted meanwhile): there is no row to keep it owed on.
-    if (!(await d.files.completeOutput(p.id, { contentType, bytes: bytes.length, sha256, ...pixelSize(bytes) }))) return { why: 'unsaved', fetchable: false }
+    if (!(await d.files.completeOutput(p.id, { name, path, contentType, bytes: bytes.length, sha256, ...size }))) return { why: 'unsaved', fetchable: false }
     told = true
     // False: the turn is over and was told nothing.
-    if (!(await d.rpc.emitTurnFile(run.turnId, p.path, sha256))) return { why: 'stopped', fetchable: true }
+    if (!(await d.rpc.emitTurnFile(run.turnId, path, sha256))) return { why: 'stopped', fetchable: true }
     // The turn confirms the file by itself, a moment later. Confirmed here too (it's idempotent), since the agent's own copy
     // is asked for as soon as this call answers and only a saved file is listed.
-    await d.files.confirm(run.chatId, run.turnId, p.path, sha256, d.now())
-    return { fileId: p.id, name: p.name, bytes: bytes.length, contentType }
+    await d.files.confirm(run.chatId, run.turnId, path, sha256, d.now())
+    return { fileId: p.id, name, bytes: bytes.length, contentType }
   } catch (e) {
     d.log({ event: 'image_save_failed', error: safeError(e) })
     return { why: 'unsaved', fetchable: !told }
