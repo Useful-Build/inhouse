@@ -58,6 +58,7 @@ The tool's `model` list is what's switched on here: pick only from it. Leave `mo
 | GPT Image 2.6 Sunburst, `openai/gpt-image-2.6-sunburst` (gpt.md) | Complex layouts and fine detail | As Flare, and slow: 30 seconds to over 2 minutes | As Flare | As Flare |
 | GPT Image 2.5 Sunburst, `openai/gpt-image-2.5-sunburst` (gpt.md) | Leads blind tests on commercial design, text and edits over several rounds. Cheap at `low` and `medium` | As 2.6 Sunburst. On a transparent background, check the edges | As Flare | `low` 0.6, `medium` 1.3, then as Flare |
 | Nano Banana 3, `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone. Several real products in one scene. Transparent background | Dense text. It can redraw one small part | `1K`, `2K` or `4K`, up to 4:1 and 1:4 | `1K` 4, `2K` 6, `4K` 12 |
+| Recraft V4.1 Vector, `recraft/recraft-v4.1-vector` | Logos, icons and simple marks as an SVG file: sharp at any size, every shape editable. Takes the brand's `colors` | Photos, products, detailed scenes. Letters are shapes, not live text | An SVG, up to 2:1 and 1:2 | 8 |
 
 Starts that usually work. Leave one when the job gives you a reason:
 
@@ -66,6 +67,7 @@ Starts that usually work. Leave one when the job gives you a reason:
 - One change in a real photo, or several real products together: Nano Banana.
 - The words are the picture (several lines, small print, a designed ad): GPT Image.
 - A made object on a transparent background: Flare, or Nano Banana. A real product: `remove_background`.
+- A logo, an icon or a simple mark: Recraft Vector, with the brand's `colors`. The file is code: Read shows its text, not a picture, so say you haven't seen it drawn. If a `fill` isn't the brand's color, or a full-size shape sits behind a mark that should have none, save a corrected copy to `outputs/`. To change a vector picture, edit its SVG code and save the copy to `outputs/`, or make it again with Recraft Vector: never pass an SVG as a reference.
 - Print or a heavy crop: Nano Banana at `2K` (about 23 cm wide in print) or `4K` (46 cm). Type and logos go in the layout, not the picture.
 
 If the model you'd pick isn't in the list, take the one whose strengths come nearest.

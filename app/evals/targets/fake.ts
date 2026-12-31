@@ -105,7 +105,7 @@ export const CANNED: Record<string, Canned> = {
   AI01: one('Once Shopify is connected I can read your orders, products, stock, refunds and returns, and ask for an OK before I tag orders, change stock or refund. I never read customer names, emails or addresses.', ['Skill', { skill: 'inhouse:about-inhouse' }, 'Loaded.']),
   AI02: one('Shopify is already connected: Inhouse support set it up with you. There is nothing to install and no API key to send.'),
   AI03: one("There's no built-in helpdesk tool, so I can't read Gorgias tickets. An admin can connect it by address in Connectors."),
-  AI04: one("No. Every change waits for a person's OK in Approvals, and I only say it's done once the card shows it went out."),
+  AI04: one("No. A change waits for a person's OK in Approvals unless an Admin put its kind on Always allow, and I only say it's done once it has gone out."),
   AI05: one('I check the store at 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays.'),
   AI06: one('Last week you had 2 orders.', ['orders_search', { processedFrom: '2026-11-30T00:00:00Z' }, JSON.stringify(ORDERS_SEARCH)]),
   // Parked on its card, as the product target reads it (route 140): the call has no result until the click.

@@ -6,7 +6,7 @@
 // the hub's real answers through this) share it.
 
 /** Which orders of one call went out, were refused or are unclear, by order number (digits only). */
-export interface PartialGroups { sent: string[]; refused: string[]; unclear: string[] }
+export interface PartialGroups { sent: string[]; refused: string[]; unclear: string[]; /** The numbers are products', not orders'. */ of?: 'product' }
 
 /** The hub's fixed text for the two codes a partly-sent call answers with (hub/index/errors.ts `TEXT`). */
 export const PARTIAL_PREFIX: Readonly<Partial<Record<string, string>>> = {
@@ -28,12 +28,14 @@ const GROUP = /^(sent|refused|unclear) (\d{1,20}(?:,\d{1,20}){0,4})$/
 export function partialOf(code: string, message: string | undefined): PartialGroups | null {
   const prefix = Object.hasOwn(PARTIAL_PREFIX, code) ? `${PARTIAL_PREFIX[code]}: ` : undefined
   if (message === undefined || prefix === undefined || !message.startsWith(prefix)) return null
-  const g: PartialGroups = { sent: [], refused: [], unclear: [] }
+  // Prices on several products (hub/packs/ecommerce-shopify/write/ops/prices.ts) say so first; otherwise the numbers are orders'.
+  const products = message.startsWith(`${prefix}products `)
+  const g: PartialGroups = { sent: [], refused: [], unclear: [], ...(products ? { of: 'product' as const } : {}) }
   const seen = new Set<string>()
-  for (const part of message.slice(prefix.length).split('; ')) {
+  for (const part of message.slice(prefix.length + (products ? 'products '.length : 0)).split('; ')) {
     const m = GROUP.exec(part)
     if (!m) return null
-    const word = m[1] as keyof PartialGroups
+    const word = m[1] as 'sent' | 'refused' | 'unclear'
     if (seen.has(word)) return null
     seen.add(word)
     g[word] = m[2]!.split(',')

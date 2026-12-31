@@ -199,9 +199,9 @@ describe('a write in an admitted script is a proposal, never a call (N48)', () =
 
   it('every compiled write but `mcp.tool.call` is proposable by its tool name, and code mode\'s own tools never', () => {
     expect([...COMPILED_WRITE_TOOLS].sort()).toEqual([
-      'shopify_draft_order_create', 'shopify_inventory_reduce', 'shopify_inventory_restock', 'shopify_order_hold', 'shopify_order_release_hold', 'shopify_order_tag_add',
-      'shopify_order_tag_remove', 'shopify_product_allow_overselling', 'shopify_product_pause_selling', 'shopify_product_resume_selling', 'shopify_product_stop_overselling',
-      'shopify_refund_create', 'slack_channel_post',
+      'shopify_collection_add_products', 'shopify_collection_remove_products', 'shopify_discount_create', 'shopify_discount_end', 'shopify_draft_order_create', 'shopify_fulfillment_create', 'shopify_fulfillment_update_tracking', 'shopify_inventory_reduce', 'shopify_inventory_restock',
+      'shopify_order_cancel', 'shopify_order_hold', 'shopify_order_release_hold', 'shopify_order_tag_add', 'shopify_order_tag_remove', 'shopify_product_allow_overselling', 'shopify_product_change_prices', 'shopify_product_edit_text', 'shopify_product_pause_selling',
+      'shopify_product_resume_selling', 'shopify_product_stop_overselling', 'shopify_refund_create', 'shopify_return_approve', 'shopify_return_decline', 'shopify_return_process', 'slack_channel_post',
     ])
   })
 })

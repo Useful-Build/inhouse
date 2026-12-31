@@ -210,9 +210,10 @@ describe('no member name reaches the system prompt (v6)', () => {
 // v6: the approver and batch words, from the operation table. The table's facts are written out here (the plan's
 // section 0 and N21), never read through the helpers under test.
 describe('the acting line names exact-only and admin-only operations, and the batch words (v6)', () => {
-  const EXACT = ['purchase_order.create', 'shopify.inventory.reduce', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.refund.create']
-  const ADMIN = ['shopify.refund.create']
-  const MANY = ['shopify.order.tag_add', 'shopify.order.tag_remove']
+  const EXACT = ['purchase_order.create', 'shopify.collection.add_products', 'shopify.collection.remove_products', 'shopify.discount.create', 'shopify.discount.end', 'shopify.fulfillment.create', 'shopify.fulfillment.update_tracking', 'shopify.inventory.reduce', 'shopify.order.cancel', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.product.change_prices', 'shopify.product.edit_text', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.refund.create',
+    'shopify.return.approve', 'shopify.return.decline', 'shopify.return.process']
+  const ADMIN = ['shopify.fulfillment.create', 'shopify.order.cancel', 'shopify.refund.create']
+  const MANY = ['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.change_prices']
   const COLLECTS = ['shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.allow_overselling', 'shopify.product.stop_overselling']
   const sentence = (line: string, head: string): string => {
     const at = line.indexOf(head)
@@ -250,6 +251,7 @@ describe('the acting line names exact-only and admin-only operations, and the ba
   it.each([
     ['shopify.order.hold', "so it doesn't ship"], ['shopify.order.release_hold', "release inhouse's own hold"],
     ['shopify.product.stop_overselling', 'from selling past zero stock'], ['shopify.product.pause_selling', 'pause selling a product'], ['shopify.product.resume_selling', 'sell a paused product in the shopify store again'],
+    ['shopify.discount.create', 'percent-off discount code'], ['shopify.discount.end', 'end a discount code'],
   ] as const)('names %s when it is on, and not when it is off', (key, words) => {
     const tool = `\`${OPERATIONS[key].tool}\``
     const [on, off] = [actingLine([key, 'shopify.order.tag_add']), actingLine(['shopify.order.tag_add'])]

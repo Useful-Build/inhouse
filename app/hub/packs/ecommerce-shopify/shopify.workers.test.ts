@@ -12,7 +12,7 @@ import { call, fakeClient, handDataset } from './test-kit'
 
 const HOST = 'example-fixture.myshopify.com'
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'principal-1', requestId: 'req-1' }
-const NAMES = ['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get']
+const NAMES = ['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'discounts_search']
 const INPUTS: [string, Record<string, unknown>][] = [
   ['orders_search', { financialStatus: 'paid', first: 20 }],
   ['order_get', { name: '#1006' }],

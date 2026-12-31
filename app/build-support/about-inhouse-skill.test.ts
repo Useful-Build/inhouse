@@ -96,11 +96,12 @@ describe('about-inhouse: connectors', () => {
     }
     expect(section('Other tools')).toContain('no built-in helpdesk, 3PL, email or ads tool')
   })
-  it('the catalog copy never says Shopify reads customers or discounts, and neither does the skill', () => {
+  it('the catalog copy never says Shopify reads customers, and neither does the skill, which names discount codes', () => {
     const shopify = TOOL_CATALOG.find(e => e.key === 'shopify')!
     for (const copy of [shopify.desc, shopify.read, shopify.draft, shopify.run, ...shopify.ex]) expect(copy).not.toMatch(/customers?\b|discounts?\b|pause|variant/i)
     const reads = section('Shopify').split('\n').find(l => l.startsWith('- **Reads:**'))!
-    expect(reads).not.toMatch(/customers?\b|discounts?\b/i)
+    expect(reads).not.toMatch(/customers?\b/i)
+    expect(reads).toContain('discount codes')
   })
   it('says plainly that customer names, emails and addresses are never read, and never says they are', () => {
     expect(section('Shopify')).toContain('Never reads customer names, emails or addresses.')
@@ -126,10 +127,22 @@ describe('about-inhouse: what it can change', () => {
     'shopify.product.resume_selling': 'pause or resume selling',
     'shopify.order.hold': 'hold orders or release its own holds',
     'shopify.order.release_hold': 'hold orders or release its own holds',
+    'shopify.order.cancel': 'cancel orders',
+    'shopify.discount.create': 'create or end discount codes',
+    'shopify.discount.end': 'create or end discount codes',
+    'shopify.product.change_prices': 'change prices',
+    'shopify.product.edit_text': 'product text',
+    'shopify.collection.add_products': 'add to or remove from collections',
+    'shopify.collection.remove_products': 'add to or remove from collections',
+    'shopify.return.approve': 'approve, decline or process returns',
+    'shopify.return.decline': 'approve, decline or process returns',
+    'shopify.return.process': 'approve, decline or process returns',
+    'shopify.fulfillment.create': 'mark orders shipped',
+    'shopify.fulfillment.update_tracking': 'set tracking',
   }
-  it("lists exactly the Shopify pack's operations (and says the lot waits for an OK)", () => {
+  it("lists exactly the Shopify pack's operations, each off until an Admin switches it on", () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())
-    const changes = section('Shopify').split('\n').find(l => l.startsWith('- **Changes, each with an OK:**'))!
+    const changes = section('Shopify').split('\n').find(l => l.startsWith('- **Changes:**'))!
     for (const phrase of new Set(Object.values(PHRASE))) expect(changes, phrase).toContain(phrase)
     expect(changes).toContain('off until an Admin switches it on')
   })
@@ -147,9 +160,16 @@ describe('about-inhouse: images and what always asks', () => {
   })
   it('gives what always asks as the exception to Always allow, after it', () => {
     const approvals = section('Approvals')
-    const exception = approvals.indexOf('But refunds')
-    expect(exception).toBeGreaterThan(approvals.indexOf('can choose Always allow'))
-    expect(approvals.slice(exception)).toMatch(/store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK\./)
+    // An Admin's Always allow sends a change with no card, so "nothing changes until a person says yes" would be false.
+    expect(approvals).toContain("A change waits for an OK unless its kind is on Always allow, set on a card or by an Admin on the app's page, within limits.")
+    expect(text).not.toMatch(/Nothing changes until|each with an OK:/)
+    const exception = approvals.indexOf('But anything that moves money, reaches customers or the public, removes stock, deletes or can\'t be undone')
+    expect(exception).toBeGreaterThan(approvals.indexOf('Always allow'))
+    expect(approvals.slice(exception)).toMatch(/changes to many items at once and reviewed tools' spending or bulk actions always need an OK\./)
+  })
+  it('names what always asks by what it does, not kind by kind, so a new change can\'t leave it behind', () => {
+    // Which operations those are on a turn is the Actions line's to say (server/prompt/actions.test.ts).
+    expect(section('Approvals')).not.toMatch(/refunds|cancels|discount codes|order holds|returns|shipping/)
   })
   it('limits the rule for connected tools to the reviewed ones', () => {
     expect(section('Other tools')).toContain('Reviewed spending or bulk actions still ask; an unreviewed tool on Always allow can charge unasked.')

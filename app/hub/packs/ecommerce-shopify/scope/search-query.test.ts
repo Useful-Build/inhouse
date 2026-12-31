@@ -15,6 +15,8 @@ const KEYS: Record<SearchRoot, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status', 'id'],
   products: ['status', 'sku', 'id'],
   productVariants: ['sku'],
+  collections: ['id'],
+  discountNodes: ['method', 'status'],
 }
 const value = fc.string({ maxLength: 16 })
 const instant = fc.integer({ min: 0, max: 253402300799000 }).map(ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'))
@@ -29,14 +31,14 @@ function clauseFor(root: SearchRoot): fc.Arbitrary<Clause> {
   if (root === 'orders') {
     all.push(fc.record({ field: fc.constantFrom('processed_at' as const, 'updated_at' as const), op: fc.constantFrom('>=' as const, '<' as const), at: instant }).map((r): Clause => ({ kind: 'range', ...r })))
   }
+  if (root === 'products' || root === 'collections') all.push(value.map((v): Clause => ({ kind: 'phrase', value: v })))
   if (root === 'products') {
-    all.push(value.map((v): Clause => ({ kind: 'phrase', value: v })))
     all.push(fc.integer({ min: -1e15 + 1, max: 1e15 - 1 }).map((n): Clause => ({ kind: 'below', field: 'inventory_total', value: n })))
   }
   return fc.oneof(...all)
 }
 
-const rooted = fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants').chain(root => fc.tuple(fc.constant(root), fc.array(clauseFor(root), { minLength: 1, maxLength: 5 })))
+const rooted = fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants', 'collections', 'discountNodes').chain(root => fc.tuple(fc.constant(root), fc.array(clauseFor(root), { minLength: 1, maxLength: 5 })))
 
 describe('parseSearchQuery (differential)', () => {
   test.prop([rooted], { numRuns: 500 })('every builder output parses back to its clauses, under both parsers', ([root, clauses]) => {
@@ -46,7 +48,7 @@ describe('parseSearchQuery (differential)', () => {
   })
 
   const noise = fc.stringMatching(/^[-a-z_:"'()<>=*@.0-9 ORT\\]{1,40}$/)
-  test.prop([fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants'), noise], { numRuns: 2000 })(
+  test.prop([fc.constantFrom<SearchRoot>('orders', 'products', 'productVariants', 'collections', 'discountNodes'), noise], { numRuns: 2000 })(
     'whatever the hub accepts, the reference parser reads the same way',
     (root, q) => {
       const ours = parseSearchQuery(root, q)

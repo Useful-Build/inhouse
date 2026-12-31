@@ -74,6 +74,19 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'products.nodes.variants.nodes.inventoryItem.tracked',
     'products.nodes.variants.pageInfo.hasNextPage', 'products.nodes.variants.pageInfo.endCursor', 'products.pageInfo.hasNextPage', 'products.pageInfo.endCursor',
   ],
+  DiscountsSearch: [
+    'discountNodes.nodes.discount.__typename', 'discountNodes.nodes.discount.status', 'discountNodes.nodes.discount.startsAt',
+    'discountNodes.nodes.discount.endsAt', 'discountNodes.nodes.discount.usageLimit', 'discountNodes.nodes.discount.appliesOncePerCustomer',
+    'discountNodes.nodes.discount.asyncUsageCount', 'discountNodes.nodes.discount.codesCount.count', 'discountNodes.nodes.discount.codes.nodes.code',
+    'discountNodes.nodes.discount.customerGets.value.percentage', 'discountNodes.nodes.discount.customerGets.value.amount.amount', 'discountNodes.nodes.discount.customerGets.value.amount.currencyCode',
+    'discountNodes.pageInfo.hasNextPage', 'discountNodes.pageInfo.endCursor',
+  ],
+  DiscountByCode: [
+    'codeDiscountNodeByCode.codeDiscount.__typename', 'codeDiscountNodeByCode.codeDiscount.status', 'codeDiscountNodeByCode.codeDiscount.startsAt',
+    'codeDiscountNodeByCode.codeDiscount.endsAt', 'codeDiscountNodeByCode.codeDiscount.usageLimit', 'codeDiscountNodeByCode.codeDiscount.appliesOncePerCustomer',
+    'codeDiscountNodeByCode.codeDiscount.asyncUsageCount', 'codeDiscountNodeByCode.codeDiscount.codesCount.count', 'codeDiscountNodeByCode.codeDiscount.codes.nodes.code',
+    'codeDiscountNodeByCode.codeDiscount.customerGets.value.percentage', 'codeDiscountNodeByCode.codeDiscount.customerGets.value.amount.amount', 'codeDiscountNodeByCode.codeDiscount.customerGets.value.amount.currencyCode',
+  ],
   InventoryLevelsGet: [
     'productVariants.nodes.id', 'productVariants.nodes.sku', 'productVariants.nodes.title',
     'productVariants.nodes.product.title',
@@ -84,6 +97,26 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'productVariants.nodes.inventoryItem.inventoryLevels.nodes.quantities.quantity',
     'productVariants.nodes.inventoryItem.inventoryLevels.pageInfo.hasNextPage',
     'productVariants.pageInfo.hasNextPage',
+  ],
+  ProductGet: [
+    'shop.currencyCode', 'products.nodes.id', 'products.nodes.title', 'products.nodes.status', 'products.nodes.descriptionHtml', 'products.nodes.tags',
+    'products.nodes.seo.title', 'products.nodes.seo.description', 'products.nodes.media.nodes.alt', 'products.nodes.media.nodes.preview.image.url',
+    'products.nodes.media.pageInfo.hasNextPage', 'products.nodes.variants.nodes.id', 'products.nodes.variants.nodes.sku', 'products.nodes.variants.nodes.title',
+    'products.nodes.variants.nodes.price', 'products.nodes.variants.nodes.compareAtPrice',
+    'products.nodes.variants.pageInfo.hasNextPage', 'products.nodes.variants.pageInfo.endCursor',
+  ],
+  CollectionsSearch: [
+    'collections.nodes.id', 'collections.nodes.title', 'collections.nodes.handle', 'collections.nodes.productsCount.count',
+    'collections.nodes.sources.id', 'collections.nodes.sources.shareable', 'collections.nodes.sources.targetType',
+    'collections.nodes.sources.inclusion.conditions.id', 'collections.nodes.sources.exclusion.conditions.id',
+    'collections.nodes.sources.exclusion.selections.nodes.product.id', 'collections.pageInfo.hasNextPage', 'collections.pageInfo.endCursor',
+  ],
+  CollectionGet: [
+    'collections.nodes.id', 'collections.nodes.title', 'collections.nodes.handle', 'collections.nodes.productsCount.count',
+    'collections.nodes.sources.id', 'collections.nodes.sources.shareable', 'collections.nodes.sources.targetType',
+    'collections.nodes.sources.inclusion.conditions.id', 'collections.nodes.sources.exclusion.conditions.id',
+    'collections.nodes.sources.exclusion.selections.nodes.product.id', 'collections.nodes.products.nodes.id', 'collections.nodes.products.nodes.title',
+    'collections.nodes.products.nodes.status', 'collections.nodes.products.pageInfo.hasNextPage', 'collections.nodes.products.pageInfo.endCursor',
   ],
   // Server-only figure reads: the one leaf of their own is totalPriceSet (money); the rest are fields other documents select.
   FiguresSalesPage: [
@@ -210,6 +243,17 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'items.variants.available', 'items.variants.oversell',
     'items.moreVariants', 'items.truncated', 'nextCursor',
   ],
+  product_get: [
+    'product.id', 'product.title', 'product.status', 'product.descriptionHtml', 'product.descriptionCut', 'product.tags', 'product.moreTags',
+    'product.seoTitle', 'product.seoDescription', 'product.images.url', 'product.images.alt', 'product.moreImages', 'product.variants.id',
+    'product.variants.sku', 'product.variants.title', 'product.variants.price.minor', 'product.variants.price.currency',
+    'product.variants.compareAtPrice.minor', 'product.variants.compareAtPrice.currency', 'product.moreVariants', 'product.truncated', 'nextCursor',
+  ],
+  collections_search: ['items.id', 'items.title', 'items.handle', 'items.productCount', 'items.automatic', 'items.truncated', 'nextCursor'],
+  collection_get: [
+    'collection.id', 'collection.title', 'collection.handle', 'collection.productCount', 'collection.automatic', 'collection.products.id',
+    'collection.products.title', 'collection.products.status', 'collection.truncated', 'nextCursor',
+  ],
   figures_sales_page: ['days.date', 'days.minor', 'days.orders', 'currency', 'mixedCurrency', 'nextCursor'],
   figures_refunds_page: [
     'days.date', 'days.minor', 'days.refunds', 'currency', 'mixedCurrency', 'ordersOverRefundCap', 'overCapFrom.iso', 'overCapFrom.ms',
@@ -221,6 +265,11 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'currency', 'items.id', 'items.sku', 'items.product', 'items.variant', 'items.tracked', 'items.available', 'items.incoming',
     'items.createdMs', 'items.oversell',
     'items.vendor', 'items.unitCost.minor', 'items.unitCost.currency', 'gone',
+  ],
+  discounts_search: [
+    'items.code', 'items.moreCodes', 'items.status', 'items.kind', 'items.percentOff', 'items.amountOff.minor',
+    'items.amountOff.currency', 'items.startsAt.iso', 'items.startsAt.ms', 'items.endsAt.iso', 'items.endsAt.ms', 'items.uses',
+    'items.usageLimit', 'items.oncePerCustomer', 'items.truncated', 'nextCursor',
   ],
   inventory_levels_get: [
     'sku', 'matches.variantId', 'matches.productId', 'matches.productStatus', 'matches.inventoryItemId', 'matches.oversell',

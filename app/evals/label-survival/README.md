@@ -10,7 +10,7 @@ model table.
   one's photo and mask, and `draw.py`, which draws them.
 - **Jobs:** a new background, a lifestyle scene, a new angle, three products together, and a new background with a `mask`
   (FLUX only). That's 20 pictures a model, and 26 on FLUX.
-- **Models:** every one in `server/model/image-models.ts` that takes a photo, at its usual setting and at one higher where it
+- **Models:** every one in `server/model/image-models.ts` that takes a photo and makes one (so not Recraft Vector), at its usual setting and at one higher where it
   has one. A model added there is in the next run. Requests are the product's own, built by the same code.
 
 ## How a picture is judged

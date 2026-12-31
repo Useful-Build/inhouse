@@ -45,7 +45,7 @@ import { chatClosed } from '../exists.ts'
 import { withdrawLapsed } from '../fix-set-aside.ts'
 import { APPROVAL_AGE_FROM, cardIdOf, EARLIER_STEPS_DONE } from '../group/sql.ts'
 import { notifyLapsed, stopRestStmts } from '../group/stop.ts'
-import { actionLine, both, butNot, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
+import { actionLine, both, butNot, dropKept, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
 import type { Exists, LapseReason } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
@@ -106,7 +106,7 @@ export function batchClaimStmt(p: { actionId: string; nowMs: number; pauseGen: n
   return stmt(
     `UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = attempt + 1, claimed_at_ms = ?, updated_at_ms = ?, stamp = ?
      WHERE id = ? AND kind = 'batch' AND state = 'approved' AND approved_rev = rev AND approved_upto IS NOT NULL AND send_at_ms <= ? AND ? < ${APPROVAL_AGE_FROM}
-       AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${EARLIER_STEPS_DONE}
+       AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${dropKept('outbox_actions')} AND ${EARLIER_STEPS_DONE}
        AND EXISTS (SELECT 1 FROM (${guardFrom(counts, 'WHERE b.id = ?')}) AS ba WHERE ${guard.sql})`,
     p.nowMs, p.nowMs, p.stamp, p.actionId, p.nowMs, p.nowMs - timing().approvalMaxAgeMs, p.pauseGen, p.actionId, ...(guard.params as SqlValue[]),
   )
@@ -119,7 +119,7 @@ export function itemClaimStmt(p: { actionId: string; itemId: string; nowMs: numb
     `UPDATE outbox_items SET state = 'sending', attempt = attempt + 1, claimed_at_ms = ?, updated_at_ms = ?, stamp = ?
      WHERE item_id = ? AND action_id = ? AND state = 'pending' AND (not_before_ms IS NULL OR not_before_ms <= ?)
        AND EXISTS (SELECT 1 FROM outbox_actions WHERE id = ? AND kind = 'batch' AND state = 'sending' AND outbox_items.n <= approved_upto
-         AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT}
+         AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${dropKept('outbox_actions')}
          AND EXISTS (SELECT 1 FROM (${guardFrom(callCounts({ units: 'i.units', records: 'i.records' }), 'JOIN outbox_items i ON i.action_id = b.id WHERE b.id = ? AND i.item_id = ?')}) AS ba
            WHERE ${guard.sql}))`,
     p.nowMs, p.nowMs, p.stamp, p.itemId, p.actionId, p.nowMs, p.actionId, p.pauseGen, p.actionId, p.itemId, ...(guard.params as SqlValue[]),

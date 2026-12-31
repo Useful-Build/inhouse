@@ -640,8 +640,17 @@ Tools: what Shopify's reads tell the agent
             them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
             (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
             three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
-            address, event place or tracking link, since a carrier can put a postcode or an email in the link
-  Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
+            address, event place or tracking link, since a carrier can put a postcode or an email in the link.
+            `discounts_search` finds one code by its name (any of a discount's codes) or lists discount codes, active, scheduled
+            and ended, newest first: each one's percent or amount off, start, end, uses so far, limit on uses, whether it's once per
+            customer and how many other codes share its discount. It never says which customers a code is for, nor a discount's own
+            name, and leaves out automatic discounts. A connection without the optional `read_discounts` says so in the tool's own
+            words and when it's called.
+            `product_get` opens one product: its description
+            (HTML), tags, search listing, up to four pictures and 25 variants a page with price and compare-at price; a
+            part too long to show whole says so. `collections_search` finds collections by title and
+            `collection_get` lists one's products, 50 a page; both say when rules, other collections or an app fill it, even in part (`automatic`)
+  Covered:  hub/packs/ecommerce-shopify/tools.test.ts, hub/packs/ecommerce-shopify/product-text-tools.test.ts, hub/packs/ecommerce-shopify/discounts-search.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
   Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
             token's life, about 12 hours); a store that adds `read_customers`, `read_discounts`, `read_reports` or
@@ -655,10 +664,11 @@ Tools: Shopify's page lists each tool (route 152)
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
             Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
             Permissions: groups "Reads
-            10" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the ten
-            reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`, `inventory_levels_get`,
+            14" and "Changes 24" (the first 6 until "Show all 24"), one row `[data-ability=<key>]` for each of the
+            fourteen reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`,
+            `inventory_levels_get`, `product_get`, `collections_search`, `collection_get`, `discounts_search`,
             `refunds_search`, `returns_search`, `customer_lookup`, `disputes_search`, `analytics_query`; the last
-            three are their own entry below) and each of the twelve writes (`shopify.order.tag_add` and the others on the ceiling:
+            three are their own entry below) and each of the twenty-four writes (`shopify.order.tag_add` and the others on the ceiling:
             title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
             {title}"). An
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
@@ -675,8 +685,10 @@ Tools: Shopify's page lists each tool (route 152)
             included, up to its daily limit; more at once than its limit still asks. It's a permission the brand holds on
             every scope of that change (`server/permissions/grants.ts` `workspaceAlwaysStmts`), so it isn't listed on
             Auto-approvals; it stays when a limit changes, and ends with Ask first, Block or a store connected anew. Six can
-            take it: add and remove order tags, create draft orders, add stock, stop and allow overselling. The other six
-            always ask (refunds, removing stock, pausing and resuming selling, holding an order and releasing it): their
+            take it: add and remove order tags, create draft orders, add stock, stop and allow overselling. The other eighteen
+            always ask (refunds, cancelling an order, removing stock, pausing and resuming selling, holding an order and releasing
+            it, creating and ending a discount code, changing prices and product text, adding to and removing from collections,
+            answering and processing returns, marking an order shipped and its tracking): their
             Always allow is held back with why ("It moves money and it reaches a customer, so it always asks"), by the
             operation's effects, which the server checks when it's set (400) and `decideCore` before any permission. Blocking
             asks first ("Block "{title}"?") and then says "{title} is blocked.", with no Undo (the auto-approvals under it are
@@ -686,10 +698,12 @@ Tools: Shopify's page lists each tool (route 152)
             the tool first, then set this to Always allow."). The group's switch sets every write that can take the level and isn't
             there yet, one after the other, stops at the first refusal and says how many it set, and reads Mixed when they differ. While the tool
             is paused or not connected every row says that (Paused, Off, Not yet) in place of its level. "Edit limits"
-            opens the form under the row ("Action limits, on each tool's page" in settings.md); route 151 still refuses a Member; a stale change shows the row as it is now;
+            opens the form under the row ("Action limits, on each tool's page" in settings.md); the price change's limits
+            also hold "Largest price drop" (`[data-price-drop]`, setting `t:price_drop`, 50% until an Admin picks another; a
+            Member reads it); route 151 still refuses a Member; a stale change shows the row as it is now;
             a page whose login ended says "Shopify's sign-in ended" with an Admin's "Sign in again", and never claims
             the agent can read it
-  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the twenty-four rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch and
             Always allow read back, a Member's refused, and one that always asks refused),

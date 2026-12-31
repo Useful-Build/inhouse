@@ -80,7 +80,7 @@ test('In a half-screen window with the sidebar expanded, no page scrolls sideway
     await noSidewaysScroll(page)
     await expect.poll(() => content(page).evaluate(el => el.scrollWidth - el.clientWidth), { message: name }).toBeLessThanOrEqual(1)
     if (name !== 'Models') continue
-    await expect(page.locator('[data-model]')).toHaveCount(10)
+    await expect(page.locator('[data-model]')).toHaveCount(11)
     // The room each model's name and line have, its price and level under them.
     await expect.poll(() => page.locator('[data-model] > div:first-of-type').evaluateAll(els => Math.min(...els.map(el => el.getBoundingClientRect().width))), { message: 'the narrowest name' }).toBeGreaterThan(140)
     await page.screenshot({ path: test.info().outputPath('settings-models-864.png') })
@@ -143,7 +143,7 @@ test('The Settings menu and the page each scroll on their own', async ({ fx, pag
   // A window too short for either.
   await page.setViewportSize({ width: 1440, height: 420 })
   await start(fx, '#/settings/team-modes')
-  await expect(page.locator('[data-model]')).toHaveCount(10)
+  await expect(page.locator('[data-model]')).toHaveCount(11)
   const top = (el: Element) => el.scrollTop
   const menu = nav(page).locator('xpath=./div[last()]')
   /** How far from its end. */
@@ -208,6 +208,10 @@ test('The image models keep their default, quality, switches and daily limit, an
   const image = (name: string) => main(page).locator('[data-model]').filter({ has: page.getByRole('switch', { name, exact: true }) })
   const isDefault = (name: string) => main(page).getByRole('radio', { name: `Make ${name} the default`, exact: true })
   await expect(isDefault('FLUX 3.1')).toBeChecked()
+  // The one that starts off: no choice of default, and its price in the row.
+  await expect(main(page).getByRole('switch', { name: 'Recraft V4.1 Vector', exact: true })).not.toBeChecked()
+  await expect(isDefault('Recraft V4.1 Vector')).toHaveCount(0)
+  await expect(image('Recraft V4.1 Vector')).toContainText('$0.08')
   await isDefault('GPT Image 2.6 Flare').click()
   await expect(isDefault('GPT Image 2.6 Flare')).toBeChecked()
   await main(page).getByRole('combobox', { name: /^Quality for GPT Image 2\.6 Flare:/ }).click()
@@ -238,7 +242,7 @@ test('Every switch that is on has one colour, on Models, Web access and a connec
   await start(fx, '#/settings/team-modes')
   // Read again until it holds: a switch that was just turned on fades to its colour.
   const colours = (state: 'checked' | 'unchecked') => main(page).locator(`[role="switch"][data-state="${state}"]`).evaluateAll(els => [...new Set(els.map(el => getComputedStyle(el).backgroundColor))])
-  // Four task models, six image models and Make images.
+  // Four task models, six of the seven image models (Recraft Vector starts off) and Make images.
   await expect(main(page).getByRole('switch', { checked: true })).toHaveCount(11)
   await expect.poll(async () => (await colours('checked')).length, { message: 'one colour on Models' }).toBe(1)
   const on = await colours('checked')

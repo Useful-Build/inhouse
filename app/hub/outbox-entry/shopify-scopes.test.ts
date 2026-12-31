@@ -178,8 +178,8 @@ describe('the permissions the store gave, for its account row', () => {
     expect(full.fake.issuedTokens).toHaveLength(1)
   })
 
-  it('one of the two permissions to hold orders is enough, and a paused or disconnected store isn\'t asked', async () => {
-    const [products, merchant, thirdParty] = SHOPIFY_WRITE_OPTIONAL_SCOPES
+  it('a store that can run every operation isn\'t asked again, one that lacks any is, and a paused or disconnected store never', async () => {
+    const [products, merchant, thirdParty, returns, discounts] = SHOPIFY_WRITE_OPTIONAL_SCOPES
     const asks = async (scope: readonly string[], state: Partial<AccountStatus> = {}) => {
       const w = world(scope)
       await w.run(...REQUIRED_OPS[0]!)
@@ -189,9 +189,12 @@ describe('the permissions the store gave, for its account row', () => {
       await settle()
       return w.fake.issuedTokens.length > 1
     }
-    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, merchant])).toBe(false)
-    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, thirdParty])).toBe(false)
-    expect(await asks([...SHOPIFY_WRITE_SCOPES, products])).toBe(true)
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, discounts, merchant, returns])).toBe(false)
+    // A hold takes either fulfillment permission; marking shipped takes only the brand's own, and a return its own.
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, discounts, thirdParty, returns])).toBe(true)
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, discounts, merchant])).toBe(true)
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, merchant, returns])).toBe(true)
+    expect(await asks([...SHOPIFY_WRITE_SCOPES, products, discounts])).toBe(true)
     expect(await asks(SHOPIFY_WRITE_SCOPES)).toBe(true)
     expect(await asks(SHOPIFY_WRITE_SCOPES, { paused: true })).toBe(false)
     expect(await asks(SHOPIFY_WRITE_SCOPES, { state: 'disconnected' })).toBe(false)
@@ -225,6 +228,7 @@ describe('an order the store doesn\'t show', () => {
     ['shopify.refund.create', refund, 'order'],
     ['shopify.order.hold', { orderId: GONE, reason: 'oversold' }, 'not_found'],
     ['shopify.order.release_hold', { orderId: GONE }, 'not_found'],
+    ['shopify.order.cancel', { orderId: GONE, reason: 'customer', restock: false }, 'not_found'],
   ]
   const why = (r: WriteResult) => {
     expect(r).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })

@@ -77,6 +77,8 @@ const SETTING_LABELS: Record<string, string> = {
   't:mcp_writes': 'Changes in connected tools', // retired with its switch (one-door slice 4): old audit lines still name it
   't:mcp_member_approve': 'Members can use changes',
   't:check_off': 'Tools the store check leaves out',
+  't:price_drop': 'Largest price drop',
+  't:discount_uses': 'Most uses of a discount code', 't:discount_days': 'Longest a discount code may last',
   'im:default': 'Default image model', 'im:day': 'Images a day',
   ...Object.fromEntries(IMAGE_MODEL_FACTS.flatMap(m => [[imageOnKey(m.key), m.name], ...(m.qualities ? [[imageQualityKey(m.key), `Quality for ${m.name}`]] : [])])),
 }

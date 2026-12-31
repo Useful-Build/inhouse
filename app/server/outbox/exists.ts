@@ -33,6 +33,17 @@ export const afterCustomerRead = async (db: D1Database, chatId: string, operatio
 }
 
 /**
+ * Why one request stops before it is decided (a closed chat, or `afterCustomerRead`'s refusal), or null; and whether it
+ * may only ever be the exact card (`exact`). The two checks a single request meets, in the order it meets them.
+ */
+export async function beforeDeciding(db: D1Database, chatId: string, operation: string, askOnly: boolean): Promise<{ refused: 'chat_deleted' | 'fix_set_aside' | 'customer_details' | null; exact: boolean }> {
+  const closed = await chatClosed(db, chatId)
+  if (closed) return { refused: closed, exact: false }
+  const kept = await afterCustomerRead(db, chatId, [operation], askOnly)
+  return { refused: kept === 'refused' ? 'customer_details' : null, exact: kept === 'exact' }
+}
+
+/**
  * Whether the asking turn stopped running since its call was admitted. Asked right before a change that needs no card is
  * stored: the reads in between take up to 5 s, a Stop may land in them, and nobody says yes to it after that. When it can't
  * be answered this throws, so nothing is stored: the call fails and the agent may make it again.
@@ -43,8 +54,8 @@ export async function turnOver(turnLive: ((turnId: string) => Promise<boolean>) 
   return !(await turnLive(ctx.invocation.turnId))
 }
 
-export const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal['refused']['reason']): OutboxRefusal =>
-  ({ refused: { code, ...(reason ? { reason } : {}) } })
+export const refusal = (code: OutboxRefusal['refused']['code'], reason?: OutboxRefusal['refused']['reason'], detail?: string): OutboxRefusal =>
+  ({ refused: { code, ...(reason ? { reason } : {}), ...(detail === undefined ? {} : { detail }) } })
 
 /** A purchase order is Inhouse's own: its record says whether it was made, and its units count as on their way only then. */
 export const matchesOrderRecord = async (db: D1Database, row: Pick<OutboxActionRow, 'id' | 'operation'>, outcome: 'sent' | 'failed'): Promise<boolean> =>

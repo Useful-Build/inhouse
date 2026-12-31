@@ -228,8 +228,8 @@ export type OutboxRequestResult =
 /** A member acting on a row through the API. */
 export interface OutboxActor { memberId: string; role: MemberRole }
 
-/** The same shape as BrandAgent's refusals (`do/brand-agent/ports.ts` `Refusal`). */
-export type OutboxRefusal = { refused: { code: AgentErrorCode; reason?: ErrorReason } }
+/** The same shape as BrandAgent's refusals (`do/brand-agent/ports.ts` `Refusal`). `detail`: what the person reads instead of `reason`'s own words, server-written. */
+export type OutboxRefusal = { refused: { code: AgentErrorCode; reason?: ErrorReason; detail?: string } }
 
 /**
  * `routineChanged` (Stage 2 S-41): "Always allow for this routine" made no grant for the card's instruction (the routine's

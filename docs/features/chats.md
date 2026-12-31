@@ -642,13 +642,20 @@ Chat: pictures the agent makes
             the set ("2 of 3"), the shape and the model that made it ("4:5 · FLUX 3.1") and "Use as reference";
             that and Edit attach the picture to the person's next message and put the caret in the box. A picture that
             doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
-            busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try the image
+            busy, failed, or "Made and paid for, but couldn't be saved") and, once the answer is over, Retry, which sends "Try the image
             "riviera-prints-7c1e40-3" again." as the person's message: the picture's own name, which the agent was given
             too, so it's the right one among several calls (with "a different description" for one the model refused). Where image
             making isn't set up there's no Retry and no tile: a short line in the list "Images not made" says so, one for
             each such picture, or just one when none of the answer's pictures could be made. The first such line
             says to write to Inhouse support, and an Admin's also links to the switch in Settings ("Open image settings"). No Edit or Retry in a task
-            from Slack. In an answer narrower than 335 px Edit is its pencil alone, without the word. A Stop leaves only the pictures that came. A
+            from Slack. In an answer narrower than 335 px Edit is its pencil alone, without the word. A Stop leaves only the pictures that came. A picture the model made that couldn't be saved (its
+            download or its save failed) is paid for all the same, and so is one a Stop cut off after it was made. It
+            is kept for 20 hours: Retry, or the same request made again in that task, fetches that picture instead of
+            making a new one, and nothing more is charged or asked of a spending limit. It comes under the name its
+            empty place had, with the ending of its type, however many tries it took, so every Retry for it names the same picture. It is given up once its
+            address says it's gone, or after 3 tries that failed (a Stop is no try): the agent then says a new one
+            costs again, and makes one only when asked. The agent is told when a call only fetched a picture or only
+            tried to, so it never says such a call was charged. A
             reload shows the same places, pictures and reasons. Pictures whose price doesn't fit what's left of a spending
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
@@ -664,7 +671,10 @@ Chat: pictures the agent makes
             through), and Settings keeps nothing of it, as a Muse
             picture takes back nothing Settings kept of the gateway's key. An edit with no shape asked for takes the shape nearest to its first picture's that the
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size. A picture's name ends in the
-            type its bytes are (.png, .jpg, .webp), whatever was asked for: neither Nano Banana nor the cut-out can be asked for one
+            type its bytes are (.png, .jpg, .webp, .svg), whatever was asked for: neither Nano Banana nor the cut-out can be asked for one. Recraft V4.1 Vector (off
+            until an Admin turns it on) makes SVG files: each is cleaned before it's saved (no script, event handler, outside address or
+            foreignObject), shows in the grid, the viewer and the Library from the Library's script-free preview route at
+            its own shape; an SVG from any other model, or over 5 MiB, isn't kept
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
             src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
@@ -675,7 +685,10 @@ Chat: pictures the agent makes
             words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
             reads back), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            what each OpenRouter error reads as, the bytes kept as they came), server/images/make-endings.test.ts (a name that ends in the type of its bytes), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
+            what each OpenRouter error reads as, the bytes kept as they came), server/images/make-endings.test.ts (a name that ends in the type of its bytes), server/images/vector.test.ts (an SVG cleaned, its shape and price, which are kept), server/images/owed.test.ts (a picture
+            paid for that didn't reach the task is fetched again by the same call and never bought twice, under the
+            name it first had; when it is given up; a vector model's SVG the same way, cleaned, and one that can't be made safe never kept),
+            server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
   Gaps:     whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
@@ -685,7 +698,16 @@ Chat: pictures the agent makes
             and the file, or a long job makes them in one of its turns and the file in the next. An answer that failed before any words, read again after a
             reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one
             answer makes pictures of both kinds at once, the count ("1 of 2 ready") can stand beside "Making images for
-            your file". No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
+            your file".
+            A request that went out and never answered is booked whole and has no address to fetch from, so a new try
+            costs again; so does a picture that came inside the answer and couldn't be saved (every model is asked for
+            an address), and one whose Worker ended between taking it back and saving it. The Retry button itself
+            doesn't say when a new picture would cost again: the agent's answer does. Once a picture has been
+            fetched, the place it left empty still reads "Made and paid for, but couldn't be saved" with its Retry:
+            most often in the same answer (the agent is told to ask once more at once, so that answer shows the empty
+            place and the picture), and in an earlier answer when it was fetched later. Every such place asks by the
+            name the picture now has and the agent is told that name is already here, so it shouldn't buy another
+            unasked, but the place itself doesn't change. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how close Recraft Vector keeps to the colors it's given and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
             are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. Any other tool's step keeps its words on the status line until the answer's next step, words or live state:

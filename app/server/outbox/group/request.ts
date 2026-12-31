@@ -16,7 +16,7 @@ import { REROUTE_TO_ADMINS_SQL } from '../../permissions/members-approve.ts'
 import { payloadHashOf, resolve } from '../../permissions/resolve.ts'
 import type { Guardrail, Proposed, Resolved } from '../../permissions/types.ts'
 import { isFixTask } from '../../today/fixes.ts'
-import { fitsBatchMax, overBatchMax, roomForCard, splitItems } from '../batch/request.ts'
+import { fitsBatchMax, overBatchMax, overBulk, roomForCard, splitItems } from '../batch/request.ts'
 import type { NewItem } from '../batch/rows.ts'
 import { insertItemsStmt } from '../batch/rows.ts'
 import { ADMINS_APPROVER } from '../card.ts'
@@ -134,11 +134,11 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
     const problem = view && entry.problem?.(r.args, view)
     if (problem) return refusedStep('invalid_args', i + 1, problem)
     const takes = entry.oncePerCard?.(r.args) ?? []
-    if (takes.some(t => taken.has(t))) return refusedStep('invalid_args', i + 1, 'An earlier step already takes part of the same line or shipping, so nothing was asked or sent. Put it in one step.')
+    if (takes.some(t => taken.has(t))) return refusedStep('invalid_args', i + 1, entry.oncePerCardRefusal ?? 'An earlier step already takes part of the same line or shipping, so nothing was asked or sent. Put it in one step.')
     takes.forEach(t => taken.add(t))
     const detail = (a: unknown) => callDetail(entry, view, a)
     // As a card of its own would be: over the bulk threshold, a batch with an item a record.
-    const splits = guardrail === 'bulk' && !admins && entry.items !== undefined && r.records > 1
+    const splits = !admins && entry.items !== undefined && r.records > 1 && await overBulk(db, r.operation, r.records)
     if (splits && await overBatchMax(db, r.operation, r.records)) return refusedStep('batch_full', i + 1)
     const words = entry.card(r.args, rf)
     steps.push({

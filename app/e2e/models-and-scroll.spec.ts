@@ -122,8 +122,8 @@ test('Scrolling at 1440: the settings menu, the Library places panel and the sid
   const first = nav.getByRole('button', { name: 'Account' })
   const content = page.locator('[data-settings-content]')
   const last = page.locator('[data-setting="Background removal"]')
-  // Four for tasks and six for images.
-  await expect(page.locator('[data-model]')).toHaveCount(10)
+  // Four for tasks and seven for images.
+  await expect(page.locator('[data-model]')).toHaveCount(11)
   await expect(last).toBeAttached()
   await atRest(page)
   const sidebar = page.getByRole('complementary', { name: 'Sidebar' })

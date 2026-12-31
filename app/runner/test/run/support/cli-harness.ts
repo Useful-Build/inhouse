@@ -11,6 +11,14 @@ import { PROXY_URL, type FakeEgress } from './fake-egress.ts'
 
 const runner = fileURLToPath(new URL('../../../', import.meta.url))
 
+/**
+ * The pause between two looks at something another process brings about (a line it prints, a run it ends). A timer,
+ * so this process sleeps and the other one gets the CPU. A look on every turn of the event loop keeps a whole core
+ * busy instead, and on a machine with few or slow cores the process being waited for is the one that goes without:
+ * the waits then take several times longer, and tests reach their time limit with nothing wrong.
+ */
+export const nextLook = () => new Promise<void>((r) => setTimeout(r, 2))
+
 /** Makes this file's temp folders, all removed after its tests. */
 export function tempDirs() {
   const dirs: string[] = []

@@ -36,9 +36,9 @@ beforeEach(async () => {
 })
 
 describe('what it lists (failure 2)', () => {
-  it("Shopify's six reads, then its six writes off with their limits, and none of Slack's", async () => {
+  it("Shopify's reads, then its writes off with their limits, and none of Slack's", async () => {
     const l = await list(admin)
-    expect(l.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'order_tracking_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'customer_lookup', 'disputes_search', 'analytics_query'])
+    expect(l.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'order_tracking_get', 'products_search', 'inventory_levels_get', 'product_get', 'collections_search', 'collection_get', 'discounts_search', 'refunds_search', 'returns_search', 'customer_lookup', 'disputes_search', 'analytics_query'])
     // The one read an Admin can block says so, so the page shows its level.
     expect(l.reads.filter(r => r.customerDetails).map(r => r.key)).toEqual(['customer_lookup'])
     expect(l.reads.map(({ key, title, text }) => ({ key, title, text }))).toEqual(ECOMMERCE_SHOPIFY.reads.map(({ key, title, text }) => ({ key, title, text })))

@@ -82,7 +82,7 @@ export const resolve: ResolveFn = async (f, p, asCard = false) => {
   // account can't take: a refund in another currency than the shop's, or while the shop's currency isn't known.
   if ('refuse' in scope) {
     const reason = scope.refuse
-    if (reason === 'not_listed' || reason === 'invalid_args' || reason === 'account_unavailable') return refuse(reason, scope.detail)
+    if (reason === 'not_listed' || reason === 'invalid_args' || reason === 'account_unavailable' || reason === 'over_limit') return refuse(reason, scope.detail)
     throw new Error(`resolve: ${entry.key} refused with a reason no entry may give`)
   }
   const records = entry.records(args)

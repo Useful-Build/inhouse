@@ -42,7 +42,7 @@ describe('the page and the registry (failures 1 to 3)', () => {
   const keys = new Set(rows.flatMap(r => [r.key, r.mode?.switchKey]).filter((k): k is string => !!k))
 
   it('sees every kind of key, so the checks below are not empty', () => {
-    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_on', 't:websearch', 't:images', 'im:default', 'im:muse:on', 'im:gpt:quality', 'im:sunburst:on', 'im:sunburst:quality', 'im:sunburst25:quality', 'im:nano:quality', 'im:day', 's:job_cap', 'p:m_sam']) expect(keys).toContain(k)
+    for (const k of ['g:name', 'g:tz', 'tm:fable:effort', 'tm:fable:on', 't:webfetch_on', 't:websearch', 't:images', 'im:default', 'im:muse:on', 'im:vector:on', 'im:gpt:quality', 'im:sunburst:on', 'im:sunburst:quality', 'im:sunburst25:quality', 'im:nano:quality', 'im:day', 's:job_cap', 'p:m_sam']) expect(keys).toContain(k)
     // The support switch (`d:support`) left with support grants (one door); the key stays refused as a setting.
     expect(keys).not.toContain('d:support')
   })
