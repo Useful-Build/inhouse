@@ -1,7 +1,8 @@
 // The working line's clock (task-clock.ts): one start per task, from the person's message to its end. Ways it could
 // break, written first: a new state, a card or the turn a card's answer resumes starting it again; the anchor becoming
 // known (the send's turn arriving) moving it; a reload counting from the reload instead of the message; a task that
-// follows another counting from the moment its message was queued; ever counting back.
+// follows another counting from the moment its message was queued; a new task showing the age of another one, whose
+// frames were replayed first or that ended before it in the same chat; ever counting back.
 import { describe, expect, test } from 'vitest'
 import { fc, test as fcTest } from '@fast-check/vitest'
 import { runs } from '../../../shared/testing/prop-runs'
@@ -33,6 +34,27 @@ describe('taskAnchorOf', () => {
 })
 
 describe('taskStart', () => {
+  test('a new task starts at zero while the only frames seen are another task\'s, replayed long after', () => {
+    const c = frameClock(() => 0)
+    // Another task waits on a card: its frames, 33 s old, are the first this tab gets.
+    c.arrived(967_000, 1_000_000)
+    expect(taskStart('n1', { anchor: null, at: null }, 1_000_000, c)).toBe(1_000_000)
+    // Drawn again before the task's own turn is on the frames' clock.
+    expect(taskStart('n1', { anchor: T1, at: null }, 1_000_400, c)).toBe(1_000_000)
+    c.arrived(1_000_500, 1_000_500)
+    expect(taskStart('n1', { anchor: T1, at: 1_000_450 }, 1_000_500, c)).toBe(1_000_000)
+    expect(taskStart('n1', { anchor: T1, at: 1_000_450 }, 1_004_000, c)).toBe(1_000_000)
+  })
+
+  test('the next message in a chat starts at zero while its send is on its way, not at the ended task\'s time', () => {
+    const done = view([[queued(T1), 1_000], [started(T1), 1_100], [finished(T1), 5_000]])
+    expect(taskStart('n2', taskAnchorOf(done, null), 2_000)).toBe(1_000)
+    expect(taskStart('n2', null, 5_000)).toBeNull()
+    expect(taskStart('n2', taskAnchorOf(done, null, true), 90_000)).toBe(90_000)
+    expect(taskStart('n2', taskAnchorOf(done, T2, true), 90_200)).toBe(90_000)
+    expect(taskStart('n2', taskAnchorOf(done, T2), 90_300)).toBe(90_000)
+  })
+
   test('a send starts it now; its turn arriving, steps, a card and the resumed turn keep it; the task\'s end ends it', () => {
     const c = 'c1'
     expect(taskStart(c, { anchor: null, at: null }, 10_000)).toBe(10_000)

@@ -1,6 +1,7 @@
 // A listed file as the viewer sees it. The chat-title rule: a chat output names its chat
 // (title and link) only to the chat's owner; everyone else reads "From a chat by <name>", since a title can reveal the
 // conversation. A deleted chat has no link (there's nothing to open). A routine run's output links to the Routines page.
+import { shownTitle } from '../../shared/chat-title.ts'
 import { LibraryFileSchema } from '../../shared/contract/library.ts'
 import type { LibraryFile } from '../../shared/contract/library.ts'
 import { libraryDownloadPath, libraryPreviewPath } from '../../shared/contract/files.ts'
@@ -42,7 +43,7 @@ export function libraryFile(row: LibraryRow, viewerId: string | null, preview: {
     return LibraryFileSchema.parse({ ...base, place: 'routines', from: 'From a routine', link: { to: 'routines' }, by: AGENT, madeByAgent: true })
   }
   const own = viewerId !== null && viewerId === row.owner_id
-  const from = own ? `Task: ${row.chat_title ?? ''}` : `From a task by ${row.person_name ?? FORMER}`
+  const from = own ? `Task: ${shownTitle(row.chat_title ?? '')}` : `From a task by ${row.person_name ?? FORMER}`
   const link = own && row.chat_deleted === 0 && row.chat_id !== null ? { link: { to: 'chat' as const, id: row.chat_id } } : {}
   return LibraryFileSchema.parse({ ...base, place: 'chats', from, ...link, by: AGENT, madeByAgent: true })
 }

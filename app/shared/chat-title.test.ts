@@ -1,10 +1,11 @@
 // A new chat's short title from the side model's answer. Ways it could break: quotes, a label, markdown or a trailing
 // stop or wrapping tags reach the header; an answer instead of a name (a refusal, a long reply) becomes the title; a blank or punctuation-only
-// answer replaces the first message with nothing; a second line or a control character rides along.
+// answer replaces the first message with nothing; a second line or a control character rides along; an older name shows
+// the tags it was saved in, or a name that only mentions a tag loses it.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { runs } from './testing/prop-runs.ts'
-import { SHORT_TITLE_MAX_CHARS, SHORT_TITLE_MAX_WORDS, capitalFirst, cleanTitle } from './chat-title.ts'
+import { SHORT_TITLE_MAX_CHARS, SHORT_TITLE_MAX_WORDS, capitalFirst, cleanTitle, shownTitle } from './chat-title.ts'
 
 describe('cleanTitle', () => {
   test.each([
@@ -93,4 +94,17 @@ describe('capitalFirst', () => {
       expect(now).toBe(wanted ? was.toUpperCase() : was)
     },
   )
+})
+
+test.each([
+  ['<title>Library Image Background Removal QA</title>', 'Library Image Background Removal QA'],
+  ['<title>\nweekly stock check\n</title>', 'weekly stock check'],
+  ['Weekly stock check', 'Weekly stock check'],
+  ['Fix the <title> tag', 'Fix the <title> tag'],
+  ['<title> is missing on our product pages', '<title> is missing on our product pages'],
+  ['<title>Old</title> or <title>New</title>', '<title>Old</title> or <title>New</title>'],
+  ['<h1>Sale</h1>', '<h1>Sale</h1>'],
+  ['<title> </title>', '<title> </title>'],
+])('a stored name %j shows as %j', (stored, shown) => {
+  expect(shownTitle(stored)).toBe(shown)
 })

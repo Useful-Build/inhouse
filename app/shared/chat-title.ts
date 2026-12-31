@@ -47,6 +47,12 @@ export function cleanTitle(raw: string): string | null {
   return t
 }
 
+/** A name saved whole in the prompt's own `<title>` tags, before `cleanTitle` took them off. */
+const SAVED_TAGGED = /^\s*<title>\s*(?=\S)((?:(?!<\/?title>)[\s\S])+?)\s*<\/title>\s*$/i
+
+/** A stored title as it shows: without the `<title>` tags an older one was saved in. Any other name stays as it is. */
+export const shownTitle = (stored: string): string => stored.replace(SAVED_TAGGED, '$1')
+
 /**
  * A title made from a message or by the model starts with a capital: its first letter upper-cased when it's a lower-case
  * letter, unless its first word already mixes cases on purpose (iPhone, eBay, macOS). Only that letter changes, and only

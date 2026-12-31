@@ -2,7 +2,8 @@
 // order it came instead of its own; a place waits for ever once the turn is over, or a failed one shows as waiting; a Stop
 // leaves empty places; two calls mix; a turn with its trace gone loses its pictures; the ratio's words say another shape;
 // Retry offers what can't help, or sends a refused prompt as it was; a picture made for a file takes a place in the chat, or
-// one that ended up in no file is hidden for good.
+// one that ended up in no file is hidden for good; a picture fetched after all leaves its empty place with a Retry that
+// would buy it again, or one that truly failed loses its own.
 import { describe, expect, it, test } from 'vitest'
 import { IMAGE_NOT_MADE } from '../../../shared/contract/images'
 import type { ChatEvent, TurnFile } from '../../../shared/contract/runs'
@@ -94,6 +95,32 @@ describe('pictures made for a file of the same answer', () => {
   it('a call that says nothing is drawn as before, with a file beside it or not', () => {
     expect(quietCalls([file('a', 1), page], [call('a', 2)], true)).toEqual([])
     expect(quietCalls([file('a', 1), page], [call('a', 2), call('m', 1, { forFile: true })], false)).toEqual(['m'])
+  })
+})
+
+describe('a picture that was not saved at first and is fetched later, under the name its place had', () => {
+  const RUN = 'r_Rrrrrrrrrrrrrrrrrrrrrr'
+  const [A, B] = ['t_Aaaaaaaaaaaaaaaaaaaaaa', 't_Bbbbbbbbbbbbbbbbbbbbbb']
+  const missed = call('a', 3, { live: false, notMade: [{ n: 1, name: 'mug-7c1e40-1', why: 'unsaved' }, { n: 2, name: 'mug-7c1e40-10', why: 'unsaved' }] })
+  const fetched: TurnFile = { ...file('b', 1), name: 'mug-7c1e40-1.webp' }
+  const places = (stored: TurnFile[], view: ChatView | undefined, turn: string) => {
+    const steps = new Map([[A, { images: [missed] } as unknown as StepsSummary], [B, { images: [call('b', 1)] } as unknown as StepsSummary]])
+    const d = drawnOf(view, stored, steps, new Set([turn]))
+    return placesOf(d.files, d.calls, d.saved).map(p => `${p.key} ${p.state}`)
+  }
+
+  it('leaves no failed place in the same answer or an earlier one, read back or live, and one still missing keeps its own', () => {
+    expect(said([file('a', 3), fetched], [missed, call('b', 1)])).toEqual(['a.2 unsaved', 'a.3 f_a3', 'b.1 f_b1'])
+    const first = { ...file('a', 3), turnId: A }
+    expect(places([first], undefined, A)).toEqual(['a.1 failed', 'a.2 failed', 'a.3 ready'])
+    expect(places([first, { ...fetched, turnId: B }], undefined, A)).toEqual(['a.2 failed', 'a.3 ready'])
+    expect(places([first, { ...fetched, turnId: B }], undefined, B)).toEqual(['b.1 ready'])
+    const live = reduce(emptyView(), { type: 'file', ...fetched, turnId: B }, { iso: '2026-12-10T10:00:00.000Z', ms: Date.UTC(2026, 11, 10, 10) }, RUN)
+    expect(places([first], live, A)).toEqual(['a.2 failed', 'a.3 ready'])
+  })
+  it('a file of that name no image model made hides nothing', () => {
+    const { image: _, ...upload } = fetched
+    expect(said([upload], [missed])).toEqual(['a.1 unsaved', 'a.2 unsaved'])
   })
 })
 
