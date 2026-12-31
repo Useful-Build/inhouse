@@ -260,7 +260,7 @@ for (const theme of THEMES) {
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     const log = page.getByRole('log', { name: 'Conversation' })
     const tiles = log.locator('[data-picture]')
-    const states = () => tiles.evaluateAll(l => l.map(t => `${(t as HTMLElement).dataset.picture}${(t as HTMLElement).dataset.arriving ? ' arriving' : ''}`).join())
+    const states = () => tiles.evaluateAll(l => l.map(t => (t as HTMLElement).dataset.picture).join())
     try {
       await field.fill('Make four Riviera prints')
       await page.locator('[data-composer] [data-composer-send]').click()

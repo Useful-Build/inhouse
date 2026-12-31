@@ -23,6 +23,9 @@ describe('rowView', () => {
     expect(rowView(row, { rows: [order(9001, { customer: undefined })] })).toEqual({ ref: name(3901), main: 'add VIP', amount: '$642.10' })
     expect(rowView(row, { rows: [{ ref: 'Order 9001', notFound: true }] })).toEqual({ ref: 'Order 9001', main: NOT_IN_STORE, sub: 'add VIP' })
   })
+  test('an order the write app can\u2019t reach keeps the change as its main words, with the note under it', () => {
+    expect(rowView(row, { rows: [{ ref: 'Order 9001' }], note: 'Why.' })).toEqual({ ref: 'Order 9001', main: 'add VIP', note: 'Why.' })
+  })
   test('several orders in one item: every name and customer, no single total', () => {
     const v = rowView({ ref: 'Orders 9001, 9002', change: 'add VIP' }, { rows: [order(9001), order(9002, { customer: 'Priya Shah', amount: '$1,208.00' })] })
     expect(v).toEqual({ ref: `${name(3901)}, ${name(3902)}`, main: 'Alex Moore, Priya Shah', sub: 'add VIP' })

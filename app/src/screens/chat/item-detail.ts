@@ -8,7 +8,8 @@ import { isStockRow, withStockNames } from '../../../shared/stock-names'
 /**
  * A row as drawn. `ref`: the record (the order's name when the store gave it, else the server's own ref); `main`: who
  * (the customer) or what (the products), else the change; `sub`: the change under it when `main` took its place;
- * `amount`: the order's total or the row's own amount; `note`: a quiet line when the store couldn't be read.
+ * `amount`: the order's total or the row's own amount; `note`: a quiet line when the store couldn't be read, or couldn't be
+ * read for one of the row's orders.
  */
 export interface RowView { ref: string; main: string; sub?: string; amount?: string; note?: string }
 
@@ -35,6 +36,7 @@ export function rowView(row: ActionItemRow, detail?: ActionDetail | null): RowVi
       main: who.length > 0 ? who.join(', ') : row.change,
       ...(who.length > 0 ? { sub: row.change } : {}),
       ...(amount ? { amount } : {}),
+      ...(detail.note ? { note: detail.note } : {}),
     }
   }
   // A draft order's lines: the products by name, the server's own words (ids, note, tags) under them.

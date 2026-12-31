@@ -4,14 +4,15 @@
 //
 // A multi-order call's partial outcome, as the hub reports it (each order is its own root field, so Shopify answers each):
 // - every order done: `ok`, a ref naming every order;
-// - every order refused (user errors, no result): `upstream_rejected`, `sent: 'no'` (nothing changed);
+// - every order refused (user errors, no result): `upstream_rejected`, `sent: 'no'` (nothing changed), as
+//   `order_out_of_reach` when each was refused for its id and the grant can't reach old orders;
 // - anything else (some done, or any unclear): `sent: 'unknown'`, never `'no'` and never `ok`, with the order numbers
 //   in each group in the message ("sent 9001; refused 9002; unclear 9003"). The action then needs a person's check,
 //   which names what went out. Nothing is retried.
 import { z } from 'zod'
 import type { WriteResult } from '../../../../index/contract'
 import { writeErr, type MutationDoc } from '../provider'
-import { rootOutcome, type RootOutcome } from './types'
+import { orderUnseen, rootOutcome, type RootOutcome } from './types'
 
 /** The most orders one hub call takes: the ceiling's largest `bulk_threshold` (shared/contract/ceiling.ts `BULK_THRESHOLD_MAX`). */
 export const ORDERS_PER_CALL_MAX = 5
@@ -54,13 +55,20 @@ export function formatOrderTagRef(orderIds: readonly string[], tags: readonly st
   return `${orders.length === 1 ? 'order' : 'orders'} ${orders.join(', ')}: ${verb}${tags.join(', ')}`.slice(0, 500)
 }
 
+/** Whether Shopify refused this order for its id alone: it found no such order, since the id's form was checked before. */
+const idRefused = (payload: unknown): boolean =>
+  (payload as { userErrors: { field?: unknown }[] }).userErrors.every(e => Array.isArray(e?.field) && e.field.length === 1 && e.field[0] === 'id')
+
 /** Reads every order's root field and answers as the header says. */
-export function readTags(data: Record<string, unknown>, a: ShopifyOrderTagsArgs, verb: '' | 'removed '): WriteResult {
+export function readTags(data: Record<string, unknown>, a: ShopifyOrderTagsArgs, verb: '' | 'removed ', granted: readonly string[]): WriteResult {
   const outcomes: RootOutcome[] = a.orderIds.map((id, i) =>
     rootOutcome(data[`o${i}`], 'node', node => typeof node === 'object' && node !== null && (node as { id?: unknown }).id === id))
   if (outcomes.every(o => o === 'done')) return { ok: true, value: { ref: formatOrderTagRef(a.orderIds, a.tags, verb) } }
   const group = (o: RootOutcome) => a.orderIds.filter((_, i) => outcomes[i] === o).map(orderNumber)
-  if (outcomes.every(o => o === 'refused')) return writeErr('upstream_rejected', 'no', `refused ${group('refused').join(',')}`)
+  if (outcomes.every(o => o === 'refused')) {
+    const detail = `refused ${group('refused').join(',')}`
+    return a.orderIds.every((_, i) => idRefused(data[`o${i}`])) ? orderUnseen(granted, detail) : writeErr('upstream_rejected', 'no', detail)
+  }
   const parts = ([['sent', 'done'], ['refused', 'refused'], ['unclear', 'unclear']] as const)
     .map(([word, o]) => [word, group(o)] as const)
     .filter(([, nums]) => nums.length > 0)

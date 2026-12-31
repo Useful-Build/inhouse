@@ -229,3 +229,23 @@ test("Images: an Admin's switch in Settings is on to begin with, and stays off o
   await page.reload()
   await expect(on).not.toBeChecked()
 })
+
+test('Images: in a narrow chat the Edit button keeps its pencil and drops the word', async ({ page }, testInfo) => {
+  await ask(page, FOUR)
+  await answered(page, DONE.four)
+  const steps = log(page).locator('[data-steps]').last()
+  await steps.locator('button').first().click()
+  await expect(steps).toContainText('Worked on your images')
+  await expect(steps).not.toContainText('/')
+  await steps.screenshot({ path: testInfo.outputPath('steps.png'), animations: 'disabled' })
+  // Narrowed once asked: at phone widths the composer isn't focused for `ask`.
+  await page.setViewportSize({ width: 360, height: 900 })
+  const edit = page.getByRole('button', { name: 'Edit image 1' })
+  await tiles(page).first().hover()
+  await expect(edit.getByText('Edit', { exact: true })).toBeHidden()
+  await expect(edit.locator('.ms')).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme })
+    await tiles(page).first().screenshot({ path: testInfo.outputPath(`edit-${theme}.png`), animations: 'disabled' })
+  }
+})

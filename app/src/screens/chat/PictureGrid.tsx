@@ -131,7 +131,7 @@ function MadeTile({ n, place, src, on }: { n: number; place: Place; src?: string
         : <Picture file={file} src={src} alt={`Image ${n}: ${file.name}`} img={img} eager={cover !== 'off'} on={on}>
             {on.onEdit && cover === 'off' && (
               <Button variant="outline" size="sm" aria-label={`Edit image ${n}`} onClick={() => on.onEdit?.(file)} className={cn('picture-edit rounded-full', PILL)}>
-                <Icon name="edit" size={16} /><span>Edit</span>
+                <Icon name="edit" size={16} /><span data-word>Edit</span>
               </Button>
             )}
           </Picture>}

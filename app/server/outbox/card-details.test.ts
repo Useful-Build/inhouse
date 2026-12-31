@@ -11,7 +11,7 @@
 //  7. a person is asked to approve a refund the store would refuse, or can't tell what it refunds.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ActionCardSchema, ActionItemsPageSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
+import { ActionCardSchema, ActionDetailSchema, ActionItemsPageSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
 import type { ActionCard } from '../../shared/contract/actions.ts'
 import type { CardFactsRequest, CardRefundFacts } from '../../hub/index/contract.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
@@ -26,7 +26,7 @@ import { cardMessage } from '../slack/cards.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { ceiling } from '../permissions/test-support.ts'
 import { timing } from './timing.ts'
-import { amountWords, cardText, factsView, PRODUCTS_UNREAD_TEXT, readCardFacts, readStockFacts } from './detail.ts'
+import { amountWords, callDetail, cardText, factsView, PRODUCTS_UNREAD_TEXT, readCardFacts, readStockFacts } from './detail.ts'
 import type { CleanCardFacts } from './detail.ts'
 import { OPERATIONS } from './operations/index.ts'
 import { outboxStore } from './store.ts'
@@ -290,6 +290,26 @@ describe('a batch card and its item list (failure 3)', () => {
   })
 })
 
+describe('an order the write app can\u2019t reach', () => {
+  const missing = { id: ORDER(9003), found: false, outOfReach: true }
+  const args = (ids: string[]) => ({ orderIds: ids, tags: ['VIP'] })
+  const said = (ids: string[], orders: unknown[]) =>
+    ActionDetailSchema.parse(callDetail(OPERATIONS['shopify.order.tag_add'], factsView(clean({ ok: true, value: { orders, variants: null } }, { orderIds: ids, variantIds: [] })!), args(ids)))
+
+  it('its card says which permission the write app lacks, not that the store has no such order', () => {
+    expect(said([ORDER(9003)], [missing])).toEqual({ rows: [{ ref: 'Order 9003' }], note: 'Inhouse’s write app can’t find this order. It lacks read_all_orders, so it can’t reach any over 60 days old.' })
+    const two = said([ORDER(9001), ORDER(9003)], [order(9001, 'Alex Moore'), missing])
+    expect(two.rows[0]).toMatchObject({ order: '#9001', customer: 'Alex Moore' })
+    expect(two.rows[1]).toEqual({ ref: 'Order 9003' })
+    expect(two.note).toBe('Inhouse’s write app can’t find every order here. It lacks read_all_orders, so it can’t reach any over 60 days old.')
+  })
+
+  it('a card whose orders were all read, or whose missing one is gone for sure, has no such note', () => {
+    expect(said([ORDER(9001)], [order(9001, 'Alex Moore')]).note).toBeUndefined()
+    expect(said([ORDER(9003)], [{ id: ORDER(9003), found: false }])).toEqual({ rows: [{ ref: 'Order 9003', notFound: true }] })
+  })
+})
+
 describe('a draft order names its products (#488, failure 4)', () => {
   it('each line has its product, variant, SKU and quantity, and a deleted product says so', async () => {
     await ceiling(db, 'shopify.draft_order.create', { enabled: true, perDayMax: 50, loweredRev: 1 })
@@ -392,6 +412,14 @@ describe('a refund is checked with the store before anyone is asked (failure 7)'
     expect(r.isError).toBe(true)
     expect(r.said).toContain(why)
     expect(r.said).toContain('nothing was asked or sent')
+  })
+
+  it('an order the write app can\u2019t reach: no card is made, and the agent is told which permission is missing', async () => {
+    const r = await asks({ ...says({ problem: 'order' })!, orders: [{ id: ORDER(9001), found: false, outOfReach: true }] })
+    expect(r.card).toBeNull()
+    expect(r.said).toContain('read_all_orders')
+    expect(r.said).toContain('nothing was asked or sent')
+    expect(r.said).not.toContain('no such order')
   })
 
   it.each([

@@ -269,8 +269,8 @@ Backend core: Members page, invite and remove (P2, test build)
   Covered:  e2e/ship/backend-core.spec.ts (S5, S8, S9), e2e/api/members.spec.ts
 
 Backend core: Settings, typed and with conflicts (P2, test build)
-  Path:     Settings -> General (Time zone), Spending limits
-  Selector: dropdown "Time zone", field "Monthly spending limit", toast "Someone changed this"
+  Path:     Settings -> General (Time zone), Spending
+  Selector: dropdown "Time zone", field "Monthly limit", toast "Someone changed this"
   Expected: a setting saves on the Worker and survives a reload; two tabs on one setting: the second save is refused and
             shows what the setting is now; a Member sees team settings as text
   Covered:  e2e/ship/backend-core.spec.ts (S2, S5, S6), e2e/api/revisions-paging.spec.ts
@@ -315,8 +315,10 @@ Backend core: audit log and its CSV (P2, test build)
   Selector: rows (person, what, detail, time), button "Download CSV"
   Expected: a change shows as a line with the person's name and the time; the CSV has the header When, Who, What, Detail
             and the same lines; the page is an Admin's, while the server still answers a Member (matrix rows 19 and 20); nothing can edit or
-            delete a line
-  Covered:  e2e/ship/backend-core.spec.ts (S3, S5, S7), e2e/api/audit.spec.ts
+            delete a line; a connected tool's ask says "it isn't reviewed yet" only while its stored card lacks the reviewed
+            mark, and gives no reason once the action is gone
+  Covered:  e2e/ship/backend-core.spec.ts (S3, S5, S7), e2e/api/audit.spec.ts, server/db/audit-read.test.ts,
+            shared/audit-text.test.ts
 
 Backend core: no support access (one door, test build)
   Path:     Settings -> Data and privacy -> Access
@@ -686,8 +688,8 @@ Toasts
 The product without stages (Stage 1 M2-I)
   Path:     the product (test build), every page and Settings page, the command palette, a skill's page, a routine's
             panel
-  Selector: stage tags (screen reader text "Locked, included in a later stage"), Settings -> Spending limits -> "Pause
-            Inhouse agent"
+  Selector: stage tags (screen reader text "Locked, included in a later stage"), Settings -> General -> "Pause
+            Inhouse"
   Expected: no stage word ("Watch", "Act", "Run", "stage"), stage tag or Stage and plan entry anywhere, whatever the
             stored technical `stage` setting says (kept, unread), and the same in the demo since decision A13 (option B:
             no Stage switch, the demo's view is the product's, `useCtx`; its sample words name no stage, and only

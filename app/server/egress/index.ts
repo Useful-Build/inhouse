@@ -26,6 +26,7 @@ import { gatewayUpstream, hasDirectRoute, imageUpstream, scriptedImageUpstream, 
 import { handleHub, HUB_MAX_BODY_BYTES, HUB_PATH, hubCaptureSource, hubListCapture, hubRouteDeps, hubUnlisted, isolateTurnCache, type HubListCapture, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, actionsUnknownTool, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
+import { readActingAhead } from './acting-ahead.ts'
 import { memberStore } from '../db/members.ts'
 import { settingStore } from '../db/settings.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
@@ -323,6 +324,10 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     const copy = request.clone() as unknown as Request
     return capturedHub(await handleHub(withoutToken(request), grant, hub), copy, grant, d, opts)
   }
+  // Any other call of a turn reads its acting member ahead of its first tool call (acting-ahead.ts). Never this call's
+  // failure: unread, the tool call reads it as before.
+  const ahead = d.hub !== undefined ? readActingAhead(grant, d.hub) : null
+  if (ahead !== null) d.waitUntil(ahead.catch((err: unknown) => d.log({ event: 'egress_acting_ahead_failed', error: safeError(err), runner: d.runner })))
   if (actions !== undefined) {
     const copy = request.clone() as unknown as Request
     const res = await handleActions(withoutToken(request), grant, actions)

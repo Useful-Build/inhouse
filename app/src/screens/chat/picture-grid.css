@@ -29,7 +29,7 @@
 }
 @container (width < 335px) {
   .picture-edit { width: 32px; padding: 0; }
-  .picture-edit span { display: none; }
+  .picture-edit [data-word] { display: none; }
 }
 
 .window-light { position: absolute; inset: 0; z-index: 2; overflow: hidden; background: linear-gradient(151deg, var(--app-light-wall), var(--app-light-wall-deep)); pointer-events: none; }
