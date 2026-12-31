@@ -79,7 +79,7 @@ function Download({ item }: { item: LargeMedia }) {
   return <IconButton icon="download_tray" label={`Download ${item.name}`} tip="Download" box="icon-lg" disabled={busy} aria-busy={busy || undefined} onClick={() => { void run() }} />
 }
 
-/** Under a picture the agent made: its name, its shape and the model that made it, and the way to change it. */
+/** Under a picture: its name, for one the agent made its shape and model, and the way to change it where the person can write. */
 function Foot({ item, onClose }: { item: LargeMedia; onClose: () => void }) {
   const { edit } = item
   return (

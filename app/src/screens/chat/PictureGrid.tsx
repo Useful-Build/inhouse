@@ -1,10 +1,10 @@
 // An answer's pictures in a grid: three to a row, two in a narrow answer. A place an image model is still filling is covered
 // by window light, which opens onto the picture when it's there to show, whatever the order they come in. Each picture opens
-// large, and has its own Download; one the agent made can be edited, and one that failed says why and can be asked for again.
+// large, and has its own Download and, where the person can write, Edit; one that failed says why and can be asked for again.
 // One that asking again can't help holds no place: it's a line under the grid.
 // In the media chunk (media-chunk.ts), with its styles and the window light.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactNode, Ref } from 'react'
+import type { Ref } from 'react'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconButton } from '../../ui'
 import type { Place } from './made-images'
@@ -54,7 +54,7 @@ export default function PictureGrid({ places, saved, ...on }: PictureGridProps) 
       {cells.length > 0 && (
         <ol className="picture-grid" aria-label="Images" data-single={cells.length === 1 || undefined} data-folded={(folds && !open) || undefined}>
           {cells.map(c => 'saved' in c
-            ? <SavedTile key={c.key} picture={c.saved} on={on} />
+            ? <SavedTile key={c.key} n={c.n} picture={c.saved} on={on} />
             : <MadeTile key={c.key} n={c.n} place={c.place} src={c.src} on={on} />)}
         </ol>
       )}
@@ -128,21 +128,15 @@ function MadeTile({ n, place, src, on }: { n: number; place: Place; src?: string
       {cover !== 'off' && <WindowLight n={n - 1} picture={img} arriving={cover === 'arriving'} onArrived={arrived} />}
       {file === undefined || src === undefined
         ? <span className="sr-only">Making image {n}</span>
-        : <Picture file={file} src={src} alt={`Image ${n}: ${file.name}`} img={img} eager={cover !== 'off'} on={on}>
-            {on.onEdit && cover === 'off' && (
-              <Button variant="outline" size="sm" aria-label={`Edit image ${n}`} onClick={() => on.onEdit?.(file)} className={cn('picture-edit rounded-full', PILL)}>
-                <Icon name="edit" size={16} /><span data-edit-word>Edit</span>
-              </Button>
-            )}
-          </Picture>}
+        : <Picture n={n} file={file} src={src} alt={`Image ${n}: ${file.name}`} img={img} eager={cover !== 'off'} on={on} />}
     </li>
   )
 }
 
-function SavedTile({ picture, on }: { picture: SavedPicture; on: On }) {
+function SavedTile({ n, picture, on }: { n: number; picture: SavedPicture; on: On }) {
   return (
     <li className="picture-tile aspect-square" data-picture="ready" data-whole="">
-      <Picture file={picture} src={picture.src} alt={picture.name} on={on} />
+      <Picture n={n} file={picture} src={picture.src} alt={picture.name} on={on} />
     </li>
   )
 }
@@ -150,8 +144,8 @@ function SavedTile({ picture, on }: { picture: SavedPicture; on: On }) {
 /** A button over a picture keeps the app's own ground, so it reads on any picture. */
 const PILL = 'border-border bg-card shadow-sm hover:bg-fill'
 
-function Picture({ file, src, alt, img, eager, on, children }: {
-  file: { fileId: string; name: string }; src: string; alt: string; img?: Ref<HTMLImageElement>; eager?: boolean; on: On; children?: ReactNode
+function Picture({ n, file, src, alt, img, eager, on }: {
+  n: number; file: { fileId: string; name: string }; src: string; alt: string; img?: Ref<HTMLImageElement>; eager?: boolean; on: On
 }) {
   const [busy, setBusy] = useState(false)
   const download = async (save: NonNullable<On['onDownload']>) => {
@@ -165,7 +159,11 @@ function Picture({ file, src, alt, img, eager, on, children }: {
       </button>
       {!eager && (
         <span className="picture-actions">
-          {children}
+          {on.onEdit && (
+            <Button variant="outline" size="sm" aria-label={`Edit image ${n}`} onClick={() => on.onEdit?.({ fileId: file.fileId, name: file.name })} className={cn('picture-edit rounded-full text-foreground-3 hover:text-foreground-3', PILL)}>
+              <Icon name="edit" size={17} /><span data-edit-word>Edit</span>
+            </Button>
+          )}
           {on.onDownload && <IconButton icon="download_tray" label={`Download ${file.name}`} tip="Download" size={17} box="icon-sm" disabled={busy} aria-busy={busy || undefined} className={cn('rounded-full border', PILL)} onClick={() => { void download(on.onDownload!) }} />}
         </span>
       )}
