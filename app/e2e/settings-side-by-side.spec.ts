@@ -2,7 +2,8 @@
 // scrolls on its own. It would fail if:
 //  - the three didn't sit side by side, or anything scrolled sideways, at 1440 or 1024;
 //  - Settings changed the sidebar a person had chosen, by its button, its shortcut or by leaving;
-//  - the menu and the page moved together;
+//  - the sidebar couldn't be expanded from Settings, or an expand there outlived the visit;
+//  - the menu and the page moved together, or the page around them scrolled and took the menu with it;
 //  - a setting found by the search opened at the wrong place, or unlit;
 //  - a typed name wasn't saved, said so nowhere, or Escape didn't bring the saved one back;
 //  - an image model's default, quality or switch, or the images a day, wasn't kept, or the default could be turned off with nothing to take over;
@@ -35,9 +36,9 @@ for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 })
     await start(fx, '#/settings/you-general')
     await expect(h1(page, 'Account')).toBeVisible()
-    // The sidebar is its icons: no tasks, no button to open it, and its pages still go by name.
+    // The sidebar is its icons: no tasks, the button that expands it, and its pages still go by name.
     await expect(side(page).locator('[data-chat-row]')).toHaveCount(0)
-    await expect(toggle(page)).toHaveCount(0)
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
     await expect(side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today', exact: true })).toBeVisible()
     await expect.poll(async () => {
       const [icons, menu, body] = await Promise.all([side(page), nav(page), content(page)].map(async l => (await l.boundingBox())!))
@@ -52,8 +53,37 @@ for (const width of [1440, 1024]) {
       await noSidewaysScroll(page)
       await expect.poll(() => content(page).evaluate(el => el.scrollWidth - el.clientWidth), { message: 'the page under the menu' }).toBeLessThanOrEqual(1)
     }
+
+    // The full sidebar beside them, on the widest page.
+    await nav(page).getByRole('button', { name: 'Models', exact: true }).click()
+    await expect(h1(page, 'Models')).toBeVisible()
+    await toggle(page).click()
+    await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+    await expect(side(page).locator('[data-chat-row]').first()).toBeVisible()
+    await atRest(page)
+    await noSidewaysScroll(page)
+    await expect.poll(() => content(page).evaluate(el => el.scrollWidth - el.clientWidth), { message: 'the page beside the full sidebar' }).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: test.info().outputPath(`settings-sidebar-expanded-${width}.png`) })
   })
 }
+
+test('The Settings menu stays where it is on every page, however far the page scrolls', async ({ fx, page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 })
+  await start(fx, '#/settings/you-general')
+  await expect(h1(page, 'Account')).toBeVisible()
+  await atRest(page)
+  const at = await nav(page).boundingBox()
+  for (const name of PAGES) {
+    await nav(page).getByRole('button', { name, exact: true }).click()
+    await expect(h1(page, name)).toBeVisible()
+    await content(page).hover({ position: { x: 5, y: 300 } })
+    await page.mouse.wheel(0, 5000)
+    await expect.poll(() => content(page).evaluate(el => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop)), { message: `${name} reaches its end` }).toBeLessThanOrEqual(1)
+    // A wheel that goes on past the page's end is handed to what is around it, so nothing there may scroll.
+    await expect.poll(() => main(page).evaluate(el => { el.scrollTop = 5000; return el.scrollTop }), { message: `nothing around ${name} scrolls` }).toBe(0)
+    await expect.poll(() => nav(page).boundingBox(), { message: name }).toEqual(at)
+  }
+})
 
 test("Leaving Settings brings the person's own sidebar back as it was, open or closed", async ({ fx, page }) => {
   await start(fx, '#/today')
@@ -64,8 +94,14 @@ test("Leaving Settings brings the person's own sidebar back as it was, open or c
   await expect(h1(page, 'Account')).toBeVisible()
   await expect.poll(() => sideWidth(page)).toBeLessThan(100)
   const icons = await sideWidth(page)
-  // Its shortcut does nothing here: it would change a sidebar nobody can see.
+  // Its button is here too, and expands it; so does its shortcut. Neither is the person's choice for the rest of the app.
+  await toggle(page).click()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+  await expect(toggle(page)).toBeFocused()
+  await expect.poll(() => sideWidth(page)).toBe(open)
   await page.keyboard.press('ControlOrMeta+\\')
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(() => sideWidth(page)).toBe(icons)
   await side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today', exact: true }).click()
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
   await expect.poll(() => sideWidth(page)).toBe(open)
@@ -75,7 +111,9 @@ test("Leaving Settings brings the person's own sidebar back as it was, open or c
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
   await go(page, '#/settings/you-general')
   await expect(h1(page, 'Account')).toBeVisible()
-  await expect(toggle(page)).toHaveCount(0)
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
+  await toggle(page).click()
+  await expect.poll(() => sideWidth(page)).toBe(open)
   await go(page, '#/today')
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
   await expect.poll(() => sideWidth(page)).toBe(icons)
