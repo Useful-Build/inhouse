@@ -17,6 +17,7 @@ import {
   ACCEPTED_VERSIONS, BootMarks, DROP_CALLS_HEADER, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
   negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
+import type { AdmitAnswer } from '../../../shared/contract/runs.ts'
 import type { PrestartAnswer, RunnerTurnStatus } from '../brand-agent/ports.ts'
 import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
 import { safeError } from '../../safe-error.ts'
@@ -33,6 +34,15 @@ export const INACTIVITY_MS = 10 * 60_000
  * limit ends it.
  */
 export const KEEP_WARM_MS = 5 * 60_000
+/**
+ * How soon the alarm comes after the kept-warm container was stopped from outside. A release's image rollout stops the
+ * containers its warm-up just started (the deploy returns when the rollout starts, not when it ends), and a crash does the
+ * same: left to the 5-minute alarm, the next person's send pays a whole container start.
+ */
+export const REWARM_MS = 10_000
+/** Early alarms allowed per `REWARM_WINDOW_MS`: a container that keeps being stopped goes back to the 5-minute pace. */
+export const REWARM_MAX = 3
+export const REWARM_WINDOW_MS = 10 * 60_000
 /** The runner kept warm: the pool fills the lowest index first, so this one takes every session before another starts. */
 export const KEEP_WARM_RUNNER = 'runner-0'
 /** `admit`'s own bound: the fetch is aborted, so no admission can land after it (a timeout is `ambiguous`). */
@@ -77,6 +87,9 @@ export interface RunnerState {
   setProtocol(gen: number, version: number | null | undefined, workerMax?: number): void
   exitReported(): number
   setExitReported(gen: number): void
+  /** When the keep-warm alarm was last pulled forward (`REWARM_MAX` at most), kept so the cap holds across an object restart. */
+  rewarms(): number[]
+  setRewarms(at: readonly number[]): void
 }
 
 /** The object's one alarm (`ctx.storage`'s `getAlarm` and `setAlarm`). */
@@ -133,8 +146,8 @@ export type AdmitResult =
   | { unavailable: string; gen: number }
   | { ambiguous: true; gen: number }
 
-/** Which kind of answer an admission got, as its span names it. */
-function admitOutcome(r: AdmitResult): string {
+/** Which kind of answer an admission got, as its span and the turn's timing record name it. */
+export function admitOutcome(r: AdmitResult): Exclude<AdmitAnswer, 'no_answer'> {
   if ('accepted' in r) return 'accepted'
   if ('refused' in r) return r.refused
   if ('placementError' in r) return 'placement_error'
@@ -195,6 +208,11 @@ export class RunnerCore<B> {
   /** The container's `/protocol` answer's accepted versions, while this object has asked it. */
   #peerAccepted: readonly number[] | undefined
   #booting: Promise<{ gen: number; protocol: number | null }> | undefined
+  /**
+   * The generation this object is ending itself. Set before `destroy()`: the platform settles `monitor()` first, with the
+   * same rejection an outside stop gives, so the exit's own words can't tell the two apart.
+   */
+  #ending: number | undefined
 
   constructor(deps: RunnerDeps<B>) {
     this.#d = deps
@@ -291,6 +309,7 @@ export class RunnerCore<B> {
   async #end(gen: number, why: string): Promise<void> {
     if (!this.#d.container.running || this.#d.state.gen() !== gen) return
     this.#log({ event: 'container_ended', gen, why })
+    this.#ending = gen
     await this.#d.container.destroy()
     await this.#reportExit(gen, why)
   }
@@ -417,6 +436,7 @@ export class RunnerCore<B> {
         if (up.protocol === null) throw new RunnerStepError('no shared protocol version with the runner')
         const live = await this.#live()
         if (live > 0) return { ok: false, why: 'busy', detail: `${live} run(s) on the container from before the drain` }
+        this.#ending = up.gen
         await this.#d.container.destroy()
         if (this.#d.container.running) return { ok: false, why: 'start', detail: 'the container from before the drain is still running' }
         await this.#reportExit(up.gen, 'replaced at warm-up')
@@ -616,6 +636,26 @@ export class RunnerCore<B> {
     this.#d.container.monitor().then(() => exited('exit 0'), exited)
   }
 
+  /**
+   * Pulls the pending keep-warm alarm forward to `REWARM_MS` from now. Only an alarm already pending is moved: none means
+   * the setting isn't `always`, and the alarm itself decides everything else (a drain, the setting, the start).
+   */
+  async #rewarmSoon(gen: number): Promise<void> {
+    try {
+      const now = this.#now()
+      // A time ahead of now is a clock that stepped back: it counts as old, never as a wait until the clock catches up.
+      const recent = this.#d.state.rewarms().filter(at => at <= now && now - at < REWARM_WINDOW_MS)
+      const pending = await this.#d.alarm.get()
+      if (pending === null || pending <= now + REWARM_MS || recent.length >= REWARM_MAX) return
+      this.#d.state.setRewarms([...recent, now])
+      await this.#d.alarm.set(now + REWARM_MS)
+      this.#log({ event: 'rewarm_soon', gen })
+    } catch (e) {
+      // The 5-minute alarm still stands.
+      this.#log({ event: 'rewarm_soon_failed', gen, error: safeError(e) })
+    }
+  }
+
   async #reportExit(gen: number, how: unknown) {
     const s = this.#d.state
     if (s.exitReported() >= gen) return
@@ -625,6 +665,9 @@ export class RunnerCore<B> {
     if (s.gen() === gen) s.setProtocol(gen, undefined)
     const why = reasonOf(how)
     this.#log({ event: 'container_exited', gen, cameUp, how: why })
+    // An end of our own (`#ending`, or one reported in words) and a clean exit bring nothing back early: only a stop by the
+    // platform or a crash of the process does.
+    if (typeof how !== 'string' && this.#ending !== gen && cameUp && this.#d.name === KEEP_WARM_RUNNER) await this.#rewarmSoon(gen)
     // The exit and its report in a span: the runner, the generation and the exit reason (anything but a clean exit fails).
     await withSpan('runner.exit', { 'inhouse.runner': this.#d.name, 'inhouse.gen': gen, 'inhouse.came_up': cameUp }, async span => {
       markOutcome(span, why, why !== 'exit 0')
@@ -667,5 +710,10 @@ export function sqlRunnerState(sql: SqlStorage): RunnerState {
     },
     exitReported: () => get('exit_reported') ?? 0,
     setExitReported: gen => set('exit_reported', gen),
+    rewarms: () => sql.exec<{ value: number }>("SELECT value FROM runner_state WHERE key LIKE 'rewarm:%' AND value IS NOT NULL ORDER BY value").toArray().map(r => r.value),
+    setRewarms: at => {
+      sql.exec("DELETE FROM runner_state WHERE key LIKE 'rewarm:%'")
+      at.forEach((ms, i) => set(`rewarm:${i}`, ms))
+    },
   }
 }

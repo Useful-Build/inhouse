@@ -82,6 +82,8 @@ describe('the record on turn.finished', () => {
       turn_ms: 7_735, start_ms: 5_235,
       start: { model_check_ms: 0, actions_ms: 0, reserve_ms: 30, skills_ms: 1_030, mint_ms: 5, place_ms: 200 },
       container: { marks: CONTAINER.marks, sdk: CONTAINER.sdk, tools: [{ at: 900, ms: 450, audit_ms: 20 }], reconnects: 1, tools_removed: 'tool_changed' },
+      // One placement, begun once every seam and step before it had passed; this pool keeps no note of the runners it asked.
+      placements: [{ at_ms: 5_035, ms: 200, outcome: 'admitted', tries: [] }],
       model_calls: [CALL],
       // The runner wrote its skills: a process of its own.
       ready: 'cold',
@@ -94,11 +96,39 @@ describe('the record on turn.finished', () => {
     })
     expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
     // Numbers only, but for fixed codes (here the kept process's fresh-start reason, what served the turn and the prepare's outcome): no other string in the record.
-    expect(JSON.stringify(timing).match(/"[^"]*":\s*"[^"]*"/g)).toEqual(['"tools_removed":"tool_changed"', '"ready":"cold"', '"prestart":"none"'])
+    expect(JSON.stringify(timing).match(/"[^"]*":\s*"[^"]*"/g)).toEqual(['"tools_removed":"tool_changed"', '"outcome":"admitted"', '"ready":"cold"', '"prestart":"none"'])
     // The tool's real length and its audit's wait went onto its step's trace row, by its tool_use id.
     const row = h.sql.exec<{ ms: number; audit_ms: number }>(
       "SELECT json_extract(json, '$.ms') AS ms, json_extract(json, '$.audit_ms') AS audit_ms FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.id') = 'tu_1'", a.turnId).one()
     expect({ ...row }).toEqual({ ms: 450, audit_ms: 20 })
+  }))
+
+  it('a start that waited in the placement queue names the wait: each placement, their sum and the time between them', () => inAgent(async h => {
+    clocked(h)
+    h.pool.placeAnswer = { queued: true }
+    h.pool.takePlacement = () => ({ tries: [{ runner: 0, answer: 'placement_error', ms: 150, cold: true, why: 'the container stopped before it answered /protocol' }], queuedWhy: 'no_runner' })
+    const a = await h.submit('c1', 'key-timing-queue')
+    if (!('turnId' in a)) throw new Error(`not admitted: ${JSON.stringify(a)}`)
+    await settle()
+    expect(h.turn(a.turnId).pool_queued).toBe(1)
+    // The queue hands the turn back 5 s later, and this time a runner takes it.
+    h.clock.now += 5_000
+    h.pool.placeAnswer = { admitted: 'runner-0' }
+    h.pool.takePlacement = () => ({ tries: [{ runner: 0, answer: 'accepted', ms: 180, cold: true }] })
+    await h.core.retryPlacement(a.turnId)
+    h.push(a.turnId, ev.started(), finished())
+    await settle()
+    const timing = recordOf(h, a.runId)
+    // The second placement pays the mint and place seams again (1000 each) and its own mint (5) before it begins.
+    expect(timing.placements).toEqual([
+      { at_ms: 5_035, ms: 200, outcome: 'queued', queued_why: 'no_runner', tries: [{ runner: 0, answer: 'placement_error', ms: 150, cold: true, why: 'the container stopped before it answered /protocol' }] },
+      { at_ms: 12_240, ms: 200, outcome: 'admitted', tries: [{ runner: 0, answer: 'accepted', ms: 180, cold: true }] },
+    ])
+    expect(timing.start).toMatchObject({ place_ms: 400, place_queue_ms: 7_005 })
+    expect(timing.start_ms).toBe(12_440)
+    // The wait is a named step now, so none of it is left unaccounted: only the first attempt's two seams are.
+    expect(timing.unaccounted_ms).toBe(2_000)
+    expect(TurnTimingSchema.parse(timing)).toEqual(timing)
   }))
 
   it.each<[string, Partial<RunTiming>, object]>([
@@ -155,7 +185,9 @@ describe('a turn that ends session_crashed says how', () => {
     expect(timing.container).toEqual({ marks: EXIT.marks, sdk: {}, tools: [], exit: EXIT.exit })
     expect(timing).not.toHaveProperty('ended_by')
     expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
-    expect(JSON.stringify({ ...timing, ready: undefined, prestart: undefined })).not.toMatch(/"[^"]*":\s*"/)
+    // Its fixed codes aside (what served it, the prepare's outcome, how its placement ended), the record is numbers.
+    expect(timing.placements).toEqual([{ at_ms: 0, ms: 0, outcome: 'admitted', tries: [] }])
+    expect(JSON.stringify({ ...timing, ready: undefined, prestart: undefined, placements: undefined })).not.toMatch(/"[^"]*":\s*"/)
   }))
 
   it('the server ending it itself: a record naming why, with no runner half', () => inAgent(async h => {
@@ -169,6 +201,21 @@ describe('a turn that ends session_crashed says how', () => {
     expect(timing).not.toHaveProperty('container')
     expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
   }))
+})
+
+describe('a start placed more often than the record lists', () => {
+  it('keeps the first seven and the last, which is the one that took the turn', () => {
+    const t = new TurnTimings()
+    t.begin('t1')
+    for (let i = 0; i < 11; i++) t.placement('t1', i * 5_000, i * 5_000 + 100, 0, { outcome: 'queued', queued_why: 'chat_live', tries: [] })
+    t.placement('t1', 55_000, 55_200, 0, { outcome: 'admitted', tries: [{ runner: 0, answer: 'accepted', ms: 180, cold: false }] })
+    const timing = t.take('t1', 0, 55_200, 56_000, undefined)
+    expect(timing.placements).toHaveLength(8)
+    expect(timing.placements!.map(p => p.at_ms)).toEqual([0, 5_000, 10_000, 15_000, 20_000, 25_000, 30_000, 55_000])
+    expect(timing.placements!.at(-1)).toMatchObject({ outcome: 'admitted', ms: 200 })
+    // Every placement still counts in the two sums.
+    expect(timing.start).toMatchObject({ place_ms: 1_300, place_queue_ms: 53_900 })
+  })
 })
 
 describe('start steps that ran side by side', () => {

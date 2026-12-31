@@ -99,8 +99,30 @@ export type TurnFile = z.infer<typeof TurnFileSchema>
 const Ms = z.number().int().min(0)
 
 /** The start chain's steps, in order (`turn.live` carries each as `inhouse.t.<step>_ms`). */
-export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'notes', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
+export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'notes', 'actions', 'reserve', 'skills', 'mint', 'place', 'place_queue'] as const
 export type StartStep = (typeof START_STEPS)[number]
+
+/** How one runner answered an admission (the Runner's own word, runner.ts `AdmitResult`), or `no_answer`: the call to its object failed. */
+export const ADMIT_ANSWERS = [
+  'accepted', 'session_pool_exhausted', 'session_folder_parked', 'chat_live', 'run_live', 'placement_error', 'rejected', 'unavailable', 'ambiguous',
+  'protocol_none', 'no_answer',
+] as const
+export type AdmitAnswer = (typeof ADMIT_ANSWERS)[number]
+/** How a placement ended (`RunnerPoolPort.place`). */
+export const PLACE_OUTCOMES = ['admitted', 'queued', 'ambiguous', 'pool_full', 'files', 'draining', 'rejected'] as const
+export type PlaceOutcome = (typeof PLACE_OUTCOMES)[number]
+/** Why a placement queued the turn: other turns wait ahead of it, no runner could take it, or its chat is still live on the runner. */
+export const PLACE_QUEUED_WHYS = ['behind', 'no_runner', 'chat_live'] as const
+export type PlaceQueuedWhy = (typeof PLACE_QUEUED_WHYS)[number]
+/** The most placements one record lists (past it the newest takes the last place), and the most runners one placement lists (the rest go unlisted). */
+export const TIMING_PLACEMENTS_MAX = 8
+/**
+ * One runner asked in a placement: its index (`runner-<n>`), its answer and how long the admission took. `cold`: the pool
+ * took it for asleep or starting, so the admission waited on a container start. `why`: a failed start's reason, the
+ * Runner's own fixed words or a platform exit code (runner.ts `reasonOf`), never content.
+ */
+export const PlaceTrySchema = z.object({ runner: z.number().int().min(0), answer: z.enum(ADMIT_ANSWERS), ms: z.number().int().min(0), cold: z.boolean(), why: z.string().max(120).optional() })
+export type PlaceTry = z.infer<typeof PlaceTrySchema>
 
 /** One model call's checks before it was sent, in ms, and the `max_tokens` it asked for before any clamp. */
 export const ModelCallTimingSchema = z.object({
@@ -181,6 +203,14 @@ export const TurnTimingSchema = z.object({
     /** The run's session store calls: counts, the slowest, each failure's status, and how the checkpoint ended. */
     store: z.object(StoreCalls.shape).optional(),
   }).optional(),
+  /**
+   * Each placement of the start, in order: when it began (ms since the claim), how long it took, how it ended and each
+   * runner it asked. More than one means the turn waited in the placement queue between them (`start.place_queue_ms`;
+   * `start.place_ms` is their sum). Absent on a record from before this was kept.
+   */
+  placements: z.array(z.object({
+    at_ms: Ms, ms: Ms, outcome: z.enum(PLACE_OUTCOMES), queued_why: z.enum(PLACE_QUEUED_WHYS).optional(), tries: z.array(PlaceTrySchema).max(TIMING_PLACEMENTS_MAX),
+  })).max(TIMING_PLACEMENTS_MAX).optional(),
   model_calls: z.array(ModelCallTimingSchema).max(TIMING_CALLS_MAX),
   unaccounted_ms: z.number().int(),
   /**

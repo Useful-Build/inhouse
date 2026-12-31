@@ -55,9 +55,10 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { KEPT_FRESH_WHYS, McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
+import { runnerGens } from '../api/job-proof.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { actor, call, ensureFastDefault } from '../api/kit.ts'
-import { connectorsReady, removeBenchConnections, seedConnections } from '../api/speed-kit.ts'
+import { connectorsReady, expectColdStart, removeBenchConnections, seedConnections, stopRunners } from '../api/speed-kit.ts'
 import { KEY_EVERY_MS, SPARE_RUNS, countedDiffs, launchDiffers, pageOpened, signalSent, spareCodes, spareTally, untilSignalCounts } from '../api/spare-kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { calibrationLine, keepFacts, readCalibration, startCalibration } from '../support/speed-calibration.ts'
@@ -326,23 +327,6 @@ async function withPage<T>(context: BrowserContext, hash: string, run: (page: Pa
 
 // ---------- containers ----------
 
-/**
- * Stops every container, then polls until none is running. The control (route 67) destroys a running container and says
- * whether there was one, so a pass that finds none anywhere is the state read, not a wait.
- */
-async function stopRunners(request: APIRequestContext): Promise<void> {
-  await expect.poll(async () => {
-    let anyRunning = false
-    for (let i = 0; i < 64; i++) {
-      const r = await call(request, actor('release'), 'POST', '/api/ops/alarm', { json: { action: 'killRunner', runner: `runner-${i}` } })
-      if (r.status === 404) return anyRunning
-      expect(r.status, r.text).toBe(200)
-      anyRunning ||= (r.json as { killed: boolean }).killed
-    }
-    throw new Error('route 67 never answered 404 for a runner up to runner-63')
-  }, { timeout: 2 * MINUTE, intervals: [2000], message: 'no container is running' }).toBe(false)
-}
-
 type ChatEvent = { type: string; turnId?: string; outcome?: string; reason?: string; why?: string; code?: string; timing?: unknown }
 
 /**
@@ -475,16 +459,22 @@ test('S1 first send after the containers stopped', async ({ context, request }) 
   const ids: string[] = []
   try {
     const runs: Record<string, number>[] = []
+    // Per run: each placement of the start with the runners it asked (codes and times), and how many containers each runner started for it.
+    const placed: unknown[] = []
     for (let i = 0; i < COLD_RUNS; i++) {
       await withPage(context, '#/chats/new', async page => {
         await usable(page)
         await stopRunners(request)
+        const before = await runnerGens(request)
         const turn = await sendAndWait(page, `scenario:hello cold ${i}`, 8 * MINUTE)
+        expectColdStart(TurnTimingSchema.parse(turn.finished.timing))
+        const after = await runnerGens(request)
         ids.push(await chatIdOf(page))
         runs.push(sendMetrics(turn))
+        placed.push({ placements: TurnTimingSchema.parse(turn.finished.timing).placements ?? [], starts: Object.fromEntries(Object.entries(after).map(([r, gen]) => [r, gen - (before[r] ?? 0)])) })
       })
     }
-    report('S1', 'first send after the containers stopped, short answer', runs, [SEND_NOTE, 'the containers were stopped and polled until none ran, in place of waiting 10 idle minutes'], true)
+    report('S1', 'first send after the containers stopped, short answer', runs, [SEND_NOTE, 'the containers were stopped and polled until none ran, in place of waiting 10 idle minutes'], true, undefined, { placed })
   } finally { await deleteChats(request, ids) }
 })
 
