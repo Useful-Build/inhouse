@@ -4,7 +4,6 @@ import { Fragment, useId, useLayoutEffect, useRef, useState, useSyncExternalStor
 import { agent, demo } from '../agent'
 import type { ReactNode } from 'react'
 import type { AgentNotification } from '../agent'
-import { TEAM_SETTINGS_TAB } from '../screens/settings/menu'
 import { useAgentData, useAgentState, useUi } from '../state/store'
 import { endSession } from '../state/store-session'
 import { listState, userName } from '../state/derive'
@@ -157,8 +156,7 @@ export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event
   // focus that button first, so the window remembers it as its trigger.
   const focusTrigger = () => document.querySelector<HTMLElement>('button[aria-haspopup="menu"][aria-expanded="true"]')?.focus()
   const groups: Item[][] = [[
-    ['person', 'Your settings', () => openSettings('you-general')],
-    ['admin_panel_settings', 'Team settings', () => openSettings(TEAM_SETTINGS_TAB)],
+    ['tune', 'Settings', () => openSettings('you-general')],
     ['history', 'Activity', () => go('activity')],
     ['monitoring', 'Usage', () => go('usage')],
   ], [

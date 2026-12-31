@@ -8,9 +8,11 @@ Settings: menu
   Selector: the "Settings" title over the search "Search settings"; Personal (Account, Auto-approvals); for an Admin,
             Workspace, admins only (General, Members; Models, Web access, Notifications; Spending, Data and privacy,
             Change history); for a Member, Workspace (About this workspace)
-  Expected: the rail is Settings' own: how the person keeps their sidebar isn't changed, and leaving Settings brings it
-            back; on Settings the rail has no expand button and `⌘\` does nothing; the menu's list and the page each
-            scroll on their own with the app's slim scrollbar, and nothing scrolls sideways from 1440 to 1024px; the menu
+  Expected: Settings opens with the rail; its Sidebar button and `⌘\` expand and collapse it there for that visit only:
+            how the person keeps their sidebar isn't changed, and leaving Settings brings it
+            back; the Settings menu stays where it is on every page: its list and the page each
+            scroll on their own with the app's slim scrollbar, and nothing around them scrolls; nothing scrolls sideways from
+            1440 to 1024px, nor at 864px with the sidebar expanded, where the Models tables put price and level under the name; the menu
             is the same in the product and the demo, and the command palette lists the same pages. A Member's link to a
             workspace page opens About this workspace, and an Admin's link to that opens General. Old ids keep working:
             `team-agent` opens General, `team-ceiling` opens Shopify's page on Permissions, a memory id opens Memory
@@ -21,7 +23,7 @@ Settings: menu
             while the box is empty)
   Covered:  e2e/settings-side-by-side.spec.ts, e2e/sample-data.spec.ts, e2e/navigation.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/real/settings-lock.spec.ts, e2e/real/product-settings.spec.ts,
-            src/screens/settings/menu-search.test.ts, src/screens/settings/settings-registry.test.ts,
+            src/shell/rail.test.ts, src/screens/settings/menu-search.test.ts, src/screens/settings/settings-registry.test.ts,
             src/screens/settings/product-settings.test.ts, src/shell/route-sync.test.ts, src/App.memory-route.test.ts
 
 Settings: dropdowns and fields

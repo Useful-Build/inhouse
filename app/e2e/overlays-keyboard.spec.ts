@@ -73,7 +73,7 @@ test('Dark, by keyboard: the palette, Help, the account menu and notifications o
   // Account menu: Enter opens it on its first item, Escape closes it.
   await press(account(page))
   const menu = page.getByRole('menu', { name: 'Account' })
-  await expect(menu.getByRole('menuitem', { name: 'Your settings' })).toBeFocused()
+  await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeFocused()
   await attach(page, 'account-menu')
   await escapeTo(page, menu, account(page))
 
@@ -82,9 +82,7 @@ test('Dark, by keyboard: the palette, Help, the account menu and notifications o
   // The menu moves focus a tick after each arrow key (Radix's roving focus defers it), so wait for each step to land:
   // two arrows sent back to back both reach the same item, and focus moves only once.
   await press(account(page))
-  await expect(menu.getByRole('menuitem', { name: 'Your settings' })).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await expect(menu.getByRole('menuitem', { name: 'Team settings' })).toBeFocused()
+  await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Activity' })).toBeFocused()
   await page.keyboard.press('ArrowDown')

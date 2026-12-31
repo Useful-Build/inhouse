@@ -3,7 +3,7 @@
 // stage-from-server.spec.ts, which proved the product read that setting. Ways it can fail, written first:
 //  1. the view follows the stored Watch: General's Pause button is locked (it works from Act), or a click on it
 //     doesn't pause and resume the brand;
-//  2. the account menu's Team settings doesn't open the General page.
+//  2. the account menu's Settings doesn't open the person's own page.
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
@@ -37,13 +37,13 @@ test('The view is pinned to Act whatever the stored stage: Pause pauses and resu
   }
 })
 
-test("The account menu's Team settings opens General, not Stage and plan", async ({ page, context }) => {
+test("The account menu's Settings opens Account, not Stage and plan", async ({ page, context }) => {
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/today')
   if (phone(page)) await page.getByRole('button', { name: 'Menu' }).click()
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Team settings', exact: true }).click()
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Settings', exact: true }).click()
   // A phone shows the Settings menu first; a computer the page itself.
-  if (!phone(page)) await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/#\/settings(\/team-general)?$/)
+  if (!phone(page)) await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/#\/settings(\/you-general)?$/)
 })

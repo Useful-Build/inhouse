@@ -266,6 +266,8 @@ export interface UiState {
   questionSteps: Record<string, SavedStep[]>
   /** Phone: Settings shows its menu alone, not the selected page. Desktop shows both and ignores it. */
   setMenu: boolean
+  /** Desktop: the person expanded the sidebar on Settings, which opens with the icon rail. Forgotten as they leave Settings. */
+  settingsSideOpen: boolean
 
   /** The command palette (⌘K) is open. */
   palette: boolean
@@ -365,7 +367,7 @@ export interface UiActions {
   resetSession(chatId: string): void
   /** Deletes with an Undo toast. Deleting the open chat opens the newest one left, or a new chat. */
   deleteChats(ids: string[]): void
-  /** Desktop: collapse the sidebar to its icon rail, or expand it. Saved per browser. */
+  /** Desktop: collapse the sidebar to its icon rail, or expand it. Saved per browser, except on Settings (`settingsSideOpen`). */
   toggleSidebar(): void
 
   // ---------- conversation ----------

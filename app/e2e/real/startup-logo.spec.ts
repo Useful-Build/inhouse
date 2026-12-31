@@ -35,7 +35,7 @@ async function openHeld(page: Page, answer: (route: Route) => Promise<void> = ro
   // Paused before the document's first script runs, so not one frame of the drawing goes by unasked.
   await page.clock.pauseAt(Date.now() + 1000)
   const release = await holdMe(page, answer)
-  // A page beside the sidebar as the person keeps it: Settings always shows it as the rail, and leaving it would move the mark.
+  // A page beside the sidebar as the person keeps it: Settings opens with it as the rail, and leaving it would move the mark.
   await open(page, 'admin', '#/library')
   return release
 }
