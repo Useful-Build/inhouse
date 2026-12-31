@@ -23,7 +23,7 @@
 import { CHAT_FILES_PREFIX as FILES_PREFIX } from '../db/r2-keys.ts'
 import { RUN_TOKEN_TTL_MS } from '../do/brand-agent/tokens.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
-import { withSeed } from '../do/brand-agent/scheduler.ts'
+import { backoffMs, bookNext, withSeed } from '../do/brand-agent/scheduler.ts'
 import { OWED_MS } from '../images/limits.ts'
 
 export const SWEEP_TASK_ID = 'chat-file-sweep'
@@ -151,6 +151,8 @@ export const scheduleNext = (scheduler: Scheduler, nowMs: number, r: SweepResult
     : { id: SWEEP_TASK_ID, kind: SWEEP_TASK_ID, dueAtMs: nowMs + SCAN_EVERY_MS })
 
 const run: TaskHandler = async (task: DueTask, ctx: TaskContext): Promise<TaskResult> => {
+  // Soon and from the same cursor, as a failed run always was; a pass that works books its own next one below.
+  bookNext(ctx.scheduler, task, ctx.nowMs + backoffMs(task.attempts))
   const confirmQueued = (turnId: string) => ctx.sql.exec('SELECT 1 FROM turn_effects WHERE turn_id = ? LIMIT 1', turnId).toArray().length > 0
   const r = await sweepOnce({ db: ctx.env.DB, bucket: ctx.env.FILES, nowMs: ctx.nowMs, confirmQueued, cursor: cursorOf(task.payload) })
   console.log({ event: 'chat_file_sweep', taskId: task.id, scanned: r.scanned, orphansDeleted: r.orphansDeleted, pendingExpired: r.pendingExpired, resumed: r.cursor !== null, pendingMore: r.pendingMore })

@@ -8,6 +8,7 @@
 // alert (spend-alert.ts), so one that failed after its settle still goes out.
 import type { ModelMicro } from '../do/brand-agent/ports.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
+import { backoffMs, bookNext } from '../do/brand-agent/scheduler.ts'
 import { RUN_TOKEN_TTL_MS } from '../do/brand-agent/tokens.ts'
 import { createUsageLedger } from './ledger.ts'
 import type { UsageLedger } from './ledger.ts'
@@ -84,6 +85,8 @@ export const scheduleNextSweep = (scheduler: Scheduler, nowMs: number): void =>
 
 export function createUsageSweep(turnCalls: TurnCallsReader | null): TaskHandler {
   return async (task: DueTask, ctx: TaskContext): Promise<TaskResult> => {
+    // Soon, as a failed run always was; a pass that works moves it an hour on.
+    bookNext(ctx.scheduler, task, ctx.nowMs + backoffMs(task.attempts))
     const result = await sweepOnce({ db: ctx.env.DB, sql: ctx.sql, nowMs: ctx.nowMs, turnCalls })
     const line = { event: 'usage_sweep', taskId: task.id, ...result, readerWired: turnCalls !== null }
     if (result.unsettled > 0 || result.failed > 0) console.warn(line)

@@ -370,7 +370,7 @@ describe('a lane that goes wrong', () => {
       }
       expect(r.rows()).toMatchObject([{ id: 's', attempts: 10, state: 'quarantined' }])
       expect(await r.alarm()).toBeNull()
-      expect(errors.mock.calls.map(c => c[0] as unknown)).toEqual([{ event: 'due_task_quarantined', kind: 'slow', why: 'attempts' }])
+      expect(errors.mock.calls.map(c => c[0] as unknown)).toEqual([{ event: 'due_task_quarantined', kind: 'slow', id: 's', why: 'attempts' }])
     })
   })
 

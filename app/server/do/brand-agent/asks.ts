@@ -59,8 +59,7 @@ import type { AdmitRefusal, Admitted } from './invocations.ts'
 import type { StoredAttachment } from './run-start.ts'
 import type { JobTurnSettings } from './jobs/types.ts'
 import type { AskWaitAnswer, Refusal, SubmitTurn } from './ports.ts'
-import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from './scheduler.ts'
-import { withSeed } from './scheduler.ts'
+import { bookNext, withSeed, type DueTask, type Scheduler, type TaskContext, type TaskHandler, type TaskResult } from './scheduler.ts'
 import { asksDeps } from './compose.ts'
 
 // ---------- numbers ----------
@@ -783,6 +782,7 @@ export const askTurnEnd: TaskHandler = async (task: DueTask, ctx: TaskContext) =
 }
 
 export const asksSweep: TaskHandler = withSeed(async (task: DueTask, ctx: TaskContext) => {
+  bookNext(ctx.scheduler, task, ctx.nowMs + ASKS_SWEEP_EVERY_MS)
   await asksOf(ctx).sweep()
   ctx.scheduler.schedule({ id: task.id, kind: ASKS_SWEEP_KIND, dueAtMs: ctx.nowMs + ASKS_SWEEP_EVERY_MS })
   // The connections' copy on the sweep, at most every 5 minutes; it never fails the sweep.

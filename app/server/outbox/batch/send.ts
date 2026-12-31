@@ -21,6 +21,7 @@
 //     approver's role dropped, the ceiling lowered) move to a new waiting card, with no `coalesce_key` and the reason; the
 //     pending items that can never be approved (the asker removed, the chat deleted, the account or the policy changed:
 //     M2's withdrawals) are `withdrawn`. Either gives their units back once. Items in `sending` keep their call's result.
+//     So does the approval's age (`restTooOld`): a batch that sent nothing for as long as a single approval may wait.
 //  4. The batch ends once no item is pending or sending: `needs_check` while any item is unclear; else `sent` if any
 //     went out (its ref counts them), `failed` (its use given back) if none did.
 // A batch that is one step of a whole fix (group/) never leaves a loose card behind: its pending items are withdrawn
@@ -438,6 +439,18 @@ function settleLate(d: DispatchDeps, batch: OutboxActionRow, item: OutboxItemRow
   d.onLate?.(lateResult)
 }
 
+/**
+ * Whether the batch's pending items waited longer than an approval may (`approvalMaxAgeMs`, as a single action's): counted
+ * from its claim or its last item's try, so a long batch still going out isn't cut off. Never from the row's own
+ * `updated_at_ms`, which a run that then fails has already refreshed.
+ */
+async function restTooOld(db: D1Database, batch: OutboxActionRow, nowMs: number): Promise<boolean> {
+  const items = await first<{ pending: number | null; tried: number | null }>(db, stmt(
+    "SELECT SUM(state = 'pending') AS pending, MAX(COALESCE(claimed_at_ms, updated_at_ms)) AS tried FROM outbox_items WHERE action_id = ?", batch.id,
+  ))
+  return (items?.pending ?? 0) > 0 && Math.max(batch.claimed_at_ms ?? 0, items?.tried ?? 0) <= nowMs - timing().approvalMaxAgeMs
+}
+
 type ItemStep = 'next' | 'stopped' | 'yield'
 
 /** Steps 2a to 2d for one item. */
@@ -552,6 +565,8 @@ export async function sendBatch(row: OutboxActionRow, d: DispatchDeps): Promise<
   await runBatch(db, [stmt("UPDATE outbox_actions SET updated_at_ms = ? WHERE id = ? AND state = 'sending'", started, batch.id)])
   if (d.gate.paused) {
     await stopBatch(d, batch, 'lapse', 'paused', nowMs)
+  } else if (await restTooOld(db, batch, started)) {
+    await stopBatch(d, batch, 'lapse', 'stale_approval', started)
   } else {
     let done = 0
     for (;;) {

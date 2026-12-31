@@ -36,6 +36,43 @@ by hand. A cancelled queued turn doesn't come back.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
 
+## The `scheduler` signal is red
+
+**When.** `/api/health` shows `scheduler` red with "N quarantined". N counts the brand's background tasks that failed 10
+times in a row. Most have stopped. The four sweeps (`outbox-sweep`, `asks-sweep`, `usage-sweep`, `chat-file-sweep`)
+never stop: they keep trying and count until a pass works.
+
+**Which task.** Search the brand's Worker logs. Each line has the task's `kind` and `id`:
+
+| Log event | What it means | What restarts it |
+|---|---|---|
+| `due_task_failing` | A sweep that keeps failing and is still booked. `error` is the error's name or code, never its message | Nothing to do by hand. Its next pass runs within the hour (within a minute for `outbox-sweep` and `asks-sweep`) and clears the signal once it works |
+| `due_task_quarantined`, `why: attempts` | The task stopped after 10 failures. Its `task.<kind>` spans carry the error's name or code | `outbox-send` with something still to send: the next `outbox-sweep`. Anything else: revive it (below) |
+| `due_task_quarantined`, `why: unknown_kind` | This release has no code for the task, usually after a rollback | A sweep or another task booked at every start: the release that knows it. Anything else: revive it on that release |
+
+**Steps.**
+1. Fix the cause first (a database outage, a bad release). A task revived before that only fails again.
+2. Revive a stopped task through the private ops workflow, with the `release` service token: `POST /api/ops/tasks/revive`
+   (route 51) with `{ "kind": "...", "id": "..." }` from the log line. It answers `revived`, `not_quarantined` (it's
+   already booked) or `not_found`, and writes an `ops_task_revive` audit line.
+
+**Every sweep is healthy but the signal stays red.** Usually one approved change was still waiting to go out when the outage
+began. Its approval lapsed after 10 minutes, so its card is back to waiting and says "It wasn’t sent in time after approval, so
+it needs your approval again." The sweep doesn't restart it, because nothing is approved to send. Either approve the card again
+(it goes out, and the signal clears) or revive its `outbox-send` task (nothing goes out, and the signal clears).
+
+A batch cut off part way is restarted, but if none of its changes was tried for 10 minutes the rest don't go out: they
+move to a new card to approve. What went out stays, and one that was on its way becomes "Needs a check".
+
+Reviving an `outbox-send` never sends twice: a run sends only what is still approved and unsent. If its card was answered
+No, expired or went back to waiting, the run finds nothing to send and the task is gone.
+
+**When to worry.** `outbox-sweep` or `outbox-send`: approved changes may not be going out, so act now. `asks-sweep`: results
+may not reach their chats. `usage-sweep`: held budget isn't given back, so the brand can reach its cap early.
+`chat-file-sweep` can wait a day.
+
+**Verify.** `scheduler` is green on `/api/health`, and no new `due_task_failing` or `due_task_quarantined` line appears.
+
 ## Keep the first runner warm
 
 **When.** A brand's first send after a quiet spell waits for a container start (56 s to over 60 s measured on the sandbox

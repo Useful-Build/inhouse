@@ -12,7 +12,7 @@ import { OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from '../db/ids.ts'
 import { all, runBatch, stmt } from '../db/sql.ts'
 import type { DueTask, Scheduler, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
-import { withSeed } from '../do/brand-agent/scheduler.ts'
+import { bookNext, withSeed } from '../do/brand-agent/scheduler.ts'
 import { SEND_KIND, sendTaskId } from './send-task.ts'
 import { approverBefore, approversOf, clearLag, noteLag, outOfStep, readGate, resultOf, syncGate } from './gate.ts'
 import type { PauseState } from './gate.ts'
@@ -136,7 +136,10 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
      LIMIT 100`,
     d.nowMs - t.lostTaskMs, d.nowMs - t.lostTaskMs,
   ))
-  for (const r of lost) d.scheduler.ensure({ id: sendTaskId(r.id), kind: SEND_KIND, dueAtMs: d.nowMs })
+  // A send the scheduler gave up on (a long database outage) gets another run too. It can't send twice: a run only sends what
+  // it claims, `approved` to `sending` or an item `pending` to `sending`, and nothing already sent or unclear is either.
+  // Nor on an old approval: the claim checks a card's, and the run checks what's left of a batch (`restTooOld`).
+  for (const r of lost) d.scheduler.ensure({ id: sendTaskId(r.id), kind: SEND_KIND, dueAtMs: d.nowMs }, true)
 
   const expiredStamp = writeStamp(d.requestId)
   await runBatch(d.db, [
@@ -160,7 +163,8 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
   return result
 }
 
-const run: TaskHandler = async (_task: DueTask, ctx: TaskContext): Promise<TaskResult> => {
+const run: TaskHandler = async (task: DueTask, ctx: TaskContext): Promise<TaskResult> => {
+  bookNext(ctx.scheduler, task, ctx.nowMs + timing().sweepEveryMs)
   await sweepOutbox({
     db: ctx.env.DB, nowMs: ctx.nowMs, state: () => ({ paused: ctx.paused, pauseGen: ctx.pauseGen }), scheduler: ctx.scheduler,
     lag: { note: (gen, atMs) => noteLag(ctx.sql, gen, atMs), clear: () => clearLag(ctx.sql) },
