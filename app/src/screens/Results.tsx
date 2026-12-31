@@ -12,7 +12,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { Display } from '../lib/format'
 import { fmtCount, fmtDay, fmtMoney } from '../lib/format'
-import { byName, firstName } from '../state/derive'
+import { byName } from '../state/derive'
+import { personLabel } from './routine-lines'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
 import { Button, EmptyState, Icon, IconButton, Page, PageHeader, SectionHeader, Segmented } from '../ui'
@@ -234,7 +235,7 @@ export function Results() {
   const [firstMonth, setFirstMonth] = useState<string | null>(null)
   if (typeof answer === 'object' && answer.firstMonth !== firstMonth) setFirstMonth(answer.firstMonth)
   const [proof, setProof] = useState<{ period: string; of: Proof } | null>(null)
-  const open = proof?.period === period && typeof answer === 'object' ? rowsOf(answer, proof.of, id => firstName(byName(ctx.data, id)), d) : null
+  const open = proof?.period === period && typeof answer === 'object' ? rowsOf(answer, proof.of, id => personLabel(byName(ctx.data, id)), d) : null
   const show = (next: string) => patch({ resultsPeriod: next })
   const arrow = (by: 1 | -1) => (
     <IconButton icon={by === 1 ? 'chevron_right' : 'chevron_left'} label={`${by === 1 ? 'Next' : 'Earlier'} ${week ? 'week' : 'month'}`} className={phone ? TAP : undefined}

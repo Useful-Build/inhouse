@@ -7,6 +7,7 @@ import type { PickCard, PickIcon } from '../../../shared/contract/picks'
 import { TOOL_NAMES, type StarterTool } from '../../../shared/picks'
 import { cn } from '@/lib/utils'
 import { CardFace, Icon } from '../../ui'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { PickLogos, pausedOf } from './pick-tool'
 import { filledAfter, hintOf, setCount, type FanHeld, type Filled } from './fan-words'
 import { toolDetail, toolState } from '../../state/derive'
@@ -73,6 +74,26 @@ export function PickFan({ ideas, held, onTools }: {
     ro.observe(page)
     return () => ro.disconnect()
   }, [])
+
+  // The cards whose words don't all fit, by place: each says them whole in a tooltip.
+  const [clipped, setClipped] = useState('')
+  // A card's foot always shows: the question takes up to four lines and the fact the room that leaves, which only a
+  // measure can tell. Watched by size, so a font that arrives late is measured again.
+  useLayoutEffect(() => {
+    const cards = [...(box.current?.querySelectorAll<HTMLElement>('[data-pick-card]') ?? [])]
+    if (cards.length === 0 || typeof ResizeObserver === 'undefined') return
+    const parts = cards.map(card => ['tag', 'question', 'fact'].map(part => card.querySelector<HTMLElement>(`[data-pick-${part}]`)!))
+    const ro = new ResizeObserver(() => {
+      setClipped(parts.flatMap(([tag, question, fact], i) => {
+        const lines = Math.round(question!.offsetHeight / parseFloat(getComputedStyle(question!).lineHeight))
+        fact!.style.webkitLineClamp = String(6 - Math.max(2, lines))
+        const cut = tag!.scrollWidth - tag!.clientWidth > 1 || [question!, fact!].some(el => el.scrollHeight - el.clientHeight > 2)
+        return cut ? [i] : []
+      }).join())
+    })
+    parts.flat().forEach(el => ro.observe(el))
+    return () => ro.disconnect()
+  })
 
   const loading = ideas.kind === 'loading'
   const sets = setsOf(ideas.deal)
@@ -159,6 +180,8 @@ export function PickFan({ ideas, held, onTools }: {
           return (
             <div key={i} data-pick-slot className={FAN_PLACE}
               style={{ transform, opacity: op, zIndex: z, transition, transitionDelay: `${phase === 'deal' ? i * DEAL_STAGGER : 0}ms` }}>
+              <Tooltip>
+              <TooltipTrigger asChild>
               <CardFace asChild lifted={isHot}>
                 <button type="button" data-pick-card={c.kind} aria-describedby={`${ids}-${i}`}
                   onClick={() => act(c)}
@@ -177,11 +200,11 @@ export function PickFan({ ideas, held, onTools }: {
                           <Icon name={tile} size={13} weight={MARK_WEIGHT} />
                         </span>
                       )}
-                    <span data-pick-tag className={cn('flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="opacity-0 select-none">:</span></span>
+                    <span data-pick-tag className={cn('ellipsis min-w-0 flex-1 text-chip font-medium', brand ? 'text-brand-text' : c.kind === 'fix' ? 'text-warning-text' : 'text-foreground-3')}>{c.tag}<span className="opacity-0 select-none">:</span></span>
                   </span>
-                  <span data-pick-question className="relative mt-3 text-lg leading-pick font-semibold tracking-pick text-foreground">{c.question}</span>
+                  <span data-pick-question className="relative mt-3 line-clamp-4 shrink-0 text-lg leading-pick font-semibold tracking-pick wrap-anywhere text-foreground">{c.question}</span>
                   <span aria-hidden="true" className="flex-1" />
-                  <span id={`${ids}-${i}`} aria-hidden="true" className="relative text-chip leading-menu text-foreground-3">{c.fact}</span>
+                  <span id={`${ids}-${i}`} data-pick-fact aria-hidden="true" className="relative line-clamp-4 shrink-0 text-chip leading-menu wrap-anywhere text-foreground-3">{c.fact}</span>
                   <span aria-hidden="true" className="relative mt-2.5 flex items-center border-t border-border pt-2.5 text-xs text-muted-foreground">
                     <span className={cn('flex-1', nav ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{timeOf(c, name, isPaused)}</span>
                     <span className={cn('grid size-7 place-items-center rounded-full transition-colors duration-250', isHot || nav ? 'bg-primary text-primary-foreground' : 'bg-fill text-foreground-3')}>
@@ -190,6 +213,9 @@ export function PickFan({ ideas, held, onTools }: {
                   </span>
                 </button>
               </CardFace>
+              </TooltipTrigger>
+              {clipped.split(',').includes(String(i)) && <TooltipContent className="max-w-64">{c.tag}: {c.question} {c.fact}</TooltipContent>}
+              </Tooltip>
             </div>
           )
         })}

@@ -35,7 +35,9 @@ Today: the page frame and header (Today and New Task redesign)
             its state, its name and the tool the button opens. The server records each skipped tool's reason (`login_expired`, `paused`, `unavailable`, or `not_read`) on the slot and
             serves it on `GET /api/today`. A tool an Admin switched off for the check is never one of these: the
             clear day's receipt (a passed check with no figure says its limit under its name: "Over 3 days", then "None") lists it as its own row, "<Tool>, Off for this check" (`data-receipt-off`, from
-            `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows. With cards the right side shows the money at stake (the sum of the
+            `offTools`), while the brand still has it connected. A page left open past the next check's time reads again until that check shows,
+            and once more 11 minutes after its time (also on a page opened within those minutes), so a check that never started gets its status card without a reload. The date, the greeting (morning from midnight, afternoon from 12:00, evening from 17:00, all on the brand's clock) and
+            every relative time are redrawn at the top of each hour and when the page is shown again. With cards the right side shows the money at stake (the sum of the
             live cards that lead with money, so it can be checked against the cards: one that leads with a count is never in it, even with
             an amount; "at stake" when it covers every card, else "at stake in 3 of 6", with "plus N in another
             currency" for amounts it can't add; no card that leads with money: no sum and no words in its place), a 52px progress ring
@@ -80,7 +82,7 @@ Today: the page frame and header (Today and New Task redesign)
             above the grown composer, 1100 x 800, 1440 x 800 and 2560 x 1440 for the ring, handled list and a scene, the header's 44px
             insets on a wide screen, the paused pill clearing the header's right side), e2e/real/list-states.spec.ts,
             src/state/today.test.ts (the ring's order, the handled list, the skipped notice, a partial read against a
-            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale and the open margin's cap), src/screens/today/fit.pin.test.ts (a long draft stays pinned to the end while the open motion finishes), src/shell/asks-count.test.ts
+            whole skip), src/state/today-day.test.ts (the day's dots, the line, the tool rows by role), src/screens/today/scene-head.test.ts, src/screens/today/ring.property.test.ts (the at-stake total and its note), src/screens/today/fit.property.test.ts (the fit scale and the open margin's cap), src/screens/today/fit.pin.test.ts (a long draft stays pinned to the end while the open motion finishes), src/shell/asks-count.test.ts, src/screens/today/clock.test.ts (the hour turns the greeting and the date; the read once a check counts as missed)
   Gaps:     the board sets the font's `ss01` alternates; the app's type doesn't, so a few glyphs differ. The board's
             inline icons are the app's Material glyphs at the board's sizes. The demo's top-right switches still float
             over the header's right corner on Today. A dot says "done" for every time up to the last check that ended: which
@@ -826,7 +828,8 @@ Today: last week's line on Mondays, and Results
   Covered:  server/results/results.property.test.ts (every number recounted from the records on the real database, in three zones),
             server/today/fix-close.test.ts (what counts as a fix),
             src/screens/results/words.property.test.ts (the figures against their lists, the line, the periods, the demo's sample),
-            e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`
+            e2e/results.spec.ts, e2e/api/matrix.spec.ts (route 190), e2e/states.ts `act-results`,
+            src/state/today.test.ts (a member who has left is "a former member")
   Gaps:     a read approved before 22 December 2026 carries no mark, so it still counts as a change; a fix whose outcome had moved on
             before migration 0945 stays out of Results, as does one from before it whose line now shows an order held later, and one the
             previous release closed in the minutes between that migration and the new release going live; a hold released in Shopify itself or
