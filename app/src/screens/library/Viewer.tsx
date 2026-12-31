@@ -21,6 +21,7 @@ const PanelView = lazy(() => import('../chat/panel/SidePanel').then(m => ({ defa
 const TYPE_LABEL: Record<string, string> = {
   PDF: 'PDF document', CSV: 'CSV spreadsheet', XLSX: 'Excel workbook', MD: 'Markdown note', JSON: 'JSON file', SQL: 'SQL query', PY: 'Python script',
   PNG: 'PNG image', JPG: 'JPG image', SVG: 'SVG image', HTML: 'HTML page', M4A: 'Audio recording', MP4: 'Video', ZIP: 'ZIP archive', ICS: 'Calendar file',
+  DOCX: 'Word document', PPTX: 'PowerPoint deck', TXT: 'Text file', WEBP: 'WebP image', GIF: 'GIF image', WEBM: 'Video',
 }
 
 
@@ -76,7 +77,8 @@ export function Preview({ file, phone }: { file: LibraryFile; phone: boolean }) 
       </>
     )
   }
-  return null
+  // A Word file, or any other kind nothing here can draw.
+  return <p className="m-0 py-10 text-center text-sm text-muted-foreground">No preview for this file. Download it to open it.</p>
 }
 
 

@@ -22,7 +22,7 @@ test('Phone: Usage breakdown rows stack inside 390 px in every tab, with cost, s
       expect(box.x + box.width).toBeLessThanOrEqual(390)
       await expect(row).toContainText(/\$\d+\.\d\d/)
       await expect(row).toContainText(/\d+%/)
-      await expect(row).toContainText(/\d+ conversations?/)
+      await expect(row).toContainText(/\d+ tasks?/)
       // Nothing in the row runs past its edge.
       expect(await row.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
     }

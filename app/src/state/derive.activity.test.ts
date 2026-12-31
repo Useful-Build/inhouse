@@ -9,7 +9,11 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { ActivityLine, AgentData, Instant } from '../agent/types'
-import { activityRows } from './derive'
+import { activityRows, plainWhy, STOP_WORDS } from './derive'
+import { JobOutcomeSchema } from '../../shared/contract/jobs'
+import { CancelWhySchema, TurnFailureSchema } from '../../shared/contract/runs'
+import { OWN_LIMITS } from '../../shared/protocol/timing'
+import { MODEL_STOP_TEXT } from '../../shared/today-cards'
 import type { Ctx } from './derive'
 
 const stub = new HttpAgent()
@@ -53,4 +57,23 @@ describe('a real client\'s lines', () => {
     const rows = activityRows(ctxOf([], [line(NOW - 86_400_000 * 2, 'n', { kind: 'needs' }), line(NOW - 86_400_000 * 2, 'p', { kind: 'problem' }), line(NOW - 86_400_000 * 2, 'r')]))
     expect(rows.map(r => [r.text, r.icon]).sort()).toEqual([['n', 'front_hand'], ['p', 'error'], ['r', 'visibility']])
   })
+})
+
+// The reasons a failed run's line can carry: the shared enums, and those only the server names (routines/results.ts and
+// today/check.ts, the BrandAgent's abandoned waits and the admission refusals in core-admit.ts).
+const SERVER_REASONS = [
+  ...TurnFailureSchema.options, ...CancelWhySchema.options, ...OWN_LIMITS, ...Object.keys(MODEL_STOP_TEXT),
+  ...JobOutcomeSchema.options.map(o => `job_${o}`),
+  'interrupted', 'not_connected', 'incomplete', 'run_failed', 'invalid_result', 'answer_stopped', 'not_found', 'session_damaged',
+  'waiting_answer', 'provider_changed', 'queue_full', 'draining',
+]
+
+test("every server reason for a failed run has words, never its stored code", () => {
+  for (const code of SERVER_REASONS) {
+    expect(Object.hasOwn(STOP_WORDS, code), code).toBe(true)
+    expect(plainWhy(`It stopped with ${code}`), code).toBe(STOP_WORDS[code])
+  }
+  // A reason this client doesn't know, in any shape the server may store, is never shown raw.
+  expect(plainWhy('It stopped with hub:v2.refused|x-1')).toBe('Something went wrong partway')
+  expect(plainWhy('Its time came')).toBe('Its time came')
 })

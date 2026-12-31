@@ -3,27 +3,24 @@
 // library upload, so the viewer shows "Couldn't load" for every real file.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const fake = vi.hoisted(() => ({ downloadFile: vi.fn(), fileDownloadUrl: vi.fn() }))
+const fake = vi.hoisted(() => ({ downloadFile: vi.fn() }))
 vi.mock('../../../agent', () => ({ agent: fake }))
 
 const { panelDownload } = await import('./download')
 
-afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
+afterEach(() => { vi.clearAllMocks() })
 
 describe('panelDownload', () => {
+  // The agent's read is what knows a lapsed sign-in: a plain fetch follows Access to its login page and reads that.
   it('reads a Library file from its own download route, never the chat files route', async () => {
-    fake.fileDownloadUrl.mockReturnValue('/api/library/f_1/download')
-    const fetched = vi.fn(async () => new Response('sku,qty\nA,1\n', { status: 200 }))
-    vi.stubGlobal('fetch', fetched)
+    fake.downloadFile.mockResolvedValue({ blob: new Blob(['sku,qty\nA,1\n']), name: 'stock.csv' })
     const got = await panelDownload('f_1', 'library')
     expect(await got.blob.text()).toBe('sku,qty\nA,1\n')
-    expect(fetched).toHaveBeenCalledWith('/api/library/f_1/download', { credentials: 'same-origin' })
-    expect(fake.downloadFile).not.toHaveBeenCalled()
+    expect(fake.downloadFile).toHaveBeenCalledWith('f_1', { library: true })
   })
 
   it("a Library file's failed read is a refusal, not an empty file", async () => {
-    fake.fileDownloadUrl.mockReturnValue('/api/library/f_1/download')
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })))
-    await expect(panelDownload('f_1', 'library')).rejects.toThrow('The Library answered 404 for a file.')
+    fake.downloadFile.mockRejectedValue(new Error('gone'))
+    await expect(panelDownload('f_1', 'library')).rejects.toThrow('gone')
   })
 })

@@ -112,6 +112,16 @@ describe('the sample skills', () => {
   })
 })
 
+describe("a built-in skill's date", () => {
+  test('is the day it was given, west of UTC too', async () => {
+    const stateDisplay = await import('../state/display')
+    stateDisplay.setBrandZone(() => 'America/Los_Angeles')
+    const skill = { n: 'pdf', d: 'Reads it.', icon: 'menu_book', need: 0 as const, by: 'Inhouse', used: '', mine: false, version: 'v1', updatedAt: { iso: '2025-03-31T00:00:00.000Z', ms: Date.UTC(2025, 2, 31) } }
+    expect(SkillsScreen.skillFacts(skill)).toContainEqual(['Changed', 'Mar 31'])
+    stateDisplay.setBrandZone(() => undefined)
+  })
+})
+
 describe('a brand skill whose maker had their personal data deleted', () => {
   test('shows "Made by a former member" on the Skills page and skill page, and "Admins" for who can change it', () => {
     const active = { n: 'weekly-report', d: 'Writes it.', icon: 'menu_book', need: 0 as const, by: 'Dana Example', used: '', mine: true, canChange: true }

@@ -183,7 +183,7 @@ test('a permission removed on Auto-approvals no longer covers its tag: the next 
   await rows.first().getByRole('button', { name: /^Remove: / }).click()
   const ask = page.getByRole('dialog', { name: 'Ask first from now on?' }).or(page.getByRole('alertdialog', { name: 'Ask first from now on?' }))
   await ask.getByRole('button', { name: 'Ask first', exact: true }).click()
-  await expect(toast(page, 'Removed. Inhouse asks before doing this again.')).toBeVisible()
+  await expect(toast(page, 'Removed. Inhouse asks first, unless another auto-approval covers it.')).toBeVisible()
 
   // The next action on that tag (another order) makes a card again, and nothing of it reached the store.
   const row = await propose(request, firstTag, 'waiting', undefined, OTHER_ORDER)

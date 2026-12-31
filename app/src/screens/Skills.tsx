@@ -157,10 +157,14 @@ const savedWhen = (at: NonNullable<SkillDef['updatedAt']>): string => {
   return `${day === 'today' ? day : `on ${fmtDay(at, d)}`} at ${fmtTime(at, d)}`
 }
 
-/** When it last changed, as "About" says it: "Today" or "Nov 20". */
-const changedDay = (at: NonNullable<SkillDef['updatedAt']>): string => {
-  const d = display()
-  return fmtDayWord(at, nowOf(), d) === 'today' ? 'Today' : fmtDay(at, d)
+/**
+ * When it last changed, as "About" says it: "Today" or "Nov 20". A built-in skill's date is a day with no time (sent as
+ * midnight UTC), so it is read in UTC: the brand's zone would show the day before anywhere west of it.
+ */
+const changedDay = (at: NonNullable<SkillDef['updatedAt']>, dayOnly: boolean): string => {
+  const here = display()
+  const d = dayOnly ? { ...here, timeZone: 'UTC' } : here
+  return fmtDay(at, d, true) === fmtDay(nowOf(), here, true) ? 'Today' : fmtDay(at, d)
 }
 
 const IMAGE_MAKING_LABEL: Record<ImageMaking, string> = { on: 'On', off: 'Off', 'no-provider': 'On, but not set up for this workspace yet', ...IMAGE_REFUSED }
@@ -171,7 +175,7 @@ export function skillFacts(s: SkillDef): [string, string][] {
   const facts: [string, string][] = [['Made by', s.mine ? maker : s.by]]
   // A brand skill: its maker and admins change it in a task, or admins only once the maker's data is deleted. Inhouse's built-in skills: only Inhouse changes them.
   facts.push(['Who can change it', !s.mine ? 'Inhouse' : maker === 'a former member' ? 'Admins' : `${s.madeByMe === true ? 'You' : firstName(maker)} and admins`])
-  if (s.updatedAt) facts.push(['Changed', changedDay(s.updatedAt)])
+  if (s.updatedAt) facts.push(['Changed', changedDay(s.updatedAt, !s.mine && s.version !== undefined)])
   if (s.used) facts.push(['Used', s.used])
   return facts
 }

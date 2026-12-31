@@ -17,6 +17,7 @@ import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
 import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, IMAGES_A_DAY, MAX_JOB_BUDGET_USD, MIN_JOB_BUDGET_USD, RETENTION, webFetchMode } from '../../../shared/contract/settings-table'
 import { dataExportFileName } from '../../../shared/contract/data-access'
 import { CUTOUT_FACTS, imageChoices, IMAGE_MODEL_FACTS, imageOnKey, imageQualityKey } from '../../../shared/image-models'
+import { auditWords } from './audit-row'
 import { demoExport } from './demo-export'
 import { hasSlack, IMAGE_MODELS_TITLE } from './menu'
 import type { SpendInfo } from './SpendBar'
@@ -443,7 +444,10 @@ export function settingsPage(tab: string, env: Env): Page {
   })
 
   // ---------- change history ----------
-  const auditRow = (e: AuditLine): Row => R(`${e.who} ${e.what}`, e.detail, 'value', whenOf(e.at), { who: e.who, avatar: { who: e.who, size: 32 } })
+  const auditRow = (e: AuditLine): Row => {
+    const { title, desc } = auditWords(e)
+    return R(title, desc, 'value', whenOf(e.at), { who: e.who, avatar: { who: e.who, size: 32 } })
+  }
   const whenOf = (at: AuditLine['at']): string => (fmtAuditDay(at, now, d0) === 'Today' ? `Today, ${fmtTime(at, d0)}` : `${fmtDay(at, d0)}, ${fmtTime(at, d0)}`)
   const pausedRow = agent.paused ? [R(`${me.name} paused Inhouse`, 'Tasks, routines and jobs stopped', 'value', `Today, ${fmtTime(agent.paused, d0)}`, { who: me.name, avatar: { who: me.id, size: 32 } })] : []
   const downloadHistory = () => {

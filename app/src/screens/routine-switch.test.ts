@@ -13,8 +13,7 @@ describe('rowNextRun', () => {
   test('an unlocked routine shows a date only when it is on and the agent is not paused', () => {
     fc.assert(fc.property(fc.boolean(), fc.boolean(), (on, paused) => {
       const text = rowNextRun({ on, locked: false }, paused, date)
-      expect(text === 'Mon 7:00 AM').toBe(on && !paused)
-      if (paused) expect(text).toBe('Paused')
+      expect(text).toBe(!on ? 'Off' : paused ? 'Paused' : 'Mon 7:00 AM')
     }))
   })
   test('a locked routine shows the date its stage plans, whatever its switch or the pause', () => {

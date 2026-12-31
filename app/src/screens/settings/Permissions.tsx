@@ -14,7 +14,7 @@ import { LoadError } from '../../ui/retry'
 import { cn } from '@/lib/utils'
 import { useControlSize } from './control-size'
 import { CARD, ROW_TEXT, ROW_TITLE, descNode } from './SettingRow'
-import { isOwn, permissionDesc, removeRefusal } from './permission-words'
+import { isOwn, permissionDesc, removeRefusal, REMOVED_WORDS, askAgainWords } from './permission-words'
 import { CardLogo } from '../chat/card-logo'
 import { useBrandPerson } from '../../shell/asks-count'
 
@@ -49,7 +49,7 @@ export function Permissions() {
     setRefusal(null)
     void agent.removePermission(p.id, p.rev).then(items => {
       setList({ status: 'ready', items })
-      showToast('Removed. Inhouse asks before doing this again.', { icon: 'check' })
+      showToast(REMOVED_WORDS, { icon: 'check' })
     }, (e: unknown) => {
       setRefusal(removeRefusal(e))
       void read()
@@ -91,7 +91,7 @@ export function Permissions() {
       {group('Your team', team)}
       {asking && (
         <Confirm label="Ask first from now on?" title="Ask first from now on?" action="Ask first" tone="primary" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking; setAsking(null); remove(p) }}>
-          {`“${asking.title}” goes back to waiting for an approval each time.`}
+          {askAgainWords(asking.title)}
         </Confirm>
       )}
     </div>

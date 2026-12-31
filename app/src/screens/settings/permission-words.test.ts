@@ -2,7 +2,7 @@
 // person's row names one; someone else's row doesn't start with whose it is.
 import { describe, expect, test } from 'vitest'
 import type { Permission } from '../../agent/types'
-import { permissionDesc } from './permission-words'
+import { REMOVED_WORDS, askAgainWords, permissionDesc } from './permission-words'
 
 const base: Permission = {
   id: 'pg_wordsAAAAAAAAAAAAAAAAA', rev: 1, holder: { kind: 'member', memberId: 'm_me' }, operation: 'slack.channel.post', title: 'Post messages to Slack',
@@ -20,4 +20,9 @@ describe('permissionDesc', () => {
     expect(permissionDesc({ ...routine, holder: { kind: 'member', memberId: 'm_other' } }, 'm_me', nameOf))
       .toBe('Invented Teammate · #ops-alerts · Up to 50 posts a day, 1 at a time · Only in the routine “Weekly stock note”')
   })
+})
+
+test('removing an auto-approval never promises a card another permission would skip', () => {
+  expect(REMOVED_WORDS).toContain('unless another auto-approval covers it')
+  expect(askAgainWords('Post messages to Slack', 'Priya')).toBe("“Post messages to Slack” goes back to waiting for Priya's approval each time, unless another auto-approval covers it.")
 })

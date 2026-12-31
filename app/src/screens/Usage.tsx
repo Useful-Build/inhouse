@@ -16,6 +16,7 @@ import { LoadError } from '../ui/retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { cn } from '@/lib/utils'
 import { ShowMore, useReveal } from '../ui/show-more'
+import { personRows } from './usage-rows'
 
 const TABS: [UsageTab, string][] = [['person', 'Person'], ['job', 'Job'], ['model', 'Model'], ['tool', 'Tool']]
 // The product's ledger holds no spend per tool, so its Tool tab would always read "Nothing spent yet": the demo has it alone.
@@ -66,7 +67,7 @@ export function Usage() {
   const [barAt, setBarAt] = useState(0)
   const bars = useRef<(HTMLDivElement | null)[]>([])
 
-  const paged = useReveal(held === undefined ? [] : month.breakdown[tab], { resetKey: `${monthIdx}|${tab}` })
+  const paged = useReveal(held === undefined ? [] : tab === 'person' ? personRows(month) : month.breakdown[tab], { resetKey: `${monthIdx}|${tab}` })
   const usageRes = ctx.data.resources.usage
   const view = usageView(demo !== null, usageRes)
   const headerDesc = 'What your Inhouse agent cost to run. AI and hosting are billed at cost, to your own accounts.'
@@ -136,11 +137,11 @@ export function Usage() {
   const channel = activeChannel(ctx)
   const rows = paged.shown.map(r => (channel && r.subWithChannel ? { ...r, sub: r.subWithChannel.replaceAll('{channel}', channel.name) } : r))
   const stats: [string, string][] = [
-    ['Conversations', count(usage.conversations)],
+    ['Tasks', count(usage.conversations)],
     ['Questions asked', count(usage.questionsAsked)],
     ['Jobs run', count(usage.jobsRun)],
-    // No conversations yet (day one): nothing was spent on one.
-    ['Cost per conversation', money(usage.conversations ? total / usage.conversations : 0)],
+    // No tasks yet (day one): nothing was spent on one.
+    ['Cost per task', money(usage.conversations ? total / usage.conversations : 0)],
   ]
   const card = 'rounded-2xl border border-border bg-card'
 
@@ -182,11 +183,19 @@ export function Usage() {
             ))}
             </div>
           </div>
+          {/* One slot per bar, so a label sits under its own day. */}
           {days.length > 0 && (
-            <div className="mt-2 flex justify-between font-mono text-xs font-medium text-muted-foreground">
-              <span>{dayLabel(0).toUpperCase()}</span>
-              {days.length > 7 && <span>{dayLabel(7).toUpperCase()}</span>}
-              {days.length > 1 && <span>{dayLabel(days.length - 1).toUpperCase()}</span>}
+            <div data-usage-axis className="mt-2 flex h-4 gap-1.5 font-mono text-xs font-medium text-muted-foreground">
+              {days.map((_, i) => {
+                const last = i === days.length - 1
+                // Day 8 needs room before the last day's label.
+                const shown = i === 0 || last || (i === 7 && days.length > 10)
+                return (
+                  <span key={i} className="relative min-w-0 flex-1">
+                    {shown && <span className={cn('absolute top-0 whitespace-nowrap', i === 0 ? 'left-0' : last ? 'right-0' : 'left-1/2 -translate-x-1/2')}>{dayLabel(i).toUpperCase()}</span>}
+                  </span>
+                )
+              })}
             </div>
           )}
         </div>
@@ -226,7 +235,7 @@ export function Usage() {
                     </span>
                     <span className="w-10 text-right">{share}<span className="sr-only"> of total</span></span>
                   </div>
-                  <div className="mt-1 text-sm text-foreground-2">{count(r.conversations)} {r.conversations === 1 ? 'conversation' : 'conversations'}</div>
+                  <div className="mt-1 text-sm text-foreground-2">{count(r.conversations)} {r.conversations === 1 ? 'task' : 'tasks'}</div>
                 </div>
               </div>
             )
@@ -239,7 +248,7 @@ export function Usage() {
             <span className="flex-1">{COL[tab]}</span>
             <span className="w-27.5 text-right">Cost</span>
             <span className="w-40 text-right">Share</span>
-            <span className="w-30 text-right">Conversations</span>
+            <span className="w-30 text-right">Tasks</span>
           </div>
           {rows.map((r, i) => {
             const cost = majorOf(r.spent)

@@ -627,6 +627,36 @@ export interface ActivityRow {
 /** The icon a line without a hand-picked one shows, by its kind. */
 const ACTIVITY_ICON = { read: 'visibility', change: 'check_circle', needs: 'front_hand', problem: 'error' } as const
 
+// A failed run's line arrives with the stored reason code in it ("It stopped with sdk_error"); a person reads words.
+// The reasons are the server's: a turn's failure or cancel reason, a result handler's, an admission refusal that ends a
+// wait, and `job_<outcome>`. derive.activity.test.ts holds the list and fails for one without words.
+export const STOP_WORDS: Readonly<Record<string, string>> = {
+  // The spending and size limits.
+  cap_reached: 'The spending limit was reached', job_budget: "The job's budget ran out", turn_budget: 'It reached the spending limit for one task',
+  budget_busy: 'Other work was using the budget that was left', budget_wait: 'It waited too long for its budget', max_turns: 'It took too many steps',
+  input_too_long: 'It read more than the model can take in one run', timeout: 'It took too long',
+  // Busy or switched off.
+  pool_full: 'Too much other work was running', queue_full: 'Too many tasks were already waiting', paused: 'Inhouse was paused',
+  draining: 'Inhouse was updating', model_off: 'Its model was switched off', model_unavailable: "The model service wasn't available",
+  provider_changed: 'The model provider changed',
+  // Someone ended it, or what it ran in is gone.
+  stopped: 'It was stopped', answer_stopped: 'Its answer was stopped', interrupted: 'It was interrupted', deleted: 'Its task was deleted',
+  removed: 'The person it ran for was removed from the team', not_found: 'Its task is gone', waiting_answer: 'Its task was waiting for an answer',
+  session_damaged: "Its task couldn't be continued", session_unusable: "Its task couldn't be continued",
+  job_done: 'Its job had already finished', job_failed: 'Its job failed', job_cancelled: 'Its job was cancelled',
+  job_time: 'Its job ran out of time', job_stuck: 'Its job stopped making progress', job_taken_over: 'Someone took over its job',
+  // What it could read or make.
+  not_connected: "Shopify isn't connected", incomplete: "Some of your tools couldn't be read", run_failed: "It didn't finish",
+  invalid_result: "Its result couldn't be used", structured_output: "Its result couldn't be used",
+  // Faults.
+  sdk_error: 'Something went wrong partway', session_crashed: 'Something went wrong partway', protocol: 'Something went wrong partway',
+  store: "Its work couldn't be saved", files: "Its files couldn't be opened", unknown: 'Something went wrong partway',
+}
+export const plainWhy = (why: string): string => {
+  const code = /^It stopped with (\S+?)\.?$/.exec(why)?.[1]
+  return code === undefined ? why : (Object.hasOwn(STOP_WORDS, code) ? STOP_WORDS[code]! : 'Something went wrong partway')
+}
+
 export function activityRows(ctx: Ctx): ActivityRow[] {
   const { S, agent } = ctx
   const f = flags(ctx)
@@ -686,7 +716,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     for (const e of today) {
       if (below(e)) continue
       rows.push({ ...base, ...when(e.at), icon: ACTIVITY_ICON[e.kind], kind: e.kind, trace: e.trace, who: e.who, whoBy: e.actorId ? byName(ctx.data, e.actorId) : undefined,
-        why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone, ...(e.run ? { run: e.run } : {}) })
+        why: plainWhy(e.why), by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone, ...(e.run ? { run: e.run } : {}) })
     }
   }
   if (morning) {
@@ -710,7 +740,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       // The routines that ran today, after the morning check (none on day one: nothing was connected to read).
       for (const e of today.slice(1)) {
         if (below(e)) continue
-        rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, ...(e.run ? { run: e.run } : {}) })
+        rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: plainWhy(e.why), by: fmtProse(e.by, d0), text: e.text, result: e.result, ...(e.run ? { run: e.run } : {}) })
       }
     }
   }
@@ -718,7 +748,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     if (below(e)) continue
     const change = e.kind === 'change'
     rows.push({ day: fmtWeekday(e.at, d0), ...when(e.at), icon: change ? 'check_circle' : e.text.startsWith('Saved the weekly') ? 'summarize' : ACTIVITY_ICON[e.kind], text: e.text, who: e.who,
-      kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: e.why, result: e.result, by: fmtProse(e.by, d0), ...(e.run ? { run: e.run } : {}) })
+      kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: plainWhy(e.why), result: e.result, by: fmtProse(e.by, d0), ...(e.run ? { run: e.run } : {}) })
   }
   return rows.map(r => ({ ...r, key: `${r.day}|${r.t}|${r.text}` }))
 }
