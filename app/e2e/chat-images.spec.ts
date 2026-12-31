@@ -239,9 +239,13 @@ test('Images: in a narrow chat the Edit button keeps its pencil and drops the wo
   await expect(steps).toContainText('Worked on your images')
   await expect(steps).not.toContainText('/')
   await steps.screenshot({ path: testInfo.outputPath('steps.png'), animations: 'disabled' })
+  const edit = page.getByRole('button', { name: 'Edit image 1' })
+  await tiles(page).first().hover()
+  // An unseen word still counts as visible to Playwright, so its opacity is read too.
+  await expect(edit.getByText('Edit', { exact: true })).toBeVisible()
+  await expect(edit.getByText('Edit', { exact: true })).toHaveCSS('opacity', '1')
   // Narrowed once asked: at phone widths the composer isn't focused for `ask`.
   await page.setViewportSize({ width: 360, height: 900 })
-  const edit = page.getByRole('button', { name: 'Edit image 1' })
   await tiles(page).first().hover()
   await expect(edit.getByText('Edit', { exact: true })).toBeHidden()
   await expect(edit.locator('.ms')).toBeVisible()
