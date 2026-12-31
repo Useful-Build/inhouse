@@ -190,3 +190,12 @@ test("a picture that can't be read goes, and the rest stay", async () => {
   expect(tiles()).toHaveLength(1)
   expect(button(`Enlarge ${files[1]!.name}`)).not.toBeNull()
 })
+
+test("a made SVG opens in the viewer as one, from the address that shows it safely, so it's drawn at its own shape", async () => {
+  const mark = { ...files[0]!, fileId: 'f_demoRefundsByProduct01', name: 'a-leaf-mark.svg', contentType: 'image/svg+xml' }
+  await render([mark, files[1]!], [call(2)])
+  await act(async () => { button('Enlarge a-leaf-mark.svg')!.click(); await vi.dynamicImportSettled() })
+  const items = fake.viewer.at(-1)!.items as LargeMedia[]
+  expect(items.map(m => m.kind)).toEqual(['svg', 'image'])
+  expect(items[0]!.src).toBe(agent.filePreviewUrl(mark.fileId))
+})

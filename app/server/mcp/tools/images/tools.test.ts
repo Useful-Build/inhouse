@@ -77,7 +77,7 @@ describe('the call', () => {
   it('the schema takes 1 to 10 pictures, 16 references and the listed models, and nothing it does not know', () => {
     const ok = (args: object) => MakeImageInputSchema.safeParse({ prompt: 'p', ...args }).success
     expect([ok({ count: 10 }), ok({ references: Array(16).fill(REF) })]).toEqual([true, true])
-    for (const bad of [{ prompt: ' ' }, { count: 0 }, { count: 11 }, { count: 1.5 }, { references: Array(17).fill(REF) }, { references: ['https://x.example/a.png'] }, { references: ['inputs/a.png'] }, { references: ['outputs/'] }, { mask: '/work/mask.png' }, { model: 'openai/gpt-image-2.5-flare' }, { resolution: '8K' }, { quality: 'auto' }, { aspect: '7:3' }, { seed: 4 }]) {
+    for (const bad of [{ prompt: ' ' }, { count: 0 }, { count: 11 }, { count: 1.5 }, { references: Array(17).fill(REF) }, { references: ['https://x.example/a.png'] }, { references: ['inputs/a.png'] }, { references: ['outputs/'] }, { mask: '/work/mask.png' }, { model: 'openai/gpt-image-2.5-flare' }, { resolution: '8K' }, { quality: 'auto' }, { aspect: '7:3' }, { seed: 4 }, { colors: [] }, { colors: ['green'] }, { colors: ['#1F4'] }, { colors: Array(11).fill('#1F4D3A') }]) {
       expect(ok(bad), JSON.stringify(bad)).toBe(false)
     }
   })
@@ -127,6 +127,25 @@ describe("what the brand's Admins chose", () => {
     expect(await says({ 'im:muse:on': 'off' })).toMatch(/Pick one of those, or a model that makes 4:1: google\/nano-banana-3\.$/)
     expect(await says({ 'im:muse:on': 'off', 'im:nano:on': 'off' })).toMatch(/Pick one of those: no model that's on makes 4:1\.$/)
   })
+  it('Recraft Vector is in the list, with its colors and its price, only once an Admin turned it on, and refused by name before', async () => {
+    const VECTOR = 'recraft/recraft-v4.1-vector'
+    const mark = { prompt: 'A leaf mark', model: VECTOR, colors: ['#1F4D3A'] }
+    const listed = (c: ImageChoices) => (z.toJSONSchema(makeImageInput(c), { io: 'input' }) as { properties: Record<string, { enum?: string[] }> }).properties
+    const off = door()
+    expect(await off.call(mark)).toMatchObject({ isError: true, structuredContent: { error: 'model_off' } })
+    expect(off.asks).toEqual([])
+    expect(makeImageWords(NO_IMAGE_CHOICES)).not.toMatch(/[Rr]ecraft|SVG/)
+    expect(listed(NO_IMAGE_CHOICES).model!.enum).not.toContain(VECTOR)
+
+    const c = imageChoices({ 'im:vector:on': 'on' })
+    const on = door(undefined, c)
+    await on.call(mark)
+    expect(on.asks[0]!.ask).toMatchObject({ model: { id: VECTOR }, colors: ['#1F4D3A'] })
+    expect(makeImageWords(c)).toContain(`\`${VECTOR}\` is about 8 cents a picture: logos, icons and simple marks as an SVG file`)
+    expect(listed(c).model!.enum!.at(-1)).toBe(VECTOR)
+    expect(listed(c)).toHaveProperty('colors')
+    expect((await on.call({ prompt: 'p', colors: ['#1F4D3A'] })).content[0]!.text).toContain(`${FLUX} has no colors, only ${VECTOR} does`)
+  })
   it('with every model off nothing is made, and a cut-out, which has a model of its own, still is', async () => {
     const d = door(undefined, imageChoices(Object.fromEntries(IMAGE_MODEL_KEYS.map(k => [`im:${k}:on`, 'off']))))
     expect(await d.call({ prompt: 'p' })).toMatchObject({ isError: true, structuredContent: { error: 'switched_off' } })
@@ -137,7 +156,8 @@ describe("what the brand's Admins chose", () => {
     expect(makeImageWords(NO_IMAGE_CHOICES)).toBe(INHOUSE_TOOLS.find(t => t.name === 'make_image')!.description)
     const listed = (c: ImageChoices) => z.toJSONSchema(makeImageInput(c), { io: 'input' }) as { properties: Record<string, { enum?: string[]; default?: string; description?: string }>; additionalProperties?: boolean; required?: string[] }
     const usual = listed(NO_IMAGE_CHOICES)
-    expect(Object.keys(usual.properties)).toEqual(Object.keys(MakeImageInputSchema.shape))
+    // `colors` is only a model's that is off until an Admin turns it on.
+    expect(Object.keys(usual.properties)).toEqual(Object.keys(MakeImageInputSchema.shape).filter(k => k !== 'colors'))
     expect(usual.properties.model).toMatchObject({ default: FLUX, enum: [FLUX, GPT, SUNBURST, SUNBURST_25, NANO, 'meta/muse-image-2.0'] })
     expect(usual.properties.quality!.description).toBe('GPT Image only, each model with its own. GPT Image 2.6 Flare: low unless you say (about 2 cents), medium (4), high (5), xhigh (9) or max (21). '
       + 'GPT Image 2.6 Sunburst: low unless you say (about 2 cents), medium (4), high (5), xhigh (9) or max (21). GPT Image 2.5 Sunburst: low unless you say (about 0.6 cents), medium (1.3), high (5), xhigh (9) or max (21).')

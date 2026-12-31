@@ -17,6 +17,7 @@
 // - Nano Banana 3: $1.50 a million tokens in, $30 of pictures out, $7.50 of text out (its entry in /api/v1/models). The
 //   output tokens are Google's table, by resolution alone, and an allowance for its thinking, which has no setting here
 //   (https://ai.google.dev/gemini-api/docs/image-generation).
+// - Recraft V4.1 Vector: "output_image" $0.08, any shape, a reference free (read 2026-12-31). Its answer is an SVG.
 // Recraft's background remover, which `remove_background` calls, is $0.01 a picture. It takes no prompt and makes one
 // cut-out of one picture, so it's no entry of the list above: `CUTOUT_MODEL`.
 // A prompt is held at a token a byte, and a reference at the most tokens either company states for one picture going in.
@@ -24,13 +25,13 @@ import { z } from 'zod'
 import { IMAGE_QUALITIES, IMAGE_RESOLUTIONS, type ImageModelKey } from '../../shared/contract/settings-table.ts'
 import type { PixelSize } from '../images/size.ts'
 
-export const IMAGE_MODEL_IDS = ['black-forest-labs/flux-3.1-image', 'openai/gpt-image-2.6-flare', 'openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.5-sunburst', 'google/nano-banana-3', 'meta/muse-image-2.0'] as const
+export const IMAGE_MODEL_IDS = ['black-forest-labs/flux-3.1-image', 'openai/gpt-image-2.6-flare', 'openai/gpt-image-2.6-sunburst', 'openai/gpt-image-2.5-sunburst', 'google/nano-banana-3', 'meta/muse-image-2.0', 'recraft/recraft-v4.1-vector'] as const
 export type ImageModelId = (typeof IMAGE_MODEL_IDS)[number]
 /** The default of a brand that chose none. */
 export const DEFAULT_IMAGE_MODEL: ImageModelId = 'black-forest-labs/flux-3.1-image'
 /** Each model's id by the short name its settings use. */
 export const IMAGE_MODEL_OF: Readonly<Record<ImageModelKey, ImageModelId>> = {
-  flux: IMAGE_MODEL_IDS[0], gpt: IMAGE_MODEL_IDS[1], sunburst: IMAGE_MODEL_IDS[2], sunburst25: IMAGE_MODEL_IDS[3], nano: IMAGE_MODEL_IDS[4], muse: IMAGE_MODEL_IDS[5],
+  flux: IMAGE_MODEL_IDS[0], gpt: IMAGE_MODEL_IDS[1], sunburst: IMAGE_MODEL_IDS[2], sunburst25: IMAGE_MODEL_IDS[3], nano: IMAGE_MODEL_IDS[4], muse: IMAGE_MODEL_IDS[5], vector: IMAGE_MODEL_IDS[6],
 }
 
 /** The shapes a picture can be asked in; each model takes some of them. */
@@ -51,13 +52,15 @@ export type ImageRoute = 'gateway' | 'direct'
 /** The most pictures one call may ask for: the most Muse makes in one request. */
 export const IMAGE_COUNT_MAX = 10
 
-/** How a picture is asked for, beside its words. The last three only of a model that `takes` them. */
+/** How a picture is asked for, beside its words. All but `aspect` only of a model that `takes` them. */
 export interface ImageOptions {
   /** Absent: the model's nearest shape to the first reference's where it `keepsShape`, else square. */
   aspect?: ImageAspect
   quality?: ImageQuality
   resolution?: ImageResolution
   background?: ImageBackground
+  /** The colors to draw it in, each as `#rrggbb`. */
+  colors?: readonly string[]
 }
 export interface ImageAsk extends ImageOptions {
   prompt: string
@@ -85,11 +88,13 @@ export interface ImageModel {
   /** The size each reference must have, for a model that lists limits: pixels on its shorter side at least, and in all at most. */
   referenceSize?: ReferenceSize
   aspects: readonly ImageAspect[]
-  takes: readonly ('quality' | 'resolution' | 'background' | 'mask')[]
+  takes: readonly ('quality' | 'resolution' | 'background' | 'mask' | 'colors')[]
   /** Whether an edit with no `aspect` takes the shape nearest to the first reference's; if not, it's square. */
   keepsShape: boolean
   /** Whether one request makes several pictures. If not, each picture is a request of its own. */
   several: boolean
+  /** Its pictures are SVG files, which are cleaned before they're kept (images/make.ts); no other model's SVG is kept. */
+  vector?: true
   route: ImageRoute
   /** How long one request may take at each quality, for a model that needs over the usual `IMAGE_CALL_MS` at some. */
   requestMs?: Readonly<Record<ImageQuality, number>>
@@ -134,6 +139,10 @@ const fluxTier = (size: PixelSize | undefined) => {
 
 const FLUX_ASPECTS: readonly ImageAspect[] = ['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2', '21:9']
 const NANO_ASPECTS: readonly ImageAspect[] = ['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '21:9', '4:1', '1:4']
+
+const VECTOR_ASPECTS: readonly ImageAspect[] = ['1:1', '5:4', '4:5', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '2:1', '1:2']
+/** A color as Recraft's `controls` take it (https://www.recraft.ai/docs/api-reference/endpoints#controls). */
+const rgbOf = (hex: string) => ({ rgb: [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)) })
 
 /** Micro-USD a token, which is US dollars per million tokens. */
 interface TokenRates { textIn: number; imageIn: number; imageOut: number; textOut: number }
@@ -216,6 +225,17 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
     maxReferences: 10, aspects: IMAGE_ASPECTS, takes: [], keepsShape: true, several: true, route: 'direct',
     worstMicro: () => 10_000,
     body: (ask, n) => request('meta/muse-image-2', ask.references, { prompt: ask.prompt, n, aspect_ratio: aspectOf(ask, IMAGE_ASPECTS), output_format: 'jpeg' }),
+  },
+  'recraft/recraft-v4.1-vector': {
+    id: 'recraft/recraft-v4.1-vector', name: 'Recraft V4.1 Vector', short: 'Recraft Vector',
+    best: 'about 8 cents a picture: logos, icons and simple marks as an SVG file, sharp at any size and drawn in the `colors` you pass; not for photos or product scenes',
+    // The most pixels are Recraft's own limit for a picture going in (https://www.recraft.ai/docs/api-reference/appendix#input-images).
+    maxReferences: 1, referenceSize: { minEdge: 256, maxPixels: 16_000_000 }, aspects: VECTOR_ASPECTS, takes: ['colors'], keepsShape: true, several: false, vector: true, route: 'gateway',
+    worstMicro: () => 80_000,
+    body: ask => request('recraft/recraft-v4.1-vector', ask.references, {
+      prompt: ask.prompt, aspect_ratio: aspectOf(ask, VECTOR_ASPECTS), output_format: 'svg',
+      ...(ask.colors === undefined ? {} : { provider: { options: { recraft: { controls: { colors: ask.colors.map(rgbOf) } } } } }),
+    }),
   },
 }
 

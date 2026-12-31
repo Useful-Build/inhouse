@@ -52,11 +52,12 @@ export const MakeImageInputSchema = z.strictObject({
   quality: z.enum(IMAGE_QUALITIES).optional().describe(qualityWords(NO_IMAGE_CHOICES)),
   resolution: z.enum(IMAGE_RESOLUTIONS).optional().describe(resolutionWords(NO_IMAGE_CHOICES)),
   background: z.enum(IMAGE_BACKGROUNDS).optional().describe('GPT Image and Nano Banana only: transparent for a made object with nothing behind it. To cut out a real product, use remove_background.'),
+  colors: z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(10).optional().describe('Recraft Vector only: the colors to draw it in, 1 to 10 as hex ("#1F4D3A"). Pass the brand\'s own here: named only in the prompt, they come out near and not exact.'),
   for_file: FOR_FILE,
 })
 
 /** The options only some models take. */
-const OPTIONS = ['quality', 'resolution', 'background', 'mask'] as const
+const OPTIONS = ['quality', 'resolution', 'background', 'mask', 'colors'] as const
 const modelsOn = (c: ImageChoices) => c.on.map(k => IMAGE_MODELS[IMAGE_MODEL_OF[k]])
 
 /** `make_image`'s input as the agent reads it: the models that are on, the brand's default and quality, and no option that none of those models takes. */
