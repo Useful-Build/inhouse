@@ -54,23 +54,28 @@ test('Images: silk covers each place until its picture comes, in any order; one 
 })
 
 test('Images: once the pictures of a page are in, the line stops saying it works on them while the page is made', async ({ page }) => {
-  // On the page clock: the answer holds at each moment looked at, however slow the machine.
+  // On the page clock: the answer holds at each moment looked at, and moves on only when the test moves it.
   await page.clock.install()
   try {
     await ask(page, 'Make two Riviera prints and put them on a page')
     const line = page.locator('[data-thinking]')
+    const count = async () => (await line.locator('[data-count]').allInnerTexts()).join()
     const states = () => tiles(page).evaluateAll(l => l.map(t => (t as HTMLElement).dataset.picture))
     // While a picture is still to come the line says so, with how many are there.
-    await advanceUntil(page, async () => (await line.locator('[data-count]').allInnerTexts()).join() === '1 of 2 ready', 100, 'one picture is in, the other still to come')
+    await advanceUntil(page, async () => (await count()) === '1 of 2 ready', 100, 'one picture is in, the other still to come')
     await expect(line).toContainText('Working on your images')
     // Both are in and the answer isn't over: its page is still being written, and no step of it is stored yet.
-    await advanceUntil(page, async () => (await states()).join() === 'ready,ready', 100, 'both pictures are in')
-    await expect(grid(page).locator('[data-silk]')).toHaveCount(0)
-    await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
+    await advanceUntil(page, async () => (await count()) === '', 100, 'both pictures are in')
+    await expect(tiles(page)).toHaveCount(2)
     await expect(line).toHaveAttribute('data-status', 'thinking')
     await expect(line).toContainText('Thinking')
     await expect(line).not.toContainText('Working on your images')
-    await expect(line.locator('[data-count]')).toHaveCount(0)
+    await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
+    // The silk lifts once each picture can be drawn (the browser's own time), then is gone (the page's).
+    await expect.poll(() => tiles(page).evaluateAll(l => l.every(t => (t as HTMLElement).dataset.picture === 'ready' || (t as HTMLElement).dataset.lifting !== undefined))).toBe(true)
+    await advanceUntil(page, async () => (await states()).join() === 'ready,ready', 100, 'the silk is off both')
+    await expect(grid(page).locator('[data-silk]')).toHaveCount(0)
+    await expect(line).toHaveAttribute('data-status', 'thinking')
     // The page's own step names the line next, and the pictures stay as they are.
     await advanceUntil(page, async () => (await line.getAttribute('data-status')) === 'step', 100, "the page's step shows")
     await expect(line).toContainText('Making a file for you')

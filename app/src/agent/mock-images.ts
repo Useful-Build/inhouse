@@ -33,5 +33,8 @@ export async function playImages(turnId: string, images: DemoImages | undefined,
     await h.pause(FILE_CALL_MS)
     if (h.over()) return
     h.step(tool)
+    // The call itself runs for a moment: its step shows before what follows.
+    await h.pause(IMAGE_MS)
+    if (h.over()) return
   }
 }

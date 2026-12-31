@@ -130,6 +130,17 @@ describe("the image step's line ends with its pictures", () => {
     expect(line(making(0), { type: 'step.failed', turnId: T, stepId: `${T}.s0` })).toEqual(thinking)
   })
 
+  test('a call whose pictures all failed is not the one that tries again: that one is waited for until it says its places', () => {
+    const none = [making(0), places('a', 1), places('a', 1, [{ n: 1, name: 'a-1', why: 'late' }])]
+    // Until the tool's answer says so, the call is still the step's own.
+    expect(line(...none)).toEqual(working)
+    const failed: ChatEvent = { type: 'step.failed', turnId: T, stepId: `${T}.s0` }
+    expect(line(...none, failed)).toEqual(thinking)
+    expect(line(...none, failed, making(1))).toEqual(working)
+    expect(line(...none, failed, making(1), places('b', 1))).toEqual(working)
+    expect(line(...none, failed, making(1), places('b', 1), picture('b', 1))).toEqual(thinking)
+  })
+
   test("inside a file's making: the step that writes the file names the line, and a notice that holds the turn back says so", () => {
     const made = [making(0), places('a', 1), picture('a', 1)]
     const write: ChatEvent = { type: 'step', turnId: T, stepId: `${T}.s1`, label: 'Writing a file', tool: 'Write' }

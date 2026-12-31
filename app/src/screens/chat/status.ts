@@ -78,8 +78,9 @@ export function picturesIn(v: ChatView | undefined): boolean {
   if (last === undefined || !isImages(last) || last.label !== v.thinking) return false
   const turn = new Set([v.live])
   const calls = imageCallsOf(v, new Map(), turn)
-  // A call says its places a moment after its step: until each has, one is still to come.
-  if (calls.length < v.liveSteps.filter(s => isImages(s) && !s.failed).length) return false
+  // A call says its places a moment after its step: until each has, one is still to come. A call that made nothing is a
+  // failed step (the tool refuses), so it counts on neither side, and the call that tries again is still waited for.
+  if (calls.filter(c => c.notMade.length < c.count).length < v.liveSteps.filter(s => isImages(s) && !s.failed).length) return false
   return placesOf(filesOfTurns(v, undefined, turn), calls).every(p => p.state !== 'waiting')
 }
 
