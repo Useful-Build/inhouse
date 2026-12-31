@@ -112,8 +112,8 @@ const DEFINITE_GQL_REFUSALS = new Set(['ACCESS_DENIED', 'BAD_REQUEST', 'INVALID'
 export type MutationDoc = { query: string; variables: Record<string, unknown>; optionalRoot?: never }
 
 /**
- * A document that changes nothing. `optionalRoot` is a root field that only adds words to the answer: an error inside it
- * fails nothing else, and its value never counts as something that ran. Only a query's text may name one, and
+ * A document that changes nothing. `optionalRoot` is a root field the operation can do without (it only adds words, or its
+ * absence is read as a reason to refuse): an error inside it fails nothing else, and its value never counts as something that ran. Only a query's text may name one, and
  * `MutationDoc` can't: a mutation's root left out of that count could read as `sent: 'no'` after it ran.
  */
 export type LookupDoc = MutationDoc | { query: `query ${string}`; variables: Record<string, unknown>; optionalRoot: string }

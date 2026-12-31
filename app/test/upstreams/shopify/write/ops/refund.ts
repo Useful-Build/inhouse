@@ -3,8 +3,10 @@
 // the fake (its orders are in dollars), shown as Shopify's decimal strings. Strict where Shopify is and stricter where a
 // wrong refund could pass unnoticed: the transactions must add up to the refund of exactly those lines and that shipping,
 // each line's restock type must fit its fulfillment, and nothing outside the input fields the hub sends is accepted.
+// With a restock the suggestion also carries the order's returns, which need `read_returns`: without it that part alone is null.
 // The idempotency key is the server's (../server.ts): the same key twice refunds once.
-import type { FakeRefundOrder, FakeShopifyWriteUpstream } from '../server.js'
+import type { FakeRefundOrder, FakeReturn, FakeShopifyWriteUpstream } from '../server.js'
+import { orderLineOf } from './returns.js'
 import { IDEMPOTENCY_ERRORS, obj, userError, type FakeWriteOp } from './types.js'
 
 export const cents = (minor: number) => `${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, '0')}`
@@ -13,6 +15,12 @@ const parseCents = (v: unknown): number | null => {
   return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null
 }
 const money = (minor: number, currency: string) => ({ amount: cents(minor), currencyCode: currency })
+
+/** One page of a connection, cut at `first` as Shopify cuts it. */
+const page = <T>(all: readonly T[], first: unknown, node: (one: T) => unknown) => ({ nodes: all.slice(0, Number(first)).map(node), pageInfo: { hasNextPage: all.length > Number(first) } })
+/** The order's one word for all its returns (`OrderReturnStatus`). */
+const returnStatusOf = (returns: readonly FakeReturn[]) =>
+  returns.length === 0 ? 'NO_RETURN' : returns.some(r => r.status === 'REQUESTED') ? 'RETURN_REQUESTED' : returns.some(r => r.status === 'OPEN') ? 'IN_PROGRESS' : returns.some(r => r.status === 'CLOSED') ? 'RETURNED' : 'RETURN_FAILED'
 
 type Ask = { lines: { lineItemId: string; quantity: number }[]; shippingMinor: number }
 
@@ -44,9 +52,10 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
   key: 'shopify.refund.suggestion',
   kind: 'query',
   name: 'RefundSuggestion',
-  document: () => `query RefundSuggestion($orderId: ID!, $refundLineItems: [RefundLineItemInput!]!, $shippingAmount: Money, $lineItemIds: [ID!]!) {
+  // A refund with a restock also reads the order's returns, and says so by their page sizes.
+  document: v => `query RefundSuggestion($orderId: ID!, $refundLineItems: [RefundLineItemInput!]!, $shippingAmount: Money, $lineItemIds: [ID!]!${'returns' in v ? ', $returns: Int!, $reverse: Int!, $reverseLines: Int!' : ''}) {
     order(id: $orderId) {
-      id currencyCode presentmentCurrencyCode
+      id ${'returns' in v ? 'returnStatus' : ''} currencyCode presentmentCurrencyCode
       suggestedRefund(refundLineItems: $refundLineItems, shippingAmount: $shippingAmount) {
         amountSet { shopMoney { amount currencyCode } presentmentMoney { amount currencyCode } }
         suggestedTransactions {
@@ -56,9 +65,20 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
       }
     }
     lineItems: nodes(ids: $lineItemIds) { ... on LineItem { id title variantTitle sku refundableQuantity unfulfilledQuantity } }
+    ${'returns' in v ? `returned: order(id: $orderId) {
+      returns(first: $returns) {
+        nodes {
+          reverseFulfillmentOrders(first: $reverse) {
+            nodes { lineItems(first: $reverseLines) { nodes { fulfillmentLineItem { lineItem { id } } dispositions { quantity type } } pageInfo { hasNextPage } } }
+            pageInfo { hasNextPage }
+          }
+        }
+        pageInfo { hasNextPage }
+      }
+    }` : ''}
   }`,
   root: 'order',
-  cost: () => 5,
+  cost: v => ('returns' in v ? 700 : 5),
   run(fake: FakeShopifyWriteUpstream, variables) {
     const ids = Array.isArray(variables.lineItemIds) ? variables.lineItemIds : []
     const lineItems = ids.map(id => {
@@ -69,7 +89,9 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
       return null
     })
     const order = typeof variables.orderId === 'string' ? fake.refundOrders.get(variables.orderId) : undefined
-    if (!order) return { order: null, lineItems }
+    const asksReturns = 'returns' in variables
+    if (!order) return { order: null, lineItems, ...(asksReturns ? { returned: null } : {}) }
+    const returns = fake.returns.filter(r => r.orderId === order.id)
     const shipping = variables.shippingAmount === null ? 0 : parseCents(variables.shippingAmount)
     // Shopify's suggestion of lines past what's left refunds what's left; the fake answers nothing to refund instead.
     const total = shipping === null ? null : refundOf(order, { lines: asLines(variables.refundLineItems), shippingMinor: shipping })
@@ -79,6 +101,7 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
     return {
       order: {
         id: order.id,
+        ...(asksReturns ? { returnStatus: returnStatusOf(returns) } : {}),
         currencyCode: fake.currency,
         presentmentCurrencyCode: order.presentmentCurrency,
         suggestedRefund: {
@@ -91,6 +114,14 @@ export const fakeRefundSuggestion: FakeWriteOp<'shopify.refund.suggestion'> = {
         },
       },
       lineItems,
+      ...(asksReturns ? { returned: { returns: page(returns, variables.returns, r => ({
+        reverseFulfillmentOrders: page([r], variables.reverse, () => ({
+          lineItems: page(r.lines, variables.reverseLines, l => ({
+            fulfillmentLineItem: { lineItem: { id: orderLineOf(l) } },
+            dispositions: l.disposed > 0 ? [{ quantity: l.disposed, type: l.disposedAs ?? 'RESTOCKED' }] : [],
+          })),
+        })),
+      })) } } : {}),
     }
   },
 }

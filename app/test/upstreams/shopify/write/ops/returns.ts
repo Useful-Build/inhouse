@@ -9,6 +9,8 @@ import { obj, userError, type FakeWriteOp } from './types.js'
 const page = (nodes: unknown[]) => ({ nodes, pageInfo: { hasNextPage: false } })
 const keys = (v: Record<string, unknown>) => Object.keys(v).sort().join()
 const left = (l: FakeReturn['lines'][number]) => l.quantity - l.processed
+/** The order line a return line's units came from. */
+export const orderLineOf = (l: FakeReturn['lines'][number]) => l.item ?? l.fulfilled.replace('FulfillmentLineItem', 'LineItem')
 /** The order as the returns lookups know it: one the store holds, with or without returns. */
 const known = (fake: FakeShopifyWriteUpstream, id: unknown) => fake.orders.has(String(id)) || fake.returns.some(r => r.orderId === id)
 
@@ -58,7 +60,7 @@ export const fakeOrderReturnLines: FakeWriteOp<'shopify.order.return_lines'> = {
       })),
       returns: page(fake.returns.filter(r => r.orderId === v.id).map(r => ({
         id: r.id, name: r.name, status: r.status,
-        returnLineItems: page(r.lines.map(l => ({ id: l.id, processableQuantity: left(l), unprocessedQuantity: left(l), fulfillmentLineItem: { id: l.fulfilled, lineItem: { id: l.item ?? l.fulfilled.replace('FulfillmentLineItem', 'LineItem') } } }))),
+        returnLineItems: page(r.lines.map(l => ({ id: l.id, processableQuantity: left(l), unprocessedQuantity: left(l), fulfillmentLineItem: { id: l.fulfilled, lineItem: { id: orderLineOf(l) } } }))),
         reverseFulfillmentOrders: page([{
           lineItems: page(r.lines.map(l => ({ id: l.reverseId, totalQuantity: l.quantity, fulfillmentLineItem: { id: l.fulfilled }, dispositions: l.disposed > 0 ? [{ quantity: l.disposed }] : [] }))),
         }]),

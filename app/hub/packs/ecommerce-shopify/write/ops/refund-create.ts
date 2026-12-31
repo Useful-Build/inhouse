@@ -20,6 +20,8 @@
 //    - a line to restock isn't as the person approved it (`shipping_changed`): the card said a cancel or a return
 //      (`restockAs`), and which one Shopify is told follows what has shipped by the time of the send. A cancel that went
 //      out as a return would refund a parcel on its way and count units back that have left.
+//    - a line to restock as a return has units a return already put back in stock (`restocked_by_return`), or the order's
+//      returns can't all be read (`returns_uncounted`): see `returnProblem`. ops/returns.ts refuses the other order.
 //    The same check answers for the card before anyone is asked (`refundFacts`), with each line's name and each payment.
 //    Each payment says whether it was manual (cash on delivery, a bank transfer, "Mark as paid"): Shopify only records a
 //    refund to one and moves no money, so the card and the answer's `ref` say someone has to pay it by hand. It's Shopify's
@@ -32,6 +34,14 @@
 // The answer is `ok` only when the refund came back with exactly the approved amount; a refund that came back with
 // another is unclear (`sent: 'unknown'`), never `ok` and never `'no'`. So is a user error not tied to an input field
 // (`field: null`), the shape of Shopify's idempotency errors: a refund under the same key may be running or done.
+// Docs read 2026-12-31 (Admin GraphQL 2026-10), for the order's returns:
+// - https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Order (`returns`; `returnStatus`, which needs no more than
+//   the order does) and .../enums/OrderReturnStatus (`NO_RETURN`: "No items in the order were returned")
+// - https://shopify.dev/docs/api/admin-graphql/2026-10/objects/Return, .../objects/ReverseFulfillmentOrder,
+//   .../objects/ReverseFulfillmentOrderLineItem (`dispositions`; `fulfillmentLineItem` can be null) and
+//   .../objects/ReverseFulfillmentOrderDisposition (`quantity`, `type`): each requires `read_returns`
+// - https://shopify.dev/docs/api/admin-graphql/2026-10/enums/ReverseFulfillmentOrderDispositionType (`RESTOCKED`: "An item
+//   that was restocked"; the others put nothing back) and .../objects/FulfillmentLineItem (`lineItem`)
 import { z } from 'zod'
 import { CARD_FACTS_CAPS } from '../../../../index/contract'
 import type { CardLineFacts, CardPaymentFacts, CardRefundFacts, RefundAsk, RefundProblem } from '../../../../index/contract'
@@ -39,7 +49,7 @@ import { hubError, lookupError } from '../../../../index/errors'
 import { cap } from '../../shape'
 import { writeErr } from '../provider'
 import { CURRENCY_CODE, fromMinor, isKnownCurrency, toMinor } from './money'
-import type { MutationDoc } from '../provider'
+import type { LookupDoc } from '../provider'
 import { orderUnseen, rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
 
 const ORDER_GID = /^gid:\/\/shopify\/Order\/([1-9]\d{0,19})$/
@@ -73,9 +83,49 @@ export type RefundCreateArgs = z.infer<typeof RefundCreateArgsSchema>
 type RestockType = 'NO_RESTOCK' | 'RETURN' | 'CANCEL'
 type Looked = { transactions: { parentId: string; gateway: string; amount: string }[]; payments: CardPaymentFacts[]; restockTypes: RestockType[] }
 
-export const REFUND_LOOKUP_QUERY = `query RefundSuggestion($orderId: ID!, $refundLineItems: [RefundLineItemInput!]!, $shippingAmount: Money, $lineItemIds: [ID!]!) {
+/** As many as processing a return reads (ops/returns.ts); with 50 lines to refund the query stays under Shopify's 1,000 points. */
+const RETURN_PAGES = { returns: 5, reverse: 2, reverseLines: 15 } as const
+/**
+ * Shopify shows returns only to a grant with `read_returns`, which a store may not have given. They sit in a root of their
+ * own, so a denied one costs only itself (`optionalRoot`), and only a refund with a restock asks for them.
+ */
+const RETURNED = `
+  returned: order(id: $orderId) {
+    returns(first: $returns) {
+      nodes {
+        reverseFulfillmentOrders(first: $reverse) {
+          nodes {
+            lineItems(first: $reverseLines) {
+              nodes {
+                fulfillmentLineItem {
+                  lineItem {
+                    id
+                  }
+                }
+                dispositions {
+                  quantity
+                  type
+                }
+              }
+              pageInfo {
+                hasNextPage
+              }
+            }
+          }
+          pageInfo {
+            hasNextPage
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+      }
+    }
+  }`
+
+const lookupQuery = (restock: boolean) => `query RefundSuggestion($orderId: ID!, $refundLineItems: [RefundLineItemInput!]!, $shippingAmount: Money, $lineItemIds: [ID!]!${restock ? ', $returns: Int!, $reverse: Int!, $reverseLines: Int!' : ''}) {
   order(id: $orderId) {
-    id
+    id${restock ? '\n    returnStatus' : ''}
     currencyCode
     presentmentCurrencyCode
     suggestedRefund(refundLineItems: $refundLineItems, shippingAmount: $shippingAmount) {
@@ -119,8 +169,8 @@ export const REFUND_LOOKUP_QUERY = `query RefundSuggestion($orderId: ID!, $refun
       refundableQuantity
       unfulfilledQuantity
     }
-  }
-}`
+  }${restock ? RETURNED : ''}
+}` as const
 
 export const REFUND_CREATE_MUTATION = `mutation RefundCreate($input: RefundInput!, $idempotencyKey: String!) {
   refundCreate(input: $input) @idempotent(key: $idempotencyKey) {
@@ -185,6 +235,41 @@ export function refundFacts(data: Record<string, unknown>, a: RefundAsk): CardRe
 /** How much of a refund Shopify only records, for someone to pay by hand, in minor units. */
 const byHand = (payments: readonly CardPaymentFacts[]) => payments.reduce((sum, p) => sum + (p.manual ? p.minor : 0), 0)
 
+const zPage = <T extends z.ZodType>(node: T) => z.object({ nodes: z.array(node), pageInfo: z.object({ hasNextPage: z.boolean() }) })
+const zReturned = z.object({
+  returns: zPage(z.object({
+    reverseFulfillmentOrders: zPage(z.object({
+      lineItems: zPage(z.object({
+        fulfillmentLineItem: z.object({ lineItem: z.object({ id: z.string() }) }).nullable(),
+        dispositions: z.array(z.object({ quantity: z.number().int().min(0), type: z.string() })),
+      })),
+    })),
+  })),
+})
+
+/**
+ * Whether a return may already have put the units of these lines back in stock, so that a restock would add them twice.
+ *
+ * It goes by the order line, not by a count: processing a return leaves `refundableQuantity` as it was, and neither the
+ * refund nor Shopify says whether the units meant are the returned ones or others of that line. So any unit of the line a
+ * return restocked refuses the whole line, as ops/returns.ts does the other way round. What counts is the restock itself
+ * (`RESTOCKED`), never the return's status: a return still waiting, or one closed with nothing put back, stops nothing.
+ */
+function returnProblem(data: Record<string, unknown>, order: Record<string, unknown>, lineIds: readonly string[]): RefundProblem | null {
+  const read = zReturned.safeParse(data.returned)
+  // The returns weren't shown (no `read_returns`): only an order Shopify says has none is known to be safe.
+  if (!read.success) return order.returnStatus === 'NO_RETURN' ? null : 'returns_uncounted'
+  const { returns } = read.data
+  // None shown, though the order says it has some: the two disagree, so nothing is known.
+  if (returns.nodes.length === 0 && order.returnStatus !== 'NO_RETURN') return 'returns_uncounted'
+  const reverse = returns.nodes.map(r => r.reverseFulfillmentOrders)
+  const lines = reverse.flatMap(o => o.nodes.map(n => n.lineItems))
+  const restocked = lines.flatMap(l => l.nodes).filter(l => l.dispositions.some(d => d.type === 'RESTOCKED' && d.quantity > 0)).map(l => l.fulfillmentLineItem?.lineItem.id)
+  if (restocked.some(id => id !== undefined && lineIds.includes(id))) return 'restocked_by_return'
+  // A page that was cut, or restocked units Shopify ties to no line, may hide these very units.
+  return restocked.includes(undefined) || [returns, ...reverse, ...lines].some(p => p.pageInfo.hasNextPage) ? 'returns_uncounted' : null
+}
+
 function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
   const currency = a.amount.currency
   const order = obj(data.order)
@@ -238,19 +323,24 @@ function checkRefund(data: Record<string, unknown>, a: RefundAsk): Checked {
       if (l.restockAs !== undefined && l.restockAs !== now) return no('shipping_changed')
       restockTypes.push(now === 'return' ? 'RETURN' : 'CANCEL')
     }
+    // A cancel puts back units that never shipped, which no return can hold.
+    const back = a.lines.filter((_, i) => restockTypes[i] === 'RETURN').map(l => l.lineItemId)
+    const returned = back.length === 0 ? null : returnProblem(data, order, back)
+    if (returned !== null) return no(returned)
   }
   return { ok: true, value: { transactions, payments, restockTypes } }
 }
 
-export const refundLookup = (a: RefundAsk): MutationDoc => ({
-  query: REFUND_LOOKUP_QUERY,
-  variables: {
+export const refundLookup = (a: RefundAsk): LookupDoc => {
+  const query = lookupQuery(a.restock)
+  const variables = {
     orderId: a.orderId,
     refundLineItems: a.lines.map(l => ({ lineItemId: l.lineItemId, quantity: l.quantity })),
     shippingAmount: a.shippingMinor === undefined ? null : fromMinor(a.shippingMinor, a.amount.currency),
     lineItemIds: a.lines.map(l => l.lineItemId),
-  },
-})
+  }
+  return a.restock ? { query, variables: { ...variables, ...RETURN_PAGES }, optionalRoot: 'returned' } : { query, variables }
+}
 
 export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
   key: 'shopify.refund.create',
