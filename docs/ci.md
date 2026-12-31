@@ -30,6 +30,12 @@ The `proof` job runs beside `changes` on every event (`app/scripts/ci-proof.mjs`
 - The scorecard counts a run whose proof job carried test ids as `proven`, with its own push-to-green row.
 - Renaming or adding a job the proof skips: update `FULL_JOBS` in `app/scripts/ci-proof.mjs` (by display name). Its tests fail until it names every such job in `ci.yml`, since a name it doesn't know would stop every hit, and a job it doesn't check could let a run that skipped it count as a whole-suite pass.
 
+## Deploys and versions
+
+`deploy.yml` deploys the demo on every merge and writes the commit and Worker version id to the run's summary. No
+workflow makes a tag or a GitHub Release: a version `vX.Y.Z` is cut by hand after house QA passes (`VERIFY.md` §5,
+[0042](decisions/0042-semver-releases-after-house-qa.md)).
+
 ## Sandbox deploy
 
 Container features (chats, routines, evals): local test build cannot run container Bash. Deploy to sandbox via `gh workflow run sandbox-test-deploy -f pr=<N> -f sha=<full-sha>` (this repo, GitHub's hosted runners; PRs run in parallel). By default it runs the agent set after drain and warm-up: every `e2e/api` and `e2e/real` spec that calls `needsContainer()` or `test.skip(!process.env.E2E_TEST_BUILD_REMOTE, ...)`, found at the PR head (minus `brand-skills`, whose container block skips on a deployed build); write a new deploy-only gate in one of those two forms, or the run fails, and tag that test (or its describe) `{ tag: '@remote' }`: every `@remote` test in the files run must run there, not skip, and the gated files must be exactly the tagged ones, and each gate must sit in a tagged test or describe (`needsContainer()` also throws on an untagged test anywhere). The run's summary lists the executed ids, the skip reasons and where the time went (image, deploy wait, migrate, warm-up, specs). Only `-f full=true` equals the old ops run; `-f only="api/runs.spec.ts real/stream-words.spec.ts"` narrows it, `-f full=true` runs every api and real spec, `-f specs=false` only deploys. It sets `E2E_TEST_BUILD_REMOTE=1`, `BASE_URL` and `TEST_ISSUER_PRIVATE_JWK_FILE` itself. `sandbox-test-deploy-cleanup.yml` deletes the deployment when the PR closes. After a failure, dispatch again rather than re-running. Ship recordings and the morning check still run from the ops repo (`gh workflow run test-deploy -R Useful-Build/inhouse-ops -f pr=<N> -f sha=<full-sha> -f containers=true [-f ship_spec=<file>]`); don't dispatch both repos for the same PR at once. Paid real-model runs require Wasim's OK.
