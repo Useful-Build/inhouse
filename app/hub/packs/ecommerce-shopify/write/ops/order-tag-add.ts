@@ -9,5 +9,5 @@ export const orderTagAdd: ShopifyWriteOp<ShopifyOrderTagsArgs> = {
   idempotent: false,
   args: ShopifyOrderTagsArgsSchema,
   document: a => tagsDocument({ operation: 'OrderTagsAdd', field: 'tagsAdd' }, a),
-  read: (data, a) => readTags(data, a, ''),
+  read: (data, a, _looked, granted) => readTags(data, a, '', granted),
 }
