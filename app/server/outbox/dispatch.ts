@@ -45,7 +45,7 @@ import { rowToSend } from './group/read.ts'
 import { cardIdOf } from './group/sql.ts'
 import { notifyLapsed, stopRestStmts } from './group/stop.ts'
 import { claimStmt, lapseStmts, whyRefused } from './claim.ts'
-import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
+import { actingOf, ASKER_ADMIN, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
 import type { SendOutcome } from './hub-call.ts'
 import { notifyAll, outboxNotifier } from './notify.ts'
 import type { OutboxNotice, OutboxNotifier } from './notify.ts'
@@ -160,7 +160,7 @@ const SYSTEM = 'm_system'
  * the claim just checked; every Shopify write names the store it was approved for (`expect.shop`). `idempotencyKey`
  * (Stage 1 M3, N21): `<actionId>:1` for a single action, the same on every attempt.
  */
-export function writeRequest(row: OutboxActionRow, requestId: string, bot: SlackMessage | null = null): WriteRequest {
+export function writeRequest(row: OutboxActionRow & { asker_admin?: 0 | 1 }, requestId: string, bot: SlackMessage | null = null): WriteRequest {
   if (row.operation === OWN_OPERATION) throw new Error(`outbox: Inhouse's own action never goes to the hub (${row.id})`)
   const args = JSON.parse(row.args_json) as Record<string, unknown>
   const scope = JSON.parse(row.scope_json) as Record<string, string>
@@ -179,7 +179,7 @@ export function writeRequest(row: OutboxActionRow, requestId: string, bot: Slack
  * What carries out this row once it's claimed: the hub's write, or this object for Inhouse's own operation. Null when this
  * build has neither. Throws on a row the hub can't be asked for (`writeRequest`).
  */
-function callOf(d: Pick<DispatchDeps, 'hub' | 'own' | 'requestId'>, row: OutboxActionRow, bot: SlackMessage | null): (() => Promise<unknown>) | null {
+function callOf(d: Pick<DispatchDeps, 'hub' | 'own' | 'requestId'>, row: OutboxActionRow & { asker_admin?: 0 | 1 }, bot: SlackMessage | null): (() => Promise<unknown>) | null {
   const { hub, own } = d
   if (row.operation === OWN_OPERATION) return own === undefined ? null : () => own(row)
   const req = writeRequest(row, d.requestId, bot)
@@ -333,7 +333,7 @@ async function sendOne(taskFor: string, deps: DispatchDeps, span: Parameters<typ
   const gen = d.gate.pauseGen
   const stamp = writeStamp(d.requestId)
   await runBatch(db, [claimStmt({ actionId, nowMs, pauseGen: gen, stamp })])
-  const claimed = await first<OutboxActionRow>(db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
+  const claimed = await first<OutboxActionRow & { asker_admin: 0 | 1 }>(db, stmt(`SELECT *, ${ASKER_ADMIN} FROM outbox_actions WHERE id = ?`, actionId))
   if (!claimed || claimed.stamp !== stamp) {
     if (!claimed) return { kind: 'not_claimed' }
     const why = await whyRefused(db, claimed, nowMs, gen)

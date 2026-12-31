@@ -107,7 +107,8 @@ describe('expectOf by connector', () => {
 
 describe('the member a write acts for', () => {
   it('its asker, a person; the routine principal names no one (no personal connection is written to)', () => {
-    expect(actingOf({ asked_by: 'm_asker' })).toEqual({ actingMemberId: 'm_asker' })
-    expect(actingOf({ asked_by: 'm_system' })).toEqual({})
+    expect(actingOf({ asked_by: 'm_asker', asker_admin: 1 })).toEqual({ actingMemberId: 'm_asker' })
+    expect(actingOf({ asked_by: 'm_asker', asker_admin: 0 })).toEqual({})
+    expect(actingOf({ asked_by: 'm_system', asker_admin: 0 })).toEqual({})
   })
 })

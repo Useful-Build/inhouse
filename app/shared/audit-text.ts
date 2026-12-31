@@ -151,6 +151,7 @@ const FAILED: Record<string, string> = {
   scope_mismatch: 'the connection’s permissions don’t match what this needs, which an Admin can fix', upstream_rejected: 'the tool refused it', upstream_unavailable: 'the tool couldn’t be reached', upstream_malformed: 'the tool’s answer wasn’t in a form we accept',
   rate_limited: 'the tool asked to slow down', connect_stale: 'the tool’s connection changed', invalid_args: 'the tool refused the details',
   definition_changed: 'the tool changed since it was reviewed', needs_key: 'the tool needs a new key', leak: 'it carried another tool’s data',
+  unknown_tool: 'the tool can’t be used for this any more',
 }
 /** Why a send failed, in our own words for its closed code: Activity's line and an action's resume turn say the same. */
 export const failedWhy = (code: string): string => FAILED[code] ?? 'the tool couldn’t do it'

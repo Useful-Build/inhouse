@@ -2,7 +2,8 @@
 // migrations with a fake hub. Ways it can fail, written down first:
 //  1. the connection stays, or a card on it is handed to the Admins instead of withdrawn;
 //  2. an Admin who demotes themselves can no longer write "Members can use changes", and the removal stops half done;
-//  3. a hub that fails midway leaves a card another Admin may approve, says nothing, or is never tried again;
+//  3. a hub that fails midway, or a removal that stops after the hub's part, leaves a card another Admin may approve, says
+//     nothing, or is never finished;
 //  4. a promotion, a refused demotion or a role they already have removes something, or a team tool they connected goes.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -91,6 +92,14 @@ async function roleTo(role: 'admin' | 'member', o: { by?: string; id?: string; h
   const r = await changeMemberRole({ ...c, env: bindings } as unknown as Parameters<typeof changeMemberRole>[0])
   return { status: r.status, body: await r.json(), told }
 }
+/** An Admin's load of the Tools list: the sync, then the retry. */
+async function load(): Promise<void> {
+  const synced = await stores.toolConnections.sync({ hub, requestId: uniq(), now: () => T + 1, log: () => {} })
+  if (!synced.ok) throw new Error('the sync failed')
+  const { c } = ctx(stores, personPrincipal(boss, 'admin'), { path: '/api/tools', nowMs: T })
+  const env = { HUB_CONNECT: hub, BRAND_AGENT: { getByName: () => ({ actionChanged: async () => {} }) } }
+  await removeLeftConnections({ ...c, env } as unknown as Parameters<typeof removeLeftConnections>[0], synced.listed.map(l => l.hub), synced.unreadable)
+}
 const mark = async (ids: string[]) => {
   const now = (await stores.settings.list('brand', 'brand')).find(r => r.key === MEMBERS_APPROVE_SETTING)
   expect(await stores.settings.write({ owner: 'brand', scope: 'brand', key: MEMBERS_APPROVE_SETTING, value: ids.join('\n'), ifRev: now?.rev ?? 0 }, { actorId: boss, requestId: uniq(), nowMs: T })).toHaveProperty('ok')
@@ -142,11 +151,35 @@ describe('making an Admin a Member removes their own connections', () => {
     expect(held.has(own)).toBe(true)
     expect(await cardNow(waiting)).toEqual(WITHDRAWN)
     const since = await lastLineId(db)
-    const { c } = ctx(stores, personPrincipal(boss, 'admin'), { path: '/api/tools', nowMs: T })
-    const load = { ...c, env: { HUB_CONNECT: hub, BRAND_AGENT: { getByName: () => ({ actionChanged: async () => {} }) } } } as unknown as Parameters<typeof removeLeftConnections>[0]
-    await removeLeftConnections(load, [...held.values()])
+    await load()
     expect(removes).toEqual([own])
     expect(await linesFor(since, own)).toEqual([['connection.removed', boss, { accountId: own, revoked: true, retry: true }]])
+  })
+
+  it.each(['the hub\'s index entry stays', 'the product\'s own write fails'] as const)('a removal that stops after the hub let the connection go (%s): the next Admin load finishes it once, with its one line', async what => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const removed = stores.toolConnections.removed
+    const half: Hub = what === 'the product\'s own write fails' ? hub : { ...hub, removeConnection: async (scope, req) => { await hub.removeConnection(scope, req); return down() } }
+    if (half === hub) stores.toolConnections.removed = async () => { throw new Error('D1 fell over') }
+    try {
+      expect((await roleTo('member', { hub: half })).status).toBe(200)
+    } finally {
+      stores.toolConnections.removed = removed
+    }
+    expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connection_left', memberId: ada }))
+    err.mockRestore()
+    expect(held.has(own)).toBe(false)
+    const late = await card(own, ada)
+    const since = await lastLineId(db)
+    // The load's sync first: the hub lists the connection no more, so the copy says absent.
+    await load()
+    expect(await removedMark(own)).toBe('removed')
+    expect(await cardNow(late)).toEqual(WITHDRAWN)
+    expect(removes).toEqual([own, own])
+    await load()
+    expect(removes).toEqual([own, own])
+    expect(await linesFor(since, own)).toEqual([['connection.removed', boss, { accountId: own, revoked: true, retry: true }]])
+    for (const id of [team, others]) expect(await removedMark(id)).toBeNull()
   })
 
   it('a copy that doesn\'t know the owner yet: the card ends when the hub removes the connection', async () => {

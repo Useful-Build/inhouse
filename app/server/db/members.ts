@@ -266,6 +266,18 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
       return rows.map(r => r.id)
     },
 
+    /**
+     * The personal connections whose removal the copy never saw finish, of people who may hold none (removed, or a Member):
+     * every row but a `removed` one. `absent` counts: a remove that stopped after the hub's tombstone leaves the hub's
+     * list, so the sync marks the row absent, with no history line and its cards and grants still there.
+     */
+    unfinishedRemovals(): Promise<{ account_id: string; owner: string }[]> {
+      return all<{ account_id: string; owner: string }>(db, stmt(
+        `SELECT t.account_id, t.owner FROM tool_connections t JOIN members m ON m.id = t.owner
+         WHERE t.owner_known = 1 AND t.removed IS NOT 'removed' AND m.kind = 'person' AND (m.status = 'removed' OR m.role = 'member') ORDER BY t.account_id`,
+      ))
+    },
+
     /** Invite: 409 `already_member` while an open row has the email; else re-invite the latest removed row, or a new one. */
     async invite(input: InviteInput, at: At): Promise<{ ok: MemberRecord; reinvited: boolean } | { refused: 'already_member' | 'not_admin' }> {
       const email = input.email.trim().toLowerCase()

@@ -1427,11 +1427,14 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             says whose each is (one it can't read now goes when the copy names the member its owner), and a failure is
             logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. Making an Admin a
             Member (route 5) removes theirs the same way, since only an Admin may hold one: their waiting and approved
-            cards on those connections are withdrawn with the role change itself, never handed to the Admins, even while
-            the hub can't be reached; a team tool they connected stays, and its cards go to the Admins. It finishes for
+            cards on those connections are withdrawn with the role change itself (one the copy doesn't know the owner of
+            yet is handed to the Admins until the hub's removal lands), and nothing new is sent on a connection of
+            someone who isn't an active Admin: a Member's agent isn't offered its changes, and a card an Admin approves
+            all the same ends "It didn't go out."; a team tool they connected stays, and its cards go to the Admins. It finishes for
             an Admin who demotes themselves too, whose "Members can use changes" mark on it may stay behind: it covers
             nothing, and a later connection of that name starts unmarked. One left behind is removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
-            (including a connection the hub listed but couldn't read now when the copy names the member its owner),
+            (including a connection the hub listed but couldn't read now when the copy names the member its owner, and one a removal
+            left half done, gone from the hub's list with no history line yet),
             and removes any whose owner is removed or a Member (a Member's load, or an owner who is an Admin again,
             changes nothing); its `connection.removed` line carries `retry: true` and reads as finishing one whose owner
             left or is no longer an admin,
@@ -1459,7 +1462,8 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             a leftover the hub lists unreadable), server/api/tool-connections/demotion.test.ts (a demoted Admin's go and
             their cards are withdrawn, by another Admin and by themselves, and with the hub failing midway; a promotion
             removes nothing),
-            server/outbox/members-approve.test.ts (no other Admin can approve or send a demoted Admin's own),
+            server/outbox/members-approve.test.ts (no other Admin can approve or send a demoted Admin's own, a card
+            already with the Admins included), server/egress/acting-writes.test.ts (a Member isn't offered its writes),
             shared/audit-text.test.ts (the retry's words),
             server/db/connector-accounts.test.ts (the pause line off its index),
             src/screens/tools/connect/who-uses.test.ts,
@@ -1468,8 +1472,10 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
             drives Only me end to end; a personal
-            connection whose removal the hub refused stays until the next Admin load of the Tools list, no screen
-            says so, and until then the demoted owner can still use it; the demo keeps a tool made there with Just me
+            connection whose removal the hub refused stays, with its stored sign-in, until the next Admin load of the
+            Tools list, and no screen says so: until then nothing can be sent on it, but its demoted owner's agent can
+            still read through it, and the prompt may still name it as one that takes changes; an owner made an Admin again
+            while the removal is under way still loses it and connects it again; the demo keeps a tool made there with Just me
             when its owner is demoted; Members connecting
             their own tools comes with the Gmail build
 

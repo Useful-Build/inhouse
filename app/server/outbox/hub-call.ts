@@ -8,7 +8,6 @@ import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ToolMediaSchema, toolMediaOf, ToolPicturesSchema, type ToolMedia } from '../../shared/protocol/tool-media.ts'
 import { safeError } from '../safe-error.ts'
-import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { operationEntry } from './operations/index.ts'
 import type { OperationConnector, WriteOperationKey } from './operations/types.ts'
 import { missingScopeOf } from '../../shared/missing-scope.ts'
@@ -115,12 +114,18 @@ export function requestArgs(operation: WriteOperationKey, scope: Record<string, 
 }
 
 
+/** Whether the row's asker is an active Admin now, as a column of a read of `outbox_actions`. */
+export const ASKER_ADMIN = `EXISTS (SELECT 1 FROM members oam WHERE oam.id = outbox_actions.asked_by AND oam.kind = 'person'
+  AND oam.status = 'active' AND oam.role = 'admin') AS asker_admin`
+
 /**
- * The member a write acts for: its asker, a person (a routine's asker is its creator). The hub sends a personal
- * connection's write only when this is its owner; the list the write was proposed from held only the run's own.
+ * The member a write acts for: its asker (a routine's is its creator), only while they're an active Admin (`ASKER_ADMIN`,
+ * read with the claimed row). The hub sends a personal connection's write only when this is its owner, so naming no one
+ * stops one whose owner was made a Member, whoever approved it and whenever; a team connection's write doesn't read it.
  */
-export const actingOf = (row: { asked_by: string }): { actingMemberId?: string } =>
-  row.asked_by !== SYSTEM_MEMBER_ID ? { actingMemberId: row.asked_by } : {}
+export const actingOf = (row: { asked_by: string; asker_admin?: 0 | 1 }): { actingMemberId?: string } =>
+  row.asker_admin === 1 ? { actingMemberId: row.asked_by } : {}
+
 /**
  * What the hub is asked to check: the account generation the write was approved on and, for every Shopify operation, the
  * store it was approved for (`expect.shop`, its scope; M2-G): the hub refuses when its write app points at another store.

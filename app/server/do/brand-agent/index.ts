@@ -56,7 +56,7 @@ import { summaryMayDiffer } from '../../slack/summary-redraw.ts'
 import { armStopAfterBatch, currentTimings, isolateId, loadTestControls, runAlarmNow, seedCursor, setTimings } from '@test-controls'
 import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
-import { actingMemberFor } from '../../routines/acting.ts'
+import { actingFor } from '../../routines/acting.ts'
 import { createRunTokens } from './tokens.ts'
 import { safeError } from '../../safe-error.ts'
 import { withSpan } from '../../trace/span.ts'
@@ -151,9 +151,13 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         sql, scheduler: sched, tokens, ports: this.ports, now, db: env.DB,
         // The turn's prompt and what its tool servers list, both from the copy, side by side.
         systemPrompt: async (turnId, web, run) => {
+          const acting = run === undefined ? null : actingFor(env.DB, run)
           const [prompt, toolStamp] = await Promise.all([
             turnSystemPrompt(turnPromptDeps(env, run ?? null, undefined, this.promptCopy.reads()), turnId, web),
-            run === undefined ? undefined : this.promptCopy.toolStamp(run, env.CF_VERSION_METADATA.id, () => chosenForLists(env.DB), () => actingMemberFor(env.DB, run)),
+            // Whether they may write through a connection of their own is in the stamp: a role change lists the tools again.
+            run === undefined || acting === null ? undefined : this.promptCopy.toolStamp(
+              run, env.CF_VERSION_METADATA.id, async () => ({ ...await chosenForLists(env.DB), ownWrites: (await acting).writes !== null }), async () => (await acting).reads,
+            ),
           ])
           return { ...prompt, ...(toolStamp === undefined ? {} : { toolStamp }) }
         },

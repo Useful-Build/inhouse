@@ -37,7 +37,7 @@ import { safeError } from '../../safe-error.ts'
 import { CHAT_KEPT, lapseStmts, SHOP_KEPT, whyRefused } from '../claim.ts'
 import type { ClaimRefusal } from '../claim.ts'
 import type { DispatchDeps } from '../dispatch.ts'
-import { actingOf, expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
+import { expectOf, failedJson, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
 import { resultOf } from '../gate.ts'
 import { notifyAll } from '../notify.ts'
@@ -139,7 +139,7 @@ async function whyItemRefused(db: D1Database, batch: OutboxActionRow, item: Outb
   return whyRefused(db, asItsCall, nowMs, pauseGen)
 }
 
-/** One batch item's write request (step 2c). */
+/** One batch item's write request (step 2c). It names no acting member: only a connected tool's write needs one, and those never collect. */
 export function itemRequest(batch: OutboxActionRow, item: OutboxItemRow): WriteRequest {
   if (batch.operation === OWN_OPERATION) throw new Error(`outbox: Inhouse's own action never collects (${batch.id})`)
   if (batch.approved_upto === null) throw new Error(`outbox: batch ${batch.id} has no approval to send under`)
@@ -151,7 +151,6 @@ export function itemRequest(batch: OutboxActionRow, item: OutboxItemRow): WriteR
     args: requestArgs(batch.operation, scope, JSON.parse(item.args_json) as Record<string, unknown>),
     item: { n: item.n, of: batch.approved_upto },
     idempotencyKey: `${batch.id}:${item.n}`,
-    ...actingOf(batch),
   }
 }
 
