@@ -1,7 +1,7 @@
 // The confirm (P8a R; plan "A restore, step by step", end of step 5): the only way a restore becomes `restored`. It
 // refuses unless every reconcile step is done with no refusal (the outbox hold included: a record from before the hold
-// existed says `p8b_pending` and is refused) and nothing was logged in the deletion log since the replay read it. It is
-// also the only thing that clears the outbox's restore hold, in the batch of its audit line. Who: the actor and
+// existed says `p8b_pending` and is refused), no audit line was lost with the live database, and nothing was logged in the
+// deletion log since the replay read it. It is also the only thing that clears the outbox's restore hold, in the batch of its audit line. Who: the actor and
 // `approvedBy` are each an active Admin in the restored database, the same person or two; the runbook has the
 // approval in writing before the confirm runs. Only when the restored database has no active Admin at all (the restore
 // removed or demoted the last one, which would otherwise deadlock it) are both the service row `m_system`, and ops sends
@@ -43,6 +43,10 @@ export async function confirmRestore(deps: ConfirmDeps): Promise<ConfirmResult> 
   const r = record.reconcile
   if (r === null || r.refusal !== null) return { refused: 'not_reconciled: audit', record }
   for (const step of ['fts', 'audit', 'members', 'outbox', 'replay'] as const) if (r[step] === null || r[step] === 'p8b_pending') return { refused: `not_reconciled: ${step}`, record }
+  // A removal or a demotion among the lost lines wasn't applied, so whoever it names has their old access here and would
+  // pass the Admin check below. `checkBeforeSwitch` can't pass either while the live log is ahead of the last copy.
+  const gap = r.audit?.gap ?? null
+  if (gap !== null) return { refused: `members_unreviewed: the audit lines after ${gap.afterId} are lost, and removals and role changes with them. Review the member list, then follow "Lost audit lines" in the runbook`, record }
   const replay = r.replay as NonNullable<typeof r.replay>
   // A deletion logged after the replay read the log would be lost: the reconcile must run again first.
   const after = replay.throughKey ?? watermarkStart(replay.watermarkMs)

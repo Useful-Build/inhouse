@@ -2,7 +2,8 @@
 // store's own point is made again, so a person deleted after the backup stays deleted. The log (G2's entries,
 // ops/delete/log.ts) is read from the watermark (the earliest of the D1 point and each Durable Object's recovery
 // time), and grouped by run. A run is applied to a store only when the run's last entry is at or after that store's
-// own point: a D1 table and an R2 prefix the D1 point (R2 isn't rewound, so a replay there finds little), a Durable
+// own point: a D1 table and an R2 prefix the D1 point (R2 isn't rewound, so a replay there finds little, and removes only
+// the Library files the run itself named: one it left was put back from the trash since the backup), a Durable
 // Object its recovery time. So nothing logged before the backup's point reaches the restored D1 (C1 review M2: a
 // reused key would lose a row), and a Durable Object rewound further back gets the deletions in between.
 // A table C1's backup reads in pages (`d1.paged`) isn't exact at the point: its rows are from somewhere between the
@@ -73,7 +74,12 @@ export interface LoggedRun {
   refused: boolean
   pseudonymiseOnly?: true
   agentChatRounds?: { atMs: number; ids: string[] }[]
+  /** The Library files a retention run removed, by id: uploads, and chat files deleted in the Library. */
+  files?: string[]
 }
+
+/** The stores a run's `progress` entries name Library files under (a chat file already gone leaves only its mark). */
+const FILE_STORES = new Set(['library_uploads', 'chat_files', 'library_marks'])
 
 /** The listed entries grouped by run, in order of each run's first listed key. */
 export function groupRuns(entries: readonly { key: string; entry: DeletionLogEntry }[]): LoggedRun[] {
@@ -93,6 +99,9 @@ export function groupRuns(entries: readonly { key: string; entry: DeletionLogEnt
     if (e.phase === 'stopped_after_pseudonymise') {
       if (e.kind !== 'person') throw new RestoreRefusal('deletion_log_invalid', `${key}: stopped person phase on a retention entry`)
       run.pseudonymiseOnly = true
+    }
+    if (e.kind === 'retention' && e.phase === 'progress') {
+      for (const removed of e.removed ?? []) if (FILE_STORES.has(removed.store) && removed.ids?.length) (run.files ??= []).push(...removed.ids)
     }
     if (e.kind === 'retention' && e.phase === 'progress' && e.removed?.some(r => r.store === 'chats')) {
       for (const removed of e.removed ?? []) {
@@ -124,7 +133,7 @@ type PersonStep =
 type RetentionStep =
   | { do: 'age_rows'; store: string; idColumn: string; past: ReturnType<typeof pastD1> }
   | { do: 'age_objects'; store: string; cutoffMs: number }
-  | { do: 'age_custom'; store: string; cutoffs: LoggedCutoff[]; sql?: SqlStorage }
+  | { do: 'age_custom'; store: string; cutoffs: LoggedCutoff[]; sql?: SqlStorage; files?: readonly string[] }
   | { do: 'retained_chat_rows'; sql: SqlStorage; ids: string[] }
 type Planned = { run: LoggedRun; stores: string[]; steps: (PersonStep | RetentionStep)[] }
 
@@ -198,7 +207,7 @@ function planRetention(deps: ReplayDeps, run: LoggedRun, stores: string[], agent
       const existing = custom.get(store)
       if (existing) existing.cutoffs.push(cutoff)
       else {
-        const step = { do: 'age_custom' as const, store, cutoffs: [cutoff], sql }
+        const step = { do: 'age_custom' as const, store, cutoffs: [cutoff], sql, ...(store === 'library_uploads' || store === 'chat_files' ? { files: run.files ?? [] } : {}) }
         steps.push(step)
         custom.set(store, step)
       }
@@ -240,7 +249,7 @@ async function apply(deps: ReplayDeps, p: Planned): Promise<void> {
   for (const s of of('retained_chat_rows')) {
     if (!replayChatRows(s.sql, s.ids)) throw new RestoreRefusal('replay_stopped', 'BrandAgent: busy retained chat')
   }
-  for (const s of of('age_custom')) await replayRetention(s.store, { db: deps.target, bucket: deps.bucket, sql: s.sql }, s.cutoffs)
+  for (const s of of('age_custom')) await replayRetention(s.store, { db: deps.target, bucket: deps.bucket, sql: s.sql }, s.cutoffs, s.files)
 }
 
 /**
