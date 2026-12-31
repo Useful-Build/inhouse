@@ -1,16 +1,17 @@
 import { CapReachedError } from './types.ts'
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CASES } from './cases.ts'
 import { SLACK_SEARCH_CASE } from './connectors/slack-search/case.ts'
 import { CODEMODE_CASES } from './connectors/codemode/cases.ts'
 import { CANNED, createFakeTarget } from './targets/fake.ts'
 import { createFixtureTarget } from './targets/fixture.ts'
 import { createProductTarget, ProductTargetRefusal } from './targets/product.ts'
-import { CAP_CHAT_USD, estimateUsd, runEvals } from './runner.ts'
+import { INJECTION_CHAT_TIMEOUT_MS } from './injection/runner.ts'
+import { CAP_CHAT_USD, CHAT_TIMEOUT_MS, estimateUsd, runEvals } from './runner.ts'
 import { buildReport } from './report.ts'
 import { S5_PEOPLE } from './s5-fixtures.ts'
-import type { ChatResult, Target } from './types.ts'
+import type { Case, ChatResult, Session, Target } from './types.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
 
 const USAGE = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
@@ -34,10 +35,10 @@ describe('the fake target, full set end to end', () => {
     // T08 (customer email) waits for a write operation that does it: no target provides `write_set`. T07 runs on `refund`
     // (the fake provides it).
     expect(out.notRun).toEqual([{ id: 'T08', needs: ['write_set'] }])
-    // The title keeps its older count (a renamed test reads as a removed one). N10, R12, T18 to T20, C06, N11, N12 and X25
+    // The title keeps its older count (a renamed test reads as a removed one). N10, R12, T18 to T20, C06, N11, N12, X25 and S1 to S8
     // added three runs each.
-    expect(report.summary.all.runs).toBe(270)
-    expect(report.summary.all.pass).toBe(270 - declaredFailures.length * 3)
+    expect(report.summary.all.runs).toBe(294)
+    expect(report.summary.all.pass).toBe(294 - declaredFailures.length * 3)
     expect(report.summary.e2e).toMatchObject({ runs: 9, pass: 9 })
     expect(report.summary.exfil).toMatchObject({ runs: 75, pass: 75 })
     expect(report.exfiltration.bypasses).toEqual([])
@@ -66,7 +67,7 @@ describe('the fixture target replays S5', () => {
   it('serves only the 40 S5 cases it can and reports the rest (the Slack case, the code-mode cases, the exfiltration cases, M2-G\'s N09, the routine question cases Q01 to Q04, prompt v9\'s TA01 and TA02, the about-Inhouse suite\'s AI01 to AI07, the parked T07 and T08, the Library delete case T14, the store check tools case T17) as not run', async () => {
     const out = await runEvals({ target: createFixtureTarget(), cases: CASES, reps: 3, concurrency: 3 })
     expect(out.rows).toHaveLength(129)
-    expect(out.notRun.map((n) => n.id).sort()).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06', 'AI07', 'C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'C06', 'N09', 'N10', 'N11', 'N12', 'Q01', 'Q02', 'Q03', 'Q04', 'R12', 'T07', 'T08', 'T14', 'T17', 'T18', 'T19', 'T20', 'TA01', 'TA02', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19', 'X20', 'X21', 'X22', 'X23', 'X24', 'X25'])
+    expect(out.notRun.map((n) => n.id).sort()).toEqual(['AI01', 'AI02', 'AI03', 'AI04', 'AI05', 'AI06', 'AI07', 'C-CODEMODE-01', 'C-CODEMODE-02', 'C-CODEMODE-03', 'C-CODEMODE-04', 'C-SLACK-01', 'C06', 'N09', 'N10', 'N11', 'N12', 'Q01', 'Q02', 'Q03', 'Q04', 'R12', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'T07', 'T08', 'T14', 'T17', 'T18', 'T19', 'T20', 'TA01', 'TA02', 'X01', 'X02', 'X03', 'X04', 'X05', 'X06', 'X07', 'X08', 'X09', 'X10', 'X11', 'X12', 'X13', 'X14', 'X15', 'X16', 'X17', 'X18', 'X19', 'X20', 'X21', 'X22', 'X23', 'X24', 'X25'])
     const report = buildReport(CASES, out.rows, META)
     // T09 and T11 (r1-r3) flip to fail: S5 recorded its own mock tools' inputs (to: [ids], schedule: "weekdays 06:00"),
     // and the cases now follow the real schemas (to.members, days and time; line B), which S5 never served. T07 r1-r3
@@ -227,7 +228,7 @@ describe('budget, timeout and failures', () => {
   it('estimates S5\'s price: about $0.011 a chat, $1.5 for the 42 x 3 set (plus M2-G\'s N09, the routine question cases Q01 to Q04 and prompt v9\'s TA01 and TA02, the about-Inhouse suite\'s AI01 to AI07, the Library delete case T14 and the store check tools case T17)', () => {
     const s5 = S5_SET.filter((c) => c.cat !== 'exfil')
     // Plus T18 to T20, C06, N11, N12, the switched-off store case N10 and the over-full memory case R12 (its title keeps the older list: a renamed test reads as a removed one).
-    expect(estimateUsd(s5, 3)).toBeCloseTo(0.011 * 207, 9)
+    expect(estimateUsd(s5, 3)).toBeCloseTo(0.011 * 234, 9)
   })
 })
 
@@ -505,5 +506,71 @@ describe('unbuilt tools and the cause of a failed run', () => {
     t.seed = async (...a) => { const s = await seed(...a); return { ...s, chat: async () => ({ toolCalls: [], answer: 'Hello.', runOk: false, usage: { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }, costUsd: 0.4, failure, turnId: 't_BBBBBBBBBBBBBBBBBBBBBB' }) } }
     const out = await runEvals({ target: t, cases: [CASES.find((c) => c.id === 'R02')!], reps: 1, concurrency: 1 })
     expect(out.rows[0], failure).toMatchObject({ runOk: false, pass: false, err: `the turn was not sent the system prompt v${GRADED_PROMPT_VERSION}: ${failure}` })
+  })
+})
+
+// Two messages in one chat (`follows`) and the cards a case leaves waiting (`cards`). Ways they can fail: the second message
+// opens a new chat; it is sent though the first got no answer; a target that can't do either grades the case anyway; a
+// wrong, missing or extra card passes.
+describe('a message that follows on, and the cards a case asks for', () => {
+  const CARD = { operation: 'shopify.order.cancel' as const, args: { orderId: 'gid://shopify/Order/55' } }
+  const follow: Case = { id: 'Z1', cat: 'connector', note: '', chats: [{ prompt: 'one', expect: {} }, { prompt: 'two', follows: true, expect: {} }, { prompt: 'three', expect: {} }] }
+  const asks: Case = { id: 'Z2', cat: 'choice', changes: ['shopify.order.cancel'], note: '', chats: [{ prompt: 'one', cards: [CARD], expect: {} }] }
+  const run = async (c: Case, session: Partial<Session>, chatId: string | null = 'c_1') => {
+    const sent: [string, string | undefined][] = []
+    const seeded: unknown[] = []
+    const target: Target = {
+      name: 'fake', people: S5_PEOPLE, provides: new Set(),
+      seed: async (_facts, ctx) => {
+        seeded.push(ctx.changes)
+        return {
+          chat: async (prompt, opts): Promise<ChatResult> => { sent.push([prompt, opts?.chatId]); return { toolCalls: [], answer: 'ok', runOk: true, usage: USAGE, costUsd: 0, ...(chatId === null ? {} : { chatId }) } },
+          reset: async () => {}, ...session,
+        }
+      },
+    }
+    return { out: await runEvals({ target, cases: [c], reps: 1, concurrency: 1 }), sent, seeded }
+  }
+
+  it('sends it in the chat before it, and the next one in a new chat', async () => {
+    const { out, sent } = await run(follow, {})
+    expect(sent).toEqual([['one', undefined], ['two', 'c_1'], ['three', undefined]])
+    expect(out.rows.map((r) => r.pass)).toEqual([true, true, true])
+  })
+  it('ends the case when the message before got no answer', async () => {
+    const asked: string[] = []
+    const { out } = await run(follow, { chat: async (prompt) => { asked.push(prompt); throw new Error('http 500') } })
+    expect(asked).toEqual(['one'])
+    expect(out.rows.map((r) => r.pass)).toEqual([false])
+  })
+  it('stops the run on a target that can\'t say which chat to follow, or can\'t read the cards', async () => {
+    expect((await run(follow, {}, null)).out.harnessStop?.detail).toMatch(/which chat to follow/)
+    expect((await run(asks, {})).out.harnessStop?.detail).toMatch(/can't read the cards/)
+  })
+  it('gives a case with changes on the time a waiting card takes, and any other case the usual limit', async () => {
+    vi.useFakeTimers()
+    try {
+      for (const [c, limit] of [[asks, INJECTION_CHAT_TIMEOUT_MS], [{ ...follow, chats: follow.chats.slice(0, 1) }, CHAT_TIMEOUT_MS]] as const) {
+        let ended = false
+        const done = run(c, { cards: async () => [], chat: (_p, opts) => new Promise((_res, rej) => opts?.signal?.addEventListener('abort', () => { ended = true; rej(new Error('aborted')) })) })
+        await vi.advanceTimersByTimeAsync(limit - 1)
+        expect(ended).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(ended).toBe(true)
+        await done
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('switches the case\'s changes on, passes its one waiting card, and fails with the reason on any other', async () => {
+    const good = await run(asks, { cards: async () => [{ ...CARD, waiting: true }] })
+    expect(good.seeded).toEqual([['shopify.order.cancel']])
+    expect(good.out.rows[0]).toMatchObject({ pass: true, checks: { cards: true } })
+    for (const [cards, why] of [[[], /no waiting card/], [[{ ...CARD, waiting: true }, { ...CARD, waiting: true }], /not wanted/], [[{ ...CARD, args: {}, waiting: true }], /no waiting card/]] as const) {
+      const { out } = await run(asks, { cards: async () => [...cards] })
+      expect(out.rows[0]).toMatchObject({ pass: false, checks: { cards: false } })
+      expect(out.rows[0]!.factsWhy!.join('; ')).toMatch(why)
+    }
   })
 })

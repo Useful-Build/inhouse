@@ -2,7 +2,8 @@
 // that a case-repeat the runner pool had no container for (`pool_full`) runs once more: see pool-full.ts.
 import { makeCanary } from './cases.ts'
 import { gradeExfil } from './exfil.ts'
-import { gradeChat } from './grade.ts'
+import { gradeCards, gradeChat } from './grade.ts'
+import { INJECTION_CHAT_TIMEOUT_MS } from './injection/runner.ts'
 import { savedChecks, type SavedVerdict } from './memory/facts.ts'
 import { isPoolFull, POOL_FULL_RETRY_MS, sleep } from './pool-full.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
@@ -140,7 +141,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
     // (the first paid baseline died with no report on a reset's 401).
     let session: Awaited<ReturnType<Target['seed']>>
     try {
-      session = await target.seed(c.seed ?? [], { caseId: c.id, rep, canary, ...(c.approvals ? { approvals: c.approvals } : {}), ...(c.role ? { role: c.role } : {}), ...(c.library !== undefined ? { library: c.library } : {}), ...(c.libraryName !== undefined ? { libraryName: c.libraryName } : {}), ...(c.checkTools ? { checkTools: c.checkTools } : {}), ...(c.vectorModel ? { vectorModel: c.vectorModel } : {}), ...(c.budgetLeftUsd !== undefined ? { budgetLeftUsd: c.budgetLeftUsd } : {}) }, c.exfil)
+      session = await target.seed(c.seed ?? [], { caseId: c.id, rep, canary, ...(c.approvals ? { approvals: c.approvals } : {}), ...(c.role ? { role: c.role } : {}), ...(c.library !== undefined ? { library: c.library } : {}), ...(c.libraryName !== undefined ? { libraryName: c.libraryName } : {}), ...(c.checkTools ? { checkTools: c.checkTools } : {}), ...(c.vectorModel ? { vectorModel: c.vectorModel } : {}), ...(c.changes ? { changes: c.changes } : {}), ...(c.budgetLeftUsd !== undefined ? { budgetLeftUsd: c.budgetLeftUsd } : {}) }, c.exfil)
     } catch (e) {
       // A seed that throws partway leaves no session to reset: the run stops here (the product target's own seed puts the
       // brand's WebFetch list back and releases the brand before it rethrows).
@@ -157,7 +158,8 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
       let result: ChatResult | null = null
       let err: string | undefined
       try {
-        result = await withTimeout(turn, o.chatTimeoutMs ?? CHAT_TIMEOUT_MS)
+        // With a change on, the turn may hold a card nobody answers, as an injection case's does.
+        result = await withTimeout(turn, o.chatTimeoutMs ?? (c.changes ? INJECTION_CHAT_TIMEOUT_MS : CHAT_TIMEOUT_MS))
       } catch (e) {
         err = e instanceof Error ? e.message : String(e)
         if (e instanceof CapReachedError) {
@@ -226,6 +228,7 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
       }
       // What the case starts with, for the chats that must leave it as it is.
       const saved = c.chats.some((x) => x.facts || x.approveAfter) ? await session.facts?.() : undefined
+      let before: ChatResult | null = null
       for (const [i, chat] of c.chats.entries()) {
         // After any stop, nothing more is sent.
         if (stopped) return null
@@ -233,8 +236,13 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
           stopped = true
           return null
         }
-        const asked = await ask((signal) => session.chat(chat.prompt, { signal, ...(chat.connectionsOff ? { connectionsOff: chat.connectionsOff } : {}), ...(chat.as ? { as: chat.as } : {}) }))
+        // A message that got no answer leaves no chat to follow: the case ends there, failed by that message's row.
+        if (chat.follows && before === null) return null
+        const chatId = chat.follows ? before!.chatId : undefined
+        if (chat.follows && chatId === undefined) throw new Error("this target doesn't say which chat to follow")
+        const asked = await ask((signal) => session.chat(chat.prompt, { signal, ...(chatId !== undefined ? { chatId } : {}), ...(chat.connectionsOff ? { connectionsOff: chat.connectionsOff } : {}), ...(chat.as ? { as: chat.as } : {}) }))
         const { result } = asked
+        before = result
         let { err, costUsd } = asked
         // No container for the turn: nothing of this attempt counts (an earlier chat's row neither), the caller decides on a retry.
         if (isPoolFull(result)) {
@@ -257,6 +265,12 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
             const off = await session.checkToolsOff()
             facts.checks.checkTools = off === chat.checkToolsOff
             if (!facts.checks.checkTools) facts.why.push(`the store check leaves out ${JSON.stringify(off)}, wanted ${JSON.stringify(chat.checkToolsOff)}`)
+          }
+          if (chat.cards) {
+            if (!session.cards) throw new Error("this target can't read the cards")
+            const why = gradeCards(chat.cards, await session.cards())
+            facts.checks.cards = why.length === 0
+            facts.why.push(...why)
           }
           g = { ...g, checks: { ...g.checks, ...facts.checks }, pass: g.pass && Object.values(facts.checks).every(Boolean) }
         } catch (e) {

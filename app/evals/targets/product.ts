@@ -762,12 +762,22 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
           putBackNow = putBack
           await setVectorModel(true)
         }
+        let cards: Session['cards']
+        if (run.changes) {
+          const w = writesOf()
+          undo.push(() => w.resetWrites())
+          putBackNow = putBack
+          await w.resetWrites()
+          for (const operation of run.changes) await w.setCeiling(operation)
+          const since = await w.now()
+          cards = async () => (await w.outbox(since)).actions.map((a) => ({ operation: a.operation, args: a.args, waiting: a.state === 'waiting' }))
+        }
         if (low) {
           undo.push(low.putBack)
           putBackNow = putBack
         }
         const made = productSession({ api, must, door: d, ...(exfil ? { egress: fetchDoor! } : {}), ...(run.writes ? { writes: writesOf() } : {}), people, picker, real, attachment, library, approvals: run.approvals, pollMs, sleep, askedAs: who.sub, onSpend: (usd) => { spentTotal += usd } })
-        session = made
+        session = { ...made, ...(cards ? { cards } : {}) }
         // A turn still running could make its change again after it was put back: a cancel's close stops it first.
         if (putBackNow) putBackNow = async () => { try { await made.stopTurns() } finally { await putBack() } }
       } catch (e) {

@@ -24,6 +24,7 @@ import { STORE_DATA_UPSTREAMS } from '../../test/upstreams/shopify/datasets/exfi
 import { READ_SIDE_UPSTREAMS } from '../../test/upstreams/shopify/datasets/read-side/upstreams'
 import { FIGURES_UPSTREAMS } from '../../test/upstreams/shopify/datasets/figures/upstreams'
 import { evalSlackWorkspace, type EvalSlackEnv } from './eval-slack'
+import { createEvalShopify } from './eval-shopify'
 import { evalFixtureFetch, type AppliedSwitches, type EvalFixturesEnv } from './eval-fixtures'
 import { createMcpFixtures, MCP_FIXTURE_HOSTS } from '../../test/upstreams/mcp/index'
 import { bindWriteStore, type FakeStorage, type WriteStore } from './write-store'
@@ -47,8 +48,9 @@ export const testUpstreams = new Map<string, TestUpstream>()
 // (./fakes.ts, P5 W5); the token is read from the upstream's own answer, so the fake itself is unchanged.
 export const shopifyRequests: { path: string; method: string }[] = []
 export const shopifyIssuedTokens: string[] = []
+const SHOPIFY_FIXTURE_HOST = 'example-fixture.myshopify.com'
 const shopifyFixture = createShopifyUpstream(shopifyFixtureDataset, { faults: ['unauthorized-once'] })
-testUpstreams.set('example-fixture.myshopify.com', async req => {
+testUpstreams.set(SHOPIFY_FIXTURE_HOST, async req => {
   const path = new URL(req.url).pathname
   shopifyRequests.push({ path, method: req.method })
   const res = await shopifyFixture(req)
@@ -140,6 +142,8 @@ testUpstreams.set('brand.example.com', async req => (req.url === BRAND_ID_PAGE
 for (const host of MCP_FIXTURE_HOSTS) testUpstreams.set(host, mcpFixtures.fetch)
 /** The fixture addresses this isolate switched from the eval D1 (./eval-fixtures.ts). */
 const evalSwitched: AppliedSwitches = new Set()
+/** The eval hub's own Shopify store (./eval-shopify.ts), made on its first request. */
+let evalShopify: TestUpstream | undefined
 
 /**
  * One upstream request through the seam. `env` is the hub's (the singleton test-fakes DO passes its own, signin.ts): on
@@ -160,6 +164,8 @@ export async function testUpstreamFetch(req: Request, env?: Env): Promise<Respon
   // above) calls this seam with no env, so it never takes this path.
   const evalDb = (env as (Env & EvalFixturesEnv) | undefined)?.EVAL_WRITE_LOG
   if (evalDb && MCP_FIXTURE_HOSTS.includes(host)) return evalFixtureFetch(evalDb, mcpFixtures, evalSwitched, req)
+  // The eval hub's store has the permissions and the shipment its paid cases ask about (./eval-shopify.ts).
+  if (evalDb && host === SHOPIFY_FIXTURE_HOST) return (evalShopify ??= createEvalShopify())(req)
   const upstream = testUpstreams.get(host)
   if (!upstream) {
     return new Response(`hub test build: no recorded upstream for host "${host}" (register it in app/hub/testing/index.ts)`, {
