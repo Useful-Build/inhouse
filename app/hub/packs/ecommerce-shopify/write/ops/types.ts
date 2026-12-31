@@ -9,13 +9,25 @@
 //   store, so every way the lookup fails is `sent: 'no'`; its answer can refuse the write (`sent: 'no'`) or shape it.
 import type { z } from 'zod'
 import type { WriteOperationKey, WriteResult } from '../../../../index/contract'
-import type { LookupDoc, MutationDoc, ShopifyWriteScope } from '../provider'
+import { hubError } from '../../../../index/errors'
+import type { SettingRefusal } from '../../../../../shared/setting-refusal'
+import { reachesOldOrders, type LookupDoc, type MutationDoc, type ShopifyWriteScope } from '../provider'
 
 /** The hub's Shopify writes: every operation key under `shopify.`. */
 export type ShopifyWriteKey = Extract<WriteOperationKey, `shopify.${string}`>
 
 /** A lookup's verdict: the facts the mutation is built from, or a finished refusal (always `sent: 'no'`). */
 export type LookupVerdict<L> = { ok: true; value: L } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
+
+type Refusal = WriteResult & { ok: false; sent: 'no' }
+/** The refusal for an order the grant may be unable to reach: one object, so the core knows it without reading its text. */
+export const ORDER_OUT_OF_REACH: Refusal = { ok: false, error: hubError('upstream_rejected', 'order_out_of_reach' satisfies SettingRefusal), sent: 'no' }
+/**
+ * The refusal for an order Shopify doesn't show. A grant that can't reach old orders can't tell one from an order that
+ * doesn't exist, so the refusal names that; otherwise it is `detail`.
+ */
+export const orderUnseen = (granted: readonly string[], detail: string): Refusal =>
+  reachesOldOrders(granted) ? { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } : ORDER_OUT_OF_REACH
 
 export interface ShopifyWriteOp<A, L = undefined> {
   key: ShopifyWriteKey
@@ -31,8 +43,8 @@ export interface ShopifyWriteOp<A, L = undefined> {
   lookup?: { document(a: A): LookupDoc; decide(data: Record<string, unknown>, a: A, granted: readonly string[]): LookupVerdict<L> }
   /** The one mutation document this call sends (one upstream write request per hub call). */
   document(a: A, ctx: { idempotencyKey: string | undefined; looked: L }): MutationDoc
-  /** Reads a 200's `data` into the answer: `sent: 'no'` only when nothing in the document ran. */
-  read(data: Record<string, unknown>, a: A, looked: L): WriteResult
+  /** Reads a 200's `data` into the answer, under the scopes `granted`: `sent: 'no'` only when nothing in the document ran. */
+  read(data: Record<string, unknown>, a: A, looked: L, granted: readonly string[]): WriteResult
 }
 
 /** How one root field of the document came back. */
@@ -96,9 +108,9 @@ export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp
       const parsed = op.args.safeParse(args)
       if (!parsed.success) return { ok: false, path: parsed.error.issues[0]?.path.join('.') || 'args' }
       const a = parsed.data
-      const build = (looked: L): MutationStep => ({ ok: true, doc: op.document(a, { idempotencyKey, looked }), read: data => op.read(data, a, looked) })
+      const build = (looked: L, granted: readonly string[]): MutationStep => ({ ok: true, doc: op.document(a, { idempotencyKey, looked }), read: data => op.read(data, a, looked, granted) })
       const lookup = op.lookup
-      if (!lookup) return { ok: true, call: { lookup: null, mutation: () => build(undefined as L) } }
+      if (!lookup) return { ok: true, call: { lookup: null, mutation: (_data, granted) => build(undefined as L, granted) } }
       return {
         ok: true,
         call: {
@@ -107,7 +119,7 @@ export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp
             // The core sends the mutation only after a lookup answered with data.
             if (data === null) throw new Error(`${op.key}: the mutation was built with no lookup answer`)
             const v = lookup.decide(data, a, granted)
-            return v.ok ? build(v.value) : v
+            return v.ok ? build(v.value, granted) : v
           },
         },
       }

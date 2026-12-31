@@ -3,8 +3,9 @@
 // the same grant). Two upstream requests per hub call, never more:
 // 1. Lookup (a query, so nothing changes): the order's currencies, Shopify's suggested refund for these lines and this
 //    shipping, and each line's refundable and unfulfilled quantities. The call is refused, `sent: 'no'`, when
-//    - the order isn't found (`order`), or it was placed in another currency than the approved one, or in a presentment
-//      currency other than the shop's (`currency`: Stage 1 refunds only single-currency orders);
+//    - the order isn't found (`order`, or `order_out_of_reach` when the grant can't reach old orders), or it was placed
+//      in another currency than the approved one, or in a presentment currency other than the shop's
+//      (`currency`: Stage 1 refunds only single-currency orders);
 //    - a line has fewer units left than are asked (`quantity`);
 //    - the suggested amount isn't the approved amount (`amount_changed`: "the refund amount changed");
 //    - the suggestion names no transaction to refund, or its transactions don't add up to the amount (`transactions`);
@@ -39,7 +40,7 @@ import { cap } from '../../shape'
 import { writeErr } from '../provider'
 import { CURRENCY_CODE, fromMinor, isKnownCurrency, toMinor } from './money'
 import type { MutationDoc } from '../provider'
-import { rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
+import { orderUnseen, rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
 
 const ORDER_GID = /^gid:\/\/shopify\/Order\/([1-9]\d{0,19})$/
 const LINE_ITEM_GID = /^gid:\/\/shopify\/LineItem\/[1-9]\d{0,19}$/
@@ -258,7 +259,7 @@ export const refundCreate: ShopifyWriteOp<RefundCreateArgs, Looked> = {
   idempotent: true,
   lookup: {
     document: refundLookup,
-    decide: decideRefund,
+    decide: (data, a, granted) => (data.order === null ? { ok: false, result: orderUnseen(granted, 'order') } : decideRefund(data, a)),
   },
   document: (a, { idempotencyKey, looked }) => {
     if (idempotencyKey === undefined) throw new Error('refundCreate: no idempotency key')
