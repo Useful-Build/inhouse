@@ -30,7 +30,7 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   chat_deleted: 'This task was deleted, so nothing was asked or sent.',
   fix_set_aside: 'This fix was set aside or marked done on Today, so nothing was asked or sent. Any further change needs a new task.',
   // Stage 1 M3-A (N23, N22, N26): nothing returns these before M3-L, M3-B and M3-C.
-  over_limit: 'That’s over the limit set in Settings for this kind of action, so nothing was asked or sent.',
+  over_limit: 'That’s over the limit set on Shopify’s page in Plugins > Connectors for this kind of action, so nothing was asked or sent.',
   batch_full: 'The waiting list for this kind of action is full, so nothing was asked or sent. Wait for an answer on it first.',
   too_many_waiting: 'Five of these are already waiting for an answer in this task, so nothing was asked or sent. Wait for an answer first.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
@@ -63,13 +63,13 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   chat_deleted: 'The task it was asked in was deleted.',
   set_aside: 'Its problem was set aside on Today.',
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.
-  over_limit: 'It’s over the limit set in Settings now, so it can’t be approved as it is.',
+  over_limit: 'It’s over the limit set on Shopify’s page in Plugins > Connectors now, so it can’t be approved as it is.',
   step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
   stopped: 'Someone stopped it.',
 }
 
 /** A card sent back for being over a limit that has been raised since: it can be approved again. */
-export const LIMIT_RAISED_TEXT = 'It was over the limit set in Settings and isn’t any more, so this needs your approval again.'
+export const LIMIT_RAISED_TEXT = 'It was over the limit set on Shopify’s page in Plugins > Connectors and isn’t any more, so this needs your approval again.'
 
 /** A waiting card with a price drop past the brand's limit, which was lowered since it was made. */
 export const dropTooDeepText = (percent: number): string => `No price may drop by more than ${percent}% now, and one here does, so it can’t be approved as it is.`
@@ -84,7 +84,7 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   asker_removed: 'The person who asked left the team, so this was withdrawn.',
   chat_deleted: 'The task it was asked in was deleted, so this was withdrawn.',
   set_aside: 'Its problem was set aside on Today, so this was withdrawn.',
-  over_limit: 'It’s over the limit set in Settings now, so this was withdrawn. Ask the agent to propose it again within the limit.',
+  over_limit: 'It’s over the limit set on Shopify’s page in Plugins > Connectors now, so this was withdrawn. Ask the agent to propose it again within the limit.',
   stopped: 'Someone stopped it before any of it went out.',
 }
 
@@ -132,7 +132,7 @@ export const SWITCH_WITHDRAWN_TEXT: Readonly<Record<LapseReason, string>> = {
   stale_approval: 'It wasn’t sent in time, so this change didn’t run. Ask the agent to try it again.',
   chat_deleted: 'The task it was asked in was deleted, so this change didn’t run.',
   set_aside: 'Its problem was set aside on Today, so this change didn’t run.',
-  over_limit: 'It’s over the limit set in Settings, so this change didn’t run.',
+  over_limit: 'It’s over the limit set on Shopify’s page in Plugins > Connectors, so this change didn’t run.',
   step_stopped: 'A step before it didn’t finish, so this one didn’t run.',
   stopped: 'Someone stopped it, so it didn’t run.',
 }

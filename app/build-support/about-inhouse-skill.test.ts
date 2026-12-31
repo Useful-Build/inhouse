@@ -64,7 +64,9 @@ describe('about-inhouse: the file', () => {
   it('tells the agent to answer short, not to invent store numbers, and to point pricing to Inhouse support', () => {
     const rules = section('Rules')
     expect(rules).toContain('Never invent a store number')
-    expect(rules).toContain("Pricing, plans and billing questions aren't yours to answer: say so and point to Inhouse support")
+    expect(rules).toContain("Pricing, plans and billing questions aren't yours to answer: say so and point to Inhouse support (account menu)")
+    // The product has no Help page: support and Activity are both rows of the account menu.
+    expect(section('Where things are')).toContain('**Activity** (account menu)')
     expect(rules).toContain('5 to 8 lines')
   })
 })

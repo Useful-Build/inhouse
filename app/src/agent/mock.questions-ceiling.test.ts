@@ -478,7 +478,7 @@ describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => 
     const a = fresh()
     const turns = chat(a, 'stock-fixes').turns
     const refusal = turns.flatMap(t => (t.role === 'agent' ? t.parts : [])).find(p => p.type === 'text')
-    expect(refusal && refusal.type === 'text' ? refusal.text : '').toMatch(/over the limit set in Settings[^.]*500 units[^.]*nothing was asked or sent/)
+    expect(refusal && refusal.type === 'text' ? refusal.text : '').toMatch(/over the limit set on Shopify’s page in Plugins > Connectors for removing stock, 500 units[^.]*nothing was asked or sent/)
     expect(askIds(a, 'stock-fixes')).toEqual(['ac_demoStockReduce0000000', 'ac_demoStockReduceFail000'])
     const reduced = await a.action('ac_demoStockReduce0000000')
     expect(reduced).toMatchObject({ kind: 'exact', state: 'sent', guardrail: 'destructive', reversible: false, title: 'Remove 40 units of stock from item 8012' })

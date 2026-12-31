@@ -135,7 +135,7 @@ const LAPSED: Record<string, string> = {
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the task it was asked in was deleted',
   set_aside: 'its problem was set aside on Today',
-  over_limit: 'it’s over the limit set in Settings',
+  over_limit: 'it’s over the limit set on Shopify’s page in Plugins > Connectors',
   step_stopped: 'a step before it didn’t finish',
   stopped: 'what was already on its way still finishes',
 }

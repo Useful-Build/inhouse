@@ -11,7 +11,7 @@ import { ACTION_WORDS } from '../egress/action-words.ts'
 import { fixStepsTool, InputSchema as FixStepsSchema } from '../egress/fix-steps.ts'
 import { failedJson, outcomeOf } from './hub-call.ts'
 import { RECORD_FIELDS } from './invalid-args-words.ts'
-import { FAILED_TEXT, failedForAgent, failedText, invalidArgsText, orderNamesOf, partialText, REFUSAL_TEXT, sentText } from './words.ts'
+import { FAILED_TEXT, failedForAgent, failedText, invalidArgsText, LAPSE_TEXT, LIMIT_RAISED_TEXT, orderNamesOf, partialText, REFUSAL_TEXT, sentText, SWITCH_WITHDRAWN_TEXT, WITHDRAWN_TEXT } from './words.ts'
 
 const Schema = z.strictObject({
   orderIds: z.array(z.string().min(1)).min(1).max(100),
@@ -248,4 +248,12 @@ describe('order words never carry Shopify\'s internal numbers', () => {
       expect(part).not.toMatch(new RegExp(`orders? (\\d+, )*${id}\\b`, 'i'))
     }
   })
+})
+
+// Per-action limits live on the tool's own page; Settings only holds the spending limit.
+it('every over_limit sentence names the page the limit is set on, never Settings', () => {
+  for (const t of [REFUSAL_TEXT.over_limit, LAPSE_TEXT.over_limit, LIMIT_RAISED_TEXT, WITHDRAWN_TEXT.over_limit, SWITCH_WITHDRAWN_TEXT.over_limit]) {
+    expect(t).toContain('set on Shopify’s page in Plugins > Connectors')
+    expect(t).not.toContain('Settings')
+  }
 })
