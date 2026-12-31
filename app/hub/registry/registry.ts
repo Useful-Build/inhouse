@@ -112,8 +112,12 @@ export type ToolDef<I> = {
    * Left out, any caller may use it.
    */
   audience?: 'server'
-  /** Listed and run only while the account's grant holds this scope, one its connector reads but doesn't require. */
-  needsScope?: string
+  /**
+   * Run only while the account's grant holds `scope`, one its connector reads but doesn't require. Until then it is
+   * listed with `description` instead (what it is for, and which permission the store hasn't given), and a call is
+   * refused by that permission's name before anything is asked of the account: hidden, the agent couldn't say why.
+   */
+  needsScope?: { scope: string; description: string }
   /**
    * Its answer names a customer (a name, an email). Listed and run only for a call whose scope says it may read them
    * (contract.ts `customerDetails`), and never by a script: code mode reaches other tools without that word.
@@ -156,7 +160,7 @@ export type RegisteredTool = {
   /** `'server'`: product server code only (ToolDef.audience). */
   audience?: 'server'
   /** ToolDef.needsScope and ToolDef.customerDetails. */
-  needsScope?: string
+  needsScope?: { scope: string; description: string }
   customerDetails?: true
   input: z.ZodType<unknown>
   inputSchema: Record<string, unknown>
@@ -216,7 +220,11 @@ export function buildRegistry(modules: readonly HubConnector[]): Registry {
         if (!read.includes(scope) || required.includes(scope)) throw new Error(`hub registry: tool "${t.name}" describes itself by "${scope}", not an optional scope of its connector`)
         if (description.length === 0 || description.length > MAX_DESCRIPTION) throw new Error(`hub registry: tool "${t.name}" description with ${scope} must be 1 to ${MAX_DESCRIPTION} characters`)
       }
-      if (t.needsScope !== undefined && (!read.includes(t.needsScope) || required.includes(t.needsScope))) throw new Error(`hub registry: tool "${t.name}" needs "${t.needsScope}", not an optional scope of its connector`)
+      if (t.needsScope !== undefined) {
+        const { scope, description } = t.needsScope
+        if (!read.includes(scope) || required.includes(scope)) throw new Error(`hub registry: tool "${t.name}" needs "${scope}", not an optional scope of its connector`)
+        if (typeof description !== 'string' || description.length === 0 || description.length > MAX_DESCRIPTION) throw new Error(`hub registry: tool "${t.name}" description without ${scope} must be 1 to ${MAX_DESCRIPTION} characters`)
+      }
       if (t.customerDetails !== undefined && t.customerDetails !== true) throw new Error(`hub registry: tool "${t.name}" customerDetails must be true or left out`)
       if (!isStrictObject(t.input)) throw new Error(`hub registry: tool "${t.name}" input isn't a strict z.object`)
       if (t.audience !== undefined && t.audience !== 'server') throw new Error(`hub registry: tool "${t.name}" audience must be server or left out`)
@@ -271,7 +279,10 @@ export type Readiness = { ready: true } | { ready: false; code: 'not_configured'
 export type ReadyGatewayDeps = GatewayDeps & {
   /** Asks the account's SignIn: not paused. */
   isReady(accountId: string): Promise<Readiness>
-  /** The scopes the account's live grant holds; empty when none is known. Absent: every tool lists its plain description. */
+  /**
+   * The scopes the account's live grant holds; empty when none is known. Absent: every tool lists its plain description,
+   * and one that needs a scope the one that says so.
+   */
   grantedScopes?(accountId: string): Promise<readonly string[]>
   /** The tools connected by address (index.ts passes connections/read.ts's). Absent: none are listed or run. */
   connections?: ConnectionReads
@@ -301,9 +312,12 @@ export const visibleTo = (t: RegisteredTool, scope: CallerScope | undefined): bo
 /** A tool that waits on the account's grant or on the call's word: only the ready gateway can tell whether it is open. */
 const gated = (t: RegisteredTool): boolean => t.needsScope !== undefined || t.customerDetails === true
 
-/** Whether a gated tool is open now: its scope is granted, and the call may read customer details where the tool answers them. */
-const open = (t: RegisteredTool, deps: ReadyGatewayDeps, granted: readonly string[] | undefined): boolean =>
-  (t.customerDetails !== true || deps.customerDetails === true) && (t.needsScope === undefined || (granted ?? []).includes(t.needsScope))
+/** A tool that answers customer details, on a call that may not read them: not listed and not run, whatever the grant holds. */
+const withheld = (t: RegisteredTool, deps: ReadyGatewayDeps): boolean => t.customerDetails === true && deps.customerDetails !== true
+
+/** The scope a tool needs and the account's grant doesn't hold, or null. */
+const missingScope = (t: RegisteredTool, granted: readonly string[] | undefined): string | null =>
+  t.needsScope !== undefined && !(granted ?? []).includes(t.needsScope.scope) ? t.needsScope.scope : null
 
 /** Read tools whose connector account is configured. Server-audience tools only for a `server` scope. */
 export function listReadTools(deps: GatewayDeps, scope?: CallerScope): ToolInfo[] {
@@ -317,7 +331,11 @@ export function listReadTools(deps: GatewayDeps, scope?: CallerScope): ToolInfo[
 }
 
 /** A compiled tool as listed: its account is the brand's own, so `trust` is `own`. */
-const compiledInfo = (t: RegisteredTool, granted: readonly string[] = []): ToolInfo => ({ name: t.name, connector: t.connector.id, description: t.withScope && granted.includes(t.withScope.scope) ? t.withScope.description : t.description, inputSchema: t.inputSchema, source: t.connector.accountId, trust: 'own' })
+const compiledInfo = (t: RegisteredTool, granted: readonly string[] = []): ToolInfo => ({ name: t.name, connector: t.connector.id, description: describedBy(t, granted), inputSchema: t.inputSchema, source: t.connector.accountId, trust: 'own' })
+
+/** A tool's description under a grant: the one that names its missing permission first, since without it nothing else it says holds. */
+const describedBy = (t: RegisteredTool, granted: readonly string[]): string =>
+  missingScope(t, granted) !== null ? t.needsScope!.description : t.withScope && granted.includes(t.withScope.scope) ? t.withScope.description : t.description
 
 /** A connection's tool as listed: `connector` and `source` are its account (`mcp:<slug>`), `trust` the hub's record's. */
 const connectionInfo = (t: ConnectionReadTool): ToolInfo => ({ name: t.name, connector: t.accountId, description: t.description, inputSchema: t.inputSchema, source: t.accountId, trust: t.trusted ? 'trusted' : 'untrusted' })
@@ -336,7 +354,7 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
   const name = t.name
   const parsed = t.input.safeParse(args)
   if (!parsed.success) return err('invalid_args', name)
-  // Customer details only to a tool marked for them, on a call that may read them (`open` already held both).
+  // Customer details only to a tool marked for them, on a call that may read them (`withheld` already refused any other).
   const ctx: ToolContext = { shopify: shopify ?? deps.shopifyFor(t.connector, t.customerDetails === true && gateway?.customerDetails === true), scope, nowMs: deps.nowMs() }
   if (deps.codemode) ctx.codemode = deps.codemode
   // What a tool reaches other tools through (code mode's scripts) never carries the call's word on customer details.
@@ -411,7 +429,7 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
       if (orTrustedConnection(t.connector) && every && trustedReadIn(deps, await every)) out.push(compiledInfo(t))
       continue
     }
-    if (!open(t, deps, granted.get(t.connector.accountId))) continue
+    if (withheld(t, deps)) continue
     out.push(compiledInfo(t, granted.get(t.connector.accountId)))
   }
   if (!deps.connections || (name !== undefined && deps.registry.tools.has(name))) return out
@@ -455,10 +473,12 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
     const code = r.code
     return runTool(deps, scope, t, args, deps, sink, { graphql: async () => err(code, t.connector.id) })
   }
-  // A gated tool that isn't open answers as an unknown one, as the listing left it out. The grant is asked only for it.
-  if (gated(t) && !open(t, deps, t.needsScope === undefined ? undefined : (await grantedByAccount(deps, [t.connector.accountId])).get(t.connector.accountId))) {
-    return err('unknown_tool', name)
-  }
+  // Customer details on a call that may not read them: an unknown tool, as the listing left it out, and before the grant
+  // is asked, so such a call reads the same whatever the store gave.
+  if (withheld(t, deps)) return err('unknown_tool', name)
+  // A permission the store hasn't given: refused by its name, before anything is asked of the account. The grant is asked only for such a tool.
+  const missing = t.needsScope === undefined ? null : missingScope(t, (await grantedByAccount(deps, [t.connector.accountId])).get(t.connector.accountId))
+  if (missing !== null) return err('scope_mismatch', `missing ${missing}`)
   return runTool(deps, scope, t, args, deps, sink)
 }
 

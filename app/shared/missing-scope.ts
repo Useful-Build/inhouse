@@ -10,3 +10,14 @@ const MESSAGE = /^granted scopes do not match the connector: missing (write_[a-z
 /** The one missing permission, or null for any other answer (several missing, or one too many). */
 export const missingScopeOf = (code: string, message: string | undefined): string | null =>
   code === 'scope_mismatch' && message !== undefined ? MESSAGE.exec(message)?.[1] ?? null : null
+
+/**
+ * The same for a read: the hub refuses a read tool whose permission the store hasn't given with the detail
+ * `missing read_customers` (hub/registry/registry.ts, and a tool's own answer to Shopify's refusal). The whole message
+ * again, so the agent is told a permission's name and nothing else that a message could carry.
+ */
+const READ_MESSAGE = /^granted scopes do not match the connector: missing (read_[a-z_]{1,60})$/
+
+/** The one read permission the store hasn't given, or null for any other answer. */
+export const missingReadScopeOf = (code: string, message: string | undefined): string | null =>
+  code === 'scope_mismatch' && message !== undefined ? READ_MESSAGE.exec(message)?.[1] ?? null : null

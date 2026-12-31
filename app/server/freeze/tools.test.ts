@@ -4,7 +4,7 @@
 // unseen: a diff here is a planned prompt change, rewritten by hand with its eval results (Lane 4), as prompts.golden.txt.
 import { describe, expect, it } from 'vitest'
 import type { ActionState } from '../../shared/contract/actions.ts'
-import { HUB_ERROR_HINTS } from '../egress/hub-error-words.ts'
+import { HUB_ERROR_HINTS, missingPermissionHint } from '../egress/hub-error-words.ts'
 import { z } from 'zod'
 import { INHOUSE_TOOLS } from '../mcp/registry.ts'
 import { makeImageInput } from '../mcp/tools/images/index.ts'
@@ -43,6 +43,7 @@ function renderTools(): string {
     ['notification_send: not a routine', NOT_A_ROUTINE_TEXT],
     ['notification_send: no creator', NO_CREATOR_TEXT],
     ...Object.entries(HUB_ERROR_HINTS).map(([code, hint]): [string, string] => [`hub error hint: ${code}`, hint!]),
+    ['hub error hint: scope_mismatch, a Shopify read permission the store has not given', missingPermissionHint('read_customers')],
     ['job: carry on', JOB_TEXTS.carryOn(1)],
     ['job: after a cut-off', JOB_TEXTS.afterCutOff(1)],
     ...(['sent', 'denied', 'failed', 'needs_check', 'expired'] as ActionState[]).map((state): [string, string] => [`action result: ${state}`, ACTION_TEXTS.result({ title: 'Tag 3 orders', lines: [], state, result: null, toolError: false, answerId: null, failCode: null, failReason: null, part: null, readable: true, changeNote: null, laterWait: false })]),

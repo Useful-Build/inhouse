@@ -2,8 +2,9 @@
 // and the block on customer details. Ways this can fail: a customer's name or email reaches a call that may not read
 // them (a blocked brand, a script, a routine); a script's own document reads a customer, a dispute or a ShopifyQL
 // table; a caller's words end up in the ShopifyQL; an analytics answer carries a column nobody asked for; a store that
-// never gave a permission is shown its tool, or loses its other tools; a table cut at its row cap loses its newest days,
-// or reads as the whole period.
+// never gave a permission has its tool run, loses its other tools, or is told nothing of the tool (so the agent can't say
+// which permission is missing); a blocked brand learns from the answer whether its store gave the permission; a table
+// cut at its row cap loses its newest days, or reads as the whole period.
 import { Kind, parse, type OperationDefinitionNode, type SelectionSetNode } from 'graphql'
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
@@ -11,6 +12,7 @@ import type { CallerScope, HubResult } from '../../index/contract'
 import { listScriptTools, scriptTools } from '../../codemode/tools-binding'
 import { buildRegistry, callReadTool, callReadyTool, listReadTools, listReadyTools, type ReadyGatewayDeps, type ShopifyReadClient, type ToolContext } from '../../registry/registry'
 import { START_MS } from '../../signin/testing/kit'
+import { missingReadScopeOf } from '../../../shared/missing-scope.ts'
 import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.ts'
 import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
 import { SAMPLE_CUSTOMERS, SAMPLE_DISPUTES, SAMPLE_GUEST_ORDER } from '../../../test/upstreams/shopify/protected'
@@ -31,6 +33,9 @@ const ADA = SAMPLE_CUSTOMERS[0]!
 const ADA_EMAIL = ADA.defaultEmailAddress!.emailAddress
 const BEN = SAMPLE_CUSTOMERS[1]!
 const GATED = ['customer_lookup', 'disputes_search', 'analytics_query']
+const NEEDS: Record<string, string> = { customer_lookup: CUSTOMERS_SCOPE, disputes_search: DISPUTES_SCOPE, analytics_query: REPORTS_SCOPE }
+/** What a read's description says while the store hasn't given its permission, written out here. */
+const missingWords = (scope: string) => `The store hasn't given Inhouse the ${scope} permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that.`
 const INPUTS: Record<string, Record<string, unknown>> = {
   customer_lookup: { email: ADA_EMAIL },
   disputes_search: {},
@@ -189,14 +194,21 @@ describe('the SignIn sends a customer read only with the word that the call may 
 })
 
 describe('each tool waits on its own permission from the store', () => {
-  it('a store that gave none of the three lists none of them, keeps every other tool, and answers a call as for an unknown tool', async () => {
+  it('a store that gave none of the three lists each as waiting on its permission, keeps every other tool, and refuses a call by the permission it needs, with nothing asked of Shopify', async () => {
     const s = await store(SHOPIFY_READ_SCOPES, true)
-    const listed = await names(s.deps)
-    expect(listed.filter(n => GATED.includes(n))).toEqual([])
-    expect(listed).toEqual(expect.arrayContaining(['orders_search', 'order_get', 'products_search']))
+    const listed = await listReadyTools(s.deps, { scope: run })
+    expect(listed.map(t => t.name).filter(n => GATED.includes(n))).toEqual(GATED)
+    expect(listed.map(t => t.name)).toEqual(expect.arrayContaining(['orders_search', 'order_get', 'products_search']))
     for (const name of GATED) {
-      expect(await callReadyTool(s.deps, run, name, INPUTS[name])).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
-      expect((await listReadyTools(s.deps, { scope: run, name })).map(t => t.name)).toEqual([])
+      const scope = NEEDS[name]!
+      // The description is the one that names the permission and who adds it, and the per-call check finds the same one.
+      const described = listed.find(t => t.name === name)!.description
+      expect(described.endsWith(missingWords(scope)), name).toBe(true)
+      expect((await listReadyTools(s.deps, { scope: run, name })).map(t => t.description)).toEqual([described])
+      const refused = await callReadyTool(s.deps, run, name, INPUTS[name])
+      expect(refused).toEqual({ ok: false, error: { code: 'scope_mismatch', message: `granted scopes do not match the connector: missing ${scope}` } })
+      // The product reads the permission's name back from this very answer (server/egress/hub-error-words.ts).
+      expect(!refused.ok && missingReadScopeOf(refused.error.code, refused.error.message)).toBe(scope)
     }
     expect(s.sent).toEqual([])
   })
@@ -207,9 +219,21 @@ describe('each tool waits on its own permission from the store', () => {
     [REPORTS_SCOPE, 'analytics_query'],
   ])('%s opens %s and neither of the other two', async (scope, name) => {
     const s = await store([...SHOPIFY_READ_SCOPES, scope], true)
-    expect((await names(s.deps)).filter(n => GATED.includes(n))).toEqual([name])
+    const listed = await listReadyTools(s.deps, { scope: run })
+    // Each is listed, and only the one whose permission the store gave describes what it answers.
+    expect(listed.filter(t => GATED.includes(t.name)).map(t => [t.name, t.description.includes("hasn't given Inhouse")])).toEqual(GATED.map(n => [n, n !== name]))
     expect((await callReadyTool(s.deps, run, name, INPUTS[name])).ok).toBe(true)
-    for (const other of GATED.filter(n => n !== name)) expect(await callReadyTool(s.deps, run, other, INPUTS[other])).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    s.sent.length = 0
+    for (const other of GATED.filter(n => n !== name)) expect(await callReadyTool(s.deps, run, other, INPUTS[other])).toMatchObject({ ok: false, error: { code: 'scope_mismatch', message: expect.stringMatching(new RegExp(`: missing ${NEEDS[other]}$`)) } })
+    expect(s.sent).toEqual([])
+  })
+
+  it('a read without its permission is refused before its arguments are read: the answer is the permission, whatever was asked', async () => {
+    const s = await store(SHOPIFY_READ_SCOPES, true)
+    for (const name of GATED) {
+      for (const args of [{}, { nonsense: true }, null]) expect(await callReadyTool(s.deps, run, name, args), name).toMatchObject({ ok: false, error: { code: 'scope_mismatch' } })
+    }
+    expect(s.sent).toEqual([])
   })
 
   it('the listing without a grant to read (no ready gateway) never has them, nor runs them', async () => {
@@ -219,12 +243,27 @@ describe('each tool waits on its own permission from the store', () => {
     expect(s.sent).toEqual([])
   })
 
+  it("no read's words say a customer's name or email is never available, and the three order reads say where they come from", () => {
+    const registry = buildRegistry([shopifyConnector])
+    const texts = [...registry.tools.values()].flatMap(t => [t.description, t.withScope?.description, t.needsScope?.description].filter((d): d is string => d !== undefined).map(d => [t.name, d] as const))
+    for (const [name, text] of texts) expect(text, name).not.toMatch(/\b(?:names?|emails?)\b[^.]*\bnever available/i)
+    for (const name of ['orders_search', 'order_get', 'order_tracking_get']) {
+      const t = registry.tools.get(name)!
+      for (const text of [t.description, t.withScope!.description]) expect(text.endsWith(' Customer names and emails: customer_lookup only. Phones and addresses: never available.'), name).toBe(true)
+    }
+  })
+
   it("the Tools page marks as customer details exactly the reads the hub does, and a tool's scope is one the connector may hold", () => {
     const registry = buildRegistry([shopifyConnector])
     expect(ECOMMERCE_SHOPIFY.reads.filter(r => 'customerDetails' in r && r.customerDetails === true).map(r => r.key)).toEqual([...registry.tools.values()].filter(t => t.customerDetails === true).map(t => t.name))
-    expect([...registry.tools.values()].filter(t => t.needsScope !== undefined).map(t => [t.name, t.needsScope])).toEqual([['customer_lookup', CUSTOMERS_SCOPE], ['disputes_search', DISPUTES_SCOPE], ['analytics_query', REPORTS_SCOPE]])
-    expect(() => buildRegistry([{ ...shopifyConnector, tools: [{ ...customerLookup, needsScope: 'read_orders' }] }])).toThrow(/optional scope/)
-    expect(() => buildRegistry([{ ...shopifyConnector, tools: [{ ...customerLookup, needsScope: 'read_everything' }] }])).toThrow(/optional scope/)
+    expect([...registry.tools.values()].filter(t => t.needsScope !== undefined).map(t => [t.name, t.needsScope!.scope])).toEqual([['customer_lookup', CUSTOMERS_SCOPE], ['disputes_search', DISPUTES_SCOPE], ['analytics_query', REPORTS_SCOPE]])
+    const needing = (scope: string, description = 'A read.') => buildRegistry([{ ...shopifyConnector, tools: [{ ...customerLookup, needsScope: { scope, description } }] }])
+    expect(() => needing('read_orders')).toThrow(/optional scope/)
+    expect(() => needing('read_everything')).toThrow(/optional scope/)
+    // What it lists without the permission is a description like any other: never empty, never past the cap.
+    expect(() => needing(CUSTOMERS_SCOPE, '')).toThrow(/1 to 1024 characters/)
+    expect(() => needing(CUSTOMERS_SCOPE, 'x'.repeat(1025))).toThrow(/1 to 1024 characters/)
+    expect(() => needing(CUSTOMERS_SCOPE, 'x'.repeat(1024))).not.toThrow()
     expect(() => buildRegistry([{ ...shopifyConnector, tools: [{ ...customerLookup, customerDetails: false as never }] }])).toThrow(/customerDetails/)
   })
 })
@@ -240,6 +279,18 @@ describe('the block: a call without the word on customer details', () => {
     for (const name of ['disputes_search', 'analytics_query']) {
       const answer = JSON.stringify(dataOf(await callReadyTool(s.deps, run, name, INPUTS[name])))
       for (const personal of PERSONAL) expect(answer, name).not.toContain(personal)
+    }
+  })
+
+  it("a blocked brand's call reads the same whatever its store gave: customer_lookup is unknown, never a missing permission", async () => {
+    for (const scopes of [SHOPIFY_READ_SCOPES, ALL_SCOPES]) {
+      for (const word of [false, undefined]) {
+        const s = await store(scopes, word)
+        expect(await names(s.deps)).not.toContain('customer_lookup')
+        expect((await listReadyTools(s.deps, { scope: run, name: 'customer_lookup' })).map(t => t.name)).toEqual([])
+        expect(await callReadyTool(s.deps, run, 'customer_lookup', { email: ADA_EMAIL })).toEqual({ ok: false, error: { code: 'unknown_tool', message: 'unknown tool: customer_lookup' } })
+        expect(s.sent).toEqual([])
+      }
     }
   })
 
@@ -279,6 +330,19 @@ describe('a script never reads customer details, even on a call that may', () =>
       expect(r.ok, name).toBe(true)
       for (const personal of PERSONAL) expect(JSON.stringify(r)).not.toContain(personal)
     }
+  })
+
+  it("on a store that gave none of the three, a script is told the same: chargebacks and analytics described as waiting on their permission and refused by it, customer_lookup still unknown", async () => {
+    const s = await store(SHOPIFY_READ_SCOPES, true)
+    const described = await listScriptTools(s.deps)
+    expect(described.map(t => t.name)).not.toContain('customer_lookup')
+    const api = scriptTools(s.deps, run)
+    for (const name of ['disputes_search', 'analytics_query']) {
+      expect(described.find(t => t.name === name)?.description.endsWith(missingWords(NEEDS[name]!)), name).toBe(true)
+      expect(await api.call('shopify', name, INPUTS[name]!, { bytes: 1_000_000, ms: 10_000 })).toMatchObject({ ok: false, error: { code: 'scope_mismatch', message: expect.stringMatching(new RegExp(`: missing ${NEEDS[name]}$`)) } })
+    }
+    expect(await api.call('shopify', 'customer_lookup', { email: ADA_EMAIL }, { bytes: 1_000_000, ms: 10_000 })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect(s.sent).toEqual([])
   })
 
   it("what a tool reaches other tools through never carries the word: a tool's own gateway is without it", async () => {

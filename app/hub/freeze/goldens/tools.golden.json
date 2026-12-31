@@ -3,7 +3,7 @@
     {
       "name": "orders_search",
       "connector": "shopify",
-      "description": "Search the store's orders, newest first by processed date. Only orders from the last 60 days can be read: anything older is unread, not zero, so say so. Filters (all optional): processedFrom and processedTo (ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders (1 to 20, default 10) and nextCursor; pass it as `after` with the same filters for the next page. A page can hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, test (true: a test order, not a real sale, so leave it out of totals), statuses, in minor units the current total, owed (still unpaid of that total; below 0 the store owes the customer) and refunded, item count and up to 5 lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, emails, phones and addresses are never available.",
+      "description": "Search the store's orders, newest first by processed date. Only orders from the last 60 days can be read: anything older is unread, not zero, so say so. Filters (all optional): processedFrom and processedTo (ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most `first` orders (1 to 20, default 10) and nextCursor; pass it as `after` with the same filters for the next page. A page can hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, test (true: a test order, not a real sale, so leave it out of totals), statuses, in minor units the current total, owed (still unpaid of that total; below 0 the store owes the customer) and refunded, item count and up to 5 lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names and emails: customer_lookup only. Phones and addresses: never available.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -85,7 +85,7 @@
     {
       "name": "order_get",
       "connector": "shopify",
-      "description": "Get one order by its name as shown in results (for example #1001): id, statuses, total, owed (still unpaid of that total; below 0 the store owes the customer), processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to 20 lines (sku, title, current and unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.",
+      "description": "Get one order by its name as shown in results (for example #1001): id, statuses, total, owed (still unpaid of that total; below 0 the store owes the customer), processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to 20 lines (sku, title, current and unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names and emails: customer_lookup only. Phones and addresses: never available.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -107,7 +107,7 @@
     {
       "name": "order_tracking_get",
       "connector": "shopify",
-      "description": "Track one order by its name as shown in results (for example #1001): its fulfillmentStatus and up to 10 shipments, each with shippedAt, status (SUCCESS is a live shipment; a CANCELLED one never arrives), deliveryStatus (such as IN_TRANSIT, OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier; LABEL_PRINTED or LABEL_PURCHASED: a label exists but the carrier may not have the parcel yet, so never call it shipped), expectedAt (null when the carrier gave no date, so never guess one) and up to 3 tracking entries (carrier, number). No shipments: nothing has shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.",
+      "description": "Track one order by its name as shown in results (for example #1001): its fulfillmentStatus and up to 10 shipments, each with shippedAt, status (SUCCESS is a live shipment; a CANCELLED one never arrives), deliveryStatus (such as IN_TRANSIT, OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier; LABEL_PRINTED or LABEL_PURCHASED: a label exists but the carrier may not have the parcel yet, so never call it shipped), expectedAt (null when the carrier gave no date, so never guess one) and up to 3 tracking entries (carrier, number). No shipments: nothing has shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names and emails: customer_lookup only. Phones and addresses: never available.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -402,6 +402,146 @@
             "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
           }
         },
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "disputes_search",
+      "connector": "shopify",
+      "description": "List Shopify Payments chargebacks and inquiries: each case's status, amount, reason, order and the deadline to send evidence. The store hasn't given Inhouse the read_shopify_payments_disputes permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "needs_response (default): the store must still send evidence. under_review: evidence is in and the bank is deciding. won, lost, accepted: closed. all: every case.",
+            "type": "string",
+            "enum": [
+              "needs_response",
+              "under_review",
+              "won",
+              "lost",
+              "accepted",
+              "all"
+            ]
+          },
+          "first": {
+            "description": "Cases per page, 1 to 20 (default 10).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "after": {
+            "description": "nextCursor from the previous page, with the same status.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/=_-]{1,512}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "source": "shopify:store",
+      "trust": "own"
+    },
+    {
+      "name": "analytics_query",
+      "connector": "shopify",
+      "description": "Store analytics as one table: sales, orders, visits and conversion over a period, in total or grouped by day, week, month, product, channel and more. The store hasn't given Inhouse the read_reports permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "enum": [
+              "sales",
+              "sessions"
+            ],
+            "description": "sales: money and orders (report numbers can differ a little from sums over orders). sessions: visits and conversion."
+          },
+          "metrics": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "total_sales",
+                "net_sales",
+                "gross_sales",
+                "orders",
+                "average_order_value",
+                "discounts",
+                "taxes",
+                "shipping_charges",
+                "net_items_sold",
+                "customers",
+                "new_customers",
+                "returning_customers",
+                "returning_customer_rate",
+                "sessions",
+                "online_store_visitors",
+                "conversion_rate",
+                "added_to_cart_rate",
+                "reached_checkout_rate",
+                "bounce_rate",
+                "pageviews",
+                "sessions_that_completed_checkout"
+              ]
+            },
+            "description": "1 to 4 metrics of that dataset, each once."
+          },
+          "by": {
+            "description": "What to group the rows by: day, week, month, or one grouping of that dataset. Left out: one row of totals.",
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "sales_channel",
+              "product_title",
+              "product_type",
+              "product_vendor",
+              "shipping_country",
+              "new_or_returning_customer",
+              "referring_channel",
+              "session_device_type",
+              "session_country",
+              "referrer_source",
+              "traffic_type"
+            ]
+          },
+          "range": {
+            "type": "string",
+            "enum": [
+              "today",
+              "yesterday",
+              "last_7_days",
+              "last_30_days",
+              "last_90_days",
+              "this_week",
+              "this_month",
+              "last_month",
+              "this_quarter",
+              "last_quarter",
+              "this_year",
+              "last_year"
+            ],
+            "description": "The period, in the store's own time zone. last_7_days, last_30_days and last_90_days are that many whole days ending yesterday: today is not in them. this_week, this_month, this_quarter and this_year run from their first day through today."
+          },
+          "limit": {
+            "description": "Most rows when grouped. By day, week or month: 1 to 92 (default 92). By anything else: 1 to 50 (default 30).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 92
+          }
+        },
+        "required": [
+          "dataset",
+          "metrics",
+          "range"
+        ],
         "additionalProperties": false
       },
       "source": "shopify:store",

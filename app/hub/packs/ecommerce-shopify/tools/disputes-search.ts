@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { CAPS } from '../documents'
-import { DISPUTES_SCOPE, PROTECTED_CAPS, PROTECTED_LIMITS } from '../protected-documents'
+import { DISPUTES_SCOPE, permissionMissing, PROTECTED_CAPS, PROTECTED_LIMITS } from '../protected-documents'
 import { DISPUTE_STATUSES } from '../scope/protected-reads'
 import { cap, capNullable, enumValue, instant, money, nextCursor, nullableInstant, runProtected, within, zCursor, zId, zPage, type Cut } from '../shape'
 
@@ -68,7 +68,10 @@ export const disputesSearch: ToolDef<Input> = {
     'type (CHARGEBACK or INQUIRY), openedAt, evidenceDueBy (the deadline to send evidence; null when none is set), evidenceSentOn, finalizedOn, amount, reason, networkReasonCode and orderName ' +
     "(null when the case isn't tied to an order). The order they come in isn't by deadline: read every page (nextCursor) before saying which is due first. " +
     'Only cases from Shopify Payments are here; another payment provider keeps its own. Nothing about the cardholder or the evidence is available.',
-  needsScope: DISPUTES_SCOPE,
+  needsScope: {
+    scope: DISPUTES_SCOPE,
+    description: `List Shopify Payments chargebacks and inquiries: each case's status, amount, reason, order and the deadline to send evidence. ${permissionMissing(DISPUTES_SCOPE)}`,
+  },
   mode: 'read',
   input,
   run: (ctx, i) => {

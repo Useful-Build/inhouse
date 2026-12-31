@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
-import { PROTECTED_CAPS, PROTECTED_LIMITS, REPORTS_SCOPE } from '../protected-documents'
+import { permissionMissing, PROTECTED_CAPS, PROTECTED_LIMITS, REPORTS_SCOPE } from '../protected-documents'
 import { ANALYTICS, AnalyticsSpecSchema, analyticsColumns, analyticsRows, byTime, type AnalyticsSpec } from '../scope/shopifyql'
 import { cap, fail, runProtected, within, type Cut } from '../shape'
 
@@ -59,7 +59,10 @@ export const analyticsQuery: ToolDef<AnalyticsSpec> = {
     'Returns columns and rows (cells in column order): by time oldest first, every period of the range (empty: 0 or null); else largest first by the first metric. ' +
     'more: true: rows were left out (by time the oldest, else the smallest), so not the whole range: raise limit or group by week or month. ' +
     "Money is a decimal in the store's currency. No table names a customer, an order or a visitor.",
-  needsScope: REPORTS_SCOPE,
+  needsScope: {
+    scope: REPORTS_SCOPE,
+    description: `Store analytics as one table: sales, orders, visits and conversion over a period, in total or grouped by day, week, month, product, channel and more. ${permissionMissing(REPORTS_SCOPE)}`,
+  },
   mode: 'read',
   input,
   run: (ctx, spec) => runProtected(ctx, 'AnalyticsQuery', spec, parser, d => map(d, spec)),

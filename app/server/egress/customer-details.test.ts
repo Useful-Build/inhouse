@@ -11,9 +11,12 @@
 //  6. the gate can't be read and the call goes on as if it were allowed, or as if nothing were wrong;
 //  7. a session that read its list before its first turn (a spare's prestart token) or in a turn that may not read (a
 //     kept session's) has no lookup when the person asks: the list must not follow the turn that read it.
+//  8. a store that hasn't given the permission: the agent isn't told which one or who adds it, so it can't say why it
+//     has no answer.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
+import type { CallerScope, HubError, HubResult, ToolInfo } from '../../hub/index/contract.ts'
+import { hubError } from '../../hub/index/errors.ts'
 import { CUSTOMER_DETAILS_SETTING } from '../../shared/contract/settings-table.ts'
 import { readCustomerDetails } from '../db/customer-reads.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -118,6 +121,8 @@ interface Fake {
   scopes: CallerScope[]
   calls: string[]
   answer: unknown
+  /** Set: the hub refuses a listed read's call with this, as it does while the store hasn't given the read's permission. */
+  refusal?: HubError
 }
 function fake(customers: CustomerDetailsGate | undefined = customerDetailsGate(db)): Fake {
   const f: Fake = { scopes: [], calls: [], answer: FOUND, deps: undefined as unknown as HubRouteDeps }
@@ -132,6 +137,7 @@ function fake(customers: CustomerDetailsGate | undefined = customerDetailsGate(d
       f.scopes.push(scope)
       f.calls.push(name)
       if (!listed(scope).some(t => t.name === name)) return { ok: false, error: { code: 'unknown_tool', message: 'x' } } as HubResult<{ data: unknown }>
+      if (f.refusal) return { ok: false, error: f.refusal }
       return { ok: true, value: { data: f.answer } } as HubResult<{ data: unknown }>
     },
   }
@@ -176,6 +182,24 @@ describe('the hub route with the gate', () => {
     const f = fake()
     f.answer = { customer: null, why: 'no_customer_with_email' }
     expect((await lookup(f, GRANT)).body.result!.isError).toBeUndefined()
+    expect(await rows()).toEqual([])
+    expect(await readCustomerDetails(db, CHAT)).toBe(false)
+  })
+
+  it("a store that hasn't given the permission: the agent reads which one and that an Admin adds it, and the task has read no customer", async () => {
+    const f = fake()
+    // The hub's own answer for a read whose permission is missing (hub/registry/registry.ts), built by its own maker.
+    f.refusal = hubError('scope_mismatch', 'missing read_customers')
+    const r = await lookup(f, GRANT)
+    expect(r.body.result).toEqual({
+      content: [{
+        type: 'text',
+        text: 'scope_mismatch: granted scopes do not match the connector: missing read_customers\n' +
+          "Inhouse: nothing was read, because the store hasn't given Inhouse the read_customers permission in Shopify. Don't retry; tell the person it needs the read_customers permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.",
+      }],
+      isError: true,
+    })
+    expect(f.calls).toEqual(['customer_lookup'])
     expect(await rows()).toEqual([])
     expect(await readCustomerDetails(db, CHAT)).toBe(false)
   })

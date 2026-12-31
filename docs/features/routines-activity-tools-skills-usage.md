@@ -723,9 +723,15 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             switch "Permission for Look up a customer" picks Always allow or Block (Ask first is held back: "It only
             reads, so it has no Ask first"); a Member reads the level. With it blocked the Reads group reads Mixed and
             Overview lists it under "Never" (`src/screens/tools/page/CustomerDetailsLevel.tsx`)
-  Expected: each of the three is listed for the agent, and runs, only while the store's read app holds that read's own
-            optional permission (`read_customers`, `read_shopify_payments_disputes`, `read_reports`); without it the
-            agent has no such tool and a call is refused as an unknown tool. The customer lookup takes an exact email or
+  Expected: each of the three runs only while the store's read app holds that read's own optional permission
+            (`read_customers`, `read_shopify_payments_disputes`, `read_reports`). Without it the read is still listed
+            for the agent, with words that say what it's for and that "the store hasn't given Inhouse the
+            `read_customers` permission yet", and a call is refused before Shopify is asked, by that permission's name:
+            the agent is told nothing was read, which permission is missing and that an Admin adds it to Inhouse's
+            Shopify app, so it says that to the person rather than guessing. (A blocked brand's lookup stays unlisted
+            and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
+            (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
+            exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what
             they spent, since when, and their five newest orders. Chargebacks answers the store's Shopify Payments cases
             by status (the ones that need a response unless asked otherwise) with the amount, the reason, the order and
@@ -769,9 +775,12 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             Closing a Shopify erasure request (route 94) clears that customer's id from the access log, every id for a
             shop's erasure. The About Inhouse skill says so in one line: customer addresses are never read, and a
             name and an email come from `customer_lookup` only
-  Covered:  hub/packs/ecommerce-shopify/protected-reads.test.ts (each read behind its own permission; a blocked call gets
+  Covered:  hub/packs/ecommerce-shopify/protected-reads.test.ts (each read behind its own permission, listed with the
+            missing permission's words and refused by its name without it; a blocked call gets
             no customer field from any read, any hand-written query or any script; the unblocked lookup by email and by
-            order; the analytics column check, with properties), hub/packs/ecommerce-shopify/scope/shopifyql.test.ts
+            order; the analytics column check, with properties), server/egress/hub-reads.test.ts and
+            server/egress/customer-details.test.ts (the words the agent reads for a missing permission),
+            hub/packs/ecommerce-shopify/scope/shopifyql.test.ts
             (no customer column can be asked for; the query is built from listed words only),
             server/egress/customer-details.test.ts (the gate on the real tables, the hub route with it, the access
             log, a block in the middle of a turn), server/egress/customer-details-trace.test.ts and
@@ -789,7 +798,10 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             e2e/pages-polish.spec.ts (the three rows, an Admin blocks and allows the lookup; the demo)
   Gaps:     the person's own chat keeps the answer until the chat is deleted; customer details are kept out of
             shared places, and the detail of that is tracked in inhouse-ops#125; a session kept from before the store
-            gave customer access has no lookup until its list is next read; the Permissions page lists the three rows
+            gave a permission keeps that read's "permission missing" words until its list is next read (a call
+            already runs); a store that gave `read_customers` but whose app has no protected customer data access is
+            refused by Shopify itself, and the agent reads that plain rejection with no words of ours for it; a blocked
+            brand's agent isn't told why it has no lookup; the Permissions page lists the three rows
             whether or not the store gave the permission (the row's text says what it needs); no spec drives the
             block on the test build (the server and connector tests above hold it); fixing an order's address or note
             isn't built

@@ -6,7 +6,7 @@
 // older than 60 days (docs read 2026-12-30). read_discounts is for discount codes (docs read 2026-12-31).
 // Three more read tools each wait on an optional scope of their own (protected-documents.ts): customer_lookup on
 // read_customers, disputes_search on read_shopify_payments_disputes, analytics_query on read_reports. A store that
-// hasn't granted one never lists its tool, and its grant still passes.
+// hasn't granted one lists its tool as waiting on that permission and never runs it, and its grant still passes.
 import type { ConnectorModule } from '../../registry/registry'
 import { shopifyReadProvider } from './read-provider'
 import { SHOPIFY_API_VERSION, SHOPIFY_READ_OPTIONAL_SCOPES, SHOPIFY_READ_SCOPES } from './documents'

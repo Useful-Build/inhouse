@@ -78,7 +78,7 @@ const describe = (missing: string): string =>
   'LABEL_PRINTED or LABEL_PURCHASED: a label exists but the carrier may not have the parcel yet, so never call it shipped), expectedAt (null when the carrier gave no date, so never guess one) and up to ' +
   `${L.tracking} tracking entries (carrier, number). No shipments: nothing has ` +
   'shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null ' +
-  `${missing} Customer names, emails, phones and addresses are never available.`
+  `${missing} Customer names and emails: customer_lookup only. Phones and addresses: never available.`
 
 export const orderTrackingGet: ToolDef<z.infer<typeof input>> = {
   name: 'order_tracking_get',

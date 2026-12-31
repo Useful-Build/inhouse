@@ -41,9 +41,19 @@ describe('ReadGateway through the Worker exports', () => {
     // RPC result types intersect with Disposable, which defeats narrowing: cast to the contract type.
     const r = (await exports.ReadGateway.listTools(run)) as HubResult<ToolInfo[]>
     if (!r.ok) throw new Error(`listTools failed: ${r.error.code}`)
+    // Chargebacks and analytics wait on a permission this store hasn't given: listed all the same, each saying which.
     expect(r.value.map(t => t.name).sort()).toEqual(
-      ['code_describe', 'code_run', 'collection_get', 'collections_search', 'discounts_search', 'fixture_query', 'fixture_read', 'inventory_levels_get', 'order_get', 'order_tracking_get', 'orders_search', 'product_get', 'products_search', 'refunds_search', 'returns_search'],
+      ['analytics_query', 'code_describe', 'code_run', 'collection_get', 'collections_search', 'discounts_search', 'disputes_search', 'fixture_query', 'fixture_read', 'inventory_levels_get', 'order_get', 'order_tracking_get', 'orders_search', 'product_get', 'products_search', 'refunds_search', 'returns_search'],
     )
+  })
+
+  it("a read whose Shopify permission the store hasn't given is listed with that said, and a call names the permission", async () => {
+    const r = (await exports.ReadGateway.listTools(run, { name: 'disputes_search' })) as HubResult<ToolInfo[]>
+    if (!r.ok) throw new Error(`listTools failed: ${r.error.code}`)
+    expect(r.value.map(t => t.description)).toEqual([expect.stringContaining("The store hasn't given Inhouse the read_shopify_payments_disputes permission yet")])
+    expect(await exports.ReadGateway.callTool(run, 'disputes_search', {})).toEqual({
+      ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing read_shopify_payments_disputes' },
+    })
   })
 
   it('runs a read tool through SignIn', async () => {
