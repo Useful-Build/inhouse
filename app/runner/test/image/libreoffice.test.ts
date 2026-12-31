@@ -17,9 +17,13 @@ const XCD = read('image/libreoffice/inhouse.xcd')
 
 describe('LibreOffice in the runner image', () => {
   it("is TDF's tarball pinned by sha256, from the permanent archive (failure 1)", () => {
-    const add = /^ADD --checksum=sha256:([0-9a-f]{64})\s+(\S+)\s+\/tmp\/lo\.tgz$/m.exec(JOINED)
-    expect(add?.[1]).toBe('e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf')
-    expect(add?.[2]).toBe('https://github.com/Useful-Build/inhouse/releases/download/runner-libreoffice-26.8.3.1/LibreOffice_26.8.3.1_Linux_x86-64_deb.tar.gz')
+    const get = /^RUN node \/tmp\/fetch\.mjs\s+(\S+)\s+([0-9a-f]{64})\s+\/tmp\/lo\.tgz$/m.exec(JOINED)
+    expect(get?.[1]).toBe('https://github.com/Useful-Build/inhouse/releases/download/runner-libreoffice-26.8.3.1/LibreOffice_26.8.3.1_Linux_x86-64_deb.tar.gz')
+    expect(get?.[2]).toBe('e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf')
+    // The tarball comes in no other way: nothing else in the stage downloads, and the unpack reads that one file.
+    expect(JOINED).toContain('COPY runner/image/libreoffice/fetch.mjs /tmp/fetch.mjs')
+    expect(JOINED).not.toMatch(/^ADD\s/m)
+    expect(JOINED).toContain('tar -xzf /tmp/lo.tgz -C /tmp/lo')
   })
 
   it('installs into the folder the runner starts soffice from, and checks it there (failure 2)', () => {
