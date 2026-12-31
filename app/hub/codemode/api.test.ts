@@ -124,6 +124,7 @@ describe('ScriptApi', () => {
       { ok: false, error: { code: 'write_refused', message: 'writes are refused' } },
       { ok: false, error: { code: 'scope_mismatch', message: 'x', missingScope: 'read_customers' } },
       { ok: false, error: { code: 'scope_mismatch', message: 'missing read_customers', missingScope: 'read_customers and more words' } },
+      { ok: false, error: { code: 'scope_mismatch', message: 'x', missingScope: 'read_reports' } },
     ]
     const c = { i: 0, async graphql() { return answers[c.i++]! } }
     const api = new ScriptApi(c, '2026-10', {}, noTools)
@@ -134,6 +135,8 @@ describe('ScriptApi', () => {
     // A missing permission keeps its name, by the error's own field alone.
     await expect(api.graphql('{ a }')).rejects.toThrow(/^scope_mismatch: granted scopes do not match the connector: missing read_customers$/)
     await expect(api.graphql('{ a }')).rejects.toThrow(/^scope_mismatch: granted scopes do not match the connector$/)
+    // Analytics may be refused with the permission given, so both things it needs are named.
+    await expect(api.graphql('{ a }')).rejects.toThrow(/^scope_mismatch: granted scopes do not match the connector: missing read_reports or level 2 protected customer data access$/)
   })
 
   it('after MAX_READ_BYTES is crossed, later calls never reach the client', async () => {

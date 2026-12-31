@@ -101,7 +101,7 @@ const refusedWords = (scope: string) =>
   (scope === REPORTS_SCOPE
     ? "Inhouse: nothing was read, because Shopify analytics needs two things on Inhouse's Shopify app and at least one is missing: the read_reports permission, and level 2 protected customer data access (name, email, address and phone). If read_reports is already there, it's the customer data access. Don't retry; tell the person both, and that an Admin adds them in the app's settings at Shopify, and carry on with the rest."
     : `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.`) +
-  ' If the person says it has been added, call this once to check.'
+  (scope === 'read_discounts' ? ' Once an Admin adds it, it can take up to half a day to show here.' : ' If the person says it has been added, call this once to check.')
 const names = async (deps: ReadyGatewayDeps, scope: CallerScope = run) => (await listReadyTools(deps, { scope })).map(t => t.name)
 const dataOf = <T>(r: HubResult<{ data: unknown }>): T => {
   if (!r.ok) throw new Error(`refused: ${r.error.code}`)
@@ -251,6 +251,10 @@ describe('each tool waits on its own permission from the store', () => {
       expect(refused).toEqual({ ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing read_discounts', missingScope: 'read_discounts' } })
       expect(!refused.ok && errorText(refused.error)).toBe(refusedWords('read_discounts'))
     }
+    // It asks for no new grant, so its listing never says a call would notice one.
+    const described = (await listReadyTools(s.deps, { scope: run, name: 'discounts_search' }))[0]!.description
+    expect(described).toContain('it can take up to half a day to show here: tell the person that.')
+    expect(described).not.toContain('to check')
     // Shopify was asked each time: this read runs, and it is Shopify that refuses.
     expect(s.sent).toHaveLength(2)
     // A script's call of it is told the same.

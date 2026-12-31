@@ -32,7 +32,9 @@ const NONE = 'No apps are connected yet.'
 const OFF_HEAD = 'Switched off for this task: '
 /** The built-in apps that are set up but stopped, and why. */
 const STOPPED_HEAD = 'Set up but not usable now: '
-const STOPPED = (app: string): string => `${STOPPED_HEAD}${app}. Don't call it and don't say it isn't connected: tell the person why it can't be used now. An Admin can fix that on its page in Plugins > Connectors (or the person can, if it's their own connection).`
+const BY_SUPPORT = 'its login needs fixing, which only Inhouse support can do'
+const STOPPED = (app: string): string => `${STOPPED_HEAD}${app}. Don't call it and don't say it isn't connected: tell the person why it can't be used now.`
+  + (app.includes(BY_SUPPORT) ? '' : " An Admin can fix that on its page in Plugins > Connectors (or the person can, if it's their own connection).")
 /** v7: the Scripts line, while Shopify is connected (code mode is Shopify's module). Written out here. */
 const SCRIPTS = 'Scripts: when a question needs many records (counts, totals, rankings, "which of all", a join across tools), '
   + 'write one short script with `code_run` instead of calling tools page by page; it returns only the small answer you build. '
@@ -77,7 +79,7 @@ function expected(accounts: AccountSummary[] | null, channels: string[]): string
     && (a.status.state === 'failed' || (a.status.state === 'active' && (a.status.paused || a.status.needsReconnect))))
   const last = halted.at(-1)
   if (names.length === 0 && last === undefined && accounts.some(a => !(a.accountId in NAMES) && a.accountId !== SLACK && live(a))) return ''
-  const lines = [last !== undefined ? STOPPED(`Shopify (${last.status.state === 'active' && !last.status.needsReconnect ? 'paused by the team' : 'its login needs fixing'})`) : names.length === 0 ? NONE : `Connected apps: ${joinRef(names)}${TAIL}`]
+  const lines = [last !== undefined ? STOPPED(`Shopify (${last.status.state === 'active' && !last.status.needsReconnect ? 'paused by the team' : BY_SUPPORT})`) : names.length === 0 ? NONE : `Connected apps: ${joinRef(names)}${TAIL}`]
   if (names.includes('Shopify')) lines.push(SCRIPTS)
   const slack = accounts.some(a => a.accountId === 'mcp:teamslack' && live(a))
   const ok = [...new Set(channels.filter(c => /^[a-z0-9_-]+$/.test(c) && c.length <= 80))].sort()
@@ -225,10 +227,12 @@ describe('turnSystemPrompt, per turn from the gateway and the channel list', () 
     })
 
     it("a store that is paused, or whose login needs fixing, is set up and says why, never that it isn't connected", async () => {
-      for (const [status, why] of [[{ paused: true }, 'paused by the team'], [{ needsReconnect: true }, 'its login needs fixing'], [{ state: 'failed' }, 'its login needs fixing'], [{ paused: true, needsReconnect: true }, 'its login needs fixing']] as const) {
+      for (const [status, why] of [[{ paused: true }, 'paused by the team'], [{ needsReconnect: true }, BY_SUPPORT], [{ state: 'failed' }, BY_SUPPORT], [{ paused: true, needsReconnect: true }, BY_SUPPORT]] as const) {
         const alone = await run([account('shopify:store', status)], [], [])
         expect(alone.text, why).toContain(`Set up but not usable now: Shopify (${why}).`)
         expect(alone.text).not.toContain(NONE)
+        // No Admin can fix the store's login in the product; a pause is theirs to lift.
+        expect(alone.text.includes('An Admin can fix that on its page'), why).toBe(why !== BY_SUPPORT)
         expect(alone.apps).toEqual([])
         const beside = await run([account('shopify:store', status)], [klaviyo], [])
         expect(beside.text, why).toContain(`Set up but not usable now: Shopify (${why}).`)
@@ -520,6 +524,9 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     const p1 = await turnSystemPrompt(shopOff.deps, 't_off1')
     expect(p1.text).not.toContain('`shopify_order_tag_add`')
     expect(p1.text).toContain('`slack_channel_post`')
+    // Its change is on, so it's never told as switched off for an Admin to switch on.
+    expect(/These are switched off: (.*?)\. Asked/.exec(p1.text)![1]).not.toContain('add tags to orders')
+    expect(p1.text).not.toContain('Inhouse makes no other change to the store')
     expect(p1.actions).toBe(true)
     const slackOff = withOff(['mcp:teamslack'])
     const p2 = await turnSystemPrompt(slackOff.deps, 't_off2')
@@ -586,7 +593,7 @@ describe('the Actions line: the agent says it can act exactly when an operation 
     expect(p.text).toContain("Which other changes are switched on couldn't be checked for this message.")
     expect(p.text).not.toContain("Nothing else in the brand's apps can be changed")
     // Read, the line says it as before.
-    expect((await turnSystemPrompt({ ...d, operations: async () => [] }, 't_ops_read')).text).toContain("Nothing else in the brand's apps can be changed now. Asked for another change, say you can't make it now, never that Inhouse can't do it at all: it may only be switched off. An Admin can switch on more changes on the app's page in Plugins > Connectors.")
+    expect((await turnSystemPrompt({ ...d, operations: async () => [] }, 't_ops_read')).text).toContain("These are switched off: ")
   })
 
   it('literal: an enabled operation on the built path and on the fallback', async () => {

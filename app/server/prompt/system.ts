@@ -142,8 +142,8 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // v36: the static block is v35's, byte for byte. The Actions line names five more store changes, once an Admin turns them on:
 // a return request approved or declined, a return processed, an order marked shipped (admins only) and its tracking (their
 // `promptWords`). The fix words say processing a return restocks its units, so units already added aren't added again (fix.ts).
-// v37: the static block is v36's, byte for byte. The Actions lines say a change may only be switched off, and that an Admin
-// switches changes on; that an Admin's Always allow skips the card too; and a tool connected by address whose sign-in ended
+// v37: the static block is v36's, byte for byte. The Actions lines name the changes that are switched off, and say an Admin
+// switches them on; that an Admin's Always allow skips the card too; and a tool connected by address whose sign-in ended
 // or that is paused is named with why, as a stopped built-in app is (connected.ts).
 export const SYSTEM_PROMPT_VERSION = 37
 

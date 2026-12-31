@@ -137,6 +137,13 @@ describe('a connection that worked and is stopped is named with why', () => {
     expect(await why([])).toEqual([`Set up but not usable now: Stripe (\`pay_*\`) (${reason})${END}`])
   })
 
+  it("beside the store's ended login, the Admin's part is the others' alone", async () => {
+    await connection({ slug: 'pay', name: 'Stripe', paused: true })
+    const ended = account('shopify:store')
+    const text = (await turnSystemPrompt({ ...prod([]), gateway: { listAccounts: async () => ({ ok: true, value: [{ ...ended, status: { ...ended.status, needsReconnect: true } }] }) } }, 't_both')).text
+    expect(text).toContain("Set up but not usable now: Shopify (its login needs fixing, which only Inhouse support can do) and Stripe (`pay_*`) (paused). Don't call it and don't say it isn't connected: tell the person why it can't be used now. An Admin can fix the others on their pages in Plugins > Connectors (or the person can, if it's their own connection).")
+  })
+
   it("someone else's personal one, and one whose owner the copy doesn't know, are never named", async () => {
     await connection({ slug: 'mine', name: 'Notes', state: 'sign_in_again', owner: 'm_someone_else' })
     await connection({ slug: 'new', name: 'Desk', state: 'sign_in_again', unfilled: true })

@@ -72,7 +72,10 @@ export const switchedOffLine = (names: readonly string[]): string => names.lengt
  * agent would say a paused store isn't connected and send the person to connect it again.
  */
 export const stoppedAppsLine = (apps: readonly string[]): string =>
-  `Set up but not usable now: ${joinNames(apps)}. Don't call it and don't say it isn't connected: tell the person why it can't be used now. An Admin can fix that on its page in Plugins > Connectors (or the person can, if it's their own connection).`
+  `Set up but not usable now: ${joinNames(apps)}. Don't call it and don't say it isn't connected: tell the person why it can't be used now.` +
+  (apps.every(a => a.endsWith(`(${LOGIN_BY_SUPPORT})`)) ? '' : ` ${apps.some(a => a.endsWith(`(${LOGIN_BY_SUPPORT})`)) ? 'An Admin can fix the others on their pages' : 'An Admin can fix that on its page'} in Plugins > Connectors (or the person can, if it's their own connection).`)
+/** A built-in app's ended login: its page in the product has no way to sign in, so no Admin can fix it there. */
+const LOGIN_BY_SUPPORT = 'its login needs fixing, which only Inhouse support can do'
 /**
  * The listed channels (W4's list). Since M2-N a post there is a `slack.channel.post` action (Q3 = A), so the line says
  * the agent may post only while that operation is enabled; otherwise a post reaches the bell, and it says so.
@@ -226,7 +229,7 @@ function stoppedApps(accounts: readonly AccountSummary[]): string[] {
     const name = catalogByAccount(a.accountId)?.name
     if (name === undefined || !a.configured || connected.includes(name)) continue
     // A login to fix comes before a pause, as Tools and a new chat say it: resuming alone wouldn't bring the app back.
-    if (a.status.state === 'failed' || (a.status.state === 'active' && a.status.needsReconnect)) stopped.set(name, 'its login needs fixing')
+    if (a.status.state === 'failed' || (a.status.state === 'active' && a.status.needsReconnect)) stopped.set(name, LOGIN_BY_SUPPORT)
     else if (a.status.state === 'active' && a.status.paused) stopped.set(name, 'paused by the team')
   }
   return [...stopped].map(([name, why]) => `${name} (${why})`).sort(byCodeUnit)
@@ -512,9 +515,10 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     const offConnectors = new Set(Array.isArray(accounts) ? accounts.filter(a => off.has(a.accountId)).map(a => a.connector) : [])
     const offUnknown = !Array.isArray(accounts) && off.size > 0
     const opsUnread = readOps === 'timeout' || readOps === null
-    const ops = opsUnread || offUnknown ? [] : readOps.filter(k => !offConnectors.has(OPERATIONS[k].connector))
+    const enabled = opsUnread ? [] : readOps
+    const ops = offUnknown ? [] : enabled.filter(k => !offConnectors.has(OPERATIONS[k].connector))
     const conns = readConns.filter(c => !off.has(`mcp:${c.slug}`))
-    const actions = opsUnread ? ACTIONS_UNREAD_LINE : actingLine(ops)
+    const actions = opsUnread ? ACTIONS_UNREAD_LINE : actingLine(ops, [], false, false, enabled)
     const fallbackText = systemPromptV3('', actions, webText)
     const fallback: TurnPrompt = { text: fallbackText, version: fallbackText === SYSTEM_PROMPT_V2 ? 2 : SYSTEM_PROMPT_VERSION, apps: null, actions: ops.length > 0 }
     if (accounts === 'timeout') {
@@ -545,7 +549,7 @@ export async function turnSystemPrompt(deps: TurnPromptDeps, turnId: string, web
     // v7: the connections named in the lines whose write tools the `actions` server lists. The fallback names none.
     const writes = conns.filter(c => c.writes > 0)
     // #818 (Neon L2): the script-write words only while `code_run` is listed (Shopify connected, or S-25 a trusted connection).
-    return { text: systemPromptV3(lines, opsUnread && writes.length === 0 ? actions : actingLine(ops, writes, scripts, opsUnread), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
+    return { text: systemPromptV3(lines, opsUnread && writes.length === 0 ? actions : actingLine(ops, writes, scripts, opsUnread, enabled), webText), version: SYSTEM_PROMPT_VERSION, apps, actions: ops.length > 0 || writes.length > 0 }
   } catch (err) {
     console.error({ event: 'prompt_build_failed', turnId, error: safeError(err) })
     return FALLBACK

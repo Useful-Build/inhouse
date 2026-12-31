@@ -412,7 +412,7 @@ describe('errorText', () => {
       if (refused.ok) throw new Error('the hub answered')
       expect(errorText(refused.error)).toBe(
         `scope_mismatch: granted scopes do not match the connector: missing ${scope}\n` +
-        `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest. If the person says it has been added, call this once to check.`,
+        `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest. ${scope === 'read_discounts' ? 'Once an Admin adds it, it can take up to half a day to show here.' : 'If the person says it has been added, call this once to check.'}`,
       )
     }
   })

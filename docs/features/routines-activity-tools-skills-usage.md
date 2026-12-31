@@ -645,8 +645,9 @@ Tools: what Shopify's reads tell the agent
             and ended, newest first: each one's percent or amount off, start, end, uses so far, limit on uses, whether it's once per
             customer and how many other codes share its discount. It never says which customers a code is for, nor a discount's own
             name, and leaves out automatic discounts. A connection without the optional `read_discounts` says so in the tool's own
-            words and when it's called: Shopify's refusal reaches the agent by the permission's name, with the same words
-            as the three reads below.
+            words and when it's called: Shopify's refusal reaches the agent by the permission's name, with the words
+            of the three reads below, but for one: a call can't notice a new permission here, so it says that one can
+            take up to half a day to show.
             `product_get` opens one product: its description
             (HTML), tags, search listing, up to four pictures and 25 variants a page with price and compare-at price; a
             part too long to show whole says so. `collections_search` finds collections by title and
@@ -737,7 +738,8 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             guessing, and calls once more when the person says it has been added. Analytics needs two things, and
             Shopify can refuse it with `read_reports` given: both the listing and the refusal name `read_reports` and
             level 2 protected customer data access (name, email, address and phone), and that an Admin adds them in the
-            app's settings at Shopify. Inside a script the refusal keeps the permission's name. (A blocked brand's lookup stays unlisted and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
+            app's settings at Shopify. Inside a script the refusal keeps the permission's name, and names
+            both needs for analytics. (A blocked brand's lookup stays unlisted and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
             (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
             exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what

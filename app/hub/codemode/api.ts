@@ -48,7 +48,9 @@ export const CODE_BYTES_MESSAGE = `at most ${MAX_READ_BYTES / (1024 * 1024)} MiB
 export function scriptErrorText(e: HubError): string {
   const withField = hubError('invalid_args', FIELD_NOT_ALLOWED).message
   const missing = missingReadScopeOf(e)
-  const text = e.code === 'invalid_args' && e.message === withField ? withField : hubError(e.code, missing === null ? undefined : `missing ${missing}`).message
+  // Shopify refuses analytics with read_reports given too, so a script is told both things it may lack.
+  const lacks = missing === 'read_reports' ? 'read_reports or level 2 protected customer data access' : missing
+  const text = e.code === 'invalid_args' && e.message === withField ? withField : hubError(e.code, lacks === null ? undefined : `missing ${lacks}`).message
   // How long the upstream asked to wait, so the script can (a whole number of ms, never upstream text).
   const wait = e.code === 'rate_limited' && typeof e.retryAfterMs === 'number' && Number.isFinite(e.retryAfterMs) && e.retryAfterMs > 0 ? `; retry after ${Math.ceil(e.retryAfterMs)} ms` : ''
   return `${e.code}: ${text}${wait}`

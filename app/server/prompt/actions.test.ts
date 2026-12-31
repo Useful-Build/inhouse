@@ -49,7 +49,7 @@ describe('the acting line', () => {
     expect(line).toMatch(CLAIM)
     for (const k of ACTING_KEYS) {
       expect(line.includes(`\`${OPERATIONS[k].tool}\``), k).toBe(ops.includes(k))
-      expect(line.includes(OPERATIONS[k].promptWords), k).toBe(ops.includes(k))
+      expect(line.includes(`${OPERATIONS[k].promptWords} (\`${OPERATIONS[k].tool}\`)`), k).toBe(ops.includes(k))
     }
     expect(line).not.toMatch(/, (?:and|or) /)
   })
@@ -65,10 +65,29 @@ describe('the acting line', () => {
     expect(line).not.toMatch(/team_request|Inhouse team/)
     expect(line).toMatch(/^Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: add tags to orders in the Shopify store \(`shopify_order_tag_add`\)\. /)
   })
-  it("a change that isn't listed may only be switched off, and an Admin's Always allow skips the card as the person's does", () => {
+  // The purchase order is Inhouse's own: no Admin switches it, and it's no change to the store.
+  const SWITCHED = ACTING_KEYS.filter(k => k !== 'purchase_order.create')
+  const NO_OTHER = 'Inhouse makes no other change to the store: asked for one, say that.'
+  test.prop([fc.subarray(ACTING_KEYS, { minLength: 1 })])("names each change that is off as an Admin's to switch on, and says Inhouse makes no other change to the store", ops => {
+    const line = actingLine(ops)
+    const off = SWITCHED.filter(k => !ops.includes(k))
+    const said = /These are switched off: (.*?)\. Asked for one of them, say you can't make it now and that an Admin can switch it on, on the app's page in Plugins > Connectors\. /.exec(line)
+    expect(said === null).toBe(off.length === 0)
+    for (const k of SWITCHED) expect((said?.[1] ?? '').includes(OPERATIONS[k].promptWords), k).toBe(off.includes(k))
+    expect(line).toContain(NO_OTHER)
+  })
+  it('with every change on, no Admin is named for a change Inhouse does not have', () => {
+    const line = actingLine(ACTING_KEYS)
+    expect(line).toContain(`Nothing else in the brand's apps can be changed now. ${NO_OTHER} Call the tool once`)
+    expect(line).not.toMatch(/switched off|switch it on/)
+  })
+  it('a change that is on, of an app switched off for this message, is neither off nor one Inhouse lacks', () => {
+    const line = actingLine(['slack.channel.post'], [], false, false, SWITCHED)
+    expect(line).toContain("Nothing else in the brand's apps can be changed now. Call the tool once")
+    expect(line).not.toContain(NO_OTHER)
+  })
+  it("an Admin's Always allow skips the card as the person's does", () => {
     const line = actingLine(['shopify.order.tag_add'])
-    expect(line).not.toContain("you can't do it here")
-    expect(line).toContain("Asked for another change, say you can't make it now, never that Inhouse can't do it at all: it may only be switched off. An Admin can switch on more changes on the app's page in Plugins > Connectors.")
     expect(line).toContain('Unless the person or an Admin set that kind of action to "Always allow", they get a card in this chat to answer')
     for (const k of ACTING_KEYS) expect(OPERATIONS[k].description, k).not.toContain('unless they chose')
   })
