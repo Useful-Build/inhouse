@@ -452,8 +452,9 @@ customer's details" (below) on the restored database, after step 5 and before th
 3. Write down every approval card and question of those tasks that step 4 left because it's still open. The restore holds
    some cards as "Needs a check", and those have no end time yet.
 
-After the switch, have an Admin say on each of those cards whether it went out, and wait until each question is answered,
-skipped or expired. Then run step 4's two deletes again. The next retention run removes the tasks. Do step 6 after it.
+After the switch, have an Admin say on each of those cards whether it went out, and wait until each question has closed by
+itself, up to 7 days after it was asked. Retention removes that task on the night after, and the other tasks at its next
+run. Then run step 4's two deletes again, and do step 6.
 
 **Not automated yet.** The last step points the deployment's D1 binding at the restored database: a new Worker version with
 the new database id, through the ops repo's deploy. No workflow can do that today, because the house release refuses any
