@@ -24,7 +24,7 @@
 //    at the row's `mark_rev`) is the whole of it here; whether the tool is still On is the hub's to check at the send.
 // The outbox adds its own gate checks (state, revision, hold, epoch, pause generation). Every value is a bound parameter
 // or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind`, `mark_rev` (0898) and `verdict`. `alias.units` and `alias.records` are one call's (for a batch
-// item, M3-B, the item's: `units_max` bounds one call, never a batch's total). decide.property.test.ts checks this against `decideCore` on
+// item, its call's: `units_max` bounds one call, never the total of a card many calls share). decide.property.test.ts checks this against `decideCore` on
 // random D1 states.
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 import { onCeiling } from '../outbox/operations/types.ts'

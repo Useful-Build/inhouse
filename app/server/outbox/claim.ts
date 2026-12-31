@@ -23,7 +23,7 @@ import { lapseStepsStmts } from './group/stop.ts'
 import { withdrawLapsed } from './fix-set-aside.ts'
 import { operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
-import { actionLine, both, butNot, dropKept, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
+import { actionLine, both, butNot, discountKept, dropKept, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
 import type { LapseReason } from './sql.ts'
 import { isSwitchRow, lapseTo } from './switch.ts'
 import { timing } from './timing.ts'
@@ -45,9 +45,9 @@ export function claimStmt(p: { actionId: string; nowMs: number; pauseGen: number
      WHERE id = ? AND state = 'approved' AND approved_rev = rev AND send_at_ms <= ? AND ? < ${APPROVAL_AGE_FROM}
        AND EXISTS (SELECT 1 FROM outbox_gate gt WHERE gt.id = 1 AND gt.paused = 0 AND gt.restore_hold = 0
          AND gt.epoch = outbox_actions.approved_epoch AND gt.do_gen = ?)
-       AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${dropKept('outbox_actions')} AND ${EARLIER_STEPS_DONE}
+       AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${dropKept('outbox_actions')} AND ${discountKept('outbox_actions')} AND ${EARLIER_STEPS_DONE}
        AND ${guard.sql}`,
-    p.nowMs, p.nowMs, p.stamp, p.actionId, p.nowMs, p.nowMs - timing().approvalMaxAgeMs, p.pauseGen, ...(guard.params as SqlValue[]),
+    p.nowMs, p.nowMs, p.stamp, p.actionId, p.nowMs, p.nowMs - timing().approvalMaxAgeMs, p.pauseGen, p.nowMs, ...(guard.params as SqlValue[]),
   )
 }
 
@@ -110,7 +110,7 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
   if (ceiled && !ceiling) return { kind: 'lapse', reason: 'over_ceiling' }
   // Stage 1 M3-L (N23): the largest single call was lowered below this one's since it was approved.
   if (ceiling && row.units > ceiling.units_max) return { kind: 'lapse', reason: 'over_limit' }
-  if (!(await exists(db, `SELECT 1 FROM outbox_actions WHERE id = ? AND ${dropKept('outbox_actions')}`, row.id))) return { kind: 'lapse', reason: 'over_limit' }
+  if (!(await exists(db, `SELECT 1 FROM outbox_actions WHERE id = ? AND ${dropKept('outbox_actions')} AND ${discountKept('outbox_actions')}`, row.id, nowMs))) return { kind: 'lapse', reason: 'over_limit' }
   // Stage 1 M3-X (N25): an admins card's asker is a member whose role can't approve it; only its approver is checked.
   const admins = row.approver_kind === 'admins' && row.grant_id === null
   if (!admins && !may(row.asked_by)) return { kind: 'lapse', reason: 'approver_not_allowed' }

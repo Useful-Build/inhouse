@@ -71,6 +71,9 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
 /** A card sent back for being over a limit that has been raised since: it can be approved again. */
 export const LIMIT_RAISED_TEXT = 'It was over the limit set on Shopify’s page in Plugins > Connectors and isn’t any more, so this needs your approval again.'
 
+/** A waiting whole fix with a step whose action was switched off since: unlike a single card, it can't be approved until that is on. */
+export const STEP_OFF_TEXT = 'A step here is turned off now, so this can’t be approved as it is. An Admin can turn it on again on the tool’s page in Plugins > Connectors.'
+
 /** A waiting card with a price drop past the brand's limit, which was lowered since it was made. */
 export const dropTooDeepText = (percent: number): string => `No price may drop by more than ${percent}% now, and one here does, so it can’t be approved as it is.`
 

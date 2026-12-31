@@ -300,7 +300,7 @@ Limits on a new discount code
   Expected: an Admin picks the most uses one code may have (100 to 10,000, 1,000 to start with) and how long it may last (7 to 365 days, 90 to
             start with); each saves at once with a toast ("A new code can last at most 30 days.") and one audit line. A Member reads both. The
             largest percent is the row's own limit ("Edit limits", 50 to start with). A setting that was reset or isn't on its list is the
-            default, never no limit
+            default, never no limit. A lower one applies at once to a code that waits for a yes or was approved and hasn't gone out (approvals.md)
   Covered:  src/screens/tools/page/ShopifyPermissions.test.ts, server/packs/ecommerce-shopify/operations/shopify-discount.test.ts
   Gaps:     no browser spec picks one
 
