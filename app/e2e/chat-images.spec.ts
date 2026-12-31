@@ -33,8 +33,8 @@ test('Images: window light covers each place until its picture comes, in any ord
   await expect(tiles(page)).toHaveCount(4)
   await expect(tiles(page).first().locator('[data-light]')).toBeVisible()
   await expect(page.locator('[data-thinking]')).toContainText('Working on your images')
-  // The second comes first: it stands in its own place while the others wait.
-  await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready')
+  // The second comes first: it stands in its own place while the others wait. The light takes 3 s to open onto it.
+  await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready', { timeout: 15_000 })
   await expect(tiles(page).nth(0)).toHaveAttribute('data-picture', 'waiting')
   await answered(page, DONE.four)
   await expect.poll(() => tiles(page).evaluateAll(l => l.map(t => (t as HTMLElement).dataset.picture))).toEqual(['ready', 'ready', 'failed', 'ready'])
@@ -181,19 +181,20 @@ test('Images: the window light moves while a picture is made, and opens onto it'
     const before = await look()
     await expect.poll(look).not.toBe(before)
   }
-  // The light itself comes to show the picture, before the canvas goes: the two alike, point by point on a coarse grid.
-  // Watched in the page from the start, as a slow browser can miss all of it between two steps of a test.
+  // The light itself comes to show the picture, point by point, before the canvas goes. Watched in the page from the start,
+  // as a slow browser can miss all of it between two steps of a test. Compared at the light's own size: shrunk further, a
+  // picture that's still covered comes out of the browser's scaling unlike the same one drawn from a canvas.
   const opens = page.waitForFunction(() => {
-    const coarse = (from: CanvasImageSource) => {
-      const to = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d')!
-      to.drawImage(from, 0, 0, 16, 16)
-      return to.getImageData(0, 0, 16, 16).data
+    const pixels = (from: CanvasImageSource, { width, height }: HTMLCanvasElement) => {
+      const to = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')!
+      to.drawImage(from, 0, 0, width, height)
+      return to.getImageData(0, 0, width, height).data
     }
     return [...document.querySelectorAll('ol[aria-label="Images"] [data-arriving]')].some(tile => {
       const canvas = tile.querySelector<HTMLCanvasElement>('canvas[data-drawn]'), picture = tile.querySelector('img')
       if (!canvas || !picture) return false
-      const a = coarse(canvas), b = coarse(picture)
-      return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length < 10
+      const a = pixels(canvas, canvas), b = pixels(picture, canvas)
+      return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length < 5
     })
   })
   await Promise.all([moves(), opens])
