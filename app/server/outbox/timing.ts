@@ -30,7 +30,8 @@ const TIMING = Object.freeze({
   expiresMs: 7 * 86_400_000,
   /**
    * An approval not claimed this long after it was given lapses back to waiting (the orchestrator's cap), whether its
-   * send task is late, in backoff or quarantined: an OK is for now, not for whenever.
+   * send task is late, in backoff or quarantined: an OK is for now, not for whenever. What's left of a batch lapses the
+   * same way once nothing of it was tried for this long (batch/send.ts `restTooOld`).
    */
   approvalMaxAgeMs: 10 * 60_000,
   /** The sweep runs this often. */

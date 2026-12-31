@@ -9,8 +9,7 @@
 //     or a Pause mid-batch doesn't stop later items, or their pending items aren't moved (or withdrawn) with their units
 //     back once; an item that went out is ever given back;
 //  4. the end: a batch with an unclear item doesn't wait for a person; resolving items doesn't end it; the sweep treats a
-//     batch row as a stale single, misses a stale item or a lost batch, or leaves one whose task the scheduler gave up on;
-//     bringing that task back sends an item twice, or brings back a card nobody approves any more; a restore leaves a pending item claimable;
+//     batch row as a stale single, misses a stale item or a lost batch; a restore leaves a pending item claimable;
 //  5. #493: an "Always allow" on a card over a bulk threshold lowered since loops back to waiting.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -23,11 +22,6 @@ import { ACTION_WORDS, wordsFor } from '../../egress/actions.ts'
 import { outboxStore } from '../store.ts'
 import { restoreHoldStmts } from '../restore-hold.ts'
 import { sweepOutbox } from '../sweep.ts'
-import { sendAction } from '../dispatch.ts'
-import { SEND_KIND, sendTaskId } from '../send-task.ts'
-import { inAgent } from '../../testing/brand-agent/core-harness.ts'
-import type { Harness } from '../../testing/brand-agent/core-harness.ts'
-import type { TaskHandler } from '../../do/brand-agent/scheduler.ts'
 import { ASKER, SHOP_GEN, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world, tagGrant } from '../test-support.ts'
 import type { OutboxActionRow, OutboxRequestResult } from '../types.ts'
 import { OPERATIONS } from '../operations/index.ts'
@@ -718,68 +712,6 @@ describe('the sweep and a restore (failure 4)', () => {
     hub.release({ ok: true, value: { ref: 'late' } })
     await running
     expect((await itemsOf(db, b.id))[0]!.state).toBe('needs_check')
-  })
-
-  const taskState = (h: Harness, id: string) => h.sql.exec<{ state: string }>('SELECT state FROM due_tasks WHERE id = ?', sendTaskId(id)).toArray()[0]?.state ?? null
-  const sweepIn = (h: Harness) => sweepOutbox({ db, nowMs: h.clock.now, state: () => ({ paused: false, pauseGen: 0 }), scheduler: h.sched, notify: notices().notify, requestId: fresh('sweep') })
-
-  it('a batch whose task was quarantined in a D1 outage carries on after it, and no item goes out twice', async () => {
-    const b = await approve(await collecting(3))
-    now += HOLD
-    let down = false
-    const refuse = () => { throw new Error('D1 is down') }
-    // D1 goes away while item 2's call is out: the call was made, its result can't be stored.
-    const hub = itemHub(db, () => 'ok')
-    const gateway: typeof hub.gateway = { runAction: async req => { const r = await hub.gateway.runAction(req); down ||= req.item!.n === 2; return r } }
-    const send: TaskHandler = async (task, ctx) => {
-      await sendAction(b.id, {
-        db: down ? { prepare: refuse, batch: refuse } as unknown as D1Database : new Proxy(db, { get: (t, k) => { if (down) refuse(); const v = Reflect.get(t, k) as unknown; return typeof v === 'function' ? v.bind(t) : v } }),
-        nowMs: ctx.nowMs, hub: gateway, notify: notices().notify, requestId: fresh('send'), gate: { paused: false, pauseGen: 0 },
-        again: at => ctx.scheduler.schedule({ id: task.id, kind: SEND_KIND, dueAtMs: at }),
-      })
-      return { done: true }
-    }
-    await inAgent(async h => {
-      h.clock.now = now
-      h.sched.schedule({ id: sendTaskId(b.id), kind: SEND_KIND, dueAtMs: now })
-      for (let i = 0; i < 10; i++) await h.tick(i === 0 ? 0 : 3_600_000)
-      expect(taskState(h, b.id)).toBe('quarantined')
-      expect((await itemsOf(db, b.id)).map(i => i.state)).toEqual(['sent', 'sending', 'pending'])
-      down = false
-      await sweepIn(h)
-      expect(taskState(h, b.id)).toBe('ready')
-      expect(h.sched.quarantinedCount()).toBe(1)
-      await h.tick(0)
-      // Item 2 may have gone out: a person checks it, and nothing sends it again.
-      expect((await itemsOf(db, b.id)).map(i => i.state)).toEqual(['sent', 'needs_check', 'sent'])
-      expect(h.sched.quarantinedCount()).toBe(0)
-      h.clock.now += 60_000
-      await sweepIn(h)
-      await h.tick(0)
-      expect(hub.calls.map(c => [c.req.item!.n, c.violation])).toEqual([[1, null], [2, null], [3, null]])
-    }, { handlers: { [SEND_KIND]: send } })
-  })
-
-  it('a quarantined send stays stopped when its card was denied, expired or its approval lapsed', async () => {
-    const card = async (order: number) => {
-      const r = await ask(order)
-      if (r.outcome !== 'waiting') throw new Error(r.outcome)
-      return r.action
-    }
-    const [denied, expired, lapsed] = [await card(1), await card(2), await card(3)]
-    await outbox(db, clock).answer(ME, denied.id, { choice: 'deny', ifRev: denied.rev })
-    now += timing().expiresMs
-    await db.prepare('UPDATE outbox_actions SET expires_at_ms = ? WHERE id = ?').bind(now + timing().expiresMs, lapsed.id).run()
-    await outbox(db, clock).answer(ME, lapsed.id, { choice: 'approve', ifRev: lapsed.rev })
-    now += timing().approvalMaxAgeMs
-    await inAgent(async h => {
-      h.clock.now = now
-      for (const a of [denied, expired, lapsed]) h.sched.schedule({ id: sendTaskId(a.id), kind: SEND_KIND, dueAtMs: now })
-      h.sql.exec("UPDATE due_tasks SET state = 'quarantined', attempts = 10 WHERE kind = ?", SEND_KIND)
-      await sweepIn(h)
-      expect(await Promise.all([denied, expired, lapsed].map(async a => [(await rowOf(db, a.id))?.state, taskState(h, a.id)])))
-        .toEqual([['denied', 'quarantined'], ['expired', 'quarantined'], ['waiting', 'quarantined']])
-    })
   })
 
   it('a restore holds every pending and sending item of a held batch', async () => {

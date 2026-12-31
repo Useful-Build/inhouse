@@ -138,6 +138,7 @@ async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
   ))
   // A send the scheduler gave up on (a long database outage) gets another run too. It can't send twice: a run only sends what
   // it claims, `approved` to `sending` or an item `pending` to `sending`, and nothing already sent or unclear is either.
+  // Nor on an old approval: the claim checks a card's, and the run checks what's left of a batch (`restTooOld`).
   for (const r of lost) d.scheduler.ensure({ id: sendTaskId(r.id), kind: SEND_KIND, dueAtMs: d.nowMs }, true)
 
   const expiredStamp = writeStamp(d.requestId)

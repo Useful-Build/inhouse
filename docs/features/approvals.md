@@ -338,7 +338,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             notice with them ("An approved change was stopped"); a press with nothing left to stop shows the card as it is now; in the demo a batch goes out 20 at
             a time, so one over 20 can be stopped; a batch that needs a check offers "Check each change", which opens the list with It went out
             and It didn't go out on each unclear item (route 124 with its position), never all at once; the list's
-            answers go once the card stops waiting; a batch stopped before all of it ran is "Partly done", stays in view in its
+            answers go once the card stops waiting; a batch going out that tried none of its changes for 10 minutes (an
+            outage) sends no more: what hadn't gone out moves to a new card to approve, with the notice every stopped batch gets; a batch stopped before all of it ran is "Partly done", stays in view in its
             chat and says how many never ran apart from those that failed ("Sent. 3 of 12 went out. 1 didn’t go out. 8 didn’t
             run."), and its notice counts what needs a check and what didn’t go out; one call whose orders partly went out,
             with none unclear, names them ("Order 1 went out. Order 2 didn’t.") and takes only "Got it"; a change already
@@ -380,7 +381,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
   Covered:  e2e/real/batch-ui.spec.ts (desktop and phone: 450 read in full, 3 joining while the sheet is open go to a
             new card, the 450 approved all go out; axe and screenshots in light and dark; a second batch stopped halfway: the
             store's count is the card's, and an Admin who neither asked nor approved is refused),
-            server/outbox/batch/stop-rest.test.ts and the server/outbox/write-safety property tests (a stop at every point of a pass,
+            server/outbox/batch/stop-rest.test.ts, server/outbox/batch/revive.test.ts (cut off by an outage) and the server/outbox/write-safety property tests (a stop at every point of a pass,
             throttled, with a Pause, a lost pass, a pass that ends beside it, a whole fix's step), src/screens/chat/AskCard.stop.test.ts,
             src/screens/approvals/board.test.ts,
             src/agent/mock-actions.test.ts and e2e/actions-demo-phone.spec.ts (the demo's batches in their chat and

@@ -45,8 +45,8 @@ never stop: they keep trying and count until a pass works.
 
 | Log event | What it means | What restarts it |
 |---|---|---|
-| `due_task_failing` | A sweep that keeps failing and is still booked. `error` says why | Nothing to do by hand. Its next pass runs within the hour (within a minute for `outbox-sweep` and `asks-sweep`) and clears the signal once it works |
-| `due_task_quarantined`, `why: attempts` | The task stopped after 10 failures. Its `task.<kind>` spans carry the error | `outbox-send` with something still to send: the next `outbox-sweep`. Anything else: revive it (below) |
+| `due_task_failing` | A sweep that keeps failing and is still booked. `error` is the error's name or code, never its message | Nothing to do by hand. Its next pass runs within the hour (within a minute for `outbox-sweep` and `asks-sweep`) and clears the signal once it works |
+| `due_task_quarantined`, `why: attempts` | The task stopped after 10 failures. Its `task.<kind>` spans carry the error's name or code | `outbox-send` with something still to send: the next `outbox-sweep`. Anything else: revive it (below) |
 | `due_task_quarantined`, `why: unknown_kind` | This release has no code for the task, usually after a rollback | A sweep or another task booked at every start: the release that knows it. Anything else: revive it on that release |
 
 **Steps.**
@@ -54,6 +54,14 @@ never stop: they keep trying and count until a pass works.
 2. Revive a stopped task through the private ops workflow, with the `release` service token: `POST /api/ops/tasks/revive`
    (route 51) with `{ "kind": "...", "id": "..." }` from the log line. It answers `revived`, `not_quarantined` (it's
    already booked) or `not_found`, and writes an `ops_task_revive` audit line.
+
+**Every sweep is healthy but the signal stays red.** Usually one approved change was still waiting to go out when the outage
+began. Its approval lapsed after 10 minutes, so its card is back to waiting and says "It wasn’t sent in time after approval, so
+it needs your approval again." The sweep doesn't restart it, because nothing is approved to send. Either approve the card again
+(it goes out, and the signal clears) or revive its `outbox-send` task (nothing goes out, and the signal clears).
+
+A batch cut off part way is restarted, but if none of its changes was tried for 10 minutes the rest don't go out: they
+move to a new card to approve. What went out stays, and one that was on its way becomes "Needs a check".
 
 Reviving an `outbox-send` never sends twice: a run sends only what is still approved and unsent. If its card was answered
 No, expired or went back to waiting, the run finds nothing to send and the task is gone.
