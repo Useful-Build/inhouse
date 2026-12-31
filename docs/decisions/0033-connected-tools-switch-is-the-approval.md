@@ -28,7 +28,10 @@ asking and let a person turn that off per tool; neither runs writes unattended b
    connect starts on Ask each time, unless a reviewed manifest names it: then it takes the start it would have had on
    connect (the hub's connect starts, `hub/connections/defaults.ts`), so a sign-in again that asks more scopes brings
    their tools as a connect would. A tool that changes after connect (a new description or schema) keeps the mode an
-   Admin set and is used with its new definition; a read whose read-only mark turns write becomes Ask each time.
+   Admin set and is used with its new definition; a read whose read-only mark turns write becomes Ask each time. A tool
+   an Admin confirmed as something other than a read keeps that class if the server later starts labelling it read-only,
+   the same way a tool added after connect is never a read on the server's label alone: only a reviewed manifest makes
+   it a read.
    (Amended by Wasim's decision of 2026-12-10, issue #1349, which replaced "a tool that appears or changes after connect
    is hidden until an Admin sets it": approval follows the tool, not its exact text, as in Claude Code and other
    mainstream MCP clients. Servers update their tools several times a day, and every update stopped the agent until an
