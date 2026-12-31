@@ -9,7 +9,7 @@ export const RUN_OUTCOME: Record<RoutineRunOutcome, string> = { done: 'Finished'
 
 /**
  * The report in a page of the run's chat (newest first, as route 175 answers), oldest first. The prompt isn't shown: the
- * routine's panel has it. Neither are the notes the agent wrote while it worked: the texts a thread folds into its steps row
+ * routine's panel has its instruction, for whoever may manage it. Neither are the notes the agent wrote while it worked: the texts a thread folds into its steps row
  * (`turnLayout`), when they are one line and no card follows. The page has no steps row to open, so what is left out here
  * is gone, and losing a finding is worse than showing a stray note: a longer text stays, and so does the line before a
  * card, which often holds what was found. A turn ends where its id does, not only at another row: one that carries on

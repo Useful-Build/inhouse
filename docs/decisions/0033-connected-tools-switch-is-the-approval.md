@@ -45,9 +45,12 @@ asking and let a person turn that off per tool; neither runs writes unattended b
    when its creator asks for it in their own message; any other rewrite (an Admin's of another person's routine, a job's
    step, a resume) switches it off until a person turns it on. The run grant carries which turn it is, read from the
    turn's own row, and a grant without it reads as not the person's message. Every create and rewrite shows a card with
-   the routine's instruction and a one-click off. The agent never turns an off routine on or runs it. Limit: the agent
-   can delete a routine a person switched off and make it again, and the new one starts on like any create, so a
-   person's off doesn't stop the agent making the same routine again. This is the same risk as any new create. (Amended
+   a one-click off and what the routine does in one plain sentence. The card, and the routine's sheet on Routines, also
+   show its whole current instruction, as plain text in a closed fold ("What the agent was told"), to its creator and
+   Admins: whoever may change it. Another Member isn't sent it. The agent never turns an off routine on or runs it.
+   Limit: the agent can delete a routine a person switched off and make it again, and the new one starts on like any
+   create, so a person's off doesn't stop the agent making the same routine again. This is the same risk as any new
+   create. (Amended
    by Wasim's decision of 2026-12-09, which replaced "off until a person turns it on": the person asked for it in the
    chat, so the extra step was friction. He accepted the risk above.)
 7. **Personal tools** work only in the connecting person's chats and routines, checked by the hub against the

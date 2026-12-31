@@ -378,7 +378,8 @@ Chat: the agent's question and the routine it made (product build)
             sits in the heads-up post's turn, so once answered it folds into that turn's steps) and takes own words the
             way the server does; a routine's question (the system's chat) stays on Approvals. A created or
             changed routine is a card with its name, schedule, next run, "Created routine" or "Updated routine", an
-            on/off switch and Open, and the routine's instruction (at most 3 lines); a routine the agent created in the
+            on/off switch and Open, what it does in one plain sentence (at most 3 lines) and, for its maker and Admins, its
+            whole instruction in a closed fold ("What the agent was told"); a routine the agent created in the
             person's own chat reads on with its next run, and one click on the switch turns it off (Wasim's decision of
             2026-12-09); the switch reads the routines list by id (never the
             card's snapshot) and flips through route 53, so it always agrees with the Routines page; a routine that is

@@ -13,7 +13,8 @@ Routines: the list (Wave 4)
             (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
             "Restore <name>", and "More for <name>" with Remove now)
   Expected: a row and its sheet say what a team routine does in the plain sentence written with it
-            (`routines.description`, migration 0965), never its instruction, which is written for the agent; one with none
+            (`routines.description`, migration 0965), never its instruction, which is written for the agent and stands
+            folded in the sheet (below); one with none
             (made before, or given a new instruction with no new sentence) leaves the line out, so its name and schedule
             say it; route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
@@ -46,10 +47,17 @@ Routines: the list (Wave 4)
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
             no app it read). A vendor outage after a call stays green.
+            The sheet of a team routine has a closed fold, "What the agent was told", with its whole current instruction
+            exactly as stored (plain text, never markdown; a long one wraps and scrolls inside the fold), only for the
+            routine's maker and Admins: route 52 and the writes' answers send `instruction` to nobody else, and never for
+            a built-in check or a deleted routine. An instruction holding characters that draw nothing or change how it
+            reads (`argsCharProblem`) has a warning line under the fold's button, with the fold closed too, on the sheet
+            and on the task's card (`data-hidden-characters`); the text stays as stored.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
-            src/screens/Routines.test.ts (the Deleted section, Restore and Remove now), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
+            src/screens/Routines.test.ts (the Deleted section, Restore and Remove now, the instruction's fold), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/migrations/0965.test.ts, server/api/routines.test.ts
-            ("route 52: the list", no instruction in any answer; "routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now), e2e/states.ts `act-routine-remove`
+            ("route 52: the list", the instruction only to its maker and Admins; "routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now, who is sent the instruction),
+            e2e/states.ts `act-routine-remove` and `act-routine-instruction`
   Gaps:     a routine made before 0965 has no sentence until someone asks for one in a task;
             a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
@@ -393,12 +401,14 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             and its Open lands on Routines with that routine's panel open. The agent has `routine_create`'s inputs in view
             from the start of every chat (always loaded, about 600 tokens), so its first call needs no tool search.
             `routine_create` needs a `description` (one plain sentence, at most 160 characters) and `routine_update` takes
-            one: the card shows it, never the instruction, an older card's saved one included
+            one: the card shows it, and under its switch the same closed fold as the sheet, "What the agent was told"
+            (`data-routine-instruction`), after a create and after a rewrite. The fold reads the live routine, so a later
+            rewrite shows the current text; the chat stores no copy, and an older card's saved one never shows
   Covered:  server/mcp/registry.test.ts (`routine_create` always loaded), server/mcp/tools/routines/tools.test.ts
             ("a routine the agent makes starts on, and only a person turns an off one on"; who reads a whole instruction),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its description, clamped to 3
-            lines; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
+            lines, and the instruction's fold; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
             card in the chat's history), e2e/mock-behaviour.spec.ts (the demo's Open opens the routine's panel),
             e2e/ship/open-tools.spec.ts (S4: on on the Routines page, one click off, holds after a reload)
   Gaps:     CAP-08 still runs as two chats with the asker's turn-on step, now a no-op (#1262)

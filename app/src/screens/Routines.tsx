@@ -51,7 +51,7 @@ export function Routines() {
   const [purging, setPurging] = useState<RoutineDef | null>(null)
   const all: RoutineDef[] = [
     ...data.routines,
-    ...st.routinesExtra.map(r => ({ need: 1 as const, rev: 1, by: userName(ctx), ...r, what: `Created in a task: "${r.what}"` })),
+    ...st.routinesExtra.map(r => ({ need: 1 as const, rev: 1, by: userName(ctx), ...r, instruction: r.what, what: `Created in a task: "${r.what}"` })),
   ]
   // The product has no stages: a routine there is never locked, so it shows no stage tag (the server runs it).
   const list: Item[] = all.filter(r => !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))).map(r => {

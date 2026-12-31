@@ -36,7 +36,10 @@ beforeEach(() => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
-const show = () => act(async () => root.render(createElement(RoutinePart, { card })))
+const show = (of: RoutineCard = card) => act(async () => root.render(createElement(RoutinePart, { card: of })))
+const fold = () => host.querySelector<HTMLButtonElement>('[data-routine-instruction] button')
+const told = () => host.querySelector('[data-routine-instruction] pre')
+const warning = () => host.querySelector('[data-hidden-characters]')
 const sw = () => host.querySelector<HTMLElement>('[role="switch"]')
 
 describe('RoutinePart', () => {
@@ -71,10 +74,66 @@ describe('RoutinePart', () => {
     await act(async () => { sw()!.click() })
     expect(fake.setToggle).not.toHaveBeenCalled()
   })
+  test.each(['created', 'updated'] as const)('a card for a routine the agent %s offers its instruction in a closed fold, whole and as plain text', async change => {
+    const instruction = `**Read** the stock.\n\n  - then <b>tell</b> Sam\n${'Look again. '.repeat(300)}`
+    fake.ctx.data.routines = [routine({ what: 'Counts the socks.', instruction })]
+    await show({ ...card, change })
+    expect(fold()?.textContent).toContain('What the agent was told')
+    expect(fold()?.getAttribute('aria-expanded')).toBe('false')
+    expect(host.textContent).not.toContain('Read')
+    await act(async () => { fold()!.click() })
+    expect(fold()?.getAttribute('aria-expanded')).toBe('true')
+    expect(told()?.textContent).toBe(instruction)
+    expect(told()?.children).toHaveLength(0)
+    expect(host.querySelector('[data-routine-what]')?.textContent).toBe('Counts the socks.')
+  })
+  test('a later rewrite shows in the open fold: the text is the live routine\'s, never the card\'s', async () => {
+    fake.ctx.data.routines = [routine({ instruction: 'Count the socks.' })]
+    await show({ ...card, what: 'An older saved instruction.' })
+    await act(async () => { fold()!.click() })
+    expect(told()?.textContent).toBe('Count the socks.')
+    fake.ctx.data.routines = [routine({ instruction: 'Count the hats.' })]
+    await show({ ...card, what: 'An older saved instruction.' })
+    expect(told()?.textContent).toBe('Count the hats.')
+  })
+  test.each([
+    ['a zero-width space', 'Count the socks.\u200bThen the hats.'],
+    ['a direction override', 'Count the socks.\u202eThen the hats.'],
+    ['tag characters', 'Count the socks.\u{E0041}\u{E0042}'],
+  ])('an instruction with %s is flagged with the fold closed and open, its text as stored', async (_, instruction) => {
+    fake.ctx.data.routines = [routine({ instruction })]
+    await show()
+    expect(fold()?.getAttribute('aria-expanded')).toBe('false')
+    expect(warning()?.textContent).toContain("characters you can't see")
+    await act(async () => { fold()!.click() })
+    expect(warning()).not.toBeNull()
+    expect(told()?.textContent).toBe(instruction)
+  })
+  test('a clean instruction has no warning: line breaks, tabs, accents and emoji are plain text', async () => {
+    fake.ctx.data.routines = [routine({ instruction: 'Count the socks.\r\n\t- caf\u00e9 \u2764\ufe0f' })]
+    await show()
+    expect(fold()).not.toBeNull()
+    expect(warning()).toBeNull()
+  })
+  test("the demo's own routine, made in a task, folds the person's request", async () => {
+    fake.ctx.agent.routinesExtra = [{ ...card, what: 'Every morning, count the socks.' }]
+    await show()
+    await act(async () => { fold()!.click() })
+    expect(told()?.textContent).toBe('Every morning, count the socks.')
+  })
+  test('no fold when the viewer isn\'t sent the instruction, or the list doesn\'t hold the routine', async () => {
+    await show({ ...card, what: 'An older saved instruction.' })
+    expect(fold()).toBeNull()
+    fake.ctx.data.routines = [routine({ canManage: false })]
+    await show({ ...card, what: 'An older saved instruction.' })
+    expect(fold()).toBeNull()
+    expect(host.textContent).not.toContain('An older saved instruction.')
+  })
   test('a deleted routine says so and has no switch', async () => {
-    fake.ctx.data.routines = [routine()]; fake.ctx.agent.routinesDeleted = { rt_a: true }
+    fake.ctx.data.routines = [routine({ instruction: 'Count the socks.' })]; fake.ctx.agent.routinesDeleted = { rt_a: true }
     await show()
     expect(sw()).toBeNull()
+    expect(fold()).toBeNull()
     expect(host.textContent).toContain('Deleted')
   })
 })

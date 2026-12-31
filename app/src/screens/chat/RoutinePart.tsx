@@ -6,6 +6,7 @@ import { useCtx, useUi } from '../../state/store'
 import type { RoutineCard } from '../../agent/types'
 import { Icon, Switch } from '../../ui'
 import { cn } from '@/lib/utils'
+import { RoutineInstruction } from '../routine-instruction'
 import { routineCardView } from './routine-card'
 
 const OPEN_LINK = 'flex flex-none items-center gap-0.5 text-base text-foreground-3 hover:text-foreground'
@@ -14,7 +15,8 @@ export function RoutinePart({ card }: { card: RoutineCard }) {
   const ctx = useCtx()
   const go = useUi(s => s.go)
   const { S, agent: st, data } = ctx
-  const live = [...data.routines, ...st.routinesExtra].find(r => r.id === card.id)
+  // `routinesExtra` is the demo's alone: the agent there was told the person's own request (`what`).
+  const live = [...data.routines, ...st.routinesExtra.map(r => ({ ...r, instruction: r.what }))].find(r => r.id === card.id)
   const key = `r:${card.id}`
   const v = routineCardView(card, { live, on: st.toggles[key], deleted: st.routinesDeleted[card.id] === true, paused: flags(ctx).pausedEff })
   return (
@@ -46,6 +48,8 @@ export function RoutinePart({ card }: { card: RoutineCard }) {
       {v.status === 'deleted' && <div className="mt-3 text-sm text-muted-foreground">Deleted</div>}
       {v.line && <div className="mt-3 text-sm text-muted-foreground">{v.line}</div>}
       {card.note !== '' && <div className="mt-0.5 text-sm text-muted-foreground">{card.note}</div>}
+      {/* Last, so opening it never moves the switch. */}
+      {v.instruction !== null && <RoutineInstruction name={v.name} text={v.instruction} className="mt-3 -mb-1.5 border-t border-divider pt-1.5" />}
     </div>
   )
 }
