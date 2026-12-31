@@ -556,6 +556,8 @@ describe('#489: the fake answers only the exact document of an operation it know
     fc.constantFrom('ACTIVE', 'UNLISTED').map(status => ['shopify.product.resume_selling', { productId: 'gid://shopify/Product/5003', status }] as const),
     fc.tuple(fc.constantFrom(9001, 9002), fc.constantFrom('oversold', 'bad_batch', 'fraud_warning')).map(([n, reason]) => ['shopify.order.hold', { orderId: `gid://shopify/Order/${n}`, reason }] as const),
     fc.constant(['shopify.order.release_hold', { orderId: 'gid://shopify/Order/9005' }] as const),
+    fc.record({ orderId: fc.constantFrom(9001, 9002, 9003).map(ORDER), reason: fc.constantFrom('customer', 'inventory', 'fraud', 'declined', 'staff', 'other'), restock: fc.boolean(), notifyCustomer: fc.boolean() })
+      .map(a => ['shopify.order.cancel', a] as const),
   )], { numRuns: 120 })('every document the hub builds, for any valid call, is one the fake takes and answers', async ([key, args]) => {
     const w = world()
     const r = await w.run(req(key, args))

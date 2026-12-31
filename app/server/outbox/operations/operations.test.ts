@@ -252,9 +252,9 @@ describe('the table', () => {
     // Nor Inhouse's own: only the actions route takes it, and fills in the order first.
     expect(operationForTool(OPERATIONS[OWN_OPERATION].tool)).toBeNull()
     // M3-S2 adds the first operations with an effect flag (reduce: destructive; refund: money and the customer, admins
-    // only; stock-refund.test.ts). Every other one has none, so a member may ask for it and a grant may cover it. None
-    // resends by itself.
-    const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'mcp.tool.call']
+    // only; stock-refund.test.ts). A cancel is destructive and the customer's, admins only (order-cancel.test.ts). Every
+    // other one has none, so a member may ask for it and a grant may cover it. None resends by itself.
+    const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'shopify.order.cancel', 'mcp.tool.call']
     const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold']
     for (const e of Object.values(OPERATIONS)) {
       expect(e.idempotent, e.key).toBe(false)

@@ -45,6 +45,12 @@ export interface ShopifyWriteOp<A, L = undefined> {
   document(a: A, ctx: { idempotencyKey: string | undefined; looked: L }): MutationDoc
   /** Reads a 200's `data` into the answer, under the scopes `granted`: `sent: 'no'` only when nothing in the document ran. */
   read(data: Record<string, unknown>, a: A, looked: L, granted: readonly string[]): WriteResult
+  /**
+   * For a mutation Shopify only queues (a cancel's job): the query that reads what it was to change. The core asks it
+   * after an unclear send (core.ts `#readBack`), and `settled` answers the finished write once the change shows, else
+   * null. It never says nothing went out: a job still queued looks the same as one that never started.
+   */
+  readBack?: { document(a: A): LookupDoc; settled(data: Record<string, unknown>, a: A, looked: L): (WriteResult & { ok: true }) | null }
 }
 
 /** How one root field of the document came back. */
@@ -87,7 +93,9 @@ export function rootOutcome(payload: unknown, resultKey: string, isDone: (result
 }
 
 /** The mutation step of a prepared call: built from the lookup's data (null when the operation has no lookup). */
-export type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
+export type MutationStep =
+  | { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult; readBack?: { doc: LookupDoc; settled(data: Record<string, unknown>): (WriteResult & { ok: true }) | null } }
+  | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
 
 /** A call whose arguments passed: an optional lookup query, then the mutation built from its answer. */
 export type PreparedCall = { lookup: LookupDoc | null; mutation(lookupData: Record<string, unknown> | null, granted: readonly string[]): MutationStep }
@@ -108,7 +116,11 @@ export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp
       const parsed = op.args.safeParse(args)
       if (!parsed.success) return { ok: false, path: parsed.error.issues[0]?.path.join('.') || 'args' }
       const a = parsed.data
-      const build = (looked: L, granted: readonly string[]): MutationStep => ({ ok: true, doc: op.document(a, { idempotencyKey, looked }), read: data => op.read(data, a, looked, granted) })
+      const readBack = op.readBack
+      const build = (looked: L, granted: readonly string[]): MutationStep => ({
+        ok: true, doc: op.document(a, { idempotencyKey, looked }), read: data => op.read(data, a, looked, granted),
+        ...(readBack ? { readBack: { doc: readBack.document(a), settled: data => readBack.settled(data, a, looked) } } : {}),
+      })
       const lookup = op.lookup
       if (!lookup) return { ok: true, call: { lookup: null, mutation: (_data, granted) => build(undefined as L, granted) } }
       return {

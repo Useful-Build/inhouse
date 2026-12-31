@@ -225,6 +225,7 @@ describe('an order the store doesn\'t show', () => {
     ['shopify.refund.create', refund, 'order'],
     ['shopify.order.hold', { orderId: GONE, reason: 'oversold' }, 'not_found'],
     ['shopify.order.release_hold', { orderId: GONE }, 'not_found'],
+    ['shopify.order.cancel', { orderId: GONE, reason: 'customer', restock: false }, 'not_found'],
   ]
   const why = (r: WriteResult) => {
     expect(r).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })

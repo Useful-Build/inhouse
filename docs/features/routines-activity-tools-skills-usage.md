@@ -655,9 +655,9 @@ Tools: Shopify's page lists each tool (route 152)
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
             Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
             Permissions: groups "Reads
-            7" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the seven
+            7" and "Changes 13" (the first 6 until "Show all 13"), one row `[data-ability=<key>]` for each of the seven
             reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`) and each of the twelve writes (`shopify.order.tag_add` and the others on the ceiling:
+            `returns_search`) and each of the thirteen writes (`shopify.order.tag_add` and the others on the ceiling:
             title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
             {title}"). An
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
@@ -688,7 +688,7 @@ Tools: Shopify's page lists each tool (route 152)
             opens the form under the row ("Action limits, on each tool's page" in settings.md); route 151 still refuses a Member; a stale change shows the row as it is now;
             a page whose login ended says "Shopify's sign-in ended" with an Admin's "Sign in again", and never claims
             the agent can read it
-  Covered:  e2e/pages-polish.spec.ts (both tabs, the twelve rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the thirteen rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch and
             Always allow read back, a Member's refused, and one that always asks refused),

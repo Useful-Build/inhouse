@@ -3,6 +3,7 @@
 import { fakeCardOrders, fakeCardOrdersNoCustomer, fakeCardVariants } from './card-facts.js'
 import { fakeDraftOrderCreate } from './draft-order-create.js'
 import { fakeInventoryReduce, fakeInventoryRestock } from './inventory.js'
+import { fakeOrderCancel, fakeOrderCancelState } from './order-cancel.js'
 import { fakeOrderHold, fakeOrderParts, fakeOrderReleaseHold } from './order-hold.js'
 import { fakeAllowOverselling, fakePauseSelling, fakeProductStatus, fakeResumeSelling, fakeStopOverselling, fakeVariantPolicy } from './product.js'
 import { fakeRefundCreate, fakeRefundSuggestion, fakeShopCurrency } from './refund.js'
@@ -30,6 +31,8 @@ const OPS = [
   fakeOrderParts, // a query
   fakeOrderHold,
   fakeOrderReleaseHold,
+  fakeOrderCancelState, // a query
+  fakeOrderCancel,
 ] as const
 
 /** The operation keys the fake answers (and keys its faults and call log by). */

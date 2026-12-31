@@ -453,6 +453,36 @@ Approvals: hold an order and release our hold
   Gaps:     an order with
             more than 10 parts is refused; the agent's order reads don't show holds; no E2E drives these two
 
+Approvals: cancel an order
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.order.cancel"]` on the Shopify page
+  Expected: "Cancel order 1311" cancels one order for good. The card says "This can’t be undone.", "No refund is
+            issued. Use Refund for that. Shopify releases a payment that was only authorized, not charged.", "Restock
+            the items: yes." or "no.", then "The customer isn’t emailed." or, only when the person asked for it,
+            "Shopify emails the customer that the order is cancelled.", and "Reason: the customer asked" (or not enough
+            stock, fraud, payment declined, staff error, other). Admins only: a Member's ask is a card for the admins. It
+            is an exact card every time, one order a card (a fix's card included), never under "Always allow". A cancel never refunds: it has no
+            refund field (one is refused before a card is made) and Shopify is told "no refund" with every cancel. The
+            order is read right before it goes out, and nothing is sent when it's already cancelled ("The order was
+            already cancelled in Shopify.") or when Shopify doesn't show it: without the read_all_orders permission that
+            says the write app only reaches orders from the last 60 days. Shopify cancels in the background, so the order is read again after the
+            send: it's "Sent" only once Shopify shows the order cancelled. A cancel still running after three reads, or a
+            send whose answer was lost, is "Needs a check"; trying again reads the order first and sends nothing once Shopify
+            shows it cancelled (a try while Shopify is still working sends the cancel again, which can't refund either).
+            A fix's card of several steps takes one cancel at most: a second is refused and nothing is asked. The result
+            says "restock asked for", since only the cancel itself is read back
+  Covered:  hub/outbox-entry/shopify-order-cancel.test.ts (the three requests, the email default, never a refund, already
+            cancelled, an unknown send settled by a read, a job that doesn't finish),
+            hub/outbox-entry/shopify-scopes.test.ts (an order out of reach),
+            server/outbox/workspace-always.test.ts and e2e/api/ceiling.spec.ts (Always allow is refused),
+            server/outbox/group/group.test.ts (one cancel a card),
+            server/packs/ecommerce-shopify/operations/order-cancel.test.ts (admins only, always exact under any grant,
+            the card's lines, the ceiling), hub/outbox-entry/shopify-ops.test.ts,
+            server/outbox/operations/operations.test.ts, server/prompt/actions.test.ts,
+            server/outbox/demo-parity.test.ts, e2e/pages-polish.spec.ts (its row on the Shopify page)
+  Gaps:     the card isn't checked against the order before it's shown, so an already cancelled order is caught only
+            at the send; the waits between the reads aren't tuned on a real store; no E2E drives a cancel
+
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,
 M3-S1, M3-S2)
   Path:     the demo -> the chats "Loyalty tags for repeat buyers", "Draft order for the photo shoot", "Damaged stock at

@@ -89,7 +89,7 @@ test('an Admin sets Always allow for a change that can take it, a Member reads i
   const back = await put(request, admin, OP, { ...values(), always: false, ifRev: on.json.rev })
   expect(back.status, back.text).toBe(200)
   expect(await always(OP)).toBe(false)
-  for (const operation of ['shopify.refund.create', 'shopify.inventory.reduce', 'shopify.product.pause_selling', 'shopify.order.hold']) {
+  for (const operation of ['shopify.refund.create', 'shopify.inventory.reduce', 'shopify.product.pause_selling', 'shopify.order.hold', 'shopify.order.cancel']) {
     const { rev } = await rowOf(request, operation)
     expectError(await put(request, admin, operation, { ...values(), always: true, ifRev: rev }), 400, 'invalid')
     expect((await rowOf(request, operation)).rev, operation).toBe(rev)

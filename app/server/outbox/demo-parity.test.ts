@@ -190,7 +190,7 @@ describe("the demo's actions say what the server says", () => {
     const server = await ceilingStore({ db: env.DB }).list()
     // One-door slice 4: the connected-tool write has no row there, on the server or in the demo.
     const listed = [...CEILING_OPERATIONS]
-    expect(listed).toHaveLength(13)
+    expect(listed).toHaveLength(14)
     expect(listed).not.toContain('mcp.tool.call')
     expect(server.map(r => r.operation)).toEqual(listed)
     expect(demo.ceiling.map(r => r.operation)).toEqual(listed)
