@@ -128,25 +128,29 @@ test('Images: Edit puts the picture in the composer, ready for what to change, f
 
 test('Images: the window light moves while a picture is made, and opens onto it', async ({ page }) => {
   await ask(page, FOUR)
-  const light = tiles(page).first().locator('canvas[data-drawn]')
-  await expect(light).toBeVisible()
-  const look = () => light.evaluate(c => (c as HTMLCanvasElement).toDataURL())
-  const before = await look()
-  await expect.poll(look).not.toBe(before)
-  await grid(page).screenshot({ path: test.info().outputPath('window-light-waiting.png') })
+  const moves = async () => {
+    const light = tiles(page).first().locator('canvas[data-drawn]')
+    await expect(light).toBeVisible()
+    const look = () => light.evaluate(c => (c as HTMLCanvasElement).toDataURL())
+    const before = await look()
+    await expect.poll(look).not.toBe(before)
+  }
   // The light itself comes to show the picture, before the canvas goes: the two alike, point by point on a coarse grid.
-  await page.waitForFunction(() => {
-    const tile = document.querySelector('ol[aria-label="Images"] [data-arriving]')
-    const canvas = tile?.querySelector<HTMLCanvasElement>('canvas[data-drawn]'), picture = tile?.querySelector('img')
-    if (!canvas || !picture) return false
+  // Watched in the page from the start, as a slow browser can miss all of it between two steps of a test.
+  const opens = page.waitForFunction(() => {
     const coarse = (from: CanvasImageSource) => {
       const to = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d')!
       to.drawImage(from, 0, 0, 16, 16)
       return to.getImageData(0, 0, 16, 16).data
     }
-    const a = coarse(canvas), b = coarse(picture)
-    return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length < 10
+    return [...document.querySelectorAll('ol[aria-label="Images"] [data-arriving]')].some(tile => {
+      const canvas = tile.querySelector<HTMLCanvasElement>('canvas[data-drawn]'), picture = tile.querySelector('img')
+      if (!canvas || !picture) return false
+      const a = coarse(canvas), b = coarse(picture)
+      return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length < 10
+    })
   })
+  await Promise.all([moves(), opens])
   await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready')
   await answered(page, DONE.four)
   await expect(grid(page).locator('[data-light]')).toHaveCount(0)
