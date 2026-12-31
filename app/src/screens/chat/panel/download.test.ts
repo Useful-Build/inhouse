@@ -12,7 +12,7 @@ afterEach(() => { vi.clearAllMocks() })
 
 describe('panelDownload', () => {
   // The agent's read is what knows a lapsed sign-in: a plain fetch follows Access to its login page and reads that.
-  it('reads a Library file through the agent, as a Library file', async () => {
+  it('reads a Library file from its own download route, never the chat files route', async () => {
     fake.downloadFile.mockResolvedValue({ blob: new Blob(['sku,qty\nA,1\n']), name: 'stock.csv' })
     const got = await panelDownload('f_1', 'library')
     expect(await got.blob.text()).toBe('sku,qty\nA,1\n')

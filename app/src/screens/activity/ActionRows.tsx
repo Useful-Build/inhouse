@@ -27,10 +27,12 @@ export interface ActivityActions {
   rows: ActionCard[] | null
   /** One row, drawn as a day's line is. */
   row: (card: ActionCard) => ReactNode
-  /** A read that failed before it showed anything, with Retry; a refused removal; and the "Ask first from now on?" question. */
+  /** A refused removal, and the "Ask first from now on?" question while it is asked. */
   around: ReactNode
   /** The actions couldn't be read, so an empty page isn't "nothing happened". */
   failed: boolean
+  /** "Couldn't load" with Retry, for the page, when a read failed before it showed anything. */
+  problem: ReactNode
 }
 
 /** `needle`: the page's search, lower case. */
@@ -80,7 +82,6 @@ export function useActivityActions(needle: string): ActivityActions {
   }
   const around = (
     <>
-      {loadError !== null && <LoadError what="the agent's actions" error={loadError instanceof AgentError ? loadError.code : undefined} onRetry={() => void read()} />}
       {refusal && <p role="alert" className="m-0 mt-6 text-sm text-destructive-text">{refusal}</p>}
       {asking && (
         <Confirm label="Ask first from now on?" title="Ask first from now on?" action="Ask first" tone="primary" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking.permission; setAsking(null); stop(p) }}>
@@ -89,5 +90,6 @@ export function useActivityActions(needle: string): ActivityActions {
       )}
     </>
   )
-  return { rows, row, around, failed }
+  const problem = loadError !== null && <LoadError what="the agent's actions" error={loadError instanceof AgentError ? loadError.code : undefined} onRetry={() => void read()} />
+  return { rows, row, around, failed, problem }
 }

@@ -97,6 +97,7 @@ export function Activity() {
           : <EmptyState className="mt-6">{empty}</EmptyState>)}
       </ListGate>
       {drafts.state === 'error' && <LoadError what="today's drafts" error={drafts.error} onRetry={drafts.onRetry} />}
+      {actions.problem}
       {actions.around}
       {!reading && state !== 'loading' && <div ref={paged.box}>{shownDays.map(day => (
         <section key={day.label} aria-label={day.label}>

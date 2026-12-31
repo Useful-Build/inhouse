@@ -399,11 +399,11 @@ describe('Activity: Stop allowing this', () => {
     expect(warn).toHaveBeenCalledTimes(2)
     warn.mockRestore()
   })
-  test("a read that fails says so with Retry, and in the console", async () => {
+  test("a read that fails shows nothing, and says so in the console", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     fake.actions.mockRejectedValue(new AgentError('unavailable', 'x')); fake.permissions.mockRejectedValue(new AgentError('unavailable', 'x'))
     await show(createElement(ActionRows, { needle: '' }))
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load the agent's actions.")
+    expect(host.innerHTML).toBe('')
     expect(warn).toHaveBeenCalledTimes(2)
     warn.mockRestore()
   })
