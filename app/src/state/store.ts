@@ -773,8 +773,8 @@ let lastChatDelete: { ids: string[]; moved: { from: string; to: string | null } 
 
 swapDrafts(useUi)
 
-// Leaving Settings forgets that its phone menu was showing, so a link back opens the page, and that the sidebar was expanded there.
-useUi.subscribe((s, prev) => { if (s.page !== prev.page && s.page !== 'settings' && (s.setMenu || s.settingsSideOpen)) useUi.setState({ setMenu: false, settingsSideOpen: false }) })
+// Leaving Settings forgets that its phone menu was showing, so a link back opens the page, that the sidebar was expanded there, and its invite window.
+useUi.subscribe((s, prev) => { if (s.page !== prev.page && s.page !== 'settings' && (s.setMenu || s.settingsSideOpen || s.inviting)) useUi.setState({ setMenu: false, settingsSideOpen: false, inviting: null }) })
 
 watchNavigation(useUi.subscribe)
 watchUnread(useUi.subscribe, useUi.getState)

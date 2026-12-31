@@ -70,8 +70,8 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   // heading). An item that closed the phone drawer holding the Settings button gives it to the Menu button that opened
   // the drawer. Otherwise it returns to the Settings button.
   const onCloseAutoFocus = (e: Event) => {
-    const { pop: p, sideOpen } = useUi.getState()
-    if (p === 'help' || focusSlug() !== openedOn.current) { e.preventDefault(); return }
+    const { pop: p, sideOpen, inviting } = useUi.getState()
+    if (p === 'help' || inviting || focusSlug() !== openedOn.current) { e.preventDefault(); return }
     // The drawer may still be animating out here, so its state says whether the Settings button is going away.
     if (inDrawer.current && !sideOpen) {
       e.preventDefault()
@@ -80,7 +80,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
   }
   return (
     <DropdownMenu modal={false} open={pop === 'me'} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild data-account-button>{children}</DropdownMenuTrigger>
       {panels && <panels.AccountPanel onCloseAutoFocus={onCloseAutoFocus} />}
     </DropdownMenu>
   )

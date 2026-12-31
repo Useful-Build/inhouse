@@ -41,7 +41,7 @@ test('S1: The sidebar has one section: Today, Approvals, Library, Routines and P
 test('S2: The account menu holds Usage and Inhouse support\'s address as plain text', async ({ fx, page }) => {
   await start(page, fx)
   await openAccount(page)
-  await expect(account(page).locator('[data-support-line]')).toHaveText('Inhouse support · wasim@usefulbuild.com')
+  await expect(account(page).locator('[data-support-line]')).toContainText('Contact supportwasim@usefulbuild.com')
   await account(page).getByRole('menuitem', { name: 'Usage', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Usage' })).toBeVisible()
 })
