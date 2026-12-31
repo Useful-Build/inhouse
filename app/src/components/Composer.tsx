@@ -42,12 +42,12 @@ const LazyQuestion = lazy(async () => {
 })
 
 // `null` for no tooltip: the control says it all (Send, Stop, the model's name), and a label would only cover the field.
-function Tip({ label, keys, children }: { label: string | null; keys?: string; children: ReactElement }) {
+function Tip({ label, sub, keys, children }: { label: string | null; sub?: string; keys?: string; children: ReactElement }) {
   if (label === null) return children
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent>{label}{keys && <kbd className="ml-1.5 font-sans text-primary-foreground/70">{keys}</kbd>}</TooltipContent>
+      <TooltipContent>{label}{keys && <kbd className="ml-1.5 font-sans text-primary-foreground/70">{keys}</kbd>}{sub && <span className="block text-primary-foreground/70">{sub}</span>}</TooltipContent>
     </Tooltip>
   )
 }
@@ -60,6 +60,7 @@ const NONE_OFF: Readonly<Record<string, boolean>> = {}
 
 const MENU = 'box-border max-w-screen-gutter border-input'
 const ATTACH_ITEM = 'rounded-xl px-2'
+const FILE_TYPES = 'PDF, spreadsheets, images, invoices'
 // Radix draws its own check or dot at the left of checkbox and radio items; these rows show their own marker.
 const OWN_MARK = 'pl-2.5 [&>span:first-child]:hidden'
 const ROUND = 'flex size-8.5 flex-none items-center justify-center rounded-full'
@@ -176,8 +177,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const { patch, ask, go, stopRun, queueMessage, cancelEdit, sendEdit, switchTool } = useUi.getState()
   // A phone's box, Today's and a chat's: the tools and the model sit in "+", no logo stack or dictate (M27).
   const slim = phone
-  // Google Drive and the page screenshot aren't wired: the demo alone shows them.
-  const demoStubs = demo !== null
+  const demoStubs = demo !== null // Google Drive and the page screenshot aren't wired: the demo alone shows them.
   const attachExample = data.tools.attachExamples?.[0]
   // With files the only thing to add, "+" opens the picker itself: a menu of one item is a wasted press.
   const picksFiles = !slim && !demoStubs && !attachExample
@@ -189,9 +189,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const toolsHead = useId()
   // The field's top edge fades once it scrolls (over 8 lines), so a cut line reads as more above (M12).
   const [scrolled, setScrolled] = useState(false)
-  const [popAsked, setPop] = useState<Pop>(null)
-  // A window widened with the phone's "+" menu open drops that menu without closing it: it can't count as open.
-  const pop = picksFiles && popAsked === 'attach' ? null : popAsked
+  const [pop, setPop] = useState<Pop>(null)
+  // A window widened with the phone's "+" menu open drops that menu without closing it: it's closed here.
+  if (picksFiles && pop === 'attach') setPop(null)
   // Radix focuses a menu's trigger after it unmounts: keep an empty open box busy until focus lands.
   const [closingPop, setClosingPop] = useState(false)
   useEffect(() => { if (closingPop) { const id = window.setTimeout(() => setClosingPop(false), 0); return () => window.clearTimeout(id) } }, [closingPop])
@@ -622,13 +622,13 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
           takeFiles(Array.from(e.target.files ?? []))
           e.target.value = ''
         }} />
-        {picksFiles ? <Tip label={recording ? 'Cancel dictation' : 'Upload files'} keys={recording ? 'Esc' : undefined}>{plus}</Tip> : <DropdownMenu modal={false} open={pop === 'attach'} onOpenChange={shown => { if (!recording) onOpen('attach')(shown); else if (shown) control?.cancel() }}>
+        {picksFiles ? <Tip label={recording ? 'Cancel dictation' : 'Upload files'} sub={recording ? undefined : FILE_TYPES} keys={recording ? 'Esc' : undefined}>{plus}</Tip> : <DropdownMenu modal={false} open={pop === 'attach'} onOpenChange={shown => { if (!recording) onOpen('attach')(shown); else if (shown) control?.cancel() }}>
           <Tip label={recording ? 'Cancel dictation' : 'Attach'} keys={recording ? 'Esc' : undefined}>
             <DropdownMenuTrigger asChild>{plus}</DropdownMenuTrigger>
           </Tip>
           <MenuContent {...menuProps} align="start" alignOffset={-8} className={cn(MENU, 'w-menu-attach')}>
             <DropdownMenuItem className={cn(ATTACH_ITEM, 'cursor-pointer')} onSelect={() => fileRef.current?.click()}>
-              <AttachRow icon="upload_file" title="Upload files" sub="PDF, spreadsheets, images, invoices" />
+              <AttachRow icon="upload_file" title="Upload files" sub={FILE_TYPES} />
             </DropdownMenuItem>
             {demoStubs && (
               <DropdownMenuItem className={ATTACH_ITEM} onSelect={() => notConnected('Google Drive')}>

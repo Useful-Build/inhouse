@@ -3,7 +3,9 @@
 //  - with files the only choice, a press opens a menu of one item, or says it will, instead of the file picker;
 //  - a press takes focus from the field, so an open empty box closes behind the picker;
 //  - the menu doesn't come back when there is a second choice: on a phone, or with a record to attach;
-//  - a window widened with the phone's menu open leaves the box believing a menu is still open, so Escape does nothing;
+//  - a press while dictating opens the picker and leaves the recording running, instead of cancelling it;
+//  - a window widened with the phone's menu open leaves the box believing a menu is still open, so Escape does nothing,
+//    or the menu opens by itself once the window is narrow again;
 //  - code that hands focus to "+" looks for its old name and finds nothing.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -21,6 +23,15 @@ Element.prototype.scrollIntoView = () => {}
 
 // The product build has no demo controls; its agent is the sample one here.
 vi.mock('../agent', async original => ({ ...await original<typeof import('../agent')>(), demo: null }))
+// Dictation as it is, until a test says it's recording.
+const dictation = vi.hoisted(() => ({ cancel: null as (() => void) | null }))
+vi.mock('./use-dictation', async original => {
+  const real = await original<typeof import('./use-dictation')>()
+  return { useDictation: (host: Parameters<typeof real.useDictation>[0]) => {
+    const idle = real.useDictation(host)
+    return dictation.cancel ? { ...idle, control: { cancel: dictation.cancel }, view: { ...idle.view, phase: 'recording' } } : idle
+  } }
+})
 const { agent } = await import('../agent')
 const { useUi } = await import('../state/store')
 const { focusAttach } = await import('../lib/focus-field')
@@ -41,7 +52,7 @@ async function mount({ phone = false, example = false } = {}) {
     createElement(Composer, { variant: 'today', showToolsLabel: true, docked: true, flex: {} }))))
 }
 beforeEach(() => { store.clear(); host = document.createElement('div'); document.body.append(host); root = createRoot(host) })
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks() })
+afterEach(() => { act(() => root.unmount()); host.remove(); dictation.cancel = null; vi.restoreAllMocks() })
 
 const plus = () => host.querySelector<HTMLButtonElement>('[data-composer-attach]')!
 const field = () => host.querySelector<HTMLTextAreaElement>('textarea')!
@@ -63,6 +74,18 @@ test('with files the only choice, one press opens the file picker, with no menu,
   expect(document.activeElement).toBe(field())
 })
 
+test('while dictating, a press cancels the dictation and opens no file picker', async () => {
+  const cancel = vi.fn()
+  dictation.cancel = cancel
+  await mount()
+  const picked = vi.spyOn(host.querySelector<HTMLInputElement>('input[type=file]')!, 'click')
+  expect(plus().getAttribute('aria-label')).toBe('Cancel dictation')
+  act(() => plus().click())
+  expect(cancel).toHaveBeenCalledTimes(1)
+  expect(picked).not.toHaveBeenCalled()
+  expect(menu()).toBeNull()
+})
+
 test.each([
   ['on a phone', { phone: true }, 'Attach, tools and model'],
   ['with a record to attach', { example: true }, 'Attach'],
@@ -76,7 +99,7 @@ test.each([
   expect(picked).not.toHaveBeenCalled()
 })
 
-test("a window widened with the phone's menu open closes with Escape as usual", async () => {
+test("a window widened with the phone's menu open closes with Escape as usual, and narrowed again opens no menu", async () => {
   await mount({ phone: true })
   key(plus(), 'Enter')
   expect(menu()).not.toBeNull()
@@ -86,6 +109,8 @@ test("a window widened with the phone's menu open closes with Escape as usual", 
   expect(box().getAttribute('data-composer-flex')).toBe('open')
   key(field(), 'Escape')
   expect(box().getAttribute('data-composer-flex')).toBe('rest')
+  act(() => useUi.setState({ phone: true }))
+  expect(menu()).toBeNull()
 })
 
 test('focus handed to "+" finds it, whatever it is called', async () => {

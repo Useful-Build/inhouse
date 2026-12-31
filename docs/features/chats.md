@@ -1147,11 +1147,11 @@ Chat: Google Drive and Slack stubs
             "<What> isn't connected in this demo." and change nothing; the approver's "Ask Leo" left with the drafts
             that carried it (they're findings since #726, and the product has no approver note). In the product build
             `From Google Drive` and `Screenshot of this page` are hidden, so on a computer files are the only choice and
-            one press of + ("Upload files", its tooltip too) opens the file picker, with no menu and focus left where it
+            one press of + ("Upload files"; its tooltip adds the file types) opens the file picker, with no menu and focus left where it
             was. + keeps its menu when there's a second choice: a phone (tools and model), the demo, or a record to attach
   Covered:  e2e/not-connected-stubs.spec.ts, e2e/real/product-hides.spec.ts (one press of the product's + opens the file
             picker and no menu; a phone's menu has Upload files and neither stub), src/components/Composer.picker.test.ts
-            (the picker, focus staying in the field, and the menu on a phone or with a record to attach)
+            (the picker, focus staying in the field, Cancel dictation on the same button, and the menu on a phone or with a record to attach)
 
 Chat: Dictate
   Path:     composer -> Dictate (a computer; a phone's slim row has none)

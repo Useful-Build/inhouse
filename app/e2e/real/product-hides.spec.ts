@@ -7,6 +7,7 @@ import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
+import { settleAnimations } from '../support/settle-animations.js'
 
 test("The product's composer and account menu leave out the demo-only items", async ({ page, context }) => {
   await signInAs(context, 'admin')
@@ -33,6 +34,19 @@ test("The product's composer and account menu leave out the demo-only items", as
     // With both stubs gone files are the only choice, so one press of "+" opens the picker, and no menu.
     const plus = composer.getByRole('button', { name: 'Upload files', exact: true })
     await expect(plus).not.toHaveAttribute('aria-haspopup')
+    // Its tooltip says so, with the types; a picture of it in each theme goes to the run's artifacts.
+    const tip = page.getByRole('tooltip')
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme })
+      await expect(page.locator('html')).toHaveClass(scheme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/)
+      await plus.hover()
+      await expect(tip).toHaveText('Upload filesPDF, spreadsheets, images, invoices')
+      await settleAnimations(page)
+      await page.screenshot({ path: test.info().outputPath(`upload-files-${scheme}.png`) })
+      await page.mouse.move(0, 0)
+      await expect(tip).toHaveCount(0)
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
     const picker = page.waitForEvent('filechooser')
     await plus.click()
     const chooser = await picker
