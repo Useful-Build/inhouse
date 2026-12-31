@@ -113,8 +113,8 @@ const workersRuntime = () =>
 
 export default defineConfig({
   resolve: { alias },
-  // The test and eval builds' compile-time switches (vite.config.ts): off here, as in the product build; the release is `test`.
-  define: { __INHOUSE_TEST_BUILD__: 'false', __INHOUSE_EVAL_BUILD__: 'false', __RELEASE_SHA__: JSON.stringify('test') },
+  // The test and eval builds' compile-time switches (vite.config.ts): off here, as in the product build; the release and the version are `test`.
+  define: { __INHOUSE_TEST_BUILD__: 'false', __INHOUSE_EVAL_BUILD__: 'false', __RELEASE_SHA__: JSON.stringify('test'), __APP_VERSION__: JSON.stringify('test') },
   test: {
     // Fails a hang fast. The heaviest properties (brand-agent A9, questions Q1 to Q5) take 3 to 5 s on a laptop and timed
     // out here on a runner up to 8 times slower under load, so they run time-boxed inside it with a floor of runs

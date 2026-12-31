@@ -13,6 +13,7 @@ import { diagramFrame } from './build-support/diagram-frame.ts'
 import { pdfjsData } from './build-support/pdfjs-data.ts'
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url))
+const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
 const sampleData = fileURLToPath(new URL('./src/agent/sample-data', import.meta.url))
 /** Sample files only the demo serves (the Library's files, the people's photos), at the same URLs as public/. */
 const publicDemo = fileURLToPath(new URL('./public-demo', import.meta.url))
@@ -257,6 +258,8 @@ export default defineConfig(({ mode }) => {
     define: {
       // The commit the build came from, sent with every client error report (src/report-error.ts).
       __RELEASE_SHA__: JSON.stringify(process.env.RELEASE_SHA || 'dev'),
+      // The app's version, for the health check and Settings. The demo has none, so its screens don't change with a release.
+      __APP_VERSION__: JSON.stringify(product ? appVersion : 'demo'),
       // The test issuer's compile-time switch (server/build-flags.d.ts): true only in the test and eval builds.
       __INHOUSE_TEST_BUILD__: JSON.stringify(testIssuer),
       // The eval build's switch (server/build-flags.d.ts): true only there. The egress then always takes the gateway.

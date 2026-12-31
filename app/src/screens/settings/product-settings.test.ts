@@ -9,7 +9,7 @@
 //     support, or the demo's sidebar ignores a saved Brand name (the product reads it from `b:name`, the demo must too);
 //  7. a Member sees an enabled Pause button the server refuses (POST /api/pause and /api/resume: Admin only);
 //  8. a Member lands on a workspace page, or an Admin on the page that stands in for them.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SUPPORT_EMAIL } from '../../../shared/support-contact'
 import type { Can } from '../../agent/types'
 import { testEnv } from './testing/env'
@@ -31,9 +31,25 @@ const titles = (tab: string, e: Env) => rows(tab, e).map(r => r.title)
 describe('what the pages hold (failure 1)', () => {
   it('Account, General and Data and privacy keep their rows, and no page has a setting that left', () => {
     expect(titles('you-general', env())).toEqual(['Photo', 'Name', 'Email', 'Role', 'Theme'])
-    expect(titles('team-general', env())).toEqual(['Brand name', 'Time zone', 'Pause Inhouse'])
+    expect(titles('team-general', env())).toEqual(['Brand name', 'Time zone', 'Version', 'Pause Inhouse'])
     expect(titles('team-data', env())).toEqual(expect.arrayContaining(['Tasks', 'Activity', 'Export', 'Delete this workspace']))
     for (const tab of settingsTabs) for (const title of titles(tab, env())) expect(title, tab).not.toMatch(/Text size|Language|Max(imum)? steps|Display currency/i)
+  })
+})
+
+describe('the version, where an Admin and a Member read it', () => {
+  // Back to vitest.config.ts's values: unstubbing everything would also drop this file's localStorage.
+  afterEach(() => { for (const name of ['__APP_VERSION__', '__RELEASE_SHA__']) vi.stubGlobal(name, 'test') })
+  it.each([
+    ['1.0.0', 'abc1234def5678900000000000000000000000ab', ['1.0.0 (abc1234)']],
+    ['1.0.0', 'dev', ['1.0.0']],
+    ['demo', 'abc1234def5678900000000000000000000000ab', []],
+  ])('version %s built from %s reads %j', (version, sha, shown) => {
+    vi.stubGlobal('__APP_VERSION__', version)
+    vi.stubGlobal('__RELEASE_SHA__', sha)
+    for (const tab of ['team-general', 'team-about']) {
+      expect(rows(tab, env()).filter(r => r.title === 'Version').map(r => [r.kind, r.value]), tab).toEqual(shown.map(v => ['value', v]))
+    }
   })
 })
 
