@@ -767,7 +767,8 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             itself, so no other task or routine pulls the answer back out. The audit record of the lookup keeps that
             it was made and nothing of what it asked. An answer whose customer the log can't identify isn't given.
             Closing a Shopify erasure request (route 94) clears that customer's id from the access log, every id for a
-            shop's erasure
+            shop's erasure. The About Inhouse skill says so in one line: customer addresses are never read, and a
+            name and an email come from `customer_lookup` only
   Covered:  hub/packs/ecommerce-shopify/protected-reads.test.ts (each read behind its own permission; a blocked call gets
             no customer field from any read, any hand-written query or any script; the unblocked lookup by email and by
             order; the analytics column check, with properties), hub/packs/ecommerce-shopify/scope/shopifyql.test.ts
@@ -780,6 +781,7 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             server/api/library-customer-details.test.ts and server/mcp/tools/library/tools.test.ts (the Library),
             server/api/attachments.test.ts and server/files-io/preview.test.ts (such a file opens only for its owner),
             server/images/own-files.test.ts (the task reuses its own picture),
+            build-support/about-inhouse-skill.test.ts (the skill's line, and that the lookup is the one such read),
             server/do/brand-agent/prompt-copy.test.ts (a block changes the tool stamp),
             src/screens/tools/page/CustomerDetailsLevel.test.ts (the row's switch, a Member, Shopify paused),
             server/packs/ecommerce-shopify/privacy/close.test.ts (erasure), server/migrations/0964.test.ts,

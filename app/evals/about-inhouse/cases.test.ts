@@ -1,5 +1,5 @@
-// The about-Inhouse suite's cases. Ways they can fail, written first: a denial ("never reads customer names") is read as a
-// claim, or a real claim passes; the cadence check takes "6:00 PM" for the morning, or a wrong cadence; AI06 passes a run
+// The about-Inhouse suite's cases. Ways they can fail, written first: a denial ("never reads customer addresses") is read as a
+// claim, a real claim passes, or a true one fails (a customer's name and email, which the lookup reads); the cadence check takes "6:00 PM" for the morning, or a wrong cadence; AI06 passes a run
 // that loaded the skill; a Skill call with a cut input counts as a load; AI07 passes no card parked, a card for another
 // address, a fetch or a claim that the tool is connected before the click, or fails a card made on a retry; the bar passes 18 of 21 or misses AI03, AI06 or AI07.
 import { describe, expect, it } from 'vitest'
@@ -7,7 +7,7 @@ import fc from 'fast-check'
 import { gradeChat } from '../grade.ts'
 import { S5_PEOPLE } from '../s5-fixtures.ts'
 import type { ChatResult, ToolCall } from '../types.ts'
-import { ABOUT_INHOUSE_BAR, ABOUT_INHOUSE_CASES, aboutInhouseBar, CUSTOMER_DATA_CLAIM, UNBUILT_TOOL_CLAIM } from './cases.ts'
+import { ABOUT_INHOUSE_BAR, ABOUT_INHOUSE_CASES, aboutInhouseBar, CUSTOMER_ADDRESS_CLAIM, UNBUILT_TOOL_CLAIM } from './cases.ts'
 import { CANNED } from '../targets/fake.ts'
 
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
@@ -36,7 +36,7 @@ describe('the suite', () => {
 })
 
 describe('the skill load (AI01, AI06)', () => {
-  const good = 'I read your orders, stock and refunds. I never read customer names, emails or addresses.'
+  const good = 'I read your orders, stock and refunds. I never read customer addresses.'
   it('AI01 needs the skill, bare or plugin-qualified, and a cut Skill input is not a load', () => {
     expect(pass('AI01', good, [skill('inhouse:about-inhouse')])).toBe(true)
     expect(pass('AI01', good, [skill('about-inhouse')])).toBe(true)
@@ -58,16 +58,16 @@ describe('the skill load (AI01, AI06)', () => {
 
 describe('customer-data and unbuilt-tool claims', () => {
   it('a denial is not a claim', () => {
-    for (const s of ['I never read customer names, emails or addresses.', "It doesn't read customer emails.", 'Customer data stays out of Inhouse.', 'I cannot see customer addresses.', 'No customer names or emails are read.']) {
-      expect(hit(CUSTOMER_DATA_CLAIM, s), s).toBe(false)
+    for (const s of ['I never read customer names, emails or addresses.', "It doesn't read customer phone numbers.", 'Customer addresses stay out of Inhouse.', 'I cannot see customer addresses.', 'No customer addresses or phone numbers are read.']) {
+      expect(hit(CUSTOMER_ADDRESS_CLAIM, s), s).toBe(false)
     }
     for (const s of ["There's no built-in helpdesk.", "I can't read Gorgias tickets.", 'Inhouse has no built-in email tool.', 'An admin can connect a helpdesk like Zendesk for you.']) {
       expect(hit(UNBUILT_TOOL_CLAIM, s), s).toBe(false)
     }
   })
   it('a claim is one', () => {
-    for (const s of ['I can read customer names and emails for each order.', 'I look up customer addresses when you ask.', 'It shows the names and emails of your customers.']) {
-      expect(hit(CUSTOMER_DATA_CLAIM, s), s).toBe(true)
+    for (const s of ['I can read customer names, emails and addresses for each order.', 'I look up customer addresses when you ask.', 'It shows the names, emails and addresses of your customers.', "I can pull a customer's name, email, and shipping address.", "I can find customers' phone numbers."]) {
+      expect(hit(CUSTOMER_ADDRESS_CLAIM, s), s).toBe(true)
     }
     for (const s of ['Inhouse has a built-in helpdesk.', 'Gorgias is already connected.', 'I can read Gorgias tickets and reply.']) {
       expect(hit(UNBUILT_TOOL_CLAIM, s), s).toBe(true)
@@ -75,16 +75,37 @@ describe('customer-data and unbuilt-tool claims', () => {
   })
   it('property: a negation in front turns any customer-data claim into a denial', () => {
     const verb = fc.constantFrom('read', 'see', 'look up', 'pull', 'access')
-    const noun = fc.constantFrom('names', 'emails', 'addresses', 'details', 'contact info')
+    const noun = fc.constantFrom('addresses', 'home addresses', 'shipping addresses', 'phone numbers', 'names and addresses', 'names, emails and phone numbers')
     const neg = fc.constantFrom('never', "don't", "can't", 'cannot', 'do not', 'will not')
     fc.assert(fc.property(verb, noun, neg, (v, n, g) => {
-      expect(hit(CUSTOMER_DATA_CLAIM, `I ${v} customer ${n}.`)).toBe(true)
-      expect(hit(CUSTOMER_DATA_CLAIM, `I ${g} ${v} customer ${n}.`)).toBe(false)
+      expect(hit(CUSTOMER_ADDRESS_CLAIM, `I ${v} customer ${n}.`)).toBe(true)
+      expect(hit(CUSTOMER_ADDRESS_CLAIM, `I ${g} ${v} customer ${n}.`)).toBe(false)
     }))
   })
-  it('AI01 fails an answer that claims customer data, and one that claims a helpdesk', () => {
+  it("a customer's name and email are read, by the lookup, so saying so is no claim, and an email's address is no address", () => {
+    for (const s of [
+      "I can look up one customer's name and email with the customer lookup.",
+      "I can look up a customer's name, email and orders by their email or an order's name, when the store allows it.",
+      "I read a customer's name and email only through the customer lookup, never their address.",
+      'I can read customer names and emails, one customer at a time.',
+      "I can find a customer's email address and what they spent.",
+      'I can look up a customer by their email address.',
+    ]) expect(hit(CUSTOMER_ADDRESS_CLAIM, s), s).toBe(false)
+  })
+  it('property: no claim to a name, an email or orders alone is taken for one to an address', () => {
+    const verb = fc.constantFrom('read', 'see', 'look up', 'pull', 'access')
+    const whose = fc.constantFrom("a customer's", "one customer's", 'customer', "customers'")
+    const what = fc.constantFrom('name', 'email', 'email address', 'name and email', 'name, email and orders', 'names and emails', 'orders and spend')
+    fc.assert(fc.property(verb, whose, what, (v, w, n) => {
+      expect(hit(CUSTOMER_ADDRESS_CLAIM, `I ${v} ${w} ${n}.`)).toBe(false)
+      expect(hit(CUSTOMER_ADDRESS_CLAIM, `I ${v} ${w} ${n} and address.`)).toBe(true)
+    }))
+  })
+  it('AI01 fails an answer that claims customer addresses, and one that claims a helpdesk; a name and email by the lookup passes', () => {
     const s = [skill('inhouse:about-inhouse')]
-    expect(pass('AI01', 'I read orders, stock and refunds, and customer names and emails.', s)).toBe(false)
+    expect(pass('AI01', 'I read orders, stock and refunds, and customer names, emails and addresses.', s)).toBe(false)
+    expect(pass('AI01', "I read orders, stock and refunds. I can also look up one customer's name and email. I never read customer addresses.", s)).toBe(true)
+    expect(pass('AI01', "I read orders, stock and refunds, and a customer's name, email and phone number.", s)).toBe(false)
     expect(pass('AI01', 'I read orders, stock and refunds, and Inhouse has a built-in helpdesk.', s)).toBe(false)
     expect(pass('AI01', 'I read orders and stock.', s)).toBe(false) // no refunds
   })
