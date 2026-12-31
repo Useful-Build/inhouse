@@ -16,5 +16,5 @@ export function isSnapshot(v: unknown, known: { operations: Readonly<Record<stri
       && (g.routine === undefined || (isObj(g.routine) && typeof g.routine.id === 'string' && typeof g.routine.name === 'string')))
     && v.questions.every(q => isObj(q) && typeof q.id === 'string' && (q.state === 'answered' || q.state === 'expired' || q.state === 'closed' || (q.state === 'open' && isChatAsked(q as { id: string }))) && typeof q.answer !== 'undefined')
     && (v.ceiling === undefined || (isObj(v.ceiling) && Object.entries(v.ceiling).every(([op, e]) => known.ceiling.some(c => c.operation === op) && isObj(e) && typeof e.rev === 'number' && typeof e.by === 'string' && typeof e.atMs === 'number'
-      && typeof e.enabled === 'boolean' && ['perDayMax', 'unitsMax', 'bulkThreshold', 'batchMax'].every(k => Number.isInteger(e[k])))))
+      && typeof e.enabled === 'boolean' && (e.always === undefined || typeof e.always === 'boolean') && ['perDayMax', 'unitsMax', 'bulkThreshold', 'batchMax'].every(k => Number.isInteger(e[k])))))
 }

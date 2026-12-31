@@ -1,7 +1,7 @@
 // Routes 110 and 111: the "Always allow" permissions a person can see and remove. Members and
 // Admins only (the matrix); the rule on the object is the store's, in its statement: a member sees and removes their own
-// grants, an admin sees and removes any. No route creates a grant: "Always allow" is the outbox's answer, and no
-// route creates a brand grant.
+// grants, an admin sees and removes any. No route here creates a grant: a person's "Always allow" is the outbox's answer, and
+// an Admin's for the whole workspace is a level on the connector's page (route 151), which this list leaves out.
 import { PermissionIdSchema, PermissionsListSchema, PermissionSchema, RemovePermissionInputSchema } from '../../shared/contract/permissions.ts'
 import { personViewer, readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'

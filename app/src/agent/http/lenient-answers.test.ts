@@ -27,7 +27,7 @@ const question = {
 const connect = (proposal: object) => ({ items: [{ ...question, connect: proposal }] })
 const ceiling = {
   enabled: true, perDayMax: 5, unitsMax: 1, bulkThreshold: 5, batchMax: 5, operation: 'o', title: 'Add tags', description: 'Adds tags.', tool: 'Shopify', measure: { kind: 'count', label: 'orders' },
-  applies: { perDay: true, batch: true }, guardrails: ['money'], customerNotTold: true, approverKind: 'admins', suggested: { perDayMax: 5, unitsMax: 1 }, rev: 1, updatedAt: AT, updatedBy: MEMBER,
+  applies: { perDay: true, batch: true }, guardrails: ['money'], customerNotTold: true, approverKind: 'admins', suggested: { perDayMax: 5, unitsMax: 1 }, always: false, rev: 1, updatedAt: AT, updatedBy: MEMBER,
 }
 const address = 'https://mcp.example.com/mcp'
 const detect = { outcome: 'open', reason: null, era: null, connector: null, destinations: { mcp: address, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null } }

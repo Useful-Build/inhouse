@@ -64,6 +64,14 @@ describe('mapSdkMessage (failure 3)', () => {
     expect(label({ scope: 'brand', text: 'Orders ship on Tuesdays.' })).toMatchObject([{ label: 'Proposing a team rule' }])
     for (const input of [{ scope: 'person', text: 'Is off on Fridays.' }, {}, undefined]) expect(label(input)).toMatchObject([{ label: 'Saving a memory' }])
   })
+  it('an image call that says its pictures go in a file says so, and any other keeps the image words', () => {
+    const label = (name: string, input: unknown) => mapSdkMessage({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu', name, input }] } }, false)
+    for (const name of ['mcp__inhouse__make_image', 'mcp__inhouse__remove_background']) {
+      expect(label(name, { for_file: true }), name).toMatchObject([{ label: 'Making images for your file', tool: name }])
+      for (const input of [{ for_file: false }, { for_file: 'true' }, {}, null, undefined]) expect(label(name, input), name).toMatchObject([{ label: 'Working on your images' }])
+    }
+    expect(label('Write', { for_file: true })).toMatchObject([{ label: 'Making a file for you' }])
+  })
   it("every tool of the inhouse server has its own words, and a pack's read says its work and tool", () => {
     expect(INHOUSE_TOOLS.length).toBeGreaterThan(0)
     for (const t of INHOUSE_TOOLS) expect(stepLabel(`mcp__inhouse__${t.name}`), t.name).not.toBe(GENERIC_LABEL)
