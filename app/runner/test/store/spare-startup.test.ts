@@ -18,7 +18,7 @@ import type { AddressInfo } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { createScriptedModel } from '../../../test/scripted-model/index.ts'
 import { PROXY_URL, fakeEgress } from '../run/support/fake-egress.ts'
-import { sessionBundle, tempDirs } from '../run/support/cli-harness.ts'
+import { nextLook, sessionBundle, tempDirs } from '../run/support/cli-harness.ts'
 
 const SESSION_ID = '0d6b2f4a-3c1e-4b7d-8a95-6e2f1c3b4d58'
 const PROMPT = 'say hello to the spare'
@@ -133,7 +133,7 @@ function startSpare(gateUrl: string, actions = false, prestart = false, resume =
       const found = lines.find((l) => l[key] !== undefined)
       if (found !== undefined) return found
       if (gone) throw new Error(`the spare exited before a ${key} line; stderr: ${err.slice(-2000)}`)
-      await new Promise((r) => setImmediate(r))
+      await nextLook()
     }
   }
   const kill = () => {
