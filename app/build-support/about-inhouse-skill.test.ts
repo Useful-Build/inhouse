@@ -161,14 +161,14 @@ describe('about-inhouse: images and what always asks', () => {
   it('gives what always asks as the exception to Always allow, after it', () => {
     const approvals = section('Approvals')
     // An Admin's Always allow sends a change with no card, so "nothing changes until a person says yes" would be false.
-    expect(approvals).toContain('A change waits for an OK unless its kind is on Always allow')
+    expect(approvals).toContain("A change waits for an OK unless its kind is on Always allow, set on a card or by an Admin on the app's page, within limits.")
     expect(text).not.toMatch(/Nothing changes until|each with an OK:/)
-    const exception = approvals.indexOf("But the kinds the turn's Actions line says always ask (and the admin-only ones)")
+    const exception = approvals.indexOf('But anything that moves money, reaches customers or the public, removes stock, deletes or can\'t be undone')
     expect(exception).toBeGreaterThan(approvals.indexOf('Always allow'))
-    expect(approvals.slice(exception)).toMatch(/store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK\./)
+    expect(approvals.slice(exception)).toMatch(/changes to many items at once and reviewed tools' spending or bulk actions always need an OK\./)
   })
-  it('keeps no list of its own that could fall behind: the turn\'s Actions line names them', () => {
-    // That line's two sentences, and which operations each names, are held by server/prompt/actions.test.ts.
+  it('names what always asks by what it does, not kind by kind, so a new change can\'t leave it behind', () => {
+    // Which operations those are on a turn is the Actions line's to say (server/prompt/actions.test.ts).
     expect(section('Approvals')).not.toMatch(/refunds|cancels|discount codes|order holds|returns|shipping/)
   })
   it('limits the rule for connected tools to the reviewed ones', () => {
