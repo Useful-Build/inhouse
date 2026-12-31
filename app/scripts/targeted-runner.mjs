@@ -22,8 +22,6 @@ import { pathToFileURL } from 'node:url'
 
 const FILE = /^test\/[A-Za-z0-9_][A-Za-z0-9_./-]{0,150}\.test\.ts$/
 const CPUS = ['100', '50', '25', '12']
-/** Vitest's own limit for a test that sets none (the runner's vitest.config.ts sets none either). */
-const DEFAULT_LIMIT_MS = 5000
 
 export function parseInputs(env) {
   const fail = msg => { throw new Error(msg) }
@@ -53,6 +51,12 @@ export function command(inputs, out, { cpus, uid, env, node }) {
   const quota = Math.max(1, Math.round(inputs.cpu * cpus))
   const keep = ['PATH', 'HOME', 'CI'].filter(k => env[k] !== undefined).map(k => `${k}=${env[k]}`)
   return ['sudo', 'systemd-run', '--scope', '--quiet', '-p', `CPUQuota=${quota}%`, '--', 'sudo', '-u', `#${uid}`, '--', 'env', ...keep, ...vitest, `--maxWorkers=${Math.max(cpus - 1, 1)}`]
+}
+
+/** What a failed run's last cell says. A run can fail with no test failed (a file that didn't load, an error outside any test): the log has it. */
+export function failedCell(r) {
+  const named = [...(r.read?.failed ?? []), ...(r.read?.empty ?? []).map(f => `ran nothing in ${f}`)]
+  return r.ok || named.length > 0 ? named.join('<br>') : 'no test failed: the error is in the log'
 }
 
 /** What one run's report says: its tests, the failed ones, any named file that ran none, and its three slowest tests. */
@@ -90,9 +94,9 @@ function main() {
   const lines = [
     `### Runner tests at ${inputs.cpu}% CPU: ${failed} of ${inputs.repeat} runs failed`, '',
     `Files: ${inputs.files.length ? inputs.files.map(f => `\`${f}\``).join(', ') : 'the whole suite'}${inputs.grep ? `, grep \`${inputs.grep}\`` : ''}. ${os.availableParallelism()} CPUs.`,
-    `A test with no limit of its own fails at ${DEFAULT_LIMIT_MS} ms.`, '',
+    '',
     '| Run | Result | Vitest exit | Tests | Wall (s) | Slowest tests (ms) | Failed or empty |', '|---|---|---|---:|---:|---|---|',
-    ...results.map(r => `| ${r.n} | ${r.ok ? 'pass' : 'FAIL'} | ${r.exit} | ${r.read?.tests ?? 'no report'} | ${r.wall.toFixed(0)} | ${cell((r.read?.slowest ?? []).map(t => `${t.ms}: ${t.name.slice(0, 70)}`).join('<br>'))} | ${cell([...(r.read?.failed ?? []), ...(r.read?.empty ?? []).map(f => `ran nothing in ${f}`)].join('<br>'))} |`),
+    ...results.map(r => `| ${r.n} | ${r.ok ? 'pass' : 'FAIL'} | ${r.exit} | ${r.read?.tests ?? 'no report'} | ${r.wall.toFixed(0)} | ${cell((r.read?.slowest ?? []).map(t => `${t.ms}: ${t.name.slice(0, 70)}`).join('<br>'))} | ${cell(failedCell(r))} |`),
   ]
   console.log(`\n${lines.join('\n')}`)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n')

@@ -107,7 +107,7 @@ on:
         type: string
         default: ""
       cpu:
-        description: kind=runner only. The share of the machine's CPU the tests get, to reproduce a slow machine (25 is the slowest seen)
+        description: kind=runner only. The share of the machine's CPU the tests get, to reproduce a slow machine (the slowest seen is between 25 and 12)
         required: false
         type: choice
         options: ["100", "50", "25", "12"]

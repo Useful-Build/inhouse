@@ -1,6 +1,6 @@
 // targeted.yml's runner mode: its inputs, the command a slowed run is wrapped in, and what it reads from a run's report.
 import { describe, expect, test } from 'vitest'
-import { command, parseInputs, readReport, vitestArgs } from './targeted-runner.mjs'
+import { command, failedCell, parseInputs, readReport, vitestArgs } from './targeted-runner.mjs'
 
 const base = { OUT_DIR: 'out' }
 
@@ -51,4 +51,12 @@ test('a report gives the tests that ran, the failed ones by file and title, a na
     empty: ['test/b.test.ts'],
     slowest: [{ ms: 5001, name: 'a two' }, { ms: 900, name: 'c one' }, { ms: 40, name: 'a one' }],
   })
+})
+
+test('a failed run names its failed tests and empty files; one with neither points at the log, and a passed run says nothing', () => {
+  const read = { tests: 3, failed: ['test/a.test.ts › a fails'], empty: ['test/b.test.ts'], slowest: [] }
+  expect(failedCell({ ok: false, read })).toBe('test/a.test.ts › a fails<br>ran nothing in test/b.test.ts')
+  expect(failedCell({ ok: false, read: { ...read, failed: [], empty: [] } })).toBe('no test failed: the error is in the log')
+  expect(failedCell({ ok: false, read: null })).toBe('no test failed: the error is in the log')
+  expect(failedCell({ ok: true, read: { ...read, failed: [], empty: [] } })).toBe('')
 })
