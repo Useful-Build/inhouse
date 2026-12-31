@@ -19,13 +19,15 @@ export type ShopifyWriteKey = Extract<WriteOperationKey, `shopify.${string}`>
 /** A lookup's verdict: the facts the mutation is built from, or a finished refusal (always `sent: 'no'`). */
 export type LookupVerdict<L> = { ok: true; value: L } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
 
-const OUT_OF_REACH: SettingRefusal = 'order_out_of_reach'
+type Refusal = WriteResult & { ok: false; sent: 'no' }
+/** The refusal for an order the grant may be unable to reach: one object, so the core knows it without reading its text. */
+export const ORDER_OUT_OF_REACH: Refusal = { ok: false, error: hubError('upstream_rejected', 'order_out_of_reach' satisfies SettingRefusal), sent: 'no' }
 /**
  * The refusal for an order Shopify doesn't show. A grant that can't reach old orders can't tell one from an order that
  * doesn't exist, so the refusal names that; otherwise it is `detail`.
  */
-export const orderUnseen = (granted: readonly string[], detail: string): WriteResult & { ok: false; sent: 'no' } =>
-  ({ ok: false, error: hubError('upstream_rejected', reachesOldOrders(granted) ? detail : OUT_OF_REACH), sent: 'no' })
+export const orderUnseen = (granted: readonly string[], detail: string): Refusal =>
+  reachesOldOrders(granted) ? { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } : ORDER_OUT_OF_REACH
 
 export interface ShopifyWriteOp<A, L = undefined> {
   key: ShopifyWriteKey

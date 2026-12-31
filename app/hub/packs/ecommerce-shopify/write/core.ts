@@ -9,13 +9,13 @@ import { open, sameEnvelope, seal, type Envelope } from '../../../crypto/envelop
 import type { KeyRing, KeyRingResult } from '../../../crypto/keyring'
 import { log } from '../../../index/log'
 import { checkGrantedScopes, describeScopeMismatch } from '../../../scope/scopes'
-import { settingRefusalOf } from '../../../../shared/setting-refusal'
 import { sha256Hex } from '../../../connections/hash'
 import { EXPIRY_MARGIN_MS, type SyncStore } from '../../../signin/core-shared'
 import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provider'
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
 import { isKnownCurrency } from './ops/money'
+import { ORDER_OUT_OF_REACH } from './ops/types'
 import { refundFacts, refundLookup } from './ops/refund-create'
 import { holdsScope, postMutation, reachesOldOrders, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
 
@@ -433,7 +433,7 @@ export class ShopifyWriteCore {
   #afterRefusal(result: WriteResult, sent: Envelope): void {
     if (result.ok) return
     if (result.error.code === 'credentials_rejected') return this.#dropRejected(sent)
-    if (settingRefusalOf(result.error.code, result.error.message) === 'order_out_of_reach') return this.#endOldGrant(sent)
+    if (result === ORDER_OUT_OF_REACH) return this.#endOldGrant(sent)
     if (result.error.code === 'upstream_rejected' && result.error.message.includes('ACCESS_DENIED')) this.#endToken(sent)
   }
 
