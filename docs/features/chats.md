@@ -629,7 +629,8 @@ Chat: pictures the agent makes
             images"), at the shape asked for; window light covers each place: sun (moonlight in the dark theme) through
             the two windows of the Inhouse mark onto a wall, past an olive branch moving in one breeze across the grid. Once a
             picture can be drawn, whatever order they come in, it shows where the light falls, then the light opens until
-            all of it is lit (3 s), with "2 of 4 ready" at the line's end. Where the browser says it has no graphics chip to
+            all of it is lit (3 s), with "2 of 4 ready" at the line's end. Each picture opens its own place the moment it's
+            saved, while the answer goes on: no tile is ever added beside the places. Where the browser says it has no graphics chip to
             draw it with, the light is still and fades off the picture; with less motion asked for it's still and a picture is
             simply there. The line says "Working on your images" only
             while a picture is still to come: once every image call of the answer has shown its places and each place
@@ -685,6 +686,9 @@ Chat: pictures the agent makes
             server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
             words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
             reads back), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
+            server/do/brand-agent/pictures-live.test.ts (the server's own events, one by one, in the browser's reducer: each
+            picture in its place, and none of those made for a file), e2e/motion/pictures.real.spec.ts (every frame of two
+            pictures arriving on the test build; by hand and nightly, not in a PR's run),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
             what each OpenRouter error reads as, the bytes kept as they came), server/images/make-endings.test.ts (a name that ends in the type of its bytes), server/images/vector.test.ts (an SVG cleaned, its shape and price, which are kept), server/images/owed.test.ts (a picture
             paid for that didn't reach the task is fetched again by the same call and never bought twice, under the
@@ -699,7 +703,8 @@ Chat: pictures the agent makes
             and the file, or a long job makes them in one of its turns and the file in the next. An answer that failed before any words, read again after a
             reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one
             answer makes pictures of both kinds at once, the count ("1 of 2 ready") can stand beside "Making images for
-            your file".
+            your file". The line says the newest step, so when the agent starts another step beside the image call (a
+            script for the PDF), it says that one's words and not "Making images for your file".
             A request that went out and never answered is booked whole and has no address to fetch from, so a new try
             costs again; so does a picture that came inside the answer and couldn't be saved (every model is asked for
             an address), and one whose Worker ended between taking it back and saving it. The Retry button itself
