@@ -24,6 +24,12 @@ describe('a settled card as steps', () => {
     expect(actionFoldWords(card({ approverKind: 'admins', state: 'denied' })).asked).toMatch(/^Asked an admin to approve: /)
   })
 
+  test('a change that needed nobody never says it asked, whoever could have answered', () => {
+    for (const approverKind of ['person', 'admins'] as const) {
+      expect(actionFoldWords(card({ unasked: true, approverKind }))).toMatchObject({ asked: 'Already allowed: Add the tag Wholesale to order #4512', icon: 'check_circle' })
+    }
+  })
+
   test('a connected tool that answered with an error is never drawn or said as done', () => {
     const failed = card({ toolError: true, result: "It didn't work. Notion answered with an error." })
     expect(actionFoldWords(failed)).toMatchObject({ outcome: "It didn't work. Notion answered with an error.", outcomeIcon: 'error' })

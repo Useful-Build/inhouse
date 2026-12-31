@@ -84,9 +84,11 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   const result = stepsResult(items)
   // Its bulk step was stopped with one still on its way: the card says so until that one ends.
   const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? (rows.some(nowReads) ? nowReadsStepsText(rows.every(nowReads)) : own.lapsed ?? cards.find(c => c.state === 'waiting' && c.lapsed)?.lapsed)
+  // One yes covers every step, so a step past a limit takes Approve off the whole card.
+  const approve = own.can.approve && cards.every(c => c.can.approve)
   return {
     ...rest, title: stepsTitle(items.length, items.map(s => s.tool.label)), lines: items.map(s => `${s.n}. ${s.summary}`),
     records: items.reduce((n, s) => n + s.records, 0), reachesCustomer: items.some(s => s.reachesCustomer), reversible: items.every(s => s.reversible),
-    ...(result !== undefined ? { result } : {}), ...(lapsed !== undefined ? { lapsed } : {}), can: { ...own.can, resolve: false, stopRest: items.some(s => s.canStop) || undefined }, steps: { items, counts },
+    ...(result !== undefined ? { result } : {}), ...(lapsed !== undefined ? { lapsed } : {}), can: { ...own.can, approve, resolve: false, stopRest: items.some(s => s.canStop) || undefined }, steps: { items, counts },
   }
 }

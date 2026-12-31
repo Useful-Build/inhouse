@@ -441,7 +441,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             the server's word); while that beat runs the card shows the settled card the thread knows at once, even if its
             own read is still out; one read already settled leaves at once), and
             its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
-            "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
+            "You answered: <answer>", or "Asked you to approve: <title>" ("Already allowed: <title>" for a change that went out with nobody asked; the tool under it, and "See all N" opening the
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
             draft under it); a card's state is the server's (the chat's page carries the cards it asks for, route 24
             `cards`: each action card the person may see and each question asked of them, settled or still open, so a cold open or a reload

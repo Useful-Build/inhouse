@@ -27,13 +27,17 @@ import type { QuestionReply } from '../../../shared/question-answers'
 
 const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
+/**
+ * Whether this person gave the answer, here or in another tab. Never for a connect card: its own Connect is told by the
+ * connected line ConnectBody draws only right after the answer, so one read again says who chose.
+ */
+const answeredByMe = (q: Question): boolean => q.connect === undefined && q.state === 'answered' && q.answeredBy !== null && q.answeredBy === agent.me()?.memberId
 
 /** `onSettled` hears that it needs no answer any more, however that came. `settled`: the page heard that before this card did (it was opened later). `quiet`: the page says what was answered itself (Approvals), so no toast. `held`: drawn as last read in this tab and not read again yet, so its answers wait (it may have settled meanwhile). */
 export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRefused, settled = false, held = false, quiet = false }: { question: Question; onSettled?: () => void; onRefused?: () => void; settled?: boolean; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void; held?: boolean; quiet?: boolean }) {
   const [q, setQ] = useState(question)
-  // Answered by this person already (a card read again after a reload): it says what they chose. Not a connect card: its
-  // own Connect is told by the connected line ConnectBody draws only right after the answer, so a reloaded one says who chose.
-  const [mine, setMine] = useState(() => question.connect === undefined && question.state === 'answered' && question.answeredBy !== null && question.answeredBy === agent.me()?.memberId)
+  // Answered by this person already (a card read again after a reload): it says what they chose.
+  const [mine, setMine] = useState(() => answeredByMe(question))
   const [busy, setBusy] = useState<string | null>(null)
   // Set at once on a press (state lags a render), so a double click can't send twice.
   const pressing = useRef(false)
@@ -102,10 +106,13 @@ export function QuestionCard({ question, onOpenChat, onAnswered, onSettled, onRe
       if (!quiet) showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check' })
     }, (e: unknown) => {
       onRefused?.()
-      // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
+      // A conflict: answered already (by someone else, or by this person in another tab), expired or withdrawn, so it no longer waits on this person.
       if (e instanceof AgentError && e.code === 'conflict') void readAsks()
-      if (e instanceof AgentError && e.code === 'conflict' && e.current) setQ(e.current as unknown as Question)
-      else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the task couldn't be reached.", retry: choice })
+      if (e instanceof AgentError && e.code === 'conflict' && e.current) {
+        const now = e.current as unknown as Question
+        setQ(now)
+        setMine(answeredByMe(now))
+      } else if (e instanceof AgentError && e.code === 'unavailable') setError({ text: "Your answer is saved, but the task couldn't be reached.", retry: choice })
       else if (e instanceof AgentError && e.code === NOT_FOUND) setError({ text: "This question isn't there any more.", retry: null })
       else setError({ text: e instanceof AgentError ? e.message : 'Something went wrong. Try again.', retry: null })
     }).finally(() => { pressing.current = false; setBusy(null) })

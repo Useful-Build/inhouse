@@ -103,6 +103,11 @@ describe('metaOf', () => {
     expect(metaOf(admins, 'dana Kim')).toEqual({ tool: 'Shopify', kicker: 'Dana Kim asks an admin', warn: false })
     expect(metaOf(admins, null)).toEqual({ tool: 'Shopify', kicker: "Needs an admin's approval", warn: false })
   })
+  it('still says who asks an admin on a card past a limit, which offers only a No', () => {
+    const past = single({ state: 'waiting', kind: 'exact', approverKind: 'admins', can: { allowOnce: false, alwaysAllow: false, approve: false, deny: true, undo: false, resolve: false, withdraw: false } })
+    expect([metaOf(past).kicker, metaOf(past, 'Dana Kim').kicker]).toEqual(["Needs an admin's approval", 'Dana Kim asks an admin'])
+    expect(buttonsOf(past).map(b => b.label)).toEqual(['Change something', 'No'])
+  })
   it('says what one approval covers on the viewer\'s own waiting batch, and a table\'s total with a comma', () => {
     expect(metaOf(batch()).kicker).toBe('One approval covers 2,400 stock units')
     expect(metaOf(batch({ ref: 'Item' })).kicker).toBe('12 changes, 2,400 stock units')

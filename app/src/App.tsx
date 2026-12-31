@@ -529,7 +529,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
     if (bootUnknownPage && !hashBar.pending()) notFound(PAGE_LABEL[useUi.getState().page])
   }, [])
 
-  // Esc closes any panel, window or menu.
+  // Esc closes any panel, window or menu (the trace first, alone).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') useUi.getState().closeOverlays() }
     window.addEventListener('keydown', onKey)

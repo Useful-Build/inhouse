@@ -10,7 +10,7 @@ export const ACTION_CARD = 'box-border flex w-prose-measure max-w-full flex-col 
  */
 export const ACTION_CARD_LOADING = 'min-h-80'
 
-/** The most rows an approval card shows of what it asks (any kind): the rest sits behind "Show N more", in the side panel. */
+/** The most rows an approval card shows of what it asks, unless AskCard.tsx's `rowCap` lets it show more: the rest sits behind "Show N more", in the side panel. */
 export const CARD_ROWS = 2
 /** The side panel that holds a card's full detail (a batch's list, a write's arguments): one look for both. */
 export const CARD_SHEET = 'gap-0 overflow-hidden bg-window-surface'

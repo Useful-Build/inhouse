@@ -10,7 +10,7 @@ import { cardTitle } from './item-detail'
 
 export interface FoldWords {
   icon: IconName
-  /** "Asked you to approve: Tag 450 orders VIP", "Asked you: Which warehouse?" */
+  /** "Asked you to approve: Tag 450 orders VIP", "Already allowed: Tag 450 orders VIP" (nobody was asked), "Asked you: Which warehouse?" */
   asked: string
   /** The quiet line under it: the tool and what makes it sensitive. */
   facts: string | null
@@ -29,8 +29,8 @@ const ACTION_ICON: Record<ActionCard['state'], IconName> = {
 /** A settled action, as the person whose chat it is reads it (an admins card says an admin answers it). */
 export function actionFoldWords(card: ActionCard): FoldWords {
   return {
-    icon: 'front_hand',
-    asked: `${card.approverKind === 'admins' ? 'Asked an admin to approve' : 'Asked you to approve'}: ${cardTitle(card)}`,
+    icon: card.unasked ? 'check_circle' : 'front_hand',
+    asked: `${card.unasked ? 'Already allowed' : card.approverKind === 'admins' ? 'Asked an admin to approve' : 'Asked you to approve'}: ${cardTitle(card)}`,
     facts: factsOf(card).join(' · '),
     outcomeIcon: card.toolError || card.partDone ? 'error' : ACTION_ICON[card.state],
     outcome: outcomeOf(card) ?? kickerOf(card),

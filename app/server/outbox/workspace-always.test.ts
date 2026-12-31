@@ -23,6 +23,7 @@ import { ctx, lastLineId, linesSince, personPrincipal } from '../db/test-support
 import { permissionStore } from '../permissions/grants.ts'
 import { ANY_SCOPE, POLICY_REV } from '../permissions/policy.ts'
 import { ceiling, insertGrant, person, routineRow } from '../permissions/test-support.ts'
+import { cardsOf } from './card.ts'
 import { sendAction } from './dispatch.ts'
 import { ADMIN, ASKER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagGrant, world } from './test-support.ts'
 import type { OutboxRequestCtx } from './types.ts'
@@ -47,14 +48,19 @@ beforeEach(async () => {
 
 describe('set to Always allow', () => {
   it("runs a member's call on any tags without a card, and the send goes out; before it, the same call asks (failure 1)", async () => {
-    expect((await ask(1)).outcome).toBe('waiting')
+    const asked = await ask(1)
+    if (asked.outcome !== 'waiting') throw new Error(`expected it to ask, got ${asked.outcome}`)
+    expect((await cardsOf(db, [asked.action], { memberId: ASKER, role: 'member' }, NOW))[0]).not.toHaveProperty('unasked')
     expect(await set({ always: true })).toMatchObject({ ok: { always: true, enabled: true } })
     for (const [n, tag] of [[2, 'vip'], [3, 'rush']] as const) {
       const r = await ask(n, {}, tagArgs(n, tag))
       if (r.outcome !== 'approved') throw new Error(`expected it to run, got ${r.outcome}`)
       const hub = fakeHub(db, () => 'ok')
       await sendAction(r.action.id, { db, nowMs: NOW, hub: hub.gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
-      expect((await rowOf(db, r.action.id))?.state).toBe('sent')
+      const sent = (await rowOf(db, r.action.id))!
+      expect(sent.state).toBe('sent')
+      // The task's steps say nobody was asked.
+      expect((await cardsOf(db, [sent], { memberId: ASKER, role: 'member' }, NOW))[0]!.unasked).toBe(true)
       expect(hub.calls.map(c => c.violation)).toEqual([null])
     }
   })

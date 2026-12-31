@@ -40,6 +40,7 @@ export function navigation(set: SetUi): Pick<UiActions, 'go' | 'openTool' | 'ope
     // Only pops that are focus-managed dialogs remember their trigger; the account menu is not one.
     // The account menu opens from the phone drawer, so it leaves the drawer open; every other pop-up closes it.
     openPop: pop => { if (pop === 'help' || pop === 'rules') rememberTrigger(); set(pop === 'me' ? { pop } : { pop, sideOpen: false }) },
-    closeOverlays: () => set({ openId: null, pop: null, traceId: null, sideOpen: false, editing: null }),
+    // The trace opens over the review window it was opened from, so it closes alone.
+    closeOverlays: () => set(s => (s.traceId !== null ? { traceId: null } : { openId: null, pop: null, sideOpen: false, editing: null })),
   }
 }
