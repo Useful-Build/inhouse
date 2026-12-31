@@ -142,7 +142,10 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // v36: the static block is v35's, byte for byte. The Actions line names five more store changes, once an Admin turns them on:
 // a return request approved or declined, a return processed, an order marked shipped (admins only) and its tracking (their
 // `promptWords`). The fix words say processing a return restocks its units, so units already added aren't added again (fix.ts).
-export const SYSTEM_PROMPT_VERSION = 36
+// v37: the static block is v36's, byte for byte. The Actions lines say a change may only be switched off, and that an Admin
+// switches changes on; that an Admin's Always allow skips the card too; and a tool connected by address whose sign-in ended
+// or that is paused is named with why, as a stopped built-in app is (connected.ts).
+export const SYSTEM_PROMPT_VERSION = 37
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change
@@ -152,7 +155,7 @@ export const SYSTEM_PROMPT_VERSION = 36
 export const NO_ACTIONS_LINE =
   "Actions: none are switched on for this brand yet, so you can't change anything in its apps (no order, tag, post, " +
   'email, refund or stock change) and nothing you do goes out to anyone outside the team. If the person asks for such a ' +
-  "change, say plainly that you can't make it here yet, offer what you can do instead (the details, a draft they can use " +
+  "change, say plainly that you can't make it now and that an Admin can switch on the changes Inhouse can make, on the app's page in Plugins > Connectors. Offer what you can do instead (the details, a draft they can use " +
   "themselves), and never say or suggest that it was done, sent or asked for."
 
 /** v29: the Actions line when the enabled operations couldn't be read, so a passing error is never told as the brand's setting. */

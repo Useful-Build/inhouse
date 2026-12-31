@@ -98,8 +98,8 @@ export function actingLine(ops: readonly WriteOperationKey[], connectedWrites: r
   if (ops.length === 0 && connectedWrites.length === 0) return NO_ACTIONS_LINE
   const changes = [...ops.map(named), ...(connectedWrites.length > 0 ? [connectedChange(connectedWrites)] : [])]
   return [
-    `Actions: you can make these changes for the brand, each with its own tool on the \`actions\` server and only while its app is connected: ${listItems(changes)}. ${unread ? ELSE_UNREAD : "Nothing else in the brand's apps can be changed; for anything else, say you can't do it here."}`,
-    "Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action.",
+    `Actions: you can make these changes for the brand, each with its own tool on the \`actions\` server and only while its app is connected: ${listItems(changes)}. ${unread ? ELSE_UNREAD : "Nothing else in the brand's apps can be changed now. Asked for another change, say you can't make it now, never that Inhouse can't do it at all: it may only be switched off. An Admin can switch on more changes on the app's page in Plugins > Connectors."}`,
+    "Call the tool once with exactly what should happen. Unless the person or an Admin set that kind of action to \"Always allow\", they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action.",
     ...approverWords(ops),
     ...(connectedWrites.length > 0 ? [CONNECTED_WRITE_WORDS] : []),
     ...batchWords(ops),

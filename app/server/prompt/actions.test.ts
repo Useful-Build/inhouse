@@ -65,6 +65,13 @@ describe('the acting line', () => {
     expect(line).not.toMatch(/team_request|Inhouse team/)
     expect(line).toMatch(/^Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: add tags to orders in the Shopify store \(`shopify_order_tag_add`\)\. /)
   })
+  it("a change that isn't listed may only be switched off, and an Admin's Always allow skips the card as the person's does", () => {
+    const line = actingLine(['shopify.order.tag_add'])
+    expect(line).not.toContain("you can't do it here")
+    expect(line).toContain("Asked for another change, say you can't make it now, never that Inhouse can't do it at all: it may only be switched off. An Admin can switch on more changes on the app's page in Plugins > Connectors.")
+    expect(line).toContain('Unless the person or an Admin set that kind of action to "Always allow", they get a card in this chat to answer')
+    for (const k of ACTING_KEYS) expect(OPERATIONS[k].description, k).not.toContain('unless they chose')
+  })
   it('two operations: listed with "; and", in the order given', () => {
     expect(actingLine(['shopify.order.tag_add', 'slack.channel.post'])).toContain(
       '(`shopify_order_tag_add`); and post a message in a Slack channel the brand listed for notices (`slack_channel_post`).')
@@ -228,7 +235,10 @@ describe('the acting line names exact-only and admin-only operations, and the ba
   it('with no operation enabled: no approver, no Always allow and no batch words, so no claim it can act', () => {
     for (const t of [NO_ACTIONS_LINE, actingLine([])]) {
       expect(t).not.toMatch(CLAIM)
-      expect(t).not.toMatch(/admin|Always allow|exact action|one card|batch|Approvals/i)
+      // An Admin is named only as who switches changes on, never as who approves one.
+      const SWITCH = "say plainly that you can't make it now and that an Admin can switch on the changes Inhouse can make, on the app's page in Plugins > Connectors."
+      expect(t).toContain(SWITCH)
+      expect(t.replace(SWITCH, '')).not.toMatch(/admin|Always allow|exact action|one card|batch|Approvals/i)
     }
   })
 

@@ -48,7 +48,7 @@ keep.py restore inputs/<cut-out> inputs/<result> outputs/final.png -> the photo'
 
 ## 3. Pick the model, shape and count
 
-The tool's `model` list is what's switched on here: pick only from it. Leave `model`, `quality` and `resolution` out and you get what this brand's Admin chose, which suits ordinary work. Name another when the job needs a strength the default lacks, or when a cheaper model would do it as well. The choice is yours: the table says what each is good at, and you know the job. The models want different writing, so read the file for the one you use.
+The tool's `model` list is what's switched on here: pick only from it, and read it before you tell the person a model or a price. Leave `model`, `quality` and `resolution` out and you get what this brand's Admin chose, which suits ordinary work. Name another when the job needs a strength the default lacks, or when a cheaper model would do it as well. The choice is yours: the table says what each is good at, and you know the job. The models want different writing, so read the file for the one you use.
 
 | Model | Strong at | Weak at | Makes | Cents a picture, about |
 |---|---|---|---|---|

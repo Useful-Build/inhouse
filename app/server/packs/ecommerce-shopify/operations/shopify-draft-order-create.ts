@@ -27,7 +27,7 @@ const itemCount = (a: DraftOrderArgs) => a.lines.reduce((n, l) => n + l.quantity
 export const shopifyDraftOrderCreate: OperationEntry<DraftOrderArgs> & { key: 'shopify.draft_order.create' } = {
   key: 'shopify.draft_order.create',
   tool: 'shopify_draft_order_create',
-  description: 'Create one draft order in the connected Shopify store: 1 to 20 product variants with quantities, and an optional note and tags. It has no customer and is never sent or completed. A person approves it first unless they chose "Always allow".',
+  description: 'Create one draft order in the connected Shopify store: 1 to 20 product variants with quantities, and an optional note and tags. It has no customer and is never sent or completed. A person approves it first unless they or an Admin set it to "Always allow".',
   promptWords: 'create a draft order in the Shopify store',
   pageLine: "Create a draft order in Shopify with products, quantities, a note and tags. Drafts aren't sent or completed.",
   args: DraftOrderArgsSchema,

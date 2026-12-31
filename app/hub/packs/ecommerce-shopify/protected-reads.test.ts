@@ -18,7 +18,7 @@ import { SCOPE_ASK_AGAIN_MS } from '../../signin/core'
 import { START_MS } from '../../signin/testing/kit'
 import { errorText } from '../../../server/egress/hub-error-words.ts'
 import { ECOMMERCE_SHOPIFY } from '../../../shared/packs/ecommerce-shopify/pack.ts'
-import { createShopifyUpstream } from '../../../test/upstreams/shopify/server'
+import { createShopifyUpstream, gqlError } from '../../../test/upstreams/shopify/server'
 import { SAMPLE_CUSTOMERS, SAMPLE_DISPUTES, SAMPLE_GUEST_ORDER } from '../../../test/upstreams/shopify/protected'
 import { SHOPIFY_READ_SCOPES } from './documents'
 import { DENIED_FIELDS } from './fields'
@@ -39,7 +39,7 @@ const BEN = SAMPLE_CUSTOMERS[1]!
 const GATED = ['customer_lookup', 'disputes_search', 'analytics_query']
 const NEEDS: Record<string, string> = { customer_lookup: CUSTOMERS_SCOPE, disputes_search: DISPUTES_SCOPE, analytics_query: REPORTS_SCOPE }
 /** What a read's description says while the store hasn't given its permission, written out here. */
-const missingWords = (scope: string) => `The store hasn't given Inhouse the ${scope} permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that.`
+const missingWords = (scope: string) => `The store hasn't given Inhouse the ${scope} permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. If the person says it has been added, call this once to check.`
 const INPUTS: Record<string, Record<string, unknown>> = {
   customer_lookup: { email: ADA_EMAIL },
   disputes_search: {},
@@ -54,9 +54,10 @@ const PERSONAL = SAMPLE_CUSTOMERS.flatMap(c => [c.displayName, c.defaultEmailAdd
  * holds is known only while that grant is active, and a call that needs a scope asks the SignIn itself. `sent` is every
  * document Shopify was asked and `tokens()` how often its token endpoint was; `give` changes what it grants from now on
  * (an Admin adds a permission, which nothing tells the hub); `clock` is the hub's time. `first: false`: no read yet, so
- * no grant. `rejected`: Shopify refuses the app's credentials.
+ * no grant. `rejected`: Shopify refuses the app's credentials. `analyticsRefused`: the GraphQL error code Shopify answers a
+ * ShopifyQL query with, whatever the grant holds.
  */
-async function store(scope: readonly string[], customerDetails?: boolean, world: { first?: false; rejected?: true } = {}) {
+async function store(scope: readonly string[], customerDetails?: boolean, world: { first?: false; rejected?: true; analyticsRefused?: string } = {}) {
   const sent: string[] = []
   const clock = { ms: START_MS }
   let asked = 0
@@ -64,7 +65,11 @@ async function store(scope: readonly string[], customerDetails?: boolean, world:
   let up = serving(scope)
   const { core } = signInClient(async req => {
     if (req.url.endsWith('/admin/oauth/access_token')) asked++
-    if (req.url.endsWith('/graphql.json')) sent.push(((await req.clone().json()) as { query: string }).query)
+    if (req.url.endsWith('/graphql.json')) {
+      const { query } = (await req.clone().json()) as { query: string }
+      sent.push(query)
+      if (world.analyticsRefused !== undefined && query === PROTECTED_OPERATIONS.AnalyticsQuery) return gqlError('Access denied.', world.analyticsRefused, '2026-10')
+    }
     return up(req)
   }, () => clock.ms)
   const deps: ReadyGatewayDeps = {
@@ -93,7 +98,10 @@ const saidMissing = async (deps: ReadyGatewayDeps) => (await listReadyTools(deps
 /** What the agent reads when the store hasn't given `scope`: the hub's refusal, then the product's words for it, written out here. */
 const refusedWords = (scope: string) =>
   `scope_mismatch: granted scopes do not match the connector: missing ${scope}\n` +
-  `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.`
+  (scope === REPORTS_SCOPE
+    ? "Inhouse: nothing was read, because Shopify analytics needs two things on Inhouse's Shopify app and at least one is missing: the read_reports permission, and level 2 protected customer data access (name, email, address and phone). If read_reports is already there, it's the customer data access. Don't retry; tell the person both, and that an Admin adds them in the app's settings at Shopify, and carry on with the rest."
+    : `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.`) +
+  ' If the person says it has been added, call this once to check.'
 const names = async (deps: ReadyGatewayDeps, scope: CallerScope = run) => (await listReadyTools(deps, { scope })).map(t => t.name)
 const dataOf = <T>(r: HubResult<{ data: unknown }>): T => {
   if (!r.ok) throw new Error(`refused: ${r.error.code}`)
@@ -247,6 +255,19 @@ describe('each tool waits on its own permission from the store', () => {
     expect(s.sent).toHaveLength(2)
     // A script's call of it is told the same.
     expect(await scriptTools(s.deps, run).call('shopify', 'discounts_search', {}, { bytes: 1_000_000, ms: 10_000 })).toMatchObject({ ok: false, error: { message: 'granted scopes do not match the connector: missing read_discounts', missingScope: 'read_discounts' } })
+  })
+
+  it('analytics_query, refused by Shopify although the store gave read_reports, names both things it needs; any other rejection stays one', async () => {
+    const s = await store(ALL_SCOPES, undefined, { analyticsRefused: 'ACCESS_DENIED' })
+    const refused = await callReadyTool(s.deps, run, 'analytics_query', INPUTS.analytics_query)
+    expect(refused).toEqual({ ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing read_reports', missingScope: 'read_reports' } })
+    expect(!refused.ok && errorText(refused.error)).toBe(refusedWords(REPORTS_SCOPE))
+    expect(s.sent).toEqual([PROTECTED_OPERATIONS.AnalyticsQuery])
+    // Without the permission the listing names both too, before any call.
+    const listed = await listReadyTools((await store(SHOPIFY_READ_SCOPES)).deps, { scope: run, name: 'analytics_query' })
+    expect(listed[0]!.description).toContain("two things on Inhouse's Shopify app before it answers: read_reports and level 2 protected customer data access (name, email, address and phone).")
+    const other = await store(ALL_SCOPES, undefined, { analyticsRefused: 'INVALID' })
+    expect(await callReadyTool(other.deps, run, 'analytics_query', INPUTS.analytics_query)).toEqual({ ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: analytics_query' } })
   })
 
   it("a tool's own refusal keeps a permission's name only by the error's field, and only for the scope the tool describes itself by: its message is never read for one", async () => {

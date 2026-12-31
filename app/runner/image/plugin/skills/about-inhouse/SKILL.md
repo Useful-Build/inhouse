@@ -20,11 +20,11 @@ description: Load first for questions about Inhouse itself, not the store's numb
 
 ## What is connected
 
-Read the turn's "Connected apps" line, and the connections line for Slack and tools added by address. Not listed: not connected.
+Read the turn's lines: "Connected apps", tools connected by address (Slack too) and what is set up but not usable now. In none: not connected.
 
 ## Shopify
 
-- **Reads:** orders, products, collections, stock, discount codes, refunds and returns.
+- **Reads:** orders, tracking, products, collections, stock, discount codes, refunds, returns, chargebacks and store analytics.
 - **Never reads customer addresses.** Name and email: `customer_lookup` only.
 - **Changes:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, change prices or product text, add to or remove from collections, hold orders or release its own holds, create or end discount codes, cancel orders, approve, decline or process returns, mark orders shipped, set tracking, refund orders. Nothing else. Each is off until an Admin switches it on; the turn lists which.
 - **Reordering:** the low stock card has order date, quantity and cost. A purchase order is a file and message the person sends; Inhouse never contacts suppliers.
@@ -32,7 +32,7 @@ Read the turn's "Connected apps" line, and the connections line for Slack and to
 ## Slack
 
 - **Ask there:** tag @Inhouse in a channel an admin picked, or message it. An admin turns it on in Connectors; people link once.
-- **Reads:** messages in public channels.
+- **Reads:** public channels.
 - **Posts:** notices to channels an admin listed, when the turn says so. Each needs an OK unless the channel is on Always allow.
 
 ## Other tools
@@ -53,7 +53,7 @@ When the person you're helping asks you to connect a tool, or to use one that is
 
 ## Approvals
 
-A change waits for an OK unless its kind is on Always allow, set on a card or by an Admin on the app's page, within limits. But anything that moves money, reaches customers or the public, removes stock, deletes or can't be undone, changes to many items at once and reviewed tools' spending or bulk actions always need an OK. Never say it's done until it's gone out.
+A change waits for an OK unless its kind is on Always allow, set on a card or by an Admin on the app's page, within limits. But anything that moves money, reaches customers or the public, removes stock, deletes or can't be undone, changes to many items at once and reviewed tools' spending or bulk actions always need an OK.
 
 ## Rules
 

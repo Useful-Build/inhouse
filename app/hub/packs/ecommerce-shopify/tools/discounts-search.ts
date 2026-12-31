@@ -3,6 +3,7 @@ import { scopeMissing } from '../../../index/errors'
 import type { ToolContext, ToolDef } from '../../../registry/registry'
 import { CAPS, DISCOUNT_BY_CODE, DISCOUNTS_SCOPE, DISCOUNTS_SEARCH, LIMITS, type Clause } from '../documents'
 import { buildQuery } from '../search'
+import { permissionMissing } from '../protected-documents'
 import { cap, fail, instant, money, nextCursor, nullableInstant, runQuery, within, zCount, zCursor, zPage, type Cut } from '../shape'
 
 const L = LIMITS.discountsSearch
@@ -90,7 +91,7 @@ const describe = (permission: string): string =>
 
 export const discountsSearch: ToolDef<Input> = {
   name: 'discounts_search',
-  description: describe(`The store hasn't given Inhouse the ${DISCOUNTS_SCOPE} permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. `),
+  description: describe(`${permissionMissing(DISCOUNTS_SCOPE)} `),
   withScope: { scope: DISCOUNTS_SCOPE, description: describe('') },
   mode: 'read',
   input,

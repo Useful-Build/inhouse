@@ -603,7 +603,6 @@ Approvals: mark an order shipped and add or fix tracking
             server/outbox/group/group.test.ts (one shipment to a card), server/prompt/actions.test.ts (Admin only)
   Gaps:     nothing here ran against a real store; one shipment and one tracking number at a time (no part shipments,
             no several packages); an order that ships from two of the brand's locations has to be marked in Shopify;
-            the agent's order reads don't show a shipment's tracking, so it takes the number to replace from the person;
             no E2E drives these two
 
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,

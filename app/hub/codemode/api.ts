@@ -22,6 +22,7 @@
 //   script can't make the backend look up writes without end, nor queue thousands of calls it never awaits.
 import type { HubError, HubResult } from '../index/contract'
 import { hubError } from '../index/errors'
+import { missingReadScopeOf } from '../../shared/missing-scope'
 import { FIELD_NOT_ALLOWED } from '../signin/provider'
 import { checkVariables } from '../scope/variables'
 import { SCRIPT_PROPOSALS_MAX } from '../index/contract'
@@ -43,10 +44,11 @@ export const MAX_PROPOSING_DISPATCHES = MAX_CALLS + SCRIPT_PROPOSALS_MAX.proposa
 export const DISPATCH_MESSAGE = `at most ${MAX_PROPOSING_DISPATCHES} tools calls per script, reads and proposed writes together`
 export const CODE_BYTES_MESSAGE = `at most ${MAX_READ_BYTES / (1024 * 1024)} MiB read per script, every call together; ask for fewer items or fields`
 
-/** The fixed text for a HubError: its code's text, plus `field not allowed` (the one detail a script needs). */
+/** The fixed text for a HubError: its code's text, plus the two details a script needs: `field not allowed`, and the read permission the store hasn't given (by the error's own field, never its message). */
 export function scriptErrorText(e: HubError): string {
   const withField = hubError('invalid_args', FIELD_NOT_ALLOWED).message
-  const text = e.code === 'invalid_args' && e.message === withField ? withField : hubError(e.code).message
+  const missing = missingReadScopeOf(e)
+  const text = e.code === 'invalid_args' && e.message === withField ? withField : hubError(e.code, missing === null ? undefined : `missing ${missing}`).message
   // How long the upstream asked to wait, so the script can (a whole number of ms, never upstream text).
   const wait = e.code === 'rate_limited' && typeof e.retryAfterMs === 'number' && Number.isFinite(e.retryAfterMs) && e.retryAfterMs > 0 ? `; retry after ${Math.ceil(e.retryAfterMs)} ms` : ''
   return `${e.code}: ${text}${wait}`

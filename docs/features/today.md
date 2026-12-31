@@ -1177,7 +1177,9 @@ Today: composer logo row
             prompt names no switched-off tool among the connected apps or as a connection, but on its own line as
             switched off for this message, which the person can switch back on in the tools menu (never "No apps are
             connected yet." or "say the store isn't connected" for it; eval case N10 sends the store switched off). A store the team paused, or whose login needs fixing, is on a line of
-            its own too, as set up but not usable now and why, so the agent never says it isn't connected; when the changes
+            its own too, as set up but not usable now and why, so the agent never says it isn't connected. So
+            is a tool connected by address that is paused, or whose sign-in or key needs doing again (someone's own only
+            in their own tasks), with where to fix it. When the changes
             it may make couldn't be read, it says that and asks for the message again. A built-in
             tool's reads aren't listed or run, and code mode runs only as it does without Shopify (beside a trusted
             connection, with `shop.graphql` and `tools.shopify` refused and no Shopify write proposed); the turns that carry on that message (a question's

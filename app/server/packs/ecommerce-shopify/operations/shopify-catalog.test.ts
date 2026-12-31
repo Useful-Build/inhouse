@@ -95,7 +95,7 @@ describe('prices', () => {
     expect(await verdict(PRICES, deep(2000))).toMatchObject(ASKS)
     expect(await verdict(PRICES, deep(1999))).toEqual({
       verdict: 'refuse', reason: 'over_limit',
-      detail: 'Variant 2 would go from $40.00 to $19.99. No price may drop by more than 50% here, so nothing was asked or sent. Tell the person: an admin can raise the largest price drop on Shopify’s page in Connectors.',
+      detail: 'Variant 2 would go from $40.00 to $19.99. No price may drop by more than 50% here, so nothing was asked or sent. Tell the person: an admin can raise the largest price drop on Shopify’s page in Plugins > Connectors.',
     })
     expect(await verdict(PRICES, deep(1000), {}, facts({ largestPriceDrop: 75 }))).toMatchObject(ASKS)
     expect(await verdict(PRICES, deep(999), {}, facts({ largestPriceDrop: 75 }))).toMatchObject({ verdict: 'refuse' })

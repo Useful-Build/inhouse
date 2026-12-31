@@ -197,7 +197,7 @@ describe('the hub route with the gate', () => {
       content: [{
         type: 'text',
         text: 'scope_mismatch: granted scopes do not match the connector: missing read_customers\n' +
-          "Inhouse: nothing was read, because the store hasn't given Inhouse the read_customers permission in Shopify. Don't retry; tell the person it needs the read_customers permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.",
+          "Inhouse: nothing was read, because the store hasn't given Inhouse the read_customers permission in Shopify. Don't retry; tell the person it needs the read_customers permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest. If the person says it has been added, call this once to check.",
       }],
       isError: true,
     })

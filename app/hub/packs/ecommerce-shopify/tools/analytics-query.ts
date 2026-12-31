@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { scopeMissing } from '../../../index/errors'
 import type { ToolDef } from '../../../registry/registry'
 import { permissionMissing, PROTECTED_CAPS, PROTECTED_LIMITS, REPORTS_SCOPE } from '../protected-documents'
 import { ANALYTICS, AnalyticsSpecSchema, analyticsColumns, analyticsRows, byTime, type AnalyticsSpec } from '../scope/shopifyql'
@@ -56,16 +57,22 @@ export const analyticsQuery: ToolDef<AnalyticsSpec> = {
     'Store analytics as one table. ' +
     `sales metrics: ${list(ANALYTICS.sales.metrics)}; groupings: ${list(ANALYTICS.sales.dimensions)}. ` +
     `sessions metrics: ${list(ANALYTICS.sessions.metrics)}; groupings: ${list(ANALYTICS.sessions.dimensions)}. ` +
-    'Returns columns and rows (cells in column order): by time oldest first, every period of the range (empty: 0 or null); else largest first by the first metric. ' +
-    'more: true: rows were left out (by time the oldest, else the smallest), so not the whole range: raise limit or group by week or month. ' +
-    "Money is a decimal in the store's currency. No table names a customer, an order or a visitor.",
+    'Columns and rows: by time every period, oldest first (empty: 0 or null); else largest first by first metric. ' +
+    'more: true: rows left out (by time the oldest, else the smallest): raise limit or group by week or month. ' +
+    "Ranges are in the store's own time zone (order and sales reads: the brand's). Report numbers can differ a little from sums over orders. " +
+    "Money: decimals in store currency.",
   needsScope: {
     scope: REPORTS_SCOPE,
-    description: `Store analytics as one table: sales, orders, visits and conversion over a period, in total or grouped by day, week, month, product, channel and more. ${permissionMissing(REPORTS_SCOPE)}`,
+    description: `Store analytics as one table: sales, orders, visits and conversion over a period, in total or grouped by day, week, month, product, channel and more. Shopify asks for two things on Inhouse's Shopify app before it answers: ${REPORTS_SCOPE} and level 2 protected customer data access (name, email, address and phone). ${permissionMissing(REPORTS_SCOPE)}`,
   },
   mode: 'read',
   input,
-  run: (ctx, spec) => runProtected(ctx, 'AnalyticsQuery', spec, parser, d => map(d, spec)),
+  run: async (ctx, spec) => {
+    const r = await runProtected(ctx, 'AnalyticsQuery', spec, parser, d => map(d, spec))
+    // Shopify refuses this query without level 2 protected customer data too, which no scope list shows. The product's
+    // words for this scope name both (server/egress/hub-error-words.ts); the plain rejection names neither.
+    return !r.ok && r.error.code === 'upstream_rejected' && r.error.message.includes('ACCESS_DENIED') ? scopeMissing(REPORTS_SCOPE) : r
+  },
 }
 
 export const analyticsQueryParser = parser
