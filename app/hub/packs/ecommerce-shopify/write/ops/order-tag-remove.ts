@@ -9,5 +9,5 @@ export const orderTagRemove: ShopifyWriteOp<ShopifyOrderTagsArgs> = {
   idempotent: false,
   args: ShopifyOrderTagsArgsSchema,
   document: a => tagsDocument({ operation: 'OrderTagsRemove', field: 'tagsRemove' }, a),
-  read: (data, a) => readTags(data, a, 'removed '),
+  read: (data, a, _looked, granted) => readTags(data, a, 'removed ', granted),
 }

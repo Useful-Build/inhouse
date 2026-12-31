@@ -746,7 +746,12 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             for its closed code ("didn't go out (the tool refused the sign-in)"), never the tool's own text. A Shopify
             change that needs a permission the store hasn't given Inhouse fails with nothing sent, and the card (or the
             batch's item) and the waiting agent name the permission and say an Admin adds it to Inhouse's write app in
-            Shopify; every change whose permission the store did give keeps working. A turn holds at most 3
+            Shopify; every change whose permission the store did give keeps working. A change to an order that a write app
+            without `read_all_orders` can't find (Shopify shows it none older than 60 days, as if they didn't exist) names
+            that permission and what an Admin adds: before the yes in the card's note, with the order's id in place of "Not in the
+            store now"; for a refund, to the agent, with no card made; and after a send with nothing sent, on the card and to the
+            waiting agent. With the permission, such an order is one the store doesn't have. A permission added since is
+            seen on the try after the first refused one. A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
@@ -755,6 +760,8 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             server/permissions/decide.table.test.ts, server/permissions/claim-guard.property.test.ts (D7, D9: the SQL
             guard and decideCore agree on the sets and the switch), server/outbox/write-safety.property.test.ts (and its
             .m3 and .batch-send siblings),
+            hub/outbox-entry/shopify-scopes.test.ts, server/outbox/card-details.test.ts and server/outbox/words.test.ts (an
+            order out of the write app's reach),
             server/outbox/members-approve.test.ts, server/egress/mcp-writes.test.ts (the listing per mode, the framed
             result to the waiter only), server/egress/late-answer.test.ts (sent later: through `approval_get`, framed
             and captured as the connection's), server/do/brand-agent/asks.test.ts and server/prompt/actions.test.ts (the late resume's failure words and

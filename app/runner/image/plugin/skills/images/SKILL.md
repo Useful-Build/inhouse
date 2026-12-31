@@ -38,10 +38,10 @@ The mask way (the others are in [references/product.md](references/product.md)).
 
 ```
 keep.py upright inputs/<photo> outputs/photo.jpg       -> a copy to use instead, if the photo is stored turned or not in sRGB
-remove_background  images: [photo]                     -> inputs/cut-out-….png
-keep.py mask inputs/cut-out-….png outputs/mask.png --like <photo>
+remove_background  images: [photo]                     -> inputs/<cut-out>
+keep.py mask inputs/<cut-out> outputs/mask.png --like <photo>
 make_image  model: black-forest-labs/flux-3.1-image, references: [photo], mask: "outputs/mask.png", prompt: the new scene
-keep.py restore inputs/cut-out-….png inputs/<result>.png outputs/final.png -> the photo's own pixels over it, or a stop if the product moved or changed
+keep.py restore inputs/<cut-out> inputs/<result> outputs/final.png -> the photo's own pixels over it, or a stop if the product moved or changed
 ```
 
 **The label's size decides the risk.** Label large and readable: ways 1 to 3. If you generate, pull the camera back so the small print is naturally too small to read, and check the brand name. **Stay near an angle the photos show:** a model invents what it can't see, so never let it show a back, an ingredients panel or an inside that nobody photographed.

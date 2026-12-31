@@ -239,10 +239,7 @@ export const IMAGE_MODELS: Readonly<Record<ImageModelId, ImageModel>> = {
   },
 }
 
-/** The ending of the files an ask makes: the format its body names, or PNG when its model takes none. */
-export const endingOf = (body: Record<string, unknown>): 'jpg' | 'png' | 'svg' => (body.output_format === 'jpeg' ? 'jpg' : body.output_format === 'svg' ? 'svg' : 'png')
-
-/** The model `remove_background` calls: one picture in, its cut-out back as a transparent PNG. */
+/** The model `remove_background` calls: one picture in, its cut-out back on a transparent background, in a file type of its own choosing. */
 export const CUTOUT_MODEL = {
   id: 'recraft/remove-background', name: 'Recraft Remove Background', micro: 10_000, route: 'gateway',
   body: (image: string): Record<string, unknown> => request('recraft/remove-background', [image], {}),

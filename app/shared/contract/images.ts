@@ -13,9 +13,9 @@ export type MadeImage = z.infer<typeof MadeImageSchema>
 
 /**
  * Why a picture isn't there: the model refused it by its policy, couldn't take the request, took too long, failed or was
- * full; image making isn't set up; its file couldn't be kept; the turn stopped.
+ * full; image making isn't set up; a model's own key was refused; its file couldn't be kept; the turn stopped.
  */
-export const IMAGE_NOT_MADE = ['policy', 'rejected', 'late', 'service', 'busy', 'setup', 'unsaved', 'stopped'] as const
+export const IMAGE_NOT_MADE = ['policy', 'rejected', 'late', 'service', 'busy', 'setup', 'key', 'unsaved', 'stopped'] as const
 export type ImageNotMade = (typeof IMAGE_NOT_MADE)[number]
 
 /**

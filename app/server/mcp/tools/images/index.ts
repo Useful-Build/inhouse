@@ -10,7 +10,6 @@ import { GPT_IMAGE_KEYS, type ImageModelKey } from '../../../../shared/contract/
 import { IMAGE_MODEL_FACTS, NO_IMAGE_CHOICES, type ImageChoices } from '../../../../shared/image-models.ts'
 import { REFERENCES_MAX_BYTES } from '../../../images/limits.ts'
 import type { ImageFailure, ImagesMade, ImagesRefused } from '../../../images/make.ts'
-import type { ImageRoute } from '../../../model/image-models.ts'
 import { CUTOUT_MODEL, IMAGE_ASPECTS, IMAGE_BACKGROUNDS, IMAGE_COUNT_MAX, IMAGE_MODEL_IDS, IMAGE_MODEL_OF, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../../model/image-models.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
 import type { ImageScope, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
@@ -118,21 +117,22 @@ const FAILED: Record<ImageNotMade, string> = {
   service: "the model failed. You can try once more, or with another of the models",
   busy: 'the model has too many requests right now. Try another of the models',
   setup: "Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that",
+  key: 'its own key was refused',
   unsaved: "it was made but couldn't be saved. You can try once more",
   stopped: 'the task was stopped',
 }
 
 /**
- * `setup` for a model on the direct route: its key is its own (egress/gateway.ts `imageUpstream`), so the models on the
- * gateway still work, and the agent is sent to them.
+ * `key`: a model's own key was refused (egress/gateway.ts `imageUpstream`), so the models on the gateway still work, and
+ * the agent is sent to them.
  */
 const ownKeyWords = (name: string) => `${name} isn't working on this account right now (its own key was refused or has reached its limit). Make it with another of the models, and tell the person`
 
 /** The pictures that failed, each by the name Retry gives, and why. An account that can't pay is one sentence for all. */
-function failedWords(failed: readonly ImageFailure[], asked: number, model: { name: string; route: ImageRoute }): string {
-  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' ? `${model.route === 'direct' ? ownKeyWords(model.name) : FAILED.setup}.`
+function failedWords(failed: readonly ImageFailure[], asked: number, model: { name: string }): string {
+  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' || w === 'key' ? `${w === 'key' ? ownKeyWords(model.name) : FAILED.setup}.`
     : `${failed.filter(f => f.why === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${FAILED[w]}.`))
-  const again = failed.every(f => f.why === 'setup' || f.why === 'stopped') ? []
+  const again = failed.every(f => f.why === 'setup' || f.why === 'key' || f.why === 'stopped') ? []
     : [`If the person asks for one again by its name, do only that one: the same call with ${failed[0]!.input === undefined ? '`count` 1' : 'only its picture'}.`]
   return [...why, ...again].join(' ')
 }
@@ -141,7 +141,7 @@ function failedWords(failed: readonly ImageFailure[], asked: number, model: { na
  * What came of a call: the files made, and plainly which of the pictures failed and why. `did`: what it does to a picture.
  * `forFile`: the call said they go in a file, so the chat draws none of them.
  */
-function madeWords(r: ImagesMade, model: { id: string; name: string; route: ImageRoute }, did: string, forFile: boolean): ToolResult {
+function madeWords(r: ImagesMade, model: { id: string; name: string }, did: string, forFile: boolean): ToolResult {
   const why = failedWords(r.failed, r.made.length + r.failed.length, model)
   if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
   const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))

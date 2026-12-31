@@ -840,7 +840,7 @@ const webScript = (h: ScriptHost, q: string): Script | null => {
         thinking: ['WebFetch'],
         delayMs: 800,
         trace: 'generic',
-        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites it may read under Settings > Web access, so I can't open it. An admin can add it there.` }],
+        parts: [{ type: 'text', text: `That website (${host}) isn't in Websites Inhouse may open under Settings > Web access, so I can't open it. An admin can add it there.` }],
       }
     }
     return {

@@ -36,7 +36,7 @@ import type { WriteResult } from '../../../../index/contract'
 import { hubError, lookupError } from '../../../../index/errors'
 import { writeErr, type LookupDoc } from '../provider'
 import { PART_ALREADY_SHIPPED, REF_MAX } from '../../../../../shared/order-part'
-import { rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
+import { orderUnseen, rootOutcome, type LookupVerdict, type ShopifyWriteOp } from './types'
 
 const ORDER_GID = /^gid:\/\/shopify\/Order\/([1-9]\d{0,19})$/
 const PART_GID = /^gid:\/\/shopify\/FulfillmentOrder\/[1-9]\d{0,19}$/
@@ -135,8 +135,8 @@ const unread = (step: 'shape' | 'more_parts'): LookupVerdict<never> => ({ ok: fa
 const partsDoc = (a: { orderId: string }): LookupDoc => ({ query: ORDER_PARTS_QUERY, variables: { id: a.orderId, ...PAGES }, optionalRoot: 'shipments' })
 
 /** The order with its open parts, or why nothing is sent. More parts than one page can't all be seen, so none is touched. */
-function readOrder(data: Record<string, unknown>, orderId: string): LookupVerdict<{ order: Order; open: Part[] }> {
-  if (data.order === null) return refuse('not_found')
+function readOrder(data: Record<string, unknown>, orderId: string, granted: readonly string[]): LookupVerdict<{ order: Order; open: Part[] }> {
+  if (data.order === null) return { ok: false, result: orderUnseen(granted, 'not_found') }
   const parsed = zOrder.safeParse(data.order)
   if (!parsed.success || parsed.data.id !== orderId) return unread('shape')
   if (parsed.data.fulfillmentOrders.pageInfo.hasNextPage) return unread('more_parts')
@@ -204,7 +204,7 @@ export const orderHold: ShopifyWriteOp<OrderHoldArgs, ToHold> & { key: 'shopify.
   lookup: {
     document: partsDoc,
     decide(data, a, granted) {
-      const read = readOrder(data, a.orderId)
+      const read = readOrder(data, a.orderId, granted)
       if (!read.ok) return read
       const { order, open } = read.value
       const free = open.filter(p => p.status !== 'ON_HOLD')
@@ -260,7 +260,7 @@ export const orderReleaseHold: ShopifyWriteOp<OrderReleaseHoldArgs, ToRelease> &
   lookup: {
     document: partsDoc,
     decide(data, a, granted) {
-      const read = readOrder(data, a.orderId)
+      const read = readOrder(data, a.orderId, granted)
       if (!read.ok) return read
       const { order, open } = read.value
       const held = open.filter(p => oursOn(p).length > 0)

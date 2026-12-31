@@ -27,9 +27,15 @@ describe('routineCardView', () => {
     expect(routineCardView(card, none)).toMatchObject({ name: 'Stock check', status: 'on', line: expect.stringMatching(/^Next run /) })
   })
   test('it shows what the routine does: the card\'s instruction, then the list\'s once it holds the routine, or nothing on an older card', () => {
-    expect(routineCardView({ ...card, what: 'Count the socks.' }, none).what).toBe('Count the socks.')
-    expect(routineCardView({ ...card, what: 'Count the socks.' }, { ...none, live: { ...live, what: 'Count every sock.' }, on: true }).what).toBe('Count every sock.')
+    expect(routineCardView({ ...card, description: 'Counts the socks.' }, none).what).toBe('Counts the socks.')
+    expect(routineCardView({ ...card, description: 'Counts the socks.' }, { ...none, live: { ...live, what: 'Counts every sock.' }, on: true }).what).toBe('Counts every sock.')
     expect(routineCardView(card, none).what).toBeNull()
+  })
+  test("an older card's instruction never shows, before the list holds the routine or once it is deleted", () => {
+    const old = { ...card, what: 'Use orders_search with processedFrom.' }
+    expect(routineCardView(old, none).what).toBeNull()
+    expect(routineCardView(old, { ...none, deleted: true }).what).toBeNull()
+    expect(routineCardView(old, { ...none, live: { ...live, what: '' }, on: true }).what).toBe('')
   })
   test('a routine the agent changed while it was off reads Switched off from the first, with no next run', () => {
     expect(routineCardView({ ...card, change: 'updated', enabled: false }, none)).toMatchObject({ name: 'Stock check', status: 'off', line: 'Switched off', toggle: null })

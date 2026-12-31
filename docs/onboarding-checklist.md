@@ -10,13 +10,20 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
 
 - [ ] **Two Shopify apps for `<brand>`, one read and one write.** Create both in the Dev Dashboard, in the brand's
       own merchant organization (not ours). The read app asks only for read scopes:
-      `read_orders`, `read_all_orders`, `read_products`, `read_inventory`, `read_locations` and `read_returns`, and no
-      others (the hub refuses a grant with any other). `read_all_orders` lets Inhouse read orders older than 60 days; an
-      app in the brand's own organization
-      [needs no approval for it](https://shopify.dev/docs/api/usage/access-scopes#orders-permissions). It's optional:
-      without it everything works on the last 60 days. **Never add `read_all_orders` to the write app:** the hub
-      refuses a write grant that holds it, so no change could be sent. The write app is created now but
-      stays unused until a later phase turns writes on. Install each on the brand's store.
+      `read_orders`, `read_products`, `read_inventory`, `read_locations` and `read_returns`. The write app needs
+      `write_orders`, `write_draft_orders` and `write_inventory`. Install each on the brand's store. The write app is
+      created now but stays unused until a later phase turns writes on.
+      - **Add `read_all_orders` to both apps.** It lets the read app read orders older than 60 days, and the write app
+        change them. An app in the brand's own organization
+        [needs no approval for it](https://shopify.dev/docs/api/usage/access-scopes#orders-permissions). Without it on
+        an app, everything that app does works on the last 60 days.
+      - **Other optional scopes the hub accepts.** Read app: `read_customers`, `read_discounts`, `read_reports` and
+        `read_shopify_payments_disputes`. Write app: `read_customers`, `read_products`, `write_products`,
+        `write_merchant_managed_fulfillment_orders`, `write_third_party_fulfillment_orders`, `write_returns` and
+        `write_discounts` (or a `write_` scope's own `read_`). A store without one keeps everything else.
+      - **Add no other scope.** The hub refuses a grant that holds one it doesn't know, which stops that app's
+        connection until the scope is removed. Give a store a new scope only once a hub that accepts it is live there,
+        and don't roll that hub back past it.
 - [ ] **Compliance webhooks, per app.** Shopify doesn't allow these through the Admin API. Subscribe each app to
       the three topics through its CLI app config.
       1. `shopify app config link` to link the app.
@@ -94,7 +101,7 @@ policy and each has an Admin invite. There is no second sign-in application and 
 Set these in the brand's settings before anyone chats.
 
 - [ ] **`t:webfetch` (the WebFetch list).** A brand setting an Admin edits since Stage 2 A2. With no list, or an empty one, the agent opens **no** web pages; a list with hosts means only those hosts. So for a new brand fill it with
-      the hosts the brand names, one per line, or leave it empty to block every website. `t:webfetch_mode` (`list` or `open`, a technical setting an Admin sets in Settings, Inhouse agent) opens any public website only when it is `open`; no mode is the list.
+      the hosts the brand names, one per line, or leave it empty to block every website. `t:webfetch_mode` (`list` or `open`, a technical setting an Admin sets in Settings, Web access) opens any public website only when it is `open`; no mode is the list.
 - [ ] **WebSearch default.** `t:websearch` is on by default for new brands (S-42), bounded by the brand's monthly cap; an Admin can turn it off in Settings. Existing brands keep their stored setting.
 - [ ] **Making images.** `t:images` is on unless an Admin turns it off in Settings; at most 200 pictures a day (an Admin can set 100 or 50 there, the default model, each model's switch and the quality), bounded by the brand's monthly cap. Every picture and cut-out is made through OpenRouter: store an OpenRouter key with credits as a provider key on the brand's AI Gateway (provider `openrouter`, alias `default`), next to the Anthropic one. Without it, or with no credits left, each call says image making isn't set up. Muse Image 2.0 doesn't go through the gateway (OpenRouter refuses it there): it needs the brand account's Zero Trust organisation with the Gateway proxy on (Zero Trust, Settings, Network, Firewall, Proxy; leave TLS decryption off, so Gateway never reads the request or its key), and a second OpenRouter key, with a low limit of its own, set on the product Worker as the secret `OPENROUTER_MUSE_KEY` (`wrangler secret put`, by card). Without the key, Muse is refused with "isn't set up on this account", nothing is charged, and the other models work. Two things come before the brand's first deploy, whether or not it will use Muse, since every product deploy carries the binding: the brand's deploy token has the account permission "Connectivity Directory: Admin" (Cloudflare asks it of a token that deploys a Worker with a `vpc_networks` binding), and the Zero Trust organisation exists (a deploy on an account without one hasn't been tried).
 - [ ] **Every model's `tm:<id>:on` is `off`** unless that model passed the read-side eval set (decision 2). Turn on

@@ -15,8 +15,9 @@ import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provi
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
 import { isKnownCurrency } from './ops/money'
+import { ORDER_OUT_OF_REACH } from './ops/types'
 import { refundFacts, refundLookup } from './ops/refund-create'
-import { holdsScope, postMutation, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
+import { holdsScope, postMutation, reachesOldOrders, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
 
 /** One Shopify write as the gateway hands it over (`WriteRequest`'s operation, account, expectation and arguments). */
 export type ShopifyWriteInput = {
@@ -246,7 +247,10 @@ export class ShopifyWriteCore {
       lookupData = looked.data
     }
     const step = prepared.call.mutation(lookupData, acquired.scopes)
-    if (!step.ok) return step.result
+    if (!step.ok) {
+      this.#afterRefusal(step.result, acquired.envelope)
+      return step.result
+    }
 
     // Re-check config, scopes, and account state right before the upstream write request (after every awaited step).
     const rightBeforeSend = await this.#recheck(req, op.scopes, acquired.scopes)
@@ -259,7 +263,9 @@ export class ShopifyWriteCore {
       this.#afterRefusal(answer.result, acquired.envelope)
       return answer.result
     }
-    return step.read(answer.data)
+    const outcome = step.read(answer.data)
+    this.#afterRefusal(outcome, acquired.envelope)
+    return outcome
   }
 
   /**
@@ -403,6 +409,10 @@ export class ShopifyWriteCore {
       const r = await ask(ordersDoc(req.orderIds, holdsScope(acquired.scopes, 'read_customers')), d => readOrders(req.orderIds, d))
       if (!r.ok) return r
       orders = r.value
+      if (!reachesOldOrders(acquired.scopes) && orders.some(o => !o.found)) {
+        orders = orders.map(o => (o.found ? o : { ...o, outOfReach: true }))
+        this.#endOldGrant(acquired.envelope)
+      }
     }
     let variants: CardFacts['variants'] = null
     if (req.variantIds.length > 0 && holdsScope(acquired.scopes, 'read_products')) {
@@ -423,7 +433,21 @@ export class ShopifyWriteCore {
   #afterRefusal(result: WriteResult, sent: Envelope): void {
     if (result.ok) return
     if (result.error.code === 'credentials_rejected') return this.#dropRejected(sent)
-    if (result.error.code !== 'upstream_rejected' || !result.error.message.includes('ACCESS_DENIED')) return
+    if (result === ORDER_OUT_OF_REACH) return this.#endOldGrant(sent)
+    if (result.error.code === 'upstream_rejected' && result.error.message.includes('ACCESS_DENIED')) this.#endToken(sent)
+  }
+
+  /**
+   * After an order the grant couldn't reach: the store's owner may have added `read_all_orders` since the grant, so the
+   * token ends and the next call asks for a new one. A grant newer than `SCOPES_ASK_AGAIN_MS` is believed, so a batch of
+   * such orders doesn't ask once for each.
+   */
+  #endOldGrant(sent: Envelope): void {
+    if (this.#d.now() - (this.#read()?.obtainedAtMs ?? 0) >= SCOPES_ASK_AGAIN_MS) this.#endToken(sent)
+  }
+
+  /** Ends the token and keeps its scopes, unless a newer one was saved since. */
+  #endToken(sent: Envelope): void {
     const r = this.#read()
     if (r?.token && sameEnvelope(r.token, sent)) this.#d.store.put(WRITE_RECORD_KEY, { ...r, token: null, expiresAtMs: null } satisfies WriteTokenRecord)
   }

@@ -22,6 +22,7 @@
 // - https://shopify.dev/docs/api/admin-graphql/latest/objects/Shop (`currencyCode`)
 import type { HubErrorCode, WriteResult } from '../../../index/contract'
 import { hubError } from '../../../index/errors'
+import { ORDER_HISTORY_SCOPE } from '../documents'
 import { readCapped, type ShopifyConfig, type Upstream } from '../signin/provider'
 
 export const SHOPIFY_WRITE_API_VERSION = '2026-10'
@@ -33,9 +34,13 @@ export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'writ
  * Write scopes the grant may hold, never must: a store connected before one existed keeps every operation it had, and
  * only an operation that needs the missing one is refused (core.ts `#acquire`). A new operation's scope goes here.
  */
-export const SHOPIFY_WRITE_OPTIONAL_SCOPES = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders'] as const
-/** The optional scopes' own reads, for a store that granted only those (`read_products` is a card scope, card-facts.ts). */
-export const SHOPIFY_WRITE_OPTIONAL_READS = ['read_merchant_managed_fulfillment_orders', 'read_third_party_fulfillment_orders'] as const
+export const SHOPIFY_WRITE_OPTIONAL_SCOPES = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders', 'write_returns', 'write_discounts'] as const
+/**
+ * The optional scopes' own reads, for a store that granted only those (`read_products` is a card scope, card-facts.ts),
+ * and `read_all_orders`: despite its name it also lets `write_orders` change orders older than 60 days
+ * (https://shopify.dev/docs/api/usage/access-scopes#orders-permissions, read 2026-12-31).
+ */
+export const SHOPIFY_WRITE_OPTIONAL_READS = ['read_merchant_managed_fulfillment_orders', 'read_third_party_fulfillment_orders', 'read_returns', 'read_discounts', ORDER_HISTORY_SCOPE] as const
 export type ShopifyWriteScope = (typeof SHOPIFY_WRITE_SCOPES)[number] | (typeof SHOPIFY_WRITE_OPTIONAL_SCOPES)[number]
 
 /**
@@ -45,6 +50,10 @@ export type ShopifyWriteScope = (typeof SHOPIFY_WRITE_SCOPES)[number] | (typeof 
  */
 export const holdsScope = (granted: readonly string[], scope: string): boolean =>
   granted.includes(scope) || (scope.startsWith('read_') && granted.includes(`write_${scope.slice('read_'.length)}`))
+
+/** Whether the grant reaches orders older than 60 days. Without it Shopify answers for one as if it didn't exist. */
+export const reachesOldOrders = (granted: readonly string[]): boolean => granted.includes(ORDER_HISTORY_SCOPE)
+
 export const WRITE_TIMEOUT_MS = 15_000
 export const WRITE_MAX_BODY_BYTES = 64 * 1024
 /** The longest wait a throttled answer may name (the contract's bound: a day). */
