@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKOFF_MS, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, REJECTED_COOLDOWN_MS, SCOPE_ASK_AGAIN_MS } from './core'
-import { ACCOUNT, API, harness, LIFETIME_S, MemStore, readQuery, ringJson, START_MS, type Harness } from './testing/kit'
+import { ACCOUNT, API, harness, LIFETIME_S, MemStore, readQuery, ringJson, START_MS, type GrantMode, type Harness } from './testing/kit'
 
 // Quiet the JSON log lines; tests that inspect them install their own spy.
 beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}))
@@ -188,8 +188,9 @@ describe('grants and reads', () => {
 // What a read that needs an optional scope goes by (registry.ts `refusedForScope`). The kit's store gives read_orders and
 // read_returns; read_products is the one its connector reads without requiring. Ways it can fail: a store with no token is
 // read as one that gave nothing; a rejected sign-in reads as a missing permission; a permission added since the grant never
-// counts until the refresh, hours later; every refused read costs the token endpoint a call; a new grant that fails
-// leaves the old one's scopes standing as the store's word.
+// counts until the refresh, hours later; every refused read costs the token endpoint a call, or does while that endpoint
+// is failing, which is when it can least take them; a new grant that fails leaves the old one's scopes standing as the
+// store's word.
 describe('grantedFor: the scopes a read that needs one goes by', () => {
   const asked = (h: Harness, scope = 'read_products') => h.core.grantedFor(ACCOUNT, scope)
 
@@ -238,11 +239,45 @@ describe('grantedFor: the scopes a read that needs one goes by', () => {
     h.clock.ms += SCOPE_ASK_AGAIN_MS
     h.shop.grantMode = { kind: 'throw' }
     expect(codeOf(await asked(h))).toBe('upstream_unavailable')
-    // The token it had still reads, and the next ask tries the store again.
+    // The token it had still reads, and a minute on the next ask tries the store again.
     expect(await readQuery(h)).toEqual(ok)
     h.shop.grantMode = { kind: 'ok' }
+    h.clock.ms += SCOPE_ASK_AGAIN_MS
     expect(await asked(h)).toMatchObject({ ok: true })
     expect(h.shop.grants).toBe(3)
+  })
+
+  const failing: [string, GrantMode][] = [
+    ['answers 503', { kind: 'status', status: 503 }],
+    ['answers 429', { kind: 'status', status: 429 }],
+    ['is out of reach', { kind: 'throw' }],
+  ]
+  it.each(failing)('while the token endpoint %s, a read refused over and over costs it one call a minute, and its failure is the answer', async (_what, mode) => {
+    const h = harness()
+    await asked(h)
+    h.clock.ms += SCOPE_ASK_AGAIN_MS
+    h.shop.grantMode = mode
+    const first = await asked(h)
+    expect(first.ok).toBe(false)
+    // Twenty more in the same minute: the same answer, from the record. Never the old grant's scopes.
+    for (let again = 0; again < 20; again++) expect(await asked(h)).toEqual(first)
+    expect(h.shop.grants).toBe(2)
+    h.clock.ms += SCOPE_ASK_AGAIN_MS - 1
+    expect(await asked(h)).toEqual(first)
+    expect(h.shop.grants).toBe(2)
+    // A minute after the failed try, one more.
+    h.clock.ms += 1
+    for (let again = 0; again < 20; again++) expect((await asked(h)).ok).toBe(false)
+    expect(h.shop.grants).toBe(3)
+    // The token it had still reads all the while, and a read that needs a scope the grant holds asks for nothing.
+    expect(await readQuery(h)).toEqual(ok)
+    expect(await asked(h, 'read_orders')).toMatchObject({ ok: true })
+    // The endpoint is back: a minute on, the next ask gets its grant.
+    h.shop.grantMode = { kind: 'ok' }
+    h.shop.scope = 'read_orders,read_returns,read_products'
+    h.clock.ms += SCOPE_ASK_AGAIN_MS
+    expect(await asked(h)).toEqual({ ok: true, value: { scopes: ['read_orders', 'read_returns', 'read_products'] } })
+    expect(h.shop.grants).toBe(4)
   })
 
   it('refuses a connection account, another account and a scope that is not text, before any token call', async () => {

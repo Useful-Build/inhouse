@@ -169,7 +169,9 @@ export class SignInCore extends SignInCoreConnections {
    * The scopes the account's grant holds, for a read that needs `scope`. With no usable token one is granted first (`warm`),
    * and its failure is the answer: a rejected sign-in stays that, and never reads as a permission the store hasn't given.
    * A grant that lacks `scope` and is `SCOPE_ASK_AGAIN_MS` old is asked again, once: an Admin may have added the
-   * permission since, and the next refresh is hours away. The token endpoint only, no read.
+   * permission since, and the next refresh is hours away. A try that failed counts toward that time as a grant does, so
+   * a token endpoint that is down or throttling is asked once in it, and its failure is the answer until then. The token
+   * endpoint only, no read.
    */
   async grantedFor(accountId: string, scope: string): Promise<HubResult<{ scopes: string[] }>> {
     if (typeof scope !== 'string') return err('invalid_args', 'scope')
@@ -178,6 +180,7 @@ export class SignInCore extends SignInCoreConnections {
     const held = this.recordFor(accountId)
     if (!held) return err('internal')
     if (!held.scopes.includes(scope) && this.d.now() - (held.obtainedAtMs ?? 0) >= SCOPE_ASK_AGAIN_MS) {
+      if (held.lastError && this.d.now() - held.lastError.atMs < SCOPE_ASK_AGAIN_MS) return err(held.lastError.code)
       const g = await this.grant(accountId)
       if (!g.ok) return err(g.code, g.detail)
     }
