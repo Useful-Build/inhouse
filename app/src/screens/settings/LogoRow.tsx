@@ -36,9 +36,10 @@ export function LogoRow({ row, brand, editable }: { row: Row; brand: AgentData['
       setError(e instanceof PhotoDecodeError ? NOT_READABLE : "Couldn't read that image. Try another one.")
     }
   }
+  // In a narrow window the buttons go under the words, at the row's end, instead of squeezing them.
   return (
-    <div data-setting={row.title} className="flex items-center gap-x-7 rounded-t-2xl px-5 py-3.75">
-      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+    <div data-setting={row.title} className="flex flex-wrap items-center gap-x-7 gap-y-3.5 rounded-t-2xl px-5 py-3.75">
+      <div className="flex min-w-0 grow basis-65 items-center gap-3.5">
         <BrandTile brand={brand} size="lg" />
         <div className="min-w-0 flex-1">
           <div className={ROW_TITLE}>{row.title}</div>
@@ -48,7 +49,7 @@ export function LogoRow({ row, brand, editable }: { row: Row; brand: AgentData['
         </div>
       </div>
       {editable && (
-        <div className="flex flex-none items-center gap-2.5">
+        <div className="ml-auto flex flex-none items-center gap-2.5">
           <SavedMark of={SAVED} />
           <input ref={input} type="file" accept={PHOTO_TYPES.join(',')} aria-label="Logo file" hidden
             onChange={e => { void pick(e.target.files?.[0]); e.target.value = '' }} />
