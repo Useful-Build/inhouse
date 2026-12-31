@@ -38,9 +38,12 @@ export const IMAGE_MODEL_FACTS: readonly ImageModelFact[] = [
     qualities: [{ value: '1K', label: '1K', price: 'about $0.04' }, { value: '2K', label: '2K', price: 'about $0.06' }, { value: '4K', label: '4K', price: 'about $0.12' }],
   },
   { key: 'muse', id: 'meta/muse-image-2.0', name: 'Muse Image 2.0', maker: 'Meta', use: 'Everyday product scenes and photos.', price: '$0.01' },
+  { key: 'vector', id: 'recraft/recraft-v4.1-vector', name: 'Recraft V4.1 Vector', maker: 'Recraft', use: 'Logos, icons and simple marks, as SVG files that stay sharp at any size.', price: '$0.08' },
 ]
 /** The default of a brand that chose none. */
 const FIRST_DEFAULT: ImageModelKey = 'flux'
+/** Off until an Admin turns them on; every other model is on until one turns it off. */
+const OFF_AT_FIRST: readonly ImageModelKey[] = ['vector']
 
 export const CUTOUT_FACTS = { name: 'Recraft', price: '$0.01' } as const
 
@@ -63,7 +66,7 @@ const oneOf = <T extends string>(values: readonly T[], saved: unknown): T => val
 
 /** What the brand's saved settings come to. Anything unset or unknown gets the usual value; a default that's off gives way to the first model that's on. */
 export function imageChoices(saved: Readonly<Record<string, unknown>>): ImageChoices {
-  const on = IMAGE_MODEL_KEYS.filter(k => saved[imageOnKey(k)] !== 'off')
+  const on = IMAGE_MODEL_KEYS.filter(k => (OFF_AT_FIRST.includes(k) ? saved[imageOnKey(k)] === 'on' : saved[imageOnKey(k)] !== 'off'))
   const picked = IMAGE_MODEL_KEYS.find(k => k === saved['im:default']) ?? FIRST_DEFAULT
   return {
     on, default: on.includes(picked) ? picked : on[0],

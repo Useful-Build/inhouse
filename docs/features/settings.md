@@ -8,9 +8,11 @@ Settings: menu
   Selector: the "Settings" title over the search "Search settings"; Personal (Account, Auto-approvals); for an Admin,
             Workspace, admins only (General, Members; Models, Web access, Notifications; Spending, Data and privacy,
             Change history); for a Member, Workspace (About this workspace)
-  Expected: the rail is Settings' own: how the person keeps their sidebar isn't changed, and leaving Settings brings it
-            back; on Settings the rail has no expand button and `⌘\` does nothing; the menu's list and the page each
-            scroll on their own with the app's slim scrollbar, and nothing scrolls sideways from 1440 to 1024px; the menu
+  Expected: Settings opens with the rail; its Sidebar button and `⌘\` expand and collapse it there for that visit only:
+            how the person keeps their sidebar isn't changed, and leaving Settings brings it
+            back; the Settings menu stays where it is on every page: its list and the page each
+            scroll on their own with the app's slim scrollbar, and nothing around them scrolls; nothing scrolls sideways from
+            1440 to 1024px, nor at 864px with the sidebar expanded, where the Models tables put price and level under the name; the menu
             is the same in the product and the demo, and the command palette lists the same pages. A Member's link to a
             workspace page opens About this workspace, and an Admin's link to that opens General. Old ids keep working:
             `team-agent` opens General, `team-ceiling` opens Shopify's page on Permissions, a memory id opens Memory
@@ -21,7 +23,7 @@ Settings: menu
             while the box is empty)
   Covered:  e2e/settings-side-by-side.spec.ts, e2e/sample-data.spec.ts, e2e/navigation.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/real/settings-lock.spec.ts, e2e/real/product-settings.spec.ts,
-            src/screens/settings/menu-search.test.ts, src/screens/settings/settings-registry.test.ts,
+            src/shell/rail.test.ts, src/screens/settings/menu-search.test.ts, src/screens/settings/settings-registry.test.ts,
             src/screens/settings/product-settings.test.ts, src/shell/route-sync.test.ts, src/App.memory-route.test.ts
 
 Settings: dropdowns and fields
@@ -50,7 +52,7 @@ Settings: Image Models
             whose call names no model (FLUX 3.1 until an Admin picks another), each model's quality is its own and is what a call that names none gets, and a model that's off is refused
             with the ones that are on. What the agent reads of `make_image` lists only those (`tools/list`), and is word for
             word the usual list for a brand that chose nothing. Turning the default off asks which model takes over; the last
-            one on can't go off. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a
+            one on can't go off. Recraft V4.1 Vector (logos and icons as SVG files, $0.08) alone is off until an Admin turns it on. The price follows the quality. Names and prices come from `shared/image-models.ts`, which a
             test holds equal to what the server uses; switched off, the table and the two rows go. Searching Settings for "image", "images" or "picture" finds
             it. A warning over the table says when it's on but not set up for this workspace
             (route 9's `imagesReady`), with who to write to. When the provider refuses a picture for the account's sake (no
@@ -278,11 +280,23 @@ Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Expected: a member sees their own permissions, an admin everyone's; a routine's permission names its routine and is
             removed like any other; Remove shows only where the permission's `can.remove` says so, asks first, sends the
             rev it read and shows the list after it with a toast; a stale Remove says "This permission changed first.
-            Here it is now." and reads the list again; none: "Nothing yet."; usable on a phone (a You page, not read-only)
+            Here it is now." and reads the list again; none: "Nothing yet."; usable on a phone (a You page, not read-only);
+            an Admin's Always allow on Shopify's page is a level there, not listed here
   Covered:  e2e/real/actions-ui.spec.ts, src/screens/approvals/agent-asks.test.ts,
             src/screens/settings/product-settings.test.ts, src/screens/settings/permission-words.test.ts,
             server/outbox/routine-grants.test.ts (the routine's permission listed with its name, and removed),
             src/agent/mock.asking.test.ts (the demo's routine permission)
+
+Limits on a new discount code
+  Path:     Plugins -> Connectors -> Shopify -> Permissions -> "Create discount codes" -> "Show limits for Create discount codes", in the product and the demo
+  Selector: `[data-discount-limit="t:discount_uses"]` and `[data-discount-limit="t:discount_days"]`, each a picker named "Most uses of one code" or
+            "Longest a code may last"
+  Expected: an Admin picks the most uses one code may have (100 to 10,000, 1,000 to start with) and how long it may last (7 to 365 days, 90 to
+            start with); each saves at once with a toast ("A new code can last at most 30 days.") and one audit line. A Member reads both. The
+            largest percent is the row's own limit ("Edit limits", 50 to start with). A setting that was reset or isn't on its list is the
+            default, never no limit
+  Covered:  src/screens/tools/page/ShopifyPermissions.test.ts, server/packs/ecommerce-shopify/operations/shopify-discount.test.ts
+  Gaps:     no browser spec picks one
 
 Action limits, on each tool's page
   Path:     Plugins -> Connectors -> Shopify -> Permissions (`#/settings/team-ceiling` opens it), and Slack's page (Where
@@ -293,7 +307,8 @@ Action limits, on each tool's page
             its help line, "Cancel", "Save limits")
   Expected: a value outside its bounds says which and isn't sent; "Save limits" stays off until something changed;
             lowering a limit says "Lowering a limit ends the auto-approvals under it. People are asked again." before the
-            save; a save goes at the revision read (route 151), shows the row after it and says "Saved the limits for
+            save (on a change at Always allow, "Lowering a limit ends people's own auto-approvals under it. This stays on
+            Always allow."); a save goes at the revision read (route 151), shows the row after it and says "Saved the limits for
             {title}."; a stale save says someone changed it first and shows the latest; closing the form (Cancel, Escape
             or a save) returns focus to "Edit limits", and an invalid field names its error in `aria-describedby`. Who
             approves an action is a fact the server fixes, never a control: an action that moves money, reaches a customer

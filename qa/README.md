@@ -28,7 +28,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 |---|---|---|
 | `preview` | `preview/look-and-feel.js` | Every main screen at 1440 and 1100 px: no raw markdown or overflow; stills to judge layout (the one raw-markdown check) |
 | | `preview/tools-and-composer.js` | Tools' two sections, the composer's count and menu matching Connected, logos not initials, unfinished entries' buttons (the one count and logo check) |
-| | `preview/found-to-fixed.js` | Today's fix button, one card for the whole fix, Change something, a new version, one yes and the counted line in Handled today; a fix that stops halfway and the card for what's left; the Slack morning summary's question; the 12 changes in Shopify's Permissions |
+| | `preview/found-to-fixed.js` | Today's fix button, one card for the whole fix, Change something, a new version, one yes and the counted line in Handled today; a fix that stops halfway and the card for what's left; the Slack morning summary's question; the 19 changes in Shopify's Permissions |
 | | `preview/results.js` | Monday's line on Today opens last week in Results; October's sentence, the records behind each number, the refunds adding up to the amount beside them; nothing claimed before the first check |
 | | `preview/rules.js` | Not a problem asks why, a reason becomes a rule once its sentence is confirmed, the rules are listed, Undo brings the card back; what a rule left out has its line on Today and the rule can be removed |
 | | `preview/reorder.js` | the low stock card's order-by date, quantity and cost, the sum behind it, one purchase order answered alone, then its file and the message to send, with nothing sent to the supplier |

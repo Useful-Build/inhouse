@@ -76,8 +76,8 @@ Chat: its title in the top bar
             title, unless the list or the chat's own read failed (deleted, not found); on a reload every open chat shows the bar until the list is in, so a
             chat started in this browser never shows the words it was made with before the server's title. A reload while the title is made ends the bar: the chat shows
             its cut. Once
-            the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes or
-            trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
+            the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes,
+            wrapping tags or trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
             at once. In the demo the title is the question itself when it's
             one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
             you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
@@ -89,7 +89,7 @@ Chat: its title in the top bar
             `turns.titled` marks a title asked and come); after that no message names the chat again
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
             server's; the demo's short titles; property: every question gives a title the server takes, and a short
-            title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
+            title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown, wrapping tags and stops off; a
             refusal, an answer or a blank is no title; property: one clean line within the caps; `capitalFirst`: a capital first,
             mixed-case first words kept, property: only that letter changes), server/do/brand-agent/
             server/do/brand-agent/chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
@@ -304,7 +304,7 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             A turn the person stopped, or one cut off, that had written words ends like a done one: its row and its
             answer card from that moment. No worded control in a chat has a tooltip (a card's buttons, a question's
             options, a work row): its words say what it does. Only some icon-only ones do, in a word or two (Copy, Edit,
-            Reply, Regenerate, Download, Attach, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
+            Reply, Regenerate, Download, Attach or Upload files, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
             More, the model, Send and Stop have none (the shell's Tooltips entry).
   Covered:  e2e/chat-bubbles.spec.ts (a note just before a code mode call is never a bubble, the steps row is there
             while live and opens without it), src/screens/chat/StepsLists.test.ts (a short such note is left out, a long one stays; other notes,
@@ -402,7 +402,8 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             keeps its characters, folded and open, and its rows open to their steps. A chat's page that holds a helper turn
             shows only once the helpers' code is in (`store-history.ts`, like the action card's), so a reload's steps row
             says "3 helpers looked into it" with its characters in its first frame, never "Worked for 27s" first. The
-            opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); it
+            opened steps list says "Thinking" for a model call an older trace labels by its id, never the id, and keeps a model call's own words ("Wrote the answer"); an image model's call has no row of its
+            own there (the image tool's step says it), and Details' Plain view says "Worked on your images" for it; it
             reads a run of rows with the same plain words and no tool logo as one ("Using Kestrel Desk, 5 times").
   Covered:  server/do/brand-agent/map-events.test.ts (which calls start a helper, its name and kind word, the finding's
             first whole sentence, a raw tool call named in plain step words, markdown stripped and a cut outside brackets), server/do/brand-agent/helper-name.property.test.ts (a name is clean,
@@ -419,7 +420,7 @@ Chat: helpers in the thread (#1797, the helper crew #1985)
             unchanged; a working helper's seconds with the browser's clock ahead, behind, on a replay and after a correction; a reopened turn's outcome), src/state/frame-clock.test.ts (the gap, a replayed frame older or after sleep never widens it, a browser clock corrected in either direction moves it, throws before any frame),
             src/screens/chat/HelpersLine.test.ts (open by default and closed for the turn, one seam per end, the
             character and its state through a helper's life, step counts and plain-text failure reasons, Try again and a draft, the opened steps, the folded
-            characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none), src/screens/chat/crew-reload.test.ts (the faces' colours before the tools are read),
+            characters), src/screens/chat/LiveSteps.test.ts (rows closed by the person stay closed after a held notice), src/state/history.test.ts (a page with a helper turn waits for the helpers' code), src/screens/chat/step-data.test.ts (a model call reads Thinking; an image model's call has no row in the list and no id; repeated plain steps fold), src/screens/chat/crew.test.ts (`crewOf`: every listed tool, unknown ones, none), src/screens/chat/crew-reload.test.ts (the faces' colours before the tools are read),
             e2e/chat-helpers.spec.ts (the demo: open rows and their characters, the sentence, the finding, Try again, a
             row's steps, the fold, a stop, the stopped turn after a reload, reduced motion, an axe scan in light and dark),
             e2e/visual.spec.ts `chat-helpers` (the rows while one works and one didn't finish, light and dark)
@@ -605,27 +606,57 @@ Chat: what the agent made (S-50, S-51)
 
 Chat: pictures the agent makes
   Path:     an answer that uses the built-in `make_image` or `remove_background` tool; the demo: "Make four Riviera prints"
-            (the third fails) and "Make ten Riviera prints"
-  Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-silk]` while it's covered,
-            `[data-lifting]` as the silk goes; "Enlarge <name>", "Edit image <n>", "Download <name>", "Retry image <n>",
+            (the third fails), "Make ten Riviera prints" and "Make two Riviera prints and put them on a page" (the
+            pictures are material for the page, so the chat draws none of them)
+  Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-light]` while it's covered,
+            `[data-arriving]` as the light opens onto it, `canvas[data-drawn]` where the light moves; "Enlarge <name>", "Edit image <n>", "Download <name>", "Retry image <n>",
             "Show all <n>"; the viewer's `[data-viewer-foot]`; the status line's `[data-count]`
-  Expected: as soon as the call starts, a place per picture asked for shows under the status line ("Working on your
-            images"), at the shape asked for; drifting silk covers each place, one ribbon across the grid, and lifts off a
-            picture once it can be drawn, whatever order they come in, with "2 of 4 ready" at the line's end; with less
-            motion asked for the silk rests and a picture is simply there. The grid is three to a row, two when the
+  Expected: the rule for the picture-making motion (the places, the light, the count and "Working on your images"): it
+            shows only for a picture that will stand in the chat as the answer's own result. Pictures the agent makes as
+            material for a file of the same answer (a page, a PDF, a deck; the agent says so on the call with
+            `for_file`) get no place, no light and no count, and aren't drawn under the answer: the status line says the
+            plain step "Making images for your file" until they're in, the steps list keeps "Made images for your
+            file", the file's card is the result (or the picture the agent put them together into), and the pictures
+            are in the Library like any other. One of them that fails leaves no tile and no Retry while the file may
+            still come and once it's saved: the agent is told which and why and says so in its answer; only "Image making isn't set up yet" still shows in the chat, with
+            an Admin's link to Settings. If such an answer ends without saving a file that isn't one of those pictures
+            (the agent changed its mind, or the file failed), the pictures are drawn under it after all, still, with
+            no light over them, so nothing that was made is hidden; that is decided turn by turn, and only once the run is over
+            or has gone on to its next turn, because a saved file can reach the chat just after its answer ends. The agent reads the rule in the two
+            tools' words and in the images, PDF, slides, Word and visual design skills. A call that doesn't say what
+            its pictures are for is drawn as the answer's own, as follows.
+            As soon as the call starts, a place per picture asked for shows under the status line ("Working on your
+            images"), at the shape asked for; window light covers each place: sun (moonlight in the dark theme) through
+            the two windows of the Inhouse mark onto a wall, past an olive branch moving in one breeze across the grid. Once a
+            picture can be drawn, whatever order they come in, it shows where the light falls, then the light opens until
+            all of it is lit (3 s), with "2 of 4 ready" at the line's end. Each picture opens its own place the moment it's
+            saved, while the answer goes on: no tile is ever added beside the places. Where the browser says it has no graphics chip to
+            draw it with, the light is still and fades off the picture; with less motion asked for it's still and a picture is
+            simply there. The line says "Working on your images" only
+            while a picture is still to come: once every image call of the answer has shown its places and each place
+            has its picture or its reason (or the call was refused), the line says "Thinking" until the answer's next
+            step or words, so an answer that goes on to a page, a PDF or a deck never says it works on pictures that
+            are on screen; the same in a chat opened or reloaded while the answer runs. The grid is three to a row, two when the
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
             first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
             Edit (on hover, focus or touch) and Download; no file card repeats a picture. The viewer adds the place in
             the set ("2 of 3"), the shape and the model that made it ("4:5 · FLUX 3.1") and "Use as reference";
             that and Edit attach the picture to the person's next message and put the caret in the box. A picture that
             doesn't come leaves its reason in its place (the model refused it, couldn't make it, took too long, was too
-            busy, failed, or it couldn't be saved) and, once the answer is over, Retry, which sends "Try the image
+            busy, failed, or "Made and paid for, but couldn't be saved") and, once the answer is over, Retry, which sends "Try the image
             "riviera-prints-7c1e40-3" again." as the person's message: the picture's own name, which the agent was given
             too, so it's the right one among several calls (with "a different description" for one the model refused). Where image
             making isn't set up there's no Retry and no tile: a short line in the list "Images not made" says so, one for
             each such picture, or just one when none of the answer's pictures could be made. The first such line
             says to write to Inhouse support, and an Admin's also links to the switch in Settings ("Open image settings"). No Edit or Retry in a task
-            from Slack. A Stop leaves only the pictures that came. A
+            from Slack. In an answer narrower than 335 px Edit is its pencil alone, without the word. A Stop leaves only the pictures that came. A picture the model made that couldn't be saved (its
+            download or its save failed) is paid for all the same, and so is one a Stop cut off after it was made. It
+            is kept for 20 hours: Retry, or the same request made again in that task, fetches that picture instead of
+            making a new one, and nothing more is charged or asked of a spending limit. It comes under the name its
+            empty place had, with the ending of its type, however many tries it took, so every Retry for it names the same picture. It is given up once its
+            address says it's gone, or after 3 tries that failed (a Stop is no try): the agent then says a new one
+            costs again, and makes one only when asked. The agent is told when a call only fetched a picture or only
+            tried to, so it never says such a call was charged. A
             reload shows the same places, pictures and reasons. Pictures whose price doesn't fit what's left of a spending
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
@@ -636,20 +667,61 @@ Chat: pictures the agent makes
             of the Worker's own (OpenRouter refuses Muse through the gateway); on an account without that binding or key no
             Muse picture is started, nothing is charged, no place shows and the agent is told Muse isn't set up and to use
             another model. A refusal of Muse's own key (wrong, out of credits or at its limit) is Muse's alone: the agent
-            is told Muse isn't working right now and to use another model, and Settings keeps nothing of it, as a Muse
+            is told Muse isn't working right now and to use another model, the chat line says Muse's key was refused or has reached its limit and
+            an Admin can switch Muse off in Settings > Models (a refusal with no word from OpenRouter only says the picture didn't come
+            through), and Settings keeps nothing of it, as a Muse
             picture takes back nothing Settings kept of the gateway's key. An edit with no shape asked for takes the shape nearest to its first picture's that the
-            model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
+            model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size. A picture's name ends in the
+            type its bytes are (.png, .jpg, .webp, .svg), whatever was asked for: neither Nano Banana nor the cut-out can be asked for one. Recraft V4.1 Vector (off
+            until an Admin turns it on) makes SVG files: each is cleaned before it's saved (no script, event handler, outside address or
+            foreignObject), shows in the grid, the viewer and the Library from the Library's script-free preview route at
+            its own shape; an SVG from any other model, or over 5 MiB, isn't kept. Once it's on, asking for a logo, an icon or
+            a simple mark goes to it; while it's off, the agent writes an SVG itself
+            only when they ask for an SVG, and says a model they named is off and that an Admin can turn it on
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
-            product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
-            src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
+            product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts (also that
+            no stylesheet rule starts Edit's word out unseen),
+            src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
+            comes before the turn's end or after; all of them when the run ends with no file; one turn's file and
+            another's pictures; the not-set-up line), src/screens/chat/status.test.ts (the image step's line ends with its
+            pictures: one, several, a second call, a refused one, inside a file's making, made for a file),
+            server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
+            words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
+            reads back), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
+            server/do/brand-agent/pictures-live.test.ts (the server's own events, one by one, in the browser's reducer: each
+            picture in its place, and none of those made for a file), e2e/motion/pictures.real.spec.ts (every frame of two
+            pictures arriving on the test build; by hand and nightly, not in a PR's run),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            what each OpenRouter error reads as, the bytes kept as they came), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
+            what each OpenRouter error reads as, the bytes kept as they came), server/images/make-endings.test.ts (a name that ends in the type of its bytes), server/images/vector.test.ts (an SVG cleaned, its shape and price, which are kept), server/images/owed.test.ts (a picture
+            paid for that didn't reach the task is fetched again by the same call and never bought twice, under the
+            name it first had; when it is given up; a vector model's SVG the same way, cleaned, and one that can't be made safe never kept),
+            server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
-            type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
+  Gaps:     whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
+            measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
+            chat with their motion, as before; when it says it for a picture that was the answer and saves another
+            file too, that picture is only in the Library. A picture made for a file in one answer and used in a
+            later one is the first answer's own picture: so too when the agent asks a question between the pictures
+            and the file, or a long job makes them in one of its turns and the file in the next. An answer that failed before any words, read again after a
+            reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one
+            answer makes pictures of both kinds at once, the count ("1 of 2 ready") can stand beside "Making images for
+            your file". The line says the newest step, so when the agent starts another step beside the image call (a
+            script for the PDF), it says that one's words and not "Making images for your file".
+            A request that went out and never answered is booked whole and has no address to fetch from, so a new try
+            costs again; so does a picture that came inside the answer and couldn't be saved (every model is asked for
+            an address), and one whose Worker ended between taking it back and saving it. The Retry button itself
+            doesn't say when a new picture would cost again: the agent's answer does. Once a picture has been
+            fetched, the place it left empty still reads "Made and paid for, but couldn't be saved" with its Retry:
+            most often in the same answer (the agent is told to ask once more at once, so that answer shows the empty
+            place and the picture), and in an earlier answer when it was fetched later. Every such place asks by the
+            name the picture now has and the agent is told that name is already here, so it shouldn't buy another
+            unasked, but the place itself doesn't change. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, whether a live agent picks Recraft Vector for a logo (evals/images I12, paid, not run yet), how close Recraft Vector keeps to the colors it's given and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
+            are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
-            is still in the tool's list, so a try with it is refused first. When Muse's own key is
-            refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings
+            is still in the tool's list, so a try with it is refused first. Any other tool's step keeps its words on the status line until the answer's next step, words or live state:
+            a chat opened while nobody followed the answer gets no live state, so it can say a finished step's words
+            through the model's next call. A place whose call ended with no word for it (a lost event) waits until the
+            answer ends, not until its call does; none was seen on house
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")
@@ -1124,7 +1196,7 @@ Chat: a task in Slack (product; the demo shows one)
             in any other channel it was invited to, a private one or a picked one made private since included, it tells the
             person privately that it isn't on there. A
             channel task uses only whole-team tools, skills and memory, can't save a personal memory or a routine and
-            ignores a personal Always allow; a DM is its owner's own. In Inhouse the task shows as any other, with a
+            ignores a personal Always allow (an Admin's for the whole workspace, on a connector's page, still runs there); a DM is its owner's own. In Inhouse the task shows as any other, with a
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
             `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task
@@ -1146,9 +1218,12 @@ Chat: Google Drive and Slack stubs
   Expected: demo-only Attach items (`From Google Drive`, `Screenshot of this page`) and `Send to Slack` in the demo say
             "<What> isn't connected in this demo." and change nothing; the approver's "Ask Leo" left with the drafts
             that carried it (they're findings since #726, and the product has no approver note). In the product build
-            `From Google Drive` and `Screenshot of this page` are hidden
-  Covered:  e2e/not-connected-stubs.spec.ts, e2e/real/product-hides.spec.ts (the product's
-            Attach menu has Upload files and neither stub)
+            `From Google Drive` and `Screenshot of this page` are hidden, so on a computer files are the only choice and
+            one press of + ("Upload files"; its tooltip adds the file types) opens the file picker, with no menu and focus left where it
+            was. + keeps its menu when there's a second choice: a phone (tools and model), the demo, or a record to attach
+  Covered:  e2e/not-connected-stubs.spec.ts, e2e/real/product-hides.spec.ts (one press of the product's + opens the file
+            picker and no menu; a phone's menu has Upload files and neither stub), src/components/Composer.picker.test.ts
+            (the picker, focus staying in the field, Cancel dictation on the same button, and the menu on a phone or with a record to attach)
 
 Chat: Dictate
   Path:     composer -> Dictate (a computer; a phone's slim row has none)
@@ -1661,7 +1736,8 @@ Chat: chart cards
             the page's own fonts and nothing fetched, a label the browser wrapped over two lines drawn line by line, and a legend that doesn't fit cut
             where the card cuts it;
             Enlarge opens the chart larger in a window, Escape closes it and
-            focus goes back to Enlarge; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
+            focus goes back to Enlarge; in a narrow card (beside an open file) the four buttons wrap two and two and stay
+            inside it, and the source line takes its own row before the buttons would squeeze it; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
             "Couldn't draw this chart." with the reader's one-sentence reason over the block's source (a funnel over
             eight stages is refused there with a plain sentence); every label is
             React text, and a source line that is one web address is a link only by the answer's own link rules
@@ -1685,7 +1761,8 @@ Chat: chart cards
             demo's blocks, its plain chart answer has no Mermaid fence and its long-legend chart has eight series),
             e2e/chart-card.spec.ts (every type draws, the note's chart in the steps row, streaming height equals drawn
             height, a long legend stays one row at the streaming height and scrolls to its rest, table and back, Copy
-            CSV on the clipboard, Code, Enlarge by keyboard, Save PNG's name and size, the failed card), e2e/states.ts `act-chat-charts` (visual light and dark, a11y: the top of
+            CSV on the clipboard, Code, Enlarge by keyboard, Save PNG's name and size, the failed card, every button inside
+            274 and 340 px cards with a readable source line, light and dark), e2e/states.ts `act-chat-charts` (visual light and dark, a11y: the top of
             the chat with the stacked bars as a table), e2e/visual.spec.ts `act-chat-charts-all` (light and dark,
             desktop: the whole chat grown to its height, so the stacked bars with a line, sideways bars, donut, funnel and
             failed card each have a baseline)
@@ -2357,7 +2434,11 @@ Chat: speed marks and the speed bench
             numbers and scenario names only, with a settled number beside each painted one for the chat opens
   Covered:  src/lib/marks.test.ts, src/lib/marks-settled.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named
             runs only: `-f full=true -f only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end
-            done, their timing records parse and its marks are set)
+            done, their timing records parse and its marks are set); e2e/real/first-start.spec.ts (sandbox deploy,
+            named runs only: `-f full=true -f only="real/first-start.spec.ts"`; how long a stopped kept-warm runner
+            stays down with no send, three times; five first starts on a stopped container from the server's own
+            timing record, then five more and five on a running container on a brand with house's count of
+            connections; it checks that its turns end done, their records parse and each cold run's runner wasn't up)
   Gaps:     the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
 
@@ -2402,7 +2483,8 @@ Chat: tool calls wait less (audit record and the hub's per-turn read)
             (`mcp__actions__*`, `approval_request`, `notification_send`, `code_run`: shared/protocol/writes.ts) still waits
             for the Worker to store its record, so its write proposal is admitted at once, and is refused once the
             session has ended. The audit route closes at the turn's `released`, not at its end. With `HUB_TURN_CACHE`, the
-            acting member and a connected tool's listing are read once per turn (5 minutes at most): a tool turned off
+            acting member and a connected tool's listing are read once per turn (5 minutes at most; the acting member by
+            the turn's first call that is no tool call, so its first tool call doesn't wait for that read): a tool turned off
             mid-turn can still be called until then, and the argument check runs on every call, against the trust read at
             most 5 minutes earlier in the same turn; a tool not listed is asked again on every call, and a write's approval
             runs on every call. A routine's or store check's turn waits for each audit record to be stored, whatever the

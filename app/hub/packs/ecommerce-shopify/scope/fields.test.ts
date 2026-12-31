@@ -21,7 +21,7 @@ const passes = (doc: string, variables?: Record<string, unknown>) => checkShopif
 
 const LEAVES = [...new Set(Object.values(DOCUMENT_FIELDS).flat())]
 const ROOTS = [...new Set(LEAVES.map(p => p.split('.')[0]!))]
-const CONNECTION_ROOTS = ['orders', 'products', 'productVariants'] as const
+const CONNECTION_ROOTS = ['orders', 'products', 'productVariants', 'collections', 'discountNodes'] as const
 type Root = (typeof CONNECTION_ROOTS)[number]
 const BAD_ROOTS = ['node', 'nodes', 'customers', '__schema', '__type']
 const BAD_NAMES = ['email', 'phone', 'note', 'customAttributes', 'clientIp', 'customer', 'shippingAddress', 'billingAddress', 'firstName', 'displayName', 'zzInvented', 'secretField']
@@ -36,11 +36,15 @@ const SORTS: Record<Root, { good: string[]; bad: string[] }> = {
   orders: { good: ['PROCESSED_AT', 'UPDATED_AT', 'ID'], bad: ['CUSTOMER_NAME', 'TOTAL_PRICE', 'RELEVANCE'] },
   products: { good: ['TITLE', 'INVENTORY_TOTAL', 'ID'], bad: ['VENDOR', 'RELEVANCE'] },
   productVariants: { good: [], bad: ['SKU', 'ID'] },
+  collections: { good: ['TITLE'], bad: ['UPDATED_AT', 'RELEVANCE'] },
+  discountNodes: { good: ['CREATED_AT'], bad: ['TITLE', 'ENDS_AT'] },
 }
 const EQ_KEYS: Record<Root, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status'],
   products: ['status', 'sku'],
   productVariants: ['sku'],
+  collections: ['id'],
+  discountNodes: ['method', 'status'],
 }
 const DENIED_QUERIES = ['email:"a@b.test"', 'phone:"+15550100"', 'note:"x"', 'customer_id:"1"', 'tag:"vip"', 'address1:"x"', 'sku:abc', 'sku:"a" email:a*']
 
@@ -86,7 +90,7 @@ function rootArgs(root: string): fc.Arbitrary<Arg[]> {
     fc.constantFrom(...DENIED_QUERIES).map((q): Arg => ({ name: 'query', value: q, literal: JSON.stringify(q), bad: `query ${q}` })),
     valueText.map((v): Arg => {
       const q = `"${v.replace(/[\\"]/g, c => `\\${c}`)}"`
-      return { name: 'query', value: q, literal: JSON.stringify(q), bad: r === 'products' ? null : 'bare phrase' }
+      return { name: 'query', value: q, literal: JSON.stringify(q), bad: r === 'products' || r === 'collections' ? null : 'bare phrase' }
     }),
   )
   const sorts = [...SORTS[r].good.map(k => ({ k, bad: null as string | null })), ...SORTS[r].bad.map(k => ({ k, bad: `sortKey ${k}` }))]

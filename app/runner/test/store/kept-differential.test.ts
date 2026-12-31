@@ -16,7 +16,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { createScriptedModel, type ScriptedModel } from '../../../test/scripted-model/index.ts'
 import { fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
-import { killGroup, serve, sessionBundle, storeServer, tempDirs } from '../run/support/cli-harness.ts'
+import { killGroup, nextLook, serve, sessionBundle, storeServer, tempDirs } from '../run/support/cli-harness.ts'
 
 const SESSION_ID = '5a1e0c2d-7b3f-4e8a-9c61-2d4f6b8a0e13'
 const FIRST = 'what is two plus two'
@@ -74,7 +74,7 @@ async function lines(run: Run, n: number): Promise<Line[]> {
   void run.exited.then(() => (gone = true))
   while (run.lines.length < n) {
     if (gone) throw new Error(`the session exited after ${run.lines.length} of ${n} results; stderr: ${run.stderr().slice(-2000)}`)
-    await new Promise((r) => setImmediate(r))
+    await nextLook()
   }
   return run.lines.slice(0, n)
 }

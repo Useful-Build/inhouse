@@ -1,6 +1,6 @@
 // HubError construction: a fixed text per code, plus safe names only (a tool name, scope handles). Never an upstream
 // body, header, token, secret, document or argument value.
-import { LOOKUP_STEP, type HubError, type HubErrorCode, type HubResult } from './contract.ts'
+import { LOOKUP_STEP, MISSING_SCOPE, type HubError, type HubErrorCode, type HubResult } from './contract.ts'
 
 const TEXT: Record<HubErrorCode, string> = {
   invalid_args: 'invalid arguments',
@@ -51,5 +51,15 @@ export const err = <T = never>(code: HubErrorCode, detail?: string, retryAfterMs
   ok: false,
   error: hubError(code, detail, retryAfterMs),
 })
+
+/**
+ * A read refused because the account's grant lacks `scope`: the detail the message carries, and the scope in a field of
+ * its own for the product to word. A name of any other form never becomes the field.
+ */
+export function scopeMissing<T = never>(scope: string): HubResult<T> {
+  const error = hubError('scope_mismatch', `missing ${scope}`)
+  if (MISSING_SCOPE.test(scope)) error.missingScope = scope
+  return { ok: false, error }
+}
 
 export const ok = <T>(value: T): HubResult<T> => ({ ok: true, value })

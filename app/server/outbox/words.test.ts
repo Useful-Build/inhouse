@@ -146,6 +146,7 @@ describe('invalidArgsText never echoes the model\u2019s own words', () => {
     ['lines isn’t valid: each variant once', DraftOrderArgsSchema, { lines: [{ variantId: variant, quantity: 1 }, { variantId: variant, quantity: 1 }] }],
     ['lines isn’t valid: each line once', RefundArgsSchema, { ...refund, lines: [line, line] }],
     ['amount.currency isn’t valid: not a currency', RefundArgsSchema, { ...refund, amount: { minor: 1, currency: 'ZZQ' } }],
+    ['tracking.url isn’t valid: not a link', OPERATIONS['shopify.fulfillment.create'].args, { orderId: order, tracking: { number: 'TRK-1', url: 'https://[' } }],
     ['lines isn’t valid: refund at least one line or the shipping', RefundArgsSchema, { ...refund, lines: [] }],
     ['restock isn’t valid: nothing to restock', RefundArgsSchema, { ...refund, lines: [], shippingMinor: 1, restock: true, restockLocationId: 'gid://shopify/Location/1' }],
     ['restockLocationId isn’t valid', RefundArgsSchema, { ...refund, restockLocationId: 'gid://shopify/Location/1' }],
@@ -170,6 +171,13 @@ describe('failedText', () => {
     expect(failedText('{"stock_not_editable":true}')).toBe('It didn’t go out. Shopify doesn’t let apps change this item’s stock. It may be a bundle.')
     expect(failedForAgent('{"stock_not_editable":true}')).toContain('the items in it')
     expect(failedText(null)).toBe(FAILED_TEXT)
+  })
+
+  it('an order the write app can\u2019t reach: the card and the agent name the missing permission, and never say it doesn\u2019t exist', () => {
+    const refused = outcomeOf({ value: { ok: false, error: { code: 'upstream_rejected', message: 'upstream rejected the request: order_out_of_reach' }, sent: 'no' } })
+    if (refused.kind !== 'failed') throw new Error(refused.kind)
+    expect(failedText(failedJson(refused))).toBe('It didn’t go out. Inhouse’s write app can’t find the order in Shopify. It doesn’t have the read_all_orders permission, so it only reaches orders from the last 60 days. For an older order, an Admin needs to add that permission to Inhouse’s write app in Shopify.')
+    expect(failedForAgent(failedJson(refused))).toContain('don’t try again until they say the permission was added')
   })
 
   it.each([

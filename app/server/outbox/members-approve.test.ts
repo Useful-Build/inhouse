@@ -387,13 +387,23 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     const seen: string[] = []
     const spy = new Proxy(db, {
       get(t, p) {
-        if (p === 'prepare') return (sql: string) => { seen.push(sql); return t.prepare(sql) }
+        // The mark's key is bound, or written into the text: a proposal's other settings, such as a limit, are no mark read.
+        if (p === 'prepare') return (sql: string) => {
+          if (sql.includes(MEMBERS_APPROVE_KEY)) seen.push(sql)
+          return new Proxy(t.prepare(sql), {
+            get(st, k) {
+              if (k === 'bind') return (...v: unknown[]) => { if (v.includes(MEMBERS_APPROVE_KEY)) seen.push(sql); return st.bind(...v) }
+              const v = Reflect.get(st, k) as unknown
+              return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(st) : v
+            },
+          })
+        }
         const v = (t as unknown as Record<string | symbol, unknown>)[p]
         return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
       },
     })
     const facts = outboxFacts({ db: spy, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES, DESK] })
-    const reads = () => seen.filter(q => q.includes('FROM settings') && !q.includes('mas.')).length
+    const reads = () => seen.filter(q => q.includes('value_json, rev FROM settings') && !q.includes('mas.')).length
     const viaSpy = openOutbox({ db, requestId: fresh('spy'), now: () => T0, turnLive: async () => true, schedule: async () => {}, facts })
     const tag = await viaSpy.request(requestCtx({ nowMs: T0 }), { operation: 'shopify.order.tag_add', args: tagArgs(4471) }, { mode: 'tool' })
     expect(tag.outcome).not.toBe('refused')

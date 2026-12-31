@@ -16,13 +16,13 @@ import { REROUTE_TO_ADMINS_SQL } from '../../permissions/members-approve.ts'
 import { payloadHashOf, resolve } from '../../permissions/resolve.ts'
 import type { Guardrail, Proposed, Resolved } from '../../permissions/types.ts'
 import { isFixTask } from '../../today/fixes.ts'
-import { fitsBatchMax, overBatchMax, roomForCard, splitItems } from '../batch/request.ts'
+import { fitsBatchMax, overBatchMax, overBulk, roomForCard, splitItems } from '../batch/request.ts'
 import type { NewItem } from '../batch/rows.ts'
 import { insertItemsStmt } from '../batch/rows.ts'
 import { ADMINS_APPROVER } from '../card.ts'
 import type { StoredCard } from '../card.ts'
 import { callDetail } from '../detail.ts'
-import { chatClosed, existsNow } from '../exists.ts'
+import { afterCustomerRead, chatClosed, existsNow } from '../exists.ts'
 import { accountOf, cardFactsFor } from '../facts.ts'
 import type { OutboxFacts } from '../facts.ts'
 import { insertAction } from '../insert.ts'
@@ -115,6 +115,8 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
   }
   const alike = hashes.findIndex((h, i) => hashes.indexOf(h) !== i)
   if (alike >= 0) return refusedStep('steps_alike', alike + 1)
+  // A fix's steps are one card a person reads whole and answers once: only a Slack post among them is refused.
+  if (await afterCustomerRead(db, ctx.chatId, resolved.map(r => r.operation), false) === 'refused') return refusedStep('customer_details')
 
   const asker = ctx.asker
   const steps: Step[] = []
@@ -132,11 +134,11 @@ export async function requestSteps(d: StepsDeps, ctx: OutboxRequestCtx, proposed
     const problem = view && entry.problem?.(r.args, view)
     if (problem) return refusedStep('invalid_args', i + 1, problem)
     const takes = entry.oncePerCard?.(r.args) ?? []
-    if (takes.some(t => taken.has(t))) return refusedStep('invalid_args', i + 1, 'An earlier step already takes part of the same line or shipping, so nothing was asked or sent. Put it in one step.')
+    if (takes.some(t => taken.has(t))) return refusedStep('invalid_args', i + 1, entry.oncePerCardRefusal ?? 'An earlier step already takes part of the same line or shipping, so nothing was asked or sent. Put it in one step.')
     takes.forEach(t => taken.add(t))
     const detail = (a: unknown) => callDetail(entry, view, a)
     // As a card of its own would be: over the bulk threshold, a batch with an item a record.
-    const splits = guardrail === 'bulk' && !admins && entry.items !== undefined && r.records > 1
+    const splits = !admins && entry.items !== undefined && r.records > 1 && await overBulk(db, r.operation, r.records)
     if (splits && await overBatchMax(db, r.operation, r.records)) return refusedStep('batch_full', i + 1)
     const words = entry.card(r.args, rf)
     steps.push({

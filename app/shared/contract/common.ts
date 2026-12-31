@@ -77,6 +77,8 @@ export const ErrorBodySchema = z.object({
     code: AgentErrorCodeSchema,
     // A reason this build doesn't know (a newer server's) is dropped, and the error keeps its code.
     reason: ErrorReasonSchema.optional().catch(undefined),
+    /** The refusal in the server's own words, for a reason whose words need a value (the limit an approval is past). */
+    detail: z.string().max(300).optional().catch(undefined),
     current: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
 })

@@ -101,8 +101,8 @@ export function Sidebar() {
   }, [rail])
   // Desktop only: on a phone the drawer closes instead, and the top bar's menu button opens it.
   const toggle = (
-    <IconButton data-sidebar-toggle icon={rail ? 'left_panel_open' : 'left_panel_close'} label="Sidebar" tip={rail ? 'Expand sidebar' : 'Collapse sidebar'}
-      tipSide={rail ? 'right' : undefined} shortcut={SHORTCUTS.sidebar} variant="chrome" size={18} aria-expanded={!rail} aria-controls="sidebar"
+    <IconButton data-sidebar-toggle icon="side_panel" label="Sidebar" tip={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+      tipSide={rail ? 'right' : undefined} shortcut={SHORTCUTS.sidebar} variant="chrome" size={20} aria-expanded={!rail} aria-controls="sidebar" className="hover:bg-side-hover hover:text-foreground"
       onClick={() => { refocusToggle.current = true; toggleSidebar() }} />
   )
   const activeKey = itemOf(page)
@@ -185,8 +185,7 @@ export function Sidebar() {
       </nav>
       <div className="grow shrink-0 basis-3" />
       <div className="flex flex-none flex-col items-center gap-1.5">
-        {/* Settings keeps the rail, so there's nothing to expand there. */}
-        {page !== 'settings' && toggle}
+        {toggle}
         <AccountMenu>
           <NavItem side hush rail tone="quiet" label={name} tip={name} aria-label={`${name}, account and settings`} active={meActive} className={OPEN_ROW} {...settingsAhead}
             leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />} />

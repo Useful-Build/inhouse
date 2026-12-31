@@ -1,7 +1,8 @@
 // The turn engine's numbers, row types and small helpers (core.ts is the entry).
 import type { ChatEvent, TurnTiming } from '../../../shared/contract/runs.ts'
 import type { Actor, BrandAgentPorts, DeferDecision, OnEnd, Refusal, TurnEndPayload } from './ports.ts'
-import type { OutputFormat } from '../../../shared/protocol/index.ts'
+import type { AuditEntry, OutputFormat } from '../../../shared/protocol/index.ts'
+import { answersCustomerDetails } from '../../../shared/packs/installed.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import type { Scheduler } from './scheduler.ts'
@@ -56,6 +57,13 @@ export const questionIdOf = (turnId: string): string => `q_${turnId.slice(2)}`
 export const parkedTurnIdOf = (questionId: string): string => `t_${questionId.slice(2)}`
 /** The resume turn's client key, so a second `resumeDeferred` for the question finds the first one's turn. */
 export const resumeKeyOf = (questionId: string): string => `resume_${questionId}`
+
+/**
+ * What a `tool_calls` row measures and hashes of an audited call: its input, or nothing for a read that answers customer
+ * details. That input is an email or an order's name, and a plain hash of it would tell anyone holding the row which
+ * customer was looked up, long after Shopify asked for them to be erased.
+ */
+export const auditedInput = (entry: Pick<AuditEntry, 'toolName' | 'input'>): unknown => (answersCustomerDetails(entry.toolName) ? null : entry.input ?? null)
 
 export const PRIORITY_ORDER = "CASE priority WHEN 'now' THEN 0 WHEN 'next' THEN 1 ELSE 2 END"
 export const ACTIVE = "('starting', 'live', 'ending')"

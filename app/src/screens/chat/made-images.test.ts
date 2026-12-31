@@ -1,12 +1,15 @@
 // The places of an answer's made pictures. Ways it can fail, written first: a picture lands in another's place, or in the
 // order it came instead of its own; a place waits for ever once the turn is over, or a failed one shows as waiting; a Stop
 // leaves empty places; two calls mix; a turn with its trace gone loses its pictures; the ratio's words say another shape;
-// Retry offers what can't help, or sends a refused prompt as it was.
+// Retry offers what can't help, or sends a refused prompt as it was; a picture made for a file takes a place in the chat, or
+// one that ended up in no file is hidden for good.
 import { describe, expect, it, test } from 'vitest'
 import { IMAGE_NOT_MADE } from '../../../shared/contract/images'
-import type { TurnFile } from '../../../shared/contract/runs'
-import { placesOf, readyWords, type AnswerCall } from './made-images'
+import type { ChatEvent, TurnFile } from '../../../shared/contract/runs'
+import type { StepsSummary } from '../../../shared/contract/trace'
+import { placesOf, quietCalls, readyWords, type AnswerCall } from './made-images'
 import { NOT_MADE_TEXT, retryWords, shapeWords } from './made-words'
+import { drawnOf, emptyView, reduce, type ChatView } from './view'
 
 const file = (call: string, n: number, size = {}): TurnFile => ({ turnId: 't_1', fileId: `f_${call}${n}`, name: `${call}-${n}.png`, bytes: 1, contentType: 'image/png', image: { call, n, model: 'Muse Image 2.0', ...size } })
 const call = (id: string, count: number, over: Partial<AnswerCall> = {}): AnswerCall => ({ call: id, count, width: 4, height: 5, notMade: [], live: true, ...over })
@@ -29,6 +32,71 @@ describe('placesOf', () => {
   })
 })
 
+describe('pictures made for a file of the same answer', () => {
+  const RUN = 'r_Rrrrrrrrrrrrrrrrrrrrrr'
+  const AT = { iso: '2026-12-10T10:00:00.000Z', ms: Date.UTC(2026, 11, 10, 10) }
+  const [A, B] = ['t_Aaaaaaaaaaaaaaaaaaaaaa', 't_Bbbbbbbbbbbbbbbbbbbbbb']
+  const view = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, RUN), emptyView())
+  const begun = (t: string): ChatEvent[] => [{ type: 'turn.queued', turnId: t, messageId: `${t}.u`, text: 'A page with two prints', attachments: [], priority: 'next', by: 'm_sam' }, { type: 'turn.started', turnId: t, model: 'sonnet' }]
+  const open: ChatEvent = { type: 'run.started', runId: RUN, chatId: 'c_1' }
+  const closed: ChatEvent = { type: 'run.finished', runId: RUN, turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }
+  const places = (t: string, id: string, count: number, forFile: boolean): ChatEvent => ({ type: 'images', turnId: t, call: id, count, width: 4, height: 5, notMade: [], ...(forFile ? { forFile: true as const } : {}) })
+  const saved = (t: string, f: TurnFile): ChatEvent => ({ type: 'file', ...f, turnId: t })
+  const { image: _, ...page } = file('page', 1)
+  const done = (t: string): ChatEvent => ({ type: 'turn.finished', turnId: t, outcome: 'done' })
+  const drawn = (v: ChatView, ...turns: string[]) => {
+    const d = drawnOf(v, undefined, new Map(), new Set(turns))
+    return { files: d.files.map(f => f.fileId), places: said(d.files, d.calls) }
+  }
+
+  it("hold no place and draw no picture while the answer runs, and the answer's own pictures keep theirs", () => {
+    const v = view(open, ...begun(A), places(A, 'm', 2, true), saved(A, file('m', 1)), places(A, 'a', 2, false), saved(A, file('a', 1)))
+    expect(drawn(v, A)).toEqual({ files: ['f_a1'], places: ['a.1 f_a1', 'a.2 waiting'] })
+  })
+  it('stay out once the file is saved, whether it comes before the turn ends or after: the file is the result', () => {
+    const made = [open, ...begun(A), places(A, 'm', 2, true), saved(A, file('m', 1)), saved(A, file('m', 2))]
+    const none = { files: [], places: [] }
+    const filed = { files: [page.fileId], places: [] }
+    expect(drawn(view(...made, saved(A, page), done(A)), A)).toEqual(filed)
+    // The file's confirm can follow the turn's end: until the run is over, one may still come.
+    expect(drawn(view(...made, done(A)), A)).toEqual(none)
+    expect(drawn(view(...made, done(A), saved(A, page)), A)).toEqual(filed)
+    expect(drawn(view(...made, done(A), saved(A, page), closed), A)).toEqual(filed)
+  })
+  it('are drawn after all when the run ends with no file to hold them, and in a chat read from its history', () => {
+    const all = { files: ['f_m1', 'f_m2'], places: ['m.1 f_m1', 'm.2 f_m2'] }
+    expect(drawn(view(open, ...begun(A), places(A, 'm', 2, true), saved(A, file('m', 1)), saved(A, file('m', 2)), done(A), closed), A)).toEqual(all)
+    const stored = [file('m', 1), file('m', 2)].map(f => ({ ...f, turnId: A }))
+    const steps = new Map([[A, { images: [call('m', 2, { forFile: true })] } as unknown as StepsSummary]])
+    const read = (files: TurnFile[]) => { const d = drawnOf(undefined, files, steps, new Set([A])); return said(d.files, d.calls) }
+    expect(read(stored)).toEqual(all.places)
+    expect(read([...stored, { ...page, turnId: A }])).toEqual([])
+  })
+  it('are not held back by a run that goes on to its next turn: that turn starting ends the wait for a file', () => {
+    const made = [open, ...begun(A), places(A, 'm', 1, true), saved(A, file('m', 1)), done(A)]
+    const next: ChatEvent = { type: 'turn.queued', turnId: B, messageId: `${B}.u`, text: 'And one more', attachments: [], priority: 'next', by: 'm_sam' }
+    expect(drawn(view(...made, next), A).places).toEqual([])
+    expect(drawn(view(...made, ...begun(B)), A).places).toEqual(['m.1 f_m1'])
+  })
+  it("one turn's file never hides the pictures of another turn of its block, nor do its own show for the other's lack of one", () => {
+    const v = view(open, ...begun(A), saved(A, page), done(A), ...begun(B), places(B, 'm', 1, true), saved(B, file('m', 1)), done(B), closed)
+    expect(drawn(v, A, B)).toEqual({ files: [page.fileId, 'f_m1'], places: ['m.1 f_m1'] })
+    const w = view(open, ...begun(A), places(A, 'm', 1, true), saved(A, file('m', 1)), saved(A, page), done(A), ...begun(B), places(B, 'a', 1, false), saved(B, file('a', 1)), done(B), closed)
+    expect(drawn(w, A, B)).toEqual({ files: [page.fileId, 'f_a1'], places: ['a.1 f_a1'] })
+  })
+  it("say that image making isn't set up all the same, and leave out every other failure, which the agent says in its words", () => {
+    const failed: ChatEvent = { type: 'images', turnId: A, call: 'm', count: 2, width: 4, height: 5, forFile: true, notMade: [{ n: 1, name: 'm-1', why: 'setup' }, { n: 2, name: 'm-2', why: 'late' }] }
+    expect(drawn(view(open, ...begun(A), failed), A).places).toEqual(['m.1 setup'])
+    expect(drawn(view(open, ...begun(A), failed, saved(A, page), done(A), closed), A)).toEqual({ files: [page.fileId], places: ['m.1 setup'] })
+    const refused: ChatEvent = { ...failed, notMade: [{ n: 1, name: 'm-1', why: 'key' }] }
+    expect(drawn(view(open, ...begun(A), refused), A).places).toEqual(['m.1 key'])
+  })
+  it('a call that says nothing is drawn as before, with a file beside it or not', () => {
+    expect(quietCalls([file('a', 1), page], [call('a', 2)], true)).toEqual([])
+    expect(quietCalls([file('a', 1), page], [call('a', 2), call('m', 1, { forFile: true })], false)).toEqual(['m'])
+  })
+})
+
 test('readyWords counts only while some are there and others still come', () => {
   const words = (files: TurnFile[], c: AnswerCall) => readyWords(placesOf(files, [c]))
   expect(words([], call('a', 4))).toBeNull()
@@ -37,10 +105,13 @@ test('readyWords counts only while some are there and others still come', () => 
 })
 
 test('every reason has its words, and Retry changes what the model refused', () => {
-  for (const why of IMAGE_NOT_MADE) if (why !== 'stopped') expect(NOT_MADE_TEXT[why]).toMatch(/^[A-Z][^.]+$/)
+  for (const why of IMAGE_NOT_MADE) if (why !== 'stopped') expect(NOT_MADE_TEXT[why]).toMatch(/^[A-Z](?:[^.]|\. [A-Z])+$/)
+  // The one reason that cost money says so.
+  expect(NOT_MADE_TEXT.unsaved).toBe("Made and paid for, but couldn't be saved")
   expect(retryWords('mug-7c1e40-3', 'late')).toBe('Try the image "mug-7c1e40-3" again.')
   expect(retryWords('mug-7c1e40-3', 'policy')).toBe('Try the image "mug-7c1e40-3" again with a different description.')
   expect(retryWords('mug-7c1e40-3', 'setup')).toBeNull()
+  expect(retryWords('mug-7c1e40-3', 'key')).toBeNull()
 })
 
 test.each([[1024, 1024, '1:1'], [896, 1120, '4:5'], [1344, 768, '16:9'], [768, 1344, '9:16'], [1536, 672, '21:9'], [1000, 370, '1000 x 370']])('%i by %i is %s', (w, h, words) => {

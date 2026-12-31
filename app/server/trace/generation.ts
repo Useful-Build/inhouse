@@ -10,6 +10,7 @@ import type { TokenUsage as PricedUsage } from '../model/pricing.ts'
 import { MAX_ATTRIBUTE_BYTES, escapedBytes } from './langfuse.ts'
 import type { TraceSpan } from './langfuse.ts'
 import { sseEvents } from '../model/sse-events.ts'
+import { answersCustomerDetails } from '../../shared/packs/installed.ts'
 
 /** What the collector keeps of an answer, in UTF-16 units over every block (about 1 MB of ASCII). */
 export const MAX_OUTPUT_CHARS = 1_048_576
@@ -92,6 +93,15 @@ export function createOutputCollector(): OutputCollector {
 export function outputOfMessage(json: unknown): { role: 'assistant'; content: unknown[] } | undefined {
   if (!isRecord(json) || !Array.isArray(json.content)) return undefined
   return { role: 'assistant', content: json.content }
+}
+
+/**
+ * Whether any of these messages calls a read that answers customer details (a `tool_use` block by its name): the
+ * call's arguments name the customer, and its result follows in the next message.
+ */
+export function callsCustomerRead(messages: unknown): boolean {
+  return Array.isArray(messages) && messages.some(m => isRecord(m) && Array.isArray(m.content)
+    && m.content.some(b => isRecord(b) && b.type === 'tool_use' && typeof b.name === 'string' && answersCustomerDetails(b.name)))
 }
 
 /** What a model request sends that a reader of the generation needs: the prompt, the conversation and the tools. */

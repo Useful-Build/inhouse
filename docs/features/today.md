@@ -912,10 +912,13 @@ Today: a problem being fixed (product contract)
             once every record the card lists was stopped (or paused, for a bad batch) by a change sent from Inhouse in the
             last 30 days and not undone since (`server/today/stopped.ts`); and "Orders can’t be put on hold yet." with who
             adds the permission, when holding is allowed and the store gave neither permission for it; and on returns not
-            restocked, "Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, so check
-            these aren’t the same items before adding more.", for units a fix of that kind sent in the last 30 days: a stock
+            restocked, "Inhouse already added 6 units to stock in a fix of this. Shopify keeps listing those returns, and
+            processing one puts its units in stock again. For units already added, process the return in Shopify without
+            restocking.", for units a fix of that kind sent in the last 30 days: a stock
             change can't mark a return as processed, so the card comes back. One whose outcome is unclear is said beside
-            them: "and may have added 2 more". The demo's Partly
+            them: "and may have added 2 more". The card's own fix is now to process the return
+            (`shopify.return.process`, which restocks its items and needs the store's `write_returns` permission), so a
+            return fixed that way leaves Shopify's list; those words stay for the stock changes sent before. The demo's Partly
             checked scenario shows the first. With no Gorgias connected, messages to customers are the person's to send and the
             agent writes them to copy. A card whose answer isn't known (the hub can't answer, a tool is down) is left out.
   Covered:  server/today/fixes.property.test.ts (two people starting, stopping, midnight and new checks in any order),
@@ -1091,7 +1094,8 @@ Today: the composer that opens
             field (`--app-composer-input-max`): its extra height grows the field, the rows over it (the attached chip) and
             the box by that extra, keeping the bottom-anchored morph (buttons stay at the foot), and past the cap it
             scrolls with the top fade; clearing the text to empty with focus kept shrinks the field and box back to the
-            open height at once, measured without the height transition holding the old height. Attach + and its menu, the model picker,
+            open height at once, measured without the height transition holding the old height. Attach + and its menu
+            (in the product, the file picker it opens: "Chat: Google Drive and Slack stubs" in chats.md), the model picker,
             Dictate, their portaled menus, focus returning to a trigger, and files, notes or dictation over the field are
             quiet holds: at rest they leave the pill collapsed (the page doesn't lift or shrink the ring), and in an open
             box they keep it open, including while a menu closes and focus returns to its trigger (by Escape or picking an

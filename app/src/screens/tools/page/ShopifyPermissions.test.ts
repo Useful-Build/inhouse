@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Shopify's Permissions tab. Ways it could break, written first: Ask first promises a question before every use while
+// Shopify's Permissions tab. Ways it could break, written first: a change can't be set to Always allow, or one that always asks
+// can (alone or with its group), or doesn't say why not; it's saved without the question; Ask first promises a question before every use while
 // an auto-approval already covers some; a change that always asks says one could cover it; a group's save that is refused
 // part way goes on to the later changes, or doesn't say that the first ones were saved; limits being typed are swept away by
 // someone else's change, or a refused save closes the form; an Admin can't block a change while Shopify is paused.
@@ -13,6 +14,7 @@ import { CONFLICT } from '../../../../shared/contract/error-codes'
 const { agent, demo } = await import('../../../agent')
 const { useUi } = await import('../../../state/store')
 const { ShopifyPermissions, useShopifyActions } = await import('./ShopifyPermissions')
+const { DiscountLimits } = await import('./DiscountLimits')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 // Loaded before the tests: code that first loads while one runs can arrive after it has looked.
 await import('../../../agent/mock-actions')
@@ -32,6 +34,7 @@ let root: ReturnType<typeof createRoot>
 const draw = (readTag?: string) => act(async () => root.render(createElement(TooltipProvider, null, createElement(Tab, readTag === undefined ? {} : { readTag }))))
 beforeEach(async () => {
   demo!.reset()
+  demo!.setDemo({ scenario: 'Normal', viewAs: 'admin' })
   useUi.setState({ toasts: [] })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
   await draw()
@@ -48,17 +51,50 @@ async function tip(name: string, level: string): Promise<string> {
 }
 
 test('a change an auto-approval can cover says so', async () => {
-  expect(await tip('Add tags to orders', 'Always allow')).toContain('Turn this on from an approval card')
-  expect(choice('Add tags to orders', 'Always allow').getAttribute('aria-disabled')).toBe('true')
   expect(await tip('Add tags to orders', 'Ask first')).toContain("unless someone's auto-approval covers it")
 })
 
+test("a change set to Always allow asks once, says its daily limit and is saved as that level; Undo puts it back to Ask first", async () => {
+  expect(choice('Add tags to orders', 'Always allow').getAttribute('aria-disabled')).toBeNull()
+  const set = vi.spyOn(agent, 'setCeiling')
+  await act(async () => { choice('Add tags to orders', 'Always allow').click() })
+  expect(set).not.toHaveBeenCalled()
+  const question = document.body.querySelector('[role="dialog"], [role="alertdialog"]')!
+  expect(question.textContent).toContain('Always allow "Add tags to orders"?')
+  expect(question.textContent).toContain('After 200 orders in a day, it asks again.')
+  await pressed('Always allow')
+  expect(set.mock.calls.map(c => [c[0], c[1].enabled, c[1].always])).toEqual([['shopify.order.tag_add', true, true]])
+  await vi.waitFor(() => { expect(choice('Add tags to orders', 'Always allow').getAttribute('aria-checked')).toBe('true') })
+  const [toast] = useUi.getState().toasts
+  expect(toast!.text).toBe('Add tags to orders is always allowed.')
+  await act(async () => { toast!.undo!() })
+  await vi.waitFor(() => { expect(choice('Add tags to orders', 'Ask first').getAttribute('aria-checked')).toBe('true') })
+})
+
 test('a change that always asks never mentions auto-approval', async () => {
-  const { writes } = await agent.shopifyTools()
-  const refund = writes.find(w => w.guardrails.includes('money'))!
   await pressed(/^Show all/)
-  expect(await tip(refund.title, 'Always allow')).toContain('must approve this every time')
-  expect(await tip(refund.title, 'Ask first')).toBe('Asks every time')
+  for (const [title, why] of [
+    ['Refund orders', 'It moves money and it reaches a customer, so it always asks'], ['Remove stock', "It can't be undone, so it always asks"],
+    ['Hold orders', 'It affects a customer, so it always asks'],
+  ] as const) {
+    expect(choice(title, 'Always allow').getAttribute('aria-disabled'), title).toBe('true')
+    expect(await tip(title, 'Always allow')).toBe(why)
+    expect(await tip(title, 'Ask first')).toBe('Asks every time')
+  }
+})
+
+test("the group's Always allow sets every change that can take it, leaves the rest and says they keep asking", async () => {
+  expect(await tip('all changes', 'Always allow')).toBe("Always allow. Actions that move money, reach a customer or can't be undone keep asking")
+  await act(async () => { choice('all changes', 'Always allow').click() })
+  expect(document.body.textContent).toContain('Always allow 6 actions?')
+  await pressed('Always allow')
+  await vi.waitFor(() => { expect(useUi.getState().toasts.map(t => t.text)).toEqual(['6 actions are always allowed.']) })
+  const { writes } = await agent.shopifyTools()
+  expect(writes.filter(w => w.always).map(w => w.operation).sort()).toEqual([
+    'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.allow_overselling', 'shopify.product.stop_overselling',
+  ])
+  expect(writes.every(w => w.enabled)).toBe(true)
+  expect(host.querySelector('[data-permission-group=write]')!.getAttribute('data-level')).toBe('mixed')
 })
 
 test('a group save refused part way stops there and says how many were saved', async () => {
@@ -146,7 +182,8 @@ test('with Shopify paused an Admin still sets what changes may do once it is bac
   const badges = (kind: string) => host.querySelectorAll(`[data-permission-group=${kind}] [data-ability-held]`).length
   await draw('Paused')
   const { reads, writes, ...list } = await agent.shopifyTools()
-  expect([badges('read'), badges('write')]).toEqual([reads.length, 0])
+  // Every read but the customer lookup: an Admin keeps its switch, as for a change, to block it before Shopify is back.
+  expect([badges('read'), badges('write')]).toEqual([reads.length - 1, 0])
   const set = vi.spyOn(agent, 'setCeiling')
   await act(async () => { choice('Add tags to orders', 'Block').click() })
   await pressed('Block')
@@ -155,4 +192,39 @@ test('with Shopify paused an Admin still sets what changes may do once it is bac
   const member = { reads, writes: writes.slice(0, 2), ...list, can: { ...list.can, edit: false } }
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(ShopifyPermissions, { list: member, busy: false, pick: () => {}, limit: async () => true, onForm: () => {}, readTag: 'Paused' }))))
   expect([badges('read'), badges('write'), host.querySelectorAll('[role=radiogroup]').length]).toEqual([reads.length, 2, 0])
+})
+
+test('the largest price drop is half until an Admin picks another, and a Member only reads it', async () => {
+  await pressed(/^Show all/)
+  const row = () => host.querySelector('[data-ability="shopify.product.change_prices"]')!
+  const open = () => act(async () => { row().querySelector<HTMLElement>('[aria-label="Show limits for Change prices"]')!.click() })
+  await open()
+  const drop = () => row().querySelector('[data-price-drop]')!
+  expect(drop().getAttribute('data-price-drop')).toBe('50%')
+  expect(host.querySelectorAll('[data-price-drop]')).toHaveLength(1)
+  await act(async () => { await agent.setSetting('t:price_drop', '75%') })
+  expect(drop().getAttribute('data-price-drop')).toBe('75%')
+  expect(drop().querySelector('[role="combobox"]')?.getAttribute('aria-label')).toBe('Largest price drop: 75%')
+  await act(async () => { demo!.setDemo({ scenario: 'Normal', viewAs: 'member' }) })
+  await vi.waitFor(() => { if (!host.querySelector('[data-ability]')) throw new Error('not read yet') })
+  if (!host.querySelector('[data-ability="shopify.product.change_prices"]')) await pressed(/^Show all/)
+  if (!row().querySelector('[data-price-drop]')) await open()
+  expect(drop().querySelector('[role="combobox"]')).toBeNull()
+  expect(drop().textContent).toContain('75%')
+})
+
+test('a discount code\'s limits: an Admin sets the uses and the days on its own row, and a Member only reads them', async () => {
+  await pressed(/^Show all/)
+  const row = () => host.querySelector<HTMLElement>('[data-ability="shopify.discount.create"]')!
+  const shown = () => [...row().querySelectorAll('[data-discount-limit]')].map(l => l.textContent)
+  await act(async () => { row().querySelector<HTMLElement>('[aria-label^="Show limits for"]')!.click() })
+  expect(host.querySelectorAll('[data-discount-limit]')).toHaveLength(2)
+  expect(shown()[0]).toContain('1,000')
+  expect(shown()[1]).toContain('90 days')
+  expect(row().querySelectorAll('[data-discount-limit] [role="combobox"]')).toHaveLength(2)
+  await act(async () => { await agent.setSetting('t:discount_days', '30 days') })
+  expect(shown()[1]).toContain('30 days')
+  await act(async () => root.render(createElement(DiscountLimits, { mayChange: false })))
+  expect(host.querySelectorAll('[role="combobox"]')).toHaveLength(0)
+  expect(host.textContent).toContain('30 days')
 })

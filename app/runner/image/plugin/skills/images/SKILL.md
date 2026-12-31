@@ -1,6 +1,6 @@
 ---
 name: images
-description: Load before making or editing any picture with make_image or remove_background. Use it for a product photo, packshot, cut-out, new background, lifestyle or flat lay shot, on-model picture, illustration, poster, social post, ad, banner or landing page hero, and for the photos inside a page, slide, PDF or email (load it beside the skill that builds the file). Also when someone asks for "a visual", "a picture of" or a better product photo. Not for charts, graphs, tables, diagrams or anything that shows numbers (draw those with code), and not for describing or reading a picture, or for photo advice.
+description: Load before making or editing any picture with make_image or remove_background. Use it for a product photo, packshot, cut-out, new background, lifestyle or flat lay shot, on-model picture, illustration, poster, social post, ad, banner or landing page hero, for a new logo, icon or simple mark (as an SVG or vector too: load this before you draw one in code), and for the photos inside a page, slide, PDF or email (load it beside the skill that builds the file). Also when someone asks for "a visual", "a picture of" or a better product photo, or names an image model such as Recraft, FLUX or Nano Banana. Not for charts, graphs, tables, diagrams or anything that shows numbers (draw those with code), and not for describing or reading a picture, or for photo advice.
 ---
 
 # Images
@@ -38,10 +38,10 @@ The mask way (the others are in [references/product.md](references/product.md)).
 
 ```
 keep.py upright inputs/<photo> outputs/photo.jpg       -> a copy to use instead, if the photo is stored turned or not in sRGB
-remove_background  images: [photo]                     -> inputs/cut-out-….png
-keep.py mask inputs/cut-out-….png outputs/mask.png --like <photo>
+remove_background  images: [photo]                     -> inputs/<cut-out>
+keep.py mask inputs/<cut-out> outputs/mask.png --like <photo>
 make_image  model: black-forest-labs/flux-3.1-image, references: [photo], mask: "outputs/mask.png", prompt: the new scene
-keep.py restore inputs/cut-out-….png inputs/<result>.png outputs/final.png -> the photo's own pixels over it, or a stop if the product moved or changed
+keep.py restore inputs/<cut-out> inputs/<result> outputs/final.png -> the photo's own pixels over it, or a stop if the product moved or changed
 ```
 
 **The label's size decides the risk.** Label large and readable: ways 1 to 3. If you generate, pull the camera back so the small print is naturally too small to read, and check the brand name. **Stay near an angle the photos show:** a model invents what it can't see, so never let it show a back, an ingredients panel or an inside that nobody photographed.
@@ -58,6 +58,7 @@ The tool's `model` list is what's switched on here: pick only from it. Leave `mo
 | GPT Image 2.6 Sunburst, `openai/gpt-image-2.6-sunburst` (gpt.md) | Complex layouts and fine detail | As Flare, and slow: 30 seconds to over 2 minutes | As Flare | As Flare |
 | GPT Image 2.5 Sunburst, `openai/gpt-image-2.5-sunburst` (gpt.md) | Leads blind tests on commercial design, text and edits over several rounds. Cheap at `low` and `medium` | As 2.6 Sunburst. On a transparent background, check the edges | As Flare | `low` 0.6, `medium` 1.3, then as Flare |
 | Nano Banana 3, `google/nano-banana-3` ([nano-banana.md](references/nano-banana.md)) | One change inside a real photo with the rest left alone. Several real products in one scene. Transparent background | Dense text. It can redraw one small part | `1K`, `2K` or `4K`, up to 4:1 and 1:4 | `1K` 4, `2K` 6, `4K` 12 |
+| Recraft V4.1 Vector, `recraft/recraft-v4.1-vector` | Logos, icons and simple marks as an SVG file: sharp at any size, every shape editable. Takes the brand's `colors` | Photos, products, detailed scenes. Letters are shapes, not live text | An SVG, up to 2:1 and 1:2 | 8 |
 
 Starts that usually work. Leave one when the job gives you a reason:
 
@@ -66,9 +67,10 @@ Starts that usually work. Leave one when the job gives you a reason:
 - One change in a real photo, or several real products together: Nano Banana.
 - The words are the picture (several lines, small print, a designed ad): GPT Image.
 - A made object on a transparent background: Flare, or Nano Banana. A real product: `remove_background`.
+- A logo, an icon or a simple mark: Recraft Vector, with the brand's `colors`. The file is code: Read shows its text, not a picture, so say you haven't seen it drawn. If a `fill` isn't the brand's color, or a full-size shape sits behind a mark that should have none, save a corrected copy to `outputs/`. To change a vector picture, edit its SVG code and save the copy to `outputs/`, or make it again with Recraft Vector: never pass an SVG as a reference. When Recraft Vector isn't in the list and they want an SVG, write the code yourself and save it to `outputs/`.
 - Print or a heavy crop: Nano Banana at `2K` (about 23 cm wide in print) or `4K` (46 cm). Type and logos go in the layout, not the picture.
 
-If the model you'd pick isn't in the list, take the one whose strengths come nearest.
+If the model you'd pick isn't in the list, take the one whose strengths come nearest. If they named a model from the table that isn't in the list, say it's off and that an Admin can turn it on in Settings > Models, then offer what you can do: never swap it without saying.
 
 **What more money buys.** A higher `quality` tends to add texture, not accuracy: `low` often has the layout and the words right already. Try at `low`, deliver at the Admin's quality, and name a higher one only when fine detail fails at the size it'll be seen. `xhigh` and `max` are for one finished picture that'll be looked at closely. A higher `resolution` is more pixels of the same picture: `2K` is enough for most screens.
 
@@ -84,7 +86,7 @@ If the model you'd pick isn't in the list, take the one whose strengths come nea
 | An edit, a masked scene, an empty scene for `place`, anything on a dear run (section 6) | 1 |
 | A set | 1 first. Get it right, then the rest (Sets in [references/uses.md](references/uses.md)) |
 
-The person sees every picture you make, and a call takes up to a minute or two (up to 4 minutes on Sunburst at `xhigh` or `max`, 5 pictures a call at most). The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
+The person sees every picture you make in the chat, except one you make for a page, a deck or a document of the same answer: pass `for_file: true` on that call, and the chat shows the file instead. A call takes up to a minute or two (up to 4 minutes on Sunburst at `xhigh` or `max`, 5 pictures a call at most). The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
 
 ## 4. Write the prompt
 
@@ -161,4 +163,4 @@ At the stop, deliver the best one with its fault named, and say what would fix i
 
 ## In your answer
 
-The person sees every picture under your answer, so don't link or list them. Say which one you'd use and why, in a sentence or two: what you chose if the brief was open, what to compare with the real product, and anything you couldn't check, such as print too small to read. Say when it's a concept, and when the scene around a real product is generated. If people in it are generated and it's for an ad, say so: some places require a notice (see [references/uses.md](references/uses.md)). Don't show the prompt unless they ask.
+The person sees every picture under your answer, so don't link or list them (one made with `for_file: true` shows only in its file). Say which one you'd use and why, in a sentence or two: what you chose if the brief was open, what to compare with the real product, and anything you couldn't check, such as print too small to read. Say when it's a concept, and when the scene around a real product is generated. If people in it are generated and it's for an ad, say so: some places require a notice (see [references/uses.md](references/uses.md)). Don't show the prompt unless they ask.

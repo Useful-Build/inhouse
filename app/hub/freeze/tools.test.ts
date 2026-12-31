@@ -4,7 +4,9 @@
 // - The tool listing (names, descriptions, input schemas, sources, trust) from the deployable registry, with Shopify
 //   configured and ready, unconfigured, and paused (Slack has no compiled tools since open-tools T3b): code mode's tools must
 //   stay hidden whenever Shopify isn't ready (no connection here; code mode lists them with a trusted connection, tested in
-//   codemode/route.test.ts). Built with `listReadyTools`, ReadGateway.listTools's own function.
+//   codemode/route.test.ts). Built with `listReadyTools`, ReadGateway.listTools's own function. Those three know no grant;
+//   a fourth entry holds the descriptions that change under a grant known to hold no optional scope (a permission is
+//   said to be missing only then).
 // - `code_describe`'s answers, through `callReadyTool` (ReadGateway.callTool's own function): asked for nothing, for
 //   Shopify's tools.
 // - The writes: the hub's key list and enum, which handler `runWriteAction` (WriteGateway.write's own function) hands
@@ -53,6 +55,13 @@ function deps(shopify: ShopifyState): ReadyGatewayDeps {
 async function renderListing(): Promise<string> {
   const doc: Record<string, unknown> = {}
   for (const s of ['ready', 'unconfigured', 'paused'] as const) doc[`shopify ${s}`] = await listReadyTools(deps(s))
+  // On a call that may read customer details, so the customer lookup is in it.
+  const required = registry.modules.find(c => c.accountId === SHOPIFY)!.scopes.required
+  const ready = await listReadyTools(deps('ready'))
+  const lacking = await listReadyTools({ ...deps('ready'), grantedScopes: async () => required, customerDetails: true })
+  doc['shopify ready, a grant known to hold no optional scope: the descriptions that change'] = lacking
+    .filter(t => !ready.some(r => r.name === t.name && r.description === t.description))
+    .map(t => ({ name: t.name, description: t.description }))
   return `${JSON.stringify(doc, null, 2)}\n`
 }
 
@@ -100,7 +109,7 @@ async function renderWrites(): Promise<string> {
     args: operation.startsWith('mcp.') ? { tool: 'create_ticket', arguments: {} } : {},
   })
   const dispatch: Record<string, unknown> = {}
-  for (const k of [...WRITE_OPERATIONS, 'shopify.order.cancel', 'notes.page.create']) dispatch[k] = await runWriteAction(d, request(k))
+  for (const k of [...WRITE_OPERATIONS, 'shopify.order.delete', 'notes.page.create']) dispatch[k] = await runWriteAction(d, request(k))
   const doc = {
     WRITE_OPERATIONS: [...WRITE_OPERATIONS],
     WriteOperationKeySchema: [...WriteOperationKeySchema.options],

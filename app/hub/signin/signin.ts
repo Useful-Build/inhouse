@@ -18,7 +18,7 @@ import { keyRingFor } from '../crypto/keyring'
 import { buildRegistry, scopesFor, type HubConnector, type ReadyGatewayDeps, type Registry, type ShopifyReadClient } from '../registry/registry'
 import type { ReadProvider, Upstream } from './provider'
 import type { SlackPostExpect, SlackPostRequest } from '../connectors/slack/contract'
-import { SignInCore, type QueryRequest, type SyncStore } from './core'
+import { SignInCore, type ProtectedReadRequest, type QueryRequest, type SyncStore } from './core'
 import type { ConnectionBindingInput } from '../index/contract'
 import type { ConnectionCallRequest } from '../connections/call'
 import { dohResolver, type ResolvePublic } from '../connections/destinations'
@@ -164,13 +164,21 @@ export async function readyGatewayDeps(env: Env, testShop: string | null = null)
     isConfigured: c => isConfiguredFrom(env, c),
     // `testShop`: a test build's override handle (index.ts shopFor), read by its own SignIn object (signInName).
     // Every Shopify read (the read tools and code mode's shop.graphql) comes through here, so none reaches SHOPIFY_SHOP.
-    shopifyFor: (c: HubConnector): ShopifyReadClient => ({
+    shopifyFor: (c: HubConnector, customerDetails = false): ShopifyReadClient => ({
       graphql: async (document, variables, apiVersion) => {
         const version = apiVersion ?? c.apiVersion
         if (!version) return err('invalid_args', 'apiVersion')
         const query = { accountId: c.accountId, document, variables, apiVersion: version }
         if (testShop === null) return (await settledAnswer(signInFor(env, c.accountId).query(query))) as HubResult<{ data: unknown }>
         return (await settledAnswer(signInFor(env, signInName(c.accountId, testShop)).query({ ...query, testShop }))) as HubResult<{ data: unknown }>
+      },
+      // The provider's own fixed reads (provider.ts `ProtectedRead`). `customerDetails` is the registry's word for this one
+      // tool and call; the SignIn refuses a read of them without it.
+      protectedRead: async (name, args) => {
+        if (!c.apiVersion) return err('invalid_args', 'apiVersion')
+        const read = { accountId: c.accountId, name, args, apiVersion: c.apiVersion, customerDetails }
+        if (testShop === null) return (await settledAnswer(signInFor(env, c.accountId).protectedRead(read))) as HubResult<{ data: unknown }>
+        return (await settledAnswer(signInFor(env, signInName(c.accountId, testShop)).protectedRead({ ...read, testShop }))) as HubResult<{ data: unknown }>
       },
     }),
     nowMs: () => Date.now(),
@@ -408,6 +416,19 @@ export class SignIn extends DurableObject<Env> {
       return this.#core.query(rest)
     })
   }
+  /** One of the provider's own fixed reads (core.ts `protectedRead`). `testShop`: the same guard and held-shop rule as `query`'s. */
+  protectedRead(req: ProtectedReadRequest & { testShop?: string }) {
+    return this.#guard(() => {
+      const { testShop, ...rest } = req
+      if (testShop !== undefined) {
+        if (!(__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1')) return err('invalid_args', 'testShopHost')
+        const held = this.ctx.storage.kv.get(TEST_SHOP_KEY)
+        if (held !== undefined && held !== testShop) return err('invalid_args', 'testShopHost')
+        if (held === undefined) this.ctx.storage.kv.put(TEST_SHOP_KEY, testShop)
+      }
+      return this.#core.protectedRead(rest)
+    })
+  }
   cardStock(accountId: string, shop: string, stock: CardStockIds) {
     return this.#guard(() => this.#core.cardStock(accountId, shop, stock))
   }
@@ -422,6 +443,22 @@ export class SignIn extends DurableObject<Env> {
       if (held !== undefined && held !== req.testShop) return err('invalid_args', 'testShopHost')
       if (held === undefined) this.ctx.storage.kv.put(TEST_SHOP_KEY, req.testShop)
       return this.#core.warm(req.accountId)
+    })
+  }
+  /**
+   * The scopes the account's grant holds, for a read that needs `scope` (core.ts `grantedFor`): the token endpoint only.
+   * `testShop`: the same guard and held-shop rule as `query`'s.
+   */
+  grantedFor(req: { accountId: string; scope: string; testShop?: string }) {
+    return this.#guard(() => {
+      const { accountId, scope, testShop } = req
+      if (testShop !== undefined) {
+        if (!(__INHOUSE_HUB_TEST__ && (this.env as HubEnv).INHOUSE_TEST_BUILD === '1')) return err('invalid_args', 'testShopHost')
+        const held = this.ctx.storage.kv.get(TEST_SHOP_KEY)
+        if (held !== undefined && held !== testShop) return err('invalid_args', 'testShopHost')
+        if (held === undefined) this.ctx.storage.kv.put(TEST_SHOP_KEY, testShop)
+      }
+      return this.#core.grantedFor(accountId, scope)
     })
   }
   /** H0's fields plus P5's (paused, kind, connectedBy, connectedAt, revokeFailedAt, needsReconnect). */

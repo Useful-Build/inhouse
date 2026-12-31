@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
 // The grid of an answer's pictures (PictureGrid.tsx, through OutputMedia.tsx). Ways it can fail, written first:
-//  - the silk goes before its picture can be drawn, stays for ever, or lifts from a tile that isn't ready;
+//  - the window light goes before its picture can be drawn, stays for ever, or opens on a tile that isn't ready;
 //  - a picture that arrives takes another's tile away and with it the focus on it;
 //  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
 //  - a control has no name of its own; Edit or Download acts on another picture;
+//  - a rule of the app's stylesheet, meant for something else, leaves Edit's word unseen;
 //  - one that can't be made holds a tall empty tile, or the others lose their numbers when it leaves the grid;
 //  - where image making isn't set up nobody reads who can fix it, a Member is told an Admin can turn it on (it is on), or is offered the Admin's link;
 //  - a tool's one picture is laid out another way, or its file shows a second time beside it;
 //  - ten pictures don't fold, or a folded one can't be reached;
-//  - with less motion asked for, a picture waits for a lift that never runs.
+//  - with less motion asked for, a picture waits for a light that never opens.
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { act, createElement } from 'react'
+import postcss from 'postcss'
+// @ts-expect-error node types are not in the app tsconfig; this test only reads the stylesheet.
+import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { TurnFile } from '../../../shared/contract/runs'
@@ -51,21 +55,21 @@ const render = async (shown: TurnFile[], calls: AnswerCall[], canWrite = true) =
   await act(async () => { root.render(createElement(TooltipProvider, null, createElement(OutputMedia, { files: shown, places: placesOf(shown, calls), downloads: true, ...on }))); await vi.dynamicImportSettled() })
 }
 const tiles = () => [...host.querySelectorAll<HTMLElement>('ol > li')]
-const states = () => tiles().map(t => `${t.dataset.picture}${t.dataset.lifting ? ' lifting' : ''}${t.querySelector('[data-silk]') ? ' silk' : ''}`)
+const states = () => tiles().map(t => `${t.dataset.picture}${t.dataset.arriving ? ' arriving' : ''}${t.querySelector('[data-light]') ? ' light' : ''}`)
 const button = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
 
-test('the silk lifts off a picture once it can be drawn, in any order, and the other tiles stay as they are', async () => {
+test('the window light opens onto a picture once it can be drawn, in any order, and the other tiles stay as they are', async () => {
   await render([], [call(3)])
-  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting silk'])
+  expect(states()).toEqual(['waiting light', 'waiting light', 'waiting light'])
   expect(tiles()[0]!.textContent).toBe('Making image 1')
   const before = tiles()
   await render([files[2]!], [call(3)])
-  // Its bytes are still coming: nothing blank under a lifting sheet.
-  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting silk'])
+  // Its bytes are still coming: nothing blank under a light that opens.
+  expect(states()).toEqual(['waiting light', 'waiting light', 'waiting light'])
   await act(async () => { decoded[0]!() })
-  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting lifting silk'])
+  expect(states()).toEqual(['waiting light', 'waiting light', 'waiting arriving light'])
   await act(async () => { vi.advanceTimersByTime(820) })
-  expect(states()).toEqual(['waiting silk', 'waiting silk', 'ready'])
+  expect(states()).toEqual(['waiting light', 'waiting light', 'ready'])
   await render([files[2]!, files[0]!], [call(3)])
   expect(tiles()).toEqual(before)
 })
@@ -78,7 +82,7 @@ test('with less motion asked for, the picture is simply there', async () => {
   expect(states()).toEqual(['ready'])
 })
 
-test('an answer opened later shows its pictures at once, with no silk', async () => {
+test('an answer opened later shows its pictures at once, with no window light', async () => {
   await render(files.slice(0, 2), [call(2, { live: false })])
   expect(states()).toEqual(['ready', 'ready'])
 })
@@ -97,16 +101,22 @@ test('a tile that failed says why, and Retry asks for that one, only where the p
 })
 
 const lines = () => [...host.querySelectorAll<HTMLElement>('ul[aria-label="Images not made"] > li')]
-const miss = (n: number, why: 'setup' | 'late') => ({ n, name: `riviera-prints-7c1e41-${n}`, why })
+const miss = (n: number, why: 'setup' | 'key' | 'late') => ({ n, name: `riviera-prints-7c1e41-${n}`, why })
 
 test("pictures that can't be made are one short line with no shape or Retry, not tiles", async () => {
   await render([], [call(2)])
-  expect(states()).toEqual(['waiting silk', 'waiting silk'])
+  expect(states()).toEqual(['waiting light', 'waiting light'])
   await render([], [call(2, { notMade: [miss(1, 'setup'), miss(2, 'setup')] })])
   expect(host.querySelector('ol')).toBeNull()
   expect(lines().map(l => l.textContent)).toEqual([`!Image making isn't set up yet${SUPPORT_LINE}Open image settings`])
   expect(lines()[0]!.style.aspectRatio).toBe('')
   expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Open image settings'])
+})
+
+test("a refused key says so, has no Retry and still leads to the model settings", async () => {
+  await render([], [call(2, { notMade: [miss(1, 'key'), miss(2, 'key')] })])
+  expect(host.querySelector('ol')).toBeNull()
+  expect(lines().map(l => l.textContent)).toEqual([`!Muse's key was refused or has reached its limit. An Admin can switch Muse off in Settings > Models${SUPPORT_LINE}Open image settings`])
 })
 
 test("where image making isn't set up, the line says who to write to, and only an Admin's opens the setting", async () => {
@@ -141,6 +151,19 @@ test('with two calls in one answer, Retry names the picture of the call it faile
   await render(files.slice(0, 3), [call(3, { live: false }), other])
   act(() => { button('Retry image 4')!.click() })
   expect(retried).toEqual(['Try the image "beach-9f02aa-1" again.'])
+})
+
+test("the word on Edit is there, and no rule of the app's stylesheet starts it out unseen", async () => {
+  await render(files.slice(0, 1), [call(1, { live: false })])
+  const word = [...button('Edit image 1')!.querySelectorAll('span')].find(s => s.textContent === 'Edit')!
+  // jsdom doesn't lay out the app's stylesheet, so its own rules that hide from the start are matched by selector.
+  const hiding: string[] = []
+  postcss.parse(readFileSync('src/index.css', 'utf8')).walkDecls('opacity', d => {
+    const rule = d.parent as postcss.Rule
+    if (d.value === '0' && rule.parent?.type === 'root') hiding.push(rule.selector)
+  })
+  expect(hiding).not.toHaveLength(0)
+  expect(hiding.filter(selector => word.matches(selector))).toEqual([])
 })
 
 test('each tile opens, edits and downloads its own picture, and the viewer says its shape and its model', async () => {
@@ -183,4 +206,13 @@ test("a picture that can't be read goes, and the rest stay", async () => {
   act(() => { tiles()[0]!.querySelector('img')!.dispatchEvent(new Event('error')) })
   expect(tiles()).toHaveLength(1)
   expect(button(`Enlarge ${files[1]!.name}`)).not.toBeNull()
+})
+
+test("a made SVG opens in the viewer as one, from the address that shows it safely, so it's drawn at its own shape", async () => {
+  const mark = { ...files[0]!, fileId: 'f_demoRefundsByProduct01', name: 'a-leaf-mark.svg', contentType: 'image/svg+xml' }
+  await render([mark, files[1]!], [call(2)])
+  await act(async () => { button('Enlarge a-leaf-mark.svg')!.click(); await vi.dynamicImportSettled() })
+  const items = fake.viewer.at(-1)!.items as LargeMedia[]
+  expect(items.map(m => m.kind)).toEqual(['svg', 'image'])
+  expect(items[0]!.src).toBe(agent.filePreviewUrl(mark.fileId))
 })

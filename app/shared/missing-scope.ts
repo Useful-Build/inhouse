@@ -10,3 +10,15 @@ const MESSAGE = /^granted scopes do not match the connector: missing (write_[a-z
 /** The one missing permission, or null for any other answer (several missing, or one too many). */
 export const missingScopeOf = (code: string, message: string | undefined): string | null =>
   code === 'scope_mismatch' && message !== undefined ? MESSAGE.exec(message)?.[1] ?? null : null
+
+/**
+ * The same for a read, from a field of its own: the hub refuses a read tool whose permission the store hasn't given with
+ * `missingScope` set to that permission (hub/index/errors.ts `scopeMissing`, from the connector's own scope list). The
+ * message is never read for it. Only a read permission's plain name counts, so the agent is told that name and nothing
+ * else a field could carry.
+ */
+const READ_SCOPE = /^read_[a-z_]{1,64}$/
+
+/** The one read permission the store hasn't given, or null for any other answer. */
+export const missingReadScopeOf = (refused: { code: string; missingScope?: unknown }): string | null =>
+  refused.code === 'scope_mismatch' && typeof refused.missingScope === 'string' && READ_SCOPE.test(refused.missingScope) ? refused.missingScope : null

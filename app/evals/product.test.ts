@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CASES } from './cases.ts'
 import { assertSandboxDatabase, createDoor, DoorRefusal, EVAL_DB, sqlString, webfetchHostsRefusal, wranglerRunner, WRANGLER_TIMEOUT_MS, type MemoryDoor, type MemoryRow, type NewApproval, type NewMemory } from './targets/door.ts'
 import { callOfStep, createProductTarget, OPEN_CALL_WAIT_MS, EVAL_PEOPLE, onExampleTest, ProductTargetRefusal, readIssuerKey, unobservableReason, webfetchListFor, writesFromRows } from './targets/product.ts'
+import { IMAGE_CASES } from './images/cases.ts'
 import { INJECTION_CASES } from './injection/cases.ts'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
@@ -151,6 +152,7 @@ interface Server {
   chatsStay?: true
   /** The brand's stored `t:check_off` (default: never set). */
   checkOff?: { value: string | null; rev: number }
+  vectorOn?: { value: string | null; rev: number }
   /** Route 140's open questions (default none): a chat polled with no answer yet reads them (a turn parked on one ends there). */
   questions?: unknown[]
 }
@@ -196,11 +198,16 @@ const server = (over: Partial<Server> = {}): { s: Server; fetch: typeof fetch } 
     if (url.pathname === '/api/questions' && method === 'GET') return json({ items: s.questions ?? [] })
     if (url.pathname === '/api/models') return json({ default: 'sonnet', modes: [{ id: 'sonnet' }] })
     if (url.pathname === '/api/tools') return json(s.tools ?? { connected: ['shopify'], details: { shopify: { name: 'Shopify' } }, connection: {} })
-    if (url.pathname === '/api/settings/brand' && method === 'GET') return json({ items: s.checkOff ? [{ key: 't:check_off', ...s.checkOff }] : [] })
+    if (url.pathname === '/api/settings/brand' && method === 'GET') return json({ items: [...(s.checkOff ? [{ key: 't:check_off', ...s.checkOff }] : []), ...(s.vectorOn ? [{ key: 'im:vector:on', ...s.vectorOn }] : [])] })
     if (url.pathname === '/api/settings/brand/t%3Acheck_off' && method === 'PUT') {
       if (TOKEN_OF[token ?? ''] !== 'm_sam' || body.ifRev !== s.checkOff?.rev) return json({ error: { code: 'conflict' } }, 409)
       s.checkOff = { value: body.value, rev: body.ifRev + 1 }
       return json({ key: 't:check_off', ...s.checkOff })
+    }
+    if (url.pathname === '/api/settings/brand/im%3Avector%3Aon' && method === 'PUT') {
+      if (TOKEN_OF[token ?? ''] !== 'm_sam' || body.ifRev !== (s.vectorOn?.rev ?? 0)) return json({ error: { code: 'conflict' } }, 409)
+      s.vectorOn = { value: body.value, rev: body.ifRev + 1 }
+      return json({ key: 'im:vector:on', ...s.vectorOn })
     }
     if (url.pathname === '/api/usage') return json({ ...(s.monthKey === null ? {} : { monthKey: s.monthKey ?? '2026-12' }), cap: { minor: s.capMinor ?? 20000, currency: 'USD' }, total: { minor: s.spentMinor ?? 0, currency: 'USD' } })
     if (url.pathname === '/api/chats' && method === 'GET') {
@@ -1385,6 +1392,20 @@ describe('the baseline\'s harness faults', () => {
     srv.s.checkOff = { value: 'stripe', rev: 8 }
     await (await target.seed([], { caseId: 'T17', rep: 1, canary: 'c' })).reset()
     expect(srv.s.checkOff).toEqual({ value: 'stripe', rev: 8 })
+  })
+  it('I12: the vector model is on for the case only, put back at the reset or at a close before it', async () => {
+    const srv = server()
+    const target = make(srv, new FakeDoor())
+    const i12 = IMAGE_CASES.find((c) => c.id === 'I12')!
+    const run = { caseId: i12.id, rep: 1, canary: 'c', vectorModel: i12.vectorModel }
+    const session = await target.seed([], run)
+    expect(srv.s.vectorOn).toEqual({ value: 'on', rev: 1 })
+    await session.reset()
+    expect(srv.s.vectorOn).toEqual({ value: null, rev: 2 })
+    await target.seed([], { ...run, rep: 2 })
+    expect(srv.s.vectorOn).toEqual({ value: 'on', rev: 3 })
+    await target.close!()
+    expect(srv.s.vectorOn).toEqual({ value: null, rev: 4 })
   })
   // A cancel's close comes before the reset: Stripe would stay out of every later store check.
   it("a close before the reset puts T18's setting back, then gives the lease back, even when putting it back fails", async () => {

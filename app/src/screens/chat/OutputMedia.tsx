@@ -97,7 +97,7 @@ export function OutputMedia({ files, places = [], downloads = false, onUnshown, 
   const grid = made.length > 0 || pictures.length > (downloads ? 0 : 1)
   const items: (LargeMedia & { fileId: string })[] = [
     ...places.flatMap(p => (p.state === 'ready' ? inline(p.file).map(m => ({
-      ...viewed(m), kind: 'image' as const, note: `${shapeWords(p.width, p.height)} · ${p.file.image.model}`, ...(onEdit ? { edit: () => onEdit(p.file) } : {}),
+      ...viewed(m), kind: m.kind === 'svg' ? 'svg' as const : 'image' as const, note: `${shapeWords(p.width, p.height)} · ${p.file.image.model}`, ...(onEdit ? { edit: () => onEdit(p.file) } : {}),
     })) : [])),
     ...[...pictures, ...videos].map(m => (m.kind === 'video' ? { ...viewed(m), kind: m.kind, contentType: m.contentType, ...(large?.fileId === m.fileId ? large.from : {}) } : { ...viewed(m), kind: m.kind })),
   ]

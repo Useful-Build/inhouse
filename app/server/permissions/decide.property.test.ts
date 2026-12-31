@@ -56,11 +56,15 @@
 //       no one to ask (a system routine) is refused.
 // I4, I6, I12 and I13 are about grants, so they now read "never runs on a grant"; I2, I7, I10 and I14 hold for every
 // call but a switched-On one, which I20 to I22 cover.
+// An Admin's Always allow for the whole workspace (`ANY_SCOPE`) is no person's and no routine's grant: it covers every scope
+// and origin, a routine's included. I4, I12 and I13 are about the other grants, so they hold with it left out, and:
+//  I23. it runs any call no guardrail holds back, whoever asks, from any origin and routine, on any scope, before any other
+//      grant; any guardrail still makes it exact.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { CEILING_OPERATIONS } from '../../shared/packs/installed.ts'
 import { decideCore } from './decide.ts'
-import { POLICY_REV } from './policy.ts'
+import { ANY_SCOPE, POLICY_REV } from './policy.ts'
 import { resolve } from './resolve.ts'
 import { OPS, ROUTINE_A, ROUTINE_B, RUSH_TAGS, SHA_2, VIP_TAGS, type Ceilings, ceilingsArb, ctxArb, grantArb, policyRevArb, recordsArb, unitsArb } from './test-arbitraries.ts'
 import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from './types.ts'
@@ -116,14 +120,18 @@ function routineOk(g: GrantFacts, ctx: Pick<DecideCtx, 'origin' | 'routine'>): b
  */
 const ceilingOf = (f: DecideFacts, r: Resolved): CeilingFacts | null | undefined =>
   r.operation === 'mcp.tool.call' || r.operation === 'purchase_order.create' ? null : f.ceiling[r.operation]
+/** An Admin's Always allow for the workspace: the brand's, on any scope and from any origin. */
+const forAll = (g: GrantFacts) => g.holder === 'brand' && g.scopeKey === ANY_SCOPE && (g.routine ?? null) === null
+/** The facts without it, for what holds of people's and routines' own grants. */
+const ownOnly = (f: DecideFacts): DecideFacts => ({ ...f, grants: f.grants.filter(g => !forAll(g)) })
 /** I1's reference: which grants cover this action for this asker, from this origin. */
 function covering(f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>): GrantFacts[] {
   const c = ceilingOf(f, r)
   if (!c) return []
   return f.grants.filter(g => {
     const holderOk = g.holder === 'brand' ? g.grantedRole === 'admin' : g.holder === `member:${asker.memberId}` && rank(asker.role) >= rank(g.grantedRole)
-    return holderOk && routineOk(g, ctx) && g.revokedAtMs === null && g.accountId === r.accountId && g.accountGen === r.accountGen &&
-      g.operation === r.operation && g.scopeKey === r.scopeKey && g.ceilingRev === c.loweredRev &&
+    return holderOk && (forAll(g) || (g.scopeKey === r.scopeKey && routineOk(g, ctx))) && g.revokedAtMs === null && g.accountId === r.accountId && g.accountGen === r.accountGen &&
+      g.operation === r.operation && g.ceilingRev === c.loweredRev &&
       g.policyRev === POLICY_REV && r.policyRev === POLICY_REV
   })
 }
@@ -212,8 +220,9 @@ describe('decideCore', () => {
     if (ctx.asker !== null) expect(v.verdict).not.toBe('refuse')
   })
 
-  test.prop([caseArb])('I4: a routine runs only under its own routine\'s grant at its current instruction', ({ r, ctx, f }) => {
+  test.prop([caseArb])('I4: a routine runs only under its own routine\'s grant at its current instruction', ({ r, ctx, f: all }) => {
     fc.pre(ctx.origin === 'routine')
+    const f = ownOnly(all)
     const v = decideCore(f, ctx, r)
     const grant = grantOf(v)
     if (grant !== null) {
@@ -226,8 +235,9 @@ describe('decideCore', () => {
     expect(grantOf(decideCore(f, { ...ctx, routine: undefined }, r))).toBeNull()
   })
 
-  test.prop([caseArb])('I12: a changed instruction ends the grant', ({ r, ctx, f }) => {
+  test.prop([caseArb])('I12: a changed instruction ends the grant', ({ r, ctx, f: all }) => {
     fc.pre(ctx.origin === 'routine' && !!ctx.routine)
+    const f = ownOnly(all)
     const call = ctx.routine!
     const v = decideCore(f, ctx, r)
     // The routine's instruction changes: its digest is another one. No grant made under the old one runs the call.
@@ -241,7 +251,8 @@ describe('decideCore', () => {
     expect(grantOf(decideCore(old, { ...ctx, routine: changed }, r))).toBeNull()
   })
 
-  test.prop([caseArb])('I13: another routine, a chat or a job never uses a routine\'s grant; a person\'s grant never runs a routine', ({ r, ctx, f }) => {
+  test.prop([caseArb])('I13: another routine, a chat or a job never uses a routine\'s grant; a person\'s grant never runs a routine', ({ r, ctx, f: all }) => {
+    const f = ownOnly(all)
     const routineGrants = { ...f, grants: f.grants.filter(g => g.routine) }
     // From a chat or a job, routine grants cover nothing.
     for (const origin of ['chat', 'job'] as const) expect(grantOf(decideCore(routineGrants, { ...ctx, origin, routine: null }, r))).toBeNull()
@@ -253,6 +264,22 @@ describe('decideCore', () => {
     // A person's grants never run a routine's call.
     const persons = { ...f, grants: f.grants.filter(g => !g.routine) }
     expect(grantOf(decideCore(persons, { ...ctx, origin: 'routine', routine: mine }, r))).toBeNull()
+  })
+
+  test.prop([caseArb])('I23: the workspace\'s Always allow runs any call no guardrail holds back, before any other grant', ({ r, ctx, f }) => {
+    const c = ceilingOf(f, r)
+    fc.pre(!!c && ctx.asker !== null)
+    const level: GrantFacts = {
+      id: 'pg_zLevel', holder: 'brand', accountId: r.accountId, accountGen: r.accountGen, operation: r.operation, scopeKey: ANY_SCOPE, perDay: 1,
+      unitsMax: c!.unitsMax, policyRev: POLICY_REV, grantedRole: 'admin', ceilingRev: c!.loweredRev, revokedAtMs: null,
+    }
+    const facts = { ...f, grants: [...ownOnly(f).grants, level] }
+    for (const origin of ['chat', 'job', 'routine'] as const) for (const routine of [null, ROUTINE_A]) {
+      const v = decideCore(facts, { ...ctx, origin, routine }, r)
+      if (!enabled(f, r) || !withinCeiling(f, r)) expect(v.verdict).toBe('refuse')
+      else if (guardrailed(f, r) || (ctx.asker!.role === 'member' && !r.memberMay)) expect(v.verdict).toBe('exact')
+      else if (r.policyRev === POLICY_REV) expect(v).toEqual({ verdict: 'run', grantId: level.id })
+    }
   })
 
   test.prop([caseArb])('I14: an excluded kind (money, customer, destructive, access, connected tool, bulk) never gets a routine grant or its offer', ({ r, ctx, f }) => {
@@ -399,6 +426,8 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
     accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
     writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64), inputSchema: { type: 'object' } }],
   }],
+  largestPriceDrop: 50,
+  discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
   ...over,
 })
 const validArgs = {
@@ -416,6 +445,18 @@ const validArgs = {
   'shopify.product.resume_selling': { productId: 'gid://shopify/Product/5', status: 'ACTIVE' },
   'shopify.order.hold': { orderId: 'gid://shopify/Order/42', reason: 'oversold' },
   'shopify.order.release_hold': { orderId: 'gid://shopify/Order/42' },
+  'shopify.order.cancel': { orderId: 'gid://shopify/Order/42', reason: 'customer', restock: false, notifyCustomer: false },
+  'shopify.discount.create': { code: 'WINTER1', percentOff: 1, endsAt: '2027-01-31T23:59:00+01:00', usageLimit: 100 },
+  'shopify.discount.end': { code: 'WINTER1' },
+  'shopify.product.change_prices': { currency: 'USD', products: [{ productId: 'gid://shopify/Product/5', variants: [{ variantId: 'gid://shopify/ProductVariant/7', price: { from: 200, to: 150 } }] }] },
+  'shopify.product.edit_text': { productId: 'gid://shopify/Product/5', title: { from: 'Mug', to: 'Tall mug' } },
+  'shopify.collection.add_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
+  'shopify.collection.remove_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
+  'shopify.return.approve': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1' },
+  'shopify.return.decline': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1', reason: 'final_sale' },
+  'shopify.return.process': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1', locationId: 'gid://shopify/Location/6', units: 1 },
+  'shopify.fulfillment.create': { orderId: 'gid://shopify/Order/42' },
+  'shopify.fulfillment.update_tracking': { orderId: 'gid://shopify/Order/42', tracking: { number: 'TRK1' } },
   // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
   'purchase_order.create': { supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2027-01-15', lines: [{ variantId: 'gid://shopify/ProductVariant/7', sku: null, title: 'Mug', quantity: 1, unitCost: 1 }] },

@@ -91,8 +91,11 @@ export const turnFileOf = (r: TurnFileRow): TurnFile =>
 /** A turn's outputs and their previews, pending ones at their declared size: what the answer's total counts. */
 const ANSWER_BYTES = "COALESCE((SELECT SUM(bytes + COALESCE(preview_bytes, 0)) FROM chat_files WHERE turn_id = ? AND kind = 'output'), 0)"
 
-/** The pictures image models made since a moment, by when their places were taken. */
-const AI_MADE = '(SELECT COUNT(*) FROM chat_files WHERE ai_model IS NOT NULL AND created_at_ms >= ?)'
+/**
+ * The pictures image models made since a moment, by when their places were taken. One that is owed (`oweImage`) holds no
+ * place: the call that fetches it again takes one for it, so it is counted once, when it reaches a chat.
+ */
+const AI_MADE = '(SELECT COUNT(*) FROM chat_files WHERE ai_model IS NOT NULL AND ai_source IS NULL AND created_at_ms >= ?)'
 
 /**
  * A row that already holds `path` for this turn: the chat's current saved file, or a pending output of the turn begun
@@ -186,6 +189,42 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
       return (r?.meta.changes ?? 0) === slots.length
     },
 
+    /**
+     * Turns a picture's place into one that is owed: the model was paid and the picture never reached the chat. The row
+     * stays pending, off its turn (it counts toward no answer's files and no day's pictures), with the address the picture
+     * can still be fetched from and `ask`, what was asked for it. `sinceMs`: when it was first made, which a later call
+     * that fails to fetch it must not move. `tries`: how often fetching it again has failed. `name` and `path`: the
+     * place's own, less the ending `completeOutput` may have given them, as an owed place has no bytes to say its type.
+     * False when the place is gone.
+     */
+    async oweImage(id: string, owed: { source: string; ask: string; sinceMs: number; tries: number; name: string; path: string }): Promise<boolean> {
+      const [r] = await runBatch(db, [stmt(
+        `UPDATE chat_files SET ai_source = ?, ai_ask = ?, ai_tries = ?, created_at_ms = ?, name = ?, path = ?, turn_id = NULL, bytes = 0, sha256 = '', content_type = '', width = NULL, height = NULL
+         WHERE id = ? AND state = 'pending'`,
+        owed.source, owed.ask, owed.tries, owed.sinceMs, owed.name, owed.path, id,
+      )])
+      return (r?.meta.changes ?? 0) === 1
+    },
+
+    /**
+     * Takes the chat's oldest owed picture that was asked for as `ask` and made since `sinceMs`, for the place `intoId`.
+     * The place gets the name and path that picture's place had: the name the person saw where it stayed empty, and asks
+     * for it again by. The owed row goes in the same batch, so two calls at one moment can't both fetch the same
+     * picture. Its address, when it was made, how often fetching it again has failed, and that name and path; null when
+     * none is owed.
+     */
+    async takeOwed(chatId: string, ask: string, sinceMs: number, intoId: string): Promise<{ source: string; sinceMs: number; tries: number; name: string; path: string } | null> {
+      const oldest = `SELECT id FROM chat_files WHERE chat_id = ? AND ai_ask = ? AND ai_source IS NOT NULL AND created_at_ms >= ? AND state = 'pending' AND turn_id IS NULL
+           ORDER BY created_at_ms, id LIMIT 1`
+      const which = [chatId, ask, sinceMs] as const
+      const [, taken] = await runBatch(db, [
+        stmt(`UPDATE chat_files SET (name, path) = (SELECT name, path FROM chat_files WHERE id = (${oldest})) WHERE id = ? AND state = 'pending' AND EXISTS (${oldest})`, ...which, intoId, ...which),
+        stmt(`DELETE FROM chat_files WHERE id = (${oldest}) RETURNING ai_source, created_at_ms, ai_tries, name, path`, ...which),
+      ])
+      const r = (taken?.results as { ai_source: string; created_at_ms: number; ai_tries: number | null; name: string; path: string }[] | undefined)?.[0]
+      return r === undefined ? null : { source: r.ai_source, sinceMs: r.created_at_ms, tries: r.ai_tries ?? 0, name: r.name, path: r.path }
+    },
+
     /** How many pictures the brand's models made since `dayFrom`, the ones being made now included. */
     async imagesMadeSince(dayFrom: number): Promise<number> {
       return (await first<{ n: number }>(db, stmt(`SELECT ${AI_MADE} AS n`, dayFrom)))?.n ?? 0
@@ -211,11 +250,12 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
-     * The reserved output's bytes are in R2: its type, size and hash, and a made picture's pixels (still `pending`). False when no pending row of that
+     * The reserved output's bytes are in R2: its type, size and hash, and a made picture's pixels and
+     * its name and path, now that its type gives them their ending (still `pending`). False when no pending row of that
      * id was there to change (the sweep expired it, or a purge deleted it, while the bytes were written).
      */
-    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string; width?: number; height?: number }): Promise<boolean> {
-      const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ?, width = ?, height = ? WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, f.width ?? null, f.height ?? null, id)])
+    async completeOutput(id: string, f: { contentType: string; bytes: number; sha256: string; width?: number; height?: number; name?: string; path?: string }): Promise<boolean> {
+      const [r] = await runBatch(db, [stmt("UPDATE chat_files SET content_type = ?, bytes = ?, sha256 = ?, width = ?, height = ?, name = COALESCE(?, name), path = COALESCE(?, path) WHERE id = ? AND state = 'pending'", f.contentType, f.bytes, f.sha256, f.width ?? null, f.height ?? null, f.name ?? null, f.path ?? null, id)])
       return (r?.meta.changes ?? 0) === 1
     },
 

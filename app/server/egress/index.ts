@@ -26,6 +26,7 @@ import { gatewayUpstream, hasDirectRoute, imageUpstream, scriptedImageUpstream, 
 import { handleHub, HUB_MAX_BODY_BYTES, HUB_PATH, hubCaptureSource, hubListCapture, hubRouteDeps, hubUnlisted, isolateTurnCache, type HubListCapture, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, actionsUnknownTool, approvalsWiring, handleActions, runOf } from './actions.ts'
 import { captureListParts, ListCaptureMemo } from './list-capture.ts'
+import { readActingAhead } from './acting-ahead.ts'
 import { memberStore } from '../db/members.ts'
 import { settingStore } from '../db/settings.ts'
 import { recordToolsLeftOut } from '../db/tool-connections.ts'
@@ -33,6 +34,7 @@ import { actingMemberFor } from '../routines/acting.ts'
 import { memoryStore } from '../mcp/tools/memory/store.ts'
 import { othersRead } from '../slack/shared.ts'
 import { storeCheckBudget } from './read-budget.ts'
+import { customerDetailsGate } from './customer-details.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, parseJson, readCapped, RUN_TOKEN_HEADER } from './http.ts'
@@ -323,6 +325,10 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     const copy = request.clone() as unknown as Request
     return capturedHub(await handleHub(withoutToken(request), grant, hub), copy, grant, d, opts)
   }
+  // Any other call of a turn reads its acting member ahead of its first tool call (acting-ahead.ts). Never this call's
+  // failure: unread, the tool call reads it as before.
+  const ahead = d.hub !== undefined ? readActingAhead(grant, d.hub) : null
+  if (ahead !== null) d.waitUntil(ahead.catch((err: unknown) => d.log({ event: 'egress_acting_ahead_failed', error: safeError(err), runner: d.runner })))
   if (actions !== undefined) {
     const copy = request.clone() as unknown as Request
     const res = await handleActions(withoutToken(request), grant, actions)
@@ -468,7 +474,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // With the leak guard's reads over the same taint store the capture writes (taint.ts).
     // With the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
-    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc }, readBudget: storeCheckBudget(env.DB), media: (grant, connection, media) => saveToolMedia(grant, connection, media, mediaDeps), quote: quoteKeeper((turnId, quote) => rpc.keepQuote(turnId, quote)) },
+    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc }, readBudget: storeCheckBudget(env.DB), media: (grant, connection, media) => saveToolMedia(grant, connection, media, mediaDeps), quote: quoteKeeper((turnId, quote) => rpc.keepQuote(turnId, quote)), customers: customerDetailsGate(env.DB) },
     actions,
     waitUntil: p => ctx.waitUntil(p),
     traceSink: spanSink(env, p => ctx.waitUntil(p)),

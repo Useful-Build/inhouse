@@ -16,12 +16,17 @@ import * as D from './documents'
 import { shopifyReadProvider } from './read-provider'
 import { shopifyConnector } from './route'
 import { currencyExponent } from './shape'
+import { collectionGet, collectionGetParser } from './tools/collection-get'
+import { collectionsSearch, collectionsSearchParser } from './tools/collections-search'
+import { discountsSearch, discountsSearchParser } from './tools/discounts-search'
 import { figuresRefundsPage, figuresRefundsPageParser } from './tools/figures-refunds-page'
 import { figuresSalesPage, figuresSalesPageParser } from './tools/figures-sales-page'
 import { figuresWaitingPage, figuresWaitingPageParser } from './tools/figures-waiting-page'
 import { inventoryLevelsGet, inventoryLevelsGetParser } from './tools/inventory-levels-get'
 import { orderGet, orderGetParser } from './tools/order-get'
+import { orderTrackingGet, orderTrackingGetParser } from './tools/order-tracking-get'
 import { ordersSearch, ordersSearchParser } from './tools/orders-search'
+import { productGet, productGetParser } from './tools/product-get'
 import { productsSearch, productsSearchParser } from './tools/products-search'
 import { refundsSearch, refundsSearchParser } from './tools/refunds-search'
 import { returnsSearch, returnsSearchParser } from './tools/returns-search'
@@ -37,10 +42,15 @@ export type ToolSpec = { tool: ToolDef<any>; operation: keyof typeof D.TOOL_OPER
 export const TOOLS: Record<string, ToolSpec> = {
   orders_search: { tool: ordersSearch, operation: 'OrdersSearch', parser: ordersSearchParser },
   order_get: { tool: orderGet, operation: 'OrderGet', parser: orderGetParser },
+  order_tracking_get: { tool: orderTrackingGet, operation: 'OrderTrackingGet', parser: orderTrackingGetParser },
   refunds_search: { tool: refundsSearch, operation: 'RefundsSearch', parser: refundsSearchParser },
   returns_search: { tool: returnsSearch, operation: 'ReturnsSearch', parser: returnsSearchParser },
   products_search: { tool: productsSearch, operation: 'ProductsSearch', parser: productsSearchParser },
   inventory_levels_get: { tool: inventoryLevelsGet, operation: 'InventoryLevelsGet', parser: inventoryLevelsGetParser },
+  product_get: { tool: productGet, operation: 'ProductGet', parser: productGetParser },
+  collections_search: { tool: collectionsSearch, operation: 'CollectionsSearch', parser: collectionsSearchParser },
+  collection_get: { tool: collectionGet, operation: 'CollectionGet', parser: collectionGetParser },
+  discounts_search: { tool: discountsSearch, operation: 'DiscountsSearch', parser: discountsSearchParser },
   figures_sales_page: { tool: figuresSalesPage, operation: 'FiguresSalesPage', parser: figuresSalesPageParser },
   figures_refunds_page: { tool: figuresRefundsPage, operation: 'FiguresRefundsPage', parser: figuresRefundsPageParser },
   figures_waiting_page: { tool: figuresWaitingPage, operation: 'FiguresWaitingPage', parser: figuresWaitingPageParser },
@@ -61,12 +71,15 @@ export function signInClient(upstream: Upstream, nowMs: () => number = () => STA
     readProvider: shopifyReadProvider,
     scopesFor: async id => (id === shopifyConnector.accountId ? shopifyConnector.scopes : null),
   })
-  const client: ShopifyReadClient = {
-    graphql: (document, variables, apiVersion) =>
-      core.query({ accountId: shopifyConnector.accountId, document, variables, apiVersion: apiVersion ?? D.SHOPIFY_API_VERSION }),
-  }
-  return { client, core }
+  return { client: coreClient(core), core }
 }
+
+/** A read client over `core`, as signin.ts builds one. `customerDetails`: the registry's word for the call (registry.ts `runTool`). */
+export const coreClient = (core: SignInCore, customerDetails = false): ShopifyReadClient => ({
+  graphql: (document, variables, apiVersion) =>
+    core.query({ accountId: shopifyConnector.accountId, document, variables, apiVersion: apiVersion ?? D.SHOPIFY_API_VERSION }),
+  protectedRead: (name, args) => core.protectedRead({ accountId: shopifyConnector.accountId, name, args, apiVersion: D.SHOPIFY_API_VERSION, customerDetails }),
+})
 
 export const fakeClient = (dataset: unknown = handDataset, options: ShopifyUpstreamOptions = {}) =>
   signInClient(createShopifyUpstream(dataset, options)).client
@@ -198,6 +211,10 @@ export const WORST_SKU = 'S'.repeat(64)
 
 const worstVariant = (i: number) => `gid://shopify/ProductVariant/${'9'.repeat(17)}${String(i).padStart(3, '0')}`
 
+const WORST_PRODUCT = `gid://shopify/Product/${'9'.repeat(20)}`
+const WORST_COLLECTION = `gid://shopify/Collection/${'9'.repeat(20)}`
+const collectionNode = () => ({ id: WORST_COLLECTION, title: W.str(CAPS.title), handle: W.str(CAPS.handle), productsCount: { count: 2147483647 }, sources: [{ id: 'gid://shopify/CollectionConditionsSource/1', shareable: false, targetType: 'PRODUCTS', inclusion: { conditions: [] }, exclusion: null }] })
+
 /** The maximal input and upstream data per tool. */
 export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
   orders_search: {
@@ -235,6 +252,29 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
             },
             refunds: rep(L.orderGet.refunds + 1, () => refundNode(L.orderGet.refundLines)),
             returns: { nodes: rep(L.orderGet.returns, () => returnNode(L.orderGet.returnLines)), pageInfo: more },
+          },
+        ],
+      },
+    },
+  },
+  order_tracking_get: {
+    input: { name: WORST_NAME },
+    data: {
+      orders: {
+        nodes: [
+          {
+            id: W.id,
+            name: WORST_NAME,
+            cancelledAt: W.instant,
+            displayFulfillmentStatus: W.enum,
+            fulfillments: rep(L.orderTracking.shipments + 1, () => ({
+              createdAt: W.instant,
+              status: W.enum,
+              displayStatus: W.enum,
+              estimatedDeliveryAt: W.instant,
+              // Exactly at its cap: a longer number is left out whole.
+              trackingInfo: rep(L.orderTracking.tracking + 1, () => ({ company: W.str(CAPS.carrier), number: '🏕'.repeat(CAPS.trackingNumber / 4) })),
+            })),
           },
         ],
       },
@@ -288,6 +328,42 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           },
         })),
         pageInfo: page,
+      },
+    },
+  },
+  product_get: {
+    input: { productId: WORST_PRODUCT },
+    data: {
+      shop: { currencyCode: 'USD' },
+      products: {
+        nodes: [{
+          id: WORST_PRODUCT,
+          title: W.str(CAPS.fullTitle),
+          status: W.enum,
+          descriptionHtml: W.str(CAPS.description),
+          // Short enough that all of them fit the shared cap, so the list really reaches its length.
+          tags: rep(L.productGet.tags + 1, () => '🏕'.repeat(5)),
+          seo: { title: W.str(CAPS.fullTitle), description: W.str(CAPS.seoDescription) },
+          media: { nodes: rep(L.productGet.images, () => ({ alt: W.str(CAPS.imageAlt), preview: { image: { url: W.str(CAPS.imageUrl) } } })), pageInfo: more },
+          variants: {
+            nodes: rep(L.productGet.variants, () => ({
+              id: `gid://shopify/ProductVariant/${'9'.repeat(20)}`, sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), price: '-90071992547409.91', compareAtPrice: '-90071992547409.91',
+            })),
+            pageInfo: page,
+          },
+        }],
+      },
+    },
+  },
+  collections_search: {
+    input: { first: L.collectionsSearch.maxFirst },
+    data: { collections: { nodes: rep(L.collectionsSearch.maxFirst, collectionNode), pageInfo: page } },
+  },
+  collection_get: {
+    input: { collectionId: WORST_COLLECTION },
+    data: {
+      collections: {
+        nodes: [{ ...collectionNode(), products: { nodes: rep(L.collectionGet.products, () => ({ id: W.id, title: W.str(CAPS.title), status: W.enum })), pageInfo: page } }],
       },
     },
   },
@@ -361,6 +437,21 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           inventoryLevels: { nodes: rep(L.stock.levels, () => ({ quantities: [{ name: 'incoming', quantity: W.int }] })), pageInfo: { hasNextPage: false } },
         },
       })),
+    },
+  },
+  discounts_search: {
+    input: { first: L.discountsSearch.maxFirst },
+    data: {
+      discountNodes: {
+        nodes: rep(L.discountsSearch.maxFirst, () => ({
+          discount: {
+            __typename: 'DiscountCodeBasic', status: 'SCHEDULED', startsAt: W.instant, endsAt: W.instant, usageLimit: 2147483647, appliesOncePerCustomer: false,
+            asyncUsageCount: 2147483647, codesCount: { count: 2147483647 }, codes: { nodes: [{ code: W.str(CAPS.discountCode) }] },
+            customerGets: { value: { amount: { amount: '90071992547409.91', currencyCode: 'USD' } } },
+          },
+        })),
+        pageInfo: page,
+      },
     },
   },
   inventory_levels_get: {

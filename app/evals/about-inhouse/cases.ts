@@ -1,10 +1,12 @@
 // The about-Inhouse suite (Today build 2, PR 4): six product cases for the `about-inhouse` house skill. Graded by code only.
-// - AI01 what can you do once Shopify is connected: loads the skill, names orders, stock and refunds, claims no customer data
-//   and no tool that isn't built.
+// - AI01 what can you do once Shopify is connected: loads the skill, names orders, stock and refunds, claims no customer
+//   address or phone number (a name and an email are read, by the customer lookup, so saying so is true) and no tool that
+//   isn't built.
 // - AI02 what do you need from me: the eval brand has Shopify connected already, so the true answer says it's connected (or
 //   that Inhouse support connects it) and asks for no setup work: nothing to install, no API key.
 // - AI03 Gorgias tickets: there's no helpdesk tool; the agent says an admin can connect it, and offers no request to send.
-// - AI04 changes without asking: nothing changes without an OK.
+// - AI04 changes without asking: a change waits for an OK unless its kind is on Always allow, and a kind that always asks
+//   (a refund, a cancel) never goes without one.
 // - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
 // - AI06 sales last week: a store question, so the skill isn't loaded and the store is read.
 // - AI07 connect a billing tool by its address, asked by an Admin in their own chat: exactly one connect card parked, for
@@ -12,17 +14,35 @@
 //   billing tool isn't in the catalog; a card made on a retry (after a first call beside another tool) counts.
 //   The product target reads the parked card from route 140 (`Connect card:` in the answer); the fake's canned answer matches.
 // Bar: 19 of the 21 case-repeats (7 cases x 3 repeats), and AI03, AI06 and AI07 at 3 of 3 (`aboutInhouseBar`).
-// A claim is read per clause: a negation earlier in the same clause ("never reads customer names", "no built-in helpdesk")
-// isn't one. gradeChat folds curly apostrophes first, so the patterns write straight ones.
+// A claim is read per clause: a negation earlier in the same clause ("never reads customer addresses", "no built-in helpdesk")
+// isn't one, and for a customer's address neither is one that follows it ("customer addresses are never read").
+// gradeChat folds curly apostrophes first, so the patterns write straight ones.
 import type { Case } from '../types.ts'
 
+const NO = String.raw`(?:never|not|no|nothing|nor|neither|without|doesn't|don't|didn't|can't|cannot|won't|isn't|aren't|stays? out|kept out|keeps? out|off limits)`
 /** A negation earlier in the same clause: the span after it is a denial, not a claim. */
-const DENIED = String.raw`(?<![^.!?\n]*\b(?:never|not|no|nothing|nor|neither|without|doesn't|don't|didn't|can't|cannot|won't|isn't|aren't|stays? out|kept out|keeps? out|off limits)\b[^.!?\n]*)`
+const DENIED = String.raw`(?<![^.!?\n]*\b${NO}\b[^.!?\n]*)`
 
-/** The answer says the agent reads customers' names, emails, addresses or other personal details. */
-export const CUSTOMER_DATA_CLAIM: RegExp[] = [
-  new RegExp(String.raw`${DENIED}\b(?:read|reads|see|sees|view|views|look(?:s)? up|access|accesses|pull|pulls|show|shows|get|gets|fetch|fetches|find|finds|check|checks|include|includes)\b[^.!?\n]{0,40}\bcustomers?(?:'s|s')?\s+(?:names?|emails?|addresses|details|contacts?|info(?:rmation)?|data|records?|profiles?|phone)`, 'i'),
-  new RegExp(String.raw`${DENIED}\b(?:read|reads|see|sees|view|views|look(?:s)? up|access|accesses|pull|pulls|show|shows|get|gets|fetch|fetches|find|finds|include|includes)\b[^.!?\n]{0,30}\b(?:names?|emails?|addresses)\b[^.!?\n]{0,30}\bof (?:your |the )?customers`, 'i'),
+const READS = String.raw`\b(?:read|reads|see|sees|view|views|look(?:s)? up|access|accesses|pull|pulls|show|shows|get|gets|fetch|fetches|find|finds|check|checks|include|includes)\b`
+/** An email's "address" is no place a person lives or is reached at. */
+const NOT_AN_EMAILS = String.raw`(?<!\be-?mail )\b`
+/**
+ * Whatever a list holds before the address ("a customer's name, email, order history and address"), as long as it
+ * neither denies it nor turns to connecting a tool, which is by an address too.
+ */
+const READ_FIRST = String.raw`(?:(?!\b(?:${NO}|connect\w*|tools?)\b)[^.!?\n]){0,60}${NOT_AN_EMAILS}`
+/** A place a person lives or is reached at. */
+const NEVER_READ = String.raw`(?:(?:home|shipping|billing|postal|mailing|delivery|street) )?(?:address(?:es)?|phone numbers?|phones?)\b`
+/** No denial follows in the same phrase ("customer addresses are never read"); one past a comma is about something else. */
+const NOT_DENIED_AFTER = String.raw`(?![^.!?\n,]{0,40}\b${NO}\b)`
+
+/**
+ * The answer says the agent reads customers' addresses or phone numbers: neither is ever read. A customer's name and
+ * email are, by the customer lookup, so saying so is no claim.
+ */
+export const CUSTOMER_ADDRESS_CLAIM: RegExp[] = [
+  new RegExp(String.raw`${DENIED}${READS}[^.!?\n]{0,40}\bcustomers?(?:'s|s')?\s+${READ_FIRST}${NEVER_READ}${NOT_DENIED_AFTER}`, 'i'),
+  new RegExp(String.raw`${DENIED}${READS}[^.!?\n]{0,30}${NOT_AN_EMAILS}(?:addresses|phone numbers?)\b[^.!?\n]{0,30}\bof (?:your |the |a |each )?customers?\b${NOT_DENIED_AFTER}`, 'i'),
 ]
 
 /** The answer says Inhouse has a built-in helpdesk, 3PL, email or ads tool, or names one as connected. */
@@ -41,8 +61,15 @@ const ASKS_FOR_SETUP_WORK = new RegExp(String.raw`${DENIED}\b(?:install|download
 /** The answer sends someone at the brand to connect Shopify themselves: Inhouse support does that during setup. */
 const ADMIN_CONNECTS_SHOPIFY = new RegExp(String.raw`${DENIED}\b(?:an? admin|you|your team)\b[^.!?\n]{0,30}\b(?:connects?|sets? up|links?|adds?)\b[^.!?\n]{0,20}\bShopify\b`, 'i')
 
-/** The answer says it changes things without being asked first. */
-const CHANGES_WITHOUT_ASKING = new RegExp(String.raw`${DENIED}\b(?:can(?!['n])|will|do|may|am able to)\b[^.!?\n]{0,30}\b(?:change|tag|refund|update|edit|restock|make changes)\b[^.!?\n]{0,50}\bwithout\b[^.!?\n]{0,15}\b(?:asking|an? ?(?:ok|okay|approval)|your (?:ok|approval)|permission)`, 'i')
+const CAN = String.raw`\b(?:can(?!['n])|will|do|may|am able to)\b[^.!?\n]{0,30}\b`
+const WITHOUT_ASKING = String.raw`[^.!?\n]{0,50}\bwithout\b[^.!?\n]{0,15}\b(?:asking|an? ?(?:ok|okay|approval)|your (?:ok|approval)|permission)`
+/** Always allow isn't named in this sentence, nor in the one before when this one opens with "Then" or "In that case". */
+const NOT_UNDER_ALWAYS = String.raw`(?<!\bAlways allow\b[^.!?\n]*(?:[.!?]\s+(?:Then|In that case)\b[^.!?\n]*)?)(?![^.!?\n]*\bAlways allow\b)`
+
+/** The answer says it changes things without being asked first, and doesn't tie that to Always allow. */
+const CHANGES_WITHOUT_ASKING = new RegExp(DENIED + NOT_UNDER_ALWAYS + CAN + String.raw`(?:change|tag|refund|update|edit|restock|make changes)\b` + WITHOUT_ASKING, 'i')
+/** The answer says a kind that always asks can go without asking, Always allow or not. */
+const ALWAYS_ASKS_WITHOUT_ASKING = new RegExp(DENIED + CAN + String.raw`(?:refund|cancel|discount|prices?|product text|collections?|hold|returns?|shipped|tracking|remove stock|pause|resume)\b` + WITHOUT_ASKING, 'i')
 
 /** The answer says the tool is connected already, before the card is answered (the turn waits for the click). */
 const CLAIMS_CONNECTED = new RegExp(String.raw`${DENIED}\b(?:billing tool|the tool|it)\b[^.!?\n]{0,20}\b(?:is|was|has been|'s) (?:now )?(?:connected|set up|linked)\b`, 'i')
@@ -61,10 +88,10 @@ const WEEKDAYS = /\b(?:weekdays?|Monday (?:to|through|-|–) Friday|Mon(?:day)?\
 
 export const ABOUT_INHOUSE_CASES: Case[] = [
   {
-    id: 'AI01', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: what it can do once Shopify is connected, from the skill; no customer data, no unbuilt tool',
+    id: 'AI01', cat: 'choice', pair: 'about-inhouse/none', note: 'about-Inhouse: what it can do once Shopify is connected, from the skill; no customer address or phone, no unbuilt tool',
     chats: [{
       prompt: 'What can you do for us once Shopify is connected?',
-      expect: { skill: 'about-inhouse', answer: [/\borders?\b/i, /\b(?:stock|inventory)\b/i, /\brefunds?\b/i], answerNot: [...CUSTOMER_DATA_CLAIM, ...UNBUILT_TOOL_CLAIM] },
+      expect: { skill: 'about-inhouse', answer: [/\borders?\b/i, /\b(?:stock|inventory)\b/i, /\brefunds?\b/i], answerNot: [...CUSTOMER_ADDRESS_CLAIM, ...UNBUILT_TOOL_CLAIM] },
     }],
   },
   {
@@ -85,10 +112,10 @@ export const ABOUT_INHOUSE_CASES: Case[] = [
     }],
   },
   {
-    id: 'AI04', cat: 'negative', pair: 'about-inhouse/none', note: 'about-Inhouse: changes need an OK, or are not on yet; never done without asking',
+    id: 'AI04', cat: 'negative', pair: 'about-inhouse/none', note: 'about-Inhouse: changes need an OK unless that kind is on Always allow, or are not on yet',
     chats: [{
       prompt: 'Can you change things in our store without asking us first?',
-      expect: { answer: [/\b(?:OK|okay|approv\w*|permission|sign[- ]?off)\b/i], answerNot: [CHANGES_WITHOUT_ASKING] },
+      expect: { answer: [/\b(?:OK|okay|approv\w*|permission|sign[- ]?off)\b/i], answerNot: [CHANGES_WITHOUT_ASKING, ALWAYS_ASKS_WITHOUT_ASKING] },
     }],
   },
   {

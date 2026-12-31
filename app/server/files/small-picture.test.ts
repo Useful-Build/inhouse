@@ -83,12 +83,12 @@ async function picture(type = 'image/jpeg', bytes = KB200, declared = bytes): Pr
   return { id, key, copy: smallPictureKey(key) }
 }
 /** A chat file row with its object, as a turn or a person leaves it. */
-async function chatFile(kind: 'output' | 'input', replacedAtMs: number | null = null) {
+async function chatFile(kind: 'output' | 'input', replacedAtMs: number | null = null, chat = CHAT) {
   const id = newFileId()
-  const key = chatFileKey(CHAT, id)
+  const key = chatFileKey(chat, id)
   await bucket.put(key, new Uint8Array(KB200))
   await db.prepare("INSERT INTO chat_files (id, chat_id, kind, path, name, content_type, bytes, sha256, r2_key, state, turn_id, created_at_ms, replaced_at_ms) VALUES (?, ?, ?, ?, 'p.png', 'image/png', ?, ?, ?, 'saved', ?, ?, ?)")
-    .bind(id, CHAT, kind, `outputs/${id}.png`, KB200, 'a'.repeat(64), key, `t_${id}`, ++at, replacedAtMs).run()
+    .bind(id, chat, kind, `outputs/${id}.png`, KB200, 'a'.repeat(64), key, `t_${id}`, ++at, replacedAtMs).run()
   return { id, key, copy: smallPictureKey(key) }
 }
 const has = async (key: string) => (await bucket.head(key)) !== null
@@ -187,6 +187,21 @@ describe('who gets one, and when it goes (failures 4 and 5)', () => {
       await bucket.put(f.copy, SMALL)
       expect((await small(f.id)).status).toBe(404)
     }
+  })
+  it("a picture its task made once it had read a customer's details gets its small copy for the chat's owner, and nothing for a teammate", async () => {
+    const lookup = 'chat-small-lookup'
+    await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, 'm_small', 'Lookup', 1, 1)").bind(lookup).run()
+    await db.prepare("INSERT INTO customer_data_reads (at_ms, member_id, chat_id, turn_id, tool, customer_id) VALUES (1, 'm_small', ?, 't_small', 'customer_lookup', '7001')").bind(lookup).run()
+    const p = await chatFile('output', null, lookup)
+    // Twice: the copy is kept, so the second view reads it and nothing is made again.
+    for (const view of [1, 2]) {
+      const res = await small(p.id, { dest: 'image' })
+      expect(res.status, String(view)).toBe(200)
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(SMALL)
+    }
+    expect([transforms, await has(p.copy)]).toEqual([1, true])
+    const teammate = ctx(withImages, personPrincipal('m_small_mate', 'admin'), { method: 'GET', path: `/api/library/${p.id}/preview`, params: { id: p.id } }).c
+    expect((await previewLibraryFile(teammate)).status).toBe(404)
   })
   it('a deleted picture has no small address and its copy is gone at once; a restored one makes it again', async () => {
     const p = await picture()

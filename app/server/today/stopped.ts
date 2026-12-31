@@ -52,8 +52,9 @@ export interface Restock { item: string; location: string; units: number; atMs: 
 export interface Restocked { added: number; unclear: number }
 
 /**
- * What fixes of returns that weren't restocked have added to stock in this store, newest first. The change can't name a
- * return, so the store lists the same returns as not restocked after it, and the next check finds them again.
+ * What fixes of returns that weren't restocked have added to stock in this store with a plain stock change, newest
+ * first. That change can't name a return, so the store lists the same returns as not restocked after it, and the next
+ * check finds them again. A fix that processes the return isn't listed: the store stops listing that return itself.
  */
 export const restocksSent = async (db: D1Database, shop: string, nowMs: number): Promise<Restock[]> => (await all<Omit<Restock, 'unclear'> & { unclear: number }>(db, stmt(
   `SELECT json_extract(args, '$.inventoryItemId') AS item, json_extract(args, '$.locationId') AS location, json_extract(args, '$.quantity') AS units, at_ms AS atMs, state = 'needs_check' AS unclear FROM (

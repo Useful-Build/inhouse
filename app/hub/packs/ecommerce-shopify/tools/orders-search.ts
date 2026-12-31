@@ -144,8 +144,8 @@ const describe = (window: string): string =>
   `(1 to ${L.maxFirst}, default ${L.defaultFirst}) and nextCursor; pass it as \`after\` with the same filters for the next page. A page can ` +
   'hold fewer than `first` orders, even none; keep paging while nextCursor is set. Each order: ' +
   'id, name (like #1001), processedAt, shippedAt (the first shipment; null when nothing has shipped), cancelled, test (true: a test order, not a real sale, so leave it out of totals), statuses, in minor units the current total, owed (still unpaid of that total; below 0 the store owes the customer) and refunded, item ' +
-  `count and up to ${L.lines} lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, ` +
-  'emails, phones and addresses are never available.'
+  `count and up to ${L.lines} lines (sku, quantity). Use order_get for one order's lines, refunds and returns. ` +
+  'Customer names and emails: customer_lookup only. Phones and addresses: never available.'
 
 export const ordersSearch: ToolDef<Input> = {
   name: 'orders_search',

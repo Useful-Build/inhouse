@@ -90,7 +90,7 @@ export function LikeGroup({ cards, hints, onOpenChat, onUpdate, onAnswered }: {
       <ul className="m-0 mt-2 list-none p-0">
         {cards.map(c => {
           const title = cardTitle(c), off = out.has(c.id), on = live(c)
-          const rows = c.detail ? detailRows(c.detail) : []
+          const rows = c.detail ? detailRows(c.detail, c) : []
           // The title names a single order; for several, only the row can tell this request from the next.
           const several = rows.filter(r => r.ref).length > 1
           const facts = [...rows.flatMap(r => [several ? r.ref : '', r.main, r.sub, r.amount]), ...plainLines(c).filter(l => !shared.includes(l)), c.detail?.note].filter(Boolean).join(', ')

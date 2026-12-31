@@ -73,6 +73,30 @@ test("Shopify's tool list: a member and an admin read each write's state, and on
   await off(request)
 })
 
+test('an Admin sets Always allow for a change that can take it, a Member reads it and is refused it, and one that always asks refuses it', async ({ request }) => {
+  const always = async (operation: string, who = admin) => {
+    const r = await call(request, who, 'GET', '/api/tools/shopify/tools')
+    expect(r.status, r.text).toBe(200)
+    return (r.json.writes as { operation: string; always: boolean }[]).find(w => w.operation === operation)!.always
+  }
+  const start = await rowOf(request, OP)
+  expectError(await put(request, member, OP, { ...values(), always: true, ifRev: start.rev }), 403, 'forbidden')
+  const on = await put(request, admin, OP, { ...values(), always: true, ifRev: start.rev })
+  expect(on.status, on.text).toBe(200)
+  expect(await always(OP, member)).toBe(true)
+  expectError(await put(request, member, OP, { ...values(), always: false, ifRev: on.json.rev }), 403, 'forbidden')
+  expect(await always(OP)).toBe(true)
+  const back = await put(request, admin, OP, { ...values(), always: false, ifRev: on.json.rev })
+  expect(back.status, back.text).toBe(200)
+  expect(await always(OP)).toBe(false)
+  for (const operation of ['shopify.refund.create', 'shopify.inventory.reduce', 'shopify.product.pause_selling', 'shopify.order.hold', 'shopify.order.cancel']) {
+    const { rev } = await rowOf(request, operation)
+    expectError(await put(request, admin, operation, { ...values(), always: true, ifRev: rev }), 400, 'invalid')
+    expect((await rowOf(request, operation)).rev, operation).toBe(rev)
+  }
+  await off(request)
+})
+
 test('a member is refused a change, and nothing changes', async ({ request }) => {
   const before = await rowOf(request, OP)
   expectError(await put(request, member, OP, { ...values(), ifRev: before.rev }), 403, 'forbidden')

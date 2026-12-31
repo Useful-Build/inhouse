@@ -13,6 +13,7 @@
 //  7. a picture is fetched from an address inside, over plain http, or with no record of it;
 //  8. a refusal of the account isn't kept, is kept for one bad prompt or a short outage, outlives a picture that worked, or
 //     carries the provider's own words.
+// A picture that was paid for and didn't reach the chat has its own file: owed.test.ts.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer } from '../do/brand-agent/ports.ts'
@@ -129,7 +130,7 @@ describe('a call that works (failures 1 and 5)', () => {
     expect(r.made.map(m => m.name)).toEqual(saved.map(x => x.name))
     for (const x of saved) {
       expect(x.path).toBe(`outputs/${x.name}`)
-      expect(x.name).toMatch(/^a-steel-bottle-on-wet-[0-9a-f]{6}-[123]\.jpg$/)
+      expect(x.name).toMatch(/^a-steel-bottle-on-wet-[0-9a-f]{6}-[123]\.png$/)
       const kept = await env.FILES.get(x.r2_key as string)
       // Byte for byte what the model sent: its own AI mark (C2PA, IPTC) is in there.
       expect(sent).toContain(dataUrl(new Uint8Array(await kept!.arrayBuffer())))
@@ -281,7 +282,7 @@ describe('failures (failures 1 and 3)', () => {
   })
   it.each([[402, 'setup'], [403, 'setup'], [429, 'busy'], [413, 'rejected'], [500, 'service']])('a %i answer reads as %s and is free', async (status, why) => {
     const w = world(async () => new Response('{}', { status }))
-    expect(madeOf(await makeImages(run(), ask(), w.d)).failed).toEqual([why])
+    expect(madeOf(await makeImages(run(), ask({ model: NANO }), w.d)).failed).toEqual([why])
     expect(booked(w)).toEqual([[0, false]])
   })
   it.each([
@@ -532,9 +533,9 @@ describe('a picture given by address (failure 7)', () => {
 })
 
 it('a name is the prompt\'s first words in plain letters, never a path', () => {
-  expect(pictureName('../../Crème brûlée: a "SPRING" hero, wide', 'abc123', 2, 'jpg')).toBe('cre-me-bru-le-e-abc123-2.jpg')
-  expect(pictureName('日本の茶碗', 'abc123', 1, 'png')).toBe('abc123-1.png')
-  expect(pictureName('x'.repeat(300), 'abc123', 1, 'png')).toBe(`${'x'.repeat(40)}-abc123-1.png`)
+  expect(pictureName('../../Crème brûlée: a "SPRING" hero, wide', 'abc123', 2)).toBe('cre-me-bru-le-e-abc123-2')
+  expect(pictureName('日本の茶碗', 'abc123', 1)).toBe('abc123-1')
+  expect(pictureName('x'.repeat(300), 'abc123', 1)).toBe(`${'x'.repeat(40)}-abc123-1`)
 })
 
 /** A grey PNG of this size. */
@@ -684,6 +685,18 @@ describe('what the chat is told', () => {
       { call: 'i_1', count: 3, width: 4, height: 5, notMade: [] }, { call: 'i_1', count: 3, width: 4, height: 5, notMade: [{ n: 2, name: expect.stringMatching(/-[0-9a-f]{6}-2$/) as string, why: 'service' }] },
     ])
   })
+  it('pictures made for a file of the answer say so in every word of their call, and no other call does', async () => {
+    const forFile = world(async (_b, _s, i) => (i === 1 ? new Response('down', { status: 503 }) : flux()))
+    await makeImages({ ...run(), forFile: true }, ask({ model: FLUX, count: 2 }), forFile.d)
+    expect(forFile.rpc.callsOf('imagesNoted').map(c => c.args[1])).toEqual([expect.objectContaining({ count: 2, notMade: [], forFile: true }), expect.objectContaining({ notMade: [expect.objectContaining({ n: 2 })], forFile: true })])
+    await lent('outputs/a.png', await picture())
+    const cut = world(async () => flux())
+    await removeBackgrounds({ ...run(), forFile: true }, ['outputs/a.png'], cut.d)
+    expect(cut.rpc.callsOf('imagesNoted').map(c => c.args[1])).toEqual([expect.objectContaining({ forFile: true })])
+    const own = world(async () => flux())
+    await makeImages(run(), ask({ model: FLUX }), own.d)
+    for (const c of own.rpc.callsOf('imagesNoted')) expect(c.args[1]).not.toHaveProperty('forFile')
+  })
   it('two calls of one answer: a failure has its place in its own call, the input it was of, and one name for the agent and the chat', async () => {
     for (const x of ['a', 'b', 'c']) await lent(`outputs/${x}.png`, await picture())
     const first = world(async (_b, _s, i) => (i === 0 ? refusedPrompt() : flux()))
@@ -751,7 +764,8 @@ describe('what is kept of a refusal (failure 8)', () => {
   it('one bad prompt, a full or failing service, and a Stop say nothing of the account', async () => {
     for (const upstream of [refusedPrompt, answers(403, 7003, 'content_policy_violation'), answers(400, 7003, 'Bad shape'), answers(429, 2018, 'Rate limit'), answers(503, 7005, 'Unavailable'), async () => { throw new Error('reset') }]) {
       const w = world(upstream)
-      await makeImages(run(), ask(), w.d)
+      // A gateway model's: a direct model's refusals are never kept, whatever they say.
+      await makeImages(run(), ask({ model: NANO }), w.d)
       expect(w.refusals).toEqual([])
     }
     const w = world((_b, signal) => hang(signal))

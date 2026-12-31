@@ -651,3 +651,26 @@ describe('search words (failure 4)', () => {
     },
   )
 })
+
+describe("a task that read a customer's details: what it made from then on", () => {
+  const readAt = (chatId: string, atMs: number) => db.prepare("INSERT INTO customer_data_reads (at_ms, member_id, chat_id, turn_id, tool, customer_id) VALUES (?, ?, ?, 't_libt_cd', 'customer_lookup', '7001')").bind(atMs, MEMBER, chatId).run()
+
+  it('is never found or taken by library_search and library_get, from another task, a routine run or the task itself; its earlier files are', async () => {
+    const chat = await newChat(MEMBER)
+    const before = await output(chat, 'cdt before.csv', 'a,1\n', 'text/csv', { atMs: 1_000 })
+    await readAt(chat, 2_000)
+    const after = await output(chat, 'cdt after.csv', 'Ada Example\n', 'text/csv', { atMs: 3_000 })
+    for (const [who, from] of [[MEMBER, await newChat(MEMBER)], [OTHER, await newChat(OTHER)], [ADMIN, await newChat(ADMIN)], [SYSTEM, await newChat(SYSTEM)], [MEMBER, chat]] as const) {
+      const ids = (await found(who, { query: 'cdt', limit: LIBRARY_SEARCH_MAX }, from)).map(f => f.file_id)
+      expect(ids, who).toContain(before)
+      expect(ids, who).not.toContain(after)
+      const text = JSON.stringify(await call('library_search', { query: 'cdt after', limit: LIBRARY_SEARCH_MAX }, scope(who, from)))
+      expect(text, who).not.toContain('cdt after.csv')
+      expect((await call('library_get', { file_id: after }, scope(who, from))).structuredContent?.error, who).toBe('not_found')
+    }
+    expect((await call('library_get', { file_id: before }, scope(OTHER, await newChat(OTHER)))).isError).toBeUndefined()
+    // Nothing of the later file was copied anywhere.
+    const copies = (await db.prepare("SELECT COUNT(*) AS n FROM chat_files WHERE kind = 'input' AND name = 'cdt after.csv'").first<{ n: number }>())!.n
+    expect(copies).toBe(0)
+  })
+})

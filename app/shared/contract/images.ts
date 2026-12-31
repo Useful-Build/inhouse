@@ -13,9 +13,9 @@ export type MadeImage = z.infer<typeof MadeImageSchema>
 
 /**
  * Why a picture isn't there: the model refused it by its policy, couldn't take the request, took too long, failed or was
- * full; image making isn't set up; its file couldn't be kept; the turn stopped.
+ * full; image making isn't set up; a model's own key was refused; its file couldn't be kept; the turn stopped.
  */
-export const IMAGE_NOT_MADE = ['policy', 'rejected', 'late', 'service', 'busy', 'setup', 'unsaved', 'stopped'] as const
+export const IMAGE_NOT_MADE = ['policy', 'rejected', 'late', 'service', 'busy', 'setup', 'key', 'unsaved', 'stopped'] as const
 export type ImageNotMade = (typeof IMAGE_NOT_MADE)[number]
 
 /**
@@ -31,5 +31,10 @@ export const CallImagesSchema = z.object({
   call: z.string().min(1).max(100), count: Place, width: Pixels, height: Pixels,
   /** `name`: what the tool's answer calls it too, so a Retry that says it means this call's picture and no other's. */
   notMade: z.array(z.object({ n: Place, name: z.string().min(1).max(100), why: z.enum(IMAGE_NOT_MADE) })).max(CALL_IMAGES_MAX),
+  /**
+   * The agent made them as material for a file of the same answer (a page, a PDF, a deck), as its call said: the chat
+   * holds no place for them and draws none, since the file is what the person asked for. Absent: they are the answer's own.
+   */
+  forFile: z.literal(true).optional(),
 })
 export type CallImages = z.infer<typeof CallImagesSchema>

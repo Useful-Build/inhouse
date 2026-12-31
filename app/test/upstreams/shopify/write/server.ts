@@ -26,6 +26,7 @@
 
 import { gqlError, json } from '../server.js'
 import { GqlError, mismatch, parseDocument } from './gql.js'
+import { startDiscounts, type FakeDiscount } from './ops/discount.js'
 import { FAKE_WRITE_OPS, type FakeWriteOperationKey } from './ops/index.js'
 import { levelKey } from './ops/inventory.js'
 
@@ -41,7 +42,7 @@ export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'writ
 /** The read scopes the write app may also hold for an approval card's facts; granted by default. */
 export const SHOPIFY_WRITE_CARD_SCOPES = ['read_customers', 'read_products'] as const
 /** The optional permissions this store has granted. A store without it: set `scope`. */
-export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders'] as const
+export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders', 'read_all_orders', 'write_discounts', 'write_returns'] as const
 type OptionalScope = (typeof SHOPIFY_WRITE_GRANTED_OPTIONAL)[number]
 /** What a grant lists while the store gives every permission but these. */
 const scopesWithout = (withheld: readonly OptionalScope[]): string[] =>
@@ -83,24 +84,48 @@ export const WRITE_PRODUCTS: ReadonlyMap<string, FakeProduct> = new Map([
 ])
 
 /**
- * What sells and how: each product's title and status, each variant's product and whether it sells past zero stock.
- * Product 5001 (variants 7001 and 7002) is active, 5002 (variant 7003) is unlisted, 5003 is a draft with no variant here.
+ * What sells and how: each product's words and status, each variant's product, prices and whether it sells past zero stock,
+ * and the collections. Product 5001 (variants 7001 and 7002) is active, 5002 (variant 7003) is unlisted, 5003 is a draft
+ * with no variant here. Collection 301 is filled by hand, 302 by its own rule. `jobs`: the changes to a collection taken
+ * in and not applied yet; `jobsStall` keeps them that way.
  */
+export type FakeSellingProduct = { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED'; descriptionHtml: string; tags: string[]; seo: { title: string | null; description: string | null } }
+export type FakeSellingVariant = { productId: string; policy: 'DENY' | 'CONTINUE'; price: string; compareAtPrice: string | null }
+/** What fills a collection: conditions and picks of its own or an app's (`shareable`), or, with `collections`, other collections. */
+export type FakeCollectionSource = { id: string; shareable: boolean; targetType: 'PRODUCTS' | 'VARIANTS'; conditions: string[]; leavesOut: string[] } | { id: string; collections: string[] }
+export type FakeCollection = { title: string; sources: FakeCollectionSource[]; productIds: string[] }
+export type FakeCollectionJob = { id: string; collectionId: string; productIds: string[]; adds: boolean }
 export type FakeSelling = {
-  products: Map<string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }>
-  variants: Map<string, { productId: string; policy: 'DENY' | 'CONTINUE' }>
+  products: Map<string, FakeSellingProduct>
+  variants: Map<string, FakeSellingVariant>
+  collections: Map<string, FakeCollection>
+  jobs: FakeCollectionJob[]
+  jobsTaken: number
+  jobsStall: boolean
+  /** Shopify may also change a collection within its answer, with no job. */
+  answersAtOnce: boolean
 }
+/** A source that holds only products a person picked. */
+export const handPicked = (n: number) => ({ id: `gid://shopify/CollectionConditionsSource/${n}`, shareable: false, targetType: 'PRODUCTS' as const, conditions: [] as string[], leavesOut: [] as string[] })
 const startSelling = (): FakeSelling => ({
   products: new Map([
-    ['gid://shopify/Product/5001', { title: 'Linen shirt', status: 'ACTIVE' }],
-    ['gid://shopify/Product/5002', { title: 'Canvas tote', status: 'UNLISTED' }],
-    ['gid://shopify/Product/5003', { title: 'Wool scarf', status: 'DRAFT' }],
+    ['gid://shopify/Product/5001', { title: 'Linen shirt', status: 'ACTIVE', descriptionHtml: '<p>A light shirt.</p>', tags: ['linen', 'summer'], seo: { title: null, description: null } }],
+    ['gid://shopify/Product/5002', { title: 'Canvas tote', status: 'UNLISTED', descriptionHtml: '', tags: [], seo: { title: 'Canvas tote bag', description: 'A tote that holds a week of shopping.' } }],
+    ['gid://shopify/Product/5003', { title: 'Wool scarf', status: 'DRAFT', descriptionHtml: '<p>Warm.</p>', tags: ['wool'], seo: { title: null, description: null } }],
   ]),
   variants: new Map([
-    ['gid://shopify/ProductVariant/7001', { productId: 'gid://shopify/Product/5001', policy: 'CONTINUE' }],
-    ['gid://shopify/ProductVariant/7002', { productId: 'gid://shopify/Product/5001', policy: 'DENY' }],
-    ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE' }],
+    ['gid://shopify/ProductVariant/7001', { productId: 'gid://shopify/Product/5001', policy: 'CONTINUE', price: '40.00', compareAtPrice: null }],
+    ['gid://shopify/ProductVariant/7002', { productId: 'gid://shopify/Product/5001', policy: 'DENY', price: '40.00', compareAtPrice: '50.00' }],
+    ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE', price: '15.00', compareAtPrice: null }],
   ]),
+  collections: new Map([
+    ['gid://shopify/Collection/301', { title: 'Summer picks', sources: [handPicked(1)], productIds: ['gid://shopify/Product/5001'] }],
+    ['gid://shopify/Collection/302', { title: 'New in', sources: [{ ...handPicked(2), conditions: ['gid://shopify/CollectionSourceInclusionConditionProductTag/1'] }], productIds: ['gid://shopify/Product/5002'] }],
+  ]),
+  jobs: [],
+  jobsTaken: 0,
+  jobsStall: false,
+  answersAtOnce: false,
 })
 
 /**
@@ -114,6 +139,10 @@ export type FakePart = {
   status: 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'CLOSED'
   units: number
   holds: { id: string; handle: string; ours: boolean }[]
+  /** Where it ships from; absent, the fake's one place (ops/fulfillment.ts). */
+  location?: string
+  /** A third party's part: how far its fulfillment request got. Absent: never requested. */
+  request?: 'SUBMITTED' | 'ACCEPTED'
 }
 /** Order 9001 is one part of ours, 9002 one of ours and one a third party ships, 9003 has shipped, 9005 is on hold by us (a store order only the parts know). */
 const startParts = (): FakePart[] => [
@@ -123,6 +152,67 @@ const startParts = (): FakePart[] => [
   { id: 'gid://shopify/FulfillmentOrder/1004', orderId: 'gid://shopify/Order/9003', shipper: 'merchant', status: 'CLOSED', units: 0, holds: [] },
   { id: 'gid://shopify/FulfillmentOrder/1005', orderId: 'gid://shopify/Order/9005', shipper: 'merchant', status: 'ON_HOLD', units: 1, holds: [{ id: 'gid://shopify/FulfillmentHold/500', handle: 'inhouse', ours: true }] },
 ]
+
+/**
+ * A shipment (a fulfillment): the parts it shipped and its tracking, one entry per package. `emailed`: Shopify was asked to
+ * email the customer about it.
+ */
+export type FakeShipment = {
+  id: string
+  orderId: string
+  parts: string[]
+  status: 'SUCCESS' | 'CANCELLED'
+  tracking: { company: string | null; number: string; url: string | null }[]
+  emailed: boolean
+}
+/** Order 9003 has shipped, with one tracking number. */
+const startShipments = (): FakeShipment[] => [
+  { id: 'gid://shopify/Fulfillment/4000', orderId: 'gid://shopify/Order/9003', parts: ['gid://shopify/FulfillmentOrder/1004'], status: 'SUCCESS', tracking: [{ company: 'Parcel Co', number: 'TRK-OLD-1', url: null }], emailed: false },
+]
+
+/**
+ * A return on an order. Each line: the shipped line it came from (`fulfilled`), its units, how many are processed, and the
+ * reverse line that takes them back with how many it has disposed of. `restocked`: what processing put back, and where.
+ * `answered`: what an approval or a decline sent with it. `processEmailed`: the last processing asked for the email.
+ */
+export type FakeReturn = {
+  id: string
+  orderId: string
+  name: string
+  status: 'REQUESTED' | 'OPEN' | 'CLOSED' | 'DECLINED' | 'CANCELED'
+  /** `item`: the order line a return line's units came from. Absent: one no refund names. */
+  lines: { id: string; fulfilled: string; item?: string; quantity: number; processed: number; reverseId: string; disposed: number }[]
+  restocked: { line: string; location: string; units: number }[]
+  answered?: { emailed: boolean; reason?: string; note?: string }
+  processEmailed?: boolean
+}
+/** Order 9001 has an open return of two units and one more, 9002 a request waiting for its answer, 9003 one that's done. */
+const startReturns = (): FakeReturn[] => [
+  {
+    id: 'gid://shopify/Return/3001', orderId: 'gid://shopify/Order/9001', name: '#9001-R1', status: 'OPEN', restocked: [],
+    lines: [
+      { id: 'gid://shopify/ReturnLineItem/3101', fulfilled: 'gid://shopify/FulfillmentLineItem/3201', item: 'gid://shopify/LineItem/90011', quantity: 2, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3301', disposed: 0 },
+      { id: 'gid://shopify/ReturnLineItem/3102', fulfilled: 'gid://shopify/FulfillmentLineItem/3202', quantity: 1, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3302', disposed: 0 },
+    ],
+  },
+  {
+    id: 'gid://shopify/Return/3002', orderId: 'gid://shopify/Order/9002', name: '#9002-R1', status: 'REQUESTED', restocked: [],
+    lines: [{ id: 'gid://shopify/ReturnLineItem/3103', fulfilled: 'gid://shopify/FulfillmentLineItem/3203', quantity: 1, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3303', disposed: 0 }],
+  },
+  {
+    id: 'gid://shopify/Return/3003', orderId: 'gid://shopify/Order/9003', name: '#9003-R1', status: 'CLOSED', restocked: [],
+    lines: [{ id: 'gid://shopify/ReturnLineItem/3104', fulfilled: 'gid://shopify/FulfillmentLineItem/3204', quantity: 1, processed: 1, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3304', disposed: 1 }],
+  },
+]
+
+/** The places stock is kept (the ones `INITIAL_STOCK` names). */
+export const WRITE_LOCATIONS: readonly string[] = ['gid://shopify/Location/601', 'gid://shopify/Location/602']
+
+/**
+ * A cancel the fake took: what it asked, whether its refund method asked for money back, and how many reads of the order
+ * still show it open (Shopify cancels in a job).
+ */
+export type FakeCancel = { orderId: string; reason: string; restock: boolean; notifyCustomer: boolean; refunded: boolean; readsLeft: number }
 
 export const INITIAL_WRITE_ORDERS: readonly FakeWriteOrder[] = [
   { id: 'gid://shopify/Order/9001', name: '#9001', tags: ['existing'] },
@@ -158,7 +248,8 @@ export type FakeRefundOrder = {
    */
   transactions: { id: string; gateway: string; formattedGateway?: string; manual?: boolean; amountMinor: number; refundedMinor?: number }[]
 }
-export type FakeRefund = { id: string; orderId: string; amountMinor: number; notify: boolean }
+/** `restocked`: the shipped units it put back in stock, by order line. `returnId`: the return it was made for, when it wasn't made by itself. */
+export type FakeRefund = { id: string; orderId: string; amountMinor: number; notify: boolean; restocked?: { lineItemId: string; quantity: number }[]; returnId?: string }
 
 /** The shop's currency (`shop.currencyCode`). */
 export const FAKE_SHOP_CURRENCY = 'USD'
@@ -253,9 +344,15 @@ export type FakeShopifyWriteCore = {
   drafts: FakeDraftOrder[]
   stock: [string, number][]
   adjustments: number
-  selling: { products: [string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }][]; variants: [string, { productId: string; policy: 'DENY' | 'CONTINUE' }][] }
+  selling: Omit<FakeSelling, 'products' | 'variants' | 'collections'> & { products: [string, FakeSellingProduct][]; variants: [string, FakeSellingVariant][]; collections: [string, FakeCollection][] }
   parts: FakePart[]
   holdsPlaced: number
+  cancels: FakeCancel[]
+  cancelJobReads: number
+  discounts: FakeDiscount[]
+  shipments: FakeShipment[]
+  shipmentsMade: number
+  returns: FakeReturn[]
   refundOrders: FakeRefundOrder[]
   refunds: FakeRefund[]
   faults: WriteFaults
@@ -271,7 +368,7 @@ export type FakeShopifyWriteCore = {
 type IdempotentEntry = { variables: string; data: Record<string, unknown> | null }
 
 /** The kept state's layout. Bump it when `FakeShopifyWriteCore` or a log entry's shape changes meaning. */
-const WRITE_STATE_SCHEMA = 4
+const WRITE_STATE_SCHEMA = 7
 
 /** FNV-1a, 32 bits, as hex: a short stable name for a text (not a security hash). */
 function fnv1a(text: string): string {
@@ -292,6 +389,15 @@ export class FakeShopifyWriteUpstream {
   parts = startParts()
   /** Holds placed so far, for the next one's id. */
   holdsPlaced = 0
+  cancels: FakeCancel[] = []
+  /** How many reads of an order after its cancel still show it open: 0, the job has run by the first read. */
+  cancelJobReads = 0
+  discounts = startDiscounts()
+  shipments = startShipments()
+  /** Shipments made so far, for the next one's id. */
+  shipmentsMade = 0
+  returns = startReturns()
+  locations = WRITE_LOCATIONS
   refundOrders = copyRefundOrders()
   refunds: FakeRefund[] = []
   currency = FAKE_SHOP_CURRENCY
@@ -331,9 +437,15 @@ export class FakeShopifyWriteUpstream {
       drafts: this.drafts,
       stock: [...this.stock],
       adjustments: this.adjustments,
-      selling: { products: [...this.selling.products], variants: [...this.selling.variants] },
+      selling: { ...this.selling, products: [...this.selling.products], variants: [...this.selling.variants], collections: [...this.selling.collections] },
       parts: this.parts,
       holdsPlaced: this.holdsPlaced,
+      cancels: this.cancels,
+      cancelJobReads: this.cancelJobReads,
+      discounts: this.discounts,
+      shipments: this.shipments,
+      shipmentsMade: this.shipmentsMade,
+      returns: this.returns,
       refundOrders: [...this.refundOrders.values()],
       refunds: this.refunds,
       faults: this.faults,
@@ -352,7 +464,7 @@ export class FakeShopifyWriteUpstream {
     return JSON.stringify({
       schema: WRITE_STATE_SCHEMA,
       start: f.#kept(),
-      code: { apiVersion: f.apiVersion, credentials: f.credentials, scope: f.scope, currency: f.currency, variants: [...f.variants], products: [...f.products], orderFacts: [...f.orderFacts] },
+      code: { apiVersion: f.apiVersion, credentials: f.credentials, scope: f.scope, currency: f.currency, variants: [...f.variants], products: [...f.products], orderFacts: [...f.orderFacts], locations: f.locations },
     })
   }
 
@@ -368,9 +480,15 @@ export class FakeShopifyWriteUpstream {
     this.drafts = c.drafts
     this.stock = new Map(c.stock)
     this.adjustments = c.adjustments
-    this.selling = { products: new Map(c.selling.products), variants: new Map(c.selling.variants) }
+    this.selling = { ...c.selling, products: new Map(c.selling.products), variants: new Map(c.selling.variants), collections: new Map(c.selling.collections) }
     this.parts = c.parts
     this.holdsPlaced = c.holdsPlaced
+    this.cancels = c.cancels
+    this.cancelJobReads = c.cancelJobReads
+    this.discounts = c.discounts
+    this.shipments = c.shipments
+    this.shipmentsMade = c.shipmentsMade
+    this.returns = c.returns
     this.refundOrders = new Map(c.refundOrders.map(o => [o.id, o]))
     this.refunds = c.refunds
     this.faults = c.faults
@@ -385,6 +503,15 @@ export class FakeShopifyWriteUpstream {
     this.reads = l.reads
     this.documentErrors = l.documentErrors
     return true
+  }
+
+  /** Applies every collection change taken in so far, as Shopify's jobs do in their own time. */
+  finishJobs(): void {
+    for (const j of this.selling.jobs) {
+      const c = this.selling.collections.get(j.collectionId)
+      if (c) c.productIds = j.adds ? [...new Set([...c.productIds, ...j.productIds])] : c.productIds.filter(id => !j.productIds.includes(id))
+    }
+    this.selling.jobs = []
   }
 
   /**
@@ -408,6 +535,12 @@ export class FakeShopifyWriteUpstream {
     this.selling = startSelling()
     this.parts = startParts()
     this.holdsPlaced = 0
+    this.cancels = []
+    this.cancelJobReads = 0
+    this.discounts = startDiscounts()
+    this.shipments = startShipments()
+    this.shipmentsMade = 0
+    this.returns = startReturns()
     this.refundOrders = copyRefundOrders()
     this.refunds = []
     this.currency = FAKE_SHOP_CURRENCY

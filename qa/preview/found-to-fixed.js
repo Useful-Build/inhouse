@@ -1,7 +1,7 @@
 // Preview (demo build, no sign-in): "From found to fixed". (a) Today's oversold card: its fix button, one card with its
 // steps, Change something, a new version, one yes, the counted line in Handled today. (b) Busy morning's stopped fix: its
 // retry stops at step 2 and the card says what was done, what failed and what never ran, then a new card offers what is
-// left. (c) The Slack morning summary asks before it is on, and Shopify's Permissions lists its 12 changes.
+// left. (c) The Slack morning summary asks before it is on, and Shopify's Permissions lists its 24 changes.
 // The demo keeps fixes and the summary in memory, so the reload after each scenario switch starts from a clean day. The
 // scenario itself is saved: the finally puts Normal back.
 // qa-include: lib/demo.js
@@ -97,9 +97,9 @@ try {
   await qa.step("Shopify's Permissions lists the new actions", async () => {
     await pg.evaluate(() => { location.hash = "#/settings/team-ceiling"; });
     await qa.waitFor(main.getByRole("heading", { level: 1, name: "Shopify", exact: true }), "Shopify's page", { timeout: 5000 });
-    await qa.click(main.getByRole("button", { name: "Show all 12" }), "Show all 12");
+    await qa.click(main.getByRole("button", { name: "Show all 24" }), "Show all 24");
     const changes = main.locator('[data-permission-group="write"]');
-    await qa.check("12 actions", async () => (await changes.getByRole("listitem").count()) === 12);
+    await qa.check("24 actions", async () => (await changes.getByRole("listitem").count()) === 24);
     for (const name of ["Stop overselling", "Allow overselling", "Pause selling", "Resume selling", "Hold orders", "Release order holds"]) {
       await qa.check(`${name}, with its levels`, async () => (await changes.getByRole("radiogroup", { name: `Permission for ${name}`, exact: true }).count()) === 1);
     }

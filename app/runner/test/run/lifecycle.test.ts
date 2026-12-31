@@ -504,7 +504,9 @@ describe('released from the real core: a resume that ends before the SDK touched
     ['stopped after the first load', 'load-then-stop', 'stop', { type: 'failed', reason: 'stopped' }, { checkpoint: { mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }, queryRan: true }],
   ]
   it.each(cases)('%s', async (_, prompt, act, terminal, released) => {
-    await withRoot(await startTestRoot(spawnFixture('core-session.ts'), { stopGraceMs: 5000 }), async (root) => {
+    // The grace is longer than a test may run: with a short one the root's kill ends a core that ignored the stop, and
+    // the run still ends `stopped`.
+    await withRoot(await startTestRoot(spawnFixture('core-session.ts'), { stopGraceMs: 120_000 }), async (root) => {
       const start = resume(prompt)
       const run = openRun(root, start)
       await run.admitted

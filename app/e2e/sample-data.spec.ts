@@ -29,7 +29,7 @@ async function resetDemo(page: Page) {
 }
 const settingsPage = async (page: Page, label: string) => {
   await side(page).getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menuitem', { name: 'Your settings' }).click()
+  await page.getByRole('menuitem', { name: 'Settings' }).click()
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: label }).click()
 }
 

@@ -54,6 +54,30 @@ logged as `keep_warm_on_open_failed` (app open) and fails the alarm's call: fix 
 `starting` or `draining`). After 30 idle minutes there is no `container_started` or `container_exited` log line for
 `runner-0`, and the next send's `runner.boot` span is under 100 ms. A failed keep-warm start logs `keep_warm_failed`.
 
+**A container stopped from outside.** A release's image rollout stops the containers its warm-up just started (the
+deploy returns when the rollout starts, not when it ends), and a crash does the same. When the kept-warm container had
+come up and its exit wasn't the Runner's own doing (a replacement at warm-up, a container no turn can use) or a clean
+one, the Runner logs `rewarm_soon` and moves the pending alarm to 10 s from then, so the next `runner.keep_warm` span
+is `starting` about 10 s after the `container_exited` line. At most 3 times in 10 minutes, counted in the Runner's
+storage so a restart of the object doesn't reset it: a container that keeps being stopped goes back to the 5-minute
+alarm. With no alarm pending (`on-open`, `off`) nothing is moved. Every exit of `runner-0`'s
+container logs one of three lines after its `container_exited`: `rewarm_soon`, `rewarm_soon_failed` (the alarm couldn't
+be read or moved; the 5-minute alarm stands) or `rewarm_skipped` with `why`: `own_end`, `clean_exit`, `never_up`,
+`away`, `no_alarm`, `alarm_due` or `cap`. `runner-1` and up log none of them: only `runner-0` is kept warm. `away` is an
+exit the object wasn't watching (it was evicted or reset meanwhile; `how` is `exited while the object was away`): it is
+found only at the next alarm or send, as before.
+
+**Which code handled an exit.** By default Cloudflare lets an active Durable Object keep its old code for up to 300 s
+after a deploy, or until it hibernates
+(https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/, read 2026-12-31), and a
+rollout's stops land inside that window. So a release that changes the Runner may not run the new code for its own
+rollout's stop: each object switches on its own, and the version id on a log line says which code wrote it. On house's
+release of 2026-12-31 (deployed 10:30:07 UTC) `runner-0`'s object was still on the previous version when its container
+was stopped at 10:31:45 and first ran the new one at the 10:36:24 alarm, while `runner-1`'s was on the new version from
+warm-up at 10:31:07. A `runner-0` `container_exited` with none of the three lines after it was written by a version from
+before them. The switch also resets the object, which drops its watch of the container: a stop between the reset and the
+object's next alarm or send is an `away` one.
+
 **A container no turn can use.** The inactivity limit never ends it while the alarm runs: the platform counts the limit
 from the last activity, and each alarm is one. So the keep-warm ends it itself and logs `container_ended` with `why`:
 `never answered /protocol` (its start's 150 s passed, then a second 150 s ask that found it running) or `no shared
@@ -418,6 +442,25 @@ keyed by order, not by customer: find the rows whose `args_json` names one of th
 `detail_json` rows carry `ref: "Order <id>"`) and set `detail_json` to NULL on those rows. The card then shows its IDs
 only.
 
+Customer lookups keep one line each in `customer_data_reads` (the access log Shopify asks for): who looked, when,
+in which task and Shopify's customer ID, never a name or an email. For a `customers/data_request` or a
+`customers/redact`, list the tasks that read the named customer with
+`SELECT DISTINCT chat_id, member_id, at_ms FROM customer_data_reads WHERE customer_id = ?`. What was read is in those
+tasks' chat records: export it for a data request, and erase those tasks' records for a redact, as for any stored copy
+in the data map. For a `shop/redact`, do the same for every line. Closing the request clears the customer ID from the
+log's lines. The lines stay, so the task still counts as one that read customer details.
+
+Two more places hold what such a task wrote, in the agent's own words, from its first read on. Check both for a redact:
+
+- **Files the task made.** They're kept out of the Library and stay the chat's own, so they go when the chat's records
+  are erased. Confirm none is left: `SELECT id, name FROM chat_files WHERE chat_id = ? AND created_at_ms >= ?` (the
+  chat, and the `at_ms` of its first line in the log).
+- **Approval cards the task asked for.** A change to a connected tool, or one asked through `approval_request`, waits on
+  a card that shows the agent's words, and the card outlives the chat: `outbox_actions.args_json`, `card_json` and
+  `detail_json`, and a batch's `outbox_items`. List them with
+  `SELECT id, state, operation FROM outbox_actions WHERE chat_id = ? AND created_at_ms >= ?`. Deny any that still waits
+  (Approvals), then delete the finished rows as the retention job does; a batch's items go with its row.
+
 For redaction, check backups against the data map. Record any copies that age out and make sure a restore cannot
 reintroduce the erased data. Record completion in the private ops record using the internal request ID.
 
@@ -430,6 +473,12 @@ order and data request IDs.
 
 **Order.** Deploy the hub before the product Worker. The product's `HUB_WRITE` binding names the hub's `WriteGateway`
 entrypoint, which only a hub from M2-C on exports.
+
+**Never roll the hub back alone.** The product Worker sends the hub one more word, `customerDetails`, with the tool
+list of every person's task in the app, whether or not the store gave customer access (only a brand whose Admin blocked
+customer details sends none). A hub from before that word refuses a scope it doesn't know, so every app tool disappears
+from people's turns until the product is rolled back too. Nothing is read that shouldn't be (it fails closed), but the
+tools are gone. Roll the product Worker back first, or both together.
 
 **No rollback across `v2`.** The hub's `v2` migration creates the `ShopifyWriteSignIn` Durable Object class.
 Cloudflare doesn't allow a rollback when a Durable Object class change (exports or the `migrations` array) lies between

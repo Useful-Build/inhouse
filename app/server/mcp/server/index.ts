@@ -14,8 +14,9 @@ import { ALWAYS_LOAD_META_KEY, INHOUSE_TOOLS, makeImageWords } from '../registry
 import { makeImageInput } from '../tools/images/index.ts'
 import { NO_IMAGE_CHOICES, type ImageChoices } from '../../../shared/image-models.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
+import { readCustomerDetails } from '../../db/customer-reads.ts'
 import { TOOL_HANDLERS } from '../tools/index.ts'
-import { ownPartsOf, refusal, resultSource, WHERE_OTHERS_READ } from './tool.ts'
+import { AFTER_CUSTOMER_DETAILS, CUSTOMER_DETAILS_STAY_TEXT, ownPartsOf, refusal, resultSource, WHERE_OTHERS_READ } from './tool.ts'
 import type { InhouseToolName, OwnPart } from './tool.ts'
 import type { ToolDeps, ToolResult, ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
@@ -184,6 +185,18 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       const impl = typeof name === 'string' ? TOOL_HANDLERS.get(name) : undefined
       if (!impl) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${typeof name === 'string' ? name : '(no name)'}`)
       if (scope.othersRead && WHERE_OTHERS_READ[name as InhouseToolName] === 'refused') return rpcResult(id, refusal('others_read_this_chat', OTHERS_READ_TEXT))
+      if (AFTER_CUSTOMER_DETAILS[name as InhouseToolName] === 'refused') {
+        // Asked at the call, never kept from the turn's start: the read may be one tool call old. When it can't be
+        // answered the tool doesn't run.
+        let read: boolean
+        try {
+          read = await readCustomerDetails(deps.db, scope.chatId)
+        } catch (err) {
+          console.error({ event: 'mcp_tool_failed', tool: name, requestId: scope.requestId ?? null, error: safeError(err) })
+          return rpcError(id, INTERNAL_ERROR, 'Internal error')
+        }
+        if (read) return rpcResult(id, refusal('customer_details', CUSTOMER_DETAILS_STAY_TEXT))
+      }
       const parsed = impl.input.safeParse(args)
       // Input errors are tool execution errors (2025-11-25), so the model can read them and correct its call.
       if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again. Its input fields: ${JSON.stringify(inputFields(inputSchemaOf(impl)))}`))

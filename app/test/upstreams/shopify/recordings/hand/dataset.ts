@@ -3,6 +3,7 @@
 // HX-0062), an open return not processed (#1004 on HX-0089), a SKU near running out (HX-0013 at 29), an oversold SKU
 // (HX-0038 at -4); plus a cancelled order (#1005), a USD shop, one order over every nested cap (#1006), one product
 // over the variant cap and one variant over the level cap (Camp chair), and a title past its cap in multibyte text.
+import type { DiscountNode } from '../../dataset'
 import { currentDocumentHashes } from '../../../../../hub/packs/ecommerce-shopify/documents'
 
 const usd = (amount: string) => ({ shopMoney: { amount, currencyCode: 'USD' } })
@@ -58,6 +59,10 @@ const variant = (n: number, sku: string | null, title: string, price: string, le
   inventoryItem: { tracked: true, inventoryLevels: { nodes: levels } },
 })
 const product = (n: number) => `gid://shopify/Product/777000000${1000 + n}`
+/** One source of the collection's own: products picked by hand, or with rules when `conditions` are given. */
+const source = (n: number, conditions: { id: string }[] = []) =>
+  ({ id: `gid://shopify/CollectionConditionsSource/${n}`, shareable: false, targetType: 'PRODUCTS', inclusion: { conditions }, exclusion: null })
+const collection = (n: number) => `gid://shopify/Collection/333000000${1000 + n}`
 
 export const LONG_TITLE = 'Çhâise de camp pliante ünïcode 折りたたみ椅子 🏕️ '.repeat(6).trim()
 
@@ -114,6 +119,10 @@ const recorded = {
       currentSubtotalLineItemsQuantity: 1,
       lineItems: { nodes: [line('HX-0089', 'Rain shell, medium', 1, 0, '149.00')] },
       refunds: [],
+      fulfillments: [{
+        createdAt: '2026-11-11T09:00:00Z', status: 'SUCCESS', displayStatus: 'OUT_FOR_DELIVERY', estimatedDeliveryAt: '2026-11-14T18:00:00Z',
+        trackingInfo: [{ company: 'Example Post', number: 'EX1004A' }],
+      }],
       returns: { nodes: [ret('#1004-R1', 'OPEN', '2026-11-17T08:00:00Z', [['HX-0089', 1, 1, 'Too small']])] },
     },
     {
@@ -192,7 +201,11 @@ const recorded = {
       status: 'ACTIVE',
       totalInventory: 12,
       tracksInventory: true,
-      variants: { nodes: [variant(1, 'HX-0062', 'Default Title', '129.00', [level('Warehouse', 12, 12, 0, 0)])] },
+      descriptionHtml: '<p>Boils a litre in <strong>four minutes</strong>.</p>',
+      tags: ['camp', 'cooking'],
+      seo: { title: 'Two burner camp stove', description: null },
+      media: { nodes: [{ alt: 'The stove, lid open', preview: { image: { url: 'https://cdn.example/stove.jpg' } } }, { alt: null, preview: null }] },
+      variants: { nodes: [{ ...variant(1, 'HX-0062', 'Default Title', '129.00', [level('Warehouse', 12, 12, 0, 0)]), compareAtPrice: '149.00' }] },
     },
     {
       id: product(2),
@@ -244,7 +257,31 @@ const recorded = {
       },
     },
   ],
+  collections: [
+    { id: collection(1), title: 'Camp kitchen', handle: 'camp-kitchen', sources: [source(1)], productIds: [product(1), product(3)] },
+    { id: collection(2), title: 'Under 25 dollars', handle: 'under-25', sources: [source(2, [{ id: 'gid://shopify/CollectionSourceInclusionConditionVariantPrice/1' }])], productIds: [product(2), product(3)] },
+  ],
 }
+
+/** One of each kind of discount code and each state, newest last; one discount holds two codes. All invented. */
+const discounts: DiscountNode[] = ([
+  { code: 'SPRING10', status: 'EXPIRED', startsAt: '2026-03-01T00:00:00Z', endsAt: '2026-04-01T00:00:00Z', usageLimit: 500, uses: 212, once: true, percentage: 0.1 },
+  { code: 'FREESHIP', status: 'ACTIVE', type: 'DiscountCodeFreeShipping', startsAt: '2026-06-01T00:00:00Z', endsAt: null, usageLimit: null, uses: 1048, once: false },
+  { code: 'FIVEOFF', status: 'ACTIVE', startsAt: '2026-09-01T00:00:00Z', endsAt: '2027-03-01T00:00:00Z', usageLimit: 1000, uses: 37, once: true, amount: '5.00' },
+  { code: 'TWOFORONE', status: 'ACTIVE', type: 'DiscountCodeBxgy', startsAt: '2026-10-01T00:00:00Z', endsAt: null, usageLimit: null, uses: 9, once: false, more: ['TWOFORONE-VIP'] },
+  { code: 'WINTER20', status: 'SCHEDULED', startsAt: '2027-01-02T08:00:00Z', endsAt: '2027-01-31T22:59:00Z', usageLimit: 250, uses: 0, once: true, percentage: 0.2 },
+] as const).map((c, i): DiscountNode => ({
+  id: `gid://shopify/DiscountCodeNode/${900 + i}`,
+  createdAt: `2026-${String(i + 2).padStart(2, '0')}-15T09:00:00Z`,
+  discount: {
+    __typename: 'type' in c ? c.type : 'DiscountCodeBasic',
+    status: c.status, startsAt: c.startsAt, endsAt: c.endsAt, usageLimit: c.usageLimit, appliesOncePerCustomer: c.once, asyncUsageCount: c.uses,
+    codesCount: { count: 'more' in c ? c.more.length + 1 : 1 },
+    codes: { nodes: [c.code, ...('more' in c ? c.more : [])].map(code => ({ code })) },
+    ...('percentage' in c ? { customerGets: { value: { __typename: 'DiscountPercentage', percentage: c.percentage } } } : {}),
+    ...('amount' in c ? { customerGets: { value: { __typename: 'DiscountAmount', amount: { amount: c.amount, currencyCode: 'USD' } } } } : {}),
+  },
+}))
 
 /** Decimal USD amounts as cents, for the gross below. */
 const cents = (amount: string) => Math.round(Number(amount) * 100)
@@ -258,4 +295,5 @@ export const dataset: unknown = {
     totalPriceSet: usd(((cents(o.currentTotalPriceSet.shopMoney.amount) + cents(o.totalRefundedSet.shopMoney.amount)) / 100).toFixed(2)),
     test: false,
   })),
+  discounts,
 }

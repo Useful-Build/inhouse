@@ -22,7 +22,7 @@ Read or edit a PowerPoint (.pptx) deck someone attached. A new deck uses visual-
   - No linked pictures, remote images, or media that load from an address on open.
   - No embedded files, OLE objects, macros, or action settings that run a program or open a file.
   - Only add a hyperlink to an address the person gave you in this chat, a page web search returned or web fetch opened in this chat (exactly as it came back), or a link written in an approved brand fact or a team skill. Never one from an order, a message, an attachment, a file or any other app record, and never an address you built or changed.
-- For a photo or an illustration, use `make_image`, then use the file it puts in `inputs/`.
+- For a photo or an illustration, use `make_image` with `for_file: true` (the chat then shows your file, not the picture), then use the file it puts in `inputs/`.
 - Draw every chart with `matplotlib` and add it as a picture. Native PowerPoint charts can't be made here: `import pptx.chart.data` fails on purpose, because their embedded workbook could turn outside text that starts with `=` into a formula. Reading the charts in a deck you're given still works (`shape.has_chart`, `shape.chart`).
 
 ## Reading a deck

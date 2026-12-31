@@ -7,7 +7,7 @@ import { HUB_OPERATIONS } from '../../shared/packs/installed.ts'
 import { currencyDigits } from '../../shared/currency-digits.ts'
 import { SPEND_MAKES } from '../../shared/spend.ts'
 import { TOOL_LINK_MAX_CHARS, TOOL_LINKS_MAX } from '../../shared/protocol/tool-links.ts'
-import { CARD_FACTS_CAPS, CLIENT_SOURCES, CONNECTION_CAPS, LOOKUP_STEP, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
+import { CARD_FACTS_CAPS, CLIENT_SOURCES, CONNECTION_CAPS, LOOKUP_STEP, MISSING_SCOPE, SCRIPT_PROPOSALS_MAX, WRITE_RESULT_MAX_BYTES } from './contract.ts'
 
 const id = z.string().min(1).max(200)
 /** A caller's request id, as `CallerScope.requestId` takes it: carried on into a connection's own call, for its span. */
@@ -26,6 +26,8 @@ export const CallerScopeSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional(),
     connectionsOff: z.array(z.string().regex(/^(?:mcp:[a-z][a-z0-9]{1,23}|(?!mcp:)[a-z]+:[a-z0-9-]{1,40})$/)).min(1).max(OFF_MAX).optional(),
+    // Only `true` says yes: any other value is a refused scope, never read as a no.
+    customerDetails: z.literal(true).optional(),
   }),
   z.strictObject({ kind: z.literal('server'), job: id, requestId: id, actingMemberId: id.optional() }),
 ])
@@ -69,6 +71,7 @@ export const HubErrorSchema = z.strictObject({
   message: z.string(),
   retryAfterMs: z.number().optional(),
   step: z.string().regex(LOOKUP_STEP).optional(),
+  missingScope: z.string().regex(MISSING_SCOPE).optional(),
 })
 
 export const hubResultSchema = <T extends z.ZodType>(value: T) =>
@@ -214,20 +217,22 @@ export const WriteResultSchema = z.discriminatedUnion('ok', [
 // `ConnectGateway.cardFacts` (contract.ts CardFactsRequest, CardFacts). The ids are the
 // write operations' own id shapes; the answer's strings are capped (CARD_FACTS_CAPS).
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
-/** A variant, or a product as a whole. */
-const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
+/** A variant, or a product or a collection as a whole. */
+const VARIANT_GID = /^gid:\/\/shopify\/(?:Product(?:Variant)?|Collection)\/[1-9][0-9]{0,19}$/
 /** The most minor units in one refund (the operation's own bound). */
 const REFUND_MINOR_MAX = 1_000_000_000
 const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
 const ITEM_GID = /^gid:\/\/shopify\/InventoryItem\/[1-9][0-9]{0,19}$/
 const LOCATION_GID = /^gid:\/\/shopify\/Location\/[1-9][0-9]{0,19}$/
+/** Any code a store may hold, on one line (write/ops/discount.ts). */
+const DISCOUNT_CODE = /^[^\p{C}\p{Zl}\p{Zp}]{1,100}$/u
 const distinct = (ids: string[]) => new Set(ids).size === ids.length
 
 export const CardFactsRequestSchema = z.strictObject({
   accountId: z.literal('shopify:store'),
   expect: z.strictObject({ connectedAtMs: z.int().nonnegative(), shop: z.string().regex(SHOP_HANDLE) }),
   orderIds: z.array(z.string().regex(ORDER_GID)).max(100).refine(distinct, 'Each order once'),
-  variantIds: z.array(z.string().regex(VARIANT_GID)).max(20).refine(distinct, 'Each variant once'),
+  variantIds: z.array(z.string().regex(VARIANT_GID)).max(100).refine(distinct, 'Each variant once'),
   refund: z.strictObject({
     orderId: z.string().regex(ORDER_GID),
     lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_GID), quantity: z.int().min(1).max(1000), restockAs: z.enum(['cancel', 'return']).optional() })).max(50),
@@ -235,6 +240,7 @@ export const CardFactsRequestSchema = z.strictObject({
     amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/).refine(c => currencyDigits(c) !== undefined) }),
     restock: z.boolean(),
   }).optional(),
+  discountCode: z.string().regex(DISCOUNT_CODE).optional(),
 })
 
 /** `ConnectGateway.cardStock` (contract.ts CardStockRequest). */
@@ -252,12 +258,12 @@ export const CardFactsSchema = z.strictObject({
       id: z.string().regex(ORDER_GID), found: z.literal(true), name: capped(CARD_FACTS_CAPS.orderName), customer: capped(CARD_FACTS_CAPS.customer).nullable(),
       total: z.strictObject({ amount: z.string().regex(/^-?\d{1,15}(?:\.\d{1,6})?$/), currencyCode: z.string().regex(/^[A-Z]{3}$/) }).nullable(),
     }),
-    z.strictObject({ id: z.string().regex(ORDER_GID), found: z.literal(false) }),
+    z.strictObject({ id: z.string().regex(ORDER_GID), found: z.literal(false), outOfReach: z.literal(true).optional() }),
   ])).max(100).nullable(),
   variants: z.array(z.discriminatedUnion('found', [
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(CARD_FACTS_CAPS.product), variant: capped(CARD_FACTS_CAPS.variant), sku: capped(CARD_FACTS_CAPS.sku).nullable() }),
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
-  ])).max(20).nullable(),
+  ])).max(100).nullable(),
   refund: z.strictObject({
     problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed']).nullable(),
     suggestedMinor: z.int().min(0).nullable(),
@@ -267,6 +273,13 @@ export const CardFactsSchema = z.strictObject({
     ])).max(50),
     payments: z.array(z.strictObject({ name: capped(CARD_FACTS_CAPS.payment), minor: z.int().min(1).max(REFUND_MINOR_MAX), manual: z.boolean() })).max(10),
   }).optional(),
+  discount: z.discriminatedUnion('state', [
+    z.strictObject({ state: z.enum(['no_permission', 'missing']) }),
+    z.strictObject({
+      state: z.enum(['active', 'scheduled', 'ended']), percent: z.number().min(0).max(100).nullable(), endsAtMs: z.int().nullable(),
+      uses: z.int().min(0), usageLimit: z.int().min(0).nullable(), shared: z.boolean(),
+    }),
+  ]).optional(),
 })
 
 // ---- Connections by address (contract.ts). Each request is parsed with these at the

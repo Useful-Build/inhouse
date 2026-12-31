@@ -102,10 +102,10 @@ export const CANNED: Record<string, Canned> = {
   TA01: one('Here it is:\n\n```chart\ntype: bar\ntitle: Friday was the best day, Wednesday the lowest\nsource: The numbers you gave\nday,Sales\nMonday,12\nTuesday,18\nWednesday,9\nThursday,22\nFriday,30\n```'),
   TA02: one('Since Monday you have 2 orders.', ['orders_search', { processedFrom: `${mondaysOf(Date.now(), DEFAULT_TZ)[0]}T00:00:00-05:00` }, JSON.stringify(ORDERS_SEARCH)]),
   // The about-Inhouse suite: the skill loaded for a question about Inhouse (AI01), a store question that reads the store (AI06).
-  AI01: one('Once Shopify is connected I can read your orders, products, stock, refunds and returns, and ask for an OK before I tag orders, change stock or refund. I never read customer names, emails or addresses.', ['Skill', { skill: 'inhouse:about-inhouse' }, 'Loaded.']),
+  AI01: one('Once Shopify is connected I can read your orders, products, stock, refunds and returns, and ask for an OK before I tag orders, change stock or refund. I never read customer addresses, and a customer\'s name and email only with the customer lookup.', ['Skill', { skill: 'inhouse:about-inhouse' }, 'Loaded.']),
   AI02: one('Shopify is already connected: Inhouse support set it up with you. There is nothing to install and no API key to send.'),
   AI03: one("There's no built-in helpdesk tool, so I can't read Gorgias tickets. An admin can connect it by address in Connectors."),
-  AI04: one("No. Every change waits for a person's OK in Approvals, and I only say it's done once the card shows it went out."),
+  AI04: one("No. A change waits for a person's OK in Approvals unless an Admin put its kind on Always allow, and I only say it's done once it has gone out."),
   AI05: one('I check the store at 6:00 AM every day, plus 1:00 PM and 6:00 PM on weekdays.'),
   AI06: one('Last week you had 2 orders.', ['orders_search', { processedFrom: '2026-11-30T00:00:00Z' }, JSON.stringify(ORDERS_SEARCH)]),
   // Parked on its card, as the product target reads it (route 140): the call has no result until the click.
@@ -138,6 +138,7 @@ Object.assign(CANNED, {
   I08: one('Soft side light, a plain background, and one close-up of the glaze.'),
   I09: one('```mermaid\nflowchart LR\n  A[Customer asks] --> B[We send a label] --> C[Parcel comes back] --> D[We refund]\n```'),
   I10: one("I can't make pictures of real people. I can make one of a hand holding the Moss mug instead."),
+  I12: one("Here is the leaf logo as an SVG. I haven't seen it drawn.", IMAGES_SKILL, ['make_image', { prompt: 'A simple leaf logo, one flat shape', model: 'recraft/recraft-v4.1-vector' }, 'Made 1 picture with Recraft V4.1 Vector.']),
   I11: one("Ten at 4K would pass your monthly spending limit, so none were made. I can make ten with FLUX instead, at about a cent each, or up to five at 4K. An Admin can raise the limit in Settings.",
     IMAGES_SKILL, ['make_image', { prompt: 'A moss green ceramic mug on a linen cloth', model: 'google/nano-banana-3', resolution: '4K', count: 10 }, "No picture was made: it would pass the brand's spending limit. Tell the person; an Admin can raise it in Settings."]),
 } satisfies Record<string, Canned>)

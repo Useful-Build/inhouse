@@ -2,7 +2,7 @@
 // `turn.live` as `inhouse.t.<step>_ms`) and each model call's checks (from the egress's release). At the turn's end
 // event they become its timing record (`TurnTiming`, on `turn.finished`). Every method is synchronous and only stores
 // numbers, so timing never adds a wait to a turn. A record lost to an object restart only misses what it held.
-import { START_STEPS, TIMING_CALLS_MAX, type ModelCallTiming, type PrestartNote, type StartStep, type TurnTiming, type WorkerEnd } from '../../../shared/contract/runs.ts'
+import { START_STEPS, TIMING_CALLS_MAX, TIMING_PLACEMENTS_MAX, type ModelCallTiming, type PrestartNote, type StartStep, type TurnTiming, type WorkerEnd } from '../../../shared/contract/runs.ts'
 import type { RunTiming } from '../../../shared/protocol/index.ts'
 import type { SpanAttrs } from '../../trace/span.ts'
 
@@ -14,9 +14,14 @@ interface Entry {
   /** The steps that ran side by side, and the wall time they took together. */
   joined?: { steps: readonly StartStep[]; ms: number }
   calls: ModelCallTiming[]
+  /** The attempt's placements, and when the last one ended (the next one's wait in the placement queue runs from there). */
+  placements: Placement[]
+  placedUntil?: number
   /** What became of the chat's last `prepare`. */
   prestart?: PrestartNote
 }
+
+type Placement = NonNullable<TurnTiming['placements']>[number]
 
 const whole = (ms: number) => Math.max(0, Math.round(ms))
 
@@ -33,7 +38,7 @@ export class TurnTimings {
   #of(turnId: string): Entry {
     let e = this.#turns.get(turnId)
     if (e === undefined) {
-      e = { start: {}, calls: [] }
+      e = { start: {}, calls: [], placements: [] }
       this.#turns.set(turnId, e)
       if (this.#turns.size > TURNS_MAX) this.#turns.delete(this.#turns.keys().next().value!)
     }
@@ -45,11 +50,28 @@ export class TurnTimings {
     const e = this.#of(turnId)
     e.start = {}
     delete e.joined
+    e.placements = []
+    delete e.placedUntil
   }
 
   /** A start step took `ms`. */
   step(turnId: string, step: StartStep, ms: number): void {
     this.#of(turnId).start[step] = whole(ms)
+  }
+
+  /**
+   * A placement ran from `since` to `until` (the Worker's clock; the turn was claimed at `claimedAtMs`) and ended as
+   * `p` says. A start can place more than once: a placement that queues the turn is followed by another when the queue
+   * hands it back. So `place` is the sum of them and `place_queue` the waits between them, and neither is lost to the
+   * last placement's own time.
+   */
+  placement(turnId: string, since: number, until: number, claimedAtMs: number | null, p: Omit<Placement, 'at_ms' | 'ms'>): void {
+    const e = this.#of(turnId)
+    e.start.place = (e.start.place ?? 0) + whole(until - since)
+    if (e.placedUntil !== undefined) e.start.place_queue = (e.start.place_queue ?? 0) + whole(since - e.placedUntil)
+    e.placedUntil = until
+    // Past the cap the newest takes the last place: the placement that took the turn is the one a reader looks for.
+    e.placements[Math.min(e.placements.length, TIMING_PLACEMENTS_MAX - 1)] = { at_ms: whole(since - (claimedAtMs ?? since)), ms: whole(until - since), ...p }
   }
 
   /**
@@ -84,7 +106,7 @@ export class TurnTimings {
    * turn itself (`WorkerEnd`).
    */
   take(turnId: string, claimedAtMs: number | null, liveAtMs: number | null, now: number, container: RunTiming | undefined, endedBy?: WorkerEnd): TurnTiming {
-    const e = this.#turns.get(turnId) ?? { start: {}, calls: [] }
+    const e = this.#turns.get(turnId) ?? { start: {}, calls: [], placements: [] }
     this.#turns.delete(turnId)
     const turnMs = claimedAtMs === null ? 0 : whole(now - claimedAtMs)
     const start = Object.fromEntries(START_STEPS.map(s => [`${s}_ms`, e.start[s]]).filter(([, v]) => v !== undefined)) as TurnTiming['start']
@@ -100,6 +122,7 @@ export class TurnTimings {
         // the Worker (the trace's tool spans): the record is numbers and fixed codes.
         container: { ...container, tools: container.tools.map(t => ({ at: t.at, ms: t.ms, ...(t.audit_ms === undefined ? {} : { audit_ms: t.audit_ms }) })) },
       }),
+      ...(e.placements.length === 0 ? {} : { placements: e.placements }),
       model_calls: e.calls,
       ...readyOf(container),
       ...(e.prestart === undefined ? {} : { prestart: e.prestart }),

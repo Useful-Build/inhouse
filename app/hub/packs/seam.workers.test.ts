@@ -16,6 +16,7 @@ const toyProvider: ReadProvider = {
   sendRead: async () => ({ kind: 'unauthorized' }),
   cardStockRead: () => ({ document: '', variables: {}, apiVersion: '2026-01' }),
   readCardStock: () => null,
+  protectedRead: () => ({ ok: false, why: 'unknown' }),
 }
 const toy = (id: string, provider?: ReadProvider): ConnectorModule => ({
   id,

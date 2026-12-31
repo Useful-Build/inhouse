@@ -102,6 +102,8 @@ describe('fixText with restocks already sent (failure 9)', () => {
     expect(text).toContain('- gid://shopify/InventoryItem/7 at gid://shopify/Location/1: 1 unit on 2026-11-16, not clear whether it went in: a person was asked to check\n')
     expect(text).toContain('Shopify keeps listing a return as not restocked after its units were added')
     expect(text).toContain("Never propose these units again unless the person confirms they're different items.")
+    // Processing a return restocks too, so the units already added mustn't go in again that way.
+    expect(text).toContain("Processing a return (shopify_return_process) restocks its units too: for a return whose units are listed here, don't process it, and tell the person to process it in Shopify without restocking.")
     expect(text.indexOf('InventoryItem/7')).toBeLessThan(text.indexOf('First read'))
     expect(text).not.toMatch(/[—–]/)
   })

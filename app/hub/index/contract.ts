@@ -20,7 +20,10 @@ export type CallerScope =
   // the runner, through the egress route. `connectionsOff`: the accounts the person switched off for this turn's message
   // (connections, `mcp:<slug>`, and built-in tools, `shopify:store`), which the hub neither lists, runs, scripts nor
   // takes a proposal for (connections/read.ts; registry.ts `off` for a built-in tool and code mode). Absent: none.
-  | { kind: 'run'; runId: string; principalId: string; requestId: string; actingMemberId?: string; connectionsOff?: string[] }
+  // `customerDetails`: the product's word that this turn may read a customer's name and email (the brand's Admins haven't
+  // blocked them, and a person asked in their own chat). Absent: it may not (fails closed), so a product deployed before
+  // the field reads none. The hub hands it only to a tool marked for it, never to a script (registry.ts).
+  | { kind: 'run'; runId: string; principalId: string; requestId: string; actingMemberId?: string; connectionsOff?: string[]; customerDetails?: true }
   | { kind: 'server'; job: string; requestId: string; actingMemberId?: string } // product Worker code
 
 export type HubErrorCode =
@@ -61,8 +64,15 @@ export type HubErrorCode =
 /** `message` is a fixed text per code plus safe names. Never an upstream body, header, token, secret or argument. */
 /** Every step a failed lookup may name: `lookup`, then the hub's own words or GraphQL error codes. */
 export const LOOKUP_STEP = /^lookup(?: [A-Za-z_]{1,64}(?:,[A-Za-z_]{1,64}){0,10})?$/
-/** `step`: where the lookup before a write failed, for the hub's log (errors.ts `lookupError`, its only maker). The product doesn't read it. */
-export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number; step?: string }
+/** A read permission's name as `HubError.missingScope` may carry it: `read_` and plain letters, nothing a sentence could ride in on. */
+export const MISSING_SCOPE = /^read_[a-z_]{1,64}$/
+/**
+ * `step`: where the lookup before a write failed, for the hub's log (errors.ts `lookupError`, its only maker). The product doesn't read it.
+ * `missingScope`: the one read permission the account's grant lacks, when that is why a read was refused (errors.ts
+ * `scopeMissing`, its only maker): a scope from the connector's own list, never upstream text. The product words its
+ * answer from this field, so it never has to read `message` for it.
+ */
+export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: number; step?: string; missingScope?: string }
 
 export type HubResult<T> = { ok: true; value: T } | { ok: false; error: HubError }
 
@@ -569,7 +579,7 @@ export type WriteToolInfo = {
 // ---- The facts an approval card shows ----
 export type {
   CardFactsRequest, CardStockIds, CardStockRequest, CardStockFacts, RestockAs, RefundAsk,
-  CardOrderFacts, CardVariantFacts, CardFacts, CardLineFacts, RefundProblem, CardPaymentFacts, CardRefundFacts,
+  CardOrderFacts, CardVariantFacts, CardFacts, CardLineFacts, RefundProblem, CardPaymentFacts, CardRefundFacts, CardDiscountFacts,
 } from './card-contract.ts'
 
 /** The longest string `cardFacts` answers, in UTF-8 bytes of its JSON (as the read tools' caps). */

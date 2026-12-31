@@ -175,6 +175,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   eval_fixture_log: { action: 'keep', why: 'no member id: what the eval deployment\'s fixture tool servers received, cleared per case-repeat' },
   eval_fixture_switch: { action: 'keep', why: 'no member id: the eval harness\'s fixture switches, cleared per case-repeat' },
   eval_slack_message: { action: 'keep', why: 'no member id: the eval deployment\'s planted fake Slack messages, cleared per case-repeat' },
+  customer_data_reads: { action: 'keep', why: 'the access log of customer details: who read keeps the id, pseudonymous once their row is; the task it names goes with the person', kept: ['member_id'] },
   privacy_requests: { action: 'keep', why: 'no member id: a Shopify customer by Shopify id only, cleared when the request is closed (route 94); the topic and dates stay as the record that it was answered' },
 }
 

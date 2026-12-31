@@ -96,8 +96,9 @@ async function readable(a: ApiCtx): Promise<(StoredFile & { ownerId: string }) |
   // Only a person: an input is its chat owner's alone (an Admin's ask included); an output any person's on the brand.
   if (a.principal.kind !== 'person') return null
   if (f.kind === 'input' && f.ownerId !== a.principal.memberId) return null
-  // A Library delete withdraws an output from everyone but its chat's owner, until a restore.
-  if (f.kind === 'output' && f.ownerId !== a.principal.memberId && (await stores.library.withdrawn(f.id))) return null
+  // A Library delete withdraws an output from everyone but its chat's owner, until a restore. One its task made once
+  // it had read a customer's details was never anyone else's.
+  if (f.kind === 'output' && f.ownerId !== a.principal.memberId && ((await stores.library.withdrawn(f.id)) || (await stores.library.keptApart(f.id)))) return null
   return f
 }
 
