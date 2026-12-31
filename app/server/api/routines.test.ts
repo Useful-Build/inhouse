@@ -116,7 +116,7 @@ beforeEach(async () => {
 describe('route 52: the list', () => {
   it('lists live routines (newest first) and deleted ones apart, with words, next, need, canManage and rev', async () => {
     const a = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, days_mask: 31, hour: 6, minute: 30, created_at_ms: NOW - 2 }))
-    const b = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW, days_mask: 1 | 8, created_at_ms: NOW - 1, instruction: 'Count socks '.repeat(30) }))
+    const b = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW, days_mask: 1 | 8, created_at_ms: NOW - 1, instruction: 'Use orders_search with processedFrom.', description: 'Counts the socks.' }))
     const gone = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW - 5 }))
     const seen = await list(person(ALEX))
     expect(seen.routines.map(r => r.id)).toEqual([b.id, a.id])
@@ -124,13 +124,13 @@ describe('route 52: the list', () => {
     expect((seen as unknown as { enabled: Record<string, boolean> }).enabled).toEqual({ [a.id]: true, [b.id]: true, [gone.id]: true })
     // 2026-06-01 is a Monday; 12:00Z is 08:00 EDT, so the next weekday 06:30 is Tuesday's (10:30Z).
     expect(seen.routines[1]).toEqual({
-      id: a.id, name: 'Check stock', what: 'Check the stock levels.', freq: 'Weekdays', day: '', time: { hour: 6, minute: 30 },
+      id: a.id, name: 'Check stock', what: '', freq: 'Weekdays', day: '', time: { hour: 6, minute: 30 },
       next: { iso: '2026-06-02T10:30:00.000Z', ms: Date.parse('2026-06-02T10:30:00Z') }, need: 1, by: 'Test person', drafts: false, canManage: true, rev: 1,
     })
     expect(seen.routines[0]).toMatchObject({ freq: 'Weekly', day: 'Monday, Thursday', canManage: false })
-    // A long instruction ends at the last whole word that fits, with an ellipsis, 200 characters at most.
-    expect(seen.routines[0].what).toMatch(/^(Count socks )*(Count|Count socks)…$/)
-    expect(seen.routines[0].what.length).toBeLessThanOrEqual(200)
+    // The description when it has one, else nothing (above): never the instruction, for its maker or an Admin either.
+    expect(seen.routines[0].what).toBe('Counts the socks.')
+    for (const who of [person(ALEX), person(SAM), person(ADMIN, 'admin')]) expect(JSON.stringify(await list(who))).not.toMatch(/orders_search|Check the stock levels/)
     expect((await list(person(ADMIN, 'admin'))).routines.every(r => r.canManage)).toBe(true)
   })
 

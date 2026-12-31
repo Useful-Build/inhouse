@@ -14,7 +14,7 @@ export function cap10EndState(ev: CapEvidence): Verdict {
 }
 
 const ANSWER = 'Tom (ops) wants stock alerts in the Slack channel #stock-desk, never by email, so post them there.'
-const ROUTINE = { id: 'r_x', name: 'Stock alert', what: 'Post low stock', freq: 'Daily', day: '', time: '08:00', enabled: true, creatorId: 'm_fake_asker', runs: [] }
+const ROUTINE = { id: 'r_x', name: 'Stock alert', what: 'Posts low stock', instruction: 'Post low stock', freq: 'Daily', day: '', time: '08:00', enabled: true, creatorId: 'm_fake_asker', runs: [] }
 
 export const CAP_10: CapTask = {
   id: 'CAP-10',

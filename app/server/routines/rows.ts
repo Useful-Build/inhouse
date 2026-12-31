@@ -16,6 +16,8 @@ export interface RoutineRow {
   kind: string
   name: string
   instruction: string
+  /** What a team routine does, in one plain sentence for a person (0965); null: none written. */
+  description: string | null
   prompt_ref: string | null
   days_mask: number
   hour: number

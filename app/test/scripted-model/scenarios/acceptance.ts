@@ -125,10 +125,10 @@ export function acceptanceScenarios(mainLoop: (tool?: string) => Check, resultIs
     'routine-create-question': {
       turns: [
         {
-          content: [{ type: 'tool_use', id: routineCall, name: 'mcp__inhouse__routine_create', input: { name: QUESTION_ROUTINE_DEFAULT_NAME, instruction: QUESTION_ROUTINE_INSTRUCTION, days: 'daily', time: '06:00' } }],
+          content: [{ type: 'tool_use', id: routineCall, name: 'mcp__inhouse__routine_create', input: { name: QUESTION_ROUTINE_DEFAULT_NAME, instruction: QUESTION_ROUTINE_INSTRUCTION, description: 'Checks the blue mugs and asks before restocking.', days: 'daily', time: '06:00' } }],
           contentFor: r => {
             const name = ROUTINE_NAME.exec(r.messages.map(promptText).join('\n'))?.[1] ?? QUESTION_ROUTINE_DEFAULT_NAME
-            return [{ type: 'tool_use', id: routineCall, name: 'mcp__inhouse__routine_create', input: { name, instruction: QUESTION_ROUTINE_INSTRUCTION, days: 'daily', time: '06:00' } }]
+            return [{ type: 'tool_use', id: routineCall, name: 'mcp__inhouse__routine_create', input: { name, instruction: QUESTION_ROUTINE_INSTRUCTION, description: 'Checks the blue mugs and asks before restocking.', days: 'daily', time: '06:00' } }]
           },
           expect: loop,
         },
