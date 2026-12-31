@@ -363,7 +363,12 @@ describe('a session that misbehaves', () => {
   it('a session that obeys stop ends with its own stopped event', async () => {
     const start = runStart({ prompt: 'obey-stop' })
     const pending = postRun(root, start)
-    await waitFor(() => root.liveCount() === 1)
+    // The stop goes to a session that has its run. Sent sooner, it starts the grace before the process is up, and one
+    // slow to start is killed without having seen the stop.
+    await waitFor(() => {
+      const dir = root.users.dirs.get(start.chatId)
+      return dir !== undefined && existsSync(join(dir, 'got-run'))
+    }, 'the session has its run')
     await fetch(`${root.url}/runs/${start.runId}/stop`, { method: 'POST', headers: protocolHeaders })
     const events = await pending
     expectOneEnd(events)
@@ -756,9 +761,9 @@ describe('streams', () => {
     // A grace far past the test's own: only being read to its end can end this session in time. One the read could
     // outlast would kill a session the root is reading, on a machine slow enough.
     const slow = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }), { stopGraceMs: 120_000, runTimeoutMs: timeout.runTimeoutMs, timers: timeout.timers })
+    const held = gate()
     try {
       const start = runStart({ prompt: `flood:160:${200 * 1024}` })
-      const held = gate()
       slow.egress.onPush = async (b) => {
         if (b.turnId !== start.runId) return null
         await held.promise
@@ -786,6 +791,9 @@ describe('streams', () => {
         expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'timeout' })
       }
     } finally {
+      // Opened first: after a failure above the egress is still held, and the close would wait the grace out for it,
+      // past the test's limit, which would then be all the test reports.
+      held.open()
       await slow.close()
     }
   }, 30_000)
@@ -796,10 +804,11 @@ describe('streams', () => {
     const spawned: ChildProcess[] = []
     // A grace far past the test's own, as above: stuck behind the pause, the session could only be killed after it.
     const slow = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => spawned.push(c) }), { stopGraceMs: 120_000 })
+    let held: ReturnType<typeof gate> | undefined
     try {
       const n = 40
       const start = runStart({ prompt: `flood-on-stop:${n}:${200 * 1024}` })
-      const held = holdPushes(slow, start.runId)
+      held = holdPushes(slow, start.runId)
       const run = openRun(slow, start)
       await run.admitted
       await waitFor(() => spawned.length === 1 && channelOf(spawned[0]!).isPaused(), 'the root paused the session')
@@ -815,6 +824,8 @@ describe('streams', () => {
       expect(events.filter((e) => e.type === 'sdk')).toHaveLength(n)
       expect(events.at(-1)).toMatchObject({ type: 'finished', costUsd: 0.25, usage: { output_tokens: 7 } })
     } finally {
+      // Opened first, as above.
+      held?.open()
       await slow.close()
     }
   }, 30_000)

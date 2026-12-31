@@ -39,7 +39,7 @@
 //   dump               writes a file in its cwd, then sends its env, argv, run message and cwd files as one sdk event
 //   hang               never answers; ends only when killed (a timer keeps it alive whatever happens to its channel);
 //                      writes `got-run` in its cwd once that timer is set
-//   obey-stop          waits for stop, then ends with failed/stopped
+//   obey-stop          writes `got-run` in its cwd, then waits for stop and ends with failed/stopped
 //   await-interrupt    waits for interrupt, then ends with failed/interrupted
 //   big                sends one sdk event larger than the SDK message cap
 //   grandchild         starts a shell the way the SDK starts the CLI, which writes to its fds 0 to 5 and to the
@@ -563,6 +563,8 @@ channel.onMessage((line) => {
       writeFileSync('got-run', '')
       break
     case 'obey-stop':
+      writeFileSync('got-run', '')
+      break
     case 'await-interrupt':
       break
   }
