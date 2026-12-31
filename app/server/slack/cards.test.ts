@@ -5,7 +5,8 @@
 //  3. someone who may not answer it does: no link, a guest, another member, a Member on an Admin's card;
 //  4. a refund, spending, a message to a customer or a connected tool's call is approved in Slack, by a made-up press too;
 //  5. No or a change doesn't reach the outbox, or sends something;
-//  6. the card doesn't end with who answered and what was done, or an older state lands over a newer one.
+//  6. the card doesn't end with who answered and what was done, or an older state lands over a newer one;
+//  7. a card past a limit still offers Approve, or doesn't say why it can't be approved, or never offers it again.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +21,8 @@ import { d1Chat, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import { cardsOf } from '../outbox/card.ts'
 import { cardRow } from '../outbox/group/read.ts'
 import { ACTION_TEXTS } from '../prompt/actions.ts'
-import { cardWith, drain, fixWorld, stepHub, tag } from '../outbox/group/test-support.ts'
+import { cardWith, drain, FIX, fixWorld, stepHub, tag } from '../outbox/group/test-support.ts'
+import { LAPSE_TEXT, LIMIT_RAISED_TEXT } from '../outbox/words.ts'
 import { inboxDeps } from './inbox.ts'
 import { cardMessage, outcomeText, showCard, slackCard, slackCardTask, SLACK_CARD_KIND } from './cards.ts'
 import { resetSlack, slackWorld, stores } from './test-support.ts'
@@ -436,6 +438,72 @@ describe('what is only approved in Inhouse (failure 4)', () => {
     expect((await rowOf(db, a.id))!.state).toBe('waiting')
     expect(w.slack.forms).toEqual([])
     expect(whispered()).toEqual([1, 2].map(() => ['U0TESTADA1', expect.stringContaining('approved in Inhouse')]))
+  })
+})
+
+describe('a waiting card past a limit (failure 7)', () => {
+  const limit = (unitsMax: number) => db.prepare("UPDATE permission_ceiling SET units_max = ? WHERE operation = 'shopify.order.tag_add'").bind(unitsMax).run()
+  const labels = () => buttons().map(b => b.text.text)
+  const said = () => JSON.stringify(cardsIn().at(-1)!.blocks)
+
+  it.each([
+    ['one change', 'Approve', async () => (await waits()).id],
+    ['a list', 'Approve', async () => {
+      for (let k = 1; k <= 5; k++) await waits(k)
+      return (await waits(100)).id
+    }],
+    ['a fix of several steps', 'Approve all 2 steps', async () => {
+      await fixWorld(db)
+      await db.prepare('UPDATE slack_threads SET chat_id = ?').bind(FIX).run()
+      const { id } = await cardWith(db, Date.now, [tag([1, 2]), tag([9])])
+      await show(id)
+      return id
+    }],
+  ])('%s says why and offers no Approve, one drawn before is refused with why, and Approve is back once the limit is raised', async (_what, yes, make) => {
+    const id = await make()
+    const before = button(yes)
+    expect(labels()).toEqual([yes, 'No', 'Change something'])
+    await limit(0)
+    await press(before)
+    expect((await cardRow(db, id))!.state).toBe('waiting')
+    expect(whispered()).toEqual([['U0TESTADA1', LAPSE_TEXT.over_limit.replaceAll('>', '&gt;')]])
+    await show(id)
+    expect(said()).toContain(LAPSE_TEXT.over_limit)
+    expect(labels()).toEqual(['No', 'Change something', 'Open in Inhouse'])
+    await limit(50)
+    await show(id)
+    expect(said()).not.toContain(LAPSE_TEXT.over_limit)
+    expect(labels()).toEqual([yes, 'No', 'Change something'])
+    await press(button(yes))
+    expect((await cardRow(db, id))!.state).toBe('approved')
+  })
+
+  it('No still declines it', async () => {
+    const a = await waits()
+    await limit(0)
+    await show(a.id)
+    await press(button('No'))
+    expect((await rowOf(db, a.id))!.state).toBe('denied')
+  })
+
+  it('follows what the card says and nothing else, on every kind', async () => {
+    const card = (await cardsOf(db, [await waits()], { memberId: ASKER, role: 'admin' }, Date.now()))[0]!
+    const lapsed = 'No code may take more than 20% off now, so it can’t be approved as it is.'
+    const drawn = (o: Partial<typeof card>, can: Partial<typeof card.can>, more: { appOnly?: string; answerable?: boolean } = {}) => {
+      const m = cardMessage({ card: { ...card, ...o, can: { ...card.can, ...can } }, came: null, appOnly: more.appOnly ?? null, who: 'Ada', origin: 'https://inhouse.example.com', chatId: CHAT, answerable: more.answerable ?? true })
+      return { labels: buttons(m as unknown as Parameters<typeof buttons>[0]).map(b => b.text.text), says: JSON.stringify(m.blocks).includes(o.lapsed ?? lapsed) }
+    }
+    const no = { approve: false, allowOnce: false, alwaysAllow: false }
+    const batch = { itemCount: 12, firstLines: ['Order 9001: add “vip”'], firstRows: [], totals: { records: 12, units: 12, unitsLabel: 'units' } }
+    expect(drawn({ kind: 'exact', lapsed }, no)).toEqual({ labels: ['No', 'Change something', 'Open in Inhouse'], says: true })
+    expect(drawn({ kind: 'exact', lapsed, batch }, no)).toEqual({ labels: ['No', 'Change something', 'See them all in Inhouse'], says: true })
+    // A card whose time is up, before the sweep ends it: no answer of any kind works.
+    expect(drawn({}, { ...no, deny: false })).toEqual({ labels: ['Open in Inhouse'], says: false })
+    // One sent back for another reason says it too, and can be approved.
+    expect(drawn({ kind: 'exact', lapsed: LIMIT_RAISED_TEXT }, { ...no, approve: true })).toEqual({ labels: ['Approve', 'No', 'Change something'], says: true })
+    // Without an answer in this thread, and for what is only answered in Inhouse, the reason shows beside the one link.
+    expect(drawn({ lapsed }, no, { answerable: false })).toEqual({ labels: ['Open in Inhouse'], says: true })
+    expect(drawn({ lapsed }, no, { appOnly: 'A refund' })).toEqual({ labels: ['Review in Inhouse'], says: true })
   })
 })
 
