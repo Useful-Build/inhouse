@@ -136,6 +136,9 @@ describe('images', () => {
     for (const words of ['a new logo, icon or simple mark (as an SVG or vector too: load this before you draw one in code)', 'names an image model such as Recraft']) expect(d).toContain(words)
     expect(d.length).toBeLessThanOrEqual(1024)
   })
+  it('a model asked for by name that is off is said to be off, with who turns it on, never swapped in silence', () => {
+    expect(text('images')).toContain("If they named a model from the table that isn't in the list, say it's off and that an Admin can turn it on in Settings > Models, then offer what you can do: never swap it without saying.")
+  })
   it('with the vector model off, an SVG is still written as code, not made as a photo-style picture', () => {
     expect(text('images')).toContain("When Recraft Vector isn't in the list and they want an SVG, write the code yourself and save it to `outputs/`.")
   })
