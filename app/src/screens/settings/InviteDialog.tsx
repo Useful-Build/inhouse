@@ -21,7 +21,11 @@ const refusal = (e: unknown): string =>
 
 const ROLES: [MemberRole, string, string][] = [['member', 'Member', 'Works with Inhouse'], ['admin', 'Admin', 'Changes workspace settings too']]
 
-export function InviteDialog({ onClose }: { onClose: () => void }) {
+export function InviteDialog({ onClose, closeFocus }: {
+  onClose: () => void
+  /** On close, focus this instead of what opened the window. */
+  closeFocus?: () => HTMLElement | null
+}) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [title, setTitle] = useState('')
@@ -59,7 +63,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
     </div>
   )
   return (
-    <Window onClose={onClose} label="Invite someone" size="sm" initialFocus="input">
+    <Window onClose={onClose} label="Invite someone" size="sm" initialFocus="input" closeFocus={closeFocus}>
       <WindowHeader title="Invite someone" description="Inhouse doesn't email them, so send them the link yourself. Your brand's sign-in (Cloudflare Access) must also allow their work email, or they can't get in." onClose={onClose} />
       <form className="flex flex-col gap-3.5 px-5.5 pt-3 pb-5.5" onSubmit={e => { e.preventDefault(); void send() }}>
         {field('invite-name', 'Name', name, setName)}

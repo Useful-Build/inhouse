@@ -3,10 +3,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode, RefObject } from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import { cn } from '@/lib/utils'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle } from '@/components/ui/attachment'
 import { Badge } from '@/components/ui/badge'
-import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { Icon, IconButton, StageTag } from './index'
 import { TAP } from './fields'
@@ -206,6 +207,43 @@ export function MenuItem({ variant = 'default', locked, onSelect, className, ...
     <DropdownMenuItem variant={variant} aria-disabled={locked || undefined} onSelect={locked ? e => e.preventDefault() : onSelect}
       className={cn('h-9.5 text-base', variant !== 'destructive' && 'text-foreground', locked && 'text-foreground-3 focus:text-foreground-3',
         'data-[disabled]:text-foreground-3 data-[disabled]:opacity-100', className)} {...rest} />
+  )
+}
+
+/**
+ * A menu row with a few icon choices at its end, one picked (Theme in the account menu), looking like `Segmented`. A pick
+ * keeps the menu open. Up and Down step through the choices with the menu's other rows; Left and Right move along them.
+ * On the Radix item itself: the base's radio item always draws a dot at its start.
+ */
+export function MenuChoices<T extends string>({ label, icon, value, options, onChange }: {
+  label: string; icon: string; value: T
+  /** `[value, label, icon]`: the label is the choice's accessible name and its tooltip. */
+  options: [T, string, string][]
+  onChange: (v: T) => void
+}) {
+  return (
+    <DropdownMenuRadioGroup value={value} onValueChange={v => onChange(v as T)} aria-label={label} className="flex h-9.5 items-center gap-2.75 pr-1.5 pl-2.5 text-base text-foreground"
+      onKeyDown={e => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+        if (step === 0) return
+        const choices = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+        choices[choices.findIndex(c => c === document.activeElement) + step]?.focus()
+      }}>
+      <Icon name={icon} size={18} className="text-foreground-3" />{label}
+      <div className="ml-auto flex gap-0.5 rounded-lg bg-foreground/5 p-0.75">
+        {options.map(([v, name, glyph]) => (
+          <Tooltip key={v}>
+            <TooltipTrigger asChild>
+              <DropdownMenuPrimitive.RadioItem value={v} aria-label={name} textValue={name} onSelect={e => e.preventDefault()}
+                className="flex h-6 w-7 cursor-pointer items-center justify-center rounded-md text-foreground-3 transition-colors hover:text-foreground focus-visible:-outline-offset-2 data-[state=checked]:bg-fill-picked data-[state=checked]:text-foreground data-[state=checked]:shadow-xs">
+                <Icon name={glyph} size={16} />
+              </DropdownMenuPrimitive.RadioItem>
+            </TooltipTrigger>
+            <TooltipContent>{name}</TooltipContent>
+          </Tooltip>
+        ))}
+      </div>
+    </DropdownMenuRadioGroup>
   )
 }
 

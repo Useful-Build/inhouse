@@ -1,5 +1,6 @@
 // Help and guides and the account menu's other items, at 1440. Help shows one guide at a time and ends with where to
-// write, as plain text. The account menu ends with Inhouse support's address; Usage, Activity
+// write, as plain text. The account menu's Contact support copies Inhouse support's address, its Theme changes the look
+// in place, an Admin invites from it, and Usage, Activity
 // and its one Settings item open their pages. (Help's keyboard path is in overlays-keyboard.spec.ts, its focus return in
 // cross-screen.spec.ts, Sign out in sample-data.spec.ts.)
 import { expect, fxFor, test } from './support/fx.js'
@@ -50,12 +51,12 @@ test('Help: one guide open at a time, and the support line names Inhouse support
 
 test('Account menu: no team entry, Inhouse support\'s address as plain text; Usage, Activity and the one Settings item open their pages', async ({ page }) => {
   await start(page, '#/today')
-  // The menu ends with Inhouse support's address, as plain text.
+  // Contact support shows Inhouse support's address.
   await side(page).getByRole('button', { name: /account and settings/i }).click()
   const menu = page.getByRole('menu', { name: 'Account' })
   await expect(menu).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: /settings/i })).toHaveText([/Settings$/])
-  await expect(menu.locator('[data-support-line]')).toHaveText('Inhouse support · wasim@usefulbuild.com')
+  await expect(menu.locator('[data-support-line]')).toContainText('Contact supportwasim@usefulbuild.com')
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
 
@@ -74,4 +75,31 @@ test('Account menu: no team entry, Inhouse support\'s address as plain text; Usa
   await accountItem(page, 'Settings')
   await expect(page.getByRole('heading', { level: 1, name: 'Account', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/#\/settings\/you-general$/)
+})
+
+test('Account menu: Contact support copies the address, Theme changes the look and keeps the menu open, Invite a member opens over Members', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await start(page, '#/today')
+  await accountItem(page, /Contact support/)
+  await expect(page.getByText('Support email copied')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('wasim@usefulbuild.com')
+
+  const menu = page.getByRole('menu', { name: 'Account' })
+  const account = side(page).getByRole('button', { name: /account and settings/i })
+  await expect(menu).toHaveCount(0)
+  await account.click()
+  await menu.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveClass(/(^| )dark( |$)/)
+  await expect(menu.getByRole('menuitemradio', { name: 'Dark' })).toBeChecked()
+  // The address shows whole at the menu's width.
+  await expect.poll(() => menu.locator('[data-support-line]').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+  await menu.getByRole('menuitem', { name: 'Invite a member' }).click()
+  const invite = page.getByRole('dialog', { name: 'Invite someone' })
+  await expect(invite.getByRole('textbox', { name: 'Name', exact: true })).toBeFocused()
+  await expect(page).toHaveURL(/#\/settings\/team-members$/)
+  await page.keyboard.press('Escape')
+  await expect(invite).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Members' })).toBeVisible()
+  await expect(account).toBeFocused()
 })

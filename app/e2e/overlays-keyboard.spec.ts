@@ -87,7 +87,13 @@ test('Dark, by keyboard: the palette, Help, the account menu and notifications o
   await expect(menu.getByRole('menuitem', { name: 'Activity' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Usage' })).toBeFocused()
-  // The separator is skipped.
+  // The separators are skipped, and Theme's choices are steps of their own.
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: 'Invite a member' })).toBeFocused()
+  for (const name of ['Light', 'Dark', 'Match my computer']) {
+    await page.keyboard.press('ArrowDown')
+    await expect(menu.getByRole('menuitemradio', { name })).toBeFocused()
+  }
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Help and guides' })).toBeFocused()
   await page.keyboard.press('Enter')

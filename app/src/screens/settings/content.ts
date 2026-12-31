@@ -8,6 +8,7 @@ import { EFFORTS, capStatus, defaultModeId, listState, modeEffortKey, modeOnKey,
 import type { ToastTier } from '../../state/store'
 import { SUPPORT_EMAIL, SUPPORT_LINE, SUPPORT_NAME } from '../../../shared/support-contact'
 import type { Theme } from '../../lib/theme'
+import { THEME_LABELS } from '../../lib/theme-labels'
 import { imageMaking } from '../../state/image-making'
 import type { ImageMaking } from '../../state/image-making'
 import { plainSpaces } from '../../agent/clock'
@@ -157,7 +158,6 @@ const TIME_ZONES: Record<string, string> = {
   'Europe/Berlin': 'Central European Time (Berlin)', 'America/New_York': 'Eastern Time (New York)', 'America/Chicago': 'Central Time (Chicago)',
   'America/Denver': 'Mountain Time (Denver)', 'America/Los_Angeles': 'Pacific Time (Los Angeles)', 'Australia/Sydney': 'Australian Eastern Time (Sydney)',
 }
-export const THEME_LABELS: Record<Theme, string> = { system: 'Match my computer', light: 'Light', dark: 'Dark' }
 const themeFromLabel = (label: string) => (Object.keys(THEME_LABELS) as Theme[]).find(t => THEME_LABELS[t] === label) ?? 'system'
 /** A role as the page names it (Member or Admin). */
 const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const

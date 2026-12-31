@@ -7,17 +7,27 @@
 // And the panels' own code, which loads outside Today's first load:
 //  - a first click before it is in opens nothing, or needs a second click;
 //  - a load that fails leaves the bell saying it is open with nothing there, and never tries again.
-import { act, createElement } from 'react'
+// And the account menu's rows:
+//  - Contact support copies nothing and says nothing, or claims it copied;
+//  - a Member is offered an invite the server refuses, or an Admin's lands on the wrong page or loses its place on close;
+//  - a theme pick closes the menu, or a choice can't be reached from the keyboard;
+//  - Escape over a choice's tooltip also reaches the page behind, which drops what was picked there.
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { NotificationItem } from '../../shared/contract/notifications'
+import { SUPPORT_EMAIL } from '../../shared/support-contact'
 
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+window.matchMedia = (() => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia
+Element.prototype.scrollIntoView = () => undefined
 
 const { agent } = await import('../agent')
 const { useUi } = await import('../state/store')
+const { setTheme } = await import('@/lib/theme')
 const { AccountMenu, Notifications } = await import('./Menus')
 const { menuPanels } = await import('./menu-panels')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -110,7 +120,7 @@ describe("the panels' code", () => {
   }
   const show = async (menu: typeof Notifications | typeof AccountMenu) => {
     const host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-    await act(async () => root!.render(createElement(menu, null, createElement('button', { type: 'button' }, 'Open'))))
+    await act(async () => root!.render(createElement(TooltipProvider, null, createElement(menu, null, createElement('button', { type: 'button' }, 'Open')))))
   }
   beforeEach(async () => { await menuPanels.load() })
 
@@ -126,7 +136,6 @@ describe("the panels' code", () => {
 
   test("the phone's drawer: one tap opens it when the code comes later", async () => {
     const { Sidebar } = await import('../shell/Sidebar')
-    const { TooltipProvider } = await import('@/components/ui/tooltip')
     const code = notLoaded()
     useUi.setState({ phone: true })
     const host = document.createElement('div'); document.body.append(host); root = createRoot(host)
@@ -155,5 +164,114 @@ describe("the panels' code", () => {
     await act(async () => useUi.setState({ pop: 'notif' }))
     await act(async () => code.answer().ok())
     expect(document.body.textContent).toContain('Notifications')
+  })
+})
+
+describe("the account menu's rows", () => {
+  const { openSettings } = useUi.getState()
+  const draw = async (...beside: ReactNode[]) => {
+    await menuPanels.load()
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+    await act(async () => root!.render(createElement(TooltipProvider, null, createElement(AccountMenu, null, createElement('button', { type: 'button' }, 'Open')), ...beside)))
+    await act(async () => useUi.setState({ pop: 'me' }))
+  }
+  const rows = () => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')]
+  const row = (name: string) => rows().find(r => r.getAttribute('aria-label') === name || r.textContent!.includes(name))
+  const pick = (name: string) => act(async () => row(name)!.click())
+  const toasts = () => useUi.getState().toasts.map(t => t.text)
+  const clipboard = (writeText: (text: string) => Promise<void>) => vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }))
+  const realNavigator = navigator
+  const as = (role: 'admin' | 'member') => {
+    const me = { ...agent.me()!, role, can: { ...agent.me()!.can, invite: role === 'admin' } }
+    vi.spyOn(agent, 'me').mockImplementation(() => me)
+  }
+  beforeEach(() => useUi.setState({ toasts: [], inviting: null, page: 'today', openSettings }))
+  afterEach(() => { vi.stubGlobal('navigator', realNavigator); setTheme('system'); useUi.setState({ inviting: null, page: 'today' }) })
+
+  test('Contact support shows the address, copies it and says so', async () => {
+    const copied: string[] = []
+    clipboard(async text => { copied.push(text) })
+    await draw()
+    expect(document.querySelector('[role="menuitem"][data-support-line]')!.textContent).toContain(SUPPORT_EMAIL)
+    await pick('Contact support')
+    expect(copied).toEqual([SUPPORT_EMAIL])
+    expect(toasts()).toEqual(['Support email copied'])
+  })
+
+  test.each([['refuses', true], ['is missing', false]] as const)('a clipboard that %s says so and gives the address', async (_, there) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    if (there) clipboard(() => Promise.reject(new Error('blocked')))
+    else vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: undefined }))
+    await draw()
+    await pick('Contact support')
+    expect(toasts()).toEqual([`Couldn't copy. Write to Inhouse support at ${SUPPORT_EMAIL}.`])
+  })
+
+  test('an Admin invites from it: Members opens with the invite window, and closing it gives focus back to the menu\'s button', async () => {
+    as('admin')
+    const { Settings } = await import('../screens/Settings')
+    await draw(createElement(Settings))
+    await pick('Invite a member')
+    expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-members', pop: null })
+    const invite = () => document.querySelector('[role="dialog"][aria-label="Invite someone"]')
+    expect(invite()).not.toBeNull()
+    expect(invite()!.contains(document.activeElement)).toBe(true)
+    vi.useFakeTimers()
+    try {
+      act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+      act(() => { vi.runAllTimers() })
+    } finally { vi.useRealTimers() }
+    expect(invite()).toBeNull()
+    expect(useUi.getState()).toMatchObject({ page: 'settings', setTab: 'team-members' })
+    expect(document.activeElement?.textContent).toBe('Open')
+  })
+
+  test('leaving Settings closes the invite window for good', () => {
+    useUi.setState({ page: 'settings', inviting: 'menu' })
+    useUi.setState({ page: 'today' })
+    expect(useUi.getState().inviting).toBeNull()
+  })
+
+  test('a Member is never offered an invite', async () => {
+    as('member')
+    await draw()
+    expect(row('Invite a member')).toBeUndefined()
+    expect(row('Contact support')).toBeDefined()
+  })
+
+  test('Theme: a pick changes the theme, is marked and leaves the menu open', async () => {
+    await draw()
+    expect(row('Match my computer')!.getAttribute('aria-checked')).toBe('true')
+    await pick('Dark')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(['Light', 'Dark', 'Match my computer'].map(n => row(n)!.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false'])
+    expect(useUi.getState().pop).toBe('me')
+  })
+
+  test('Theme from the keyboard: the arrow keys reach every choice, Enter and Space pick', async () => {
+    as('admin')
+    await draw()
+    // Radix moves focus a tick after an Up or Down.
+    const press = async (key: string) => {
+      await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await new Promise(done => setTimeout(done)) })
+      return document.activeElement!.getAttribute('aria-label')
+    }
+    act(() => row('Invite a member')!.focus())
+    expect([await press('ArrowDown'), await press('ArrowDown'), await press('ArrowDown')]).toEqual(['Light', 'Dark', 'Match my computer'])
+    expect([await press('ArrowLeft'), await press('ArrowLeft'), await press('ArrowLeft'), await press('ArrowRight')]).toEqual(['Dark', 'Light', 'Light', 'Dark'])
+    await press('Enter')
+    expect(row('Dark')!.getAttribute('aria-checked')).toBe('true')
+    await press('ArrowLeft')
+    await press(' ')
+    expect(row('Light')!.getAttribute('aria-checked')).toBe('true')
+    expect(useUi.getState().pop).toBe('me')
+    // Escape while a choice's tooltip shows closes the menu, and the page behind never hears it.
+    await press('ArrowRight')
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Dark')
+    const heard = vi.fn()
+    window.addEventListener('keydown', heard)
+    try { await press('Escape') } finally { window.removeEventListener('keydown', heard) }
+    expect(heard).not.toHaveBeenCalled()
+    expect(useUi.getState().pop).toBeNull()
   })
 })

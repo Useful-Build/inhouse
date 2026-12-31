@@ -67,7 +67,7 @@ export function Settings() {
   // The actions never change: read once, not subscribed.
   const ui = useUi.getState()
   const me = useSyncExternalStore(agent.subscribe, agent.me)
-  const [inviting, setInviting] = useState(false)
+  const inviting = useUi(s => s.inviting)
   const [loadingMore, setLoadingMore] = useState(false)
   const more = useRef(single((list: 'audit' | 'members') => agent.loadMore(list), setLoadingMore)).current
   const contentRef = useRef<HTMLDivElement>(null)
@@ -150,7 +150,7 @@ export function Settings() {
       return write
     },
     me,
-    invite: () => setInviting(true),
+    invite: () => ui.patch({ inviting: 'page' }),
     removeMember: id => { tell(agent.removeMember(id)) },
     loadingMore,
     loadMore: list => { more(list) },
@@ -278,7 +278,8 @@ export function Settings() {
         </div>
       </div>
       )}
-      {inviting && <InviteDialog onClose={() => setInviting(false)} />}
+      {/* Coming to Settings swaps the sidebar for its rail, so the button that held the account menu is a new one: it's looked up as the window closes. */}
+      {inviting && <InviteDialog onClose={() => ui.patch({ inviting: null })} closeFocus={() => inviting === 'menu' ? document.querySelector<HTMLElement>('[data-account-button]') : null} />}
       {ask && <Fragment key={ask.title}>{ask.gives
         // A question before a change that gives something draws its action as a normal one.
         ? <GiveQuestion title={ask.title} action={ask.action} onCancel={() => setAsk(null)} onConfirm={() => { ask.go(); setAsk(null) }}>{ask.text}</GiveQuestion>

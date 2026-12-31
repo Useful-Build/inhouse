@@ -458,14 +458,19 @@ Sidebar
 Account menu
   Path:     sidebar -> account and settings
   Selector: menu "Account" (name with the role badge, the email under it), items Settings, Activity, Usage |
-            Help and guides (demo only) | Sign out | the support line (`[data-support-line]`)
+            Invite a member (Admins only), Theme (group "Theme", menu radios Light, Dark, Match my computer) | Help and guides
+            (demo only), Contact support (`[data-support-line]`) | Sign out
   Expected: the role (Admin or Member) is a badge beside the name, the email on its own line, both cut with an ellipsis
             when long; one Settings item, the same for an Admin and a Member, opens Settings on Account (on a phone the
             settings menu first); Activity opens the Activity page; Usage opens the Usage
-            page; there is no team entry; the support line reads "Inhouse support · the support address
-            (`shared/support-contact.ts`)" as plain text, not a link or an item; Help and guides is hidden in the
-            product build; Sign out says it isn't connected in the demo
-  Covered:  e2e/help-account-menu.spec.ts, e2e/visual.spec.ts, e2e/sample-data.spec.ts, e2e/phone.spec.ts,
+            page; there is no team entry; Invite a member opens Settings on Members with the invite window
+            open, closing it stays there with focus on the account button, and a Member never sees the row; Theme changes
+            the look in one pick, saved in this browser like Settings > Account's, and the menu stays open (Up and Down
+            reach each choice, Left and Right move along them; Escape closes the menu only, a choice's tooltip showing or not); Contact support shows the support address whole
+            (`shared/support-contact.ts`), copies it and says "Support email copied", or says it couldn't and gives the
+            address; Help and guides is hidden in the product build; Sign out says it isn't connected in the demo
+  Covered:  src/overlays/Menus.test.ts (the copy and its failure, who sees Invite, Theme from the keyboard),
+            e2e/help-account-menu.spec.ts, e2e/visual.spec.ts, e2e/sample-data.spec.ts, e2e/phone.spec.ts,
             e2e/overlays-keyboard.spec.ts, e2e/real/product-hides.spec.ts (no Help and
             guides in the product's account menu)
 

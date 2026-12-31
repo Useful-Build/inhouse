@@ -189,6 +189,8 @@ export interface UiState {
   setTab: string
   /** The group (its title) the Settings page opens on, in place of its top. The page clears it once there. */
   setGroup: string | null
+  /** Settings' invite window, by where it was opened: the Members page's own button, or the account menu. Closed when null, and by leaving Settings. */
+  inviting: 'page' | 'menu' | null
   memoryOf: MemoryOf
   /** The review window. */
   openId: string | null

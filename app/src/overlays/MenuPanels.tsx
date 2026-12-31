@@ -1,6 +1,6 @@
 // What the bell and the account row open to, and the phone's sidebar drawer. A person sees them only after a click, so they
 // load outside Today's first load (scripts/check-bundle.mjs): as the app starts (App.tsx), or on the first click (Menus.tsx, which holds the triggers).
-import { Fragment, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../agent'
 import type { ReactNode } from 'react'
 import type { AgentNotification } from '../agent'
@@ -9,16 +9,19 @@ import { endSession } from '../state/store-session'
 import { listState, userName } from '../state/derive'
 import { fmtWhen } from '../lib/format'
 import { display, nowOf } from '../state/display'
-import { Avatar, EmptyState, Icon, IconTile, MenuContent, MenuItem } from '../ui'
+import { Avatar, EmptyState, Icon, IconTile, MenuChoices, MenuContent, MenuItem } from '../ui'
 import { DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { PopoverContent } from '@/components/ui/popover'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
-import { keepForToast } from '../ui/dialogs'
+import { keepForToast, rememberTrigger } from '../ui/dialogs'
+import { useTheme, type Theme } from '@/lib/theme'
+import { THEME_LABELS } from '@/lib/theme-labels'
 import { cn } from '@/lib/utils'
 import { signOutAction } from './account'
-import { SUPPORT_EMAIL, SUPPORT_NAME } from '../../shared/support-contact'
+import { SUPPORT_EMAIL, SUPPORT_LINE } from '../../shared/support-contact'
+import { copyText } from '../screens/chat/copy'
 import { goRoutine } from '../screens/routine-route'
 
 type Notice = AgentNotification & { go: () => void }
@@ -136,10 +139,19 @@ export function NoticesPanel({ side }: { side: 'bottom' | 'right' }) {
 /** A role as the menu names it. */
 const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 
+/** The theme's choices in the menu, in its order. */
+const THEMES: [Theme, string, string][] = [['light', THEME_LABELS.light, 'light_mode'], ['dark', THEME_LABELS.dark, 'dark_mode'], ['system', THEME_LABELS.system, 'desktop_windows']]
+
+/** One of the account menu's plain rows. */
+function AccountItem({ icon, label, onSelect }: { icon: string; label: string; onSelect: () => void }) {
+  return <MenuItem className="gap-2.75 py-0" onSelect={onSelect}><Icon name={icon} size={18} className="text-foreground-3" />{label}</MenuItem>
+}
+
 /** The account menu's items. `onCloseAutoFocus`: where focus goes as it closes (Menus.tsx knows where it opened). */
 export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event) => void }) {
   const patch = useUi(s => s.patch)
-  const openSettings = useUi(s => s.openSettingsMenu)
+  const openSettingsMenu = useUi(s => s.openSettingsMenu)
+  const openSettings = useUi(s => s.openSettings)
   const openPop = useUi(s => s.openPop)
   const showToast = useUi(s => s.showToast)
   const data = useAgentData()
@@ -151,33 +163,27 @@ export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event
   const role = me ? ROLE_NAMES[me.role] : meta.role
   const email = me ? me.email ?? '' : meta.email
   const go = useUi(s => s.go)
-  type Item = [icon: string, label: string, run: () => void]
+  const { theme, setTheme } = useTheme()
   // A window an item opens gives focus back to the button that opened this menu, not to the menu item about to close:
   // focus that button first, so the window remembers it as its trigger.
   const focusTrigger = () => document.querySelector<HTMLElement>('button[aria-haspopup="menu"][aria-expanded="true"]')?.focus()
-  const groups: Item[][] = [[
-    ['tune', 'Settings', () => openSettings('you-general')],
-    ['history', 'Activity', () => go('activity')],
-    ['monitoring', 'Usage', () => go('usage')],
-  ], [
-    // The demo alone has guides.
-    ...(demo !== null ? [['menu_book', 'Help and guides', () => { focusTrigger(); openPop('help') }] as Item] : []),
-  ], [
+  const invite = () => { focusTrigger(); rememberTrigger(); openSettings('team-members'); patch({ inviting: 'menu' }) }
+  const signOut = () => {
     // The product signs out through Access (`signOutUrl()`); the demo has no sign-in.
-    ['logout', 'Sign out', () => {
-      const out = signOutAction(agent.signOutUrl())
-      // The chat socket closes first, so nothing is followed while the sign-in ends, and no chat page stays in memory for a page restored from the browser's back-forward cache.
-      // The saved session (drafts, view choices) goes from this browser; a storage that refuses still signs out, and its error is reported.
-      if ('go' in out) { agent.disconnect(); useUi.getState().dropKeptChats(); try { endSession() } finally { window.location.assign(out.go) } return }
-      patch({ pop: null, sideOpen: false }); showToast("Sign out isn't connected in this demo.", { icon: 'info' })
-    }],
-  ]]
+    const out = signOutAction(agent.signOutUrl())
+    // The chat socket closes first, so nothing is followed while the sign-in ends, and no chat page stays in memory for a page restored from the browser's back-forward cache.
+    // The saved session (drafts, view choices) goes from this browser; a storage that refuses still signs out, and its error is reported.
+    if ('go' in out) { agent.disconnect(); useUi.getState().dropKeptChats(); try { endSession() } finally { window.location.assign(out.go) } return }
+    patch({ pop: null, sideOpen: false }); showToast("Sign out isn't connected in this demo.", { icon: 'info' })
+  }
   return (
     <MenuContent side="top" align="start" aria-label="Account" aria-labelledby={undefined} className="w-menu-account p-2"
       onCloseAutoFocus={onCloseAutoFocus}
       // Escape closes only this menu, not the phone drawer behind it (App's window listener).
       // Only while it's open: a closing menu still hears keys during its exit animation, and the window an item opened needs this Escape.
-      onEscapeKeyDown={e => { if (useUi.getState().pop === 'me') e.stopPropagation() }}>
+      onEscapeKeyDown={e => { if (useUi.getState().pop === 'me') e.stopPropagation() }}
+      // While a Theme choice's tooltip shows, Radix gives Escape to the tooltip alone and the line above never runs.
+      onKeyDown={e => { if (e.key === 'Escape' && useUi.getState().pop === 'me') { e.stopPropagation(); patch({ pop: null }) } }}>
       <DropdownMenuLabel className="flex items-center gap-3 px-2.5 pt-2.5 pb-3 text-foreground">
         <Avatar who={id} size={38} fontSize={13} />
         <div className="min-w-0">
@@ -186,20 +192,23 @@ export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event
         </div>
       </DropdownMenuLabel>
       <DropdownMenuSeparator className="mx-1.5 mt-0" />
-      {/* A group with nothing in it goes (the product's menu has no Help and guides). */}
-      {groups.filter(items => items.length > 0).map((items, g) => (
-        <Fragment key={items[0][1]}>
-          {g > 0 && <DropdownMenuSeparator className="mx-1.5" />}
-          {items.map(([icon, t, fn]) => (
-            <MenuItem key={t} className="gap-2.75 py-0" onSelect={fn}>
-              <Icon name={icon} size={18} className="text-foreground-3" />{t}
-            </MenuItem>
-          ))}
-        </Fragment>
-      ))}
-      {/* Where to write when the app can't help: plain text, nothing to click. */}
+      <AccountItem icon="tune" label="Settings" onSelect={() => openSettingsMenu('you-general')} />
+      <AccountItem icon="history" label="Activity" onSelect={() => go('activity')} />
+      <AccountItem icon="monitoring" label="Usage" onSelect={() => go('usage')} />
       <DropdownMenuSeparator className="mx-1.5" />
-      <p data-support-line className="px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground">{SUPPORT_NAME} · {SUPPORT_EMAIL}</p>
+      {/* The same permission as the Members page's own button; hidden until who is signed in is known. */}
+      {me?.can.invite && <AccountItem icon="group" label="Invite a member" onSelect={invite} />}
+      <MenuChoices label="Theme" icon="visibility" value={theme} options={THEMES} onChange={setTheme} />
+      <DropdownMenuSeparator className="mx-1.5" />
+      {/* The demo alone has guides. */}
+      {demo !== null && <AccountItem icon="menu_book" label="Help and guides" onSelect={() => { focusTrigger(); openPop('help') }} />}
+      <MenuItem data-support-line className="h-auto gap-2.75 py-1.5" onSelect={() => copyText(SUPPORT_EMAIL, 'Support email copied', `Couldn't copy. ${SUPPORT_LINE}`)}>
+        <Icon name="mail" size={18} className="text-foreground-3" />
+        <span className="min-w-0 flex-1">Contact support<span className="block text-xs wrap-anywhere text-muted-foreground">{SUPPORT_EMAIL}</span></span>
+        <Icon name="content_copy" size={16} className="text-foreground-3" />
+      </MenuItem>
+      <DropdownMenuSeparator className="mx-1.5" />
+      <AccountItem icon="logout" label="Sign out" onSelect={signOut} />
     </MenuContent>
   )
 }

@@ -1,8 +1,8 @@
 // Light, dark or whatever the computer says, each as a small picture of the app in it. Saved in this browser only.
 import { cn } from '@/lib/utils'
 import type { Theme } from '@/lib/theme'
+import { THEME_LABELS } from '@/lib/theme-labels'
 import { RadioCard, RadioGroup } from '../../ui/radio'
-import { THEME_LABELS } from './content'
 
 /** The app in one look: its sidebar, a title and a card. `theme-light` and `theme-dark` set that look's colours whatever the page's own is (index.css). */
 function Picture({ look, className }: { look: 'light' | 'dark'; className?: string }) {
