@@ -28,7 +28,8 @@ Routines: the list (Wave 4)
             routine whose maker holds a personal
             connection reads "Uses your own Gorgias sign-in" to the maker and "Uses Sam's own sign-in" to a teammate
             (`personal`: the maker's name, and their own live tools' names only for the maker; a maker who left reads
-            "a former member"); the last run line says who an open question waits on ("Waiting on Sam to answer a
+            "a former member"; the sheet's longer line says who can open its runs and ends "Files it saves go to
+            Library, where your team can see them.", to the maker and teammates alike); the last run line says who an open question waits on ("Waiting on Sam to answer a
             question" to a teammate, "Waiting for your answer" to the one it asks; `last.openQuestion`, never its
             question or answer), else its summary for a viewer who may read the run ("Sent 1 notice to #support"), else
             "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
@@ -1407,11 +1408,11 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
   Path:     Plugins -> Connectors -> "Add by address" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
             Tools (`#/tools`) and the tool's page, and any run (a chat, a job, a routine)
   Selector: the Segmented control "Who uses it" ("Whole team", "Just me") under the address field, before the connection
-            is made; with Just me, the Library line ("Files your Inhouse agent saves from this tool are in Library,
-            where your team can see them."); Connected's line says "for the whole team" only on a team connection; a
+            is made; with Just me, the personal note ("Files Inhouse saves from it go to Library, where your team can see
+            them. Admins can see the changes Inhouse asks to make in it."); Connected's line says "for the whole team" only on a team connection; a
             catalog entry's "Everyone in the brand can use what this sign-in can see." only while Whole team is picked; the list
             row's badge `[data-only-you]` "Only you"; the tool page's Connection row "Used by" ("Whole team", or "Only
-            you" with the Library line under the rows on a personal one)
+            you" with the personal note under the rows on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
             (from its row's Connect, or its address pasted) too, under a slug of the name plus four random characters
             (`notionk3x9`; a name with no Latin letters or starting with a digit gets a leading `x`, so Just me takes any name,
@@ -1507,7 +1508,7 @@ only)
             `[data-fact=<label>]` in one order, each left out when it doesn't apply: Status `[data-tool-status]`,
             Since, App ID, API key, Address, Used by, Actions or "Actions checked" (what a check just said stands in for
             its time, `[data-checked]`), Last read, "Members' changes",
-            "Other tools' data"; `[data-connection-note]` (how Shopify is connected, the Library line on a personal one);
+            "Other tools' data"; `[data-connection-note]` (how Shopify is connected, the personal note on a personal one);
             "Skills that use it"; and last, an Admin's red "Remove <name>" `[data-remove-tool]`.
             Permissions (`[data-permissions]`): "Access" with the two switches ("Members can use changes"
             `[data-members-approve=on|off]`, "Share data from your other tools" `[data-tool-trust=trusted|untrusted]`;
