@@ -133,7 +133,7 @@ it.each(CASES)('restores a backup from before a release that %s (%s)', async (_w
   // A target that isn't at this release refuses, by name, before any step ran (failure 2).
   if (alone) await applyMigrationsInOneBatch(e.RESTORE_DB, e.TEST_MIGRATIONS.filter(m => m.name !== next))
   const early = await reconcile(deps)
-  expect(early).toMatchObject({ refused: alone ? `target_not_migrated: missing on the target [${next}]` : expect.stringContaining(`target_not_migrated: missing on the target [${next}, `) })
+  expect(early).toMatchObject({ refused: alone ? `target_not_migrated: the restored database lacks this release's [${next}]` : expect.stringContaining(`target_not_migrated: the restored database lacks this release's [${next}, `) })
   expect(await e.FILES.head(restoreKey(record.restoreId, 'fts.json'))).toBeNull()
   expect(await confirmRestore({ ...deps, at: at(nowMs + 2, ADA), approvedBy: ADA })).toMatchObject({ refused: 'not_reconciled: audit' })
 
@@ -146,6 +146,9 @@ it.each(CASES)('restores a backup from before a release that %s (%s)', async (_w
   expect(await rows(e.RESTORE_DB, 'SELECT n FROM egress_fetches')).toEqual(await rows(e.DB, 'SELECT n FROM egress_fetches'))
   expect(await rows(e.RESTORE_DB, "SELECT rowid FROM questions_fts WHERE questions_fts MATCH 'tablecloth'")).toHaveLength(1)
   const confirmed = await confirmRestore({ ...deps, at: at(nowMs + 4, ADA), approvedBy: ADA })
-  expect(confirmed).toMatchObject({ ok: { status: 'restored' } })
+  if (!('ok' in confirmed)) throw new Error(confirmed.refused)
+  expect(confirmed.ok.status).toBe('restored')
+  // The record names this release's indexes, not the backup's (failure 4).
+  expect(confirmed.ok.d1.derived.map(d => [d.name, d.state])).toEqual((await ownTables(e.RESTORE_DB)).derived.map(name => [name, 'rebuilt']))
   expect(await checkBeforeSwitch({ bucket: e.FILES, restoreId: record.restoreId, live: e.DB })).toEqual({ ok: true })
 })

@@ -70,6 +70,17 @@ it('stops before the audit re-append when the FTS rebuild didn\'t rebuild', asyn
   expect(await lines()).toBe(before)
 })
 
+it('refuses a restored database that isn\'t at this release, saying which side has what', async () => {
+  const run = (given: readonly string[]) => reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations: given, rebuildFts: ftsStub().rebuildFts, at: at(T + 34), runners: runners() })
+  expect(await run([...migrations, '9998_later.sql'])).toMatchObject({ refused: "target_not_migrated: the restored database lacks this release's [9998_later.sql]" })
+  expect(await run(migrations.slice(1))).toMatchObject({ refused: `target_not_migrated: the restored database has [${migrations[0]}], which the reconcile's list of this release's migrations lacks` })
+  // Every name is there and a table isn't: the names alone would pass it.
+  const { sql } = (await e.RESTORE_DB.prepare("SELECT sql FROM sqlite_master WHERE name = 'eval_write_fault'").first<{ sql: string }>())!
+  await e.RESTORE_DB.prepare('DROP TABLE eval_write_fault').run()
+  expect(await run(migrations)).toMatchObject({ refused: 'target_schema: backup: missing_table (eval_write_fault)', record: { status: 'restored_unreconciled', reconcile: { fts: null, audit: null } } })
+  await e.RESTORE_DB.prepare(sql).run()
+})
+
 it('returns, never throws, a record changed by another run while this one refused (L-d)', async () => {
   const kept = await stored()
   // Another run writes the record while this one's FTS step is running; this one's step then fails.
