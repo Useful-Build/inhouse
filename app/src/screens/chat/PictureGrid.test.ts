@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The grid of an answer's pictures (PictureGrid.tsx, through OutputMedia.tsx). Ways it can fail, written first:
-//  - the silk goes before its picture can be drawn, stays for ever, or lifts from a tile that isn't ready;
+//  - the window light goes before its picture can be drawn, stays for ever, or opens on a tile that isn't ready;
 //  - a picture that arrives takes another's tile away and with it the focus on it;
 //  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
 //  - a control has no name of its own; Edit or Download acts on another picture;
@@ -8,7 +8,7 @@
 //  - where image making isn't set up nobody reads who can fix it, a Member is told an Admin can turn it on (it is on), or is offered the Admin's link;
 //  - a tool's one picture is laid out another way, or its file shows a second time beside it;
 //  - ten pictures don't fold, or a folded one can't be reached;
-//  - with less motion asked for, a picture waits for a lift that never runs.
+//  - with less motion asked for, a picture waits for a light that never opens.
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -51,21 +51,21 @@ const render = async (shown: TurnFile[], calls: AnswerCall[], canWrite = true) =
   await act(async () => { root.render(createElement(TooltipProvider, null, createElement(OutputMedia, { files: shown, places: placesOf(shown, calls), downloads: true, ...on }))); await vi.dynamicImportSettled() })
 }
 const tiles = () => [...host.querySelectorAll<HTMLElement>('ol > li')]
-const states = () => tiles().map(t => `${t.dataset.picture}${t.dataset.lifting ? ' lifting' : ''}${t.querySelector('[data-silk]') ? ' silk' : ''}`)
+const states = () => tiles().map(t => `${t.dataset.picture}${t.dataset.arriving ? ' arriving' : ''}${t.querySelector('[data-light]') ? ' light' : ''}`)
 const button = (name: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)
 
-test('the silk lifts off a picture once it can be drawn, in any order, and the other tiles stay as they are', async () => {
+test('the window light opens onto a picture once it can be drawn, in any order, and the other tiles stay as they are', async () => {
   await render([], [call(3)])
-  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting silk'])
+  expect(states()).toEqual(['waiting light', 'waiting light', 'waiting light'])
   expect(tiles()[0]!.textContent).toBe('Making image 1')
   const before = tiles()
   await render([files[2]!], [call(3)])
-  // Its bytes are still coming: nothing blank under a lifting sheet.
-  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting silk'])
+  // Its bytes are still coming: nothing blank under a light that opens.
+  expect(states()).toEqual(['waiting light', 'waiting light', 'waiting light'])
   await act(async () => { decoded[0]!() })
-  expect(states()).toEqual(['waiting silk', 'waiting silk', 'waiting lifting silk'])
+  expect(states()).toEqual(['waiting light', 'waiting light', 'waiting arriving light'])
   await act(async () => { vi.advanceTimersByTime(820) })
-  expect(states()).toEqual(['waiting silk', 'waiting silk', 'ready'])
+  expect(states()).toEqual(['waiting light', 'waiting light', 'ready'])
   await render([files[2]!, files[0]!], [call(3)])
   expect(tiles()).toEqual(before)
 })
@@ -78,7 +78,7 @@ test('with less motion asked for, the picture is simply there', async () => {
   expect(states()).toEqual(['ready'])
 })
 
-test('an answer opened later shows its pictures at once, with no silk', async () => {
+test('an answer opened later shows its pictures at once, with no window light', async () => {
   await render(files.slice(0, 2), [call(2, { live: false })])
   expect(states()).toEqual(['ready', 'ready'])
 })
@@ -101,7 +101,7 @@ const miss = (n: number, why: 'setup' | 'late') => ({ n, name: `riviera-prints-7
 
 test("pictures that can't be made are one short line with no shape or Retry, not tiles", async () => {
   await render([], [call(2)])
-  expect(states()).toEqual(['waiting silk', 'waiting silk'])
+  expect(states()).toEqual(['waiting light', 'waiting light'])
   await render([], [call(2, { notMade: [miss(1, 'setup'), miss(2, 'setup')] })])
   expect(host.querySelector('ol')).toBeNull()
   expect(lines().map(l => l.textContent)).toEqual([`!Image making isn't set up yet${SUPPORT_LINE}Open image settings`])

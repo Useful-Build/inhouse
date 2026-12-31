@@ -606,13 +606,16 @@ Chat: what the agent made (S-50, S-51)
 Chat: pictures the agent makes
   Path:     an answer that uses the built-in `make_image` or `remove_background` tool; the demo: "Make four Riviera prints"
             (the third fails) and "Make ten Riviera prints"
-  Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-silk]` while it's covered,
-            `[data-lifting]` as the silk goes; "Enlarge <name>", "Edit image <n>", "Download <name>", "Retry image <n>",
+  Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-light]` while it's covered,
+            `[data-arriving]` as the light opens onto it, `canvas[data-drawn]` where the light moves; "Enlarge <name>", "Edit image <n>", "Download <name>", "Retry image <n>",
             "Show all <n>"; the viewer's `[data-viewer-foot]`; the status line's `[data-count]`
   Expected: as soon as the call starts, a place per picture asked for shows under the status line ("Working on your
-            images"), at the shape asked for; drifting silk covers each place, one ribbon across the grid, and lifts off a
-            picture once it can be drawn, whatever order they come in, with "2 of 4 ready" at the line's end; with less
-            motion asked for the silk rests and a picture is simply there. The grid is three to a row, two when the
+            images"), at the shape asked for; window light covers each place: sun (moonlight in the dark theme) through
+            the two windows of the Inhouse mark onto a wall, past an olive branch moving in one breeze across the grid. Once a
+            picture can be drawn, whatever order they come in, it shows where the light falls, then the light opens until
+            all of it is lit (3 s), with "2 of 4 ready" at the line's end. Where the browser has no graphics chip to draw it
+            with, the light is still and fades off the picture; with less motion asked for it's still and a picture is
+            simply there. The grid is three to a row, two when the
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
             first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
             Edit (on hover, focus or touch) and Download; no file card repeats a picture. The viewer adds the place in

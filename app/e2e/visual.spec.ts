@@ -247,9 +247,9 @@ for (const theme of THEMES) {
   })
 }
 
-// The pictures an answer makes, on the paused page clock so the turn holds: the silk over every place, then two of four in
+// The pictures an answer makes, on the paused page clock so the turn holds: the window light over every place, then two of four in
 // while the others wait; then the answer whole, with the one that failed, a picture in the viewer, and ten folded.
-// `animations: 'disabled'` rests the silk where it's drawn, as with less motion asked for. Desktop only (decision 0031).
+// CI has no graphics chip, so the light is the still one, the same in every run. Desktop only (decision 0031).
 for (const theme of THEMES) {
   test(`${theme} · chat-images`, async ({ page }, info) => {
     test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
@@ -259,7 +259,7 @@ for (const theme of THEMES) {
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
     const log = page.getByRole('log', { name: 'Conversation' })
     const tiles = log.locator('[data-picture]')
-    const states = () => tiles.evaluateAll(l => l.map(t => `${(t as HTMLElement).dataset.picture}${(t as HTMLElement).dataset.lifting ? ' lifting' : ''}`).join())
+    const states = () => tiles.evaluateAll(l => l.map(t => `${(t as HTMLElement).dataset.picture}${(t as HTMLElement).dataset.arriving ? ' arriving' : ''}`).join())
     try {
       await field.fill('Make four Riviera prints')
       await page.locator('[data-composer] [data-composer-send]').click()

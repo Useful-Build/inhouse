@@ -1,4 +1,4 @@
-// Pictures the agent makes, on the demo's answers (src/agent/mock-images.ts): the silk while they're made, each arriving in
+// Pictures the agent makes, on the demo's answers (src/agent/mock-images.ts): the window light while they're made, each arriving in
 // its own order, one that failed and Retry, the grid's columns, ten pictures folded, the viewer by keyboard, Edit into the
 // composer, less motion, and the Admin's switch.
 import AxeBuilder from '@axe-core/playwright'
@@ -26,18 +26,18 @@ async function answered(page: Page, words: string) {
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
 }
 
-test('Images: silk covers each place until its picture comes, in any order; one that fails says why, and Retry asks for it again', async ({ page }) => {
+test('Images: window light covers each place until its picture comes, in any order; one that fails says why, and Retry asks for it again', async ({ page }) => {
   await ask(page, FOUR)
   // The four places are there before any picture is.
   await expect(tiles(page)).toHaveCount(4)
-  await expect(tiles(page).first().locator('[data-silk]')).toBeVisible()
+  await expect(tiles(page).first().locator('[data-light]')).toBeVisible()
   await expect(page.locator('[data-thinking]')).toContainText('Working on your images')
   // The second comes first: it stands in its own place while the others wait.
   await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready')
   await expect(tiles(page).nth(0)).toHaveAttribute('data-picture', 'waiting')
   await answered(page, DONE.four)
   await expect.poll(() => tiles(page).evaluateAll(l => l.map(t => (t as HTMLElement).dataset.picture))).toEqual(['ready', 'ready', 'failed', 'ready'])
-  await expect(grid(page).locator('[data-silk]')).toHaveCount(0)
+  await expect(grid(page).locator('[data-light]')).toHaveCount(0)
   await expect(tiles(page).nth(2)).toContainText('This one took too long')
   // Each picture has its Download on it, and no file card repeats it.
   await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
@@ -126,18 +126,39 @@ test('Images: Edit puts the picture in the composer, ready for what to change, f
   await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeFocused()
 })
 
-test('Images: with less motion asked for, the silk rests; the grid passes the accessibility rules while it waits and when it is done', async ({ page }) => {
+test('Images: the window light moves while a picture is made, and opens onto it', async ({ page }) => {
+  // The light is drawn only where there's a graphics chip. CI has none, so here the browser may draw it on the processor.
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, kind: string, how?: object) => RenderingContext | null
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, how?: object) { return real.call(this, kind, { ...how, failIfMajorPerformanceCaveat: false }) } as typeof HTMLCanvasElement.prototype.getContext
+  })
+  await ask(page, FOUR)
+  const light = tiles(page).first().locator('canvas[data-drawn]')
+  await expect(light).toBeVisible()
+  const look = () => light.evaluate(c => (c as HTMLCanvasElement).toDataURL())
+  const before = await look()
+  await expect.poll(look).not.toBe(before)
+  await grid(page).screenshot({ path: test.info().outputPath('window-light-waiting.png') })
+  await expect(grid(page).locator('[data-arriving] canvas[data-drawn]').first()).toBeVisible()
+  await grid(page).screenshot({ path: test.info().outputPath('window-light-arriving.png') })
+  await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready')
+  await answered(page, DONE.four)
+  await expect(grid(page).locator('[data-light]')).toHaveCount(0)
+})
+
+test('Images: with less motion asked for, the window light rests; the grid passes the accessibility rules while it waits and when it is done', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await ask(page, FOUR)
-  await expect(tiles(page).first().locator('[data-silk]')).toBeVisible()
+  await expect(tiles(page).first().locator('[data-light]')).toBeVisible()
   expect(await tiles(page).first().evaluate(t => t.getAnimations({ subtree: true }).length)).toBe(0)
+  await expect(grid(page).locator('canvas[data-drawn]')).toHaveCount(0)
   const check = async () => {
     const { violations } = await new AxeBuilder({ page }).include('.pictures').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
     expect(violations).toEqual([])
   }
   await check()
   await answered(page, DONE.four)
-  await expect(grid(page).locator('[data-silk]')).toHaveCount(0)
+  await expect(grid(page).locator('[data-light]')).toHaveCount(0)
   await check()
 })
 
