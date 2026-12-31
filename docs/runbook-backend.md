@@ -366,6 +366,8 @@ Roles: the **operator** is an active Admin in the restored database who runs the
    new store in `app/ops/retention/rules.ts`). An older backup can't be restored today
    ([#594](https://github.com/Useful-Build/inhouse/issues/594)): newer code refuses it (step 5), and the backup's own code
    stops at the replay (`replay_unknown_store`, under "Paths you may hit") once the nightly retention has run on that release.
+   Of the backups left, take the newest good one. A task that was in the trash at the backup and put back since is in the
+   trash again, and the replay can remove it with its files. Library files put back are kept.
 5. Find the commit the deployment ran when that backup was made: the ops repo's last release before it names it.
    **Restore with that commit's own code** (`app/ops/` and `app/server/migrations/`), never newer code on an older backup.
    Newer code looks for tables the backup doesn't have and refuses, for example
@@ -385,8 +387,12 @@ the key, which may already be gone from the bucket: check; those deletions belon
 reach). The switch is a separate, separately approved change.
 
 ### 2. Snapshot, write and prove (`app/ops/backup/restore.ts`)
-Run the restore against a freshly migrated target database. Pass each Durable Object's recovery time from point-in-time
-recovery. It runs, in order: snapshot the live audit log and the deletion log list to `restore/<restoreId>/snapshot/`;
+**Never rewind the BrandAgent.** It holds the turns the brand has already run. That's what stops a routine, a Slack ask or
+an approved change from running a second time after the switch. There's also no tool yet that repeats the deletions inside a
+rewound one. Leave every Durable Object as it is and pass the restore's start time as its recovery time, as the drill does.
+If the BrandAgent itself is lost or damaged, stop and ask the orchestrator.
+
+Run the restore against a freshly migrated target database. It runs, in order: snapshot the live audit log and the deletion log list to `restore/<restoreId>/snapshot/`;
 check the backup (manifest, format, the same set of applied migrations as the target, the same schema, every part's rows
 and sha256);
 check the target is fresh; write each part; re-read and prove every table against the manifest; write the restore
@@ -406,7 +412,8 @@ A backup without a migration list (`migrations` in its manifest) is refused as `
 later backup, or take a new one if the live database is readable.
 
 The result is `restored_unreconciled`. That is not done. If the live database can't be read, the snapshot records the
-gap and the audit lines come from the daily copy, so lines after the last copied one are lost.
+gap and the audit lines come from the daily copy, so lines after the last copied one are lost. The confirm then refuses
+("Lost audit lines", under "Paths you may hit").
 
 ### 3. Reconcile (`app/ops/backup/reconcile/`)
 Run it on the `restored_unreconciled` record. Each step is idempotent, so a refused or stopped run is finished by
@@ -421,21 +428,27 @@ running it again. In order:
    with no email, title or photo, and `removed` so it can't sign in. Each placeholder gets a
    `restore.member_placeholder` line.
 3. **Member changes again.** Removals and role changes recorded in those lines are applied again, so a removed member
-   doesn't come back with old access. Re-invites after a removal aren't replayed: invite them again.
-4. **Outbox hold** (`app/server/outbox/restore-hold.ts`). The restored database is the backup's, so it can name
+   doesn't come back with old access. Re-invites after a removal aren't replayed: invite them again. The Slack link of anyone
+   removed, unlinked or linked to another account since the backup goes too: they link again themselves. A Library file put
+   back from the trash since the backup is out of the trash again.
+4. **Work open at the backup** (`open-work.ts`). A Slack message still being dealt with and a routine run still open are
+   closed, and every routine's schedule moves up to the time of this run. The live brand did that work after the backup, so
+   nobody is told to ask again or that a routine was missed. Times after this run still come up as usual. A time the brand
+   really missed isn't caught up.
+5. **Outbox hold** (`app/server/outbox/restore-hold.ts`). The restored database is the backup's, so it can name
    actions the live brand sent after the backup, and grants it revoked since. The hold sets `outbox_gate.restore_hold`
    (no answer and no send while it's set) and `do_gen = -1` (so the first sync after the switch re-seats the gate at the
-   recovered BrandAgent's generation). Every `approved` or `sending` action, and every `waiting` one the re-appended
+   BrandAgent's generation). Every `approved` or `sending` action, and every `waiting` one the re-appended
    audit lines show was approved after the backup, becomes "Needs a check" with an `action.needs_check` line
    (`why: restore`). With an audit gap (lines read from the daily copy), every `waiting` action is held too. A
    `waiting` action the live brand denied, withdrew or let expire after the backup is closed again the same way. Every
    live permission is revoked with reason `restore`. The record's `reconcile.outbox` lists the held action ids, the
    revoked permission ids and the closed action ids. Once this restore is confirmed, the step changes nothing. Nothing held is ever sent by the system: after the switch, the approver (or an Admin) checks the tool
    and says whether it went out. A Resume never lifts the hold; only the confirm does.
-5. **Deletion-log replay.** Apply each retention job at its logged cutoffs and repeat person deletions from each
-   store's recovery point. If a person deletion stopped after pseudonymisation, replay the member update. Any
-   later retry has its own log entries. Run reconcile in the recovered BrandAgent's context when replay reaches
-   its retention data. Pass its SQLite storage as `retentionSql` and its `personData` through `brandAgentRunner`.
+6. **Deletion-log replay.** Apply each retention job at its logged cutoffs and repeat person deletions from each
+   store's recovery point. Of the Library's files, only those a logged run removed are removed again. If a person deletion stopped after pseudonymisation, replay the member update. Any
+   later retry has its own log entries. A deletion that has to be repeated inside the BrandAgent refuses
+   (`replay_custom_unrun`, below).
 
 A refusal is stored on the record (`reconcile.refusal`) and returned. Read it by name. `record_changed` means another
 run wrote the record: stop the other run, then run the reconcile again.
@@ -449,6 +462,15 @@ run wrote the record: stop the other run, then run the reconcile again.
   table is the backup's, so an Admin who existed at the backup is already there. Before you pick the backup, run
   `SELECT id FROM members WHERE kind='person' AND role='admin' AND status='active'` on the target and use those ids.
   Never hand-INSERT a row into the target. If that query returns nothing, see the next item.
+- **Lost audit lines** (the confirm refuses `members_unreviewed`). The live database couldn't be read, so the lines after
+  the last daily copy are gone. Someone removed or made a Member in that time has their old access back in the restored
+  database, and nothing in it says so.
+  1. If the live database can be read again, start again from step 2. The new snapshot has every line, and the reconcile
+     applies the removals and role changes.
+  2. If it's gone for good, stop: nothing gets past the confirm or step 5 in this state. List the people with
+     `SELECT id, name, email_norm, role, status FROM members WHERE kind='person' AND status IN ('active', 'invited')`.
+     An Admin of the brand who is sure to be one still checks every person and role in writing. Then ask the orchestrator:
+     applying that review needs a reviewed change, and nobody on the list confirms the restore before it's done.
 - **Replay stopped on `last_admin`.** The replay deletes a person the same way person deletion does, and person
   deletion refuses the last active Admin. If the replay stops on `last_admin`, the brand has no other Admin in the
   restored database. Don't skip it. Have the Admin make a second Admin (or invite one), run the reconcile again, then
@@ -468,7 +490,8 @@ run wrote the record: stop the other run, then run the reconcile again.
 ### 4. Confirm
 Run the confirm (`confirmRestore`) with two ids: the actor is an active Admin in the restored database, and
 `approvedBy` is the active Admin whose written approval you hold. They may be the same person. When the restored
-database has no active Admin at all, both are `m_system`. The confirm refuses unless every step is done, and refuses if anything was
+database has no active Admin at all, both are `m_system`. The confirm refuses unless every step is done, refuses while audit
+lines are lost ("Lost audit lines" above), and refuses if anything was
 logged in the deletion log after the replay read it. It writes one `restore.confirmed` line, clears the outbox hold
 in the same batch (and sets `do_gen` back to -1, so nothing is claimed until the live BrandAgent's first sync after the
 switch), and the record becomes `restored`. A record from before the hold existed (`outbox: 'p8b_pending'`)
@@ -493,18 +516,49 @@ After the switch, have an Admin say on each of those cards whether it went out, 
 itself, up to 7 days after it was asked. Retention removes that task on the night after, and the other tasks at its next
 run. Then run step 4's two deletes again, and do step 6.
 
+**Carry over the privacy requests received since the backup.** The restored database doesn't have them, so its health signal
+says all is well while Shopify's 30 days run out. After step 5 and before the switch:
+1. List them on the restored database, with the record's `reconcile.audit.afterId`:
+   `SELECT id, action, args_json FROM audit_log WHERE id > <afterId> AND action IN ('privacy.requested', 'privacy.closed')`.
+2. For each `requestId`, copy its whole `privacy_requests` row from the live database, over the restored one if there is one.
+   A closed request comes across closed.
+3. Check that `SELECT id, status, due_at_ms FROM privacy_requests` gives the same rows on both.
+4. If the live database is lost, ask the merchant which requests were made since the backup. Write them in the private ops
+   record with their due dates and work from there.
+
 **Not automated yet.** The last step points the deployment's D1 binding at the restored database: a new Worker version with
 the new database id, through the ops repo's deploy. No workflow can do that today, because the house release refuses any
 database but its own. It takes a reviewed change to the ops repo and Wasim's OK, so plan for that time while the brand is
 paused. Then resume the brand.
+
+**After Resume.**
+1. Run the store check (Run now). Today stays on the backup's day until a new check has run.
+2. The routines you switched off for the freeze are on again, as the backup had them. Switch off any that should stay off.
 
 **Verify.** The record says `restored` and its confirm names both ids. A chat message, a Library search and the member
 list work. A person deleted after the backup is still gone. The audit log runs unbroken: ids continue past the backup's
 last line. The operator records the restore in the rehearsal record and the incident notes.
 
 **Roll back.** Before the switch, nothing live changed: delete the target database, and keep the `restore/<restoreId>/`
-prefix as the record (it expires with the backups, after 30 days). After the switch, redeploy the previous release's database binding. Then the old
-database is live again but is missing whatever was written after the switch: pause first and plan the gap.
+prefix as the record (it expires with the backups, after 30 days). After the switch and **before Resume**, redeploy the
+previous release's database binding: nobody could approve anything in between.
+
+**After Resume, don't point back at the old database.** It doesn't know what happened on the new one. A card that waited at
+the switch, and was approved and sent since, is waiting there again, and a person can approve the same refund twice. Treat it
+as a new restore: start at step 1 with a backup of the database in use. If it can't wait:
+1. Pause the brand, and keep it paused until the last step.
+2. On the new database, list every card answered or checked since the confirm. `<auditId>` is the record's
+   `reconcile.confirm.auditId`:
+   `SELECT id, action, target_id, args_json FROM audit_log WHERE id > <auditId> AND action IN ('action.answered', 'action.resolved')`.
+3. Redeploy the old database's binding.
+4. On the old database, list the waiting cards: `SELECT id FROM outbox_actions WHERE state = 'waiting'`. Have an Admin press
+   No on every one that step 2 names. That works while the brand is paused, approving doesn't. Then list them again: none may
+   be on both lists.
+5. List what else was written since the confirm, with step 2's query and `member.removed`, `member.role_changed`,
+   `privacy.requested`, `privacy.closed` and `action.sent` as the actions. Do the member changes again in Settings, and carry
+   the privacy requests over as in step 6. For an `action.sent` whose card isn't in the old database, tell the person who asked
+   that it went out, so nobody asks for it again.
+6. Resume the brand.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Backup id: ___ Result: ___
 
