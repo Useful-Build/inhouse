@@ -580,15 +580,18 @@ the new database id, through the ops repo's deploy. **Not automated yet:** no wo
 release refuses any database but its own, and none runs step 5's check alone on a copy that's already there. Both take a
 reviewed change to the ops repo and Wasim's OK: ask the orchestrator, and plan for that time while the brand is paused.
 
-**6d. Resume the brand.** If the live database was lost, first do what "When the live database is lost" lists for before Resume.
+**6d. Resume the brand.** A connected tool set to Always allow keeps that level through the restore and doesn't ask: check those on
+each tool's page before Resume. If the live database was lost, first do what "When the live database is lost" lists for before
+Resume.
 
 **6e. After Resume.**
 1. Run the store check (Run now). Today stays on the backup's day until a new check has run.
 2. Open Routines and compare it with the list of the ones that were on (step 1, or step 11 after a lost database). Switch on
    each one on that list that's off, and switch off any that should stay off. After a normal restore most are on already, as the
-   backup had them. After a lost database they're all still off, because you switched them off on the new one.
-3. Every "Always allow" ended with the restore, a routine's too, and none comes back by itself. The next change asks for approval,
-   and people can allow it again on that card.
+   backup had them. After a lost database they're all still off, because you switched them off on the new one. One made since
+   the backup is gone: make it again.
+3. Every "Always allow" for a built-in change ended with the restore, a routine's too, and none comes back by itself. People can
+   allow it again on the next card, and an Admin sets it for everyone on the connector's page. Connected tools keep theirs (6d).
 4. Go through the cards that say "Needs a check" (the record lists them in `reconcile.outbox.held`). The person who approves that
    card, or an Admin, looks in the tool and says on the card whether it went out.
 5. If you erased again in 6a: have an Admin say on each card you wrote down whether it went out, and wait until each question
