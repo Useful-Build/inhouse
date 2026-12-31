@@ -20,7 +20,8 @@
 //     never covered by "Always allow";
 //  6. (Stage 2 S-41, replacing D4's "a routine: `ask`, routines use no grant") which grants may cover the call: a
 //     routine's call only a grant made for that routine at its current instruction ("Always allow for this routine",
-//     `covers`); a chat's or a job's only a person's grant, never a routine's;
+//     `covers`); a chat's or a job's only a person's grant, never a routine's; an Admin's Always allow on the connector's
+//     page (`holdsForAll`) covers all of them, whatever the scope;
 //  7. a live covering grant whose `units_max` admits the call's units: `run`;
 //  8. a covering grant that doesn't admit them: `exact` with guardrail `count`;
 //  9. otherwise `ask`, nudging toward "Always allow" after 3 "Allow once" answers in 30 days (a routine's never nudges).
@@ -31,7 +32,7 @@
 // outbox's claim; a differential property test keeps the two equal.
 import { CONNECTED_TOOL_OPERATION, isCeilingOperation, OWN_OPERATION } from '../../shared/packs/installed.ts'
 import { membersMayApprove } from './members-approve.ts'
-import { NUDGE_AFTER, POLICY_REV } from './policy.ts'
+import { ANY_SCOPE, NUDGE_AFTER, POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, DecideFacts, GrantFacts, Guardrail, Resolved, RoutineRef, Verdict } from './types.ts'
 import type { Effects } from '../outbox/operations/types.ts'
 
@@ -58,16 +59,20 @@ export function routineMatches(grant: RoutineRef | null | undefined, ctx: Pick<D
   return g !== null && call !== null && g.id === call.id && g.instructionSha === call.instructionSha
 }
 
+/** Whether a grant is an Admin's Always allow for the whole workspace: held by the brand, on every scope and origin. */
+export const holdsForAll = (g: Pick<GrantFacts, 'holder' | 'scopeKey' | 'routine'>): boolean =>
+  g.holder === 'brand' && g.scopeKey === ANY_SCOPE && (g.routine ?? null) === null
+
 /**
  * Whether one grant covers this resolved action for this asker (steps 6 to 8; its `units_max` is checked apart): live;
- * for the call's origin (`routineMatches`); held by the asker (their own chats, jobs and routines) or by the brand; the
- * same account, generation, operation and scope key; made under the current ceiling and policy; and the asker's role at
+ * for the call's origin and scope key (`routineMatches`), or for all of them (`holdsForAll`); held by the asker (their own chats, jobs and routines) or by the brand; the
+ * same account, generation and operation; made under the current ceiling and policy; and the asker's role at
  * least the role it was granted under (a brand grant: only an admin grants for the brand, D4).
  */
 export function covers(g: GrantFacts, asker: Asker, r: Resolved, ceiling: CeilingFacts, ctx: Pick<DecideCtx, 'origin' | 'routine'>): boolean {
   if (g.revokedAtMs !== null) return false
-  if (!routineMatches(g.routine, ctx)) return false
-  if (g.operation !== r.operation || g.accountId !== r.accountId || g.accountGen !== r.accountGen || g.scopeKey !== r.scopeKey) return false
+  if (!holdsForAll(g) && (g.scopeKey !== r.scopeKey || !routineMatches(g.routine, ctx))) return false
+  if (g.operation !== r.operation || g.accountId !== r.accountId || g.accountGen !== r.accountGen) return false
   if (g.ceilingRev !== ceiling.loweredRev || g.policyRev !== POLICY_REV || r.policyRev !== POLICY_REV) return false
   if (g.holder === memberHolder(asker.memberId)) return RANK[asker.role] >= RANK[g.grantedRole]
   if (g.holder === 'brand') return g.grantedRole === 'admin'
@@ -103,9 +108,10 @@ export function decideCore(f: DecideFacts, ctx: DecideCtx, r: Resolved): Verdict
   // The switch is the approval (step 4b): only the connected tools' write, only On, only for someone who may use it.
   if (r.operation === CONNECTED_TOOL_OPERATION && r.toolMode === 'write') return { verdict: 'run', authority: 'switch' }
   if (guardrail) return { verdict: 'exact', guardrail, approver: 'asker' }
-  // The asker's own grant before the brand's, then by id: one answer for the same facts.
+  // The workspace's Always allow first (its limits are the ceiling's, so a person's own smaller grant never makes them ask
+  // sooner than the rest of the team), the asker's own grant before the brand's others, then by id: one answer for the same facts.
   const covering = ceiling === null ? [] : f.grants.filter(g => covers(g, asker, r, ceiling, ctx))
-    .sort((a, b) => Number(a.holder === 'brand') - Number(b.holder === 'brand') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort((a, b) => Number(holdsForAll(b)) - Number(holdsForAll(a)) || Number(a.holder === 'brand') - Number(b.holder === 'brand') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   // `units_max` is per call: the first covering grant that admits these units runs it.
   const admits = covering.find(g => r.units <= g.unitsMax)
   if (admits) return { verdict: 'run', grantId: admits.id }

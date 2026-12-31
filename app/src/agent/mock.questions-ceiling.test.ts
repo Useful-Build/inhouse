@@ -308,6 +308,14 @@ describe('Actions and limits (B9)', () => {
     expect(stale).toMatchObject({ code: 'conflict', current: { rev: 2, perDayMax: 60 } })
     expect(await errorOf(a.setCeiling('shopify.order.tag_add', { ...VALUES, bulkThreshold: 6, ifRev: 2 }))).toMatchObject({ code: 'invalid' })
     expect(await errorOf(a.setCeiling('nope.nope', { ...VALUES, ifRev: 1 }))).toMatchObject({ code: 'not_found' })
+    // Always allow, as the server takes it: only where it can hold; new limits keep it and Block ends it.
+    for (const op of ['shopify.refund.create', 'shopify.inventory.reduce', 'shopify.order.hold', 'slack.channel.post']) {
+      expect(await errorOf(a.setCeiling(op, { ...VALUES, always: true, ifRev: 1 })), op).toMatchObject({ code: 'invalid' })
+    }
+    const untag = (over: object, ifRev: number) => a.setCeiling('shopify.order.tag_remove', { ...VALUES, ...over, ifRev })
+    expect(await untag({ always: true }, 1)).toMatchObject({ always: true })
+    expect(await untag({ perDayMax: 60 }, 2)).toMatchObject({ always: true, perDayMax: 60 })
+    expect(await untag({ enabled: false }, 3)).toMatchObject({ always: false })
     expect((await a.ceiling()).items.find(r => r.operation === 'shopify.order.tag_add')).toMatchObject({ perDayMax: 60, rev: 2 })
   })
   it('a member can neither read nor change it', async () => {

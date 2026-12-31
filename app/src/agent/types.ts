@@ -495,7 +495,7 @@ export interface AgentClient {
   /** Where signing out goes (`/cdn-cgi/access/logout` in the product), or null where there is no sign-in (the demo). */
   signOutUrl(): string | null
 
-  // ---------- The Slack channels listed for notices (Settings, Slack notices) ----------
+  // ---------- The Slack channels listed for notices (Settings, Notifications) ----------
   /** The listed channels, the alerts mark and the list's `rev`. */
   listNotifyChannels(): Promise<NotifyChannelList>
   /** One page of the public Slack channels the connected account can list; a shared or non-member one comes `disabled`. Rejects with `unavailable` (its reason says Slack isn't connected) while Slack is paused, needs a reconnect or isn't connected. Admins only. */

@@ -1,4 +1,4 @@
-// The Websites list on the Inhouse agent page: what a pasted link adds, and what refuses it, in the
+// The Websites list on the Web access page: what a pasted link adds, and what refuses it, in the
 // words the page shows. Pure, so a test holds them. The save path is `t:webfetch` (newline-separated hosts, checked again by
 // the server at save: `parseHostlist`).
 import { HOSTLIST_MAX_CHARS, HOSTLIST_MAX_HOSTS, HOSTNAME_PATTERN, hostNeverReachable, parseHostlist } from '../../../shared/contract/settings-table'

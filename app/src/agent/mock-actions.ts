@@ -26,7 +26,7 @@ import { isAlone } from '../../shared/alone'
 import { demoAt } from './demo-clock'
 import { chatQuestionReply, isChatAsked, pendingQuestion } from './mock-chat-question'
 import { isSnapshot } from './mock-actions-snapshot'
-import { raw } from './mock-actions-raw'
+import { raw, takesAlways } from './mock-actions-raw'
 import { itemsOf, orderDetail, type Item } from './mock-actions-items'
 import type { RawBatch, ToolKey, RawOperation, RawSingle, RawCeiling } from './mock-actions-raw'
 import { spendRow } from './mock-spend'
@@ -68,7 +68,7 @@ export interface MockActionsHost {
   shown(): boolean
   /** Whether the brand has this tool: a brand with no Slack (the demo's brand override) has no Slack card or permission. */
   hasTool(tool: ToolKey): boolean
-  /** The Slack channels the brand lists now (Settings > Slack notices, mock-notify.ts), by name. */
+  /** The Slack channels the brand lists now (Settings > Notifications, mock-notify.ts), by name. */
   listedChannels(): readonly string[]
   /** The signed-in person's member id and name, and a member id for a sample person. */
   meId: string
@@ -246,7 +246,7 @@ function permissionOf(g: Grant, admin: boolean, ceiling: { perDay: number; units
 
 /** What a reload keeps of the demo's actions (`snapshot`). */
 /** One operation's limits as an Admin saved them (on its tool's page): the values, the new revision, who and when. */
-export type CeilingEdit = CeilingValues & { rev: number; by: string; atMs: number }
+export type CeilingEdit = CeilingValues & { always?: boolean; rev: number; by: string; atMs: number }
 export interface ActionsSnapshot { v: 1; rows: { card: ActionCard; sendAtMs: number | null; finalAtMs?: number; markMoved?: true; again?: string }[]; grants: Grant[]; granted: number; questions: Question[]; ceiling?: Record<string, CeilingEdit> }
 /** A question as the agent holds it: what it asked, the answer once there is one, and its next lines (RawQuestion). */ interface QRow { q: Question; next?: Record<string, string>; nextInOwnWords?: string }
 
@@ -764,8 +764,8 @@ export class MockActions {
   private ceilingRow(r: RawCeiling): CeilingRow {
     const e = this.ceilingEdits.get(r.operation)
     return e
-      ? { ...r, enabled: e.enabled, perDayMax: e.perDayMax, unitsMax: e.unitsMax, bulkThreshold: e.bulkThreshold, batchMax: e.batchMax, rev: e.rev, updatedAt: instant(e.atMs), updatedBy: e.by }
-      : { ...r, rev: 1, updatedAt: demoAt(raw.ceilingSetAt), updatedBy: null }
+      ? { ...r, enabled: e.enabled, perDayMax: e.perDayMax, unitsMax: e.unitsMax, bulkThreshold: e.bulkThreshold, batchMax: e.batchMax, always: e.always === true, rev: e.rev, updatedAt: instant(e.atMs), updatedBy: e.by }
+      : { ...r, always: false, rev: 1, updatedAt: demoAt(raw.ceilingSetAt), updatedBy: null }
   }
 
   /** Every operation's row, as an Admin reads and edits them (route 150 lets only admins read: a member is refused). */
@@ -785,11 +785,11 @@ export class MockActions {
     if (input.ifRev !== rev) throw new AgentError(CONFLICT, 'Someone changed this first.', { current: { ...now } })
     // The server's bounds (shared/contract/ceiling.ts), as plain numbers: that file carries zod, which the demo's bundle doesn't.
     const within = (v: number, max: number) => Number.isSafeInteger(v) && v >= 1 && v <= max
-    if (!within(input.perDayMax, 1_000_000_000) || !within(input.unitsMax, 1_000_000_000) || !within(input.bulkThreshold, 5) || !within(input.batchMax, 500)) {
-      throw new AgentError(INVALID, 'A limit is outside what is allowed.')
+    if (!within(input.perDayMax, 1_000_000_000) || !within(input.unitsMax, 1_000_000_000) || !within(input.bulkThreshold, 5) || !within(input.batchMax, 500) || (input.always === true && !(input.enabled && takesAlways(base)))) {
+      throw new AgentError(INVALID, 'This change is outside what is allowed.')
     }
     const { enabled, perDayMax, unitsMax, bulkThreshold, batchMax } = input
-    this.ceilingEdits.set(operation, { enabled, perDayMax, unitsMax, bulkThreshold, batchMax, rev: rev + 1, by: this.h.meName(), atMs: this.h.now() })
+    this.ceilingEdits.set(operation, { enabled, perDayMax, unitsMax, bulkThreshold, batchMax, always: enabled && (input.always ?? now.always), rev: rev + 1, by: this.h.meName(), atMs: this.h.now() })
     // As the server does when a limit is lowered: lowering any limit, or switching the action off, ends every auto-approval for it (a card in its
     // hold under one waits for an OK again), so people are asked again.
     if ((now.enabled && !enabled) || perDayMax < now.perDayMax || unitsMax < now.unitsMax || bulkThreshold < now.bulkThreshold || batchMax < now.batchMax) {

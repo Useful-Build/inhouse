@@ -71,6 +71,11 @@ export const CeilingRowSchema = CeilingValuesSchema.extend({
   approverKind: ActionApproverKindSchema,
   /** The values suggested for a new row (the operation's entry). */
   suggested: z.object({ perDayMax: LimitSchema, unitsMax: LimitSchema }),
+  /**
+   * An Admin set it to Always allow for the whole workspace: it runs without a card, within its limits. Always false on one
+   * that always asks (`guardrails`, or `approverKind` `admins`), and once the tool is connected anew.
+   */
+  always: z.boolean(),
   /** `permission_ceiling.rev`: the `ifRev` for the next change; null while the operation has no row. */
   rev: z.number().int().min(1).nullable(),
   updatedAt: InstantSchema.nullable(),
@@ -89,7 +94,10 @@ export type CeilingList = z.infer<typeof CeilingListSchema>
 /**
  * `PUT /api/ceiling/:operation`: the whole row's new values. `ifRev`: the row's `rev` last read, or null to create a row
  * that doesn't exist yet (refused as a conflict when one does). Lowering any value raises `lowered_rev`. Answers
- * with the operation's row as it now is.
+ * with the operation's row as it now is. `always`: Always allow for the whole workspace, on or off; left out, it stays as it
+ * is (a change of limits). Refused for an operation that always asks (`invalid`) and while its tool isn't connected
+ * (`conflict`, `not_connected`). Switching the operation off ends it.
  */
-export const UpdateCeilingInputSchema = CeilingValuesSchema.extend({ ifRev: RowIfRevSchema.nullable() }).strict()
+export const UpdateCeilingInputSchema = CeilingValuesSchema.extend({ ifRev: RowIfRevSchema.nullable(), always: z.boolean().optional() }).strict()
+  .refine(v => v.enabled || v.always !== true, 'An operation that is off is never always allowed')
 export type UpdateCeilingInput = z.infer<typeof UpdateCeilingInputSchema>
