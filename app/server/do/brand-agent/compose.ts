@@ -31,10 +31,16 @@ export function composePorts(env: Env, parts: BrandAgentParts): BrandAgentPorts 
   }
 }
 
-/** The chat files as the engine sees them: a stored file without where its bytes are and who saved it, so a field a file gets later reaches the chat's events too. */
+/** The chat files as the engine sees them. Named fields only, so a field only the server should see (where the bytes are, who saved it) never reaches the engine unnoticed. */
 export function filesPort(env: Env): FileLedgerPort {
   const files = fileStore({ db: env.DB, bucket: env.FILES })
-  const chatFile = ({ r2Key: _r2Key, createdAtMs: _createdAtMs, createdBy: _createdBy, preview: _preview, ...f }: StoredFile): ChatFile => f
+  const chatFile = (f: StoredFile): ChatFile =>
+    ({
+      id: f.id, chatId: f.chatId, kind: f.kind, path: f.path, name: f.name, contentType: f.contentType, bytes: f.bytes, sha256: f.sha256, turnId: f.turnId,
+      ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }),
+      ...(f.parts === undefined ? {} : { parts: f.parts }),
+      ...(f.image === undefined ? {} : { image: f.image }),
+    })
   return {
     async confirm(chatId, turnId, path, sha256, nowMs, parts) {
       const f = await files.confirm(chatId, turnId, path, sha256, nowMs, parts)
