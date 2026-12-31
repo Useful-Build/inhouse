@@ -1212,8 +1212,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no tool, is
             classed from a live signed-in list (2026-12-31), under the names it serves now (`ListIssues`) and the ones it
             served until 2026-12-29 (`list_issues`): its lists, gets and searches are reads; what always asks, and
-            can't be set to Always allow, is every delete and merge, a bulk update of issues or members, an automation made,
-            changed or run, and a pull request review asked for again (Linear bills those two in AI credits). A connection made
+            can't be set to Always allow, is a bulk update of issues or members, a removal of several team home resources, a
+            label merge, an automation made, changed or run, and a pull request review asked for again (Linear bills
+            automation runs and reviews in AI credits). Any other delete starts Ask first, and an Admin may change it. A connection made
             before that review keeps every level an Admin confirmed: its reads move from Changes to Reads, still on Ask
             first, and "Permission for all reads" sets them to Always allow at once. Higgsfield, whose docs name no
             whole list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so

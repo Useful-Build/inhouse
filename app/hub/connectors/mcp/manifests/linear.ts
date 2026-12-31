@@ -17,16 +17,6 @@ import { classes, type McpManifest } from './types'
 
 const credits = (...names: string[]): Record<string, ToolSpend> => Object.fromEntries(names.map(n => [n, { makes: 'other' }]))
 
-/** Each delete, to the trash too, and each merge. */
-const DELETES = [
-  'DeleteIssueLabel', 'MergeIssueLabels', 'DeleteProjectLabel', 'MergeProjectLabels', 'DeleteInitiativeLabel',
-  'MergeInitiativeLabels', 'DeleteUserSkill', 'DeleteAttachment', 'DeleteIssue', 'DeleteDocumentTemplate',
-  'DeleteProject', 'DeleteProjectMilestone', 'DeleteProjectView', 'DeleteProjectUpdateDraft', 'DeleteProjectUpdate',
-  'DeleteReviewCriterion', 'DeleteAutomation', 'DeleteComment', 'DeleteDocument', 'DeleteTeamResource',
-  'DeleteWorkspaceResource', 'DeleteIssueView',
-  'delete_attachment', 'delete_comment', 'delete_home_resource', 'delete_diff_comment', 'merge_diff', 'delete_status_update',
-] as const
-
 export const LINEAR_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.linear.app/mcp',
   settings: {},
@@ -76,13 +66,20 @@ export const LINEAR_MANIFEST: McpManifest = {
       'CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview', 'SubmitToolFeedback',
       'save_comment', 'save_diff_comment', 'submit_diff_review', 'update_diff',
     ],
-    destructive: DELETES,
+    destructive: [
+      'DeleteIssueLabel', 'MergeIssueLabels', 'DeleteProjectLabel', 'MergeProjectLabels', 'DeleteInitiativeLabel',
+      'MergeInitiativeLabels', 'DeleteUserSkill', 'DeleteAttachment', 'DeleteIssue', 'DeleteDocumentTemplate',
+      'DeleteProject', 'DeleteProjectMilestone', 'DeleteProjectView', 'DeleteProjectUpdateDraft', 'DeleteProjectUpdate',
+      'DeleteReviewCriterion', 'DeleteAutomation', 'DeleteComment', 'DeleteDocument', 'DeleteTeamResource',
+      'DeleteWorkspaceResource', 'DeleteIssueView',
+      'delete_attachment', 'delete_comment', 'delete_home_resource', 'delete_diff_comment', 'merge_diff', 'delete_status_update',
+    ],
   }),
   // Linear bills AI credits for each automation run and each review of a pull request
   // (https://linear.app/docs/ai-credits, read 2026-12-31). Making, changing or turning on an automation asks too: one yes
   // covers every run it then starts by itself.
   spends: credits('CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview'),
-  // Up to 100 issues or 50 memberships in one call. Every delete and merge is held here too, so none can be set to Always
-  // allow: some take many at once (100 resources, every item with a merged label), and this is the only mark that does it.
-  bulk: ['BulkUpdateIssue', 'BulkAddTeamMember', ...DELETES],
+  // One call changes many: up to 100 issues, 50 memberships or 100 resources of a team's home; a label merge moves every
+  // item that has the label. Every other delete names one thing, so it is `destructive` alone, as on the other servers.
+  bulk: ['BulkUpdateIssue', 'BulkAddTeamMember', 'DeleteTeamResource', 'MergeIssueLabels', 'MergeProjectLabels', 'MergeInitiativeLabels'],
 }

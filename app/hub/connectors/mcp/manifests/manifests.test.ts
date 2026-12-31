@@ -275,7 +275,7 @@ describe('reads and bulk changes a review names', () => {
   })
 
   // The names the live server gave, counted by class: one dropped or moved by a slip shows here.
-  it("Linear's two lists are classed whole, the one it serves now and the one it served before; a delete or a bulk change always asks", () => {
+  it("Linear's two lists are classed whole, the one it serves now and the one it served before; what changes many items in one call always asks", () => {
     const entries = Object.entries(LINEAR_MANIFEST.tools)
     const count = (now: boolean) => Object.fromEntries(['read', 'write', 'send', 'destructive'].map(c => [c, entries.filter(([name, cls]) => cls === c && /^[A-Z]/.test(name) === now).length]))
     expect(count(true)).toEqual({ read: 43, write: 59, send: 12, destructive: 22 })
@@ -284,8 +284,9 @@ describe('reads and bulk changes a review names', () => {
     for (const name of ['PostComment', 'save_comment', 'CreateProjectSlackChannel', 'RunAutomation', 'submit_diff_review']) expect(LINEAR_MANIFEST.tools[name], name).toBe('send')
     // One fetches the images in any text it is given; the other isn't marked read-only by Linear.
     for (const name of ['extract_images', 'whoami']) expect(LINEAR_MANIFEST.tools[name], name).toBe('write')
-    const held = entries.filter(([name, cls]) => cls === 'destructive' || name.startsWith('Bulk')).map(([name]) => name)
-    expect([...LINEAR_MANIFEST.bulk!].sort()).toEqual(held.sort())
+    // A delete that names one thing isn't a bulk change.
+    const many = entries.filter(([name]) => /^(?:Bulk|Merge)/.test(name)).map(([name]) => name)
+    expect([...LINEAR_MANIFEST.bulk!].sort()).toEqual([...many, 'DeleteTeamResource'].sort())
   })
 
   it('a bulk tool is one its review classed, never as a read', () => {

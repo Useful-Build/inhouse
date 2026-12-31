@@ -296,8 +296,8 @@ describe('a server that replaces its whole list after connect (Linear, from snak
   const unreviewed = manifest({})
   const OLD = [tool('list_issues', true), tool('get_issue', true), tool('save_issue', false)]
   const READS = ['ListIssues', 'SearchEntities', 'GetCurrentUser']
-  const ALWAYS_ASK = ['DeleteIssue', 'BulkUpdateIssue', 'RunAutomation', 'MergeIssueLabels']
-  const NEW = [...READS.map(n => tool(n, true)), ...['UpdateProject', 'PostComment', ...ALWAYS_ASK].map(n => tool(n, false))]
+  const ALWAYS_ASK = ['BulkUpdateIssue', 'RunAutomation', 'MergeIssueLabels']
+  const NEW = [...READS.map(n => tool(n, true)), ...['UpdateProject', 'PostComment', 'DeleteIssue', ...ALWAYS_ASK].map(n => tool(n, false))]
   const live = (r: ConnectionRecord, m: McpManifest) => toolsOf(r, m).tools.filter(t => t.hidden === null)
   const shown = (r: ConnectionRecord, m: McpManifest) => Object.fromEntries(live(r, m).map(t => [t.name, [t.class, t.start, t.mode]]))
   const set = (r: ConnectionRecord, names: readonly string[], mode: 'read' | 'write' | 'ask', m: McpManifest) =>
@@ -331,13 +331,15 @@ describe('a server that replaces its whole list after connect (Linear, from snak
     expect(readToolsOf(next).tools).toEqual([])
   })
 
-  it('an Admin then sets every read to Always allow in one confirm; a change is never a read, and a delete, a bulk change or one that spends takes no Always allow', async () => {
+  it('an Admin then sets every read to Always allow in one confirm; a change or a delete is never a read, and a bulk change or one that spends takes no Always allow', async () => {
     const r = await replaced()
     const c = set(r, READS, 'read', reviewed)
     if (!c.ok) throw new Error(c.detail)
     expect(readToolsOf(c.record).tools.map(t => t.hubName)).toHaveLength(READS.length)
     expect(live(c.record, reviewed).filter(t => t.mode === 'read').map(t => t.name)).toEqual(READS)
-    for (const name of ['UpdateProject', 'PostComment']) expect(set(r, [name], 'read', reviewed), name).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    for (const name of ['UpdateProject', 'PostComment', 'DeleteIssue']) expect(set(r, [name], 'read', reviewed), name).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    // A delete of one thing asks until an Admin says otherwise, as on every reviewed server.
+    expect(set(r, ['DeleteIssue'], 'write', reviewed).ok).toBe(true)
     for (const mode of ['read', 'write'] as const) {
       for (const name of ALWAYS_ASK) expect(set(r, [name], mode, reviewed), `${name} ${mode}`).toEqual({ ok: false, code: 'invalid_args', detail: name === 'RunAutomation' ? 'spends' : 'bulk' })
     }
