@@ -13,6 +13,8 @@ import { handleEgress } from './index.ts'
 import { deferred, egressRequest, FakeEgressRpc, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
 
 const tool: ToolInfo = { name: 'desk_search', connector: 'mcp', description: 'A tool.', inputSchema: { type: 'object' }, source: 'mcp:desk', trust: 'own' }
+/** A connection of theirs that is off for them. */
+const OFF = ['mcp:own']
 const json = { 'content-type': 'application/json' }
 const toolCall = () => egressRequest('/hub/', { body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'desk_search', arguments: {} } }, headers: json })
 /** A call of the turn that is no tool call: the audit record the runner sends before one. */
@@ -28,7 +30,7 @@ async function setup(read: (grant: RunGrant) => Promise<string | null>, grant: R
     callTool: async scope => (asked.scopes.push(scope), { ok: true, value: { data: null } }),
   }
   const cache = new HubTurnCache()
-  const hubDeps: HubRouteDeps = { hub, now: () => 0, requestId: () => 'req-1', log: () => undefined, turnCache: cache, actingMember: g => (asked.reads.push(g), read(g)) }
+  const hubDeps: HubRouteDeps = { hub, now: () => 0, requestId: () => 'req-1', log: () => undefined, turnCache: cache, actingMember: async g => (asked.reads.push(g), { reads: await read(g), off: OFF }) }
   h.deps = { ...h.deps, hub: hubDeps }
   return { h, asked, cache, hubDeps }
 }
@@ -43,6 +45,8 @@ describe('the acting member, read ahead of the first tool call', () => {
     expect(asked.reads).toHaveLength(1)
     // The hub is asked as the member read ahead, for the listing and for the call.
     expect(asked.scopes.map(s => s.actingMemberId)).toEqual(['m_alice', 'm_alice'])
+    // And without the connection the read ahead found off for them.
+    expect(asked.scopes.map(s => (s.kind === 'run' ? s.connectionsOff : 'no run'))).toEqual([OFF, OFF])
   })
 
   it('the call that starts the read never waits for it', async () => {
@@ -98,7 +102,7 @@ describe('the acting member, read ahead of the first tool call', () => {
   it('is kept for its own turn, run and person only, under the key the tool call reads', async () => {
     const { asked, cache, hubDeps } = await setup(async g => `acting-of-${g.memberId}`)
     await readActingAhead(GRANT, hubDeps)
-    expect(cache.get(turnKey(GRANT, 'acting'), 0)).toEqual({ value: 'acting-of-m_alice' })
+    expect(cache.get(turnKey(GRANT, 'acting'), 0)).toEqual({ value: { reads: 'acting-of-m_alice', off: OFF } })
     for (const other of [{ ...GRANT, turnId: 't_turn2' }, { ...GRANT, runId: 'r_run2' }, { ...GRANT, memberId: 'm_bob' }, { ...GRANT, connectionsOff: ['mcp:desk'] }]) {
       expect(cache.get(turnKey(other, 'acting'), 0)).toBeUndefined()
       await readActingAhead(other, hubDeps)

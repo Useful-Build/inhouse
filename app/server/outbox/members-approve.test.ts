@@ -55,6 +55,7 @@ import { ADMIN, ASKER, HUB_FACTS, fakeHub, fresh, notices, requestCtx, rowOf, ta
 import { runBatch } from '../db/sql.ts'
 import { batchAnswerStmts } from './batch/answer.ts'
 import { mcpToolCall } from './operations/mcp-tool-call.ts'
+import { failedWhyForAgent } from './words.ts'
 import { timing } from './timing.ts'
 
 declare global {
@@ -462,6 +463,62 @@ describe('a card made before the mark, and a role change, never strand a card (R
     await send(id, HOLD_OVER, hub.gateway)
     expect(hub.calls.map(c => c.req.actionId)).toEqual([id])
     expect((await rowOf(db, id))!.state).toBe('sent')
+  })
+
+  it('a demoted Admin\'s cards on a connection of their own are withdrawn with the role change: no other admin can approve or send them', async () => {
+    await db.prepare(
+      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+       VALUES ('mcp:notes', 'notes', 'Notes desk', '', 'https', 'none', 'live', 1, 0, 0, 7, 3, 1, 'req_own', ?, 1)`,
+    ).bind(ADMIN).run()
+    try {
+      const waiting = await ask('mcp:notes', { asker: AN_ADMIN })
+      const approved = await ask('mcp:notes', { asker: AN_ADMIN })
+      expect(await port(T0 + 1).answer(AN_ADMIN, approved, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+      const team = await ask('mcp:desk', { asker: AN_ADMIN })
+      await roleOf(ADMIN, 'member')
+      const hub = fakeHub(db, () => 'ok')
+      for (const id of [waiting, approved]) {
+        const now = (await rowOf(db, id))!
+        expect(now).toMatchObject({ state: 'withdrawn', approver_kind: 'person', lapsed_reason: 'account_changed' })
+        expect(await handedOver(id)).toEqual([])
+        expect(await port(T0 + 10).answer(ANOTHER_ADMIN, id, { choice: 'approve', ifRev: now.rev })).not.toHaveProperty('action')
+        await send(id, HOLD_OVER, hub.gateway)
+      }
+      expect(hub.calls).toEqual([])
+      expect(await rowOf(db, team)).toMatchObject({ state: 'waiting', approver_kind: 'admins' })
+    } finally {
+      await db.prepare("DELETE FROM tool_connections WHERE account_id = 'mcp:notes'").run()
+    }
+  })
+
+  it('a demoted Admin\'s own connection still at the hub: a card already with the admins, approved by one, is refused and ends failed with why; a team one still sends, and so does an Admin\'s own', async () => {
+    // The hub's owner check (hub/connections/record.ts `mayUse`): `mcp:notes` is ADMIN's, `mcp:desk` everyone's.
+    const sent: string[] = []
+    const gateway: WriteGateway = {
+      async runAction(req) {
+        if (req.accountId === 'mcp:notes' && req.actingMemberId !== ADMIN) return { ok: false, error: { code: 'unknown_tool', message: 'unknown tool' }, sent: 'no' }
+        sent.push(req.actionId)
+        return { ok: true, value: { ref: 'ran' } }
+      },
+    }
+    const approve = async (id: string, by: typeof AN_ADMIN) =>
+      expect(await port(T0 + 10).answer(by, id, { choice: 'approve', ifRev: (await rowOf(db, id))!.rev })).toMatchObject({ action: { state: 'approved' } })
+    const whileAdmin = await ask('mcp:notes', { asker: AN_ADMIN })
+    await approve(whileAdmin, AN_ADMIN)
+    await send(whileAdmin, HOLD_OVER, gateway)
+    // No row in the copy says whose it is, so the role change hands these over, as every earlier one did.
+    const theirs = await ask('mcp:notes', { asker: AN_ADMIN })
+    const team = await ask('mcp:desk', { asker: AN_ADMIN })
+    await roleOf(ADMIN, 'member')
+    for (const id of [theirs, team]) {
+      expect(await rowOf(db, id)).toMatchObject({ state: 'waiting', approver_kind: 'admins' })
+      await approve(id, ANOTHER_ADMIN)
+      await send(id, HOLD_OVER, gateway)
+    }
+    expect(sent).toEqual([whileAdmin, team])
+    const ended = (await rowOf(db, theirs))!
+    expect(ended).toMatchObject({ state: 'failed', error_code: 'unknown_tool' })
+    expect(failedWhyForAgent(ended)).toBe('Why: the tool can’t be used for this any more.')
   })
 
   it('a demotion hands over only that person\'s waiting cards the mark doesn\'t cover, and nothing when it is refused', async () => {

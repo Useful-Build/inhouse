@@ -6,10 +6,12 @@
 //  4. a schedule-only edit by B, or A's own edit, takes A's away for no reason;
 //  5. a system routine, a deleted routine, or a creator no longer active gets one;
 //  6. a chat or job uses anyone but its own active owner;
-//  7. someone else's Run now (a Member, or another Admin) runs it with the creator's personal connections.
+//  7. someone else's Run now (a Member, or another Admin) runs it with the creator's personal connections;
+//  8. someone made a Member still reads or writes, in a chat or a routine of theirs, through a connection of their own;
+//     or loses a team one, or an Admin loses their own.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
-import { actingMemberFor } from './acting.ts'
+import { actingFor, actingMemberFor } from './acting.ts'
 import { createRoutine, deleteRoutine, readRoutine, runNow, updateRoutine } from './store.ts'
 import { addPerson, at, db, fresh, insertRoutine, insertSlot, routine, setZone } from './test-kit.ts'
 
@@ -110,6 +112,22 @@ describe('a routine run', () => {
     const r = await insertRoutine(routine({ creator_id: A, checked_until_ms: NOW, instruction_by: null }))
     expect(await actingMemberFor(db, await runOf(r.id))).toBeNull()
     expect(await actingMemberFor(db, { ownerId: SYSTEM_MEMBER_ID, chatId: 'c_no_slot' })).toBeNull()
+  })
+})
+
+describe('someone made a Member', () => {
+  it('uses no connection of their own from then on, in a chat and in their routine; an Admin does, and a team one stays', async () => {
+    await db.prepare('DELETE FROM tool_connections').run()
+    for (const [slug, owner, known, removed] of [['own', A, 1, null], ['gone', A, 1, 'absent'], ['done', A, 1, 'removed'], ['unknown', null, 0, null], ['unlisted', null, 0, 'absent'], ['team', null, 1, null], ['theirs', B, 1, null]] as const) {
+      await db.prepare(
+        `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, owner, owner_known, removed, removed_at_ms, req_id)
+         VALUES (?, ?, 'T', '', 'https', 'none', 'live', 0, 0, 0, 1, 1, 1, ?, ?, ?, ?, 'req')`).bind(`mcp:${slug}`, slug, owner, known, removed, removed === null ? null : 1).run()
+    }
+    const chat = { ownerId: A, chatId: 'c_any' }
+    const run = await runOf(await made())
+    for (const of of [chat, run]) expect(await actingFor(db, of)).toEqual({ reads: A, writes: A, off: [] })
+    await db.prepare("UPDATE members SET role = 'member' WHERE id = ?").bind(A).run()
+    for (const of of [chat, run]) expect(await actingFor(db, of)).toEqual({ reads: A, writes: null, off: ['mcp:gone', 'mcp:own', 'mcp:unknown'] })
   })
 })
 

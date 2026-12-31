@@ -18,7 +18,7 @@ import { PARTIAL_LIST_META } from '../../shared/list-cut.ts'
 import type { CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { copiedConnection, world } from '../outbox/test-support.ts'
-import { actingMemberFor } from '../routines/acting.ts'
+import { actingFor } from '../routines/acting.ts'
 import { addPerson } from '../routines/test-kit.ts'
 import { countingD1 } from '../testing/counting-d1.ts'
 import { connectedCall, connectedWrites, type ActionsRouteDeps } from './actions.ts'
@@ -135,7 +135,7 @@ describe('`apps` (the hub): one list', () => {
     }
     const guard = { ownTokens: async () => new Set<string>(), anyTainted: async () => false }
     const h = await harness()
-    const deps = { ...h.deps, hub: { ...hubRouteDeps(hub, () => {}, guard, g => actingMemberFor(d1.db, { ownerId: g.memberId, chatId: g.chatId })), turnCache: new HubTurnCache() } }
+    const deps = { ...h.deps, hub: { ...hubRouteDeps(hub, () => {}, guard, g => actingFor(d1.db, { ownerId: g.memberId, chatId: g.chatId })), turnCache: new HubTurnCache() } }
     expect((await handleEgress(egressRequest('/hub/', { body: LIST, headers: json }), deps, NO_CAPTURE)).status).toBe(200)
     expect(lists, countGuard(PATH, '`apps` hub listings per list', FILE)).toBe(1)
     expect(d1.n.reads, countGuard(PATH, '`apps` D1 reads per list (the acting member)', FILE)).toBe(1)

@@ -1,8 +1,10 @@
 // Whose personal connections a write may reach, on the real D1 with a fake BrandAgent (its `writeTools` is the hub's
 // `listWriteTools` answer). Ways it can fail, written down first:
 //  1. the hub is asked for the write tools as anyone but the run's own person (routines/acting.ts): the routine principal,
-//     an id the request names, or a person for a routine whose instruction someone else wrote;
-//  2. an approved write goes out as its approver, or as no one, so the hub can't check a personal connection's owner;
+//     an id the request names, or a person for a routine whose instruction someone else wrote; or as a Member, who may
+//     change nothing through a connection of their own;
+//  2. an approved write goes out as its approver, or an Admin's as no one, so the hub can't check a personal connection's
+//     owner;
 //  3. a write tool that only previews without its `confirm` goes out without it, so an approved card changes nothing (a
 //     tool on Ask each time, or one switched On whose call gets a card anyway);
 //  4. a write waits on a connection that isn't its own (one that hangs), or asks the hub again for a list its turn keeps.
@@ -60,14 +62,27 @@ beforeEach(async () => {
 
 describe('whose write tools the hub is asked for', () => {
   it('a chat lists and calls as its owner; a routine run with no team routine behind it as no one', async () => {
-    const chat = setup(ASKER)
+    const chat = setup(ADMIN)
     await chat.list()
     await chat.call()
-    expect(chat.asked()).toEqual([ASKER, ASKER])
+    expect(chat.asked()).toEqual([ADMIN, ADMIN])
     const routine = setup('m_system')
     await routine.list()
     await routine.call()
     expect(routine.asked()).toEqual([null, null])
+  })
+
+  it("a Member as no one: a connection they still own from when they were an Admin isn't offered, and a call to it makes no card; a team one is offered as before", async () => {
+    const theirs = setup(ASKER)
+    // The hub's owner check: a personal connection's writes are listed to its owner alone.
+    theirs.rpc.writeTools = async acting => ({ connections: acting === ASKER ? [NOTES] : [] })
+    const names = async (r: Response) => ((await r.json()) as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name)
+    expect(await names(await theirs.list())).not.toContain('notes_notes_write')
+    expect(await theirs.call()).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<number>('n'))).toBe(0)
+    const team = setup(ASKER)
+    expect(await names(await team.list())).toContain('notes_notes_write')
+    expect(team.asked()).toEqual([null])
   })
 })
 
@@ -86,20 +101,23 @@ describe('what a write waits on', () => {
     w.deps.turnCache = new HubTurnCache()
     await w.list()
     await w.call()
-    expect(w.asked()).toEqual([ASKER])
+    expect(w.asked()).toEqual([null])
     expect(await callAction(grantOf('t_t4_none', ASKER), 'nounderscore', {}, w.deps)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
-    expect(w.asked()).toEqual([ASKER])
+    expect(w.asked()).toEqual([null])
   })
 })
 
 describe('the write goes out as its asker', () => {
   it('approved by an Admin, sent with the asker as the acting member, never the approver', async () => {
-    const w = setup(ASKER)
-    const id = ((await w.call()).structuredContent as Record<string, unknown>).approval_id as string
-    const port = openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {} })
-    expect(await port.answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: (await rowOf(db, id))!.rev })).toMatchObject({ action: { state: 'approved' } })
-    const hub = await sendNow(db, id, T0 + 20_000)
-    expect(hub.calls.map(c => c.req.actingMemberId)).toEqual([ASKER])
+    // A Member's names no one: only an Admin writes through a connection of their own.
+    for (const [asker, acting] of [[ADMIN, ADMIN], [ASKER, undefined]] as const) {
+      const w = setup(asker)
+      const id = ((await w.call()).structuredContent as Record<string, unknown>).approval_id as string
+      const port = openOutbox({ db, requestId: fresh('a'), now: () => T0 + 1, schedule: async () => {} })
+      expect(await port.answer({ memberId: ADMIN, role: 'admin' }, id, { choice: 'approve', ifRev: (await rowOf(db, id))!.rev })).toMatchObject({ action: { state: 'approved' } })
+      const hub = await sendNow(db, id, T0 + 20_000)
+      expect(hub.calls.map(c => c.req.actingMemberId)).toEqual([acting])
+    }
   })
 })
 

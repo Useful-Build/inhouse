@@ -26,7 +26,7 @@
 import { z } from 'zod'
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
-import { actingMemberFor } from '../routines/acting.ts'
+import { actingFor } from '../routines/acting.ts'
 import { first, stmt } from '../db/sql.ts'
 import { connectorsSwitchedOff, operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
@@ -199,8 +199,8 @@ async function enabledOperations(db: D1Database, chatId: string): Promise<{ enab
  * The connected tools' writes the agent may ask for now: each write tool an Admin confirmed `write` at its pinned hash,
  * of each live, unpaused connection, from the hub now. A name that clashes with a compiled tool is left out (a
  * connection's slug can't be `shopify` or `slack`, so none should). With no connection in the brand's copy, the hub
- * isn't asked: there are none (`connectionRevs`). A personal connection's writes only for its owner's run (`run`, the
- * turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
+ * isn't asked: there are none (`connectionRevs`). A personal connection's writes only for its owner's run, while
+ * they're an Admin (`run`, the turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
  *
  * With the turn cache, the hub's list is read once a turn and person, as the read side keeps its list (hub.ts, the
  * turn cache). It is kept under the copy's revisions, so a permission changed mid-turn reads the hub again: a card made
@@ -221,7 +221,7 @@ export async function connectedWrites(d: ActionsRouteDeps, run: RunOf, only?: st
   if (revs === null) return { connections: [] }
   const compiled = new Set([...Object.values(OPERATIONS).map(e => e.tool), FIX_STEPS_TOOL])
   const off = new Set(run.connectionsOff)
-  const acting = await actingMemberFor(d.db, run)
+  const acting = (await actingFor(d.db, run)).writes
   const cache = run.turnId !== undefined && run.runId !== undefined ? d.turnCache : undefined
   const key = (what: string) => JSON.stringify([run.turnId, run.runId, run.ownerId, acting, revs, what])
   const hubList = await withSpan('egress.connected_writes', { 'inhouse.turn_id': run.turnId }, async span => {
