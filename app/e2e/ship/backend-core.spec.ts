@@ -54,10 +54,10 @@ async function closeMenu(page: Page) {
   }
 }
 
-/** Opens a Settings page from the account menu: "Your settings" or "Team settings", then the page in the Settings list. */
-async function settingsPage(page: Page, group: 'Your settings' | 'Team settings', label: string) {
+/** Opens a Settings page from the account menu, then the page in the Settings list. */
+async function settingsPage(page: Page, label: string) {
   const menu = await accountMenu(page)
-  await menu.getByRole('menuitem', { name: group, exact: true }).click()
+  await menu.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: label, exact: true }).click()
   await expect(h1(page)).toHaveText(label)
 }
@@ -194,24 +194,24 @@ test('S1: Open the app as the Admin and see your own name and role in the accoun
 
 test('S2: Change the time zone in Settings, reload, and it\'s still set', async ({ context, page }) => {
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Team settings', 'General')
+  await settingsPage(page, 'General')
   const zone = await otherZone(page)
   await pickZone(page, zone)
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Team settings', 'General')
+  await settingsPage(page, 'General')
   await expect(zoneBox(page)).toHaveAttribute('aria-label', `Time zone: ${zone.label}`)
 })
 
 test('S3: The change history shows that change with your name and the time; Export CSV downloads it', async ({ context, page }) => {
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Team settings', 'General')
+  await settingsPage(page, 'General')
   const zone = await otherZone(page)
   await pickZone(page, zone)
   // The list is read when the app loads.
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Team settings', 'Change history')
+  await settingsPage(page, 'Change history')
   // The newest setting line first (the log runs newest first): this write, not an older one. The zone just picked differs
   // from the one before it, so an older line can't pass for this one: the person, what they did, the setting and its value, and the time of day.
   const line = row(page, `${people.admin.name} changed a setting`).first()
@@ -235,7 +235,7 @@ test('S4: Upload a profile photo, reload, and it shows in your avatar', async ({
   expect((await api(page, 'DELETE', '/api/photo')).status).toBe(200)
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Your settings', 'Account')
+  await settingsPage(page, 'Account')
   const photo = row(page, 'Photo')
   await expect(photo.getByRole('button', { name: 'Add a photo', exact: true })).toBeVisible()
   await expect(photo.locator('img')).toHaveCount(0)
@@ -252,7 +252,7 @@ test('S4: Upload a profile photo, reload, and it shows in your avatar', async ({
   await expect(menu.locator('img')).toHaveJSProperty('naturalWidth', 256)
   await closeMenu(page)
   // And it comes off again.
-  await settingsPage(page, 'Your settings', 'Account')
+  await settingsPage(page, 'Account')
   const removed = photoCall('DELETE')
   await photo.getByRole('button', { name: 'Change photo', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Remove photo', exact: true }).click()
@@ -268,12 +268,12 @@ test('S5: As a Member, you read about the workspace and an admin-only action isn
   await expect(menu.getByText('Member', { exact: true })).toBeVisible()
   await closeMenu(page)
   // A personal setting is theirs to change; the workspace's own pages aren't in the menu.
-  await settingsPage(page, 'Your settings', 'Account')
+  await settingsPage(page, 'Account')
   await expect(main(page).getByRole('textbox', { name: 'Name', exact: true })).toBeEnabled()
   const pages = page.getByRole('navigation', { name: 'Settings' }).getByRole('group').getByRole('button')
   if (!phone()) await expect(pages).toHaveText([/Account$/, /Auto-approvals$/, /About this workspace$/])
   // What a Member reads of the workspace: how it's set up and who is on the team, with nothing to press.
-  await settingsPage(page, 'Team settings', 'About this workspace')
+  await settingsPage(page, 'About this workspace')
   await expect(row(page, 'Time zone')).toBeVisible()
   await expect(row(page, people.admin.name)).toContainText('Admin')
   await expect(row(page, people.dana.name)).toContainText('Member')
@@ -298,11 +298,11 @@ test('S5: As a Member, you read about the workspace and an admin-only action isn
 
 test('S6: Two tabs edit the same setting; the second save shows a conflict with the current value', async ({ context, page }) => {
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Team settings', 'General')
+  await settingsPage(page, 'General')
   const second = await context.newPage()
   await second.goto(`${originFor('admin')}/`)
   await ready(second)
-  await settingsPage(second, 'Team settings', 'General')
+  await settingsPage(second, 'General')
   // Both tabs hold the same record. The first saves a new zone; the second still holds the old record.
   const first = await otherZone(page)
   const later = await otherZone(second, [first])
@@ -316,7 +316,7 @@ test('S6: Two tabs edit the same setting; the second save shows a conflict with 
 test('S8: The Admin invites a person; their first sign-in lands as a Member with their name', async ({ browser, context, page }) => {
   const who = newPerson('invitee')
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Team settings', 'Members')
+  await settingsPage(page, 'Members')
   await invite(page, who)
   await expect(row(page, who.name)).toContainText('Invited')
 
@@ -338,7 +338,7 @@ test('S9: A person who wasn\'t invited sees "You\'re not on this team". A remove
   // Invited, signed in once, then removed by the Admin.
   const leaver = newPerson('leaver')
   await openAs(context, page, 'admin')
-  await settingsPage(page, 'Team settings', 'Members')
+  await settingsPage(page, 'Members')
   await invite(page, leaver)
   const theirs = await pageForSubject(browser, leaver.subject, 'removed member')
   await ready(theirs)
@@ -348,7 +348,7 @@ test('S9: A person who wasn\'t invited sees "You\'re not on this team". A remove
   // conflict), so the Admin reloads, as a person would to see the invite become a member.
   await page.reload()
   await ready(page)
-  await settingsPage(page, 'Team settings', 'Members')
+  await settingsPage(page, 'Members')
   if (phone()) {
     // The Remove button is on the desktop page only (team pages are read-only on a phone): the same route, from the page.
     const found = await findMember(page, leaver.email)

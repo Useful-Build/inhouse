@@ -73,9 +73,9 @@ async function accountItem(page: Page, name: string | RegExp) {
   await menu.getByRole('menuitem', typeof name === 'string' ? { name, exact: true } : { name }).click()
 }
 
-/** The account menu, then a Settings page by its group and label. */
-async function settingsPage(page: Page, group: 'Your settings' | 'Team settings', label: string) {
-  await accountItem(page, group)
+/** The account menu, then a Settings page by its label. */
+async function settingsPage(page: Page, label: string) {
+  await accountItem(page, 'Settings')
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: label, exact: true }).click()
   await expect(h1(page)).toHaveText(label)
 }
@@ -256,7 +256,7 @@ test('S3: An Admin rejects a waiting fact and it is gone; the audit log shows th
   await expect(main(admin)).not.toContainText(rejectedFact)
   await shot(admin, 'S3-rejected-is-gone')
   // The audit log (read when the app loads, which the reload did) names the Admin on both decisions, newest first.
-  await settingsPage(admin, 'Team settings', 'Change history')
+  await settingsPage(admin, 'Change history')
   await expect(row(admin, 'rejected a team memory').first()).toContainText(`${people.admin.name} rejected a team memory`)
   await expect(row(admin, 'approved a team memory').first()).toContainText(`${people.admin.name} approved a team memory`)
   await shot(admin, 'S3-audit-log')

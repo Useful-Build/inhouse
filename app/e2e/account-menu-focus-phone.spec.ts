@@ -4,10 +4,10 @@ import { expect, test } from './csp.js'
 
 const cases = [
   { from: '#/today', item: 'Sign out', focused: { role: 'button', name: 'Menu' } },
-  { from: '#/settings', item: 'Your settings', focused: { role: 'button', name: 'Menu' } },
-  { from: '#/today', item: 'Your settings', focused: { role: 'heading', name: 'Settings' } },
+  { from: '#/settings', item: 'Settings', focused: { role: 'button', name: 'Menu' } },
+  { from: '#/today', item: 'Settings', focused: { role: 'heading', name: 'Settings' } },
   // From a Settings page the pick moves to the Settings menu: a new view, so its heading takes focus.
-  { from: '#/settings/team-audit', item: 'Team settings', focused: { role: 'heading', name: 'Settings' } },
+  { from: '#/settings/team-audit', item: 'Settings', focused: { role: 'heading', name: 'Settings' } },
 ] as const
 
 for (const { from, item, focused } of cases) {

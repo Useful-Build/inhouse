@@ -10,7 +10,7 @@ Every screen must be effortless to use without instructions (one clear primary a
 
 Pure gallery monochrome for ~95% of chrome (Obsidian and Slate Ink: `#fafafa` / `#111113` canvas, `#ffffff` / `#19191c` cards, `#151517` / `#ededef` ink) paired with quiet deep Sapphire as the sole brand accent (`#1f44a8` light, `#7b9ef0` dark), harmonized amber warning, terracotta destructive, and `--app-success` green.
 
-Typography is self-hosted Geist and Geist Mono; icons are Material Symbols Rounded, plus a few glyphs we draw ourselves where Material's shape doesn't sit right (`DRAWN_ICONS` in `app/src/components/ui/icon.tsx`: today `search`, a rounder lens with a short handle). A drawn glyph uses the font's own stroke for its size and weight and is checked with the rest by `scripts/check-icons.mjs`; never draw a one-off icon in a screen. Surfaces separate via hairlines and calm elevation. Today and blank New Task use `SkyspaceBackground`. Never add decorative gradients, neon glow, glassmorphism, emoji icons, or decorative status dots on badges.
+Typography is self-hosted Geist and Geist Mono; icons are Material Symbols Rounded, plus a few glyphs we draw ourselves where Material's shape doesn't sit right (`DRAWN_ICONS` in `app/src/components/ui/icon.tsx`: such as `search`, a rounder lens with a short handle, and `side_panel`, the sidebar's button). A drawn glyph uses the font's own stroke for its size and weight and is checked with the rest by `scripts/check-icons.mjs`; never draw a one-off icon in a screen. Surfaces separate via hairlines and calm elevation. Today and blank New Task use `SkyspaceBackground`. Never add decorative gradients, neon glow, glassmorphism, emoji icons, or decorative status dots on badges.
 
 One count badge (`CountBadge` in `app/src/ui/chrome.tsx`, a sapphire tint pill) means "this many waiting" everywhere: the Approvals row and the notifications bell. It shows nothing at zero, and the bell caps it at "9+".
 
@@ -18,7 +18,7 @@ The sidebar: the header holds the Inhouse mark (`InhouseMark`, a house in its ow
 
 Whatever is switched on, picked or open is ink (`--primary`), never sapphire: every switch, round choice, picked card and open file card, on every page. Build a control from `src/ui`, so it behaves as shadcn/ui on Radix does; only its look is ours.
 
-Settings opens beside the app: the sidebar shows as its icon rail, then Settings' own menu, then the page. It is never a full page of its own or a window.
+Settings opens beside the app: the sidebar shows as its icon rail (its button still expands it), then Settings' own menu, then the page. It is never a full page of its own or a window.
 
 ## 3. Ownership: ui-base vs Inhouse
 

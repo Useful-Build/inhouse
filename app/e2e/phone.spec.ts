@@ -55,7 +55,7 @@ test('Phone: the account menu opens above the drawer', async ({ fx, page }) => {
   // The menu opens from its trigger inside the drawer, so the drawer stays until an item is picked.
   await expect(side).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('phone-account-menu.png') })
-  await menu.getByRole('menuitem', { name: 'Your settings' }).click()
+  await menu.getByRole('menuitem', { name: 'Settings' }).click()
   // On a phone the settings menu shows first, then the page picked from it.
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   await expect(side).toHaveCount(0)

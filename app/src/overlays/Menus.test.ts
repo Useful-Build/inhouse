@@ -114,7 +114,7 @@ describe("the panels' code", () => {
   }
   beforeEach(async () => { await menuPanels.load() })
 
-  test.each([['notif', Notifications, 'Notifications'], ['me', AccountMenu, 'Your settings']] as const)('%s: nothing loads until it opens, and one open is enough when the code comes later', async (pop, menu, words) => {
+  test.each([['notif', Notifications, 'Notifications'], ['me', AccountMenu, 'Settings']] as const)('%s: nothing loads until it opens, and one open is enough when the code comes later', async (pop, menu, words) => {
     const code = notLoaded()
     await show(menu)
     expect(code.load).not.toHaveBeenCalled()
@@ -141,7 +141,7 @@ describe("the panels' code", () => {
   test('one already in shows in the same render as the open', async () => {
     await show(AccountMenu)
     act(() => useUi.setState({ pop: 'me' }))
-    expect(document.body.textContent).toContain('Your settings')
+    expect(document.body.textContent).toContain('Settings')
   })
 
   test('a load that fails closes the menu and says so, and the next open tries again', async () => {
