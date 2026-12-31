@@ -26,7 +26,7 @@ import type { StoredCard } from '../card.ts'
 import { detailJson } from '../detail.ts'
 import { cardOfRow } from '../group/read.ts'
 import type { OperationEntry } from '../operations/types.ts'
-import { chatClosed } from '../exists.ts'
+import { chatClosed, existsNow } from '../exists.ts'
 import { actionLine, CHAT_TAKES_ACTIONS, GATE_OPEN, newActionId, routineColumns, stamped, unreleasedUse, waitingWith } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
@@ -196,6 +196,13 @@ export async function overBatchMax(db: D1Database, operation: string, n: number)
   const r = await first<{ batch_max: number }>(db, stmt(BATCH_MAX, operation))
   return r === null || n > r.batch_max
 }
+
+/**
+ * Whether a call is over the bulk threshold, so one that splits becomes a batch. Read apart from the verdict's guardrail:
+ * that names an effect before `bulk`, and one call may hold no more records than the threshold whatever else it is.
+ */
+export const overBulk = (db: D1Database, operation: string, n: number): Promise<boolean> =>
+  existsNow(db, { sql: 'SELECT 1 FROM permission_ceiling WHERE operation = ? AND bulk_threshold < ?', params: [operation, n] })
 
 /** Whether an approver has asked for a change in this chat: from then on, a call may be another call's new version. */
 const changeAskedIn = (chatId: string): Stmt => stmt("SELECT 1 AS one FROM outbox_actions WHERE chat_id = ? AND state = 'denied' AND change_note IS NOT NULL LIMIT 1", chatId)

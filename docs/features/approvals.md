@@ -424,22 +424,28 @@ Approvals: change prices, product text and a collection's products
             ("$40.00 → $32.00, compare-at none → $40.00") under the store's own names. "Change the text of" a product shows
             each part's old and new words: title, description (as a person reads it, with any link or picture in full), tags,
             search title and search description. "Add 12 products to" or "Remove 2 products from" a collection names the
-            collection and each product. None moves money, so each asks on a card by default and an Admin may set it to Always allow. One card holds at most 25
-            products for prices and 50 for a collection, an Admin's to change on Shopify's page. A price that would drop by
+            collection and each product. Every shopper sees the change, so each one is an exact card every time,
+            never Always allow. One card holds at most 25
+            products for prices and 50 for a collection, an Admin's to change on Shopify's page, and at most 100 products and
+            variants together. More than 5 products' prices go out as one item a product. A compare-at price that isn't above a
+            new price on the same card says "won’t show as a sale". A price that would drop by
             more than the brand's "Largest price drop" (50% unless an Admin picked another) is refused before anyone is
-            asked, and the agent says an Admin can raise it. Right before it goes out the store is read again, and
-            nothing is sent when a price, a text or the collection isn't what the card showed; an automatic collection is
-            refused, since its own rules fill it. Prices go out product by product: when a later one stops, the card says
+            asked, and the agent says an Admin can raise it. The limit is read again at the approval and at the send: lowered while
+            a card waits, the card says "No price may drop by more than 25% now, and one here does, so it can’t be approved as it
+            is." and nothing goes out. Right before it goes out the store is read again, and
+            nothing is sent when a price, a text or the collection isn't what the card showed; a collection that
+            rules, other collections or an app fill, even in part, is refused with that reason. Prices go out product by product: when a later one stops, the card says
             how many went out. Shopify finishes a collection change a moment later, so it reads as sent only once its job
             is read back as done; until then the card says it isn't clear whether it went through, and the agent reads the
             collection to find out. New scripts, styles, frames, forms and invisible characters in a text are refused
   Covered:  hub/outbox-entry/shopify-catalog.test.ts (old and new values, a moved value, the job read back and left
-            unfinished, a part sent), server/packs/ecommerce-shopify/operations/shopify-catalog.test.ts (the cards, the 25
-            and 50 caps, the refused drop), shared/packs/ecommerce-shopify/product-text.test.ts,
+            unfinished, a part sent, each kind of collection that is refused), server/packs/ecommerce-shopify/operations/shopify-catalog.test.ts (the cards, the 25
+            and 50 caps, the refused drop, the compare-at note), server/outbox/price-cards.test.ts (25 products split and sent, the
+            100 rows, a limit lowered while a card waits, after its approval and during its send), shared/packs/ecommerce-shopify/product-text.test.ts,
             src/screens/chat/item-detail.test.ts, src/screens/tools/page/ShopifyPermissions.test.ts (the price drop),
             server/outbox/demo-parity.test.ts
   Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
-            seen; lowering the largest price drop doesn't stop a card already waiting; a description, a tag list or a
+            seen; a description, a tag list or a
             product too long for `product_get` to show whole can't be changed; market prices, pictures and collection
             texts can't be changed; no E2E drives these four
 

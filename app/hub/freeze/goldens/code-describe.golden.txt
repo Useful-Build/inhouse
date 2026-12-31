@@ -150,7 +150,7 @@ declare const tools: {
       after?: string;
     }) => Promise<unknown>;
     /**
-     * Find collections by words in their title, or list them all by title. Returns at most 'first' (1 to 25, default 10): id, title, handle, productCount and automatic (true: rules fill it, so products can't be added or removed by hand). Pass nextCursor as 'after' for more. For the products in one, use collection_get with its id.
+     * Find collections by words in their title, or list them all by title. Returns at most 'first' (1 to 25, default 10): id, title, handle, productCount and automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here). Pass nextCursor as 'after' for more. For the products in one, use collection_get with its id.
      */
     readonly collections_search: (args?: {
       /** Words in the collection's title. Leave it out to list them all. */
@@ -161,7 +161,7 @@ declare const tools: {
       after?: string;
     }) => Promise<unknown>;
     /**
-     * Open one collection by its id: title, handle, productCount, automatic (true: rules fill it, so products can't be added or removed by hand) and its products, 50 at a time: id, title and status. Pass nextCursor as 'after' for more. After a change to a collection that isn't clear, read it here to see which products are in it now. collection: null means no collection has that id.
+     * Open one collection by its id: title, handle, productCount, automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here) and its products, 50 at a time: id, title and status. Pass nextCursor as 'after' for more. After a change to a collection that isn't clear, read it here to see which products are in it now. collection: null means no collection has that id.
      */
     readonly collection_get: (args: {
       /** The collection's id, as collections_search returns it. */

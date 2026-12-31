@@ -86,7 +86,7 @@ export async function brandTimeZone(db: D1Database): Promise<string> {
 }
 
 /** The brand's largest price drop in percent (`t:price_drop`). */
-async function largestPriceDrop(db: D1Database): Promise<number> {
+export async function largestPriceDrop(db: D1Database): Promise<number> {
   const row = await first<{ value_json: string }>(db, stmt("SELECT value_json FROM settings WHERE owner = 'brand' AND key = ?", PRICE_DROP_SETTING))
   return priceDropLimit(row === null ? null : JSON.parse(row.value_json))
 }

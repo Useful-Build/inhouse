@@ -227,7 +227,7 @@ export const CardFactsRequestSchema = z.strictObject({
   accountId: z.literal('shopify:store'),
   expect: z.strictObject({ connectedAtMs: z.int().nonnegative(), shop: z.string().regex(SHOP_HANDLE) }),
   orderIds: z.array(z.string().regex(ORDER_GID)).max(100).refine(distinct, 'Each order once'),
-  variantIds: z.array(z.string().regex(VARIANT_GID)).max(150).refine(distinct, 'Each variant once'),
+  variantIds: z.array(z.string().regex(VARIANT_GID)).max(100).refine(distinct, 'Each variant once'),
   refund: z.strictObject({
     orderId: z.string().regex(ORDER_GID),
     lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_GID), quantity: z.int().min(1).max(1000), restockAs: z.enum(['cancel', 'return']).optional() })).max(50),
@@ -257,7 +257,7 @@ export const CardFactsSchema = z.strictObject({
   variants: z.array(z.discriminatedUnion('found', [
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(CARD_FACTS_CAPS.product), variant: capped(CARD_FACTS_CAPS.variant), sku: capped(CARD_FACTS_CAPS.sku).nullable() }),
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
-  ])).max(150).nullable(),
+  ])).max(100).nullable(),
   refund: z.strictObject({
     problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed']).nullable(),
     suggestedMinor: z.int().min(0).nullable(),

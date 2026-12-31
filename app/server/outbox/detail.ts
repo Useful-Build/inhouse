@@ -137,7 +137,7 @@ const Answer = z.discriminatedUnion('ok', [
       variants: z.array(z.discriminatedUnion('found', [
         z.object({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: z.string().max(1000), variant: z.string().max(200), sku: z.string().max(200).nullable() }),
         z.object({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
-      ])).max(150).nullable(),
+      ])).max(100).nullable(),
       refund: z.object({
         problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed']).nullable(),
         suggestedMinor: z.number().int().min(0).nullable(),

@@ -1,7 +1,7 @@
 // The fake's catalogue writes: prices, a product's words, and a collection's products with the job Shopify finishes them
 // in, each under the operation name the hub sends. A collection's change is only taken in by its mutation: it applies when
 // the job is next read (`jobsStall`: not until `finishJobs`). No npm packages (bundled into the hub's test build).
-import type { FakeShopifyWriteUpstream } from '../server.js'
+import type { FakeCollectionSource, FakeShopifyWriteUpstream } from '../server.js'
 import { numberedIds, obj, userError, type FakeWriteOp } from './types.js'
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
@@ -116,12 +116,18 @@ const membership = (fake: FakeShopifyWriteUpstream, v: Record<string, unknown>) 
   return c ? { c, has: Object.fromEntries(numberedIds(v).map((id, i) => [`p${i}`, c.productIds.includes(id)])) } : null
 }
 
+const SOURCES = `sources { id ... on CollectionConditionsSource { shareable targetType inclusion { conditions { id } } exclusion { conditions { id } selections(first: $one) { nodes { product { id } } } } } }`
+const sourceNode = (s: FakeCollectionSource) => ('collections' in s ? { id: s.id } : {
+  id: s.id, shareable: s.shareable, targetType: s.targetType, inclusion: { conditions: s.conditions.map(id => ({ id })) },
+  exclusion: s.leavesOut.length === 0 ? null : { conditions: [], selections: { nodes: s.leavesOut.slice(0, 1).map(id => ({ product: { id } })) } },
+})
+
 export const fakeCollectionProducts: FakeWriteOp<'shopify.collection.products'> = {
   key: 'shopify.collection.products',
   kind: 'query',
   name: 'CollectionProducts',
-  document: v => `query CollectionProducts($collection: ID!, $products: [ID!]!, ${declared(v)}) {
-    collection(id: $collection) { id ruleSet { appliedDisjunctively } ${members(v)} }
+  document: v => `query CollectionProducts($collection: ID!, $products: [ID!]!, $one: Int!, ${declared(v)}) {
+    collection(id: $collection) { id ${SOURCES} ${members(v)} }
     nodes(ids: $products) { id }
   }`,
   root: 'collection',
@@ -130,7 +136,7 @@ export const fakeCollectionProducts: FakeWriteOp<'shopify.collection.products'> 
   run(fake, v) {
     const m = membership(fake, v)
     return {
-      collection: m ? { id: v.collection, ruleSet: m.c.automatic ? { appliedDisjunctively: false } : null, ...m.has } : null,
+      collection: m ? { id: v.collection, sources: m.c.sources.map(sourceNode), ...m.has } : null,
       nodes: strings(v.products).map(id => (fake.selling.products.has(id) ? { id } : null)),
     }
   },
@@ -140,44 +146,51 @@ export const fakeCollectionJob: FakeWriteOp<'shopify.collection.job'> = {
   key: 'shopify.collection.job',
   kind: 'query',
   name: 'CollectionJob',
-  document: v => `query CollectionJob($job: ID!, $collection: ID!, ${declared(v)}) {
-    job(id: $job) { id done }
+  document: v => `query CollectionJob($collection: ID!, ${'job' in v ? '$job: ID!, ' : ''}${declared(v)}) {
+    ${'job' in v ? 'job(id: $job) { id done }' : ''}
     collection(id: $collection) { id ${members(v)} }
   }`,
-  root: 'job',
+  root: 'collection',
   cost: () => 2,
   needs: 'read_products',
   run(fake, v) {
     if (!fake.selling.jobsStall) fake.finishJobs()
     const m = membership(fake, v)
     return {
-      job: { id: v.job, done: !fake.selling.jobs.some(j => j.id === v.job) },
+      ...('job' in v ? { job: { id: v.job, done: !fake.selling.jobs.some(j => j.id === v.job) } } : {}),
       collection: m ? { id: v.collection, ...m.has } : null,
     }
   },
 }
 
-function collectionOp<K extends string>(key: K, name: string, field: string, adds: boolean): FakeWriteOp<K> {
+function collectionOp<K extends string>(key: K, name: string, picks: 'selectionsToAdd' | 'selectionsToRemove'): FakeWriteOp<K> {
   return {
     key,
     kind: 'mutation',
     name,
-    document: () => `mutation ${name}($collection: ID!, $products: [ID!]!) { ${field}(id: $collection, productIds: $products) { job { id done } userErrors { field message } } }`,
-    root: field,
+    document: () => `mutation ${name}($collection: CollectionUpdateInput!) { collectionUpdate(collection: $collection) { collection { id } job { id done } userErrors { field message } } }`,
+    root: 'collectionUpdate',
     cost: () => 10,
     needs: 'write_products',
     run(fake, v, refuse) {
-      const refused = (path: string[], message: string) => ({ [field]: { job: null, userErrors: [userError(path, message)] } })
-      if (refuse) return refused(['id'], `Refused by fake write upstream (${field})`)
-      const c = fake.selling.collections.get(String(v.collection))
-      if (!c) return refused(['id'], 'Collection does not exist')
-      if (c.automatic) return refused(['id'], "Can't manually change products of a smart collection")
+      const refused = (path: string[], message: string) => ({ collectionUpdate: { collection: null, job: null, userErrors: [userError(path, message)] } })
+      if (refuse) return refused(['collection'], 'Refused by fake write upstream (collectionUpdate)')
+      const input = obj(v.collection)
+      const collectionId = String(input.id)
+      const c = fake.selling.collections.get(collectionId)
+      if (!c) return refused(['collection', 'id'], 'Collection does not exist')
+      const update = obj(obj((Array.isArray(input.sourcesToUpdate) ? input.sourcesToUpdate : [])[0]).condition)
+      if (!c.sources.some(s => s.id === update.id && !('collections' in s))) return refused(['collection', 'sourcesToUpdate', '0'], 'Source does not exist')
+      const picked = obj(update.inclusion)[picks]
+      if (Object.keys(input).length !== 2 || !Array.isArray(picked)) return refused(['collection'], 'Not accepted by the fake')
+      const productIds = picked.map(p => String(obj(p).productId))
       const id = `gid://shopify/Job/job-${++fake.selling.jobsTaken}`
-      fake.selling.jobs.push({ id, collectionId: String(v.collection), productIds: strings(v.products), adds })
-      return { [field]: { job: { id, done: false }, userErrors: [] } }
+      fake.selling.jobs.push({ id, collectionId, productIds, adds: picks === 'selectionsToAdd' })
+      if (fake.selling.answersAtOnce) fake.finishJobs()
+      return { collectionUpdate: { collection: { id: collectionId }, job: fake.selling.answersAtOnce ? null : { id, done: false }, userErrors: [] } }
     },
   }
 }
 
-export const fakeAddToCollection = collectionOp('shopify.collection.add_products', 'CollectionAddProducts', 'collectionAddProductsV2', true)
-export const fakeRemoveFromCollection = collectionOp('shopify.collection.remove_products', 'CollectionRemoveProducts', 'collectionRemoveProducts', false)
+export const fakeAddToCollection = collectionOp('shopify.collection.add_products', 'CollectionAddProducts', 'selectionsToAdd')
+export const fakeRemoveFromCollection = collectionOp('shopify.collection.remove_products', 'CollectionRemoveProducts', 'selectionsToRemove')

@@ -206,7 +206,7 @@ const worstVariant = (i: number) => `gid://shopify/ProductVariant/${'9'.repeat(1
 
 const WORST_PRODUCT = `gid://shopify/Product/${'9'.repeat(20)}`
 const WORST_COLLECTION = `gid://shopify/Collection/${'9'.repeat(20)}`
-const collectionNode = () => ({ id: WORST_COLLECTION, title: W.str(CAPS.title), handle: W.str(CAPS.handle), productsCount: { count: 2147483647 }, ruleSet: { appliedDisjunctively: false } })
+const collectionNode = () => ({ id: WORST_COLLECTION, title: W.str(CAPS.title), handle: W.str(CAPS.handle), productsCount: { count: 2147483647 }, sources: [{ id: 'gid://shopify/CollectionConditionsSource/1', shareable: false, targetType: 'PRODUCTS', inclusion: { conditions: [] }, exclusion: null }] })
 
 /** The maximal input and upstream data per tool. */
 export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {

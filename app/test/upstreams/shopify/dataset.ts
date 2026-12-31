@@ -76,7 +76,12 @@ export type ProductNode = {
   variants: { nodes: VariantNode[] }
 }
 /** `ruleSet` null: a person fills it by hand. The products are named by id. */
-export type CollectionNode = { id: string; title: string; handle: string; ruleSet: { appliedDisjunctively: boolean } | null; productIds: string[] }
+type Ids = { id: string }[]
+export type CollectionSourceNode = {
+  id: string; shareable: boolean; targetType: string; inclusion: { conditions: Ids }
+  exclusion: { conditions: Ids; selections: { nodes: { product: { id: string } }[] } } | null
+}
+export type CollectionNode = { id: string; title: string; handle: string; sources: CollectionSourceNode[]; productIds: string[] }
 export type Dataset = {
   v: 1
   apiVersion: string
@@ -210,7 +215,12 @@ const product = obj({
     }, ['compareAtPrice', 'inventoryQuantity', 'inventoryPolicy', 'createdAt']),
   ),
 }, ['vendor', 'descriptionHtml', 'tags', 'seo', 'media'])
-const collection = obj({ id: gid, title: str, handle: str, ruleSet: nullable(obj({ appliedDisjunctively: bool })), productIds: list(gid) })
+const ids = list(obj({ id: gid }))
+const source = obj({
+  id: gid, shareable: bool, targetType: str, inclusion: obj({ conditions: ids }),
+  exclusion: nullable(obj({ conditions: ids, selections: nodes(obj({ product: obj({ id: gid }) })) })),
+})
+const collection = obj({ id: gid, title: str, handle: str, sources: list(source), productIds: list(gid) })
 const hashes: Check = (v, p) => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(p, 'must be an object')
   for (const [k, h] of Object.entries(v as object)) if (typeof h !== 'string' || !/^[0-9a-f]{8}$/.test(h)) bad(`${p}.${k}`, 'must be a hash')

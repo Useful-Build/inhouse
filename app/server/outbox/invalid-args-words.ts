@@ -70,7 +70,7 @@ const CUSTOM_WORDS: Readonly<Record<string, string>> = {
   'Each line says restockAs with a restock, and only then': 'isn’t valid: each line says restockAs with a restock, and only then',
   'Nothing changes': 'changes nothing: from and to are the same',
   'Name the price or the compare-at price to change': 'isn’t valid: name the price or the compare-at price to change',
-  'At most 100 variants in one call': 'isn’t valid: at most 100 variants in one call',
+  'At most 100 products and variants in one call': 'isn’t valid: at most 100 products and variants in one call',
   'Name at least one part to change': 'isn’t valid: name at least one part to change',
   'A title, with no space around it': 'isn’t valid: a title, with no space around it',
   'No control or invisible characters': 'isn’t valid: no control or invisible characters',

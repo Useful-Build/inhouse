@@ -1758,19 +1758,16 @@
           "coalesces": false,
           "connector": "shopify",
           "defaults": {
-            "grant": {
-              "perDay": 50,
-              "unitsMax": 5
-            },
+            "grant": null,
             "ceiling": {
               "perDayMax": 200,
               "unitsMax": 25
             }
           },
-          "description": "Change prices and compare-at prices of products in the connected Shopify store, each with its old and new value in the shop's currency (minor units, such as cents). Read product_get first and give `from` exactly as it is there; compareAt null means none. Name only what changes. Up to 25 products in one call unless an admin set another limit; make one call for all of them. Refused when a price changed since, or drops by more than the brand allows (half, unless an admin raised it). To undo, swap from and to. A person approves it first unless they chose \"Always allow\"; more than 5 products at once always needs their OK.",
+          "description": "Change prices and compare-at prices of products in the connected Shopify store, each with its old and new value in the shop's currency (minor units, such as cents). Read product_get first and give `from` exactly as it is there; compareAt null means none. Name only what changes. Up to 25 products in one call unless an admin set another limit, and 100 products and variants together; make one call for all of them. Refused when a price changed since, or drops by more than the brand allows (half, unless an admin raised it). To undo, swap from and to. A person approves every one exactly.",
           "effects": {
             "money": false,
-            "customer": false,
+            "customer": true,
             "destructive": false,
             "access": false,
             "unreviewed": false
@@ -1784,7 +1781,6 @@
           "unreadNote": "Product names couldn’t be read."
         },
         "functions": [
-          "always",
           "batchTitle",
           "card",
           "detail",
@@ -1799,7 +1795,7 @@
       },
       "listed": {
         "name": "shopify_product_change_prices",
-        "description": "Change prices and compare-at prices of products in the connected Shopify store, each with its old and new value in the shop's currency (minor units, such as cents). Read product_get first and give `from` exactly as it is there; compareAt null means none. Name only what changes. Up to 25 products in one call unless an admin set another limit; make one call for all of them. Refused when a price changed since, or drops by more than the brand allows (half, unless an admin raised it). To undo, swap from and to. A person approves it first unless they chose \"Always allow\"; more than 5 products at once always needs their OK.",
+        "description": "Change prices and compare-at prices of products in the connected Shopify store, each with its old and new value in the shop's currency (minor units, such as cents). Read product_get first and give `from` exactly as it is there; compareAt null means none. Name only what changes. Up to 25 products in one call unless an admin set another limit, and 100 products and variants together; make one call for all of them. Refused when a price changed since, or drops by more than the brand allows (half, unless an admin raised it). To undo, swap from and to. A person approves every one exactly.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1908,12 +1904,12 @@
         },
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": true
         }
       },
-      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: change prices and compare-at prices in the Shopify store (`shopify_product_change_prices`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. The same change to many records (tags on 40 orders, say) is one call with all of them, never split into smaller calls: a big change becomes one card that lists every item, for the person to approve together. When it's more than one call takes, use as few full calls as you can; each becomes its own card. These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: change prices and compare-at prices in the Shopify store (`shopify_product_change_prices`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: change prices and compare-at prices in the Shopify store (`shopify_product_change_prices`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): change prices and compare-at prices in the Shopify store (`shopify_product_change_prices`). The same change to many records (tags on 40 orders, say) is one call with all of them, never split into smaller calls: a big change becomes one card that lists every item, for the person to approve together. When it's more than one call takes, use as few full calls as you can; each becomes its own card. These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: change prices and compare-at prices in the Shopify store (`shopify_product_change_prices`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
       "settingsRow": {
         "title": "Change prices",
         "description": "Change product prices and compare-at prices in Shopify. Each one shows its old and new price.",
@@ -1923,10 +1919,12 @@
           "label": "products"
         },
         "applies": {
-          "perDay": true,
+          "perDay": false,
           "batch": true
         },
-        "guardrails": [],
+        "guardrails": [
+          "customer"
+        ],
         "approverKind": "person",
         "suggested": {
           "perDayMax": 200,
@@ -1934,7 +1932,7 @@
         }
       },
       "limits": {
-        "perDay": true,
+        "perDay": false,
         "batch": true,
         "money": false
       },
@@ -1949,7 +1947,7 @@
         },
         {
           "what": "changed what the agent can do",
-          "detail": "Change prices in Shopify: on, up to 1,200 a day, 3,400 at most in one call, an exact approval past 5 at once, up to 500 in one batch (was off)"
+          "detail": "Change prices in Shopify: on, 3,400 at most in one call, an exact approval past 5 at once, up to 500 in one batch (was off)"
         }
       ]
     },
@@ -1960,19 +1958,16 @@
           "coalesces": false,
           "connector": "shopify",
           "defaults": {
-            "grant": {
-              "perDay": 50,
-              "unitsMax": 1
-            },
+            "grant": null,
             "ceiling": {
               "perDayMax": 200,
               "unitsMax": 1
             }
           },
-          "description": "Change one product's title, description, tags or search listing (seoTitle, seoDescription) in the connected Shopify store. Read product_get first and give each `from` exactly as it is there (an empty search listing is \"\"); name only the parts that change. descriptionHtml is HTML: keep what the person didn't ask to change, and add only plain formatting, links and pictures. tags is the whole new list. Refused when any part changed since. To undo, swap from and to. A person approves it first unless they chose \"Always allow\".",
+          "description": "Change one product's title, description, tags or search listing (seoTitle, seoDescription) in the connected Shopify store. Read product_get first and give each `from` exactly as it is there (an empty search listing is \"\"); name only the parts that change. descriptionHtml is HTML: keep what the person didn't ask to change, and add only plain formatting, links and pictures. tags is the whole new list. Refused when any part changed since. To undo, swap from and to. A person approves every one exactly.",
           "effects": {
             "money": false,
-            "customer": false,
+            "customer": true,
             "destructive": false,
             "access": false,
             "unreviewed": false
@@ -1986,7 +1981,6 @@
           "unreadNote": "Product names couldn’t be read."
         },
         "functions": [
-          "always",
           "card",
           "detail",
           "facts",
@@ -1999,7 +1993,7 @@
       },
       "listed": {
         "name": "shopify_product_edit_text",
-        "description": "Change one product's title, description, tags or search listing (seoTitle, seoDescription) in the connected Shopify store. Read product_get first and give each `from` exactly as it is there (an empty search listing is \"\"); name only the parts that change. descriptionHtml is HTML: keep what the person didn't ask to change, and add only plain formatting, links and pictures. tags is the whole new list. Refused when any part changed since. To undo, swap from and to. A person approves it first unless they chose \"Always allow\".",
+        "description": "Change one product's title, description, tags or search listing (seoTitle, seoDescription) in the connected Shopify store. Read product_get first and give each `from` exactly as it is there (an empty search listing is \"\"); name only the parts that change. descriptionHtml is HTML: keep what the person didn't ask to change, and add only plain formatting, links and pictures. tags is the whole new list. Refused when any part changed since. To undo, swap from and to. A person approves every one exactly.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2116,12 +2110,12 @@
         },
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": true
         }
       },
-      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: change a product’s title, description, tags and search listing in the Shopify store (`shopify_product_edit_text`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: change a product’s title, description, tags and search listing in the Shopify store (`shopify_product_edit_text`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: change a product’s title, description, tags and search listing in the Shopify store (`shopify_product_edit_text`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): change a product’s title, description, tags and search listing in the Shopify store (`shopify_product_edit_text`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: change a product’s title, description, tags and search listing in the Shopify store (`shopify_product_edit_text`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
       "settingsRow": {
         "title": "Change product text",
         "description": "Change a product’s title, description, tags and search listing in Shopify. Each part shows its old and new words.",
@@ -2131,10 +2125,12 @@
           "label": "products"
         },
         "applies": {
-          "perDay": true,
+          "perDay": false,
           "batch": false
         },
-        "guardrails": [],
+        "guardrails": [
+          "customer"
+        ],
         "approverKind": "person",
         "suggested": {
           "perDayMax": 200,
@@ -2142,7 +2138,7 @@
         }
       },
       "limits": {
-        "perDay": true,
+        "perDay": false,
         "batch": false,
         "money": false
       },
@@ -2157,7 +2153,7 @@
         },
         {
           "what": "changed what the agent can do",
-          "detail": "Change product text in Shopify: on, up to 1,200 a day, 3,400 at most in one call (was off)"
+          "detail": "Change product text in Shopify: on, 3,400 at most in one call (was off)"
         }
       ]
     },
@@ -2168,19 +2164,16 @@
           "coalesces": false,
           "connector": "shopify",
           "defaults": {
-            "grant": {
-              "perDay": 50,
-              "unitsMax": 10
-            },
+            "grant": null,
             "ceiling": {
               "perDayMax": 200,
               "unitsMax": 50
             }
           },
-          "description": "Add products to one collection in the connected Shopify store: up to 50 in one call unless an admin set another limit. Read collection_get first and name only products that aren't in it. Refused for an automatic collection (its own rules fill it) or when one of them is in it by then. Shopify finishes this a moment after it takes it in. When the answer is that it isn't clear whether it went through, read collection_get to see which products are in it before you say or propose anything more. Undo it with shopify_collection_remove_products and the same arguments. A person approves it first unless they chose \"Always allow\".",
+          "description": "Add products to one collection in the connected Shopify store: up to 50 in one call unless an admin set another limit. Read collection_get first and name only products that aren't in it. Refused for an automatic collection (rules, other collections or an app fill it, even in part) or when one of them is in it by then. Shopify finishes this a moment after it takes it in. When the answer is that it isn't clear whether it went through, read collection_get to see which products are in it before you say or propose anything more. Undo it with shopify_collection_remove_products and the same arguments. A person approves every one exactly.",
           "effects": {
             "money": false,
-            "customer": false,
+            "customer": true,
             "destructive": false,
             "access": false,
             "unreviewed": false
@@ -2194,7 +2187,6 @@
           "unreadNote": "Product names couldn’t be read."
         },
         "functions": [
-          "always",
           "card",
           "detail",
           "facts",
@@ -2207,7 +2199,7 @@
       },
       "listed": {
         "name": "shopify_collection_add_products",
-        "description": "Add products to one collection in the connected Shopify store: up to 50 in one call unless an admin set another limit. Read collection_get first and name only products that aren't in it. Refused for an automatic collection (its own rules fill it) or when one of them is in it by then. Shopify finishes this a moment after it takes it in. When the answer is that it isn't clear whether it went through, read collection_get to see which products are in it before you say or propose anything more. Undo it with shopify_collection_remove_products and the same arguments. A person approves it first unless they chose \"Always allow\".",
+        "description": "Add products to one collection in the connected Shopify store: up to 50 in one call unless an admin set another limit. Read collection_get first and name only products that aren't in it. Refused for an automatic collection (rules, other collections or an app fill it, even in part) or when one of them is in it by then. Shopify finishes this a moment after it takes it in. When the answer is that it isn't clear whether it went through, read collection_get to see which products are in it before you say or propose anything more. Undo it with shopify_collection_remove_products and the same arguments. A person approves every one exactly.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2234,12 +2226,12 @@
         },
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": true
         }
       },
-      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: add products to a collection in the Shopify store (`shopify_collection_add_products`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: add products to a collection in the Shopify store (`shopify_collection_add_products`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: add products to a collection in the Shopify store (`shopify_collection_add_products`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): add products to a collection in the Shopify store (`shopify_collection_add_products`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: add products to a collection in the Shopify store (`shopify_collection_add_products`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
       "settingsRow": {
         "title": "Add products to collections",
         "description": "Add products to a collection in Shopify that you fill by hand.",
@@ -2249,10 +2241,12 @@
           "label": "products"
         },
         "applies": {
-          "perDay": true,
+          "perDay": false,
           "batch": false
         },
-        "guardrails": [],
+        "guardrails": [
+          "customer"
+        ],
         "approverKind": "person",
         "suggested": {
           "perDayMax": 200,
@@ -2260,7 +2254,7 @@
         }
       },
       "limits": {
-        "perDay": true,
+        "perDay": false,
         "batch": false,
         "money": false
       },
@@ -2275,7 +2269,7 @@
         },
         {
           "what": "changed what the agent can do",
-          "detail": "Add products to collections in Shopify: on, up to 1,200 a day, 3,400 at most in one call (was off)"
+          "detail": "Add products to collections in Shopify: on, 3,400 at most in one call (was off)"
         }
       ]
     },
@@ -2286,19 +2280,16 @@
           "coalesces": false,
           "connector": "shopify",
           "defaults": {
-            "grant": {
-              "perDay": 50,
-              "unitsMax": 10
-            },
+            "grant": null,
             "ceiling": {
               "perDayMax": 200,
               "unitsMax": 50
             }
           },
-          "description": "Remove products from one collection in the connected Shopify store: up to 50 in one call unless an admin set another limit. The products themselves stay in the store. Read collection_get first and name only products that are in it. Refused for an automatic collection (its own rules fill it) or when one of them has left it by then. Shopify finishes this a moment after it takes it in. When the answer is that it isn't clear whether it went through, read collection_get to see which products are in it before you say or propose anything more. Undo it with shopify_collection_add_products and the same arguments. A person approves it first unless they chose \"Always allow\".",
+          "description": "Remove products from one collection in the connected Shopify store: up to 50 in one call unless an admin set another limit. The products themselves stay in the store. Read collection_get first and name only products that are in it. Refused for an automatic collection (rules, other collections or an app fill it, even in part) or when one of them has left it by then. Shopify finishes this a moment after it takes it in. When the answer is that it isn't clear whether it went through, read collection_get to see which products are in it before you say or propose anything more. Undo it with shopify_collection_add_products and the same arguments. A person approves every one exactly.",
           "effects": {
             "money": false,
-            "customer": false,
+            "customer": true,
             "destructive": false,
             "access": false,
             "unreviewed": false
@@ -2312,7 +2303,6 @@
           "unreadNote": "Product names couldn’t be read."
         },
         "functions": [
-          "always",
           "card",
           "detail",
           "facts",
@@ -2325,7 +2315,7 @@
       },
       "listed": {
         "name": "shopify_collection_remove_products",
-        "description": "Remove products from one collection in the connected Shopify store: up to 50 in one call unless an admin set another limit. The products themselves stay in the store. Read collection_get first and name only products that are in it. Refused for an automatic collection (its own rules fill it) or when one of them has left it by then. Shopify finishes this a moment after it takes it in. When the answer is that it isn't clear whether it went through, read collection_get to see which products are in it before you say or propose anything more. Undo it with shopify_collection_add_products and the same arguments. A person approves it first unless they chose \"Always allow\".",
+        "description": "Remove products from one collection in the connected Shopify store: up to 50 in one call unless an admin set another limit. The products themselves stay in the store. Read collection_get first and name only products that are in it. Refused for an automatic collection (rules, other collections or an app fill it, even in part) or when one of them has left it by then. Shopify finishes this a moment after it takes it in. When the answer is that it isn't clear whether it went through, read collection_get to see which products are in it before you say or propose anything more. Undo it with shopify_collection_add_products and the same arguments. A person approves every one exactly.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2352,12 +2342,12 @@
         },
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": true
         }
       },
-      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: remove products from a collection in the Shopify store (`shopify_collection_remove_products`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: remove products from a collection in the Shopify store (`shopify_collection_remove_products`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
+      "promptWords": "Actions: you can make these changes for the brand, each with its own tool on the `actions` server and only while its app is connected: remove products from a collection in the Shopify store (`shopify_collection_remove_products`). Nothing else in the brand's apps can be changed; for anything else, say you can't do it here. Call the tool once with exactly what should happen. Unless the person chose \"Always allow\" for that kind of action, they get a card in this chat to answer (Allow once, Always allow or No); an approved action goes out at once, with no Undo. Anything that moves money, reaches a customer or the public, deletes something or can't be undone always needs an OK for that exact action. These always need an OK for that exact action, every time (\"Always allow\" never covers them): remove products from a collection in the Shopify store (`shopify_collection_remove_products`). These never join a shared card; a sixth one waiting in this chat is refused, so wait for an answer first: remove products from a collection in the Shopify store (`shopify_collection_remove_products`). If the answer says the result comes later, it reaches you as an automatic note from Inhouse: carry on with the rest meanwhile and don't ask again.",
       "settingsRow": {
         "title": "Remove products from collections",
         "description": "Remove products from a collection in Shopify that you fill by hand. The products stay in your store.",
@@ -2367,10 +2357,12 @@
           "label": "products"
         },
         "applies": {
-          "perDay": true,
+          "perDay": false,
           "batch": false
         },
-        "guardrails": [],
+        "guardrails": [
+          "customer"
+        ],
         "approverKind": "person",
         "suggested": {
           "perDayMax": 200,
@@ -2378,7 +2370,7 @@
         }
       },
       "limits": {
-        "perDay": true,
+        "perDay": false,
         "batch": false,
         "money": false
       },
@@ -2393,7 +2385,7 @@
         },
         {
           "what": "changed what the agent can do",
-          "detail": "Remove products from collections in Shopify: on, up to 1,200 a day, 3,400 at most in one call (was off)"
+          "detail": "Remove products from collections in Shopify: on, 3,400 at most in one call (was off)"
         }
       ]
     },

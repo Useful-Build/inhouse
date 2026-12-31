@@ -23,7 +23,7 @@ const parser = z.object({
 export const collectionGet: ToolDef<Input> = {
   name: 'collection_get',
   description:
-    `Open one collection by its id: title, handle, productCount, automatic (true: rules fill it, so products can't be added or removed by hand) and its products, ` +
+    `Open one collection by its id: title, handle, productCount, automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here) and its products, ` +
     `${L.products} at a time: id, title and status. Pass nextCursor as \`after\` for more. After a change to a collection that isn't clear, read it here to see ` +
     'which products are in it now. collection: null means no collection has that id.',
   mode: 'read',

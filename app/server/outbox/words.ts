@@ -67,6 +67,9 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   stopped: 'Someone stopped it.',
 }
 
+/** A waiting card with a price drop past the brand's limit, which was lowered since it was made. */
+export const dropTooDeepText = (percent: number): string => `No price may drop by more than ${percent}% now, and one here does, so it can’t be approved as it is.`
+
 /**
  * Why an approval was withdrawn rather than sent back: the stored action can never pass again (its account generation
  * or its policy revision is gone), so asking again would only loop. The agent can propose it afresh.
@@ -349,7 +352,7 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
     why: 'Inhouse’s write app can’t find the order in Shopify. It doesn’t have the read_all_orders permission, so it only reaches orders from the last 60 days. For an older order, an Admin needs to add that permission to Inhouse’s write app in Shopify.',
     agent: 'Tell the person that. For an older order, don’t try again until they say the permission was added. For a newer one, check the order’s id.',
   },
-  automatic: { why: 'Rules set in Shopify fill this collection, so its products can’t be changed by hand.', agent: 'Tell the person that. To change what it holds, they change its rules in Shopify.' },
+  automatic: { why: 'Rules, other collections or an app fill this collection in Shopify, at least in part, so its products can’t be changed from here.', agent: 'Tell the person that. To change what it holds, they change the collection itself in Shopify.' },
 }
 
 /**

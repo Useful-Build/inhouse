@@ -58,6 +58,9 @@ const variant = (n: number, sku: string | null, title: string, price: string, le
   inventoryItem: { tracked: true, inventoryLevels: { nodes: levels } },
 })
 const product = (n: number) => `gid://shopify/Product/777000000${1000 + n}`
+/** One source of the collection's own: products picked by hand, or with rules when `conditions` are given. */
+const source = (n: number, conditions: { id: string }[] = []) =>
+  ({ id: `gid://shopify/CollectionConditionsSource/${n}`, shareable: false, targetType: 'PRODUCTS', inclusion: { conditions }, exclusion: null })
 const collection = (n: number) => `gid://shopify/Collection/333000000${1000 + n}`
 
 export const LONG_TITLE = 'Çhâise de camp pliante ünïcode 折りたたみ椅子 🏕️ '.repeat(6).trim()
@@ -250,8 +253,8 @@ const recorded = {
     },
   ],
   collections: [
-    { id: collection(1), title: 'Camp kitchen', handle: 'camp-kitchen', ruleSet: null, productIds: [product(1), product(3)] },
-    { id: collection(2), title: 'Under 25 dollars', handle: 'under-25', ruleSet: { appliedDisjunctively: false }, productIds: [product(2), product(3)] },
+    { id: collection(1), title: 'Camp kitchen', handle: 'camp-kitchen', sources: [source(1)], productIds: [product(1), product(3)] },
+    { id: collection(2), title: 'Under 25 dollars', handle: 'under-25', sources: [source(2, [{ id: 'gid://shopify/CollectionSourceInclusionConditionVariantPrice/1' }])], productIds: [product(2), product(3)] },
   ],
 }
 

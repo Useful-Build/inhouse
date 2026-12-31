@@ -85,12 +85,14 @@ export const WRITE_PRODUCTS: ReadonlyMap<string, FakeProduct> = new Map([
 /**
  * What sells and how: each product's words and status, each variant's product, prices and whether it sells past zero stock,
  * and the collections. Product 5001 (variants 7001 and 7002) is active, 5002 (variant 7003) is unlisted, 5003 is a draft
- * with no variant here. Collection 301 is filled by hand, 302 by its own rules. `jobs`: the changes to a collection taken
+ * with no variant here. Collection 301 is filled by hand, 302 by its own rule. `jobs`: the changes to a collection taken
  * in and not applied yet; `jobsStall` keeps them that way.
  */
 export type FakeSellingProduct = { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED'; descriptionHtml: string; tags: string[]; seo: { title: string | null; description: string | null } }
 export type FakeSellingVariant = { productId: string; policy: 'DENY' | 'CONTINUE'; price: string; compareAtPrice: string | null }
-export type FakeCollection = { title: string; automatic: boolean; productIds: string[] }
+/** What fills a collection: conditions and picks of its own or an app's (`shareable`), or, with `collections`, other collections. */
+export type FakeCollectionSource = { id: string; shareable: boolean; targetType: 'PRODUCTS' | 'VARIANTS'; conditions: string[]; leavesOut: string[] } | { id: string; collections: string[] }
+export type FakeCollection = { title: string; sources: FakeCollectionSource[]; productIds: string[] }
 export type FakeCollectionJob = { id: string; collectionId: string; productIds: string[]; adds: boolean }
 export type FakeSelling = {
   products: Map<string, FakeSellingProduct>
@@ -99,7 +101,11 @@ export type FakeSelling = {
   jobs: FakeCollectionJob[]
   jobsTaken: number
   jobsStall: boolean
+  /** Shopify may also change a collection within its answer, with no job. */
+  answersAtOnce: boolean
 }
+/** A source that holds only products a person picked. */
+export const handPicked = (n: number) => ({ id: `gid://shopify/CollectionConditionsSource/${n}`, shareable: false, targetType: 'PRODUCTS' as const, conditions: [] as string[], leavesOut: [] as string[] })
 const startSelling = (): FakeSelling => ({
   products: new Map([
     ['gid://shopify/Product/5001', { title: 'Linen shirt', status: 'ACTIVE', descriptionHtml: '<p>A light shirt.</p>', tags: ['linen', 'summer'], seo: { title: null, description: null } }],
@@ -112,12 +118,13 @@ const startSelling = (): FakeSelling => ({
     ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE', price: '15.00', compareAtPrice: null }],
   ]),
   collections: new Map([
-    ['gid://shopify/Collection/301', { title: 'Summer picks', automatic: false, productIds: ['gid://shopify/Product/5001'] }],
-    ['gid://shopify/Collection/302', { title: 'New in', automatic: true, productIds: ['gid://shopify/Product/5002'] }],
+    ['gid://shopify/Collection/301', { title: 'Summer picks', sources: [handPicked(1)], productIds: ['gid://shopify/Product/5001'] }],
+    ['gid://shopify/Collection/302', { title: 'New in', sources: [{ ...handPicked(2), conditions: ['gid://shopify/CollectionSourceInclusionConditionProductTag/1'] }], productIds: ['gid://shopify/Product/5002'] }],
   ]),
   jobs: [],
   jobsTaken: 0,
   jobsStall: false,
+  answersAtOnce: false,
 })
 
 /**

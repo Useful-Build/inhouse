@@ -292,7 +292,7 @@
     {
       "name": "collections_search",
       "connector": "shopify",
-      "description": "Find collections by words in their title, or list them all by title. Returns at most `first` (1 to 25, default 10): id, title, handle, productCount and automatic (true: rules fill it, so products can't be added or removed by hand). Pass nextCursor as `after` for more. For the products in one, use collection_get with its id.",
+      "description": "Find collections by words in their title, or list them all by title. Returns at most `first` (1 to 25, default 10): id, title, handle, productCount and automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here). Pass nextCursor as `after` for more. For the products in one, use collection_get with its id.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -322,7 +322,7 @@
     {
       "name": "collection_get",
       "connector": "shopify",
-      "description": "Open one collection by its id: title, handle, productCount, automatic (true: rules fill it, so products can't be added or removed by hand) and its products, 50 at a time: id, title and status. Pass nextCursor as `after` for more. After a change to a collection that isn't clear, read it here to see which products are in it now. collection: null means no collection has that id.",
+      "description": "Open one collection by its id: title, handle, productCount, automatic (true: rules, other collections or an app fill it, even in part, so products can't be added or removed from here) and its products, 50 at a time: id, title and status. Pass nextCursor as `after` for more. After a change to a collection that isn't clear, read it here to see which products are in it now. collection: null means no collection has that id.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",

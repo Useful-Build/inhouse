@@ -15,6 +15,7 @@ import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
 import { SWITCH_APPROVER } from '../permissions/policy.ts'
+import { largestPriceDrop } from './facts.ts'
 import { likeOf } from './like.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
 import { groupCard } from './group/card.ts'
@@ -22,7 +23,7 @@ import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, DAY_PASSED, LAPSE_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, NOW_READS_TEXT, nowReads, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, DAY_PASSED, dropTooDeepText, LAPSE_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, NOW_READS_TEXT, nowReads, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { OrderNames } from './words.ts'
 import type { LapseReason } from './sql.ts'
 import { readByOthers } from '../slack/shared.ts'
@@ -143,6 +144,9 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
   return row.state === 'sent' ? { ...plain, result: toolSentText(row, label, orderNamesOf(storedDetail(row.detail_json))) } : plain
 }
 
+/** The deepest price drop of a row's call, in percent (its scope's `drop`); 0 for one that lowers no price. */
+const dropOfRow = (row: Pick<OutboxActionRow, 'scope_json'>): number => Number((JSON.parse(row.scope_json) as { drop?: string }).drop ?? 0)
+
 /** Who may stop what's left of a batch going out: the person who asked, and the person who approved it (batch/stop-rest.ts says the same in its update). */
 export const mayStopRest = (row: Pick<OutboxActionRow, 'asked_by' | 'approved_by'>, memberId: string): boolean =>
   row.asked_by === memberId || row.approved_by === memberId
@@ -151,9 +155,9 @@ export const mayStopRest = (row: Pick<OutboxActionRow, 'asked_by' | 'approved_by
  * The card. A batch (Stage 1 M3-B, N33) also needs its first lines (`batch`, rows.ts `batchSummaries`): its title is its
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
  * are the row's (the items on the card now). `inFix`: every change in its task asks whatever is allowed (today/fixes.ts), so
- * it offers no "Always allow".
+ * it offers no "Always allow". `priceDropMax`: the brand's largest price drop now, so a waiting card past it says so.
  */
-export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, run?: RunOfChat, inFix = false): ActionCard {
+export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, run?: RunOfChat, inFix = false, priceDropMax?: number): ActionCard {
   const stored = JSON.parse(row.card_json) as StoredCard
   if (row.kind === 'batch' && batch === undefined) throw new Error(`outbox: batch ${row.id}'s card was asked for without its lines`)
   const entry = operationEntry(row.operation)
@@ -165,7 +169,8 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const waiting = row.state === 'waiting' && row.expires_at_ms > nowMs
   const kind = kindOf(row)
   const reason = row.lapsed_reason as LapseReason | null
-  const lapsed = reason === null ? undefined
+  const lapsed = waiting && priceDropMax !== undefined && dropOfRow(row) > priceDropMax ? dropTooDeepText(priceDropMax)
+    : reason === null ? undefined
     // #507: only a batch left with no item (every one moved on when it stopped) says its changes moved; a moved card its
     // asker then withdrew keeps its items and says nothing of the sort.
     : nowReads(row) ? NOW_READS_TEXT
@@ -298,8 +303,9 @@ export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], 
   // A routine's card sits in its run's chat: the run, found by that chat.
   const runs = await runsOfChats(db, rows.filter(r => r.origin === 'routine').map(r => r.chat_id))
   const inChannel = await readByOthers(db, rows.filter(r => r.state === 'waiting').map(r => r.chat_id))
+  const priceDropMax = [...rows, ...[...steps.values()].flat()].some(r => r.state === 'waiting' && dropOfRow(r) > 0) ? await largestPriceDrop(db) : undefined
   const own = (r: OutboxActionRow): ActionCard => ({
-    ...cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id), fixes.has(r.chat_id)),
+    ...cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id), fixes.has(r.chat_id), priceDropMax),
     ...(inChannel.has(r.chat_id) ? { inChannel: true } : {}),
   })
   // A whole fix's row (group/read.ts) shows every step; its approver and its buttons are the first one's, as they all share them.

@@ -13,7 +13,7 @@ import { SHOPIFY_WRITE_ACCOUNT } from '../packs/ecommerce-shopify/write/provider
 import { errorOf, writeAccountStatus, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import { ok } from '../index/errors'
 import { partialOf } from '../../shared/partial-send'
-import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../test/upstreams/shopify/write/server'
+import { createShopifyWriteUpstream, handPicked, SHOPIFY_WRITE_SHOP, type FakeCollectionSource } from '../../test/upstreams/shopify/write/server'
 
 const VARIANT = (n: number) => `gid://shopify/ProductVariant/${n}`
 const PRODUCT = (n: number) => `gid://shopify/Product/${n}`
@@ -211,6 +211,31 @@ describe('collections', () => {
     const w = world()
     expect(refusedAs(await w.run('collection.add_products', args))).toContain(why)
     expect(w.fake.writes).toEqual([])
+  })
+
+  it.each<[string, FakeCollectionSource[]]>([
+    ['a rule beside products picked by hand', [{ ...handPicked(1), conditions: ['gid://shopify/CollectionSourceInclusionConditionProductTag/9'] }]],
+    ['hand-picked products and a second source of rules', [handPicked(1), { ...handPicked(2), conditions: ['gid://shopify/CollectionSourceInclusionConditionProductTag/9'] }]],
+    ['another collection', [{ id: 'gid://shopify/CollectionSubCollectionsSource/9', collections: [COLLECTION(302)] }]],
+    ['a source an app shares', [{ ...handPicked(1), shareable: true }]],
+    ['picks of single variants', [{ ...handPicked(1), targetType: 'VARIANTS' }]],
+    ['picks with a product left out', [{ ...handPicked(1), leavesOut: [PRODUCT(5002)] }]],
+  ])('nothing is added to or taken from a collection filled by %s', async (_, sources) => {
+    const w = world()
+    w.fake.selling.collections.get(COLLECTION(301))!.sources = sources
+    expect(refusedAs(await w.run('collection.add_products', add))).toContain('automatic')
+    expect(refusedAs(await w.run('collection.remove_products', { ...add, productIds: [PRODUCT(5001)] }))).toContain('automatic')
+    expect(w.fake.writes).toEqual([])
+  })
+
+  it('a change Shopify made at once, with no job, is still read back first', async () => {
+    const w = world()
+    w.fake.selling.answersAtOnce = true
+    expect(await w.run('collection.add_products', add)).toMatchObject({ ok: true })
+    expect(w.inCollection(301)).toEqual([5001, 5002, 5003].map(PRODUCT))
+    expect(w.fake.reads.map(r => r.operation)).toEqual(['shopify.collection.products', 'shopify.collection.job'])
+    expect(w.fake.writes[0]!.variables).toEqual({ collection: { id: COLLECTION(301), sourcesToUpdate: [{ condition: { id: handPicked(1).id, inclusion: { selectionsToAdd: [{ productId: PRODUCT(5002) }, { productId: PRODUCT(5003) }] } } }] } })
+    expect(w.fake.documentErrors).toEqual([])
   })
 
   it('Shopify\'s own refusal is no', async () => {

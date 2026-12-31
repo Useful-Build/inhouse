@@ -6,7 +6,7 @@
 //   `cannot_hold` (Shopify doesn't let the rest be held now) or, for a release, `no_hold` (none that Inhouse placed);
 // - a refund with a restock (ops/refund-create.ts): `shipping_changed` (a line has shipped, or hasn't, against what was
 //   approved for it) or `restock_part_fulfilled` (a line has units that shipped and units that didn't);
-// - a collection's products (ops/collection.ts): `automatic` (its own rules fill it), beside `already` and `changed`, which
+// - a collection's products (ops/collection.ts): `automatic` (rules, other collections or an app fill it, even in part), beside `already` and `changed`, which
 //   the prices and text of a product (ops/prices.ts, product-text.ts) give too;
 // - a stock change (ops/inventory.ts): `stock_not_editable` (Shopify doesn't let apps change that item's stock);
 // - any change to an order (ops/types.ts `orderUnseen`): `order_out_of_reach` (Shopify didn't show the order, and without

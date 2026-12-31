@@ -86,7 +86,7 @@ describe('set to Always allow', () => {
 })
 
 describe('what always asks (failure 2)', () => {
-  it('ten Shopify changes take it; the other six, and a post to Slack, are refused and nothing is written', async () => {
+  it('six Shopify changes take it; every other one, and a post to Slack, are refused and nothing is written', async () => {
     const takes: string[] = []
     for (const { key } of ECOMMERCE_SHOPIFY.operations) {
       const { rev } = await row(key)
@@ -95,9 +95,8 @@ describe('what always asks (failure 2)', () => {
       else expect([key, r, (await row(key)).rev]).toEqual([key, { refused: 'always_asks' }, rev])
     }
     expect(takes.sort()).toEqual([
-      'shopify.collection.add_products', 'shopify.collection.remove_products', 'shopify.draft_order.create', 'shopify.inventory.restock',
-      'shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.allow_overselling', 'shopify.product.change_prices',
-      'shopify.product.edit_text', 'shopify.product.stop_overselling',
+      'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove',
+      'shopify.product.allow_overselling', 'shopify.product.stop_overselling',
     ])
     expect(await store().set({ operation: 'slack.channel.post', enabled: true, ...LIMITS, always: true, ifRev: null }, at())).toEqual({ refused: 'always_asks' })
   })
@@ -212,8 +211,8 @@ describe('changes that meet (failure 6)', () => {
 })
 
 describe('the route (failure 8)', () => {
-  const put = async (body: unknown, connect?: unknown) => {
-    const { c } = ctx(openStores(env), personPrincipal(ADMIN, 'admin'), { method: 'PUT', path: `/api/ceiling/${TAG}`, body, params: { operation: TAG }, nowMs: NOW })
+  const put = async (body: unknown, connect?: unknown, operation: string = TAG) => {
+    const { c } = ctx(openStores(env), personPrincipal(ADMIN, 'admin'), { method: 'PUT', path: `/api/ceiling/${operation}`, body, params: { operation }, nowMs: NOW })
     const r = await putCeiling({ ...c, env: connect ? { HUB_CONNECT: connect } : {} } as unknown as Parameters<typeof putCeiling>[0])
     return { status: r.status, body: await r.json() as Record<string, unknown> }
   }
@@ -225,6 +224,11 @@ describe('the route (failure 8)', () => {
     const connect = { listAccounts: async () => ({ ok: true, value: [{ accountId: 'shopify:store', connector: 'shopify', status: { state: 'active', paused: false, connectedAt: { ms: 5_000 } }, shop: 'store-a', currency: 'USD' }] }) }
     expect((await put(body, { listAccounts: async () => { throw new Error('down') } })).status).toBe(503)
     expect(await put(body, connect)).toMatchObject({ status: 200, body: { always: true } })
+  })
+
+  it.each(['shopify.product.change_prices', 'shopify.product.edit_text', 'shopify.collection.add_products', 'shopify.collection.remove_products'])('refuses it for %s, which always asks', async operation => {
+    expect(await put({ enabled: true, ...LIMITS, always: true, ifRev: null }, undefined, operation)).toMatchObject({ status: 400, body: { error: { code: 'invalid' } } })
+    expect(await db.prepare("SELECT 1 FROM permission_grants WHERE operation = ? AND revoked_at_ms IS NULL").bind(operation).first()).toBeNull()
   })
 
   it('refuses it for one that is off', async () => {

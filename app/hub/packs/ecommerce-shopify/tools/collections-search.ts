@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
+import { handPicked, zSources, type Sources } from '../collection-sources'
 import { CAPS, COLLECTIONS_SEARCH, LIMITS } from '../documents'
 import { pageVariables } from '../search'
 import { cap, nextCursor, runQuery, within, zCount, zCursor, zId, zPage, type Cut } from '../shape'
@@ -20,17 +21,17 @@ export const zCollection = {
   title: z.string(),
   handle: z.string(),
   productsCount: z.object({ count: zCount }).nullable(),
-  ruleSet: z.object({ appliedDisjunctively: z.boolean() }).nullable(),
+  sources: zSources,
 }
 const parser = z.object({ collections: z.object({ nodes: z.array(z.object(zCollection)), pageInfo: zPage }) })
 
-export function collectionOf(cut: Cut, c: { id: string; title: string; handle: string; productsCount: { count: number } | null; ruleSet: object | null }) {
+export function collectionOf(cut: Cut, c: { id: string; title: string; handle: string; productsCount: { count: number } | null; sources: Sources }) {
   return {
     id: c.id,
     title: cap(cut, c.title, CAPS.title),
     handle: cap(cut, c.handle, CAPS.handle),
     productCount: c.productsCount === null ? null : c.productsCount.count,
-    automatic: c.ruleSet !== null,
+    automatic: handPicked(c.sources) === null,
   }
 }
 
@@ -38,7 +39,7 @@ export const collectionsSearch: ToolDef<Input> = {
   name: 'collections_search',
   description:
     `Find collections by words in their title, or list them all by title. Returns at most \`first\` (1 to ${L.maxFirst}, default ${L.defaultFirst}): id, title, handle, ` +
-    'productCount and automatic (true: rules fill it, so products can\'t be added or removed by hand). Pass nextCursor as `after` for more. For the ' +
+    'productCount and automatic (true: rules, other collections or an app fill it, even in part, so products can\'t be added or removed from here). Pass nextCursor as `after` for more. For the ' +
     'products in one, use collection_get with its id.',
   mode: 'read',
   input,

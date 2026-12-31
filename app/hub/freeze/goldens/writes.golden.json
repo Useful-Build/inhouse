@@ -205,7 +205,7 @@
         }
       },
       "variantIds": {
-        "maxItems": 150,
+        "maxItems": 100,
         "type": "array",
         "items": {
           "type": "string",

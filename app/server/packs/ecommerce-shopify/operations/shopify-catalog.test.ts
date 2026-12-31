@@ -3,7 +3,8 @@
 // - a card takes more than 25 products (50 for a collection), or an Admin's own limit is ignored;
 // - a price drops past the brand's limit because only the first product, or only a card and not a permission, is checked;
 // - a script or an invisible character reaches the card, or a formatting-only change shows two equal texts;
-// - one of these can't be Always allowed, or needs an Admin's OK.
+// - one of these can be Always allowed, or needs an Admin's OK;
+// - a compare-at price that shows no sale isn't pointed out.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { PRICE_DROP_SETTING, PRICE_DROPS, priceDropLimit } from '../../../../shared/contract/settings-table.ts'
@@ -28,6 +29,9 @@ const facts = (o: Partial<ResolveFacts> = {}): ResolveFacts => ({
 const priced = (n: number, from: number, to: number) => ({ productId: P(n), variants: [{ variantId: V(n), price: { from, to } }] })
 const many = (n: number) => ({ currency: 'USD', products: Array.from({ length: n }, (_, i) => priced(i + 1, 4000, 3200)) })
 const products = (n: number) => ({ collectionId: C(301), productIds: Array.from({ length: n }, (_, i) => P(i + 1)) })
+
+/** Every one of them, whoever asks and however few: an exact card to the person who asked. */
+const ASKS = { verdict: 'exact', guardrail: 'customer', approver: 'asker' }
 
 /** The verdict for a member with the suggested limits, or `over`'s. */
 async function verdict(operation: typeof PRICES | typeof ADD | typeof TEXT, args: unknown, over: Partial<CeilingFacts> = {}, f = facts()): Promise<Verdict> {
@@ -56,6 +60,17 @@ describe('prices', () => {
     expect(e.card(e.items!(two)[1]!, facts())).toEqual({ title: 'Change prices on product 5002', lines: ['Variant 5002: $15.00 → $12.00'] })
   })
 
+  it('points out a compare-at price that shows no sale, only where both prices are on the card', () => {
+    const line = (price: { from: number; to: number } | undefined, compareAt: { from: number | null; to: number | null }) =>
+      OPERATIONS[PRICES].card(PricesArgsSchema.parse({ currency: 'USD', products: [{ productId: P(1), variants: [{ variantId: V(1), ...(price ? { price } : {}), compareAt }] }] }), facts()).lines[0]
+    const flag = ', won’t show as a sale: the compare-at price isn’t above the price'
+    expect(line({ from: 4000, to: 3200 }, { from: null, to: 3200 })).toBe(`Variant 1: $40.00 → $32.00, compare-at none → $32.00${flag}`)
+    expect(line({ from: 4000, to: 3200 }, { from: null, to: 3000 })).toContain(flag)
+    expect(line({ from: 4000, to: 3200 }, { from: null, to: 3201 })).not.toContain(flag)
+    expect(line({ from: 4000, to: 3200 }, { from: 5000, to: null })).not.toContain(flag)
+    expect(line(undefined, { from: 5000, to: 100 })).not.toContain(flag)
+  })
+
   it('is one item for each product, each with its own prices', () => {
     const e = OPERATIONS[PRICES]
     const items = e.items!(two)
@@ -68,25 +83,25 @@ describe('prices', () => {
   })
 
   it('takes 25 products on a card, 26 only once an Admin raised the limit', async () => {
-    expect(await verdict(PRICES, many(3))).toMatchObject({ verdict: 'ask' })
-    expect(await verdict(PRICES, many(25))).toMatchObject({ verdict: 'exact', guardrail: 'bulk', approver: 'asker' })
+    expect(await verdict(PRICES, many(3))).toMatchObject(ASKS)
+    expect(await verdict(PRICES, many(25))).toMatchObject(ASKS)
     expect(await verdict(PRICES, many(26))).toEqual({ verdict: 'refuse', reason: 'over_limit' })
-    expect(await verdict(PRICES, many(26), { unitsMax: 30 })).toMatchObject({ verdict: 'exact' })
+    expect(await verdict(PRICES, many(26), { unitsMax: 30 })).toMatchObject(ASKS)
     expect(PricesArgsSchema.safeParse(many(PRICE_PRODUCTS_MAX + 1)).success).toBe(false)
   })
 
   it('refuses a drop past the limit on any product, before anyone is asked, unless an Admin raised it', async () => {
     const deep = (to: number) => ({ currency: 'USD', products: [priced(1, 4000, 3900), priced(2, 4000, to)] })
-    expect(await verdict(PRICES, deep(2000))).toMatchObject({ verdict: 'ask' })
+    expect(await verdict(PRICES, deep(2000))).toMatchObject(ASKS)
     expect(await verdict(PRICES, deep(1999))).toEqual({
       verdict: 'refuse', reason: 'over_limit',
       detail: 'Variant 2 would go from $40.00 to $19.99. No price may drop by more than 50% here, so nothing was asked or sent. Tell the person: an admin can raise the largest price drop on Shopify’s page in Connectors.',
     })
-    expect(await verdict(PRICES, deep(1000), {}, facts({ largestPriceDrop: 75 }))).toMatchObject({ verdict: 'ask' })
+    expect(await verdict(PRICES, deep(1000), {}, facts({ largestPriceDrop: 75 }))).toMatchObject(ASKS)
     expect(await verdict(PRICES, deep(999), {}, facts({ largestPriceDrop: 75 }))).toMatchObject({ verdict: 'refuse' })
-    expect(await verdict(PRICES, deep(0), {}, facts({ largestPriceDrop: 100 }))).toMatchObject({ verdict: 'ask' })
+    expect(await verdict(PRICES, deep(0), {}, facts({ largestPriceDrop: 100 }))).toMatchObject(ASKS)
     // A rise from nothing is no drop.
-    expect(await verdict(PRICES, { currency: 'USD', products: [priced(1, 0, 500)] })).toMatchObject({ verdict: 'ask' })
+    expect(await verdict(PRICES, { currency: 'USD', products: [priced(1, 0, 500)] })).toMatchObject(ASKS)
   })
 
   it('needs the shop\'s own currency', async () => {
@@ -159,18 +174,18 @@ describe('collections', () => {
   })
 
   it('takes 50 products on a card, 51 only once an Admin raised the limit', async () => {
-    expect(await verdict(ADD, products(50))).toMatchObject({ verdict: 'ask' })
+    expect(await verdict(ADD, products(50))).toMatchObject(ASKS)
     expect(await verdict(ADD, products(51))).toEqual({ verdict: 'refuse', reason: 'over_limit' })
-    expect(await verdict(ADD, products(51), { unitsMax: 60 })).toMatchObject({ verdict: 'ask' })
+    expect(await verdict(ADD, products(51), { unitsMax: 60 })).toMatchObject(ASKS)
   })
 })
 
 describe('all four', () => {
-  it('ask by default, may be Always allowed, and no card grows past the call it was made for', () => {
+  it('always ask, a member too, and no card grows past the call it was made for', () => {
     for (const key of [PRICES, TEXT, ADD, REMOVE] as const) {
       const e = OPERATIONS[key]
-      expect(e, key).toMatchObject({ memberMay: true, idempotent: false, coalesces: false, effects: { money: false, customer: false, destructive: false, access: false, unreviewed: false } })
-      expect(e.defaults.grant, key).not.toBeNull()
+      expect(e, key).toMatchObject({ memberMay: true, idempotent: false, coalesces: false, effects: { money: false, customer: true, destructive: false, access: false, unreviewed: false } })
+      expect(e.defaults.grant, key).toBeNull()
     }
   })
 

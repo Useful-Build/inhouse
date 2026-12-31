@@ -467,7 +467,7 @@ const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> 
  * answers with what withLaterFields and withStockFields fill in. A change to one fails loud, as above.
  */
 const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = {
-  StockSalesPage: '69400938', StockLevelsPage: 'c615847e', ProductGet: 'b569272e', CollectionsSearch: '76fd8232', CollectionGet: '558699aa',
+  StockSalesPage: '69400938', StockLevelsPage: 'c615847e', ProductGet: 'b569272e', CollectionsSearch: 'ea2836e1', CollectionGet: '1b334b87',
 }
 
 const stillAnswers = (d: Dataset, op: string, text: string): boolean => {

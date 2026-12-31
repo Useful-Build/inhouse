@@ -269,11 +269,20 @@ export const PRODUCT_GET = `query ProductGet($query: String!, $variantsAfter: St
   }
 }`
 
-// Docs read 2026-12-31: queries collections (free text, `id`), Collection. `ruleSet` is null for a collection a person
-// fills by hand; one with rules fills itself, and Shopify refuses to add to it or take from it.
+// What fills a collection, as collection-sources.ts reads it.
+export const sourcesAsking = (first: string) => `sources {
+        id
+        ... on CollectionConditionsSource {
+          shareable targetType
+          inclusion { conditions { id } }
+          exclusion { conditions { id } selections(first: ${first}) { nodes { product { id } } } }
+        }
+      }`
+
+// Docs read 2026-12-31: queries collections (free text, `id`), Collection.
 export const COLLECTIONS_SEARCH = `query CollectionsSearch($first: Int!, $after: String, $query: String) {
   collections(first: $first, after: $after, query: $query, sortKey: TITLE) {
-    nodes { id title handle productsCount { count } ruleSet { appliedDisjunctively } }
+    nodes { id title handle productsCount { count } ${sourcesAsking('1')} }
     pageInfo { hasNextPage endCursor }
   }
 }`
@@ -281,7 +290,7 @@ export const COLLECTIONS_SEARCH = `query CollectionsSearch($first: Int!, $after:
 export const COLLECTION_GET = `query CollectionGet($query: String!, $after: String) {
   collections(first: 1, query: $query) {
     nodes {
-      id title handle productsCount { count } ruleSet { appliedDisjunctively }
+      id title handle productsCount { count } ${sourcesAsking('1')}
       products(first: ${L.collectionGet.products}, after: $after) { nodes { id title status } pageInfo { hasNextPage endCursor } }
     }
   }

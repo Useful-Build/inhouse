@@ -29,9 +29,9 @@ export const ECOMMERCE_SHOPIFY = {
     { key: 'shopify.product.resume_selling', order: 11, title: 'Resume selling', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
     { key: 'shopify.order.hold', order: 12, title: 'Hold orders', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
     { key: 'shopify.order.release_hold', order: 13, title: 'Release order holds', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false }, customerNotTold: true },
-    { key: 'shopify.product.change_prices', order: 14, title: 'Change prices', toolLabel: 'Shopify', limits: { perDay: true, batch: true, money: false } },
-    { key: 'shopify.product.edit_text', order: 15, title: 'Change product text', toolLabel: 'Shopify', limits: { perDay: true, batch: false, money: false } },
-    { key: 'shopify.collection.add_products', order: 16, title: 'Add products to collections', toolLabel: 'Shopify', limits: { perDay: true, batch: false, money: false } },
-    { key: 'shopify.collection.remove_products', order: 17, title: 'Remove products from collections', toolLabel: 'Shopify', limits: { perDay: true, batch: false, money: false } },
+    { key: 'shopify.product.change_prices', order: 14, title: 'Change prices', toolLabel: 'Shopify', limits: { perDay: false, batch: true, money: false } },
+    { key: 'shopify.product.edit_text', order: 15, title: 'Change product text', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.collection.add_products', order: 16, title: 'Add products to collections', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
+    { key: 'shopify.collection.remove_products', order: 17, title: 'Remove products from collections', toolLabel: 'Shopify', limits: { perDay: false, batch: false, money: false } },
   ],
 } as const satisfies PackData

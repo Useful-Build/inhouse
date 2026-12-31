@@ -87,11 +87,15 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ],
   CollectionsSearch: [
     'collections.nodes.id', 'collections.nodes.title', 'collections.nodes.handle', 'collections.nodes.productsCount.count',
-    'collections.nodes.ruleSet.appliedDisjunctively', 'collections.pageInfo.hasNextPage', 'collections.pageInfo.endCursor',
+    'collections.nodes.sources.id', 'collections.nodes.sources.shareable', 'collections.nodes.sources.targetType',
+    'collections.nodes.sources.inclusion.conditions.id', 'collections.nodes.sources.exclusion.conditions.id',
+    'collections.nodes.sources.exclusion.selections.nodes.product.id', 'collections.pageInfo.hasNextPage', 'collections.pageInfo.endCursor',
   ],
   CollectionGet: [
     'collections.nodes.id', 'collections.nodes.title', 'collections.nodes.handle', 'collections.nodes.productsCount.count',
-    'collections.nodes.ruleSet.appliedDisjunctively', 'collections.nodes.products.nodes.id', 'collections.nodes.products.nodes.title',
+    'collections.nodes.sources.id', 'collections.nodes.sources.shareable', 'collections.nodes.sources.targetType',
+    'collections.nodes.sources.inclusion.conditions.id', 'collections.nodes.sources.exclusion.conditions.id',
+    'collections.nodes.sources.exclusion.selections.nodes.product.id', 'collections.nodes.products.nodes.id', 'collections.nodes.products.nodes.title',
     'collections.nodes.products.nodes.status', 'collections.nodes.products.pageInfo.hasNextPage', 'collections.nodes.products.pageInfo.endCursor',
   ],
   // Server-only figure reads: the one leaf of their own is totalPriceSet (money); the rest are fields other documents select.
