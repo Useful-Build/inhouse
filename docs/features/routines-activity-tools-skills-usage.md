@@ -80,9 +80,9 @@ Routines: details and actions
             (`data-run-line`: an icon, "Today, <time>" or "<weekday>, <date>, <time>", one plain line, Steps when the
             run has steps the viewer may read; `data-run-fold` for quiet runs folded together), Made by
   Expected: the panel leads with the schedule and the next run; its switch replaces Pause, says "Off. It won't
-            run until you turn it on." when off and agrees with the row's status; while the agent is paused the switch
+            run until you turn it on." when off (paused or at the cap too, and the row's next run says "Off") and agrees with the row's status; while the agent is paused the switch
             still shows the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for
-            the next run and the row's status; Run now is anyone's, the switch and Delete only the maker's or an
+            the next run and the row's status of a routine that is on; Run now is anyone's, the switch and Delete only the maker's or an
             Admin's; Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
             most 20, never matched from Activity by name: each shows when it ran, done, failed, skipped or running, and
             one plain line with no run ids, timings, costs or codes (a run's summary when the viewer may read it); two
@@ -436,6 +436,10 @@ Activity: log
             come from their own read and can still arrive after); no Needs you tab (Approvals holds what waits on
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
+            If the agent's actions can't be read before any showed, the page says "Couldn't load the agent's actions." with
+            Retry (and no "Nothing yet"); the same words stand when only the permissions can't be read, as no row can then
+            offer "Stop allowing this". A failed routine's line says why in words ("The spending limit was reached", "Something
+            went wrong partway"), never its stored code.
             In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on
@@ -455,7 +459,8 @@ Activity: log
             e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
             e2e/activity-empty.spec.ts, e2e/navigation.spec.ts, e2e/help-account-menu.spec.ts (from the account menu),
             src/screens/activity/action-rows.test.ts (the timeline), src/screens/Activity.load-more.test.ts,
-            src/ui/show-more.test.ts (Load more's focus and note)
+            src/ui/show-more.test.ts (Load more's focus and note), src/screens/Activity.test.ts (a failed read and its Retry),
+            src/state/derive.activity.test.ts (a failure's words)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
@@ -2294,7 +2299,8 @@ Skills: a skill's page
             `GET /api/skills/:name` (frontmatter dropped, rendered by the same Streamdown renderer in its page look,
             with larger type; images stay text there); the page shows only the skill's own words and the fixed labels
             (U-08): a built-in's title and the line under it are the ones on its card, the header has no byline (who
-            made it and when are the rail's "Made by" and "Changed" ("Today" or a date), each said once), and `/api/skills/dataviz` is a 404 (the name stays reserved, so
+            made it and when are the rail's "Made by" and "Changed" ("Today" or a date; a built-in's is the day it was given,
+            in any time zone), each said once), and `/api/skills/dataviz` is a 404 (the name stays reserved, so
             a brand can't make a skill called dataviz); the page is steady from its first paint (U-07): the
             "Instructions" card (a placeholder of fixed height until the instructions are read, or "Couldn't
             load the instructions" with Retry when the read fails) and the side rail
@@ -2359,7 +2365,8 @@ Skills: a skill's page
 Usage
   Path:     account menu -> Usage (it isn't in the sidebar; the palette lists it)
   Selector: month picker, daily bars
-  Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; a cap below spend shows the
+  Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; each day label
+            under the bars sits at its own day (day 8 from an 11-day month on); a cap below spend shows the
             capped state; product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
             the picker lists every month with usage, and an earlier month is read the first time it's picked (the same
             loading and error words, under the picker), once even if it's left and picked again meanwhile;
@@ -2371,14 +2378,14 @@ Usage
             run: Jobs run counts it (one run per chat, so a run that parks on a question and resumes is still one run,
             while its spend counts every turn). The Job tab lists one row per routine with its spend and runs in
             each month it ran, keeping the name after the run details expire. The
-            routine's chat counts as a conversation (Conversations = Questions asked + Jobs run when each person's chat
-            holds one question), and it is not a question and not a row on the Person tab, so Person and Job together
-            add up to the month's spend and Model alone does too; the Model tab puts each model call under the model it
+            routine's chat counts as a task (Tasks = Questions asked + Jobs run when each person's chat holds one
+            question), and it is not a question. The Person tab adds one row, "Inhouse agent's own jobs" ("Store check
+            and routines"), for the spend and tasks no person's row holds, so it adds up to the month as Model does; the Model tab puts each model call under the model it
             ran on, so a helper's or a side call's cost shows under its own model, not the turn's; the product has no Tool
             tab (the demo keeps it)
   Covered:  e2e/app.spec.ts, e2e/page-actions.spec.ts, e2e/edge-cases.spec.ts, e2e/api/usage.spec.ts,
             server/usage/api.test.ts, src/lib/product-flow.test.ts, src/state/usage-summary.test.ts,
-            src/screens/Usage.months.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
+            src/screens/Usage.months.test.ts (the day labels' places), src/screens/usage-rows.test.ts, e2e/real/library-on-demand.spec.ts (an earlier month's one read)
   Gaps:     runs whose slots had already expired before usage stored routine IDs remain under "Other routines";
             a turn settled before the split was kept shows
             whole under the model it started on
