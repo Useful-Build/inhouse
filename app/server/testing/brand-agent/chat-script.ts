@@ -12,7 +12,7 @@ import { JOB_DONE_LINE } from '../../../shared/job-done-line.ts'
 import { Asks, DELIVER_KIND, TURN_END_KIND } from '../../do/brand-agent/asks.ts'
 import type { AsksCore } from '../../do/brand-agent/asks.ts'
 import type { TaskContext, TaskHandler } from '../../do/brand-agent/scheduler.ts'
-import { fileStore } from '../../files-io/store.ts'
+import { filesPort } from '../../do/brand-agent/compose.ts'
 import { ASKER, fresh } from '../../outbox/test-support.ts'
 import { MIN, SEC, T0, d1Chat, ev, settle } from './core-harness.ts'
 import type { Harness, inAgent } from './core-harness.ts'
@@ -34,8 +34,8 @@ export type Move =
   | { do: 'helper ends'; well: boolean }
   /** `pages`: of a deck's preview, or of any other file as counted when it was saved. */
   | { do: 'file'; deck: boolean; pages: number | null | 'unsaid' }
-  /** An image model's call of two pictures: one that comes, and one that comes too or doesn't. */
-  | { do: 'images'; missed: boolean }
+  /** An image model's call of two pictures: one that comes, and one that comes too or doesn't. `forFile`: made for a file of the answer. */
+  | { do: 'images'; missed: boolean; forFile: boolean }
   | { do: 'file refused'; reason: FileRefusalReason }
   | { do: 'files left out' }
   | { do: 'job progress' }
@@ -64,7 +64,7 @@ const moveArb: fc.Arbitrary<Move> = fc.oneof(
   { weight: 3, arbitrary: fc.constant({ do: 'helper starts' as const }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant('helper ends' as const), well: fc.boolean() }) },
   { weight: 2, arbitrary: fc.record({ do: fc.constant('file' as const), deck: fc.boolean(), pages: fc.constantFrom(3, null, 'unsaid' as const) }) },
-  { weight: 2, arbitrary: fc.record({ do: fc.constant('images' as const), missed: fc.boolean() }) },
+  { weight: 2, arbitrary: fc.record({ do: fc.constant('images' as const), missed: fc.boolean(), forFile: fc.boolean() }) },
   { weight: 1, arbitrary: fc.record({ do: fc.constant('file refused' as const), reason: fc.constantFrom(...Object.values(FILE_REFUSAL)) }) },
   { weight: 1, arbitrary: fc.constant({ do: 'files left out' as const }) },
   { weight: 1, arbitrary: fc.constant({ do: 'job progress' as const }) },
@@ -156,10 +156,10 @@ export class Play {
     wireCheckBacks(h)
     h.core.setOnDeferred(questionOnDeferred)
     h.core.addFinalHook(t => asksOf(h).onTurnFinal(t))
-    // Files confirmed in D1, where the stored thread reads them; the upload before it is a row here.
-    const store = fileStore({ db: env.DB, bucket: env.FILES })
-    h.files.confirm = (...a) => store.confirm(...a)
-    h.files.previewed = (...a) => store.previewed(...a)
+    // Files confirmed in D1, where the stored thread reads them, by the port the product runs on; the upload before it is a row here.
+    const files = filesPort(env)
+    h.files.confirm = files.confirm
+    h.files.previewed = files.previewed
     h.files.inputs.set(chat, [])
     return this
   }
@@ -246,7 +246,7 @@ export class Play {
       }
       case 'images': {
         if (t === undefined) return
-        const call = { call: id22('i_'), count: 2, width: 4, height: 5 }
+        const call = { call: id22('i_'), count: 2, width: 4, height: 5, ...(m.forFile ? { forFile: true as const } : {}) }
         h.core.imagesNoted(t.turn_id, { ...call, notMade: [] })
         // The server saves each picture itself (images/make.ts), no runner in between.
         for (const n of m.missed ? [2] : [2, 1]) {
