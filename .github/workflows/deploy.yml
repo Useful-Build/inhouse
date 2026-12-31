@@ -1,10 +1,12 @@
 # Deploys main to production on every push, and rolls production back by hand. A push (or a dispatch with no
 # rollback_to) builds the pushed commit, uploads it as a new Worker version tagged with its short SHA, smokes that
-# version's Version URL, promotes it to 100%, makes sure the custom domain points at the Worker, smokes the live
-# hostname. It makes no tag and no GitHub Release: those are versions, cut by hand after house QA. A dispatch with rollback_to set to a Worker version id skips the
-# build and upload and runs `wrangler rollback` to that version, then smokes the live hostname:
+# version's Version URL, promotes it to 100%, makes sure the custom domain points at the Worker and smokes the live
+# hostname. It makes no tag and no GitHub Release: those are versions, cut by hand after house QA. A dispatch with
+# rollback_to set to a Worker version id skips the build and upload and runs `wrangler rollback` to that version,
+# then smokes the live hostname:
 #   gh workflow run deploy -f rollback_to=<version id>
-# (`wrangler versions list` or the Cloudflare dashboard lists version ids; each deploy run's summary names its commit and version.)
+# (`wrangler versions list` or the Cloudflare dashboard lists version ids. A deploy that finished names its commit
+# and version in the run's summary; a run that failed after the promote has the version id in its log.)
 # A later push to main deploys main again, so a rollback holds until the next merge. A push that lands while a
 # rollback waits for the production lane cancels the pending rollback (its run shows cancelled); dispatch it again.
 # A rollback runs once: a re-run of a rollback run is refused, so an old rollback can't roll production back again.
