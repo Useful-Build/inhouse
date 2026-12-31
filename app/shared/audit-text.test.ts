@@ -84,6 +84,7 @@ describe('P4 lines (wave-4 PR0): literal texts, and no id in any of them', () =>
     expect(auditText({ action: 'routine.updated', routineId: rt, changed: ['schedule'] }, names)).toEqual({ what: 'changed a routine', detail: 'Schedule' })
     expect(auditText({ action: 'routine.updated', routineId: rt, changed: ['missed', 'instruction'] }, names)).toEqual({ what: 'changed a routine', detail: 'Instructions, missed runs' })
     expect(auditText({ action: 'routine.updated', routineId: rt, changed: ['missed', 'schedule', 'instruction'] }, names)).toEqual({ what: 'changed a routine', detail: 'Instructions, schedule, missed runs' })
+    expect(auditText({ action: 'routine.updated', routineId: rt, changed: ['description'] }, names)).toEqual({ what: 'changed a routine', detail: 'Description' })
     expect(auditText({ action: 'routine.enabled', routineId: rt, on: true }, names)).toEqual({ what: 'turned a routine on', detail: '' })
     expect(auditText({ action: 'routine.enabled', routineId: rt, on: false }, names)).toEqual({ what: 'turned a routine off', detail: '' })
     expect(auditText({ action: 'routine.deleted', routineId: rt }, names)).toEqual({ what: 'deleted a routine', detail: '' })
