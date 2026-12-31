@@ -2,7 +2,8 @@
 //  1. bytes other than the pinned ones are kept (a wrong answer's file is left for the unpack to read);
 //  2. a file that has really changed gets through on a later try, or its failure reads like a network fault;
 //  3. a wrong answer that lasts a moment still fails the build;
-//  4. a failed try says nothing about what the host sent.
+//  4. a failed try says nothing about what the host sent;
+//  5. a host that goes quiet holds one try until the build's own time limit, and the other tries are never made.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -93,6 +94,25 @@ describe('the pinned download', () => {
       await expect(run(h), String(status)).rejects.toThrow(`fetch: every try was answered with status ${status}, not the file (wanted sha256 ${PIN}): the host refuses the download or the file is gone, the pin is not at fault: ${URL_}`)
       expect(existsSync(out)).toBe(false)
     }
+  })
+
+  it('a host that goes quiet ends the try at its limit, before or after the answer starts, and the next try is made (failure 5)', async () => {
+    let asked = 0
+    const fetcher = async (_url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      asked++
+      // No answer at all: as fetch does, this ends only when its signal does.
+      if (asked === 1) return new Promise((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)))
+      // An answer that starts and then sends nothing more.
+      if (asked === 2) return new Response(new ReadableStream({ start(c) { c.enqueue(GOOD.subarray(0, 1000)) } }), { status: 200 })
+      return good()
+    }
+    await fetchPinned({ url: URL_, sha256: PIN, out }, { fetcher, limitMs: 40, wait: async () => {}, log: (l: string) => logged.push(l) })
+    expect(readFileSync(out).equals(GOOD)).toBe(true)
+    expect(logged).toEqual([
+      'fetch: try 1 of 3 did not give the pinned file: the download failed (not done after 0.04 s)',
+      'fetch: try 2 of 3 did not give the pinned file: the download failed (not done after 0.04 s)',
+      `fetch: try 3 of 3 gave the pinned file (${GOOD.length} bytes)`,
+    ])
   })
 
   it('tries that differ fail as a failing download, not as a changed file', async () => {

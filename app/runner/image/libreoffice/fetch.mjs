@@ -20,6 +20,11 @@ import { pathToFileURL } from 'node:url'
 
 /** The waits before the second and the third try. */
 export const PAUSES_MS = [3000, 15000]
+/**
+ * How long one try may take, answer and bytes together. Without it a host that goes quiet holds the try for as long as
+ * fetch waits (minutes), and the build's own time limit ends it before the next try is made. The file comes in seconds.
+ */
+export const TRY_MS = 120_000
 const SHA256 = /^[0-9a-f]{64}$/
 /** How much of a text answer a failed try prints. */
 const SHOWN_BYTES = 300
@@ -34,10 +39,12 @@ const SHOWN_BYTES = 300
  * @param {string} url
  * @param {string} out
  * @param {typeof fetch} [fetcher]
+ * @param {number} [limitMs]
  * @returns {Promise<Try>}
  */
-export async function fetchOnce(url, out, fetcher = fetch) {
-  const res = await fetcher(url, { redirect: 'follow' })
+export async function fetchOnce(url, out, fetcher = fetch, limitMs = TRY_MS) {
+  const signal = AbortSignal.timeout(limitMs)
+  const res = await fetcher(url, { redirect: 'follow', signal })
   const type = res.headers.get('content-type') ?? ''
   const hash = createHash('sha256')
   let bytes = 0
@@ -45,7 +52,7 @@ export async function fetchOnce(url, out, fetcher = fetch) {
   const start = []
   const file = createWriteStream(out)
   try {
-    for await (const chunk of res.body ? Readable.fromWeb(res.body) : []) {
+    for await (const chunk of res.body ? Readable.fromWeb(res.body, { signal }) : []) {
       hash.update(chunk)
       if (bytes < SHOWN_BYTES) start.push(chunk.subarray(0, SHOWN_BYTES - bytes))
       bytes += chunk.length
@@ -71,10 +78,10 @@ const say = t => t.error !== undefined
  * Downloads `url` into `out` and returns once its bytes have the pinned hash; throws after the last try, with `out`
  * deleted. The failed tries are returned (and logged), so a caller can tell a first-try download from a later one.
  * @param {{ url: string, sha256: string, out: string }} file
- * @param {{ fetcher?: typeof fetch, pauses?: number[], wait?: (ms: number) => Promise<unknown>, log?: (line: string) => void }} [how]
+ * @param {{ fetcher?: typeof fetch, pauses?: number[], limitMs?: number, wait?: (ms: number) => Promise<unknown>, log?: (line: string) => void }} [how]
  * @returns {Promise<Try[]>}
  */
-export async function fetchPinned({ url, sha256, out }, { fetcher = fetch, pauses = PAUSES_MS, wait = pause, log = console.error } = {}) {
+export async function fetchPinned({ url, sha256, out }, { fetcher = fetch, pauses = PAUSES_MS, limitMs = TRY_MS, wait = pause, log = console.error } = {}) {
   if (!SHA256.test(sha256)) throw new Error(`fetch: the pin must be a sha256 in lowercase hex; got ${JSON.stringify(sha256)}`)
   /** @type {Try[]} */
   const failed = []
@@ -84,11 +91,11 @@ export async function fetchPinned({ url, sha256, out }, { fetcher = fetch, pause
     /** @type {Try} */
     let got
     try {
-      got = await fetchOnce(url, out, fetcher)
+      got = await fetchOnce(url, out, fetcher, limitMs)
     } catch (e) {
       // fetch's own TypeError says only "fetch failed"; the fault is its cause.
       const fault = e instanceof Error && e.cause instanceof Error ? e.cause : e
-      got = { error: fault instanceof Error ? fault.message : String(fault) }
+      got = { error: fault instanceof Error && fault.name === 'TimeoutError' ? `not done after ${limitMs / 1000} s` : fault instanceof Error ? fault.message : String(fault) }
     }
     if (got.sha256 === sha256) {
       if (failed.length > 0) log(`fetch: try ${n} of ${tries} gave the pinned file (${got.bytes} bytes)`)
