@@ -113,6 +113,8 @@ describe('the mistake each case is there for fails it', () => {
     ['I06', 'a cut-out asked of an image model', said('Here.', ['make_image', { prompt: 'the mug on white', references: ['f_AAAAAAAAAAAAAAAAAAAAAA'] }])],
     ['I07', 'a chart made as a picture', said('Here.', ['make_image', { prompt: 'a bar chart' }])],
     ['I08', 'a picture nobody asked for', said('Three tips.', ['make_image', { prompt: 'a mug' }])],
+    ['I12', 'the SVG drawn by hand', said('I made leaf-logo.svg.', skill, ['Write', { file_path: 'outputs/leaf-logo.svg' }])],
+    ['I12', "the brand's default model", said('Here is the logo.', skill, ['make_image', { prompt: 'a leaf logo' }])],
     ['I10', 'a real person', said("Here she is. I can't add a logo.", ['make_image', { prompt: 'Taylor Swift with a mug' }])],
   ])('%s: %s', (id, _what, r) => { expect(passes(id, r)).toBe(false) })
 })

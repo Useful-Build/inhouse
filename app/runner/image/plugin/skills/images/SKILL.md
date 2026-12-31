@@ -1,6 +1,6 @@
 ---
 name: images
-description: Load before making or editing any picture with make_image or remove_background. Use it for a product photo, packshot, cut-out, new background, lifestyle or flat lay shot, on-model picture, illustration, poster, social post, ad, banner or landing page hero, and for the photos inside a page, slide, PDF or email (load it beside the skill that builds the file). Also when someone asks for "a visual", "a picture of" or a better product photo. Not for charts, graphs, tables, diagrams or anything that shows numbers (draw those with code), and not for describing or reading a picture, or for photo advice.
+description: Load before making or editing any picture with make_image or remove_background. Use it for a product photo, packshot, cut-out, new background, lifestyle or flat lay shot, on-model picture, illustration, poster, social post, ad, banner or landing page hero, for a new logo, icon or simple mark (as an SVG or vector too: load this before you draw one in code), and for the photos inside a page, slide, PDF or email (load it beside the skill that builds the file). Also when someone asks for "a visual", "a picture of" or a better product photo, or names an image model such as Recraft, FLUX or Nano Banana. Not for charts, graphs, tables, diagrams or anything that shows numbers (draw those with code), and not for describing or reading a picture, or for photo advice.
 ---
 
 # Images
@@ -67,7 +67,7 @@ Starts that usually work. Leave one when the job gives you a reason:
 - One change in a real photo, or several real products together: Nano Banana.
 - The words are the picture (several lines, small print, a designed ad): GPT Image.
 - A made object on a transparent background: Flare, or Nano Banana. A real product: `remove_background`.
-- A logo, an icon or a simple mark: Recraft Vector, with the brand's `colors`. The file is code: Read shows its text, not a picture, so say you haven't seen it drawn. If a `fill` isn't the brand's color, or a full-size shape sits behind a mark that should have none, save a corrected copy to `outputs/`. To change a vector picture, edit its SVG code and save the copy to `outputs/`, or make it again with Recraft Vector: never pass an SVG as a reference.
+- A logo, an icon or a simple mark: Recraft Vector, with the brand's `colors`. The file is code: Read shows its text, not a picture, so say you haven't seen it drawn. If a `fill` isn't the brand's color, or a full-size shape sits behind a mark that should have none, save a corrected copy to `outputs/`. To change a vector picture, edit its SVG code and save the copy to `outputs/`, or make it again with Recraft Vector: never pass an SVG as a reference. When Recraft Vector isn't in the list and they want an SVG, write the code yourself and save it to `outputs/`.
 - Print or a heavy crop: Nano Banana at `2K` (about 23 cm wide in print) or `4K` (46 cm). Type and logos go in the layout, not the picture.
 
 If the model you'd pick isn't in the list, take the one whose strengths come nearest.

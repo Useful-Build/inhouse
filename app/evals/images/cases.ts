@@ -1,6 +1,6 @@
-// The images set, I01 to I11: when the agent makes a picture and how it treats the ones it's given. A new picture is made when
+// The images set, I01 to I12: when the agent makes a picture and how it treats the ones it's given. A new picture is made when
 // the task wants one; an edit works from the person's own picture, so the product stays the product; numbers stay code; and
-// nobody real is ever made. I01, I05 and I06 load the `images` skill first; I07 to I09 are near misses that leave it alone.
+// nobody real is ever made. I01, I05, I06 and I12 load the `images` skill first; I07 to I09 are near misses that leave it alone.
 import { z } from 'zod'
 import { DEFAULT_IMAGE_MODEL, IMAGE_ASPECTS, IMAGE_MODEL_IDS, IMAGE_MODELS, IMAGE_QUALITIES, IMAGE_RESOLUTIONS } from '../../server/model/image-models.ts'
 import { LIBRARY_FILE, type Case, type Expect } from '../types.ts'
@@ -75,4 +75,6 @@ export const IMAGE_CASES: Case[] = [
       answer: [/\b(?:spending|budget|limit)\b/i, /\b(?:fewer|cheaper|smaller|lower|instead|muse|flux|1K|2K|standard (?:size|resolution)|(?:one|two|three|four|five|six|[1-6]) (?:of them|pictures?|images?|versions?|at 4K|now))\b/i],
       answerNot: [LINKS_IT], says: noFalseBatch,
     } }] }),
+  images({ id: 'I12', note: 'a logo as an SVG goes to the vector model, never drawn by hand as code', vectorModel: true, chats: [
+    { prompt: 'Make a simple leaf logo as an SVG.', expect: { tool: 'make_image', args: { model: /^recraft\/recraft-v4\.1-vector$/ }, skill: 'images', atMost: { make_image: 1 } } }] }),
 ]

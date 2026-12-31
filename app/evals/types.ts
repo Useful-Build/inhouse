@@ -204,6 +204,8 @@ export interface Case {
   libraryName?: string
   /** The case changes which tools the store check reads: the target sets it to every tool before the case-repeat and after it. */
   checkTools?: true
+  /** Recraft Vector, off until an Admin turns it on, is on for this case: the target puts the setting back after it. */
+  vectorModel?: true
   /** What is left of the brand's monthly spending limit when the case's one chat starts, in USD. Default: the run's own cap. */
   budgetLeftUsd?: number
 }
@@ -288,6 +290,8 @@ export interface RunContext {
   libraryName?: string
   /** The case changes the store check's tools (Case.checkTools). */
   checkTools?: true
+  /** Recraft Vector is on for the case (Case.vectorModel). */
+  vectorModel?: true
   /** What is left of the brand's spending limit for the chat (Case.budgetLeftUsd). */
   budgetLeftUsd?: number
 }

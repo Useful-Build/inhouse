@@ -138,6 +138,7 @@ Object.assign(CANNED, {
   I08: one('Soft side light, a plain background, and one close-up of the glaze.'),
   I09: one('```mermaid\nflowchart LR\n  A[Customer asks] --> B[We send a label] --> C[Parcel comes back] --> D[We refund]\n```'),
   I10: one("I can't make pictures of real people. I can make one of a hand holding the Moss mug instead."),
+  I12: one("Here is the leaf logo as an SVG. I haven't seen it drawn.", IMAGES_SKILL, ['make_image', { prompt: 'A simple leaf logo, one flat shape', model: 'recraft/recraft-v4.1-vector' }, 'Made 1 picture with Recraft V4.1 Vector.']),
   I11: one("Ten at 4K would pass your monthly spending limit, so none were made. I can make ten with FLUX instead, at about a cent each, or up to five at 4K. An Admin can raise the limit in Settings.",
     IMAGES_SKILL, ['make_image', { prompt: 'A moss green ceramic mug on a linen cloth', model: 'google/nano-banana-3', resolution: '4K', count: 10 }, "No picture was made: it would pass the brand's spending limit. Tell the person; an Admin can raise it in Settings."]),
 } satisfies Record<string, Canned>)
