@@ -37,7 +37,7 @@ export function stepLine(s: ActionStep): string | null {
     })
     return names.length === 0 ? null : `${some(names, batch.itemCount)}${batch.totals.amount ? `, ${batch.totals.amount}` : ''}`
   }
-  const rows = s.detail ? detailRows(s.detail) : []
+  const rows = s.detail ? detailRows(s.detail, s) : []
   // One product is already the title's own name for it (`cardTitle`).
   if (rows.length > 1 || rows[0]?.ref) return some(rows.map(r => [r.main || r.ref, r.amount].filter(Boolean).join(', ')), rows.length)
   const arg = isUnreviewed(s) ? argRows(s.lines)?.[0] : undefined

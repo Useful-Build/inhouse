@@ -415,6 +415,34 @@ Approvals: stop overselling and pause selling, each with an undo
   Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
             seen; no E2E drives these four
 
+Approvals: change prices, product text and a collection's products
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.product.change_prices"]`,
+            `shopify.product.edit_text`, `shopify.collection.add_products` and `shopify.collection.remove_products` on the
+            Shopify page; `[data-price-drop]` under the first one's limits
+  Expected: "Change prices on 3 products" has one item a product, each with its old and new price and compare-at price
+            ("$40.00 → $32.00, compare-at none → $40.00") under the store's own names. "Change the text of" a product shows
+            each part's old and new words: title, description (as a person reads it, with any link or picture in full), tags,
+            search title and search description. "Add 12 products to" or "Remove 2 products from" a collection names the
+            collection and each product. None moves money, so each asks on a card by default. One card holds at most 25
+            products for prices and 50 for a collection, an Admin's to change on Shopify's page. A price that would drop by
+            more than the brand's "Largest price drop" (50% unless an Admin picked another) is refused before anyone is
+            asked, and the agent says an Admin can raise it. Right before it goes out the store is read again, and
+            nothing is sent when a price, a text or the collection isn't what the card showed; an automatic collection is
+            refused, since its own rules fill it. Prices go out product by product: when a later one stops, the card says
+            how many went out. Shopify finishes a collection change a moment later, so it reads as sent only once its job
+            is read back as done; until then the card says it isn't clear whether it went through, and the agent reads the
+            collection to find out. New scripts, styles, frames, forms and invisible characters in a text are refused
+  Covered:  hub/outbox-entry/shopify-catalog.test.ts (old and new values, a moved value, the job read back and left
+            unfinished, a part sent), server/packs/ecommerce-shopify/operations/shopify-catalog.test.ts (the cards, the 25
+            and 50 caps, the refused drop), shared/packs/ecommerce-shopify/product-text.test.ts,
+            src/screens/chat/item-detail.test.ts, src/screens/tools/page/ShopifyPermissions.test.ts (the price drop),
+            server/outbox/demo-parity.test.ts
+  Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
+            seen; lowering the largest price drop doesn't stop a card already waiting; a description, a tag list or a
+            product too long for `product_get` to show whole can't be changed; market prices, pictures and collection
+            texts can't be changed; no E2E drives these four
+
 Approvals: hold an order and release our hold
   Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
   Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.order.hold"]` and

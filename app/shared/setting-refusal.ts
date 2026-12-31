@@ -6,12 +6,14 @@
 //   `cannot_hold` (Shopify doesn't let the rest be held now) or, for a release, `no_hold` (none that Inhouse placed);
 // - a refund with a restock (ops/refund-create.ts): `shipping_changed` (a line has shipped, or hasn't, against what was
 //   approved for it) or `restock_part_fulfilled` (a line has units that shipped and units that didn't);
+// - a collection's products (ops/collection.ts): `automatic` (its own rules fill it), beside `already` and `changed`, which
+//   the prices and text of a product (ops/prices.ts, product-text.ts) give too;
 // - a stock change (ops/inventory.ts): `stock_not_editable` (Shopify doesn't let apps change that item's stock);
 // - any change to an order (ops/types.ts `orderUnseen`): `order_out_of_reach` (Shopify didn't show the order, and without
 //   the `read_all_orders` permission it never shows one older than 60 days).
 // No imports: the server and the hub's own tests (hub/outbox-entry/shopify-product.test.ts and shopify-order-hold.test.ts,
 // which drive the hub's real answers through this) share it.
-export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'held_elsewhere', 'nothing_to_hold', 'cannot_hold', 'no_hold', 'shipping_changed', 'restock_part_fulfilled', 'stock_not_editable', 'order_out_of_reach'] as const
+export const SETTING_REFUSALS = ['already', 'changed', 'already_held', 'held_elsewhere', 'nothing_to_hold', 'cannot_hold', 'no_hold', 'shipping_changed', 'restock_part_fulfilled', 'stock_not_editable', 'order_out_of_reach', 'automatic'] as const
 export type SettingRefusal = (typeof SETTING_REFUSALS)[number]
 const PREFIX = 'upstream rejected the request: '
 

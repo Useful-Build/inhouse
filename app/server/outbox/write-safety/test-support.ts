@@ -810,6 +810,10 @@ const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: num
   'shopify.product.resume_selling': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'shopify.order.hold': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'shopify.order.release_hold': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.product.change_prices': { perDayMax: 50, unitsMax: 25, bulkThreshold: 3, batchMax: 6 },
+  'shopify.product.edit_text': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.collection.add_products': { perDayMax: 50, unitsMax: 50, bulkThreshold: 5, batchMax: 6 },
+  'shopify.collection.remove_products': { perDayMax: 50, unitsMax: 50, bulkThreshold: 5, batchMax: 6 },
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
@@ -983,6 +987,10 @@ function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Re
     case 'shopify.product.allow_overselling':
     case 'shopify.product.pause_selling':
     case 'shopify.product.resume_selling':
+    case 'shopify.product.change_prices':
+    case 'shopify.product.edit_text':
+    case 'shopify.collection.add_products':
+    case 'shopify.collection.remove_products':
       return 'a product setting no step asks for'
     case 'shopify.order.hold':
     case 'shopify.order.release_hold':

@@ -126,6 +126,10 @@ describe('about-inhouse: what it can change', () => {
     'shopify.product.resume_selling': 'pause or resume selling',
     'shopify.order.hold': 'hold orders or release its own holds',
     'shopify.order.release_hold': 'hold orders or release its own holds',
+    'shopify.product.change_prices': 'change prices',
+    'shopify.product.edit_text': 'product text',
+    'shopify.collection.add_products': 'add to or remove from collections',
+    'shopify.collection.remove_products': 'add to or remove from collections',
   }
   it("lists exactly the Shopify pack's operations (and says the lot waits for an OK)", () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())

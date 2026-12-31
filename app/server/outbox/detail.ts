@@ -17,7 +17,7 @@ import { currencyDigits } from '../../shared/currency-digits.ts'
 import { cleanChars, removeLinks } from '../../shared/notify/bound.ts'
 import type { OperationEntry } from './operations/types.ts'
 
-/** What an operation asks the store for: its orders' ids, and its variants' (or a whole product's, for its title). */
+/** What an operation asks the store for: its orders' ids, and its variants' (or a whole product's or collection's, for its title). */
 export interface FactsWanted { orderIds: string[]; variantIds: string[]; refund?: RefundAsk; stock?: CardStockIds }
 
 /** `FactsWanted` for the store: the hub names a stock change's ids in a read of its own (do/brand-agent/card-facts.ts). */
@@ -120,7 +120,7 @@ export function amountWords(amount: string, currency: string): string | undefine
 
 // The hub's answer, read strictly (written out: no hub runtime import in the product; hub/index/schemas.ts is the hub's).
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
-const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
+const VARIANT_GID = /^gid:\/\/shopify\/(?:Product(?:Variant)?|Collection)\/[1-9][0-9]{0,19}$/
 const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
 const CURRENCY = /^[A-Z]{3}$/
 const Answer = z.discriminatedUnion('ok', [
@@ -137,7 +137,7 @@ const Answer = z.discriminatedUnion('ok', [
       variants: z.array(z.discriminatedUnion('found', [
         z.object({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: z.string().max(1000), variant: z.string().max(200), sku: z.string().max(200).nullable() }),
         z.object({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
-      ])).max(20).nullable(),
+      ])).max(150).nullable(),
       refund: z.object({
         problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed']).nullable(),
         suggestedMinor: z.number().int().min(0).nullable(),
@@ -244,12 +244,13 @@ export function orderRow(f: CardFactsView, orderId: string, amount?: { words: st
 }
 
 /**
- * A variant's (or a whole product's) row: its product and variant, SKU and, on a draft line, quantity. Undefined when the
+ * A variant's (or a whole product's or collection's) row: its product and variant, SKU and, on a draft line, quantity. Undefined when the
  * store didn't answer for it.
  */
 export function variantRow(f: CardFactsView, variantId: string, quantity?: number): ActionDetailRow | undefined {
   const v = f.variant(variantId)
-  const ref = `${variantId.startsWith('gid://shopify/ProductVariant/') ? 'Variant' : 'Product'} ${gidNumber(variantId)}`
+  const kind = variantId.startsWith('gid://shopify/ProductVariant/') ? 'Variant' : variantId.startsWith('gid://shopify/Collection/') ? 'Collection' : 'Product'
+  const ref = `${kind} ${gidNumber(variantId)}`
   if (v === undefined) return undefined
   if (!v.found) return row({ ref, quantity, notFound: true })
   return row({ ref, product: v.product, sku: v.sku, quantity })

@@ -45,6 +45,11 @@ export interface ShopifyWriteOp<A, L = undefined> {
   document(a: A, ctx: { idempotencyKey: string | undefined; looked: L }): MutationDoc
   /** Reads a 200's `data` into the answer, under the scopes `granted`: `sent: 'no'` only when nothing in the document ran. */
   read(data: Record<string, unknown>, a: A, looked: L, granted: readonly string[]): WriteResult
+  /**
+   * For a mutation Shopify only takes in and finishes later: the query, built from the mutation's own `data`, that shows
+   * whether it has. The core asks it after an accepted send and answers done only once `done` says so.
+   */
+  settle?: { document(data: Record<string, unknown>, a: A): LookupDoc; done(data: Record<string, unknown>, a: A): boolean }
 }
 
 /** How one root field of the document came back. */
@@ -87,7 +92,13 @@ export function rootOutcome(payload: unknown, resultKey: string, isDone: (result
 }
 
 /** The mutation step of a prepared call: built from the lookup's data (null when the operation has no lookup). */
-export type MutationStep = { ok: true; doc: MutationDoc; read(data: Record<string, unknown>): WriteResult } | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
+export type MutationStep = {
+  ok: true
+  doc: MutationDoc
+  read(data: Record<string, unknown>): WriteResult
+  /** The read that shows an accepted send has finished; absent when the answer itself does. */
+  settle?: (data: Record<string, unknown>) => { doc: LookupDoc; done(data: Record<string, unknown>): boolean }
+} | { ok: false; result: WriteResult & { ok: false; sent: 'no' } }
 
 /** A call whose arguments passed: an optional lookup query, then the mutation built from its answer. */
 export type PreparedCall = { lookup: LookupDoc | null; mutation(lookupData: Record<string, unknown> | null, granted: readonly string[]): MutationStep }
@@ -108,7 +119,11 @@ export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp
       const parsed = op.args.safeParse(args)
       if (!parsed.success) return { ok: false, path: parsed.error.issues[0]?.path.join('.') || 'args' }
       const a = parsed.data
-      const build = (looked: L, granted: readonly string[]): MutationStep => ({ ok: true, doc: op.document(a, { idempotencyKey, looked }), read: data => op.read(data, a, looked, granted) })
+      const settle = op.settle
+      const build = (looked: L, granted: readonly string[]): MutationStep => ({
+        ok: true, doc: op.document(a, { idempotencyKey, looked }), read: data => op.read(data, a, looked, granted),
+        ...(settle === undefined ? {} : { settle: data => ({ doc: settle.document(data, a), done: later => settle.done(later, a) }) }),
+      })
       const lookup = op.lookup
       if (!lookup) return { ok: true, call: { lookup: null, mutation: (_data, granted) => build(undefined as L, granted) } }
       return {

@@ -172,6 +172,8 @@ export interface ResolveFacts {
   listedChannels: readonly ListedChannel[]
   /** The runtime connections, for `mcp.tool.call` (M4-W2 reads them in `resolve`; empty until then). */
   connections: readonly ConnectionFacts[]
+  /** The most one price may drop in one change, in percent (`t:price_drop`). */
+  largestPriceDrop: number
 }
 
 /**

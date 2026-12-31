@@ -190,3 +190,22 @@ test('with Shopify paused an Admin still sets what changes may do once it is bac
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(ShopifyPermissions, { list: member, busy: false, pick: () => {}, limit: async () => true, onForm: () => {}, readTag: 'Paused' }))))
   expect([badges('read'), badges('write'), host.querySelectorAll('[role=radiogroup]').length]).toEqual([reads.length, 2, 0])
 })
+
+test('the largest price drop is half until an Admin picks another, and a Member only reads it', async () => {
+  await pressed(/^Show all/)
+  const row = () => host.querySelector('[data-ability="shopify.product.change_prices"]')!
+  const open = () => act(async () => { row().querySelector<HTMLElement>('[aria-label="Show limits for Change prices"]')!.click() })
+  await open()
+  const drop = () => row().querySelector('[data-price-drop]')!
+  expect(drop().getAttribute('data-price-drop')).toBe('50%')
+  expect(host.querySelectorAll('[data-price-drop]')).toHaveLength(1)
+  await act(async () => { await agent.setSetting('t:price_drop', '75%') })
+  expect(drop().getAttribute('data-price-drop')).toBe('75%')
+  expect(drop().querySelector('[role="combobox"]')?.getAttribute('aria-label')).toBe('Largest price drop: 75%')
+  await act(async () => { demo!.setDemo({ scenario: 'Normal', viewAs: 'member' }) })
+  await vi.waitFor(() => { if (!host.querySelector('[data-ability]')) throw new Error('not read yet') })
+  if (!host.querySelector('[data-ability="shopify.product.change_prices"]')) await pressed(/^Show all/)
+  if (!row().querySelector('[data-price-drop]')) await open()
+  expect(drop().querySelector('[role="combobox"]')).toBeNull()
+  expect(drop().textContent).toContain('75%')
+})

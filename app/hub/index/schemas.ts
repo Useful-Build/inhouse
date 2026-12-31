@@ -214,8 +214,8 @@ export const WriteResultSchema = z.discriminatedUnion('ok', [
 // `ConnectGateway.cardFacts` (contract.ts CardFactsRequest, CardFacts). The ids are the
 // write operations' own id shapes; the answer's strings are capped (CARD_FACTS_CAPS).
 const ORDER_GID = /^gid:\/\/shopify\/Order\/[1-9][0-9]{0,19}$/
-/** A variant, or a product as a whole. */
-const VARIANT_GID = /^gid:\/\/shopify\/Product(?:Variant)?\/[1-9][0-9]{0,19}$/
+/** A variant, or a product or a collection as a whole. */
+const VARIANT_GID = /^gid:\/\/shopify\/(?:Product(?:Variant)?|Collection)\/[1-9][0-9]{0,19}$/
 /** The most minor units in one refund (the operation's own bound). */
 const REFUND_MINOR_MAX = 1_000_000_000
 const LINE_GID = /^gid:\/\/shopify\/LineItem\/[1-9][0-9]{0,19}$/
@@ -227,7 +227,7 @@ export const CardFactsRequestSchema = z.strictObject({
   accountId: z.literal('shopify:store'),
   expect: z.strictObject({ connectedAtMs: z.int().nonnegative(), shop: z.string().regex(SHOP_HANDLE) }),
   orderIds: z.array(z.string().regex(ORDER_GID)).max(100).refine(distinct, 'Each order once'),
-  variantIds: z.array(z.string().regex(VARIANT_GID)).max(20).refine(distinct, 'Each variant once'),
+  variantIds: z.array(z.string().regex(VARIANT_GID)).max(150).refine(distinct, 'Each variant once'),
   refund: z.strictObject({
     orderId: z.string().regex(ORDER_GID),
     lines: z.array(z.strictObject({ lineItemId: z.string().regex(LINE_GID), quantity: z.int().min(1).max(1000), restockAs: z.enum(['cancel', 'return']).optional() })).max(50),
@@ -257,7 +257,7 @@ export const CardFactsSchema = z.strictObject({
   variants: z.array(z.discriminatedUnion('found', [
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(true), product: capped(CARD_FACTS_CAPS.product), variant: capped(CARD_FACTS_CAPS.variant), sku: capped(CARD_FACTS_CAPS.sku).nullable() }),
     z.strictObject({ id: z.string().regex(VARIANT_GID), found: z.literal(false) }),
-  ])).max(20).nullable(),
+  ])).max(150).nullable(),
   refund: z.strictObject({
     problem: z.enum(['order', 'currency', 'quantity', 'amount_changed', 'transactions', 'restock_part_fulfilled', 'shipping_changed']).nullable(),
     suggestedMinor: z.int().min(0).nullable(),

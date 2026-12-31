@@ -28,6 +28,7 @@ const facts: ResolveFacts = {
   },
   listedChannels: [{ id: 'C0123ABCD', name: 'Ops' }],
   connections: [],
+  largestPriceDrop: 50,
 }
 
 describe('shopify.order.tag_add', () => {
@@ -335,6 +336,10 @@ describe('the table keeps the class rules (M3-A)', () => {
       'slack.channel.post': { channel: '#ops', text: 'hi' },
       'shopify.order.tag_add': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
       'shopify.order.tag_remove': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
+      'shopify.product.change_prices': { currency: 'USD', products: [{ productId: 'gid://shopify/Product/5', variants: [{ variantId: 'gid://shopify/ProductVariant/7', price: { from: 200, to: 150 } }] }] },
+      'shopify.product.edit_text': { productId: 'gid://shopify/Product/5', title: { from: 'Mug', to: 'Tall mug' } },
+      'shopify.collection.add_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
+      'shopify.collection.remove_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
     }
     for (const e of entries as OperationEntry<unknown>[]) {
       expect(e.always !== undefined, e.key).toBe(e.defaults.grant !== null)

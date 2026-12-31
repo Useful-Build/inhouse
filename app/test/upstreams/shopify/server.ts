@@ -1,4 +1,4 @@
-// The recorded Shopify upstream: a dataset fake, not request replay. It answers the six tool operations
+// The recorded Shopify upstream: a dataset fake, not request replay. It answers the tools' operations
 // and the recorder's operations by applying each operation's filters, sort and paging to a recorded dataset and slicing
 // nested lists to the document's own limits. Differential cases against the live fixture store keep its semantics
 // honest (app/test/connectors/shopify/cases.ts).
@@ -6,7 +6,7 @@
 // Bundled into the hub's TEST build through app/hub/testing/index.ts, so: no npm package, relative imports and runtime
 // globals only; no clock and no randomness (every answer is a function of the dataset and the request).
 import { CARD_STOCK_QUERY, documentHash, OPERATIONS, SHOPIFY_READ_SCOPES, type Clause } from '../../../hub/packs/ecommerce-shopify/documents.ts'
-import { checkDataset, type Dataset, type MoneyBag, type OrderNode, type ProductNode } from './dataset.ts'
+import { checkDataset, type CollectionNode, type Dataset, type MoneyBag, type OrderNode, type ProductNode } from './dataset.ts'
 import { parseQuery } from './query.ts'
 
 /** Found in the test bundle, never in the deployable one (the orchestrator's bundle scan looks for this exact value). */
@@ -263,6 +263,14 @@ function productMatches(p: ProductNode, c: Clause): boolean {
   }
 }
 
+function collectionMatches(col: CollectionNode, c: Clause): boolean {
+  if (c.kind === 'eq' && c.field === 'id' && !c.negate) return numberOf(col.id) === c.value
+  if (c.kind !== 'phrase') throw new GqlError("collections filter on words and id only", 'INVALID_SEARCH')
+  const have = words(col.title)
+  const want = words(c.value)
+  return want.length > 0 && have.some((_, i) => want.every((w, j) => have[i + j]?.startsWith(w) === true))
+}
+
 type VariantRow = ProductNode['variants']['nodes'][number] & { product: { id: string; title: string; status: string } }
 
 function variantMatches(v: VariantRow, c: Clause): boolean {
@@ -288,6 +296,7 @@ const SORTS: Record<string, { default: string; keys: Record<string, (r: Row) => 
     keys: { ID: () => 0, TITLE: r => lower(r.title as string), INVENTORY_TOTAL: r => r.totalInventory as number },
   },
   productVariants: { default: 'ID', keys: { ID: () => 0 } },
+  collections: { default: 'ID', keys: { ID: () => 0, TITLE: r => lower(r.title as string) } },
 }
 
 function b64url(s: string): string {
@@ -310,6 +319,7 @@ function checkClauses(root: string, clauses: Clause[]): void {
       return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name' || c.field === 'id'
     }
     if (root === 'products') return c.kind === 'phrase' || c.kind === 'below' || (c.kind === 'eq' && (c.field === 'status' || c.field === 'id'))
+    if (root === 'collections') return c.kind === 'phrase' || (c.kind === 'eq' && c.field === 'id' && !c.negate)
     return c.kind === 'eq' && c.field === 'sku' && !c.negate
   }
   for (const c of clauses) if (!ok(c)) throw new GqlError(`${root} can't filter on ${c.kind === 'eq' || c.kind === 'range' || c.kind === 'below' ? c.field : c.kind}`, 'INVALID_SEARCH')
@@ -334,7 +344,11 @@ function resolveRoot(d: Dataset, f: Field, variables: Record<string, unknown>) {
   let rows: Row[]
   if (f.name === 'orders') rows = d.orders.filter(o => parsed.clauses.every(c => orderMatches(o, c))) as unknown as Row[]
   else if (f.name === 'products') rows = d.products.filter(p => parsed.clauses.every(c => productMatches(p, c))) as unknown as Row[]
-  else {
+  else if (f.name === 'collections') {
+    rows = (d.collections ?? []).filter(c => parsed.clauses.every(x => collectionMatches(c, x))).map(({ productIds, ...c }) => ({
+      ...c, productsCount: { count: productIds.length }, products: { nodes: productIds.flatMap(id => d.products.filter(p => p.id === id)) },
+    }))
+  } else {
     const all: VariantRow[] = d.products.flatMap(p => p.variants.nodes.map(v => ({ ...v, product: { id: p.id, title: p.title, status: p.status } })))
     rows = all.filter(v => parsed.clauses.every(c => variantMatches(v, c))) as unknown as Row[]
   }
@@ -418,7 +432,7 @@ function execute(d: Dataset, granted: readonly string[], fields: Field[], variab
     }
     else if (f.name === 'currentAppInstallation') {
       data[f.name] = project({ accessScopes: granted.map(handle => ({ handle })) }, f.selections, variables, f.name)
-    } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants') {
+    } else if (f.name === 'orders' || f.name === 'products' || f.name === 'productVariants' || f.name === 'collections') {
       data[f.name] = project(resolveRoot(d, f, variables), f.selections, variables, f.name)
     } else throw new GqlError(`root ${f.name} isn't recorded`, 'BAD_REQUEST')
   }
@@ -452,7 +466,9 @@ const GREW_SINCE_RECORDING: Readonly<Record<string, readonly [string, string]>> 
  * Documents written after the live recording, by the hash they had when added: such a recording has no hash of them and
  * answers with what withLaterFields and withStockFields fill in. A change to one fails loud, as above.
  */
-const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = { StockSalesPage: '69400938', StockLevelsPage: 'c615847e' }
+const ADDED_SINCE_RECORDING: Readonly<Record<string, string>> = {
+  StockSalesPage: '69400938', StockLevelsPage: 'c615847e', ProductGet: 'b569272e', CollectionsSearch: '76fd8232', CollectionGet: '558699aa',
+}
 
 const stillAnswers = (d: Dataset, op: string, text: string): boolean => {
   const recorded = d.documentHashes[op]
@@ -492,6 +508,10 @@ function withLaterFields(d: Dataset): Dataset {
     products: d.products.map(p => ({
       ...p,
       vendor: p.vendor ?? 'Example Shop',
+      descriptionHtml: p.descriptionHtml ?? '',
+      tags: p.tags ?? [],
+      seo: p.seo ?? { title: null, description: null },
+      media: p.media ?? { nodes: [] },
       variants: {
         nodes: p.variants.nodes.map(v => {
           const levels = v.inventoryItem.inventoryLevels.nodes.map(l => ({
@@ -500,6 +520,7 @@ function withLaterFields(d: Dataset): Dataset {
           }))
           return {
             ...v,
+            compareAtPrice: v.compareAtPrice ?? null,
             inventoryPolicy: v.inventoryPolicy ?? 'DENY',
             createdAt: v.createdAt ?? '2025-01-01T00:00:00Z',
             inventoryQuantity: v.inventoryQuantity ?? levels.reduce((n, l) => n + l.quantities.reduce((m, q) => m + (q.name === 'available' ? q.quantity : 0), 0), 0),

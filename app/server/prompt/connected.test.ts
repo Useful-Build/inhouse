@@ -438,7 +438,7 @@ describe('the version sent, on every path', () => {
       [deps(async () => ({ ok: true, value: [account('mcp:teamslack')] }), { channels: async () => { throw new Error('d1') } }), 'channels failed', []],
     ] as const) {
       const p = await turnSystemPrompt(d, 't_v3')
-      expect(p.version, label).toBe(34)
+      expect(p.version, label).toBe(35)
       expect(p.text, label).not.toBe(SYSTEM_PROMPT_V2)
       // The apps the built line named, so a v3 turn that named no store can't pass as one that did.
       expect(p.apps, label).toEqual(apps)

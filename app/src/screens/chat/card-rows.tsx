@@ -13,7 +13,7 @@ import type { ArgRow } from './unreviewed'
 
 /** What a single card asks, as rows: its arguments (or lines), then the store's facts. `limit` caps the rows (the card); none shows all (the panel). */
 function singleRows(card: ActionCard, args: ArgRow[] | null): { main: ArgRow[] | string[]; facts: ReturnType<typeof detailRows> } {
-  return { main: args ?? plainLines(card), facts: !card.batch && card.detail ? detailRows(card.detail) : [] }
+  return { main: args ?? plainLines(card), facts: !card.batch && card.detail ? detailRows(card.detail, card) : [] }
 }
 export const singleCount = (card: ActionCard, args: ArgRow[] | null): number => { const r = singleRows(card, args); return r.main.length + r.facts.length }
 

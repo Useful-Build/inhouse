@@ -65,6 +65,12 @@ export const STAGES = ['Watch', 'Act', 'Run'] as const
 export const EFFORT_LABELS = ['Low', 'Medium', 'High', 'Extra high', 'Highest'] as const
 export const DAILY_LIMITS = ['10 actions', '25 actions', '50 actions', '100 actions', '200 actions'] as const
 export const RESTOCK_LIMITS = ['25 units', '50 units', '100 units', '250 units', '500 units'] as const
+/** The most one price may drop in one change (`t:price_drop`), checked before anyone is asked (server/packs/ecommerce-shopify/operations/shopify-catalog.ts). */
+export const PRICE_DROPS = ['10%', '25%', '50%', '75%', '90%', '100%'] as const
+export const DEFAULT_PRICE_DROP: (typeof PRICE_DROPS)[number] = '50%'
+export const PRICE_DROP_SETTING = 't:price_drop'
+/** The percent in force from the setting as stored: the default when it was never set, was reset or isn't one of the list. */
+export const priceDropLimit = (stored: unknown): number => Number.parseInt(PRICE_DROPS.find(p => p === stored) ?? DEFAULT_PRICE_DROP, 10)
 /** How many agent steps one turn may take (`t:max_turns`, p3-design 4.9). */
 export const MAX_TURNS = ['10', '25', '50', '100'] as const
 /** `t:max_turns` when unset. A person's turn that reaches it carries on as a long job, so a high cap costs no stop. */
@@ -232,6 +238,8 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // (route 10). Unset, empty or a reset: it reads every connected tool (`checkToolsOff`). The names are ours, so it's
   // logged as it is.
   't:check_off': safe('brand', { t: 'checktools' }),
+  // The largest price drop, an Admin's (route 10).
+  [PRICE_DROP_SETTING]: safe('brand', oneOf(PRICE_DROPS)),
   // technical
   'stage': safe('technical', oneOf(STAGES)),
   // Free text until the server holds a closed list of model mode labels (a later phase makes it an enum): redacted in the log.

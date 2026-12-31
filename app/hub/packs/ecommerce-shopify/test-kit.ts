@@ -16,12 +16,15 @@ import * as D from './documents'
 import { shopifyReadProvider } from './read-provider'
 import { shopifyConnector } from './route'
 import { currencyExponent } from './shape'
+import { collectionGet, collectionGetParser } from './tools/collection-get'
+import { collectionsSearch, collectionsSearchParser } from './tools/collections-search'
 import { figuresRefundsPage, figuresRefundsPageParser } from './tools/figures-refunds-page'
 import { figuresSalesPage, figuresSalesPageParser } from './tools/figures-sales-page'
 import { figuresWaitingPage, figuresWaitingPageParser } from './tools/figures-waiting-page'
 import { inventoryLevelsGet, inventoryLevelsGetParser } from './tools/inventory-levels-get'
 import { orderGet, orderGetParser } from './tools/order-get'
 import { ordersSearch, ordersSearchParser } from './tools/orders-search'
+import { productGet, productGetParser } from './tools/product-get'
 import { productsSearch, productsSearchParser } from './tools/products-search'
 import { refundsSearch, refundsSearchParser } from './tools/refunds-search'
 import { returnsSearch, returnsSearchParser } from './tools/returns-search'
@@ -41,6 +44,9 @@ export const TOOLS: Record<string, ToolSpec> = {
   returns_search: { tool: returnsSearch, operation: 'ReturnsSearch', parser: returnsSearchParser },
   products_search: { tool: productsSearch, operation: 'ProductsSearch', parser: productsSearchParser },
   inventory_levels_get: { tool: inventoryLevelsGet, operation: 'InventoryLevelsGet', parser: inventoryLevelsGetParser },
+  product_get: { tool: productGet, operation: 'ProductGet', parser: productGetParser },
+  collections_search: { tool: collectionsSearch, operation: 'CollectionsSearch', parser: collectionsSearchParser },
+  collection_get: { tool: collectionGet, operation: 'CollectionGet', parser: collectionGetParser },
   figures_sales_page: { tool: figuresSalesPage, operation: 'FiguresSalesPage', parser: figuresSalesPageParser },
   figures_refunds_page: { tool: figuresRefundsPage, operation: 'FiguresRefundsPage', parser: figuresRefundsPageParser },
   figures_waiting_page: { tool: figuresWaitingPage, operation: 'FiguresWaitingPage', parser: figuresWaitingPageParser },
@@ -198,6 +204,10 @@ export const WORST_SKU = 'S'.repeat(64)
 
 const worstVariant = (i: number) => `gid://shopify/ProductVariant/${'9'.repeat(17)}${String(i).padStart(3, '0')}`
 
+const WORST_PRODUCT = `gid://shopify/Product/${'9'.repeat(20)}`
+const WORST_COLLECTION = `gid://shopify/Collection/${'9'.repeat(20)}`
+const collectionNode = () => ({ id: WORST_COLLECTION, title: W.str(CAPS.title), handle: W.str(CAPS.handle), productsCount: { count: 2147483647 }, ruleSet: { appliedDisjunctively: false } })
+
 /** The maximal input and upstream data per tool. */
 export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
   orders_search: {
@@ -288,6 +298,42 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
           },
         })),
         pageInfo: page,
+      },
+    },
+  },
+  product_get: {
+    input: { productId: WORST_PRODUCT },
+    data: {
+      shop: { currencyCode: 'USD' },
+      products: {
+        nodes: [{
+          id: WORST_PRODUCT,
+          title: W.str(CAPS.fullTitle),
+          status: W.enum,
+          descriptionHtml: W.str(CAPS.description),
+          // Short enough that all of them fit the shared cap, so the list really reaches its length.
+          tags: rep(L.productGet.tags + 1, () => '🏕'.repeat(5)),
+          seo: { title: W.str(CAPS.fullTitle), description: W.str(CAPS.seoDescription) },
+          media: { nodes: rep(L.productGet.images, () => ({ alt: W.str(CAPS.imageAlt), preview: { image: { url: W.str(CAPS.imageUrl) } } })), pageInfo: more },
+          variants: {
+            nodes: rep(L.productGet.variants, () => ({
+              id: `gid://shopify/ProductVariant/${'9'.repeat(20)}`, sku: W.str(CAPS.sku), title: W.str(CAPS.variantTitle), price: '-90071992547409.91', compareAtPrice: '-90071992547409.91',
+            })),
+            pageInfo: page,
+          },
+        }],
+      },
+    },
+  },
+  collections_search: {
+    input: { first: L.collectionsSearch.maxFirst },
+    data: { collections: { nodes: rep(L.collectionsSearch.maxFirst, collectionNode), pageInfo: page } },
+  },
+  collection_get: {
+    input: { collectionId: WORST_COLLECTION },
+    data: {
+      collections: {
+        nodes: [{ ...collectionNode(), products: { nodes: rep(L.collectionGet.products, () => ({ id: W.id, title: W.str(CAPS.title), status: W.enum })), pageInfo: page } }],
       },
     },
   },

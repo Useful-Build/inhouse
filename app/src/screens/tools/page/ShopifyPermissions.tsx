@@ -16,6 +16,7 @@ import { Confirm } from '../../../ui/fields'
 import { ActionGroup, ActionRow } from './ActionRows'
 import { alwaysAsks, alwaysAsksNote, amount, valuesOf } from './ceiling-words'
 import { Limits, useOpenForms } from './Limits'
+import { PriceDrop } from './PriceDrop'
 import { shortLimit } from './limit-words'
 import { saveCeiling, saveLimits } from './save-limits'
 import { LevelSwitch, LevelText } from './LevelSwitch'
@@ -148,7 +149,10 @@ export function ShopifyPermissions({ list, busy, pick, limit, onForm, readTag }:
           <ActionRow key={w.operation} hooks={{ 'data-ability': w.operation }} title={w.title} text={shortLimit(w)}
             end={can.edit ? <LevelSwitch value={levelOf(w)} label={`Permission for ${w.title}`} busy={busy} onPick={l => pick([w], l)} notes={notesOf(w)} /> : heldBadge || <LevelText level={levelOf(w)} />}
             what={`limits for ${w.title}`}
-            detail={<Limits row={w} busy={busy} onForm={onForm} onSave={can.edit ? next => limit(w, next) : undefined} />} />
+            detail={<>
+              <Limits row={w} busy={busy} onForm={onForm} onSave={can.edit ? next => limit(w, next) : undefined} />
+              {w.operation === 'shopify.product.change_prices' && <PriceDrop mayChange={can.edit} />}
+            </>} />
         ))}
       </ActionGroup>
     </div>

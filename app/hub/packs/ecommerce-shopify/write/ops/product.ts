@@ -18,8 +18,8 @@ import { hubError, lookupError } from '../../../../index/errors'
 import { writeErr } from '../provider'
 import { rootOutcome, type LookupVerdict, type ShopifyWriteKey, type ShopifyWriteOp } from './types'
 
-const PRODUCT_GID = /^gid:\/\/shopify\/Product\/([1-9]\d{0,19})$/
-const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/([1-9]\d{0,19})$/
+export const PRODUCT_GID = /^gid:\/\/shopify\/Product\/([1-9]\d{0,19})$/
+export const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/([1-9]\d{0,19})$/
 
 export const OversellingArgsSchema = z.strictObject({ variantId: z.string().regex(VARIANT_GID) })
 export type OversellingArgs = z.infer<typeof OversellingArgsSchema>
@@ -27,10 +27,10 @@ export type OversellingArgs = z.infer<typeof OversellingArgsSchema>
 export const SellingArgsSchema = z.strictObject({ productId: z.string().regex(PRODUCT_GID), status: z.enum(['ACTIVE', 'UNLISTED']) })
 export type SellingArgs = z.infer<typeof SellingArgsSchema>
 
-const obj = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null)
-const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } })
-const unread: LookupVerdict<never> = { ok: false, result: { ok: false, error: lookupError('upstream_unavailable'), sent: 'no' } }
-const finish = (outcome: ReturnType<typeof rootOutcome>, ref: string): WriteResult =>
+export const obj = (v: unknown): Record<string, unknown> | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null)
+export const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } })
+export const unread: LookupVerdict<never> = { ok: false, result: { ok: false, error: lookupError('upstream_unavailable'), sent: 'no' } }
+export const finish = (outcome: ReturnType<typeof rootOutcome>, ref: string): WriteResult =>
   outcome === 'done' ? { ok: true, value: { ref } } : outcome === 'refused' ? writeErr('upstream_rejected', 'no') : writeErr('upstream_unavailable', 'unknown')
 
 /** The node a lookup asked for with `field` at `from`, or why the write to `to` isn't sent. */
@@ -55,7 +55,7 @@ export const VARIANT_POLICY_QUERY = `query VariantInventoryPolicy($id: ID!) {
  * The payload with an empty `productVariants` read as no result. The update is all or nothing (`allowPartialUpdates` is
  * false), so user errors beside an empty list are a refusal, as beside null; a list that names a variant stays as it is.
  */
-function noVariants(payload: unknown): unknown {
+export function noVariants(payload: unknown): unknown {
   const p = obj(payload)
   return p !== null && Array.isArray(p.productVariants) && p.productVariants.length === 0 ? { ...p, productVariants: null } : payload
 }

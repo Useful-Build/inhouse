@@ -41,6 +41,7 @@ export function writeCore(fake: ReturnType<typeof createShopifyWriteUpstream>, o
     config: over.config ?? (() => writeConfig()),
     accountStatus: over.accountStatus ?? (async () => ok(writeAccountStatus())),
     writeTimeoutMs: over.writeTimeoutMs,
+    wait: over.wait ?? (async () => {}),
   })
 }
 

@@ -52,6 +52,8 @@ export type VariantNode = {
   sku: string | null
   title: string
   price: string
+  /** Optional: a missing one is no compare-at price (server.ts). */
+  compareAtPrice?: string | null
   /** Optional with the item and location ids, the policy and a level's location id: the live recording predates them (server.ts fills them). */
   inventoryQuantity?: number
   inventoryPolicy?: string
@@ -66,8 +68,15 @@ export type ProductNode = {
   tracksInventory: boolean
   /** Optional: a missing one is the shop itself (server.ts). */
   vendor?: string
+  /** Optional: a missing one is a product with nothing written about it (server.ts). */
+  descriptionHtml?: string
+  tags?: string[]
+  seo?: { title: string | null; description: string | null }
+  media?: { nodes: { alt: string | null; preview: { image: { url: string } | null } | null }[] }
   variants: { nodes: VariantNode[] }
 }
+/** `ruleSet` null: a person fills it by hand. The products are named by id. */
+export type CollectionNode = { id: string; title: string; handle: string; ruleSet: { appliedDisjunctively: boolean } | null; productIds: string[] }
 export type Dataset = {
   v: 1
   apiVersion: string
@@ -76,6 +85,8 @@ export type Dataset = {
   currency: string
   orders: OrderNode[]
   products: ProductNode[]
+  /** Optional: the live recording predates them, and a missing list is a shop with none. */
+  collections?: CollectionNode[]
 }
 
 // The checker. Each function throws with the path of the first bad value.
@@ -176,12 +187,17 @@ const product = obj({
   totalInventory: int,
   tracksInventory: bool,
   vendor: str,
+  descriptionHtml: str,
+  tags: list(str),
+  seo: obj({ title: nullable(str), description: nullable(str) }),
+  media: nodes(obj({ alt: nullable(str), preview: nullable(obj({ image: nullable(obj({ url: str })) })) })),
   variants: nodes(
     obj({
       id: gid,
       sku: nullable(str),
       title: str,
       price: str,
+      compareAtPrice: nullable(str),
       inventoryQuantity: int,
       inventoryPolicy: str,
       createdAt: instant,
@@ -191,9 +207,10 @@ const product = obj({
         unitCost: nullable(obj({ amount: str, currencyCode: str })),
         inventoryLevels: nodes(obj({ location: obj({ id: gid, name: str }, ['id']), quantities: list(obj({ name: str, quantity: int })) })),
       }, ['id', 'unitCost']),
-    }, ['inventoryQuantity', 'inventoryPolicy', 'createdAt']),
+    }, ['compareAtPrice', 'inventoryQuantity', 'inventoryPolicy', 'createdAt']),
   ),
-}, ['vendor'])
+}, ['vendor', 'descriptionHtml', 'tags', 'seo', 'media'])
+const collection = obj({ id: gid, title: str, handle: str, ruleSet: nullable(obj({ appliedDisjunctively: bool })), productIds: list(gid) })
 const hashes: Check = (v, p) => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) bad(p, 'must be an object')
   for (const [k, h] of Object.entries(v as object)) if (typeof h !== 'string' || !/^[0-9a-f]{8}$/.test(h)) bad(`${p}.${k}`, 'must be a hash')
@@ -214,14 +231,15 @@ const dataset = obj({
   },
   orders: list(order),
   products: list(product),
-})
+  collections: list(collection),
+}, ['collections'])
 
 /** Throws (loud) unless `value` is a well-formed dataset with unique ids. */
 export function checkDataset(value: unknown): Dataset {
   dataset(value, 'dataset')
   const d = value as Dataset
   const ids = new Set<string>()
-  for (const id of [...d.orders.map(o => o.id), ...d.products.map(p => p.id), ...d.products.flatMap(p => p.variants.nodes.map(v => v.id))]) {
+  for (const id of [...d.orders.map(o => o.id), ...d.products.map(p => p.id), ...(d.collections ?? []).map(c => c.id), ...d.products.flatMap(p => p.variants.nodes.map(v => v.id))]) {
     if (ids.has(id)) bad('dataset', `has a duplicate id ${id}`)
     ids.add(id)
   }

@@ -556,6 +556,18 @@ describe('#489: the fake answers only the exact document of an operation it know
     fc.constantFrom('ACTIVE', 'UNLISTED').map(status => ['shopify.product.resume_selling', { productId: 'gid://shopify/Product/5003', status }] as const),
     fc.tuple(fc.constantFrom(9001, 9002), fc.constantFrom('oversold', 'bad_batch', 'fraud_warning')).map(([n, reason]) => ['shopify.order.hold', { orderId: `gid://shopify/Order/${n}`, reason }] as const),
     fc.constant(['shopify.order.release_hold', { orderId: 'gid://shopify/Order/9005' }] as const),
+    fc.tuple(fc.subarray([[5001, 7001, 4000], [5002, 7003, 1500]] as const, { minLength: 1 }), fc.integer({ min: 0, max: 1_000_000 }).filter(n => n !== 4000 && n !== 1500), fc.option(fc.integer({ min: 0, max: 1_000_000 }), { nil: undefined }))
+      .map(([of, to, compare]) => ['shopify.product.change_prices', {
+        currency: 'USD',
+        products: of.map(([p, v, from]) => ({
+          productId: `gid://shopify/Product/${p}`,
+          variants: [{ variantId: `gid://shopify/ProductVariant/${v}`, price: { from, to }, ...(compare === undefined ? {} : { compareAt: { from: null, to: compare } }) }],
+        })),
+      }] as const),
+    fc.record({ title: fc.constant({ from: 'Linen shirt', to: 'Shirt' }), tags: fc.constant({ from: ['linen', 'summer'], to: ['new'] }), seoDescription: fc.constant({ from: '', to: 'A light shirt' }) }, { requiredKeys: ['title'] })
+      .map(parts => ['shopify.product.edit_text', { productId: 'gid://shopify/Product/5001', ...parts }] as const),
+    fc.subarray([5002, 5003], { minLength: 1 }).map(ns => ['shopify.collection.add_products', { collectionId: 'gid://shopify/Collection/301', productIds: ns.map(n => `gid://shopify/Product/${n}`) }] as const),
+    fc.constant(['shopify.collection.remove_products', { collectionId: 'gid://shopify/Collection/301', productIds: ['gid://shopify/Product/5001'] }] as const),
   )], { numRuns: 120 })('every document the hub builds, for any valid call, is one the fake takes and answers', async ([key, args]) => {
     const w = world()
     const r = await w.run(req(key, args))

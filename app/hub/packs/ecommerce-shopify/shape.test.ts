@@ -21,6 +21,9 @@ const ARRAY_CAPS: Record<string, Record<string, number>> = {
   returns_search: { items: LIMITS.returnsSearch.maxItems, 'items.lines': LIMITS.returnsSearch.returnLines },
   products_search: { items: LIMITS.productsSearch.maxFirst, 'items.variants': LIMITS.productsSearch.variants },
   inventory_levels_get: { matches: LIMITS.inventoryLevelsGet.first, 'matches.levels': LIMITS.inventoryLevelsGet.levels },
+  product_get: { 'product.tags': LIMITS.productGet.tags, 'product.images': LIMITS.productGet.images, 'product.variants': LIMITS.productGet.variants },
+  collections_search: { items: LIMITS.collectionsSearch.maxFirst },
+  collection_get: { 'collection.products': LIMITS.collectionGet.products },
   // A figure read's lists are its days, at most the longest range.
   figures_sales_page: { days: MAX_RANGE_DAYS },
   figures_refunds_page: { days: MAX_RANGE_DAYS },
@@ -86,7 +89,7 @@ function vary(v: unknown, rnd: () => number, key = ''): unknown {
   if (typeof v === 'boolean') return rnd() < 0.5
   if (typeof v === 'string') {
     // Strings the parser checks by pattern keep their shape; free text gets random code points.
-    if (/^(id|processedAt|cancelledAt|createdAt|amount|currencyCode|price|endCursor|display\w+|returnStatus|status|restockType|inventoryPolicy|name)$/.test(key) && key !== 'name') return v
+    if (/^(id|processedAt|cancelledAt|createdAt|amount|currencyCode|price|compareAtPrice|endCursor|display\w+|returnStatus|status|restockType|inventoryPolicy|name)$/.test(key) && key !== 'name') return v
     const n = Math.floor(rnd() * 4000)
     let s = ''
     for (let i = 0; i < n; i++) s += ALPHABET[Math.floor(rnd() * ALPHABET.length)]

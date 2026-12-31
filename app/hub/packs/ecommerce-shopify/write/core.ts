@@ -49,7 +49,14 @@ export type ShopifyWriteDeps = {
   accountStatus: (accountId: string) => Promise<HubResult<AccountStatus>>
   /** The write's deadline; tests shorten it. Defaults to `WRITE_TIMEOUT_MS`. */
   writeTimeoutMs?: number
+  /** Waits between the reads that settle an accepted send; tests answer at once. */
+  wait?: (ms: number) => Promise<void>
 }
+
+/** The waits before each read of a send Shopify finishes later: 15 seconds in all, then the answer is `unknown`. With its
+ * lookup and send, a call stays within the outbox's own wait (server/outbox/timing.ts `hubTimeoutMs`). */
+export const SETTLE_WAITS_MS = [1000, 2000, 3000, 4000, 5000] as const
+const SETTLE_READ_TIMEOUT_MS = 5000
 
 const WRITE_RECORD_KEY = 'write_record'
 const CURRENCY_KEY = 'shop_currency'
@@ -99,6 +106,8 @@ export function checkShopifyAccountState(status: HubResult<AccountStatus>, expec
   }
   return null
 }
+
+const sleep = (ms: number): Promise<void> => new Promise(resolve => { setTimeout(resolve, ms) })
 
 /** A grant from another store than the configured one says nothing of this one. */
 const grantedElsewhere = (r: WriteTokenRecord, config: ShopifyConfig): boolean => r.shop !== undefined && r.shop !== config.shop
@@ -206,7 +215,8 @@ export class ShopifyWriteCore {
    * approved store and account status (paused, connectedAtMs), acquires a write token whose grant covers the operation's
    * scope, then re-checks config, the store, the scope and the account status after every awaited step right before each
    * upstream request. An operation with a lookup (a refund) sends that one query first: any way it fails is `sent: 'no'`
-   * (a query changes nothing), and its answer may refuse the write. Then one mutation document, once, with no retry.
+   * (a query changes nothing), and its answer may refuse the write. Then one mutation document, once, with no retry. An operation Shopify
+   * finishes later (`settle`) is done only once a read after the send shows it.
    */
   async run(req: ShopifyWriteInput): Promise<WriteResult> {
     if (!isShopifyWriteKey(req.operation)) return writeErr('unknown_tool', 'no')
@@ -263,9 +273,18 @@ export class ShopifyWriteCore {
       this.#afterRefusal(answer.result, acquired.envelope)
       return answer.result
     }
-    const outcome = step.read(answer.data)
-    this.#afterRefusal(outcome, acquired.envelope)
-    return outcome
+    const result = step.read(answer.data)
+    this.#afterRefusal(result, acquired.envelope)
+    if (!result.ok || step.settle === undefined) return result
+    const later = step.settle(answer.data)
+    for (const ms of SETTLE_WAITS_MS) {
+      await (this.#d.wait ?? sleep)(ms)
+      // The send is out: from here every way of not knowing is `unknown`, and nothing is sent again.
+      if (await this.#recheck(req, op.scopes, acquired.scopes)) return writeErr('upstream_unavailable', 'unknown', 'unfinished')
+      const seen = await postMutation(upstream, this.#d.config() ?? config, acquired.token, later.doc, SETTLE_READ_TIMEOUT_MS)
+      if (seen.ok && later.done(seen.data)) return result
+    }
+    return writeErr('upstream_unavailable', 'unknown', 'unfinished')
   }
 
   /**

@@ -78,6 +78,22 @@ export const DOCUMENT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'productVariants.nodes.inventoryItem.inventoryLevels.pageInfo.hasNextPage',
     'productVariants.pageInfo.hasNextPage',
   ],
+  ProductGet: [
+    'shop.currencyCode', 'products.nodes.id', 'products.nodes.title', 'products.nodes.status', 'products.nodes.descriptionHtml', 'products.nodes.tags',
+    'products.nodes.seo.title', 'products.nodes.seo.description', 'products.nodes.media.nodes.alt', 'products.nodes.media.nodes.preview.image.url',
+    'products.nodes.media.pageInfo.hasNextPage', 'products.nodes.variants.nodes.id', 'products.nodes.variants.nodes.sku', 'products.nodes.variants.nodes.title',
+    'products.nodes.variants.nodes.price', 'products.nodes.variants.nodes.compareAtPrice',
+    'products.nodes.variants.pageInfo.hasNextPage', 'products.nodes.variants.pageInfo.endCursor',
+  ],
+  CollectionsSearch: [
+    'collections.nodes.id', 'collections.nodes.title', 'collections.nodes.handle', 'collections.nodes.productsCount.count',
+    'collections.nodes.ruleSet.appliedDisjunctively', 'collections.pageInfo.hasNextPage', 'collections.pageInfo.endCursor',
+  ],
+  CollectionGet: [
+    'collections.nodes.id', 'collections.nodes.title', 'collections.nodes.handle', 'collections.nodes.productsCount.count',
+    'collections.nodes.ruleSet.appliedDisjunctively', 'collections.nodes.products.nodes.id', 'collections.nodes.products.nodes.title',
+    'collections.nodes.products.nodes.status', 'collections.nodes.products.pageInfo.hasNextPage', 'collections.nodes.products.pageInfo.endCursor',
+  ],
   // Server-only figure reads: the one leaf of their own is totalPriceSet (money); the rest are fields other documents select.
   FiguresSalesPage: [
     'orders.nodes.processedAt', 'orders.nodes.cancelledAt', 'orders.nodes.test',
@@ -193,6 +209,17 @@ export const RESULT_FIELDS: Readonly<Record<string, readonly string[]>> = {
     'items.variants.sku', 'items.variants.title', 'items.variants.price.minor', 'items.variants.price.currency',
     'items.variants.available', 'items.variants.oversell',
     'items.moreVariants', 'items.truncated', 'nextCursor',
+  ],
+  product_get: [
+    'product.id', 'product.title', 'product.status', 'product.descriptionHtml', 'product.descriptionCut', 'product.tags', 'product.moreTags',
+    'product.seoTitle', 'product.seoDescription', 'product.images.url', 'product.images.alt', 'product.moreImages', 'product.variants.id',
+    'product.variants.sku', 'product.variants.title', 'product.variants.price.minor', 'product.variants.price.currency',
+    'product.variants.compareAtPrice.minor', 'product.variants.compareAtPrice.currency', 'product.moreVariants', 'product.truncated', 'nextCursor',
+  ],
+  collections_search: ['items.id', 'items.title', 'items.handle', 'items.productCount', 'items.automatic', 'items.truncated', 'nextCursor'],
+  collection_get: [
+    'collection.id', 'collection.title', 'collection.handle', 'collection.productCount', 'collection.automatic', 'collection.products.id',
+    'collection.products.title', 'collection.products.status', 'collection.truncated', 'nextCursor',
   ],
   figures_sales_page: ['days.date', 'days.minor', 'days.orders', 'currency', 'mixedCurrency', 'nextCursor'],
   figures_refunds_page: [

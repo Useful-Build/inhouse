@@ -58,6 +58,7 @@ const variant = (n: number, sku: string | null, title: string, price: string, le
   inventoryItem: { tracked: true, inventoryLevels: { nodes: levels } },
 })
 const product = (n: number) => `gid://shopify/Product/777000000${1000 + n}`
+const collection = (n: number) => `gid://shopify/Collection/333000000${1000 + n}`
 
 export const LONG_TITLE = 'Çhâise de camp pliante ünïcode 折りたたみ椅子 🏕️ '.repeat(6).trim()
 
@@ -192,7 +193,11 @@ const recorded = {
       status: 'ACTIVE',
       totalInventory: 12,
       tracksInventory: true,
-      variants: { nodes: [variant(1, 'HX-0062', 'Default Title', '129.00', [level('Warehouse', 12, 12, 0, 0)])] },
+      descriptionHtml: '<p>Boils a litre in <strong>four minutes</strong>.</p>',
+      tags: ['camp', 'cooking'],
+      seo: { title: 'Two burner camp stove', description: null },
+      media: { nodes: [{ alt: 'The stove, lid open', preview: { image: { url: 'https://cdn.example/stove.jpg' } } }, { alt: null, preview: null }] },
+      variants: { nodes: [{ ...variant(1, 'HX-0062', 'Default Title', '129.00', [level('Warehouse', 12, 12, 0, 0)]), compareAtPrice: '149.00' }] },
     },
     {
       id: product(2),
@@ -243,6 +248,10 @@ const recorded = {
         ],
       },
     },
+  ],
+  collections: [
+    { id: collection(1), title: 'Camp kitchen', handle: 'camp-kitchen', ruleSet: null, productIds: [product(1), product(3)] },
+    { id: collection(2), title: 'Under 25 dollars', handle: 'under-25', ruleSet: { appliedDisjunctively: false }, productIds: [product(2), product(3)] },
   ],
 }
 
