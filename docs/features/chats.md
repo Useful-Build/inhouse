@@ -655,8 +655,9 @@ Chat: pictures the agent makes
             of the Worker's own (OpenRouter refuses Muse through the gateway); on an account without that binding or key no
             Muse picture is started, nothing is charged, no place shows and the agent is told Muse isn't set up and to use
             another model. A refusal of Muse's own key (wrong, out of credits or at its limit) is Muse's alone: the agent
-            is told Muse isn't working right now and to use another model, the chat line says Muse's key was refused and an Admin
-            should check it or switch Muse off in Settings > Models, and Settings keeps nothing of it, as a Muse
+            is told Muse isn't working right now and to use another model, the chat line says Muse's key was refused or has reached its limit and
+            an Admin can switch Muse off in Settings > Models (a refusal with no word from OpenRouter only says the picture didn't come
+            through), and Settings keeps nothing of it, as a Muse
             picture takes back nothing Settings kept of the gateway's key. An edit with no shape asked for takes the shape nearest to its first picture's that the
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the

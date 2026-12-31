@@ -10,7 +10,7 @@ export const NOT_MADE_TEXT: Readonly<Record<Exclude<ImageNotMade, 'stopped'>, st
   busy: 'The model was too busy',
   setup: "Image making isn't set up yet",
   // Muse is the one model with a key of its own.
-  key: "Muse's key was refused, so an Admin needs to check it or switch Muse off in Settings > Models",
+  key: "Muse's key was refused or has reached its limit. An Admin can switch Muse off in Settings > Models",
   unsaved: "This one couldn't be saved",
 }
 

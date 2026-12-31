@@ -477,8 +477,8 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
           // One that went out and got no answer may have been billed: it stays counted whole, as one that timed out here is.
           if (!wentUnanswered(status, text)) spent -= cost
           const failed = failureOf(status, text, error)
-          // A direct model's account is a key of its own: set up, only refused. What it passes on from a provider isn't about that key.
-          const why = route === 'direct' && failed === 'setup' ? (error === null || ownWord(error) ? 'key' : 'service') : failed
+          // A direct model's account is a key of its own: set up, only refused. What a provider or a block page on the way says isn't about that key.
+          const why = route === 'direct' && failed === 'setup' ? (error !== null && ownWord(error) ? 'key' : 'service') : failed
           const refusal = refusalOf(status, text, error)
           // One model's own refusal says nothing of the others; the default's does, as it makes most pictures.
           if (shared && refusal !== null && (isDefault || refusesEveryModel(refusal, text, error))) account.refusal ??= refusal

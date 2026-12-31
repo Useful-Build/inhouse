@@ -105,7 +105,7 @@ test('readyWords counts only while some are there and others still come', () => 
 })
 
 test('every reason has its words, and Retry changes what the model refused', () => {
-  for (const why of IMAGE_NOT_MADE) if (why !== 'stopped') expect(NOT_MADE_TEXT[why]).toMatch(/^[A-Z][^.]+$/)
+  for (const why of IMAGE_NOT_MADE) if (why !== 'stopped') expect(NOT_MADE_TEXT[why]).toMatch(/^[A-Z](?:[^.]|\. [A-Z])+$/)
   expect(retryWords('mug-7c1e40-3', 'late')).toBe('Try the image "mug-7c1e40-3" again.')
   expect(retryWords('mug-7c1e40-3', 'policy')).toBe('Try the image "mug-7c1e40-3" again with a different description.')
   expect(retryWords('mug-7c1e40-3', 'setup')).toBeNull()

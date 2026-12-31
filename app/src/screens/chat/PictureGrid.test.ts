@@ -112,7 +112,7 @@ test("pictures that can't be made are one short line with no shape or Retry, not
 test("a refused key says so, has no Retry and still leads to the model settings", async () => {
   await render([], [call(2, { notMade: [miss(1, 'key'), miss(2, 'key')] })])
   expect(host.querySelector('ol')).toBeNull()
-  expect(lines().map(l => l.textContent)).toEqual([`!Muse's key was refused, so an Admin needs to check it or switch Muse off in Settings > Models${SUPPORT_LINE}Open image settings`])
+  expect(lines().map(l => l.textContent)).toEqual([`!Muse's key was refused or has reached its limit. An Admin can switch Muse off in Settings > Models${SUPPORT_LINE}Open image settings`])
 })
 
 test("where image making isn't set up, the line says who to write to, and only an Admin's opens the setting", async () => {

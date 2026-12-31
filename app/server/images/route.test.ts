@@ -124,6 +124,11 @@ it.each(DIRECT)("a key trouble $name's provider passes on isn't said to be the m
   expect(madeOf(await makeImages(run(), ask({ model }), w.d)).failed).toEqual(['service'])
   expect(w.refusals).toEqual([])
 })
+it.each(DIRECT)("a 403 with no word from OpenRouter, such as a block page, isn't blamed on $name's key", async model => {
+  const w = world(async () => new Response('<html>Access denied</html>', { status: 403 }))
+  expect(madeOf(await makeImages(run(), ask({ model }), w.d)).failed).toEqual(['service'])
+  expect([w.refusals, booked(w)]).toEqual([[], [[0, false]]])
+})
 it("a Muse picture says nothing of the gateway's key: a refusal kept for Settings stays until a model on the gateway makes one", async () => {
   const w = world(pictures)
   expect(madeOf(await makeImages(run(), ask(), w.d)).made).toHaveLength(1)
