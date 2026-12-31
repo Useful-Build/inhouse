@@ -687,7 +687,7 @@ Chat: pictures the agent makes
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
             what each OpenRouter error reads as, the bytes kept as they came), server/images/make-endings.test.ts (a name that ends in the type of its bytes), server/images/vector.test.ts (an SVG cleaned, its shape and price, which are kept), server/images/owed.test.ts (a picture
             paid for that didn't reach the task is fetched again by the same call and never bought twice, under the
-            name it first had; when it is given up),
+            name it first had; when it is given up; a vector model's SVG the same way, cleaned, and one that can't be made safe never kept),
             server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
   Gaps:     whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval

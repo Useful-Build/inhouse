@@ -26,6 +26,7 @@ const db = env.DB
 const files = fileStore({ db, bucket: env.FILES })
 const MUSE = IMAGE_MODELS['meta/muse-image-2.0']
 const FLUX = IMAGE_MODELS['black-forest-labs/flux-3.1-image']
+const VECTOR = IMAGE_MODELS['recraft/recraft-v4.1-vector']
 const NOW = Date.UTC(2026, 11, 29, 12)
 const HOUR = 3_600_000
 const TURN = 't_AAAAAAAAAAAAAAAAAAAAAA'
@@ -46,7 +47,7 @@ beforeEach(async () => {
 const picture = () => png([tEXt('n', String(++n))])
 const dataUrl = (b: Uint8Array) => `data:image/png;base64,${btoa(String.fromCharCode(...b))}`
 
-interface World { d: ImageDeps; rpc: FakeEgressRpc; sent: Record<string, unknown>[]; fetched: string[]; logs: Record<string, unknown>[]; now: number }
+interface World { d: ImageDeps; rpc: FakeEgressRpc; sent: Record<string, unknown>[]; fetched: string[]; logs: Record<string, unknown>[]; now: number; /** What an address gives, when not a picture of its own. */ file?: string }
 /**
  * A world whose model answers each picture by an address of its own (`name` of the request, then its place in the
  * answer), and where the `nth` download of an address answers with `status(address, nth)`: the picture on a 200.
@@ -69,7 +70,7 @@ function world(status: (address: string, nth: number) => number = () => 200, ove
       const nth = tried.get(url) ?? 0
       tried.set(url, nth + 1)
       const answer = status(url, nth)
-      return answer === 200 ? new Response(await picture()) : new Response('no', { status: answer })
+      return answer === 200 ? new Response(w.file ?? await picture()) : new Response('no', { status: answer })
     }) as typeof fetch,
     ownHosts: () => ['app.brand.example'], record: async () => undefined, timeout: () => new AbortController().signal,
     newFileId, now: () => w.now, log: e => void w.logs.push(e), newCallId: () => 'i_1', noteRefusal: async () => undefined, choices: NO_IMAGE_CHOICES,
@@ -137,6 +138,26 @@ describe('the same call made again (failures 1 and 3)', () => {
     expect(done(await makeImages(run(), ask(), w.d)).made.map(m => m.name)).toEqual([`${name}.png`])
     expect((await kept()).results).toEqual([{ name: `${name}.png`, path: `outputs/${name}.png` }])
     expect(w.rpc.callsOf('emitTurnFile').map(c => c.args[1])).toEqual([`outputs/${name}.png`])
+  })
+  it('an SVG a vector model made is fetched again as the SVG it is, cleaned, with nothing new charged', async () => {
+    const w = lostFirst()
+    w.file = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" onload="alert(1)"><script>alert(2)</script><path d="M0 0h8v8z"/></svg>'
+    const first = done(await makeImages(run(), ask({ model: VECTOR }), w.d))
+    expect(first).toEqual({ made: [], failed: [notSaved({ owed: true })] })
+    const second = done(await makeImages(run(), ask({ model: VECTOR }), w.d))
+    expect(second).toEqual({ made: [{ fileId: expect.any(String) as string, name: `${first.failed[0]!.name}.svg`, bytes: expect.any(Number) as number, contentType: 'image/svg+xml', again: true }], failed: [] })
+    const { r2_key } = (await db.prepare("SELECT r2_key FROM chat_files WHERE chat_id = ? AND state = 'saved'").bind(chatId).first<{ r2_key: string }>())!
+    const kept = await (await env.FILES.get(r2_key))!.text()
+    expect([kept.includes('<path'), /script|onload/.test(kept)]).toEqual([true, false])
+    expect([w.sent.length, admitted(w).length, booked(w).length, await owed()]).toEqual([1, 1, 1, []])
+  })
+  it('an SVG that cannot be made safe would come the same again: it is not kept, and asking again is a new picture', async () => {
+    const w = world()
+    w.file = '<!DOCTYPE svg><g/>'
+    expect(await makeImages(run(), ask({ model: VECTOR }), w.d)).toEqual({ made: [], failed: [notSaved()] })
+    expect(await owed()).toEqual([])
+    await makeImages(run(), ask({ model: VECTOR }), w.d)
+    expect([w.sent.length, admitted(w).length]).toEqual([2, 2])
   })
   it('each of two that were not saved comes back under its own name', async () => {
     const w = world((_at, nth) => (nth > 0 ? 200 : 502))
