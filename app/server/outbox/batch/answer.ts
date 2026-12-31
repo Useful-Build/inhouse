@@ -19,7 +19,7 @@ import { cardOfRow } from '../group/read.ts'
 import { sentInPart } from '../group/sql.ts'
 import { operationEntry } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
-import { actionLine, CHAT_NOT_DELETED, dropKept, GATE_OPEN, mayDo, newActionId, releaseUseWhere, stamped } from '../sql.ts'
+import { actionLine, CHAT_NOT_DELETED, dropKept, GATE_OPEN, largestCall, mayDo, newActionId, releaseUseWhere, stamped } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxActor, OutboxChange, OutboxItemRow, OutboxPort } from '../types.ts'
@@ -33,11 +33,11 @@ const SHOWN = `(SELECT COALESCE(SUM(i.records), 0) FROM outbox_items i WHERE i.a
   AND NOT EXISTS (SELECT 1 FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.n <= ? AND i.state <> 'pending')`
 
 /**
- * Stage 1 M3-L (N23): no item 1 to `upTo` is past the ceiling's largest single call now (`units_max` bounds one call,
- * one item, never a batch's total), and the batch's deepest price drop is within the brand's limit now. SQL on `outbox_actions`.
+ * No call in items 1 to `upTo` is past the ceiling's largest single call now (`units_max` bounds one
+ * call, never the total of a card many calls share), and the batch's deepest price drop is within the brand's limit now. SQL on `outbox_actions`.
  */
-export const ITEMS_WITHIN_UNITS_MAX = `(NOT EXISTS (SELECT 1 FROM outbox_items i JOIN permission_ceiling pc ON pc.operation = outbox_actions.operation
-  WHERE i.action_id = outbox_actions.id AND i.n <= ? AND i.units > pc.units_max) AND ${dropKept('outbox_actions')})`
+export const ITEMS_WITHIN_UNITS_MAX = `(NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = outbox_actions.operation
+  AND ${largestCall('units', 'outbox_actions.id', 'ci.n <= ?')} > pc.units_max) AND ${dropKept('outbox_actions')})`
 
 export interface BatchAnswer {
   before: OutboxActionRow

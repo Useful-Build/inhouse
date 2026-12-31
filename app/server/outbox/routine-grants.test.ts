@@ -64,7 +64,7 @@ describe('the routine\'s card (failure 1)', () => {
   it('offers Always allow for this routine, with what it covers, the daily limit and when it ends', async () => {
     const a = await card(1)
     expect(a).toMatchObject({ origin: 'routine', verdict: 'ask', routine_id: RT, instruction_sha: sha })
-    const c = cardOf(a, ASKER_ACTOR, now, undefined, new Map([['shopify.order.tag_add', { perDayMax: 50, unitsMax: 1 }]]))
+    const c = cardOf(a, ASKER_ACTOR, now, undefined, new Map([['shopify.order.tag_add', { enabled: true, perDayMax: 50, unitsMax: 1 }]]))
     expect(c).toMatchObject({ kind: 'ask', alwaysForRoutine: true, nudgeAlways: false, can: { allowOnce: true, alwaysAllow: true, approve: false } })
     expect(c.alwaysCovers).toBe('tagging orders “vip”, up to 50 a day, 1 order at a time, in this routine only. Other tags still ask. It ends if the routine’s instruction changes.')
   })

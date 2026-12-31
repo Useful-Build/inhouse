@@ -9,6 +9,7 @@ import { all, stmt } from '../../db/sql.ts'
 import type { Stmt } from '../../db/sql.ts'
 import type { ItemReleaseReason } from '../../permissions/policy.ts'
 import { sentInPart } from '../group/sql.ts'
+import { largestCall } from '../sql.ts'
 import type { Exists } from '../sql.ts'
 import { scopeKeyOf } from '../../permissions/resolve.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
@@ -102,8 +103,8 @@ export function releaseItemsStmt(p: {
 /**
  * What a batch card shows beyond its row (N33): the first 10 lines, the same items as rows (Stage 1 M3-U), their detail
  * rows (Stage 1 M3, card details: one per line, null where an item has none), and for a title, an item's arguments when
- * every item has the same value at the operation's `titleKey`. `largest`: the most units one of its items
- * holds, which a limit on one call is read against. The totals and the count are the row's own.
+ * every item has the same value at the operation's `titleKey`. `largest`: the most units one of its calls
+ * holds (sql.ts `largestCall`), which a limit on one call is read against. The totals and the count are the row's own.
  */
 export interface BatchSummary { firstLines: string[]; firstRows: ActionItemRow[]; firstDetails: (ActionDetail | null)[]; same: unknown; failed: number; inPart: number; notRun: number; pending: number; largest: number }
 
@@ -160,7 +161,7 @@ export async function batchSummaries(db: D1Database, rows: readonly Pick<OutboxA
       s.firstDetails.push(storedDetail(i.detail_json))
     }
     const counts = await all<{ action_id: string; failed: number; in_part: number; not_run: number; pending: number; largest: number }>(db, stmt(
-      `SELECT i.action_id, SUM(i.state = 'failed') AS failed, SUM(i.state = 'sent' AND ${sentInPart('i')}) AS in_part, SUM(i.state = 'withdrawn') AS not_run, SUM(i.state = 'pending') AS pending, MAX(i.units) AS largest
+      `SELECT i.action_id, SUM(i.state = 'failed') AS failed, SUM(i.state = 'sent' AND ${sentInPart('i')}) AS in_part, SUM(i.state = 'withdrawn') AS not_run, SUM(i.state = 'pending') AS pending, ${largestCall('units', 'i.action_id')} AS largest
        FROM outbox_items i WHERE i.action_id IN (${part.map(() => '?').join(', ')}) GROUP BY i.action_id`, ...part,
     ))
     for (const c of counts) Object.assign(out.get(c.action_id)!, { failed: c.failed, inPart: c.in_part, notRun: c.not_run, pending: c.pending, largest: c.largest })

@@ -16,16 +16,18 @@ import type { AlwaysWords, Noun } from './operations/types.ts'
 import { all, stmt } from '../db/sql.ts'
 import type { OutboxActionRow, OutboxItemRow } from './types.ts'
 import { SWITCH_APPROVER } from '../permissions/policy.ts'
+import type { ResolveFacts } from '../permissions/types.ts'
 import { likeOf } from './like.ts'
+import { hasOwnLimit, pastOwnLimit } from './past-limit.ts'
 import { batchSummaries, storedDetail } from './batch/rows.ts'
 import { groupCard } from './group/card.ts'
 import { stepsOf } from './group/read.ts'
 import type { BatchSummary } from './batch/rows.ts'
 import { cardSpend } from './spend.ts'
 import type { StoredSpend } from './spend.ts'
-import { batchMovedText, batchTitle, failedText, DAY_PASSED, dropTooDeepText, LAPSE_TEXT, LIMIT_RAISED_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, NOW_READS_TEXT, nowReads, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
+import { batchMovedText, batchTitle, failedText, DAY_PASSED, dropTooDeepText, LAPSE_TEXT, LIMIT_RAISED_TEXT, REST_STOPPED_TEXT, needsCheckText, NO_NAMES, NOW_READS_TEXT, nowReads, ORDER_DAY_PASSED_TEXT, ORDER_FAILED_TEXT, ORDER_MADE_TEXT, ORDER_NEEDS_CHECK_TEXT, orderNamesOf, partDoneText, SENT_TEXT, sentText, STEP_OFF_TEXT, WAITING_FOR_ADMIN, WITHDRAWN_TEXT } from './words.ts'
 import type { OrderNames } from './words.ts'
-import { largestPriceDrop } from './sql.ts'
+import { discountLimitsNow, largestPriceDrop } from './sql.ts'
 import type { LapseReason } from './sql.ts'
 import { readByOthers } from '../slack/shared.ts'
 import { fixChatsOf } from '../today/fixes.ts'
@@ -73,8 +75,11 @@ export function alwaysCoversText(w: AlwaysWords, limits: { perDay: number; units
 /** Stage 2 S-41: the last sentence of a routine card's "Always allow for this routine" line. */
 export const ROUTINE_ALWAYS_NOTE = 'It ends if the routine’s instruction changes.'
 
-/** Stage 2 A4: an operation's ceiling row as "Always allow"'s words read it. */
-export interface CeilingLimits { perDayMax: number; unitsMax: number }
+/** An operation's ceiling row as "Always allow"'s words and a waiting card's limits read it. */
+export interface CeilingLimits { enabled: boolean; perDayMax: number; unitsMax: number }
+
+/** The brand's limits now that aren't on the ceiling: its largest price drop and a discount code's. Each is read only when a waiting card needs it. */
+interface BrandLimits { priceDropMax?: number; discounts?: ResolveFacts['discounts'] }
 
 export interface Viewer { memberId: string; role: MemberRole }
 
@@ -148,14 +153,21 @@ function plainOf(row: OutboxActionRow, label: string): NonNullable<ActionCard['p
 /** The deepest price drop of a row's call, in percent (its scope's `drop`); 0 for one that lowers no price. */
 const dropOfRow = (row: Pick<OutboxActionRow, 'scope_json'>): number => Number((JSON.parse(row.scope_json) as { drop?: string }).drop ?? 0)
 
-/** Why a waiting row can't be approved as it is: past the largest price drop, or the largest single call, as they are now. */
-function pastLimitText(row: OutboxActionRow, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, priceDropMax?: number): string | undefined {
+/**
+ * Why a waiting row can't be approved as it is: past the largest price drop, a discount code's limits or the largest single
+ * call, as they are now, or a step whose action is off (a single card's off action is the send's to refuse).
+ */
+function pastLimitText(row: OutboxActionRow, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, { priceDropMax, discounts }: BrandLimits = {}): string | undefined {
   if (row.state !== 'waiting' || row.expires_at_ms <= nowMs) return undefined
   if (priceDropMax !== undefined && dropOfRow(row) > priceDropMax) return dropTooDeepText(priceDropMax)
+  const own = discounts === undefined ? null : pastOwnLimit(row, { discounts, nowMs })
+  if (own !== null) return own
   const entry = operationEntry(row.operation)
-  const ceiling = ceilings?.get(row.operation)
-  // A limit on one call: a batch's is read against its largest item, as its answer reads it.
-  return entry && onCeiling(entry) && ceiling !== undefined && (batch?.largest ?? row.units) > ceiling.unitsMax ? LAPSE_TEXT.over_limit : undefined
+  if (!entry || !onCeiling(entry) || ceilings === undefined) return undefined
+  const ceiling = ceilings.get(row.operation)
+  if (row.group_id !== null && ceiling?.enabled !== true) return STEP_OFF_TEXT
+  // A limit on one call: a batch's is read against its largest call, as its answer reads it.
+  return ceiling !== undefined && (batch?.largest ?? row.units) > ceiling.unitsMax ? LAPSE_TEXT.over_limit : undefined
 }
 
 /** Who may stop what's left of a batch going out: the person who asked, and the person who approved it (batch/stop-rest.ts says the same in its update). */
@@ -166,10 +178,10 @@ export const mayStopRest = (row: Pick<OutboxActionRow, 'asked_by' | 'approved_by
  * The card. A batch (Stage 1 M3-B, N33) also needs its first lines (`batch`, rows.ts `batchSummaries`): its title is its
  * call's own when it is one call's batch, else the count of its changes; its lines are its first 10 items'; its totals
  * are the row's (the items on the card now). `inFix`: every change in its task asks whatever is allowed (today/fixes.ts), so
- * it offers no "Always allow". `priceDropMax`: the brand's largest price drop now, so a waiting card past it says so. A waiting
- * card past that or past the largest single call (`ceilings`) offers no yes: the answer would refuse it (store.ts).
+ * it offers no "Always allow". `brand`: the brand's other limits now. A waiting card past one of them or past the largest
+ * single call (`ceilings`) says so and offers no yes: the answer would refuse it (store.ts).
  */
-export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, run?: RunOfChat, inFix = false, priceDropMax?: number): ActionCard {
+export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batch?: BatchSummary, ceilings?: ReadonlyMap<string, CeilingLimits>, run?: RunOfChat, inFix = false, brand?: BrandLimits): ActionCard {
   const stored = JSON.parse(row.card_json) as StoredCard
   if (row.kind === 'batch' && batch === undefined) throw new Error(`outbox: batch ${row.id}'s card was asked for without its lines`)
   const entry = operationEntry(row.operation)
@@ -182,7 +194,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   const kind = kindOf(row)
   const reason = row.lapsed_reason as LapseReason | null
   const ceiling = ceilings?.get(row.operation)
-  const past = pastLimitText(row, nowMs, batch, ceilings, priceDropMax)
+  const past = pastLimitText(row, nowMs, batch, ceilings, brand)
   const mayAllow = own && waiting && past === undefined
   const lapsed = past !== undefined ? past
     : reason === null ? undefined
@@ -311,23 +323,27 @@ export async function cardsOf(db: D1Database, rows: readonly OutboxActionRow[], 
   const steps = await stepsOf(db, rows.flatMap(r => (r.group_id === null ? [] : [r.group_id])))
   const lines = await batchSummaries(db, [...rows, ...[...steps.values()].flat()].filter(r => r.kind === 'batch'))
   const ceilings = rows.some(r => r.state === 'waiting' || (kindOf(r) === 'ask' && r.kind !== 'batch'))
-    ? new Map((await all<{ operation: string; per_day_max: number; units_max: number }>(db, stmt('SELECT operation, per_day_max, units_max FROM permission_ceiling')))
-      .map(c => [c.operation, { perDayMax: c.per_day_max, unitsMax: c.units_max }]))
+    ? new Map((await all<{ operation: string; enabled: number; per_day_max: number; units_max: number }>(db, stmt('SELECT operation, enabled, per_day_max, units_max FROM permission_ceiling')))
+      .map(c => [c.operation, { enabled: c.enabled === 1, perDayMax: c.per_day_max, unitsMax: c.units_max }]))
     : undefined
   const fixes = await fixChatsOf(db, rows.filter(r => kindOf(r) === 'ask').map(r => r.chat_id))
   // A routine's card sits in its run's chat: the run, found by that chat.
   const runs = await runsOfChats(db, rows.filter(r => r.origin === 'routine').map(r => r.chat_id))
   const inChannel = await readByOthers(db, rows.filter(r => r.state === 'waiting').map(r => r.chat_id))
-  const priceDropMax = [...rows, ...[...steps.values()].flat()].some(r => r.state === 'waiting' && dropOfRow(r) > 0) ? await largestPriceDrop(db) : undefined
+  const open = [...rows, ...[...steps.values()].flat()].filter(r => r.state === 'waiting')
+  const brand: BrandLimits = {
+    ...(open.some(r => dropOfRow(r) > 0) ? { priceDropMax: await largestPriceDrop(db) } : {}),
+    ...(open.some(hasOwnLimit) ? { discounts: await discountLimitsNow(db) } : {}),
+  }
   const own = (r: OutboxActionRow): ActionCard => ({
-    ...cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id), fixes.has(r.chat_id), priceDropMax),
+    ...cardOf(r, viewer, nowMs, r.kind === 'batch' ? lines.get(r.id) : undefined, ceilings, runs.get(r.chat_id), fixes.has(r.chat_id), brand),
     ...(inChannel.has(r.chat_id) ? { inChannel: true } : {}),
   })
   // A whole fix's row (group/read.ts) shows every step; its approver and its buttons are the first one's, as they all share them.
   return rows.map(r => {
     const of = r.group_id === null ? undefined : steps.get(r.group_id)
     if (of === undefined) return own(r)
-    const past = of.map(s => pastLimitText(s, nowMs, lines.get(s.id), ceilings, priceDropMax)).find(t => t !== undefined)
+    const past = of.map(s => pastLimitText(s, nowMs, lines.get(s.id), ceilings, brand)).find(t => t !== undefined)
     return ActionCardSchema.parse(groupCard(own(r), of, of.map(own), past))
   })
 }

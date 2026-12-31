@@ -6,12 +6,13 @@
 //  4. a person approves a code the store already has, or an end that can't work: no such code, ended, shared, no permission;
 //  5. the card for an end hides how much the code is used, or what a code gives away;
 //  6. the agent is told a refusal it can't act on;
-//  7. a card asked for within the limits is approved after an Admin lowered them.
+//  7. a card asked for within the limits is approved after an Admin lowered them, or goes out when they were lowered after the yes;
+//  8. the limits in SQL and the ones the card and the agent read disagree on a choice, a default or how an end is written.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CardDiscountFacts } from '../../../../hub/index/contract.ts'
 import { ActionCardSchema } from '../../../../shared/contract/actions.ts'
-import { discountLimits } from '../../../../shared/contract/settings-table.ts'
+import { DISCOUNT_DAYS, DISCOUNT_USES, discountLimits } from '../../../../shared/contract/settings-table.ts'
 import { FakeBrandAgentRpc } from '../../../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import { answerAction } from '../../../api/actions.ts'
 import { openStores } from '../../../db/stores.ts'
@@ -19,10 +20,12 @@ import { ctx as handlerCtx, personPrincipal } from '../../../db/test-support.ts'
 import { callAction } from '../../../egress/actions.ts'
 import { readCardFacts } from '../../../outbox/detail.ts'
 import { outcomeOf } from '../../../outbox/hub-call.ts'
+import { aroundBatch } from '../../../outbox/group/test-support.ts'
 import { OPERATIONS } from '../../../outbox/operations/index.ts'
+import { discountKept } from '../../../outbox/sql.ts'
 import { outboxStore } from '../../../outbox/store.ts'
-import { ASKER, fresh, world } from '../../../outbox/test-support.ts'
-import { failedForAgent } from '../../../outbox/words.ts'
+import { ASKER, fresh, outbox, rowOf, sendNow, world } from '../../../outbox/test-support.ts'
+import { failedForAgent, LIMIT_RAISED_TEXT } from '../../../outbox/words.ts'
 import { ceiling } from '../../../permissions/test-support.ts'
 import { DiscountCreateArgsSchema, DiscountEndArgsSchema } from './shopify-discount.ts'
 
@@ -130,6 +133,58 @@ describe('creating a code', () => {
     const detail = `${words}, so this can’t be approved as it is. Ask for one within the limit, or an Admin can change it on Shopify’s page in Plugins > Connectors.`
     expect(await answer('approve')).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'over_limit', detail, current: { id: row!.id, state: 'waiting' } } } })
     expect(await answer('deny')).toMatchObject({ status: 200, body: { state: 'denied' } })
+  })
+
+  it.each([
+    ['uses', 't:discount_uses', '100', 'A new discount code can be used at most 100 times in all', '500'],
+    ['days', 't:discount_days', '7 days', 'A new discount code can end at most 7 days from now', '30 days'],
+  ])('%s lowered after the yes: nothing is sent, and the card waits again naming the limit until it is raised', async (_name, key, low, words, enough) => {
+    const viewer = { memberId: ASKER, role: 'member' as const }
+    const store = outboxStore({ db })
+    const card = async (id: string) => (await store.cards(viewer, [(await store.get(viewer, id))!], T0))[0]!
+    const { row } = await ask('create', NEW)
+    expect((await card(row!.id)).can.approve).toBe(true)
+    expect(await outbox(db, () => T0).answer(viewer, row!.id, { choice: 'approve', ifRev: row!.rev })).toMatchObject({ action: { state: 'approved' } })
+    await setting(key, low)
+    expect((await sendNow(db, row!.id, T0 + 1_000)).calls).toEqual([])
+    expect(await rowOf(db, row!.id)).toMatchObject({ state: 'waiting', lapsed_reason: 'over_limit' })
+    expect(await card(row!.id)).toMatchObject({
+      lapsed: `${words}, so this can’t be approved as it is. Ask for one within the limit, or an Admin can change it on Shopify’s page in Plugins > Connectors.`, can: { approve: false, deny: true },
+    })
+    await db.prepare('UPDATE settings SET value_json = ? WHERE key = ?').bind(JSON.stringify(enough), key).run()
+    expect(await card(row!.id)).toMatchObject({ lapsed: LIMIT_RAISED_TEXT, can: { approve: true } })
+  })
+
+  it('a limit lowered between the check and the approval still stops a code on its own card', async () => {
+    const { row } = await ask('create', NEW)
+    const racing = aroundBatch(db, { before: async () => { await setting('t:discount_uses', '100') } })
+    expect(await outbox(racing, () => T0).answer({ memberId: ASKER, role: 'member' }, row!.id, { choice: 'approve', ifRev: row!.rev })).toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
+    expect((await rowOf(db, row!.id))!.state).toBe('waiting')
+  })
+
+  describe('the send\'s own check in SQL', () => {
+    const kept = async (args: object) => (await db.prepare(`SELECT ${discountKept('a')} AS kept FROM (SELECT 'shopify.discount.create' AS operation, ? AS args_json) a`).bind(T0, JSON.stringify(args)).first<number>('kept')) === 1
+
+    it.each<[string, string | null]>([
+      ...DISCOUNT_USES.map((v): [string, string] => ['t:discount_uses', v]), ...DISCOUNT_DAYS.map((v): [string, string] => ['t:discount_days', v]),
+      ['t:discount_uses', null], ['t:discount_uses', ''], ['t:discount_uses', '999,999'], ['t:discount_days', null], ['t:discount_days', '9000 days'], ['t:other', 'unset'],
+    ])('%s at %j takes what the card takes, and no more', async (key, value) => {
+      if (value !== 'unset') await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, 0, 'admin', 'r')").bind(key, JSON.stringify(value)).run()
+      const { usesMax, daysMax } = discountLimits({ [key]: value })
+      const at = { ...NEW, usageLimit: usesMax, endsAt: inDays(daysMax) }
+      expect(await kept(at)).toBe(true)
+      expect(await kept({ ...at, usageLimit: usesMax + 1 })).toBe(false)
+      expect(await kept({ ...at, endsAt: new Date(Date.parse(at.endsAt) + 1_000).toISOString() })).toBe(false)
+    })
+
+    it('reads an end however it is written, leaves one that has passed to the store\'s check, and any other action alone', async () => {
+      // 90 days from T0 is 2027-04-15T08:00Z.
+      for (const [endsAt, ok] of [
+        ['2027-04-15T08:00Z', true], ['2027-04-15T08:01Z', false], ['2027-04-15T10:00:00+02:00', true], ['2027-04-15T10:00:01+02:00', false],
+        ['2027-04-14T22:00:00-10:00', true], ['2027-04-15T08:00:00.000Z', true], ['2027-04-15T08:00:00.500Z', false], ['2027-01-01T00:00:00Z', true],
+      ] as const) expect([endsAt, await kept({ ...NEW, endsAt })]).toEqual([endsAt, ok])
+      expect(await db.prepare(`SELECT ${discountKept('a')} AS kept FROM (SELECT 'shopify.discount.end' AS operation, '{"code":"X"}' AS args_json) a`).bind(T0).first<number>('kept')).toBe(1)
+    })
   })
 
   it('a limit that was reset or isn\'t one of the list is the default, never none', () => {

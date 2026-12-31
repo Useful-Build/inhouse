@@ -4,14 +4,15 @@
 import type { AuditArgs } from '../../shared/contract/audit.ts'
 import type { LapseReasonSchema } from '../../shared/contract/audit.ts'
 import type { z } from 'zod'
-import { PRICE_DROP_SETTING, priceDropLimit } from '../../shared/contract/settings-table.ts'
+import { DISCOUNT_DAYS, DISCOUNT_DAYS_SETTING, DISCOUNT_USES, DISCOUNT_USES_SETTING, discountLimits, PRICE_DROP_SETTING, priceDropLimit } from '../../shared/contract/settings-table.ts'
 import { auditInsert } from '../db/audit.ts'
-import { first, stmt } from '../db/sql.ts'
+import { all, first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import type { Exists } from '../permissions/grants.ts'
 import type { ReleaseReason } from '../permissions/policy.ts'
 import { reserveUseSql } from '../permissions/uses.ts'
 import type { UseReservation } from '../permissions/uses.ts'
+import type { ResolveFacts } from '../permissions/types.ts'
 import { ROUTINE_CHATS } from '../routines/run-access.ts'
 
 export type { Exists }
@@ -56,6 +57,36 @@ const DROP_LIMIT = `COALESCE((SELECT CAST(json_extract(ps.value_json, '$') AS IN
  */
 export const dropKept = (a: string): string =>
   `COALESCE(CAST(json_extract(${a}.scope_json, '$.drop') AS INTEGER) <= ${DROP_LIMIT}, 1)`
+
+/** The brand's limits on a new discount code now. With no ceiling row the operation is off, and refused for that. */
+export async function discountLimitsNow(db: D1Database): Promise<ResolveFacts['discounts']> {
+  const [ceiling, rows] = await Promise.all([
+    first<{ units_max: number }>(db, stmt("SELECT units_max FROM permission_ceiling WHERE operation = 'shopify.discount.create'")),
+    all<{ key: string; value_json: string }>(db, stmt("SELECT key, value_json FROM settings WHERE owner = 'brand' AND key IN (?, ?)", DISCOUNT_USES_SETTING, DISCOUNT_DAYS_SETTING)),
+  ])
+  return { percentMax: ceiling?.units_max ?? 100, ...discountLimits(Object.fromEntries(rows.map(r => [r.key, JSON.parse(r.value_json) as unknown]))) }
+}
+/** A discount setting's number in SQL, as `discountLimits` reads it: the listed choice's ("1,000" is 1000), else the default. */
+const discountLimit = (key: string, choices: readonly string[], otherwise: number): string =>
+  `COALESCE((SELECT CAST(REPLACE(json_extract(ds.value_json, '$'), ',', '') AS INTEGER) FROM settings ds WHERE ds.owner = 'brand' AND ds.key = '${key}'
+    AND json_extract(ds.value_json, '$') IN (${choices.map(c => `'${c}'`).join(', ')})), ${otherwise})`
+/**
+ * A new discount code's uses and end are within the brand's limits now; any other action passes. One parameter, the time.
+ * Read from the arguments, since the scope is part of what a repeat of the call is matched by. An end that has passed is
+ * within them: the hub refuses it for what it is. An end SQL can't read is not.
+ */
+export const discountKept = (a: string): string =>
+  `(${a}.operation <> 'shopify.discount.create' OR COALESCE(json_extract(${a}.args_json, '$.usageLimit') <= ${discountLimit(DISCOUNT_USES_SETTING, DISCOUNT_USES, discountLimits({}).usesMax)}
+    AND ROUND(unixepoch(json_extract(${a}.args_json, '$.endsAt'), 'subsec') * 1000) - ? <= ${discountLimit(DISCOUNT_DAYS_SETTING, DISCOUNT_DAYS, discountLimits({}).daysMax)} * 86400000, 0))`
+
+/**
+ * The most units (or records) one call holds on the batch `id` (SQL for its id), over its items `where` picks (over `ci`):
+ * what a limit on one call is read against. A call split into items is their sum, and a call that joined the card is an
+ * item of its own. An item keeps its call's `tool_use_id` wherever it moves; a split call's items have none, and no card
+ * holds items of two split calls.
+ */
+export const largestCall = (col: 'units' | 'records', id: string, where = '1'): string =>
+  `(SELECT SUM(ci.${col}) AS total FROM outbox_items ci WHERE ci.action_id = ${id} AND ${where} GROUP BY ci.tool_use_id ORDER BY total DESC LIMIT 1)`
 
 /** The gate is open: not paused and not held for a restore (N12). */
 export const GATE_OPEN = 'SELECT 1 FROM outbox_gate WHERE id = 1 AND paused = 0 AND restore_hold = 0'

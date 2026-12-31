@@ -30,6 +30,7 @@ import { aroundBatch } from '../group/test-support.ts'
 import { insertItemsStmt } from './rows.ts'
 import { stopBatch } from './send.ts'
 import { timing } from '../timing.ts'
+import { LAPSE_TEXT, LIMIT_RAISED_TEXT } from '../words.ts'
 import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
 import type { ItemMode } from './test-support.ts'
 
@@ -388,6 +389,53 @@ describe('sending (failure 3)', () => {
     expect(rest!.request_id).toBe((await rowOf(db, b.id))!.request_id)
     expect((await itemsOf(db, rest!.id)).map(i => [i.n, i.moved_from])).toEqual([[1, b.id], [2, b.id], [3, b.id]])
     expect(r.notices).toEqual([expect.objectContaining({ kind: 'approval_lapsed', actionId: rest!.id, body: expect.stringMatching(/^2 of 5 went out before this stopped\. The other 3 need a new OK/) })])
+  })
+
+  /** The limit on one call: over 3 orders split into a card of their own. */
+  const most = (unitsMax: number, loweredRev: number) => ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev, unitsMax, bulkThreshold: 3 })
+  const call = (orders: readonly number[], collect = false) =>
+    outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: wideArgs(orders) }, { mode: 'tool', ...(collect ? { collect: true, script: true } : {}) })
+  const cardNow = async (id: string) => (await cardsOf(db, [(await rowOf(db, id))!], ME, now))[0]!
+
+  it('the limit on one call lowered once its first order went out stops the rest, which wait over the limit until it takes them all', async () => {
+    await most(5, 1)
+    const r = await call([1, 2, 3, 4, 5])
+    if (r.outcome !== 'waiting') throw new Error(r.outcome)
+    const b = await approve(r.action)
+    const hub = itemHub(db, () => 'ok')
+    const gateway = { async runAction(req: Parameters<typeof hub.gateway.runAction>[0]) { const a = await hub.gateway.runAction(req); await most(2, 2); return a } }
+    await pass(db, b.id, { nowMs: now, hub: gateway })
+    expect(hub.calls).toHaveLength(1)
+    const rest = (await db.prepare('SELECT * FROM outbox_actions WHERE id <> ?').bind(b.id).first<OutboxActionRow>())!
+    expect(rest).toMatchObject({ state: 'waiting', items_n: 4, units: 4, lapsed_reason: 'over_limit', tool_use_id: null })
+    expect(await cardNow(rest.id)).toMatchObject({ lapsed: LAPSE_TEXT.over_limit, can: { approve: false, deny: true } })
+    expect(await outbox(db, clock).answer(ME, rest.id, { choice: 'approve', ifRev: rest.rev, upTo: 4, totals: { records: 4, units: 4 } })).toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
+    await most(4, 3)
+    expect(await cardNow(rest.id)).toMatchObject({ lapsed: LIMIT_RAISED_TEXT, can: { approve: true } })
+  })
+
+  // A claim refused for a reason its reader can't name throws, so an answer here is the two agreeing.
+  it.each([
+    ['the card\'s claim', 1], ['its first item\'s claim', 3],
+  ])('%s reads each call on a mixed card by its own total, and the reason it gives is the limit', async (_name, reads) => {
+    for (const [unitsMax, sent] of [[3, 6], [2, 0], [1, 0]] as const) {
+      await world(db)
+      await most(5, 1)
+      // The rest of a call of 5 (3 orders), then a call of 2 and one of 1 that joined it: 6 orders, 3 in its largest call.
+      const split = await call([1, 2, 3, 4, 5])
+      if (split.outcome !== 'waiting') throw new Error(split.outcome)
+      await approve(split.action, 2)
+      const joined = [await call([11, 12], true), await call([13], true)]
+      const mixed = joined.map(r => (r.outcome === 'collected' ? r.action.id : r.outcome))
+      expect(new Set(mixed).size).toBe(1)
+      const b = await approve((await rowOf(db, mixed[0]!))!)
+      expect((await itemsOf(db, b.id)).map(i => [i.units, i.tool_use_id === null])).toEqual([[1, true], [1, true], [1, true], [2, false], [1, false]])
+      const hub = itemHub(db, () => 'ok')
+      if (reads === 1) await most(unitsMax, 2)
+      await pass(reads === 1 ? db : afterNthCall(db, reads - 1, () => most(unitsMax, 2)), b.id, { nowMs: now, hub: hub.gateway })
+      expect(hub.calls.reduce((n, c) => n + (c.req.args as { orderIds: unknown[] }).orderIds.length, 0), `limit ${unitsMax}`).toBe(sent)
+      if (sent === 0) expect(await rowOf(db, b.id)).toMatchObject({ lapsed_reason: 'over_limit' })
+    }
   })
 
   it('a stopped batch’s notice names the changes that are unclear and the ones that failed, not only what went out and what is left', async () => {

@@ -26,9 +26,9 @@ import { factsView } from '../detail.ts'
 import { outboxFacts } from '../facts.ts'
 import { openOutbox, outboxStore } from '../store.ts'
 import { ADMIN, ASKER, fresh, HUB_FACTS, OTHER, requestCtx, rowOf } from '../test-support.ts'
-import { LAPSE_TEXT, LIMIT_RAISED_TEXT } from '../words.ts'
+import { LAPSE_TEXT, LIMIT_RAISED_TEXT, STEP_OFF_TEXT } from '../words.ts'
 import { STEPS, usesEarlierStep } from './request.ts'
-import { aroundBatch, askSteps, cardWith, drain, FIX, fixWorld, ME, NOTES, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
+import { aroundBatch, askSteps, cardWith, drain, FIX, fixWorld, hold, ME, NOTES, note, port, rowsOf, statesOf, stepHub, tag } from './test-support.ts'
 
 declare global {
   var __INHOUSE_HUB_TEST__: boolean
@@ -352,6 +352,42 @@ describe('what a yes covers (failure 4)', () => {
     await ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 2, unitsMax: 10 })
     expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toMatchObject({ refused: { code: 'conflict', reason: 'over_limit', detail: expect.stringContaining('at most 10% off') } })
     expect(await statesOf(db, card.id)).toEqual(['waiting', 'waiting'])
+  })
+
+  const CODE = { operation: 'shopify.discount.create', args: { code: 'WINTER20', percentOff: 20, endsAt: new Date(T0 + 30 * 86_400_000).toISOString(), usageLimit: 500 } } as const
+  const codes = async (key: 't:discount_uses' | 't:discount_days', value: string) => {
+    await db.prepare(
+      `INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, 0, 'm_admin', 'req-code')
+       ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json, rev = rev + 1`,
+    ).bind(key, JSON.stringify(value)).run()
+  }
+  const shownNow = async (id: string) => (await cardsOf(db, [(await outboxStore({ db }).get(ME, id))!], ME, now))[0]!
+
+  it('a discount limit lowered between the check and the approval still stops it, and the card then names the limit', async () => {
+    await ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 50 })
+    await db.prepare("DELETE FROM settings WHERE key LIKE 't:discount_%'").run()
+    const card = await cardWith(db, clock, [tag([1]), CODE])
+    expect((await shownNow(card.id)).can.approve).toBe(true)
+    const racing = aroundBatch(db, { before: () => codes('t:discount_uses', '100') })
+    expect(await port(racing, clock).answer(ME, card.id, { choice: 'approve', ifRev: card.rev, steps: 2 })).toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
+    expect(await statesOf(db, card.id)).toEqual(['waiting', 'waiting'])
+    expect(await shownNow(card.id)).toMatchObject({ lapsed: expect.stringContaining('at most 100 times in all'), can: { approve: false, deny: true } })
+    await codes('t:discount_uses', '500')
+    expect((await shownNow(card.id)).lapsed).toBeUndefined()
+    expect((await shownNow(card.id)).can.approve).toBe(true)
+    await codes('t:discount_days', '14 days')
+    expect(await shownNow(card.id)).toMatchObject({ lapsed: expect.stringContaining('at most 14 days from now'), can: { approve: false } })
+  })
+
+  it('a card with a step whose action is switched off says so and offers no Approve, until it is on again', async () => {
+    const set = (enabled: boolean) => ceiling(db, 'shopify.order.hold', { enabled, perDayMax: 50, loweredRev: 1 })
+    const card = await cardWith(db, clock, [tag([1]), hold(2)])
+    await set(false)
+    expect(await shownNow(card.id)).toMatchObject({ lapsed: STEP_OFF_TEXT, can: { approve: false, deny: true } })
+    expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toMatchObject({ refused: { code: 'conflict', reason: 'over_limit' } })
+    await set(true)
+    expect((await shownNow(card.id)).lapsed).toBeUndefined()
+    expect(await answer(card.id, { ifRev: card.rev, steps: 2 })).toMatchObject({ action: { state: 'approved' } })
   })
 
   it('a card sent back over a limit names the step still past it, to whoever reads it, not the first step the raised limit now takes', async () => {
