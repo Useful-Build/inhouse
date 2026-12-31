@@ -148,6 +148,12 @@ describe("what the brand's Admins chose", () => {
     expect(listed(c)).toHaveProperty('colors')
     expect((await on.call({ prompt: 'p', colors: ['#1F4D3A'] })).content[0]!.text).toContain(`${FLUX} has no colors, only ${VECTOR} does`)
   })
+  it('with no spending limit set, neither picture tool says a smaller try may fit', async () => {
+    const d = door({ refused: 'no_limit' })
+    for (const r of [await d.call({ prompt: 'p', count: 2 }), await d.cut({ images: [REF, REF] })]) {
+      expect(r.content[0]!.text).toBe('No picture was made: no monthly spending limit is set, so none can be until an Admin sets one in Settings > Spending. Tell the person.')
+    }
+  })
   it('with every model off nothing is made, and a cut-out, which has a model of its own, still is', async () => {
     const d = door(undefined, imageChoices(Object.fromEntries(IMAGE_MODEL_KEYS.map(k => [`im:${k}:on`, 'off']))))
     expect(await d.call({ prompt: 'p' })).toMatchObject({ isError: true, structuredContent: { error: 'switched_off' } })

@@ -500,7 +500,7 @@ describe('a chat through the product', () => {
   })
 
   it('a turn the cap fenced (cap_reached, failed or cancelled) throws CapReachedError, so the run stops', async () => {
-    for (const endRow of [{ failure: 'cap_reached' }, { why: 'cap_reached' }]) {
+    for (const endRow of [{ failure: 'cap_reached' }, { why: 'cap_reached' }, { failure: 'no_limit' }, { why: 'no_limit' }]) {
       const session = await make(server({ endRow }), new FakeDoor()).seed([], { caseId: 'N01', rep: 1, canary: 'c' })
       await expect(session.chat('hi'), JSON.stringify(endRow)).rejects.toThrow(CapReachedError)
     }

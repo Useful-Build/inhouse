@@ -988,7 +988,10 @@ Chat: near and at the spending cap (S-45)
   Selector: the cap notice and the turn's error line
   Expected: at the cap (less than the $0.25 start hold left) the question gets the notice "Your team has reached its
             spending limit." and is cancelled with "Your team has reached its spending limit, so this answer didn't
-            run." (demo and server alike); with some cap left, a step whose `max_tokens` worst case doesn't fit is sent
+            run." (demo and server alike); with no monthly limit set, the notice is "No monthly spending limit is set."
+            and the question is cancelled with "No monthly spending limit is set, so this answer didn't run. An admin
+            can set one in Settings > Spending." (a limit reset while an answer runs ends it with "so this answer
+            stopped", and a picture tool then says no picture can be made until an Admin sets one); with some cap left, a step whose `max_tokens` worst case doesn't fit is sent
             with `max_tokens` clamped to the room left (down to 2,048, priced at the clamped value; never a step that
             can run web search), and a step sent clamped shows the notice "You're close to your spending limit, so
             this answer may be cut short." once in the turn, and a step that can't fit even then, or an answer the clamp cut short whose every
