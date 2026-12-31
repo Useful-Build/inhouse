@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react'
 import { agent, AgentError, demo } from '../agent'
 import type { AgentErrorCode } from '../agent'
 import { usageView } from '../lib/product-flow'
-import { activeChannel, capStatus, usageSummary } from '../state/derive'
+import { activeChannel, capStatus, noCap, usageSummary } from '../state/derive'
 import { calendarOf, fmtCapFill, fmtCount, fmtMonthKey, fmtShare, fmtSpentOfCap, fmtUsageMoney, majorOf } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
@@ -127,7 +127,8 @@ export function Usage() {
     bars.current[t]?.focus()
   }
   const peakAt = maxD > 0 ? days.indexOf(maxD) + 1 : 0
-  const pct = fmtCapFill(total, majorOf(usage.cap), cap)
+  const unset = thisMonth && noCap(usage.cap)
+  const pct = unset ? '0%' : fmtCapFill(total, majorOf(usage.cap), cap)
   const over = total > majorOf(usage.cap)
   const { hint, capNote } = usageSummary(usage, thisMonth, cap)
   // A channel counts only from its stage (Act) and once connected: before that, questions come from chats alone, so a
@@ -154,9 +155,9 @@ export function Usage() {
           <div className="mt-1.5 text-sm text-muted-foreground">{hint}</div>
           <div className="mt-5.5 flex justify-between gap-3 text-sm">
             <span className="font-strong whitespace-nowrap">Monthly limit</span>
-            <span className="whitespace-nowrap text-muted-foreground">{fmtSpentOfCap(usage.total, usage.cap, d0)}</span>
+            <span className="whitespace-nowrap text-muted-foreground">{unset ? 'No limit set' : fmtSpentOfCap(usage.total, usage.cap, d0)}</span>
           </div>
-          <div role="progressbar" aria-label="Monthly limit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={parseInt(pct)} className="mt-2 h-2 overflow-hidden rounded-full bg-fill">
+          <div role="progressbar" aria-label="Monthly limit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={parseInt(pct)} aria-valuetext={unset ? 'No limit set' : undefined} className="mt-2 h-2 overflow-hidden rounded-full bg-fill">
             <i className={`block h-full rounded-full ${cap || over ? 'bg-destructive' : 'bg-chart-2'}`} style={{ width: pct }} />
           </div>
           <div className="mt-2 text-xs text-muted-foreground">{capNote}</div>

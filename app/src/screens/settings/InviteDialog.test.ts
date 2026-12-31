@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // The invite window over the app's real store and the demo's agent. Ways it could break, written first:
 //  - it lets an Admin think Inhouse emailed the person, or doesn't say the brand's sign-in must allow them;
-//  - a refusal shows twice (the agent's own toast and the window's line), or not at all, or says the wrong thing to do.
+//  - a refusal shows twice (a toast and the window's line), or not at all once the window is closed, or says the wrong thing
+//    to do, or takes another write's toast with it.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -21,8 +22,9 @@ const onClose = vi.fn()
 beforeEach(async () => {
   demo!.reset(); onClose.mockReset(); useUi.setState({ toasts: [] })
   const host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-  await act(async () => root.render(createElement(TooltipProvider, null, createElement(InviteDialog, { onClose }))))
+  await draw(true)
 })
+const draw = (shown: boolean) => act(async () => root.render(createElement(TooltipProvider, null, shown && createElement(InviteDialog, { onClose }))))
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.restoreAllMocks() })
 
 const type = (id: string, text: string) => act(async () => {
@@ -54,14 +56,28 @@ test('an email already on the team is refused once, in the window', async () => 
   expect(onClose).not.toHaveBeenCalled()
 })
 
-test("any other refusal says the agent's own words once, and leaves other toasts alone", async () => {
-  const words = "You're offline. Check your connection and try again."
+const OFFLINE = "You're offline. Check your connection and try again."
+
+test("any other refusal says the agent's own words once, and another write's toast with the same words stays", async () => {
   vi.spyOn(agent, 'inviteMember').mockImplementation(() => {
-    useUi.getState().showToast('Saved')
-    useUi.getState().showToast(words, { icon: 'error' })
-    return Promise.reject(new AgentError('offline', words))
+    useUi.getState().showToast(OFFLINE, { icon: 'error' })
+    return Promise.reject(new AgentError('offline', OFFLINE))
   })
   await invite('Robin Lee', 'robin@example.test')
-  expect(alerts()).toEqual([words])
-  expect(toasts()).toEqual(['Saved'])
+  expect(alerts()).toEqual([OFFLINE])
+  expect(toasts()).toEqual([OFFLINE])
+})
+
+test('closed while the invite is on its way: a refusal shows as one toast that names them, and a success closes nothing', async () => {
+  for (const refused of [true, false]) {
+    useUi.setState({ toasts: [] })
+    let settle!: () => void
+    vi.spyOn(agent, 'inviteMember').mockImplementation(() => new Promise<void>((resolve, reject) => { settle = refused ? () => reject(new AgentError('offline', OFFLINE)) : resolve }))
+    await draw(true)
+    await invite('Robin Lee', 'robin@example.test')
+    await draw(false)
+    await act(async () => { settle() })
+    expect(toasts()).toEqual([refused ? `Robin Lee wasn't invited. ${OFFLINE}` : "Invited Robin Lee. Inhouse didn't email them, so send them the link."])
+    expect(onClose).not.toHaveBeenCalled()
+  }
 })

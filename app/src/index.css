@@ -1345,7 +1345,7 @@
   --app-shadow-plugin-thumb: 0 0 0 .5px var(--border), 0 1px 3px rgba(20, 20, 26, .1); /* the picked segment, sliding under its words */
   --app-level-allow: #1e6b45;            /* Always allow and Block, where they hold */
   --app-level-block: #a83a26;
-  --app-level-held: #808089;             /* a level that can't be picked: quieter than the others, 3.4:1 on the track */
+  --app-level-held: #808089;             /* a level that can't be picked: quieter than the others, 3.3:1 on the track */
   --app-text-plugin-mark: 19px;          /* a connector's initials on the page's 64px tile */
   --app-grid-asks: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); /* questions to try */
   --app-text-doc-heading: 17px;          /* a skill's instructions: their headings, line height and tracking */
@@ -1357,7 +1357,7 @@
   --app-plugin-line: rgba(255, 255, 255, .2);
   --app-level-allow: #6cc398;
   --app-level-block: #eeaaa0;
-  --app-level-held: #777781;             /* 3.5:1 */
+  --app-level-held: #777781;             /* 3.4:1 */
 }
 @theme inline {
   --ease-plugin: var(--app-plugin-ease);

@@ -1,6 +1,6 @@
 // Invite someone: name, work email, job title and role. Saved through `inviteMember`, which only adds them to the team: no
 // email goes out and the brand's sign-in isn't changed, so the window says both. A refusal shows here and keeps what was typed.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import type { MemberRole } from '../../agent/types'
@@ -14,7 +14,7 @@ import { checkField } from './content'
 
 /** What a refused invite says. The agent's own words otherwise (offline, signed out), as they say what to do. */
 const refusal = (e: unknown): string =>
-  !(e instanceof AgentError) ? "Couldn't invite them. Try again."
+  !(e instanceof AgentError) ? "Something went wrong. Try again."
     : e.code === 'conflict' ? 'That email is already on the team.'
       : e.code === 'forbidden' ? "You can't invite people."
         : e.message
@@ -28,7 +28,10 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState<MemberRole>('member')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const { showToast, dismissToast } = useUi.getState()
+  const { showToast } = useUi.getState()
+  // It can be closed while an invite is on its way: what comes back then has no window to show in, or to close.
+  const open = useRef(false)
+  useEffect(() => { open.current = true; return () => { open.current = false } }, [])
   useEscape(onClose)
 
   const send = async () => {
@@ -38,14 +41,13 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
     if ('error' in mail) return setError(mail.error)
     setError(null); setBusy(true)
     try {
-      await agent.inviteMember({ name: who, email: mail.value, ...(title.trim() ? { title: title.trim() } : {}), role })
+      await agent.inviteMember({ name: who, email: mail.value, ...(title.trim() ? { title: title.trim() } : {}), role }, { quiet: true })
       showToast(`Invited ${who}. Inhouse didn't email them, so send them the link.`)
-      onClose()
+      if (open.current) onClose()
     } catch (e) {
       if (!(e instanceof AgentError)) console.error('Inhouse: could not invite.', e)
-      // The agent's own notice is up as a toast by now. The window says why beside what was typed, so that toast goes.
-      else for (const t of useUi.getState().toasts) if (t.text === e.message) dismissToast(t.id)
-      setError(refusal(e))
+      if (open.current) setError(refusal(e))
+      else showToast(`${who} wasn't invited. ${refusal(e)}`, { icon: 'error' })
     } finally { setBusy(false) }
   }
 

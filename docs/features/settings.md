@@ -204,7 +204,8 @@ Settings: Members
   Selector: button "Invite someone", role control, a "..." menu with Remove
   Expected: the invite window says Inhouse doesn't email the person and that the brand's sign-in (Cloudflare Access) must
             allow their work email; "Invite to team" adds them with the Invited tag, and the toast says nobody was
-            emailed; a refused invite says why once, in the window, with what was typed kept; a one-person team reads "1 person" under the title; the last active Admin's role is text, not a choice; a member is an Admin or a Member, never labelled "Approver", and the
+            emailed; a refused invite says why once: in the window, with what was typed kept, or as a toast
+            that names the person if the window was closed meanwhile; a one-person team reads "1 person" under the title; the last active Admin's role is text, not a choice; a member is an Admin or a Member, never labelled "Approver", and the
             Members page says nothing about approval rules (Remove's question and a removed member's toast don't mention
             them); removing Admin asks first; a wrong cap shows why and isn't saved; in the product every Admin is
             equal: an Admin invites an Admin, promotes, demotes and removes another Admin, each change with its one

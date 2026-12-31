@@ -115,7 +115,7 @@ function read({ popups, controls }: { popups: string; controls: string }): Fault
 
     const short = path.find(p => (css(p).webkitLineClamp !== 'none' && p.scrollHeight - p.clientHeight > 2) || (p === block && css(p).textOverflow === 'ellipsis' && p.scrollWidth - p.clientWidth > 1))
     // Read in full: on hover (a plugin card's one button shows its line), on the page or window it opens, or with the button that unfolds it.
-    if (short && !short.closest('[title], [data-slot="tooltip-trigger"], a[href], button, [role="button"], [role="option"]') && !short.closest('[data-card-face]:has([data-slot="tooltip-trigger"]) [data-card-line]') && !(short.id && document.querySelector(`[aria-controls="${CSS.escape(short.id)}"]`))) {
+    if (short && !short.closest('[title], [data-slot="tooltip-trigger"], a[href], button, [role="button"], [role="option"]') && !short.closest('[data-card-face]:has([data-card-tip]) [data-card-line]') && !(short.id && document.querySelector(`[aria-controls="${CSS.escape(short.id)}"]`))) {
       add('shortened', short, 'is shortened, with nowhere to read the rest', Math.max(short.scrollWidth - short.clientWidth, short.scrollHeight - short.clientHeight))
     }
 

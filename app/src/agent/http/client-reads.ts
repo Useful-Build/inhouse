@@ -721,10 +721,10 @@ export class HttpAgentReads extends HttpAgentBase {
     else console.warn(`Inhouse: could not read ${what} again.`, e)
   }
 
-  /** Tells the person once and returns the error to reject with. A 401, or a 403 that says the person left the team, puts the client in the signed-out state. */
-  protected fail(e: unknown): AgentError {
+  /** Tells the person once (`quiet`: the caller does) and returns the error to reject with. A 401, or a 403 that says the person left the team, puts the client in the signed-out state. */
+  protected fail(e: unknown, quiet = false): AgentError {
     const err = e instanceof AgentError ? e : new AgentError('unknown', MESSAGE.unknown)
-    this.notify({ type: 'error', code: err.code, text: err.message })
+    if (!quiet) this.notify({ type: 'error', code: err.code, text: err.message })
     if (HttpAgent.gone(err)) this.failStatus('meta', err)
     return err
   }

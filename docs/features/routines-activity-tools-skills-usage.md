@@ -1584,7 +1584,7 @@ only)
             training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency, analytics and general write;
             PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create
             order) can't be Always allow: its row says "Spends money or credits"
-            (`[data-spends]`, to a Member too), its switch holds Always allow back (a quieter icon, never faded: at least 3:1 on its track) and says why in its tooltip, a
+            (`[data-spends]`, to a Member too), its switch holds Always allow back (a quieter icon, never faded: at least 3:1 on its track, src/screens/tools/page/LevelSwitch.test.ts) and says why in its tooltip, a
             group's Always
             allow sets the others and says so (held back when every tool in it spends), the
             hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
@@ -2361,7 +2361,8 @@ Usage
   Path:     account menu -> Usage (it isn't in the sidebar; the palette lists it)
   Selector: month picker, daily bars
   Expected: totals agree in every breakdown; bars are one tab stop with arrow, Home and End; a cap below spend shows the
-            capped state; product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
+            capped state; with no limit set this month's limit line says "No limit set" over an empty bar
+            (src/screens/Usage.months.test.ts); product loading waits (`Loading usage.`) and failed reads show `LoadError` with Retry;
             the picker lists every month with usage, and an earlier month is read the first time it's picked (the same
             loading and error words, under the picker), once even if it's left and picked again meanwhile;
             this month's cap note says Admins get a notification at the alert level, and the alerts channel a

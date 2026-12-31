@@ -27,7 +27,8 @@ test('a held-back level keeps a solid colour, at least 3:1 on the track in both 
   expect([...held.classList].filter(c => c.startsWith('opacity-'))).toEqual([])
   expect(held.classList).toContain('text-level-held')
   expect(held.classList).not.toContain('text-muted-foreground')
-  const [icon, track] = [values('--app-level-held'), values('--fill')]
+  // The Plugins pages set their own `--fill` (`plugin-page` in index.css).
+  const [icon, track] = [values('--app-level-held'), values('--app-plugin-fill')]
   expect([icon.length, track.length]).toEqual([2, 2])
   icon.forEach((c, i) => expect(contrast(c, track[i]!), `${c} on ${track[i]}`).toBeGreaterThanOrEqual(3))
   act(() => root.unmount()); host.remove()

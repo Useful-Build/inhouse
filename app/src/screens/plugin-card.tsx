@@ -70,7 +70,7 @@ function CardTip({ tip, children }: { tip?: string | undefined; children: ReactE
   }
   return (
     <Tooltip open={open} onOpenChange={change}>
-      <TooltipTrigger ref={button} asChild>{children}</TooltipTrigger>
+      <TooltipTrigger ref={button} data-card-tip asChild>{children}</TooltipTrigger>
       <TooltipContent className="max-w-72" collisionPadding={16}>{text}</TooltipContent>
     </Tooltip>
   )
