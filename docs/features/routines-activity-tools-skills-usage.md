@@ -762,10 +762,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             server/packs/ecommerce-shopify/privacy/close.test.ts (erasure), server/migrations/0964.test.ts,
             server/api/tool-list.test.ts and src/agent/mock.questions-ceiling.test.ts (the page's list),
             e2e/pages-polish.spec.ts (the three rows, an Admin blocks and allows the lookup; the demo)
-  Gaps:     the person's own chat keeps the answer until the chat is deleted;
-            a customer's name (not their email or id) in a web search or a connected tool's read is held back by the
-            agent's instructions only; a session kept from before the store gave customer access has no lookup until
-            its list is next read; the Permissions page lists the three rows
+  Gaps:     the person's own chat keeps the answer until the chat is deleted; customer details are kept out of
+            shared places, and the detail of that is tracked in inhouse-ops#125; a session kept from before the store
+            gave customer access has no lookup until its list is next read; the Permissions page lists the three rows
             whether or not the store gave the permission (the row's text says what it needs); no spec drives the
             block on the test build (the server and connector tests above hold it); fixing an order's address or note
             isn't built
