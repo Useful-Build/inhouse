@@ -46,6 +46,11 @@ export interface ShopifyWriteOp<A, L = undefined> {
   /** Reads a 200's `data` into the answer, under the scopes `granted`: `sent: 'no'` only when nothing in the document ran. */
   read(data: Record<string, unknown>, a: A, looked: L, granted: readonly string[]): WriteResult
   /**
+   * For a mutation Shopify only takes in and finishes later: the query, built from the mutation's own `data`, that shows
+   * whether it has. The core asks it after an accepted send and answers done only once `done` says so.
+   */
+  settle?: { document(data: Record<string, unknown>, a: A): LookupDoc; done(data: Record<string, unknown>, a: A): boolean }
+  /**
    * For a mutation with no idempotency key: the query the core sends once after a send with no clear answer. `done` gives
    * the ref when the store shows exactly what was asked for, else null, and the answer stays `sent: 'unknown'`.
    */
@@ -102,6 +107,8 @@ export type MutationStep = {
   ok: true
   doc: MutationDoc
   read(data: Record<string, unknown>): WriteResult
+  /** The read that shows an accepted send has finished; absent when the answer itself does. */
+  settle?: (data: Record<string, unknown>) => { doc: LookupDoc; done(data: Record<string, unknown>): boolean }
   /** The reads that settle a queued change's unclear send; absent when the operation has none. */
   readBack?: { doc: LookupDoc; settled(data: Record<string, unknown>): (WriteResult & { ok: true }) | null }
   /** The one read that settles a send with no clear answer; absent when the operation has none. */
@@ -129,8 +136,10 @@ export function prepared<A, L>(op: ShopifyWriteOp<A, L>): PreparedShopifyWriteOp
       const a = parsed.data
       const readBack = op.readBack
       const confirm = op.confirm
+      const settle = op.settle
       const build = (looked: L, granted: readonly string[], nowMs: number): MutationStep => ({
         ok: true, doc: op.document(a, { idempotencyKey, looked, nowMs }), read: data => op.read(data, a, looked, granted),
+        ...(settle === undefined ? {} : { settle: data => ({ doc: settle.document(data, a), done: later => settle.done(later, a) }) }),
         ...(confirm === undefined ? {} : { confirm: { doc: confirm.document(a), done: (data, at) => confirm.done(data, a, looked, at) } }),
         ...(readBack ? { readBack: { doc: readBack.document(a), settled: data => readBack.settled(data, a, looked) } } : {}),
       })

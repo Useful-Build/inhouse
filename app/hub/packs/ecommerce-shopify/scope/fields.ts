@@ -34,10 +34,11 @@ const PREFIXES: ReadonlySet<string> = new Set(
 export const SORT_KEYS: Readonly<Record<string, readonly string[]>> = {
   orders: ['PROCESSED_AT', 'UPDATED_AT', 'ID'],
   products: ['TITLE', 'INVENTORY_TOTAL', 'ID'],
+  collections: ['TITLE'],
   discountNodes: ['CREATED_AT'],
 }
 
-export const CONNECTION_ROOTS: readonly SearchRoot[] = ['orders', 'products', 'productVariants', 'discountNodes']
+export const CONNECTION_ROOTS: readonly SearchRoot[] = ['orders', 'products', 'productVariants', 'collections', 'discountNodes']
 export const MAX_ROOT_FIELDS = 3
 export const MAX_SPREAD_DEPTH = 20
 /** Fields visited after inlining; bounds a document whose fragments fan out exponentially. */

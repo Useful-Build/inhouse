@@ -17,6 +17,7 @@ import { ActionGroup, ActionRow } from './ActionRows'
 import { alwaysAsks, alwaysAsksNote, amount, valuesOf } from './ceiling-words'
 import { DiscountLimits } from './DiscountLimits'
 import { Limits, useOpenForms } from './Limits'
+import { PriceDrop } from './PriceDrop'
 import { shortLimit } from './limit-words'
 import { saveCeiling, saveLimits } from './save-limits'
 import { LevelSwitch, LevelText } from './LevelSwitch'
@@ -151,6 +152,7 @@ export function ShopifyPermissions({ list, busy, pick, limit, onForm, readTag }:
             what={`limits for ${w.title}`}
             detail={<>
               <Limits row={w} busy={busy} onForm={onForm} onSave={can.edit ? next => limit(w, next) : undefined} />
+              {w.operation === 'shopify.product.change_prices' && <PriceDrop mayChange={can.edit} />}
               {w.operation === 'shopify.discount.create' && <DiscountLimits mayChange={can.edit} />}
             </>} />
         ))}

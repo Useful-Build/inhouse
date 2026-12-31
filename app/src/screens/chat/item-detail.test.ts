@@ -159,3 +159,28 @@ describe('a stock change reads by the store’s names', () => {
     expect(plainLines({ lines: ['Restock the items: yes, at location 601.'], detail })).toEqual(['Restock the items: yes, at Main warehouse.'])
   })
 })
+
+describe('a price or collection change reads by the store’s names', () => {
+  const rows = [{ ref: 'Product 5001', product: 'Linen shirt' }, { ref: 'Variant 7001', product: 'Linen shirt, M', sku: 'LIN-M' }, { ref: 'Variant 7002', product: 'Linen $& shirt, L' }]
+  test('its title and lines say the names, with no rows that repeat them', () => {
+    const card = { title: 'Change prices on product 5001', lines: ['Variant 7001: $40.00 → $32.00', 'Variant 7002: compare-at $50.00 → none'], detail: { rows } }
+    expect(cardTitle(card)).toBe('Change prices on Linen shirt')
+    expect(plainLines(card)).toEqual(['Linen shirt, M: $40.00 → $32.00', 'Linen $& shirt, L: compare-at $50.00 → none'])
+    expect(detailRows(card.detail, card)).toEqual([])
+  })
+  test('one product of a batch leads with its name, then every price', () => {
+    expect(rowView({ ref: 'Product 5001', change: 'Variant 7001: $40.00 → $32.00; Variant 7002: $40.00 → $30.00' }, { rows }))
+      .toEqual({ ref: 'Linen shirt', main: 'Linen shirt, M: $40.00 → $32.00; Linen $& shirt, L: $40.00 → $30.00' })
+  })
+  test('a collection and its products; one the store no longer has keeps its id and says so', () => {
+    const detail = { rows: [{ ref: 'Collection 301', product: 'Summer picks' }, { ref: 'Product 5001', product: 'Linen shirt' }, { ref: 'Product 5002', notFound: true as const }] }
+    const card = { title: 'Add 2 products to collection 301', lines: ['Product 5001', 'Product 5002'], detail }
+    expect(cardTitle(card)).toBe('Add 2 products to Summer picks')
+    expect(plainLines(card)).toEqual(['Linen shirt', 'Product 5002'])
+    expect(detailRows(detail, card)).toEqual([{ ref: '', main: 'Product 5002 (not in the store now)' }])
+  })
+  test('a product’s own words are never read as an id', () => {
+    const card = { title: 'Change the text of product 5001', lines: ['Title now: Product 5001', 'New title: Linen shirt'], detail: { rows: rows.slice(0, 1) } }
+    expect(plainLines(card)).toEqual(card.lines)
+  })
+})

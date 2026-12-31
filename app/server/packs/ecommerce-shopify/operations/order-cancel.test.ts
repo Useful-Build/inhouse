@@ -20,7 +20,7 @@ const facts: ResolveFacts = {
   },
   listedChannels: [],
   connections: [],
-  discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
+  largestPriceDrop: 50, discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
 }
 const ORDER = 'gid://shopify/Order/1042'
 const cancel = (o: Record<string, unknown> = {}) => ({ orderId: ORDER, reason: 'customer', restock: true, ...o })

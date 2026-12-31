@@ -69,6 +69,14 @@ const CUSTOM_WORDS: Readonly<Record<string, string>> = {
   'Nothing to restock': 'isn’t valid: nothing to restock',
   'It ends after it starts': 'isn’t valid: it ends after it starts',
   'Each line says restockAs with a restock, and only then': 'isn’t valid: each line says restockAs with a restock, and only then',
+  'Nothing changes': 'changes nothing: from and to are the same',
+  'Name the price or the compare-at price to change': 'isn’t valid: name the price or the compare-at price to change',
+  'At most 100 products and variants in one call': 'isn’t valid: at most 100 products and variants in one call',
+  'Name at least one part to change': 'isn’t valid: name at least one part to change',
+  'A title, with no space around it': 'isn’t valid: a title, with no space around it',
+  'No control or invisible characters': 'isn’t valid: no control or invisible characters',
+  'No comma, surrounding space or invisible character in a tag': 'isn’t valid: no comma, surrounding space or invisible character in a tag',
+  'Add only plain formatting, links and pictures: no scripts, styles, frames or forms the description doesn’t already have': 'isn’t valid: add only plain formatting, links and pictures, no scripts, styles, frames or forms the description doesn’t already have',
 }
 
 /** One failed field in plain words. Only server-written parts (schema keys, limits, allowed values): never the model's own text. */

@@ -1,4 +1,4 @@
-// The Shopify connector: eight read tools over the Admin GraphQL API, pinned to 2026-10, plus three
+// The Shopify connector: eleven read tools over the Admin GraphQL API, pinned to 2026-10, plus three
 // server-only figure reads that return sums (tools/figures-*.ts) and two stock reads (tools/stock-*.ts).
 // Docs read 2026-11-20: https://shopify.dev/docs/api/usage/access-scopes (each scope below is needed by a tool:
 // read_orders for orders and refunds, read_products for products and variants, read_inventory for stock,
@@ -8,6 +8,8 @@
 import type { ConnectorModule } from '../../registry/registry'
 import { shopifyReadProvider } from './read-provider'
 import { SHOPIFY_API_VERSION, SHOPIFY_READ_OPTIONAL_SCOPES, SHOPIFY_READ_SCOPES } from './documents'
+import { collectionGet } from './tools/collection-get'
+import { collectionsSearch } from './tools/collections-search'
 import { discountsSearch } from './tools/discounts-search'
 import { figuresRefundsPage } from './tools/figures-refunds-page'
 import { figuresSalesPage } from './tools/figures-sales-page'
@@ -16,6 +18,7 @@ import { inventoryLevelsGet } from './tools/inventory-levels-get'
 import { orderGet } from './tools/order-get'
 import { orderTrackingGet } from './tools/order-tracking-get'
 import { ordersSearch } from './tools/orders-search'
+import { productGet } from './tools/product-get'
 import { productsSearch } from './tools/products-search'
 import { refundsSearch } from './tools/refunds-search'
 import { returnsSearch } from './tools/returns-search'
@@ -28,7 +31,7 @@ export const shopifyConnector: ConnectorModule = {
   accountId: 'shopify:store',
   apiVersion: SHOPIFY_API_VERSION,
   scopes: { read: [...SHOPIFY_READ_SCOPES, ...SHOPIFY_READ_OPTIONAL_SCOPES], required: SHOPIFY_READ_SCOPES },
-  tools: [ordersSearch, orderGet, orderTrackingGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet, discountsSearch, figuresSalesPage, figuresRefundsPage, figuresWaitingPage, stockSalesPage, stockLevelsPage],
+  tools: [ordersSearch, orderGet, orderTrackingGet, refundsSearch, returnsSearch, productsSearch, inventoryLevelsGet, productGet, collectionsSearch, collectionGet, discountsSearch, figuresSalesPage, figuresRefundsPage, figuresWaitingPage, stockSalesPage, stockLevelsPage],
   // The core's sign-in and readiness reach Shopify's grant, read and field check only through this.
   provider: shopifyReadProvider,
 }

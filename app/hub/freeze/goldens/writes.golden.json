@@ -16,6 +16,10 @@
     "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end",
+    "shopify.product.change_prices",
+    "shopify.product.edit_text",
+    "shopify.collection.add_products",
+    "shopify.collection.remove_products",
     "mcp.tool.call"
   ],
   "WriteOperationKeySchema": [
@@ -35,6 +39,10 @@
     "shopify.order.cancel",
     "shopify.discount.create",
     "shopify.discount.end",
+    "shopify.product.change_prices",
+    "shopify.product.edit_text",
+    "shopify.collection.add_products",
+    "shopify.collection.remove_products",
     "mcp.tool.call"
   ],
   "PINNED_OPERATIONS": [
@@ -121,6 +129,10 @@
           "shopify.order.cancel",
           "shopify.discount.create",
           "shopify.discount.end",
+          "shopify.product.change_prices",
+          "shopify.product.edit_text",
+          "shopify.collection.add_products",
+          "shopify.collection.remove_products",
           "mcp.tool.call"
         ]
       },
@@ -202,11 +214,11 @@
         }
       },
       "variantIds": {
-        "maxItems": 20,
+        "maxItems": 100,
         "type": "array",
         "items": {
           "type": "string",
-          "pattern": "^gid:\\/\\/shopify\\/Product(?:Variant)?\\/[1-9][0-9]{0,19}$"
+          "pattern": "^gid:\\/\\/shopify\\/(?:Product(?:Variant)?|Collection)\\/[1-9][0-9]{0,19}$"
         }
       },
       "refund": {
@@ -311,7 +323,11 @@
     "shopify_order_release_hold",
     "shopify_order_cancel",
     "shopify_discount_create",
-    "shopify_discount_end"
+    "shopify_discount_end",
+    "shopify_product_change_prices",
+    "shopify_product_edit_text",
+    "shopify_collection_add_products",
+    "shopify_collection_remove_products"
   ],
   "runWriteAction": {
     "shopify.order.tag_add": {
@@ -408,6 +424,30 @@
       "ok": true,
       "value": {
         "ref": "shopify operation=shopify.discount.end account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.change_prices": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.change_prices account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.product.edit_text": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.product.edit_text account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.collection.add_products": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.collection.add_products account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.collection.remove_products": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.collection.remove_products account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "mcp.tool.call": {

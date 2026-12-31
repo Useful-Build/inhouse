@@ -67,6 +67,9 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   stopped: 'Someone stopped it.',
 }
 
+/** A waiting card with a price drop past the brand's limit, which was lowered since it was made. */
+export const dropTooDeepText = (percent: number): string => `No price may drop by more than ${percent}% now, and one here does, so it can’t be approved as it is.`
+
 /**
  * Why an approval was withdrawn rather than sent back: the stored action can never pass again (its account generation
  * or its policy revision is gone), so asking again would only loop. The agent can propose it afresh.
@@ -166,24 +169,27 @@ export function orderNamesOf(detail: ActionDetail | null): OrderNames {
   for (const r of detail?.rows ?? []) {
     const m = /^Order (\d+)$/.exec(r.ref)
     if (m && r.order !== undefined) names.set(m[1]!, r.order)
+    // One call names orders or products, never both, so a number is one or the other.
+    const product = /^Product (\d+)$/.exec(r.ref)
+    if (product && r.product !== undefined) names.set(product[1]!, `“${r.product}”`)
   }
   return names
 }
 
 /** Orders as a person knows them: their names ("Orders #1042, #1043"), or just a count when the store's names weren't read. */
-function orderWords(nums: readonly string[], names: OrderNames, plain: boolean): string {
+function orderWords(nums: readonly string[], names: OrderNames, plain: boolean, of: 'order' | 'product' = 'order'): string {
   const named = nums.map(n => names.get(n))
-  const one = nums.length === 1
-  if (named.every((n): n is string => n !== undefined)) return `${plain ? (one ? 'order' : 'orders') : one ? 'Order' : 'Orders'} ${named.join(', ')}`
-  return `${nums.length} ${one ? 'order' : 'orders'}`
+  const noun = nums.length === 1 ? of : `${of}s`
+  if (named.every((n): n is string => n !== undefined)) return `${plain ? noun : `${noun[0]!.toUpperCase()}${noun.slice(1)}`} ${named.join(', ')}`
+  return `${nums.length} ${noun}`
 }
 
 /** #487: the groups in words: "Orders #1042, #1043 went out. Order #1044 was refused. 1 order is unclear." */
 export function partialText(g: PartialGroups, names: OrderNames = NO_NAMES): string {
   const parts: string[] = []
-  if (g.sent.length > 0) parts.push(`${orderWords(g.sent, names, false)} went out.`)
-  if (g.refused.length > 0) parts.push(`${orderWords(g.refused, names, false)} ${g.refused.length === 1 ? 'was' : 'were'} refused.`)
-  if (g.unclear.length > 0) parts.push(`${orderWords(g.unclear, names, false)} ${g.unclear.length === 1 ? 'is' : 'are'} unclear.`)
+  if (g.sent.length > 0) parts.push(`${orderWords(g.sent, names, false, g.of)} went out.`)
+  if (g.refused.length > 0) parts.push(`${orderWords(g.refused, names, false, g.of)} ${g.refused.length === 1 ? 'was' : 'were'} refused.`)
+  if (g.unclear.length > 0) parts.push(`${orderWords(g.unclear, names, false, g.of)} ${g.unclear.length === 1 ? 'is' : 'are'} unclear.`)
   return parts.join(' ')
 }
 
@@ -223,7 +229,7 @@ export function partialSeenText(state: 'sent' | 'failed', resultJson: string | n
   const g = resultJson ? (JSON.parse(resultJson) as { partial?: PartialGroups }).partial : undefined
   if (g === undefined) return null
   const [went, not] = state === 'sent' ? [[...g.sent, ...g.unclear], g.refused] : [g.sent, [...g.refused, ...g.unclear]]
-  return went.length === 0 || not.length === 0 ? null : `${orderWords(went, names, false)} went out. ${orderWords(not, names, false)} didn’t.`
+  return went.length === 0 || not.length === 0 ? null : `${orderWords(went, names, false, g.of)} went out. ${orderWords(not, names, false, g.of)} didn’t.`
 }
 
 /**
@@ -273,9 +279,10 @@ export function needsCheckText(resultJson: string | null, names: OrderNames = NO
 /** The order numbers a hub's ref names: "order 9002: VIP", "orders 9001, 9002: ...", "refund 77 on order 9002: ..." (a draft order's own number is not one). */
 const REF_ORDERS = /(?<!draft )\b(orders?) (\d+(?:, \d+)*)/g
 
-/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ..."), a stock change's location and item ids and a product setting's variant or product id and an order's hold ids. */
+/** Shopify's own numbers in a ref no one reads: a refund's id ("refund 77 on order ..."), a stock change's location and item ids and a product change's variant or product ids and an order's hold ids. */
 const REF_REFUND_ID = /^refund \d+ on /
-const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|product) \d+\)$| \(holds? \d+(?:, \d+)*(?: and \d+ more)?\)$/
+const REF_STOCK_IDS = / at location \d+ \(item \d+\)$| \((?:variant|products?) \d+(?:, \d+)*\)$| \(holds? \d+(?:, \d+)*(?: and \d+ more)?\)$/
+const REF_COLLECTION = /\bcollection \d+$/
 
 /** A Slack post's message time, which only the machine reads ("#general (1712000000.000100)"). */
 const REF_SLACK_TIME = /^(#.+) \(\d+\.\d+\)$/
@@ -292,7 +299,7 @@ export function sentText(resultJson: string | null, names: OrderNames = NO_NAMES
   // Only the part before the first ": " names orders; what follows is the change itself (a tag may read "order 42").
   const cut = ref.indexOf(': ')
   const [head, tail] = cut < 0 ? [ref, ''] : [ref.slice(0, cut), ref.slice(cut)]
-  const words = head.replace(REF_SLACK_TIME, '$1').replace(REF_REFUND_ID, 'refund on ').replace(REF_STOCK_IDS, '')
+  const words = head.replace(REF_SLACK_TIME, '$1').replace(REF_REFUND_ID, 'refund on ').replace(REF_STOCK_IDS, '').replace(REF_COLLECTION, 'the collection')
     .replace(REF_ORDERS, (_, _word: string, list: string) => orderWords(list.split(', '), names, true))
   return `${SENT_TEXT} ${words}${tail}`
 }
@@ -345,6 +352,7 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
     why: 'Inhouse’s write app can’t find the order in Shopify. It doesn’t have the read_all_orders permission, so it only reaches orders from the last 60 days. For an older order, an Admin needs to add that permission to Inhouse’s write app in Shopify.',
     agent: 'Tell the person that. For an older order, don’t try again until they say the permission was added. For a newer one, check the order’s id.',
   },
+  automatic: { why: 'Rules, other collections or an app fill this collection in Shopify, at least in part, so its products can’t be changed from here.', agent: 'Tell the person that. To change what it holds, they change the collection itself in Shopify.' },
   already_cancelled: { why: 'The order was already cancelled in Shopify.', agent: NOTHING_LEFT },
   code_exists: { why: 'Shopify already has this code with these terms.', agent: NOTHING_LEFT },
   code_taken: { why: 'Shopify already has this code with other terms.', agent: 'Read it with discounts_search, tell the person, and propose another code only if they want one.' },

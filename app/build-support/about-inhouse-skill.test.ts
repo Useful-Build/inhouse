@@ -130,6 +130,10 @@ describe('about-inhouse: what it can change', () => {
     'shopify.order.cancel': 'cancel orders',
     'shopify.discount.create': 'create or end discount codes',
     'shopify.discount.end': 'create or end discount codes',
+    'shopify.product.change_prices': 'change prices',
+    'shopify.product.edit_text': 'product text',
+    'shopify.collection.add_products': 'add to or remove from collections',
+    'shopify.collection.remove_products': 'add to or remove from collections',
   }
   it("lists exactly the Shopify pack's operations (and says the lot waits for an OK)", () => {
     expect(Object.keys(PHRASE).sort()).toEqual(ECOMMERCE_SHOPIFY.operations.map(o => o.key).sort())

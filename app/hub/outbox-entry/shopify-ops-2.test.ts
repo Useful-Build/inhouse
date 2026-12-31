@@ -561,6 +561,18 @@ describe('#489: the fake answers only the exact document of an operation it know
     fc.record({ percentOff: fc.integer({ min: 1, max: 100 }), usageLimit: fc.integer({ min: 1, max: 10_000 }), days: fc.integer({ min: 1, max: 365 }), oncePerCustomer: fc.boolean(), later: fc.boolean() })
       .map(({ days, later, ...terms }) => ['shopify.discount.create', { code: 'NEW-1', ...terms, endsAt: new Date(START_MS + (days + 1) * 86_400_000).toISOString(), ...(later ? { startsAt: new Date(START_MS + 86_400_000).toISOString() } : {}) }] as const),
     fc.constantFrom('WELCOME10', 'freeship').map(code => ['shopify.discount.end', { code }] as const),
+    fc.tuple(fc.subarray([[5001, 7001, 4000], [5002, 7003, 1500]] as const, { minLength: 1 }), fc.integer({ min: 0, max: 1_000_000 }).filter(n => n !== 4000 && n !== 1500), fc.option(fc.integer({ min: 0, max: 1_000_000 }), { nil: undefined }))
+      .map(([of, to, compare]) => ['shopify.product.change_prices', {
+        currency: 'USD',
+        products: of.map(([p, v, from]) => ({
+          productId: `gid://shopify/Product/${p}`,
+          variants: [{ variantId: `gid://shopify/ProductVariant/${v}`, price: { from, to }, ...(compare === undefined ? {} : { compareAt: { from: null, to: compare } }) }],
+        })),
+      }] as const),
+    fc.record({ title: fc.constant({ from: 'Linen shirt', to: 'Shirt' }), tags: fc.constant({ from: ['linen', 'summer'], to: ['new'] }), seoDescription: fc.constant({ from: '', to: 'A light shirt' }) }, { requiredKeys: ['title'] })
+      .map(parts => ['shopify.product.edit_text', { productId: 'gid://shopify/Product/5001', ...parts }] as const),
+    fc.subarray([5002, 5003], { minLength: 1 }).map(ns => ['shopify.collection.add_products', { collectionId: 'gid://shopify/Collection/301', productIds: ns.map(n => `gid://shopify/Product/${n}`) }] as const),
+    fc.constant(['shopify.collection.remove_products', { collectionId: 'gid://shopify/Collection/301', productIds: ['gid://shopify/Product/5001'] }] as const),
   )], { numRuns: 120 })('every document the hub builds, for any valid call, is one the fake takes and answers', async ([key, args]) => {
     const w = world()
     const r = await w.run(req(key, args))

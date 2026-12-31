@@ -16,6 +16,7 @@ const EQ_KEYS: Record<SearchRoot, EqField[]> = {
   orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status', 'id'],
   products: ['status', 'sku', 'id'],
   productVariants: ['sku'],
+  collections: ['id'],
   discountNodes: ['method', 'status'],
 }
 const INSTANT_EDGE = ['0000-01-01T00:00:00Z', '0000-01-01T00:00:30Z', '9999-12-31T23:59:00Z', '9999-12-31T23:59:30Z', '9999-12-31T23:59:59Z']
@@ -52,7 +53,7 @@ function queryFor(root: SearchRoot): fc.Arbitrary<string> {
 }
 
 /** A field the check lets each root read: a discount's own id isn't one. */
-const NODE: Record<SearchRoot, string> = { orders: 'id', products: 'id', productVariants: 'id', discountNodes: 'discount { __typename }' }
+const NODE: Record<SearchRoot, string> = { orders: 'id', products: 'id', productVariants: 'id', collections: 'id', discountNodes: 'discount { __typename }' }
 
 const docFor = (root: SearchRoot, q: string, form: number): { doc: string; variables: Record<string, unknown> | undefined } => {
   const lit = JSON.stringify(q)

@@ -137,7 +137,9 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // v33: the agent makes and edits pictures itself (`make_image`, `remove_background`), with the `images` skill, and what never is one.
 // v34: the reply about a finished file also says when a picture in it was made and isn't a photo, or a number was assumed,
 // within the same word limit: the visual-design skill asked for it and the limit left no room for it.
-export const SYSTEM_PROMPT_VERSION = 34
+// v35: the static block is v34's, byte for byte. The Actions line names four more store changes, once an Admin turns them on:
+// prices, product text and what a collection holds (their `promptWords`).
+export const SYSTEM_PROMPT_VERSION = 35
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

@@ -412,7 +412,7 @@ export function coversOf(card: ActionCard): AnswerCovers | undefined {
 
 /** Whether a single card holds anything past its title for its panel: its sentence, an input or a fact (AskCard.tsx `SettledCardDetails`). */
 export const hasSettledDetails = (card: ActionCard): boolean =>
-  card.steps !== undefined || (!card.batch && (!!card.says || card.lines.length > 0 || (card.detail ? detailRows(card.detail).length > 0 : false)))
+  card.steps !== undefined || (!card.batch && (!!card.says || card.lines.length > 0 || (card.detail ? detailRows(card.detail, card).length > 0 : false)))
 
 /** "See all 450": the full list, for a batch with more items than its card previews, or once its items have outcomes. */
 export function showsFullList(card: ActionCard): boolean {

@@ -28,6 +28,10 @@ export const SHOPIFY_WRITE_HANDLERS: { readonly [K in ShopifyWriteKey]: PackWrit
   'shopify.order.cancel': viaWriteSignIn('shopify.order.cancel'),
   'shopify.discount.create': viaWriteSignIn('shopify.discount.create'),
   'shopify.discount.end': viaWriteSignIn('shopify.discount.end'),
+  'shopify.product.change_prices': viaWriteSignIn('shopify.product.change_prices'),
+  'shopify.product.edit_text': viaWriteSignIn('shopify.product.edit_text'),
+  'shopify.collection.add_products': viaWriteSignIn('shopify.collection.add_products'),
+  'shopify.collection.remove_products': viaWriteSignIn('shopify.collection.remove_products'),
 }
 
 export const shopifyWriteSide: PackWriteSide = {

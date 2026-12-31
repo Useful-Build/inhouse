@@ -84,24 +84,48 @@ export const WRITE_PRODUCTS: ReadonlyMap<string, FakeProduct> = new Map([
 ])
 
 /**
- * What sells and how: each product's title and status, each variant's product and whether it sells past zero stock.
- * Product 5001 (variants 7001 and 7002) is active, 5002 (variant 7003) is unlisted, 5003 is a draft with no variant here.
+ * What sells and how: each product's words and status, each variant's product, prices and whether it sells past zero stock,
+ * and the collections. Product 5001 (variants 7001 and 7002) is active, 5002 (variant 7003) is unlisted, 5003 is a draft
+ * with no variant here. Collection 301 is filled by hand, 302 by its own rule. `jobs`: the changes to a collection taken
+ * in and not applied yet; `jobsStall` keeps them that way.
  */
+export type FakeSellingProduct = { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED'; descriptionHtml: string; tags: string[]; seo: { title: string | null; description: string | null } }
+export type FakeSellingVariant = { productId: string; policy: 'DENY' | 'CONTINUE'; price: string; compareAtPrice: string | null }
+/** What fills a collection: conditions and picks of its own or an app's (`shareable`), or, with `collections`, other collections. */
+export type FakeCollectionSource = { id: string; shareable: boolean; targetType: 'PRODUCTS' | 'VARIANTS'; conditions: string[]; leavesOut: string[] } | { id: string; collections: string[] }
+export type FakeCollection = { title: string; sources: FakeCollectionSource[]; productIds: string[] }
+export type FakeCollectionJob = { id: string; collectionId: string; productIds: string[]; adds: boolean }
 export type FakeSelling = {
-  products: Map<string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }>
-  variants: Map<string, { productId: string; policy: 'DENY' | 'CONTINUE' }>
+  products: Map<string, FakeSellingProduct>
+  variants: Map<string, FakeSellingVariant>
+  collections: Map<string, FakeCollection>
+  jobs: FakeCollectionJob[]
+  jobsTaken: number
+  jobsStall: boolean
+  /** Shopify may also change a collection within its answer, with no job. */
+  answersAtOnce: boolean
 }
+/** A source that holds only products a person picked. */
+export const handPicked = (n: number) => ({ id: `gid://shopify/CollectionConditionsSource/${n}`, shareable: false, targetType: 'PRODUCTS' as const, conditions: [] as string[], leavesOut: [] as string[] })
 const startSelling = (): FakeSelling => ({
   products: new Map([
-    ['gid://shopify/Product/5001', { title: 'Linen shirt', status: 'ACTIVE' }],
-    ['gid://shopify/Product/5002', { title: 'Canvas tote', status: 'UNLISTED' }],
-    ['gid://shopify/Product/5003', { title: 'Wool scarf', status: 'DRAFT' }],
+    ['gid://shopify/Product/5001', { title: 'Linen shirt', status: 'ACTIVE', descriptionHtml: '<p>A light shirt.</p>', tags: ['linen', 'summer'], seo: { title: null, description: null } }],
+    ['gid://shopify/Product/5002', { title: 'Canvas tote', status: 'UNLISTED', descriptionHtml: '', tags: [], seo: { title: 'Canvas tote bag', description: 'A tote that holds a week of shopping.' } }],
+    ['gid://shopify/Product/5003', { title: 'Wool scarf', status: 'DRAFT', descriptionHtml: '<p>Warm.</p>', tags: ['wool'], seo: { title: null, description: null } }],
   ]),
   variants: new Map([
-    ['gid://shopify/ProductVariant/7001', { productId: 'gid://shopify/Product/5001', policy: 'CONTINUE' }],
-    ['gid://shopify/ProductVariant/7002', { productId: 'gid://shopify/Product/5001', policy: 'DENY' }],
-    ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE' }],
+    ['gid://shopify/ProductVariant/7001', { productId: 'gid://shopify/Product/5001', policy: 'CONTINUE', price: '40.00', compareAtPrice: null }],
+    ['gid://shopify/ProductVariant/7002', { productId: 'gid://shopify/Product/5001', policy: 'DENY', price: '40.00', compareAtPrice: '50.00' }],
+    ['gid://shopify/ProductVariant/7003', { productId: 'gid://shopify/Product/5002', policy: 'CONTINUE', price: '15.00', compareAtPrice: null }],
   ]),
+  collections: new Map([
+    ['gid://shopify/Collection/301', { title: 'Summer picks', sources: [handPicked(1)], productIds: ['gid://shopify/Product/5001'] }],
+    ['gid://shopify/Collection/302', { title: 'New in', sources: [{ ...handPicked(2), conditions: ['gid://shopify/CollectionSourceInclusionConditionProductTag/1'] }], productIds: ['gid://shopify/Product/5002'] }],
+  ]),
+  jobs: [],
+  jobsTaken: 0,
+  jobsStall: false,
+  answersAtOnce: false,
 })
 
 /**
@@ -260,7 +284,7 @@ export type FakeShopifyWriteCore = {
   drafts: FakeDraftOrder[]
   stock: [string, number][]
   adjustments: number
-  selling: { products: [string, { title: string; status: 'ACTIVE' | 'DRAFT' | 'UNLISTED' }][]; variants: [string, { productId: string; policy: 'DENY' | 'CONTINUE' }][] }
+  selling: Omit<FakeSelling, 'products' | 'variants' | 'collections'> & { products: [string, FakeSellingProduct][]; variants: [string, FakeSellingVariant][]; collections: [string, FakeCollection][] }
   parts: FakePart[]
   holdsPlaced: number
   cancels: FakeCancel[]
@@ -281,7 +305,7 @@ export type FakeShopifyWriteCore = {
 type IdempotentEntry = { variables: string; data: Record<string, unknown> | null }
 
 /** The kept state's layout. Bump it when `FakeShopifyWriteCore` or a log entry's shape changes meaning. */
-const WRITE_STATE_SCHEMA = 5
+const WRITE_STATE_SCHEMA = 6
 
 /** FNV-1a, 32 bits, as hex: a short stable name for a text (not a security hash). */
 function fnv1a(text: string): string {
@@ -345,7 +369,7 @@ export class FakeShopifyWriteUpstream {
       drafts: this.drafts,
       stock: [...this.stock],
       adjustments: this.adjustments,
-      selling: { products: [...this.selling.products], variants: [...this.selling.variants] },
+      selling: { ...this.selling, products: [...this.selling.products], variants: [...this.selling.variants], collections: [...this.selling.collections] },
       parts: this.parts,
       holdsPlaced: this.holdsPlaced,
       cancels: this.cancels,
@@ -385,7 +409,7 @@ export class FakeShopifyWriteUpstream {
     this.drafts = c.drafts
     this.stock = new Map(c.stock)
     this.adjustments = c.adjustments
-    this.selling = { products: new Map(c.selling.products), variants: new Map(c.selling.variants) }
+    this.selling = { ...c.selling, products: new Map(c.selling.products), variants: new Map(c.selling.variants), collections: new Map(c.selling.collections) }
     this.parts = c.parts
     this.holdsPlaced = c.holdsPlaced
     this.cancels = c.cancels
@@ -405,6 +429,15 @@ export class FakeShopifyWriteUpstream {
     this.reads = l.reads
     this.documentErrors = l.documentErrors
     return true
+  }
+
+  /** Applies every collection change taken in so far, as Shopify's jobs do in their own time. */
+  finishJobs(): void {
+    for (const j of this.selling.jobs) {
+      const c = this.selling.collections.get(j.collectionId)
+      if (c) c.productIds = j.adds ? [...new Set([...c.productIds, ...j.productIds])] : c.productIds.filter(id => !j.productIds.includes(id))
+    }
+    this.selling.jobs = []
   }
 
   /**
