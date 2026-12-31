@@ -4,6 +4,7 @@
 //  - a picture that arrives takes another's tile away and with it the focus on it;
 //  - a tile that failed says nothing, offers Retry where the person can't write, or asks for another picture's number;
 //  - a control has no name of its own; Edit or Download acts on another picture;
+//  - a rule of the app's stylesheet, meant for something else, leaves Edit's word unseen;
 //  - one that can't be made holds a tall empty tile, or the others lose their numbers when it leaves the grid;
 //  - where image making isn't set up nobody reads who can fix it, a Member is told an Admin can turn it on (it is on), or is offered the Admin's link;
 //  - a tool's one picture is laid out another way, or its file shows a second time beside it;
@@ -11,6 +12,9 @@
 //  - with less motion asked for, a picture waits for a light that never opens.
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { act, createElement } from 'react'
+import postcss from 'postcss'
+// @ts-expect-error node types are not in the app tsconfig; this test only reads the stylesheet.
+import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { TurnFile } from '../../../shared/contract/runs'
@@ -147,6 +151,19 @@ test('with two calls in one answer, Retry names the picture of the call it faile
   await render(files.slice(0, 3), [call(3, { live: false }), other])
   act(() => { button('Retry image 4')!.click() })
   expect(retried).toEqual(['Try the image "beach-9f02aa-1" again.'])
+})
+
+test("the word on Edit is there, and no rule of the app's stylesheet starts it out unseen", async () => {
+  await render(files.slice(0, 1), [call(1, { live: false })])
+  const word = [...button('Edit image 1')!.querySelectorAll('span')].find(s => s.textContent === 'Edit')!
+  // jsdom doesn't lay out the app's stylesheet, so its own rules that hide from the start are matched by selector.
+  const hiding: string[] = []
+  postcss.parse(readFileSync('src/index.css', 'utf8')).walkDecls('opacity', d => {
+    const rule = d.parent as postcss.Rule
+    if (d.value === '0' && rule.parent?.type === 'root') hiding.push(rule.selector)
+  })
+  expect(hiding).not.toHaveLength(0)
+  expect(hiding.filter(selector => word.matches(selector))).toEqual([])
 })
 
 test('each tile opens, edits and downloads its own picture, and the viewer says its shape and its model', async () => {

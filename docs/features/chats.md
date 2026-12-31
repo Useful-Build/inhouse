@@ -676,7 +676,8 @@ Chat: pictures the agent makes
             foreignObject), shows in the grid, the viewer and the Library from the Library's script-free preview route at
             its own shape; an SVG from any other model, or over 5 MiB, isn't kept
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
-            product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
+            product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts (also that
+            no stylesheet rule starts Edit's word out unseen),
             src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
             comes before the turn's end or after; all of them when the run ends with no file; one turn's file and
             another's pictures; the not-set-up line), src/screens/chat/status.test.ts (the image step's line ends with its
