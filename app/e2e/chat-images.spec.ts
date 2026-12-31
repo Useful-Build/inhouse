@@ -26,6 +26,12 @@ async function answered(page: Page, words: string) {
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
 }
 
+/** The window light is drawn only where there's a graphics chip. CI has none, so here the browser may draw it on the processor. */
+const drawWithoutChip = (page: Page) => page.addInitScript(() => {
+  const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, kind: string, how?: object) => RenderingContext | null
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, how?: object) { return real.call(this, kind, { ...how, failIfMajorPerformanceCaveat: false }) } as typeof HTMLCanvasElement.prototype.getContext
+})
+
 test('Images: window light covers each place until its picture comes, in any order; one that fails says why, and Retry asks for it again', async ({ page }) => {
   await ask(page, FOUR)
   // The four places are there before any picture is.
@@ -127,11 +133,7 @@ test('Images: Edit puts the picture in the composer, ready for what to change, f
 })
 
 test('Images: the window light moves while a picture is made, and opens onto it', async ({ page }) => {
-  // The light is drawn only where there's a graphics chip. CI has none, so here the browser may draw it on the processor.
-  await page.addInitScript(() => {
-    const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, kind: string, how?: object) => RenderingContext | null
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, how?: object) { return real.call(this, kind, { ...how, failIfMajorPerformanceCaveat: false }) } as typeof HTMLCanvasElement.prototype.getContext
-  })
+  await drawWithoutChip(page)
   await ask(page, FOUR)
   const light = tiles(page).first().locator('canvas[data-drawn]')
   await expect(light).toBeVisible()
@@ -139,8 +141,19 @@ test('Images: the window light moves while a picture is made, and opens onto it'
   const before = await look()
   await expect.poll(look).not.toBe(before)
   await grid(page).screenshot({ path: test.info().outputPath('window-light-waiting.png') })
-  await expect(grid(page).locator('[data-arriving] canvas[data-drawn]').first()).toBeVisible()
-  await grid(page).screenshot({ path: test.info().outputPath('window-light-arriving.png') })
+  // The light itself comes to show the picture, before the canvas goes: the two alike, point by point on a coarse grid.
+  await page.waitForFunction(() => {
+    const tile = document.querySelector('ol[aria-label="Images"] [data-arriving]')
+    const canvas = tile?.querySelector<HTMLCanvasElement>('canvas[data-drawn]'), picture = tile?.querySelector('img')
+    if (!canvas || !picture) return false
+    const coarse = (from: CanvasImageSource) => {
+      const to = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d')!
+      to.drawImage(from, 0, 0, 16, 16)
+      return to.getImageData(0, 0, 16, 16).data
+    }
+    const a = coarse(canvas), b = coarse(picture)
+    return a.reduce((sum, v, i) => sum + Math.abs(v - b[i]!), 0) / a.length < 10
+  })
   await expect(tiles(page).nth(1)).toHaveAttribute('data-picture', 'ready')
   await answered(page, DONE.four)
   await expect(grid(page).locator('[data-light]')).toHaveCount(0)
@@ -148,6 +161,7 @@ test('Images: the window light moves while a picture is made, and opens onto it'
 
 test('Images: with less motion asked for, the window light rests; the grid passes the accessibility rules while it waits and when it is done', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await drawWithoutChip(page)
   await ask(page, FOUR)
   await expect(tiles(page).first().locator('[data-light]')).toBeVisible()
   expect(await tiles(page).first().evaluate(t => t.getAnimations({ subtree: true }).length)).toBe(0)

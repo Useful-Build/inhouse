@@ -24,8 +24,8 @@ interface Tile {
   picture?: { texture: WebGLTexture; since: number }
 }
 export interface LightTile {
-  /** The picture is there: the light opens onto it. */
-  arrive: (picture: HTMLImageElement) => void
+  /** The picture is there: the light opens onto it. False where the light is gone (the browser took the graphics away). */
+  arrive: (picture: HTMLImageElement) => boolean
   stop: () => void
 }
 
@@ -147,13 +147,25 @@ function start() {
         // the canvas goes and the picture itself is there.
         const fit = Math.max(w / picture.naturalWidth, h / picture.naturalHeight), cw = w / fit, ch = h / fit
         const part = await createImageBitmap(picture, (picture.naturalWidth - cw) / 2, (picture.naturalHeight - ch) / 2, cw, ch, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
-        if (tiles.get(canvas) === tile) {
-          tile.picture = { texture: texture(gl.TEXTURE0, gl.LINEAR, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, part)), since: performance.now() }
-        }
+        // A cut-out lies on its tile's own ground, as it will once the canvas goes: see-through reads as black here.
+        const flat = document.createElement('canvas')
+        flat.width = w; flat.height = h
+        const on = flat.getContext('2d', { alpha: false })
+        if (!on) throw new Error('No 2D canvas to lay the picture on.')
+        on.fillStyle = getComputedStyle(canvas.closest('li')!).backgroundColor
+        on.fillRect(0, 0, w, h)
+        on.drawImage(part, 0, 0)
         part.close()
+        if (tiles.get(canvas) === tile) {
+          tile.picture = { texture: texture(gl.TEXTURE0, gl.LINEAR, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, flat)), since: performance.now() }
+        }
       }
       return {
-        arrive(picture) { light(picture).catch((e: unknown) => { console.warn('The light could not open onto a picture:', e); drop(tile) }) },
+        arrive(picture) {
+          if (tiles.get(canvas) !== tile) return false
+          light(picture).catch((e: unknown) => { console.warn('The light could not open onto a picture:', e); drop(tile) })
+          return true
+        },
         stop: () => drop(tile),
       }
     },

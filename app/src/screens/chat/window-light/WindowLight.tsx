@@ -29,9 +29,9 @@ export function WindowLight({ n, picture, arriving, onArrived }: {
   }, [n])
   useEffect(() => {
     if (!arriving) return
-    if (picture.current) tile.current?.arrive(picture.current)
+    const opens = picture.current !== null && tile.current?.arrive(picture.current)
     // A clock and not the light's own end, for a tile where no frame is drawn (folded away, or a hidden page).
-    const id = setTimeout(onArrived, tile.current ? ARRIVE_MS + 100 : FADED_MS)
+    const id = setTimeout(onArrived, opens ? ARRIVE_MS + 100 : FADED_MS)
     return () => clearTimeout(id)
   }, [arriving, picture, onArrived])
   return (
