@@ -39,6 +39,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerH
 const show = (of: RoutineCard = card) => act(async () => root.render(createElement(RoutinePart, { card: of })))
 const fold = () => host.querySelector<HTMLButtonElement>('[data-routine-instruction] button')
 const told = () => host.querySelector('[data-routine-instruction] pre')
+const warning = () => host.querySelector('[data-hidden-characters]')
 const sw = () => host.querySelector<HTMLElement>('[role="switch"]')
 
 describe('RoutinePart', () => {
@@ -94,6 +95,31 @@ describe('RoutinePart', () => {
     fake.ctx.data.routines = [routine({ instruction: 'Count the hats.' })]
     await show({ ...card, what: 'An older saved instruction.' })
     expect(told()?.textContent).toBe('Count the hats.')
+  })
+  test.each([
+    ['a zero-width space', 'Count the socks.\u200bThen the hats.'],
+    ['a direction override', 'Count the socks.\u202eThen the hats.'],
+    ['tag characters', 'Count the socks.\u{E0041}\u{E0042}'],
+  ])('an instruction with %s is flagged with the fold closed and open, its text as stored', async (_, instruction) => {
+    fake.ctx.data.routines = [routine({ instruction })]
+    await show()
+    expect(fold()?.getAttribute('aria-expanded')).toBe('false')
+    expect(warning()?.textContent).toContain("characters you can't see")
+    await act(async () => { fold()!.click() })
+    expect(warning()).not.toBeNull()
+    expect(told()?.textContent).toBe(instruction)
+  })
+  test('a clean instruction has no warning: line breaks, tabs, accents and emoji are plain text', async () => {
+    fake.ctx.data.routines = [routine({ instruction: 'Count the socks.\r\n\t- caf\u00e9 \u2764\ufe0f' })]
+    await show()
+    expect(fold()).not.toBeNull()
+    expect(warning()).toBeNull()
+  })
+  test("the demo's own routine, made in a task, folds the person's request", async () => {
+    fake.ctx.agent.routinesExtra = [{ ...card, what: 'Every morning, count the socks.' }]
+    await show()
+    await act(async () => { fold()!.click() })
+    expect(told()?.textContent).toBe('Every morning, count the socks.')
   })
   test('no fold when the viewer isn\'t sent the instruction, or the list doesn\'t hold the routine', async () => {
     await show({ ...card, what: 'An older saved instruction.' })

@@ -15,7 +15,8 @@ export function RoutinePart({ card }: { card: RoutineCard }) {
   const ctx = useCtx()
   const go = useUi(s => s.go)
   const { S, agent: st, data } = ctx
-  const live = [...data.routines, ...st.routinesExtra].find(r => r.id === card.id)
+  // `routinesExtra` is the demo's alone: the agent there was told the person's own request (`what`).
+  const live = [...data.routines, ...st.routinesExtra.map(r => ({ ...r, instruction: r.what }))].find(r => r.id === card.id)
   const key = `r:${card.id}`
   const v = routineCardView(card, { live, on: st.toggles[key], deleted: st.routinesDeleted[card.id] === true, paused: flags(ctx).pausedEff })
   return (

@@ -49,7 +49,9 @@ Routines: the list (Wave 4)
             The sheet of a team routine has a closed fold, "What the agent was told", with its whole current instruction
             exactly as stored (plain text, never markdown; a long one wraps and scrolls inside the fold), only for the
             routine's maker and Admins: route 52 and the writes' answers send `instruction` to nobody else, and never for
-            a built-in check or a deleted routine.
+            a built-in check or a deleted routine. An instruction holding characters that draw nothing or change how it
+            reads (`argsCharProblem`) has a warning line under the fold's button, with the fold closed too, on the sheet
+            and on the task's card (`data-hidden-characters`); the text stays as stored.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
             src/screens/Routines.test.ts (the Deleted section, Restore and Remove now, the instruction's fold), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/migrations/0965.test.ts, server/api/routines.test.ts
