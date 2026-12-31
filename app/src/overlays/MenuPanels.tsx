@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetTitle } from '@/ui/sheet'
 import { keepForToast, rememberTrigger } from '../ui/dialogs'
 import { useTheme, type Theme } from '@/lib/theme'
+import { THEME_LABELS } from '@/lib/theme-labels'
 import { cn } from '@/lib/utils'
 import { signOutAction } from './account'
 import { SUPPORT_EMAIL, SUPPORT_LINE } from '../../shared/support-contact'
@@ -138,8 +139,8 @@ export function NoticesPanel({ side }: { side: 'bottom' | 'right' }) {
 /** A role as the menu names it. */
 const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 
-/** The theme's choices in the menu, named in one word each. */
-const THEMES: [Theme, string, string][] = [['light', 'Light', 'light_mode'], ['dark', 'Dark', 'dark_mode'], ['system', 'System', 'desktop_windows']]
+/** The theme's choices in the menu, in its order. */
+const THEMES: [Theme, string, string][] = [['light', THEME_LABELS.light, 'light_mode'], ['dark', THEME_LABELS.dark, 'dark_mode'], ['system', THEME_LABELS.system, 'desktop_windows']]
 
 /** One of the account menu's plain rows. */
 function AccountItem({ icon, label, onSelect }: { icon: string; label: string; onSelect: () => void }) {
@@ -180,7 +181,9 @@ export function AccountPanel({ onCloseAutoFocus }: { onCloseAutoFocus: (e: Event
       onCloseAutoFocus={onCloseAutoFocus}
       // Escape closes only this menu, not the phone drawer behind it (App's window listener).
       // Only while it's open: a closing menu still hears keys during its exit animation, and the window an item opened needs this Escape.
-      onEscapeKeyDown={e => { if (useUi.getState().pop === 'me') e.stopPropagation() }}>
+      onEscapeKeyDown={e => { if (useUi.getState().pop === 'me') e.stopPropagation() }}
+      // While a Theme choice's tooltip shows, Radix gives Escape to the tooltip alone and the line above never runs.
+      onKeyDown={e => { if (e.key === 'Escape' && useUi.getState().pop === 'me') { e.stopPropagation(); patch({ pop: null }) } }}>
       <DropdownMenuLabel className="flex items-center gap-3 px-2.5 pt-2.5 pb-3 text-foreground">
         <Avatar who={id} size={38} fontSize={13} />
         <div className="min-w-0">

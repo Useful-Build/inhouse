@@ -10,7 +10,8 @@
 // And the account menu's rows:
 //  - Contact support copies nothing and says nothing, or claims it copied;
 //  - a Member is offered an invite the server refuses, or an Admin's lands on the wrong page or loses its place on close;
-//  - a theme pick closes the menu, or a choice can't be reached from the keyboard.
+//  - a theme pick closes the menu, or a choice can't be reached from the keyboard;
+//  - Escape over a choice's tooltip also reaches the page behind, which drops what was picked there.
 import { act, createElement, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -240,10 +241,10 @@ describe("the account menu's rows", () => {
 
   test('Theme: a pick changes the theme, is marked and leaves the menu open', async () => {
     await draw()
-    expect(row('System')!.getAttribute('aria-checked')).toBe('true')
+    expect(row('Match my computer')!.getAttribute('aria-checked')).toBe('true')
     await pick('Dark')
     expect(document.documentElement.classList.contains('dark')).toBe(true)
-    expect(['Light', 'Dark', 'System'].map(n => row(n)!.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false'])
+    expect(['Light', 'Dark', 'Match my computer'].map(n => row(n)!.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false'])
     expect(useUi.getState().pop).toBe('me')
   })
 
@@ -256,7 +257,7 @@ describe("the account menu's rows", () => {
       return document.activeElement!.getAttribute('aria-label')
     }
     act(() => row('Invite a member')!.focus())
-    expect([await press('ArrowDown'), await press('ArrowDown'), await press('ArrowDown')]).toEqual(['Light', 'Dark', 'System'])
+    expect([await press('ArrowDown'), await press('ArrowDown'), await press('ArrowDown')]).toEqual(['Light', 'Dark', 'Match my computer'])
     expect([await press('ArrowLeft'), await press('ArrowLeft'), await press('ArrowLeft'), await press('ArrowRight')]).toEqual(['Dark', 'Light', 'Light', 'Dark'])
     await press('Enter')
     expect(row('Dark')!.getAttribute('aria-checked')).toBe('true')
@@ -264,5 +265,13 @@ describe("the account menu's rows", () => {
     await press(' ')
     expect(row('Light')!.getAttribute('aria-checked')).toBe('true')
     expect(useUi.getState().pop).toBe('me')
+    // Escape while a choice's tooltip shows closes the menu, and the page behind never hears it.
+    await press('ArrowRight')
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Dark')
+    const heard = vi.fn()
+    window.addEventListener('keydown', heard)
+    try { await press('Escape') } finally { window.removeEventListener('keydown', heard) }
+    expect(heard).not.toHaveBeenCalled()
+    expect(useUi.getState().pop).toBeNull()
   })
 })

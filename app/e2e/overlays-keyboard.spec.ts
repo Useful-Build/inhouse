@@ -90,7 +90,7 @@ test('Dark, by keyboard: the palette, Help, the account menu and notifications o
   // The separators are skipped, and Theme's choices are steps of their own.
   await page.keyboard.press('ArrowDown')
   await expect(menu.getByRole('menuitem', { name: 'Invite a member' })).toBeFocused()
-  for (const name of ['Light', 'Dark', 'System']) {
+  for (const name of ['Light', 'Dark', 'Match my computer']) {
     await page.keyboard.press('ArrowDown')
     await expect(menu.getByRole('menuitemradio', { name })).toBeFocused()
   }
