@@ -1,6 +1,6 @@
 // `decideCore` over every combination, not a sample (review round 1: at 100 random runs, dropping the generation check
 // from `covers` passed 1 time in 6). One grant per case, built as one that covers the action and then given exactly
-// one perturbation (another holder, the brand at either role, another account, generation, operation or scope, an old
+// one perturbation (another holder, the brand at either role, an Admin's Always allow for the workspace, another account, generation, operation or scope, an old
 // policy or ceiling revision, a higher granted role, revoked), crossed with every asker (member, admin, none), origin,
 // ceiling state, record count either side of the bulk line, `memberMay`, an effect flag, the action's policy revision,
 // the role the asker's own grant was made at, and the Allow once count either side of the nudge. The oracle is the
@@ -11,11 +11,11 @@
 // guardrail the effect's, else `bulk`, else `access`.
 import { describe, expect, it } from 'vitest'
 import { decideCore } from './decide.ts'
-import { POLICY_REV } from './policy.ts'
+import { ANY_SCOPE, POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, GrantFacts, Origin, Resolved, Verdict } from './types.ts'
 import type { Ceilings } from './test-arbitraries.ts'
 
-const PERTURBATIONS = ['none', 'holder_other', 'holder_brand_member', 'holder_brand_admin', 'account', 'gen', 'operation', 'scope', 'policy', 'role', 'ceiling', 'revoked'] as const
+const PERTURBATIONS = ['none', 'holder_other', 'holder_brand_member', 'holder_brand_admin', 'for_all', 'account', 'gen', 'operation', 'scope', 'policy', 'role', 'ceiling', 'revoked'] as const
 type Perturbation = (typeof PERTURBATIONS)[number]
 const CEILINGS = ['enabled_rev1', 'enabled_rev2', 'disabled', 'absent'] as const
 
@@ -29,6 +29,7 @@ function grantFor(p: Perturbation, r: Resolved, loweredRev: number, mineRole: 'm
     case 'holder_other': return { ...g, holder: 'member:m_other' }
     case 'holder_brand_member': return { ...g, holder: 'brand', grantedRole: 'member' }
     case 'holder_brand_admin': return { ...g, holder: 'brand', grantedRole: 'admin' }
+    case 'for_all': return { ...g, holder: 'brand', grantedRole: 'admin', scopeKey: ANY_SCOPE }
     case 'account': return { ...g, accountId: 'shopify:other' }
     case 'gen': return { ...g, accountGen: r.accountGen + 1 }
     case 'operation': return { ...g, operation: 'slack.channel.post' }
@@ -43,7 +44,7 @@ function grantFor(p: Perturbation, r: Resolved, loweredRev: number, mineRole: 'm
 /** Whether the scenario's grant covers, from its meaning: the asker's own at or below their role, or an admin's brand grant. */
 function stillCovers(p: Perturbation, asker: Asker, mineRole: 'member' | 'admin'): boolean {
   if (p === 'none') return asker.role === 'admin' || mineRole === 'member'
-  if (p === 'holder_brand_admin') return true
+  if (p === 'holder_brand_admin' || p === 'for_all') return true
   if (p === 'role') return asker.role === 'admin'
   return false
 }
@@ -77,9 +78,10 @@ describe('decideCore, every combination', () => {
           else if (asker.role === 'member' && !memberMay) want = { verdict: 'exact', guardrail: money ? 'money' : over ? 'bulk' : 'access', approver: 'admins' }
           else if (money) want = { verdict: 'exact', guardrail: 'money', approver: 'asker' }
           else if (over) want = { verdict: 'exact', guardrail: 'bulk', approver: 'asker' }
-          else if (origin === 'routine') want = { verdict: 'ask', nudge: false }
+          // No routine's own grant is drawn here, so only the workspace's Always allow covers a routine's call.
+          else if (origin === 'routine' && p !== 'for_all') want = { verdict: 'ask', nudge: false }
           else if (policyRev === POLICY_REV && stillCovers(p, asker, mineRole)) want = grantAdmits ? { verdict: 'run', grantId: g.id } : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
-          else want = { verdict: 'ask', nudge: allowOnce >= 3 }
+          else want = { verdict: 'ask', nudge: origin !== 'routine' && allowOnce >= 3 }
           expect(got, JSON.stringify({ p, askerRole, origin, c, bulkThreshold, records, memberMay, money, policyRev, mineRole, allowOnce, ceilingAdmits, grantAdmits })).toEqual(want)
           counts[got.verdict]++
           if (got.verdict === 'refuse' && got.reason === 'over_limit') counts.overLimit++

@@ -495,7 +495,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
     // The SDK's own `StructuredOutput` tool carries the run's answer (up to 256 KiB in this message), never a work row
     // or a trace step (PR 5, ask C): the value is kept once, from the terminal event, capped at 64 KiB.
     if (block.type === 'tool_use' && typeof block.name === 'string' && block.name !== STRUCTURED_OUTPUT_TOOL) {
-      const words = stepOf(block.name)
+      const words = stepOf(block.name, block.input)
       const starts = !subagent && HELPER_TOOLS.has(block.name) ? startedHelper(block) : undefined
       out.push({
         kind: 'step', label: labelOf(block, block.name, words.label), tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),

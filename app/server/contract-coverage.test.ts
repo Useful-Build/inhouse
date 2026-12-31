@@ -66,7 +66,9 @@ describe('Guardrail (failure 2)', () => {
   })
   it('the audit log says each guardrail in words, never its key', () => {
     for (const guardrail of GuardrailSchema.options) {
-      const t = auditText({ action: 'action.requested', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', operation: 'shopify.order.tag_add', verdict: 'exact', guardrail, origin: 'chat', records: 1, units: 1 }, () => null)
+      const t = auditText({ action: 'action.requested', actionId: 'ac_AAAAAAAAAAAAAAAAAAAAAA', operation: 'shopify.order.tag_add', verdict: 'exact', guardrail, origin: 'chat', records: 1, units: 1 }, () => null, () => null,
+        // Its card is stored without the reviewed mark: the only state that says a tool isn't reviewed.
+        () => true)
       expect(t.detail, guardrail).toMatch(/needs an exact approval, \S+ \S+/)
       expect(t.detail, guardrail).not.toMatch(new RegExp(`, ${guardrail}$`))
     }

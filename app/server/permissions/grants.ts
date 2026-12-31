@@ -16,7 +16,7 @@ import type { SqlValue, Stmt } from '../db/sql.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry } from '../outbox/operations/types.ts'
 import { memberHolder } from './decide.ts'
-import { POLICY_REV } from './policy.ts'
+import { ANY_SCOPE, POLICY_REV } from './policy.ts'
 import type { RevokeReason } from './policy.ts'
 import type { Resolved, RoutineRef, WriteOperationKey } from './types.ts'
 
@@ -196,6 +196,57 @@ export function liveGrant(db: D1Database, key: { holder: string; accountId: stri
   ))
 }
 
+// ---------- an Admin's Always allow for a built-in change (route 151) ----------
+
+/** The workspace's Always allow, as SQL on `permission_grants` aliased `g` (decide.ts `holdsForAll`). */
+const FOR_ALL = `g.holder = 'brand' AND g.scope_key = '${ANY_SCOPE}' AND g.routine_id IS NULL`
+
+/** The operations the workspace always allows now. */
+export async function alwaysAllowed(db: D1Database): Promise<ReadonlySet<string>> {
+  return new Set((await all<{ operation: string }>(db, stmt(`SELECT g.operation FROM permission_grants g WHERE ${FOR_ALL} AND ${CURRENT}`, POLICY_REV))).map(r => r.operation))
+}
+
+/** What a ceiling change does to the workspace's Always allow: `end` it, `move` the standing one's limits, or `start` one for a connection. */
+export type AlwaysChange = { do: 'end' } | { do: 'move' } | { do: 'start'; accountId: string; accountGen: number; perDay: number }
+
+/**
+ * The workspace's Always allow for one operation, in the batch of the ceiling change it goes with and after it. Its limits
+ * are always the ceiling's as they are now: a change of limits moves the standing one's rather than making another, so an
+ * action already going out under it isn't sent back to wait. `when`: that ceiling change was applied.
+ */
+export function workspaceAlwaysStmts(operation: WriteOperationKey, change: AlwaysChange, when: Exists, at: At): Stmt[] {
+  if (change.do === 'move') {
+    return [stmt(
+      `UPDATE permission_grants SET (per_day, units_max, ceiling_rev) = (SELECT per_day_max, units_max, lowered_rev FROM permission_ceiling WHERE operation = permission_grants.operation), rev = rev + 1
+       WHERE holder = 'brand' AND operation = ? AND scope_key = ? AND routine_id IS NULL AND revoked_at_ms IS NULL AND EXISTS (${when.sql})`,
+      operation, ANY_SCOPE, ...when.params,
+    )]
+  }
+  const ended = revokeWhere(`holder = 'brand' AND operation = ? AND scope_key = ? AND routine_id IS NULL`, [operation, ANY_SCOPE], change.do === 'end' ? 'removed' : 'superseded', at, when)
+  if (change.do === 'end') return ended
+  const id = newPermissionId()
+  const stamp = writeStamp(at.requestId)
+  return [
+    ...ended,
+    stmt(
+      `INSERT INTO permission_grants (id, holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day,
+         units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, granted_at_ms, stamp)
+       SELECT ?, 'brand', NULL, ca.account_id, ca.connected_at_ms, c.operation, '{}', ?, c.per_day_max, c.units_max, ?, ?, 'admin', c.lowered_rev, NULL, ?, ?
+       FROM permission_ceiling c JOIN connector_accounts ca ON ca.account_id = ? AND ca.connected_at_ms = ?
+         AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms)
+       WHERE c.operation = ? AND c.enabled = 1 AND EXISTS (${when.sql})`,
+      id, ANY_SCOPE, POLICY_REV, at.actorId, at.nowMs, stamp, change.accountId, change.accountGen, operation, ...when.params,
+    ),
+    lineWhere(
+      {
+        atMs: at.nowMs, actorId: at.actorId, targetId: id, requestId: at.requestId,
+        args: { action: 'permission.granted', permissionId: id, operation, accountId: change.accountId, scopeKey: ANY_SCOPE, holder: 'brand', perDay: change.perDay },
+      },
+      { sql: 'SELECT 1 FROM permission_grants WHERE id = ? AND stamp = ?', params: [id, stamp] },
+    ),
+  ]
+}
+
 // ---------- lapses, written in the batch of the change that causes them ----------
 
 /**
@@ -329,13 +380,14 @@ export function permissionOf(r: ListRow, viewer: Viewer): Permission {
   }
 }
 
+// The workspace's Always allow isn't listed: it's a level, shown and changed on the connector's page, as a tool server's is.
 const LIST = `SELECT g.*, nc.name AS channel_name, lc.per_day_max AS ceiling_per_day_max, lc.units_max AS ceiling_units_max,
     sa.operation AS source_operation, sa.args_json AS source_args, sa.scope_key AS source_scope_key, rt.name AS routine_name FROM permission_grants g
   JOIN permission_ceiling lc ON lc.operation = g.operation
   LEFT JOIN routines rt ON rt.id = g.routine_id
   LEFT JOIN outbox_actions sa ON sa.id = g.source_action
   LEFT JOIN notify_channels nc ON nc.channel_id = json_extract(g.scope_json, '$.channelId') AND nc.removed_at_ms IS NULL
-  WHERE ${CURRENT}`
+  WHERE NOT (${FOR_ALL}) AND ${CURRENT}`
 
 /** An active brand person of this role, as a statement condition (the actor checked inside the write). */
 const ACTIVE_PERSON = "SELECT 1 FROM members WHERE id = ? AND kind = 'person' AND status = 'active' AND role = ?"
@@ -365,7 +417,7 @@ export function permissionStore({ db, hook = s => s }: { db: D1Database; hook?: 
 
     /**
      * Removes a live grant at `ifRev`: its holder, or an active admin (checked in the statement, so a role lowered in
-     * between refuses). One batch with its `permission.revoked` line. A grant the viewer may not see is `not_found`.
+     * between refuses), never the workspace's level (route 151's alone). One batch with its `permission.revoked` line. A grant the viewer may not see is `not_found`.
      */
     async remove(input: { id: string; ifRev: number }, viewer: Viewer, at: At): Promise<RemoveOutcome> {
       const stamp = writeStamp(at.requestId)
@@ -375,7 +427,7 @@ export function permissionStore({ db, hook = s => s }: { db: D1Database; hook?: 
       const [change] = await runBatch(db, [
         stmt(
           `UPDATE permission_grants SET revoked_at_ms = ?, revoked_by = ?, revoke_reason = 'removed', rev = rev + 1, stamp = ?
-           WHERE id = ? AND rev = ? AND revoked_at_ms IS NULL
+           WHERE id = ? AND rev = ? AND revoked_at_ms IS NULL AND scope_key <> '${ANY_SCOPE}'
              AND (holder = ? OR EXISTS (${ACTIVE_PERSON}))`,
           at.nowMs, at.actorId, stamp, input.id, input.ifRev, memberHolder(viewer.memberId), viewer.memberId, 'admin',
         ),

@@ -47,7 +47,7 @@ export const rivieraFiles = (call: number, count: number) => Array.from({ length
   bytes: RIVIERA_BYTES[i % 10]!, path: `/library/riviera-${(i % 10) + 1}.webp`, image: { call: `demo_${call}`, n: i + 1, model: 'Muse Image 2.0', width: 640, height: 640 },
 }))
 /** The sizes of answer the demo makes, each a call of its own. */
-export const RIVIERA_CALLS = [4, 10, 1] as const
+export const RIVIERA_CALLS = [4, 10, 1, 2] as const
 
 /** The purchase order a low stock card's fix makes (mock-fixes.ts), as the product writes one (server/stock/order-file.ts). */
 export const ORDER_FILE: DemoFile = {

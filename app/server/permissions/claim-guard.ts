@@ -15,6 +15,7 @@
 //    units, and an unreleased use row for this action and revision. Stage 2 S-41: a routine's row only under a grant
 //    for the row's own routine at the row's instruction digest, the routine not deleted (a changed instruction revokes
 //    the grant in the routine's own write, routines/store.ts); any other row only under a person's grant (no routine).
+//    An Admin's Always allow for the workspace (decide.ts `holdsForAll`) covers any scope and origin.
 //    The row must carry `routine_id` and `instruction_sha` (0895); or (b) no grant:
 //    the approver is still an active person whose role may do the operation; for an admins card, still an active admin
 //    (an admin demoted or removed during the hold stops the claim); or (c) a switch row (decision 0033): no grant, a
@@ -29,7 +30,7 @@ import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 import { onCeiling } from '../outbox/operations/types.ts'
 import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
 import { membersApproveSql } from './members-approve.ts'
-import { POLICY_REV, SWITCH_APPROVER } from './policy.ts'
+import { ANY_SCOPE, POLICY_REV, SWITCH_APPROVER } from './policy.ts'
 
 const list = (n: number) => Array.from({ length: n }, () => '?').join(', ')
 /** `col IN (...)` over a possibly empty list (SQLite takes `IN ()`, but say what's meant). */
@@ -76,11 +77,12 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
         JOIN permission_ceiling gc ON gc.operation = g.operation AND gc.enabled = 1
         JOIN members gm ON gm.id = ${a}.asked_by
         WHERE g.id = ${a}.grant_id AND g.revoked_at_ms IS NULL AND g.account_id = ${a}.account_id
-          AND g.account_gen = ${a}.account_gen AND g.operation = ${a}.operation AND g.scope_key = ${a}.scope_key
+          AND g.account_gen = ${a}.account_gen AND g.operation = ${a}.operation
           AND g.ceiling_rev = gc.lowered_rev AND g.policy_rev = ?
           AND ${a}.records <= gc.bulk_threshold AND ${a}.units <= g.units_max
-          AND (CASE WHEN ${a}.origin = 'routine'
-            THEN g.routine_id IS NOT NULL AND g.routine_id = ${a}.routine_id AND g.instruction_sha = ${a}.instruction_sha
+          AND (CASE WHEN g.holder = 'brand' AND g.scope_key = '${ANY_SCOPE}' AND g.routine_id IS NULL THEN 1
+            WHEN g.scope_key <> ${a}.scope_key THEN 0
+            WHEN ${a}.origin = 'routine' THEN g.routine_id IS NOT NULL AND g.routine_id = ${a}.routine_id AND g.instruction_sha = ${a}.instruction_sha
               AND EXISTS (SELECT 1 FROM routines rt WHERE rt.id = g.routine_id AND rt.deleted_at_ms IS NULL)
             ELSE g.routine_id IS NULL END)
           AND ((g.holder = 'member:' || ${a}.asked_by AND (gm.role = 'admin' OR g.granted_role = 'member'))

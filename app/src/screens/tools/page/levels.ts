@@ -298,10 +298,13 @@ export function addedLine(rows: readonly Pick<PermRow, 'added'>[], name: string)
   return `${n === 1 ? '1 action is' : `${n} actions are`} new since ${name} was connected. Inhouse asks first, even to read, until an admin changes ${n === 1 ? 'it' : 'them'}.`
 }
 
+/** What a toast says of one action, and of several, set to a level. */
+export const LEVEL_SAID: Readonly<Record<Level, readonly [one: string, many: string]>> = { allow: ['is always allowed', 'are always allowed'], approve: ['asks first', 'ask first'], blocked: ['is blocked', 'are blocked'] }
+
 /** The toast once every change is saved. Changes to different levels are an undo of a group that was Mixed. */
 export function savedToast(changes: readonly Change[]): string {
   if (changes.some(c => c.level !== changes[0]!.level)) return `${changes.length} actions are back to what they were.`
-  const [one, many] = { allow: ['is always allowed', 'are always allowed'], approve: ['asks first', 'ask first'], blocked: ['is blocked', 'are blocked'] }[changes[0]!.level]!
+  const [one, many] = LEVEL_SAID[changes[0]!.level]
   return changes.length === 1 ? `${changes[0]!.row.title} ${one}.` : `${changes.length} actions ${many}.`
 }
 

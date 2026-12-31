@@ -659,13 +659,21 @@ Tools: Shopify's page lists each tool (route 152)
             from the Shopify pack's data (`shared/packs/ecommerce-shopify/pack.ts`, checked against the hub's read
             tools) and the writes are the pack's operations with the ceiling's state and limits, off with the suggested
             values until an Admin turns one on. A read says Always allow; its other two levels are held back and say
-            so. A write's level is the ceiling's `enabled` (route 151): on is Ask first, off is Block. Blocking asks first
-            ("Block "{title}"?") and then says "{title} is blocked.", with no Undo (the auto-approvals under it are
-            removed for good); Ask first saves at once ("{title} asks first.") and has Undo. The words beside the levels
-            and Overview's line say "unless someone's auto-approval covers it". Its tooltip says when it asks: first, unless someone's auto-approval covers it, or every time for a
-            change that always asks. Always allow is held back with why: a person turns it on from an approval card for
-            one kind of change, and
-            a change that moves money or reaches a customer always asks. The group's switch sets every write that isn't
+            so. A write has the same three levels as a tool server's action, set by an Admin for the whole workspace (route
+            151): off is Block, on is Ask first, and on with `always` is Always allow. Always allow asks first ("Always allow
+            "{title}"?", or "Always allow 6 actions?" for the group), then it runs without a card for everyone, routines
+            included, up to its daily limit; more at once than its limit still asks. It's a permission the brand holds on
+            every scope of that change (`server/permissions/grants.ts` `workspaceAlwaysStmts`), so it isn't listed on
+            Auto-approvals; it stays when a limit changes, and ends with Ask first, Block or a store connected anew. Six can
+            take it: add and remove order tags, create draft orders, add stock, stop and allow overselling. The other six
+            always ask (refunds, removing stock, pausing and resuming selling, holding an order and releasing it): their
+            Always allow is held back with why ("It moves money and it reaches a customer, so it always asks"), by the
+            operation's effects, which the server checks when it's set (400) and `decideCore` before any permission. Blocking
+            asks first ("Block "{title}"?") and then says "{title} is blocked.", with no Undo (the auto-approvals under it are
+            removed for good); the other levels say so ("{title} asks first.", "{title} is always allowed.") and have Undo. The words beside the levels
+            and Overview's line say "unless someone's auto-approval covers it": a person's own Always allow from an approval
+            card still runs its one kind of change at Ask first. With no store connected Always allow is refused ("Connect
+            the tool first, then set this to Always allow."). The group's switch sets every write that can take the level and isn't
             there yet, one after the other, stops at the first refusal and says how many it set, and reads Mixed when they differ. While the tool
             is paused or not connected every row says that (Paused, Off, Not yet) in place of its level. "Edit limits"
             opens the form under the row ("Action limits, on each tool's page" in settings.md); route 151 still refuses a Member; a stale change shows the row as it is now;
@@ -673,8 +681,10 @@ Tools: Shopify's page lists each tool (route 152)
             the agent can read it
   Covered:  e2e/pages-polish.spec.ts (both tabs, the seventeen rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
-            resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch read back, a
-            Member's switch refused), e2e/api/matrix.spec.ts through e2e/api/cases.ts, server/api/tool-list.test.ts,
+            resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch and
+            Always allow read back, a Member's refused, and one that always asks refused),
+            server/outbox/workspace-always.test.ts (it runs with no card and is sent, what still asks, what ends it),
+            src/screens/tools/page/ShopifyPermissions.test.ts, e2e/api/matrix.spec.ts through e2e/api/cases.ts, server/api/tool-list.test.ts,
             server/auth/matrix.test.ts, server/freeze/routes.test.ts, hub/packs/ecommerce-shopify/tools.test.ts (the
             page's reads are the agent's read tools), src/agent/mock.questions-ceiling.test.ts (the demo's list),
             e2e/visual.spec.ts (act-tool-shopify, act-tool-shopify-permissions)

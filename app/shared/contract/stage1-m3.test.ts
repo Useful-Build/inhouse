@@ -127,7 +127,7 @@ describe('the ceiling (6)', () => {
   const values = { enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 }
   const row = {
     ...values, operation: 'shopify.order.tag_add', title: 'Add tags to orders', description: 'Adds 1 to 5 tags to up to 100 orders.', tool: 'Shopify',
-    measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person', suggested: { perDayMax: 200, unitsMax: 100 }, rev: 3, updatedAt: at, updatedBy: 'm_team',
+    measure: { kind: 'count', label: 'orders' }, applies: { perDay: true, batch: true }, guardrails: [], approverKind: 'person', suggested: { perDayMax: 200, unitsMax: 100 }, always: false, rev: 3, updatedAt: at, updatedBy: 'm_team',
   }
   it('lists every operation, with a row or without one yet', () => {
     expect(CeilingListSchema.safeParse({ items: [row], can: { edit: false } }).success).toBe(true)

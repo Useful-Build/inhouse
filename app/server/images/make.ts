@@ -55,7 +55,11 @@ const RENEW_EVERY_MS = 20_000
 const ANSWER_MAX_BYTES = 48 * 1024 * 1024
 
 /** Whose turn it is. `signal` aborts when the agent's request is closed (a Stop). */
-export interface ImageRun { chatId: string; turnId: string; requestId?: string; signal?: AbortSignal }
+export interface ImageRun {
+  chatId: string; turnId: string; requestId?: string; signal?: AbortSignal
+  /** The call said its pictures are material for a file of this answer: the chat is told so, and holds no place for them. */
+  forFile?: true
+}
 /**
  * `references` and `mask`: a Library file's id, an attachment's, or the `outputs/` path of a file this turn's agent wrote
  * (the runner sends that file just before the call, runner/src/session/make-image.ts).
@@ -432,7 +436,7 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
     /** Tells the chat how the call's pictures stand, one word after another. The pictures don't depend on it. */
     const note = () => {
       const notMade = notMadeOf(places, out.failed)
-      noted = noted.then(() => d.rpc.imagesNoted(turnId, { call: callId, count: places.length, ...work.shape, notMade }))
+      noted = noted.then(() => d.rpc.imagesNoted(turnId, { call: callId, count: places.length, ...work.shape, notMade, ...(run.forFile === true ? { forFile: true as const } : {}) }))
         .catch((e: unknown) => d.log({ event: 'image_note_failed', error: safeError(e) }))
       return noted
     }
