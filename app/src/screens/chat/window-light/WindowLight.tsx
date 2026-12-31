@@ -29,10 +29,12 @@ export function WindowLight({ n, picture, arriving, onArrived }: {
   }, [n])
   useEffect(() => {
     if (!arriving) return
-    const opens = picture.current !== null && tile.current?.arrive(picture.current)
-    // A clock and not the light's own end, for a tile where no frame is drawn (folded away, or a hidden page).
-    const id = setTimeout(onArrived, opens ? ARRIVE_MS + 100 : FADED_MS)
-    return () => clearTimeout(id)
+    let id: ReturnType<typeof setTimeout> | undefined, gone = false
+    // A clock from when the light begins to open, and not its own end, for a page that's hidden and draws no frame.
+    const wait = (opens: boolean) => { if (!gone) id = setTimeout(onArrived, opens ? ARRIVE_MS + 100 : FADED_MS) }
+    if (picture.current && tile.current) void tile.current.arrive(picture.current).then(wait)
+    else wait(false)
+    return () => { gone = true; clearTimeout(id) }
   }, [arriving, picture, onArrived])
   return (
     <span aria-hidden="true" data-light className="window-light"><Windows /><canvas ref={canvas} /></span>

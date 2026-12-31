@@ -24,8 +24,9 @@ interface Tile {
   picture?: { texture: WebGLTexture; since: number }
 }
 export interface LightTile {
-  /** The picture is there: the light opens onto it. False where the light is gone (the browser took the graphics away). */
-  arrive: (picture: HTMLImageElement) => boolean
+  /** The picture is there: the light opens onto it. True once it begins to, as making the picture ready takes a slow machine a
+   *  while; false where it can't (a tile folded away, or the browser took the graphics away). */
+  arrive: (picture: HTMLImageElement) => Promise<boolean>
   stop: () => void
 }
 
@@ -141,12 +142,14 @@ function start() {
       tiles.set(canvas, tile)
       sizes.observe(canvas); onScreen.observe(canvas)
       const light = async (picture: HTMLImageElement) => {
+        if (tiles.get(canvas) !== tile) return false
         const w = Math.round(tile.width * sharpness(SHARPEST)), h = Math.round(tile.height * sharpness(SHARPEST))
-        if (!w || !h) return
+        if (!w || !h) return false
         // The part of the picture its tile will show (`object-fit: cover`), at the tile's own size, so nothing moves when
         // the canvas goes and the picture itself is there.
         const fit = Math.max(w / picture.naturalWidth, h / picture.naturalHeight), cw = w / fit, ch = h / fit
         const part = await createImageBitmap(picture, (picture.naturalWidth - cw) / 2, (picture.naturalHeight - ch) / 2, cw, ch, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
+        if (tiles.get(canvas) !== tile) return false
         // A cut-out lies on its tile's own ground, as it will once the canvas goes: see-through reads as black here.
         const flat = document.createElement('canvas')
         flat.width = w; flat.height = h
@@ -156,16 +159,11 @@ function start() {
         on.fillRect(0, 0, w, h)
         on.drawImage(part, 0, 0)
         part.close()
-        if (tiles.get(canvas) === tile) {
-          tile.picture = { texture: texture(gl.TEXTURE0, gl.LINEAR, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, flat)), since: performance.now() }
-        }
+        tile.picture = { texture: texture(gl.TEXTURE0, gl.LINEAR, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, flat)), since: performance.now() }
+        return true
       }
       return {
-        arrive(picture) {
-          if (tiles.get(canvas) !== tile) return false
-          light(picture).catch((e: unknown) => { console.warn('The light could not open onto a picture:', e); drop(tile) })
-          return true
-        },
+        arrive: picture => light(picture).catch((e: unknown) => { console.warn('The light could not open onto a picture:', e); drop(tile); return false }),
         stop: () => drop(tile),
       }
     },
