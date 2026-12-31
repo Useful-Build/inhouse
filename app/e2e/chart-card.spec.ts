@@ -188,3 +188,18 @@ test('Chart card: table, Copy CSV, Code, Enlarge, Save PNG and the failed card',
   await expect(failed.getByRole('region', { name: 'Chart source' })).toContainText('Damaged,n/a')
   await expect(failed.locator('svg[role="img"]')).toHaveCount(0)
 })
+
+test('Chart card: in a narrow card, as beside an open file, every button stays inside it', async ({ page }) => {
+  await ask(page)
+  const bar = card(page, BAR)
+  await drawnAs(bar, 'bar')
+  // The width the card has in a 1440 px window with a file open beside the chat.
+  await bar.evaluate(el => { (el as HTMLElement).style.width = '274px' })
+  const box = (await bar.boundingBox())!
+  expect(box.width).toBe(274)
+  for (const name of ['Copy CSV', 'Save PNG', 'Enlarge', 'Code']) {
+    const button = (await bar.getByRole('button', { name }).boundingBox())!
+    expect(button.x, `${name} starts inside the card`).toBeGreaterThanOrEqual(box.x)
+    expect(button.x + button.width, `${name} ends inside the card`).toBeLessThanOrEqual(box.x + box.width)
+  }
+})
