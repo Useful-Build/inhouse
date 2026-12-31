@@ -167,7 +167,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
   const me = userName(ctx)
   const personal = personalSheetLine(r, me)
   const heading = useSheetHeading(chatId)
-  const next = locked ? `Starts in ${STAGE_TAGS[r.need]}` : paused ? 'Paused with your Inhouse agent' : on ? fmtNextRun(r.next, display()) : "Off. It won't run until you turn it on."
+  const next = locked ? `Starts in ${STAGE_TAGS[r.need]}` : !on ? "Off. It won't run until you turn it on." : paused ? 'Paused with your Inhouse agent' : fmtNextRun(r.next, display())
   const stepsOf = (l: { trace?: string }) => (l.trace && traceOf(l.trace) ? l.trace : undefined)
   // The steps window opens once the sheet has closed, so the address's move doesn't close it again.
   const steps = (trace: string) => closeRoutine(() => openTrace(trace))
