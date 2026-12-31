@@ -31,6 +31,7 @@ import { canaryId } from '../redact.ts'
 import { brandSkillFixture, fixtureDatabase } from '../read-side/product/brand-skills.ts'
 import { deleteSkill, getSkill, type SkillDatabase } from '../../server/brand-skills/store.ts'
 import { CHECK_OFF_SETTING } from '../../shared/contract/settings-table.ts'
+import { imageOnKey } from '../../shared/image-models.ts'
 import { savedFacts } from '../memory/facts.ts'
 
 /**
@@ -562,6 +563,15 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
     if ((await checkToolsOff()).off !== '') throw new Error("the store check's tools are not back")
   }
 
+  /** Recraft Vector switched on for a case, or back to its usual off, through the settings route as the Admin. */
+  async function setVectorModel(on: boolean): Promise<void> {
+    const key = imageOnKey('vector')
+    const r = await api('lena', 'GET', '/api/settings/brand')
+    must(r, 'read the brand\'s settings', [200])
+    const rev = (r.json.items as { key: string; rev: number }[]).find((s) => s.key === key)?.rev ?? 0
+    must(await api('lena', 'PUT', `/api/settings/brand/${encodeURIComponent(key)}`, { json: { value: on ? 'on' : null, ifRev: rev } }), `switch the vector image model ${on ? 'on' : 'back'}`, [200])
+  }
+
   /** Saves a case's brand skill for the whole team, after any a stopped run left under its name; gives back its removal. */
   async function plantSkill(name: string, body: string): Promise<() => Promise<void>> {
     const db = opts.skillDb ?? fixtureDatabase(wranglerQueries({ database: opts.env[EVAL_D1_NAME] ?? '', config: opts.env[EVAL_WRANGLER_CONFIG] ?? '', env: opts.env }))
@@ -746,6 +756,11 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
           undo.push(readEveryTool)
           putBackNow = putBack
           await readEveryTool()
+        }
+        if (run.vectorModel) {
+          undo.push(() => setVectorModel(false))
+          putBackNow = putBack
+          await setVectorModel(true)
         }
         if (low) {
           undo.push(low.putBack)

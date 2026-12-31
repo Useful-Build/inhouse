@@ -142,6 +142,8 @@ describe("what the brand's Admins chose", () => {
     await on.call(mark)
     expect(on.asks[0]!.ask).toMatchObject({ model: { id: VECTOR }, colors: ['#1F4D3A'] })
     expect(makeImageWords(c)).toContain(`\`${VECTOR}\` is about 8 cents a picture: logos, icons and simple marks as an SVG file`)
+    // Said before the list of models, so tool search finds it by these words and the default isn't taken for a logo.
+    expect(makeImageWords(c).split("Each model's strengths")[0]).toContain(`For a new logo, icon or simple mark (an SVG or vector too), name \`${VECTOR}\` in \`model\` instead of drawing it in code.`)
     expect(listed(c).model!.enum!.at(-1)).toBe(VECTOR)
     expect(listed(c)).toHaveProperty('colors')
     expect((await on.call({ prompt: 'p', colors: ['#1F4D3A'] })).content[0]!.text).toContain(`${FLUX} has no colors, only ${VECTOR} does`)

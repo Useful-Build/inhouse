@@ -675,7 +675,9 @@ Chat: pictures the agent makes
             type its bytes are (.png, .jpg, .webp, .svg), whatever was asked for: neither Nano Banana nor the cut-out can be asked for one. Recraft V4.1 Vector (off
             until an Admin turns it on) makes SVG files: each is cleaned before it's saved (no script, event handler, outside address or
             foreignObject), shows in the grid, the viewer and the Library from the Library's script-free preview route at
-            its own shape; an SVG from any other model, or over 5 MiB, isn't kept
+            its own shape; an SVG from any other model, or over 5 MiB, isn't kept. Once it's on, asking for a logo, an icon or
+            a simple mark goes to it; while it's off, the agent writes an SVG itself
+            only when they ask for an SVG, and says a model they named is off and that an Admin can turn it on
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts (also that
             no stylesheet rule starts Edit's word out unseen),
@@ -713,7 +715,7 @@ Chat: pictures the agent makes
             most often in the same answer (the agent is told to ask once more at once, so that answer shows the empty
             place and the picture), and in an earlier answer when it was fetched later. Every such place asks by the
             name the picture now has and the agent is told that name is already here, so it shouldn't buy another
-            unasked, but the place itself doesn't change. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how close Recraft Vector keeps to the colors it's given and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
+            unasked, but the place itself doesn't change. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, whether a live agent picks Recraft Vector for a logo (evals/images I12, paid, not run yet), how close Recraft Vector keeps to the colors it's given and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
             are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. Any other tool's step keeps its words on the status line until the answer's next step, words or live state:
