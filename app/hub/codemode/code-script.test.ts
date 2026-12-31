@@ -1,6 +1,7 @@
 // code_run's Dynamic Worker code. Failure modes:
-// - the id depends on anything but the code (a scope, which tools exist, a time): billed twice, or the cache serves
-//   other code;
+// - the id depends on anything but the acting person and the code (a run, which tools exist, a time): billed twice, or
+//   the cache serves other code;
+// - two people, or a person and nobody, get one id for the same code: their runs share a sandbox;
 // - the WorkerCode gets network or anything in env, or its wrapper names a tool, a connection or anything per call;
 // - the wrapper changes without a version bump (a warm isolate would serve the old wrapper under the same id).
 import { createHash } from 'node:crypto'
@@ -10,16 +11,27 @@ import { describe, expect, it } from 'vitest'
 import { CODE_WRAPPER, CODE_WRAPPER_VERSION, codeScriptId, codeUserModule, codeWorkerCode } from './script'
 import { COMPATIBILITY_DATE } from './caps'
 
-const reference = (code: string) => `cr1-${createHash('sha256').update(`code_run\n${CODE_WRAPPER_VERSION}\n${code}`, 'utf8').digest('hex')}`
+const reference = (code: string, person: string | undefined) => `cr1-${createHash('sha256').update(`code_run\n${CODE_WRAPPER_VERSION}\n${person === undefined ? 'null' : JSON.stringify(person)}\n${code}`, 'utf8').digest('hex')}`
+
+const person = fc.option(fc.string({ minLength: 1 }), { nil: undefined })
 
 describe('codeScriptId', () => {
-  test.prop([fc.string({ unit: 'binary' })])('is the SHA-256 of `code_run`, the version and the code; stable', async code => {
-    expect(await codeScriptId(code)).toBe(reference(code))
+  test.prop([fc.string({ unit: 'binary' }), person])('is the SHA-256 of `code_run`, the version and the code; stable', async (code, as) => {
+    expect(await codeScriptId(code, as)).toBe(reference(code, as))
   })
 
   test.prop([fc.string(), fc.nat(), fc.string({ minLength: 1, maxLength: 1 })])('codes one character apart get two ids', async (code, at, ch) => {
     const i = Math.min(at, code.length)
-    expect(await codeScriptId(code.slice(0, i) + ch + code.slice(i))).not.toBe(await codeScriptId(code))
+    expect(await codeScriptId(code.slice(0, i) + ch + code.slice(i), 'm-1')).not.toBe(await codeScriptId(code, 'm-1'))
+  })
+
+  it('the same code gets one id per person, and one more for runs with no person', async () => {
+    // A member called `null`, and code that begins with a person's line, read as neither no person nor that person.
+    const pairs: [code: string, as: string | undefined][] = [
+      ['return 1', undefined], ['return 1', 'm-1'], ['return 1', 'm-2'], ['return 1', 'null'],
+      ['"m-1"\nreturn 1', undefined], ['return 1', 'm-1"\nreturn 1'],
+    ]
+    expect(new Set(await Promise.all(pairs.map(([code, as]) => codeScriptId(code, as)))).size).toBe(pairs.length)
   })
 })
 

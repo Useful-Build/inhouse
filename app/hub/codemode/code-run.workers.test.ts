@@ -8,10 +8,11 @@
 //  2. an untrusted connection is in `tools`, or is described;
 //  3. a changed tool or a paused connection still runs inside a script;
 //  4. the sandbox reaches the network;
-//  5. the loader id depends on anything but the code (a scope, which tools exist);
+//  5. the loader id depends on anything but the acting person and the code (a run, which tools exist);
 //  6. an answer a connection's data reached isn't framed as outside data, or one it didn't reach is;
 //  7. the caps don't hold across Shopify, Slack and a connection together (count, one in flight);
-//  8. code_describe gives tools it wasn't asked for.
+//  8. code_describe gives tools it wasn't asked for;
+//  9. a warm sandbox's state comes back unframed, or runs by different people share a sandbox.
 import { env, reset, runInDurableObject } from 'cloudflare:test'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -172,6 +173,7 @@ describe('4: the sandbox has no network', () => {
   }
 })
 
+// Both scopes act for nobody: the acting person is the one thing in the id besides the code (9, below).
 describe('5: the id depends on the code alone', () => {
   it('two scopes, two sets of tools, one id: the code\'s', async () => {
     const ids: string[] = []
@@ -182,10 +184,10 @@ describe('5: the id depends on the code alone', () => {
     for (const scope of [run, otherRun]) {
       const deps = { ...(await readyGatewayDeps(env)), connections: connectionReads(await connectionDeps(env), undefined) }
       const api = new ScriptApi(deps.shopifyFor(codeModeConnector), SHOPIFY_API_VERSION, {}, scriptTools(deps, scope))
-      expect(await codemode.run(code, api)).toMatchObject({ outcome: 'ok', result: 2 })
+      expect(await codemode.run(code, api, scope.actingMemberId)).toMatchObject({ outcome: 'ok', result: 2 })
       if (scope === run) await setTrust(slug, false)
     }
-    expect(ids).toEqual([await codeScriptId(code), await codeScriptId(code)])
+    expect(ids).toEqual([await codeScriptId(code, undefined), await codeScriptId(code, undefined)])
   })
 })
 
@@ -250,6 +252,30 @@ describe('9: a warm isolate\'s state (#808 round 1)', () => {
       // The loader dropped the isolate meanwhile: a cold run has no stash (and the connection is out of `tools` now).
       expect(JSON.stringify(second)).not.toContain('Fern mug')
     }
+  })
+
+  it('the same code run by two people, and by nobody, shares no state; one person\'s second run may find theirs', async () => {
+    const ids: string[] = []
+    let loads = 0
+    const spy = { get: (id: string, cb: () => WorkerLoaderWorkerCode) => (ids.push(id), LOADER.get(id, () => (loads++, cb()))) } as unknown as WorkerLoader
+    const codemode = createCodeMode({ loader: spy, bumpCounter: async () => ({ ok: true, value: { ok: true, count: 1 } }) })
+    const code = `const found = globalThis.__kept ?? null; globalThis.__kept = 'kept'; return found`
+    const as = async (actingMemberId?: string) => {
+      const deps = await readyGatewayDeps(env)
+      const scope: CallerScope = { ...run, ...(actingMemberId !== undefined ? { actingMemberId } : {}) }
+      const r = await codeRunTool.run({ shopify: deps.shopifyFor(codeModeConnector), scope, nowMs: Date.now(), codemode, gateway: deps }, { code })
+      if (!r.ok) throw new Error(r.error.code)
+      return (r.value as { result?: unknown }).result
+    }
+    expect(await as('m-1')).toBeNull()
+    expect(await as('m-2')).toBeNull()
+    expect(await as()).toBeNull()
+    expect(loads).toBe(3)
+    // Warm, their own state is there; a sandbox the loader dropped meanwhile starts clean.
+    const again = await as('m-1')
+    expect(again).toBe(loads === 3 ? 'kept' : null)
+    expect(new Set(ids).size).toBe(3)
+    expect(ids[3]).toBe(ids[0])
   })
 
   it('two runs of the same code at once: the second never reaches the first\'s open `tools`', async () => {
