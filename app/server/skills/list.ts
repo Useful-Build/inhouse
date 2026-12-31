@@ -50,27 +50,19 @@ const EXAMPLES: Readonly<Record<string, readonly [Example, Example, Example]>> =
 }
 
 /**
- * When each of our skills last changed (`updatedAt` on routes 79 and 84), and the SHA-256 of the SKILL.md it ships. build-support/skills.test.ts fails when a SKILL.md changes without both here, or a skill
- * has no entry.
+ * When each of our skills last changed (`updatedAt` on routes 79 and 84), and the SHA-256 of the SKILL.md it ships: one
+ * file a skill in `changes/`, named as the skill, so two changes to two skills never edit the same lines.
+ * build-support/skills.test.ts fails when a SKILL.md changes without both in its file, or a skill has no file.
  */
-export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = {
-  pdf: { changedOn: '2026-12-29', sha256: '6c21adddb5af4f9087147d2c6341695f27651e157c331f7ea5a03f0cbe8ed09d' },
-  word: { changedOn: '2026-12-29', sha256: '0c8109f3af2bec385884056c8c393a911550a449b225606e156b480106a53c60' },
-  spreadsheet: { changedOn: '2026-12-29', sha256: '86058fbd60b8c79097497a0eb02875b16ff3487452038cb60a827f1a1ee3ed05' },
-  slides: { changedOn: '2026-12-29', sha256: 'd1d71fdf89cd3e746bd11c0d97db1742651b42fef28ba3cafb639bfc597bde97' },
-  'skill-creator': { changedOn: '2026-12-29', sha256: '96d3824bf9c7e026c8934126523c1f4b591a9b0a1e1ebb6f48ae095d9abbf8b4' },
-  'about-inhouse': { changedOn: '2026-12-30', sha256: 'd0b76b76b81ec73f2cb44704419b137ad4f17c22e41af4f0627b3995986d1158' },
-  'skill-scanner': { changedOn: '2026-12-28', sha256: 'c3115e1809fc6b6a51eb13d43594027ae834bbe5c12e522108aa2f858fbfea64' },
-  'brand-writing': { changedOn: '2026-12-28', sha256: 'afa3da9bfd9142102d4d6b14ec61fb184a013cd4874ca3f2ca0aec61d221b5b9' },
-  'design-taste': { changedOn: '2026-12-29', sha256: '9d9d4f4bb1d4f7d6ab28cad6edae869c96fb933cbb565af4905494cec50d7123' },
-  'visual-design': { changedOn: '2026-12-30', sha256: 'a7c12170e0d790252d3a19297436e6b92d7df9d070e90590f1d080adc2f3d435' },
-  images: { changedOn: '2026-12-30', sha256: '508af535a9430f300b7d348d0bd01581d9053e1701e071af4637887b615de76b' },
-}
+export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = Object.fromEntries(
+  Object.entries(import.meta.glob<{ changedOn: string; sha256: string }>('./changes/*.json', { import: 'default', eager: true }))
+    .map(([path, change]) => [path.slice('./changes/'.length, -'.json'.length), change]),
+)
 
-/** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */
+/** When a skill last changed, in ms; fails loud for a skill with no file in `changes/`. */
 export function changedAtMs(name: string, changes: Readonly<Record<string, { changedOn: string }>> = OUR_SKILL_CHANGES): number {
   const c = Object.hasOwn(changes, name) ? changes[name] : undefined
-  if (!c) throw new Error(`The skill "${name}" has no entry in OUR_SKILL_CHANGES (server/skills/list.ts): add its date and the hash of its SKILL.md.`)
+  if (!c) throw new Error(`The skill "${name}" has no file in server/skills/changes/ (OUR_SKILL_CHANGES): add ${name}.json with its date and the hash of its SKILL.md.`)
   return Date.parse(`${c.changedOn}T00:00:00Z`)
 }
 

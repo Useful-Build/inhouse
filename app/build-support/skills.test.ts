@@ -46,7 +46,7 @@ describe('the skills list', () => {
     expect(Object.keys(OUR_SKILL_CHANGES).sort()).toEqual(SKILLS.map(s => s.n).sort())
     for (const name of ours) {
       const c = OUR_SKILL_CHANGES[name]!
-      expect(createHash('sha256').update(text(name)).digest('hex'), `${name}: the SKILL.md changed; set its changedOn and sha256 in server/skills/list.ts`).toBe(c.sha256)
+      expect(createHash('sha256').update(text(name)).digest('hex'), `${name}: the SKILL.md changed; set its changedOn and sha256 in server/skills/changes/${name}.json`).toBe(c.sha256)
       expect(c.changedOn, name).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     }
   })
