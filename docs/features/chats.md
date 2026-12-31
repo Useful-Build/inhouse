@@ -660,7 +660,8 @@ Chat: pictures the agent makes
             an Admin can switch Muse off in Settings > Models (a refusal with no word from OpenRouter only says the picture didn't come
             through), and Settings keeps nothing of it, as a Muse
             picture takes back nothing Settings kept of the gateway's key. An edit with no shape asked for takes the shape nearest to its first picture's that the
-            model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
+            model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size. A picture's name ends in the
+            type its bytes are (.png, .jpg, .webp), whatever was asked for: neither Nano Banana nor the cut-out can be asked for one
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
             src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
@@ -671,7 +672,7 @@ Chat: pictures the agent makes
             words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
             reads back), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
-            what each OpenRouter error reads as, the bytes kept as they came), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
+            what each OpenRouter error reads as, the bytes kept as they came), server/images/make-endings.test.ts (a name that ends in the type of its bytes), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
   Gaps:     whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
@@ -681,8 +682,8 @@ Chat: pictures the agent makes
             and the file, or a long job makes them in one of its turns and the file in the next. An answer that failed before any words, read again after a
             reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one
             answer makes pictures of both kinds at once, the count ("1 of 2 ready") can stand beside "Making images for
-            your file". No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
-            type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
+            your file". No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
+            are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. Any other tool's step keeps its words on the status line until the answer's next step, words or live state:
             a chat opened while nobody followed the answer gets no live state, so it can say a finished step's words

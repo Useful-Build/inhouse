@@ -13,14 +13,14 @@
 // its turn is over is deleted.
 import { z } from 'zod'
 import type { ImageAsk, ImageModel, ImageRoute, ReferenceSize } from '../model/image-models.ts'
-import { billedMicro, CUTOUT_MODEL, endingOf, IMAGE_MODEL_OF, picturesOf } from '../model/image-models.ts'
+import { billedMicro, CUTOUT_MODEL, IMAGE_MODEL_OF, picturesOf } from '../model/image-models.ts'
 import type { AdmitAnswer, ModelCallUsage } from '../do/brand-agent/ports.ts'
 import type { EgressRpc } from '../egress/deps.ts'
 import { IMAGE_CALL_MS, PreSendError, type CallMeta, type ImageUpstream } from '../egress/gateway.ts'
 import { endsWith, fetchChecked, PICTURE_TYPES, type MediaDeps } from '../egress/media.ts'
 import { readCapped } from '../db/handler-kit.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
-import { FILE_CAPS } from '../files-io/caps.ts'
+import { downloadName, FILE_CAPS } from '../files-io/caps.ts'
 import type { FileStore } from '../files-io/store.ts'
 import type { LibraryStore } from '../files/store.ts'
 import { safeError } from '../safe-error.ts'
@@ -105,12 +105,13 @@ export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'recor
   clearInterval(t: ReturnType<typeof setInterval>): void
 }
 
+/** Its name and path have no ending until its bytes say what type it is (`keep`): a provider may answer another than it was asked for. */
 type Place = { id: string; name: string; path: string; r2Key: string }
 
-/** A file's name from the prompt's first words, so the Library's search finds it, and a mark of the call's own. */
-export function pictureName(prompt: string, mark: string, n: number, ending: string): string {
+/** A file's name, less its ending, from the prompt's first words, so the Library's search finds it, and a mark of the call's own. */
+export function pictureName(prompt: string, mark: string, n: number): string {
   const words = prompt.normalize('NFKD').toLowerCase().match(/[a-z0-9]+/g) ?? []
-  return `${[...words.slice(0, 5).join('-').slice(0, 40).split('-').filter(w => w !== ''), mark, n].join('-')}.${ending}`
+  return [...words.slice(0, 5).join('-').slice(0, 40).split('-').filter(w => w !== ''), mark, n].join('-')
 }
 
 const base64 = (b: Uint8Array): string => {
@@ -242,7 +243,7 @@ interface Work {
   price: number
   /** Their shape, for the places the chat holds for them. */
   shape: PixelSize
-  /** Each picture's file name. */
+  /** Each picture's file name, less its ending. */
   names: readonly string[]
   /** For a cut-out, what each is of, as the agent named it. */
   inputs?: readonly string[]
@@ -306,13 +307,12 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   // picture before it asks for its next; the last one's save has its own time after the work's.
   const most = model.several ? count : Math.floor((WORK_MS + DOWNLOAD_MS) / (callMs + DOWNLOAD_MS)) * lanes
   if (count > most) return { refused: 'too_slow', most }
-  const ending = endingOf(model.body(sent, 1))
   const mark = newMark()
   const [w, h] = (ask.aspect ?? '1:1').split(':').map(Number) as [number, number]
   const kept = ask.aspect === undefined && ask.references.length > 0 && model.keepsShape ? first : null
   return produce(run, {
     shape: kept ?? { width: w, height: h }, model: model.id, price: model.worstMicro({ ...asked, references: ask.references.length, ...(mask === undefined || first === null ? {} : { first }) }),
-    names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1, ending)),
+    names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1)),
     large, lanes, callMs, several: model.several, route: model.route, onePrompt: true,
     body: async these => model.body(sent, these.length),
   }, d)
@@ -324,7 +324,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   if ('refused' in found) return found
   const over = found.filter(f => f.bytes > REFERENCES_MAX_BYTES)
   if (over.length > 0) return { refused: 'references_too_large', fileIds: over.map(f => f.ref) }
-  // A cut-out is a new PNG: one that lost the photo's note to turn it would come back on its side.
+  // A cut-out is a new file: one that lost the photo's note to turn it would come back on its side.
   const turned: string[] = []
   let first: Uint8Array | null = null
   for (const f of found) {
@@ -337,7 +337,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
   const mark = newMark()
   return produce(run, {
     shape: pixelSize(first!) ?? { width: 1, height: 1 }, model: CUTOUT_MODEL.id, price: CUTOUT_MODEL.micro,
-    names: found.map((_, i) => pictureName('cut-out', mark, i + 1, 'png')), inputs: refs,
+    names: found.map((_, i) => pictureName('cut-out', mark, i + 1)), inputs: refs,
     large: true, lanes: found.some(f => f.bytes > HEAVY_REFERENCES_BYTES) ? CUTOUTS_AT_ONCE_HEAVY : AT_ONCE, callMs: IMAGE_CALL_MS, several: false, route: CUTOUT_MODEL.route, onePrompt: false,
     body: async ([i]) => {
       const f = found[i!]!
@@ -379,9 +379,9 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   return { made: places.flatMap(p => made.get(p) ?? []), failed: notMadeOf(places, failed).map(f => ({ ...f, ...(work.inputs === undefined ? {} : { input: work.inputs[f.n - 1]! }) })) }
 }
 
-/** The places that stay empty. The name is the file's it would have been, less its ending: no other call's picture has it. */
+/** The places that stay empty, each by its name: no other call's picture has it. */
 const notMadeOf = (places: readonly Place[], failed: ReadonlyMap<Place, ImageNotMade>) =>
-  places.flatMap((p, i) => (failed.has(p) ? [{ n: i + 1, name: p.name.replace(/\.\w+$/, ''), why: failed.get(p)! }] : []))
+  places.flatMap((p, i) => (failed.has(p) ? [{ n: i + 1, name: p.name, why: failed.get(p)! }] : []))
 
 /** Frees a place with no picture kept in it. The object goes only once its row has: a row the turn's own confirm saved keeps it. */
 async function drop(p: Place, written: boolean, d: ImageDeps): Promise<void> {
@@ -577,13 +577,15 @@ async function keep(run: ImageRun, p: Place, address: string, written: Set<Place
   if (bytes === null) return 'unsaved'
   const contentType = sniffType(bytes, p.name)
   if (!PICTURE_TYPES.includes(contentType)) return 'unsaved'
+  const name = downloadName(p.name, contentType)
+  const path = `outputs/${name}`
   const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('')
   written.add(p)
   await d.files.putBytes(p.r2Key, bytes, sha256, contentType)
-  if (!(await d.files.completeOutput(p.id, { contentType, bytes: bytes.length, sha256, ...pixelSize(bytes) }))) return 'unsaved'
-  if (!(await d.rpc.emitTurnFile(run.turnId, p.path, sha256))) return 'stopped'
+  if (!(await d.files.completeOutput(p.id, { name, path, contentType, bytes: bytes.length, sha256, ...pixelSize(bytes) }))) return 'unsaved'
+  if (!(await d.rpc.emitTurnFile(run.turnId, path, sha256))) return 'stopped'
   // The turn confirms the file by itself, a moment later. Confirmed here too (it's idempotent), since the agent's own copy
   // is asked for as soon as this call answers and only a saved file is listed.
-  await d.files.confirm(run.chatId, run.turnId, p.path, sha256, d.now())
-  return { fileId: p.id, name: p.name, bytes: bytes.length, contentType }
+  await d.files.confirm(run.chatId, run.turnId, path, sha256, d.now())
+  return { fileId: p.id, name, bytes: bytes.length, contentType }
 }

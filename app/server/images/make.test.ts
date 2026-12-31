@@ -129,7 +129,7 @@ describe('a call that works (failures 1 and 5)', () => {
     expect(r.made.map(m => m.name)).toEqual(saved.map(x => x.name))
     for (const x of saved) {
       expect(x.path).toBe(`outputs/${x.name}`)
-      expect(x.name).toMatch(/^a-steel-bottle-on-wet-[0-9a-f]{6}-[123]\.jpg$/)
+      expect(x.name).toMatch(/^a-steel-bottle-on-wet-[0-9a-f]{6}-[123]\.png$/)
       const kept = await env.FILES.get(x.r2_key as string)
       // Byte for byte what the model sent: its own AI mark (C2PA, IPTC) is in there.
       expect(sent).toContain(dataUrl(new Uint8Array(await kept!.arrayBuffer())))
@@ -532,9 +532,9 @@ describe('a picture given by address (failure 7)', () => {
 })
 
 it('a name is the prompt\'s first words in plain letters, never a path', () => {
-  expect(pictureName('../../Crème brûlée: a "SPRING" hero, wide', 'abc123', 2, 'jpg')).toBe('cre-me-bru-le-e-abc123-2.jpg')
-  expect(pictureName('日本の茶碗', 'abc123', 1, 'png')).toBe('abc123-1.png')
-  expect(pictureName('x'.repeat(300), 'abc123', 1, 'png')).toBe(`${'x'.repeat(40)}-abc123-1.png`)
+  expect(pictureName('../../Crème brûlée: a "SPRING" hero, wide', 'abc123', 2)).toBe('cre-me-bru-le-e-abc123-2')
+  expect(pictureName('日本の茶碗', 'abc123', 1)).toBe('abc123-1')
+  expect(pictureName('x'.repeat(300), 'abc123', 1)).toBe(`${'x'.repeat(40)}-abc123-1`)
 })
 
 /** A grey PNG of this size. */
