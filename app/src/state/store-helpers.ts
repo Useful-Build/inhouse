@@ -101,7 +101,7 @@ export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'a
   actFilter: 'all', usageTab: 'person', usageMonth: 0, resultsPeriod: null,
   drafts: {}, composerFocus: 0, attachFirst: false, modelMenuAsk: 0, removingTool: null,
   feedback: {}, questionSteps: {},
-  setMenu: false,
+  setMenu: false, settingsSideOpen: false,
   sidePanel: closedPanel(), panelFull: false,
 })
 

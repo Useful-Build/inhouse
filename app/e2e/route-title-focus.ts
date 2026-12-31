@@ -25,7 +25,7 @@ export function routeTitleFocusTests(phone: boolean) {
     await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i }).click()
     await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: item, exact: true }).click()
   }
-  const openSettings = (page: Page) => fromAccount(page, 'Your settings')
+  const openSettings = (page: Page) => fromAccount(page, 'Settings')
   const h1 = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name })
 
   test('First load sets the title and leaves focus alone; a route change names the page and focuses its h1', async ({ fx, page }) => {
