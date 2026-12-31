@@ -34,6 +34,15 @@ export const INACTIVITY_MS = 10 * 60_000
  * limit ends it.
  */
 export const KEEP_WARM_MS = 5 * 60_000
+/**
+ * How soon the alarm comes after the kept-warm container was stopped from outside. A release's image rollout stops the
+ * containers its warm-up just started (the deploy returns when the rollout starts, not when it ends), and a crash does the
+ * same: left to the 5-minute alarm, the next person's send pays a whole container start.
+ */
+export const REWARM_MS = 10_000
+/** Early alarms allowed per `REWARM_WINDOW_MS`: a container that keeps being stopped goes back to the 5-minute pace. */
+export const REWARM_MAX = 3
+export const REWARM_WINDOW_MS = 10 * 60_000
 /** The runner kept warm: the pool fills the lowest index first, so this one takes every session before another starts. */
 export const KEEP_WARM_RUNNER = 'runner-0'
 /** `admit`'s own bound: the fetch is aborted, so no admission can land after it (a timeout is `ambiguous`). */
@@ -196,6 +205,8 @@ export class RunnerCore<B> {
   /** The container's `/protocol` answer's accepted versions, while this object has asked it. */
   #peerAccepted: readonly number[] | undefined
   #booting: Promise<{ gen: number; protocol: number | null }> | undefined
+  /** When this object last pulled its alarm forward (`#rewarmSoon`). In memory: a restart forgives them. */
+  #rewarms: number[] = []
 
   constructor(deps: RunnerDeps<B>) {
     this.#d = deps
@@ -617,6 +628,25 @@ export class RunnerCore<B> {
     this.#d.container.monitor().then(() => exited('exit 0'), exited)
   }
 
+  /**
+   * Pulls the pending keep-warm alarm forward to `REWARM_MS` from now. Only an alarm already pending is moved: none means
+   * the setting isn't `always`, and the alarm itself decides everything else (a drain, the setting, the start).
+   */
+  async #rewarmSoon(gen: number): Promise<void> {
+    try {
+      const now = this.#now()
+      this.#rewarms = this.#rewarms.filter(at => now - at < REWARM_WINDOW_MS)
+      const pending = await this.#d.alarm.get()
+      if (pending === null || pending <= now + REWARM_MS || this.#rewarms.length >= REWARM_MAX) return
+      this.#rewarms.push(now)
+      await this.#d.alarm.set(now + REWARM_MS)
+      this.#log({ event: 'rewarm_soon', gen })
+    } catch (e) {
+      // The 5-minute alarm still stands.
+      this.#log({ event: 'rewarm_soon_failed', gen, error: safeError(e) })
+    }
+  }
+
   async #reportExit(gen: number, how: unknown) {
     const s = this.#d.state
     if (s.exitReported() >= gen) return
@@ -626,6 +656,8 @@ export class RunnerCore<B> {
     if (s.gen() === gen) s.setProtocol(gen, undefined)
     const why = reasonOf(how)
     this.#log({ event: 'container_exited', gen, cameUp, how: why })
+    // Our own ends pass their reason as words; anything else, but a clean exit, was the platform or the process itself.
+    if (typeof how !== 'string' && cameUp && this.#d.name === KEEP_WARM_RUNNER) await this.#rewarmSoon(gen)
     // The exit and its report in a span: the runner, the generation and the exit reason (anything but a clean exit fails).
     await withSpan('runner.exit', { 'inhouse.runner': this.#d.name, 'inhouse.gen': gen, 'inhouse.came_up': cameUp }, async span => {
       markOutcome(span, why, why !== 'exit 0')

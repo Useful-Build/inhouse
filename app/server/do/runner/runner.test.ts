@@ -1067,6 +1067,60 @@ describe('kept warm', () => {
     expect(m.alarm.at).toBe(NOW + FIVE_MIN)
   }))
 
+  it('a kept-warm container stopped from outside is started again by an alarm 10 s later, not up to 5 minutes later', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+    // A rollout's stop, as the platform reports it: a rejection that carries no exit code.
+    c.running = false
+    c.monitors.splice(0).forEach(x => x.reject(new Error('the container was stopped')))
+    await settle()
+    expect(m.alarm.at).toBe(NOW + 10_000)
+    expect(m.logs.filter(l => l.event === 'rewarm_soon')).toEqual([{ event: 'rewarm_soon', gen: 1 }])
+    m.alarm.at = null
+    await m.core.alarm('always')
+    expect(c.starts).toHaveLength(2)
+    expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+  }))
+
+  it.each<[string, (c: FakeContainer, m: Made) => void | Promise<void>, string?]>([
+    ['a clean exit (its idle limit)', c => c.exit(0)],
+    ['an exit with no alarm pending (the setting is not always)', (c, m) => { m.alarm.at = null; c.exit(1) }],
+    ['an alarm already due sooner', (c, m) => { m.alarm.at = NOW + 5_000; c.exit(1) }],
+    ['any runner but the first', c => c.exit(1), 'runner-1'],
+  ])('%s moves no alarm', (_what, end, name) => t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state, undefined, name)
+    await m.core.admit(RS)
+    m.alarm.at ??= NOW + FIVE_MIN
+    await end(c, m)
+    const at = m.alarm.at
+    await settle()
+    expect(m.alarm.at).toBe(at)
+    expect(m.alarm.sets).toBe(0)
+  })())
+
+  it('a container that never came up moves no alarm, and one stopped again and again moves it 3 times, then waits for the 5-minute one', t(async state => {
+    const c = new FakeContainer()
+    c.route = () => { c.exit(1); throw new TypeError('connection refused') }
+    const m = make(c, state)
+    m.alarm.at = NOW + FIVE_MIN
+    await m.core.admit(RS)
+    await settle()
+    expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+    c.route = fakeRunner([10, 9])
+    for (const moved of [true, true, true, false]) {
+      await m.core.admit(RS)
+      m.alarm.at = NOW + FIVE_MIN
+      c.exit(1)
+      await settle()
+      expect(m.alarm.at).toBe(moved ? NOW + 10_000 : NOW + FIVE_MIN)
+    }
+  }))
+
   it('tells the pool the container is up: after a start, and again each time it is found running, also under its new generation', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([10, 9])
