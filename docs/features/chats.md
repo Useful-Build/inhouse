@@ -2341,7 +2341,10 @@ Chat: speed marks and the speed bench
             numbers and scenario names only, with a settled number beside each painted one for the chat opens
   Covered:  src/lib/marks.test.ts, src/lib/marks-settled.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named
             runs only: `-f full=true -f only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end
-            done, their timing records parse and its marks are set)
+            done, their timing records parse and its marks are set); e2e/real/first-start.spec.ts (sandbox deploy,
+            named runs only: `-f full=true -f only="real/first-start.spec.ts"`; five first starts on a stopped
+            container from the server's own timing record, then five more and five on a running container on a
+            brand with house's count of connections; it checks only that its turns end done and their records parse)
   Gaps:     the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
 
