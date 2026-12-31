@@ -1,10 +1,10 @@
 // Does a product's label survive when each image model edits or places it? The CLI; README.md says how to run it. From app/:
 //   node evals/label-survival/run.ts --target fake --out <dir> [--script keeps|breaks]       a dry run: no model, no cost
 //   node evals/label-survival/run.ts --target openrouter                                     the plan and its price, nothing sent
-//   node evals/label-survival/run.ts --target openrouter --paid --budget <usd> --key-file <file> --out evals/results/<date>-label-survival
-// Any of them takes --models <arm,...>, --cases <case,...> and --reps <n>.
+//   node evals/label-survival/run.ts --target openrouter --paid --budget <usd> --key-file <file> --pictures <dir> --out evals/results/<date>-label-survival
+// `--finish` on the same command reports a run without the pictures that never came. Any of them takes --models <arm,...>, --cases <case,...> and --reps <n>.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { LABEL_CASES } from './cases.ts'
@@ -19,7 +19,7 @@ import { runLabels, type Target } from './runner.ts'
 const { values: v } = parseArgs({
   options: {
     target: { type: 'string' }, out: { type: 'string' }, models: { type: 'string' }, cases: { type: 'string' }, reps: { type: 'string', default: '1' },
-    budget: { type: 'string' }, paid: { type: 'boolean', default: false }, 'key-file': { type: 'string' }, script: { type: 'string', default: 'keeps' },
+    budget: { type: 'string' }, paid: { type: 'boolean', default: false }, 'key-file': { type: 'string' }, pictures: { type: 'string' }, finish: { type: 'boolean', default: false }, script: { type: 'string', default: 'keeps' },
   },
 })
 function fail(message: string): never {
@@ -52,7 +52,7 @@ console.log(`${plan.length} pictures, at most $${most.toFixed(2)}${name === 'fak
 if (name === 'openrouter' && process.platform !== 'darwin') fail("refused: the labels are read with Apple's Vision, so a real run needs a Mac")
 if (name === 'openrouter' && !v.paid) {
   await readPhotos(visionReader)
-  console.log("The reader reads every product's own label. Nothing was sent: a real run needs --paid, --budget, --key-file and --out.")
+  console.log("The reader reads every product's own label. Nothing was sent: a real run needs --paid, --budget, --key-file, --pictures and --out.")
   process.exit(0)
 }
 
@@ -60,6 +60,15 @@ const budgetUsd = name === 'fake' ? most : Number(v.budget)
 if (!(budgetUsd > 0)) fail('refused: a paid run needs --budget <usd>, the most its pictures may cost')
 if (v.out === undefined) fail('--out <dir> is required')
 const out = path.resolve(v.out)
+
+/** A folder of this run's own in `--pictures`. Never in a checkout: git would have to ignore files this large, and removing a worktree takes ignored files with it. */
+function picturesDir(): string {
+  if (name === 'fake') return path.join(out, 'pictures')
+  if (v.pictures === undefined) fail('refused: a paid run needs --pictures <dir>, a lasting folder outside any git checkout for the full pictures')
+  const dir = path.resolve(v.pictures, path.basename(out))
+  for (let up = dir; up !== path.dirname(up); up = path.dirname(up)) if (existsSync(path.join(up, '.git'))) fail(`refused: --pictures is inside a git checkout (${up}), and would go when it's removed`)
+  return dir
+}
 
 function realTarget(): Target {
   if (v['key-file'] === undefined) fail('refused: a paid run needs --key-file <file>, holding an OpenRouter key and nothing else')
@@ -71,7 +80,7 @@ const target = name === 'fake' ? fakeTarget(script) : realTarget()
 
 try {
   mkdirSync(out, { recursive: true })
-  const files = await runLabels({ target, plan, out, budgetUsd, log: line => console.log(line) })
+  const files = await runLabels({ target, plan, out, pictures: picturesDir(), budgetUsd, finish: v.finish, log: line => console.log(line) })
   const report = buildReport(plan, files, { target: name, date: new Date().toISOString().slice(0, 10), commit: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim() })
   writeReport(out, report)
   const { made, asked, survived, costUsd } = report.pictures

@@ -4,6 +4,8 @@
 export interface Seen { text: string; ground: readonly [number, number, number] }
 /** One line of the label: `kept` when it was read back letter for letter; if not, the nearest thing that was read, or null for nothing like it. */
 export interface LineRead { line: string; kept: boolean; nearest: string | null }
+/** A label read back: its lines, and every other word in the picture, a second copy of a line included. */
+export interface LabelRead { lines: LineRead[]; extra: string[] }
 
 /** Letters and digits alone, in capitals: readers differ on spaces, case and small punctuation, and none of those is a label redrawn wrong. */
 const plain = (s: string): string => s.normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{N}]/gu, '')
@@ -18,22 +20,29 @@ function distance(a: string, b: string): number {
   return prev[b.length]!
 }
 
+/** Shorter than this, a stray word is as likely a mark or a shadow the reader took for letters. */
+const EXTRA_LETTERS = 3
+
 /** Looks for each line among whole words read next to each other, so "TOLVANNES" is not "TOLVANNE". */
-export function readLines(lines: readonly string[], seen: readonly Seen[]): LineRead[] {
+export function readLabel(lines: readonly string[], seen: readonly Seen[]): LabelRead {
   const words = seen.flatMap(s => s.text.split(/\s+/)).map(text => ({ text, plain: plain(text) })).filter(w => w.plain !== '')
-  return lines.map(line => {
+  const used = new Set<number>()
+  const read = lines.map(line => {
     const want = plain(line)
-    let best = { off: Infinity, text: '' }
+    let best = { off: Infinity, from: 0, to: 0 }
     for (let from = 0; from < words.length; from++) {
       let got = ''
       for (let to = from; to < words.length && got.length < want.length * 1.5; to++) {
         got += words[to]!.plain
         const off = distance(want, got)
-        if (off < best.off) best = { off, text: words.slice(from, to + 1).map(w => w.text).join(' ') }
+        if (off < best.off) best = { off, from, to }
       }
     }
-    return { line, kept: best.off === 0, nearest: best.off <= want.length / 2 ? best.text : null }
+    if (best.off > want.length / 2) return { line, kept: false, nearest: null }
+    for (let i = best.from; i <= best.to; i++) used.add(i)
+    return { line, kept: best.off === 0, nearest: words.slice(best.from, best.to + 1).map(w => w.text).join(' ') }
   })
+  return { lines: read, extra: words.filter((w, i) => !used.has(i) && w.plain.length >= EXTRA_LETTERS).map(w => w.text) }
 }
 
 /** The colour the brand's name is printed on, or null when the name wasn't read. */
@@ -58,9 +67,8 @@ export type JudgedAspect = (typeof ASPECTS)[number]
 export type Answer = 'same' | 'changed' | 'hidden'
 export type Verdict = Readonly<Record<JudgedAspect, Answer>> & { why: string }
 
-export interface Graded {
+export interface Graded extends LabelRead {
   id: string
-  lines: LineRead[]
   /** For each product, how far its label's ground moved from its photo's; null when its name wasn't read. */
   drift: (number | null)[]
   /** The judge's two answers: the photo shown first, and the picture shown first. */
@@ -70,6 +78,10 @@ export interface Graded {
 
 /** The judge has to say `same` in both orders: one doubt is a difference someone could see. */
 export const agreed = (g: Graded, aspect: JudgedAspect): boolean => g.verdicts.every(v => v[aspect] === 'same')
-export const wordsKept = (g: Graded): boolean => g.lines.every(l => l.kept)
-/** The label survived: every line read back exactly, and the judge saw the same logo, colours and shape. */
+export const linesExact = (g: Graded): boolean => g.lines.every(l => l.kept)
+/** Every line is there, and the judge saw no word added or changed: the reader finds the lines, and only the judge knows which other words are on the label. */
+export const wordsKept = (g: Graded): boolean => linesExact(g) && g.verdicts.every(v => v.words !== 'changed')
+/** The reader and the judge don't tell the same story about the words, so a person should look. */
+export const wordsDisputed = (g: Graded): boolean => linesExact(g) !== agreed(g, 'words') || (g.extra.length > 0 && agreed(g, 'words'))
+/** The label survived: its words, logo, colours and shape are all the same. */
 export const survived = (g: Graded): boolean => wordsKept(g) && agreed(g, 'logo') && agreed(g, 'colours') && agreed(g, 'shape')

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import { photoOf, PRODUCTS, type Product } from './cases.ts'
-import { readLines, type Seen } from './score.ts'
+import { readLabel, type Seen } from './score.ts'
 
 const run = promisify(execFile)
 export type Reader = (picture: string) => Promise<Seen[]>
@@ -25,7 +25,7 @@ export async function readPhotos(read: Reader, products: readonly Product[] = PR
   const photos = new Map<string, Seen[]>()
   for (const p of products) {
     const seen = await read(photoOf(p))
-    const lost = readLines(p.lines, seen).filter(l => !l.kept)
+    const lost = readLabel(p.lines, seen).lines.filter(l => !l.kept)
     if (lost.length > 0) throw new Error(`the reader misreads ${p.id}'s own photo: ${lost.map(l => `"${l.line}" as "${l.nearest ?? 'nothing'}"`).join(', ')}`)
     photos.set(p.id, seen)
   }
