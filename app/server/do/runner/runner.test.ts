@@ -1127,7 +1127,7 @@ describe('kept warm', () => {
     ['an exit with no alarm pending (the setting is not always)', (c, m) => { m.alarm.at = null; c.exit(1) }, undefined, 'no_alarm'],
     ['an alarm already due sooner', (c, m) => { m.alarm.at = NOW + 5_000; c.exit(1) }, undefined, 'alarm_due'],
     ['any runner but the first', c => c.exit(1), 'runner-1', null],
-  ])('%s moves no alarm, and the kept-warm runner logs why', (_what, end, name, why) => t(async state => {
+  ])('%s moves no alarm', (_what, end, name, why) => t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([10, 9])
     const m = make(c, state, undefined, name)
