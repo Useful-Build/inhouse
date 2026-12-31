@@ -74,7 +74,8 @@ function map(d: Data, name: string) {
 const describe = (missing: string): string =>
   'Track one order by its name as shown in results (for example #1001): its fulfillmentStatus and up to ' +
   `${L.shipments} shipments, each with shippedAt, status (SUCCESS is a live shipment; a CANCELLED one never arrives), deliveryStatus (such as IN_TRANSIT, ` +
-  'OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier), expectedAt (null when the carrier gave no date, so never guess one) and up to ' +
+  'OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier; ' +
+  'LABEL_PRINTED or LABEL_PURCHASED: a label exists but the carrier may not have the parcel yet, so never call it shipped), expectedAt (null when the carrier gave no date, so never guess one) and up to ' +
   `${L.tracking} tracking entries (carrier, number). No shipments: nothing has ` +
   'shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null ' +
   `${missing} Customer names, emails, phones and addresses are never available.`
