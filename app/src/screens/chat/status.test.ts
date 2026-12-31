@@ -1,11 +1,15 @@
 // The status line's state (status.ts), the run's newest word winning. Ways it could fail, written first: Starting before
 // the server took the send (a timer's word); a live state that loses to an older step, or a step that loses to an older
-// live state; the line showing over the answer's own words; another turn's live words taking this turn's line.
+// live state; the line showing over the answer's own words; another turn's live words taking this turn's line; the line
+// saying the agent works on pictures that are all on screen (through the whole call that writes the page they go in, in a
+// chat opened mid-answer, which gets no live state), or saying it stopped while a picture or a second call is still to come.
 import { describe, expect, test } from 'vitest'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import { withFrames, withStored } from '../../state/live-words'
 import type { LiveTurn } from '../../state/live-words'
 import type { LiveFrame } from '../../agent/types'
+import { NOTICE } from '../../../shared/contract/chat-codes'
+import { NOTICE_TEXT } from './notes'
 import { SENDING, STARTING, THINKING, WAITING_ANSWER, WAITING_OTHER, WAITING_YOU, WRITING, helpersTurn, liveKind, statusLine as lineOf } from './status'
 import { emptyView, reduce } from './view'
 import type { ChatView } from './view'
@@ -87,5 +91,54 @@ describe('statusLine', () => {
     expect(lineOf(false, v, null, true, 'carrying')).toEqual({ kind: 'starting', text: STARTING })
     // A stray action wait never shows outside a live turn.
     expect(lineOf(false, v, null, true, 'you')).toBeNull()
+  })
+})
+
+// The image step's line follows its pictures (`picturesIn`). Stored events only, as a chat opened mid-answer reads them:
+// no live state says the model moved on.
+describe("the image step's line ends with its pictures", () => {
+  const IMAGES = 'Working on your images'
+  const making = (n: number, tool = 'mcp__inhouse__make_image'): ChatEvent => ({ type: 'step', turnId: T, stepId: `${T}.s${n}`, label: IMAGES, tool })
+  const places = (call: string, count: number, notMade: { n: number; name: string; why: 'late' | 'stopped' }[] = []): ChatEvent => ({ type: 'images', turnId: T, call, count, width: 4, height: 5, notMade })
+  const picture = (call: string, n: number): ChatEvent => ({ type: 'file', turnId: T, fileId: `f_${call}${n}`, name: `${call}-${n}.png`, bytes: 1, contentType: 'image/png', image: { call, n, model: 'FLUX 3.1' } })
+  const line = (...events: ChatEvent[]) => lineOf(true, view(queued, started, ...events), null, true)
+  const working = { kind: 'step', text: IMAGES }
+  const thinking = { kind: 'thinking', text: THINKING }
+
+  test('one picture: the line works on it until it is there, then says Thinking while the turn goes on', () => {
+    expect(line(making(0))).toEqual(working)
+    expect(line(making(0), places('a', 1))).toEqual(working)
+    expect(line(making(0), places('a', 1), picture('a', 1))).toEqual(thinking)
+  })
+
+  test('several pictures: it works on them until the last has come or said why it will not', () => {
+    const two = [making(0), places('a', 3), picture('a', 2), picture('a', 1)]
+    expect(line(...two)).toEqual(working)
+    expect(line(...two, places('a', 3, [{ n: 3, name: 'a-3', why: 'late' }]))).toEqual(thinking)
+    expect(line(...two, picture('a', 3))).toEqual(thinking)
+  })
+
+  test('a second call that has not said its places yet is still to come, whichever of its step and its places is first', () => {
+    const first = [making(0), places('a', 1), picture('a', 1)]
+    expect(line(...first, making(1, 'mcp__inhouse__remove_background'))).toEqual(working)
+    expect(line(...first, making(1), places('b', 2), picture('b', 1))).toEqual(working)
+    expect(line(...first, making(1), places('b', 2), picture('b', 1), picture('b', 2))).toEqual(thinking)
+    expect(line(places('a', 1), making(0))).toEqual(working)
+  })
+
+  test('a refused call makes no picture, so its line ends with its refusal', () => {
+    expect(line(making(0), { type: 'step.failed', turnId: T, stepId: `${T}.s0` })).toEqual(thinking)
+  })
+
+  test("inside a file's making: the step that writes the file names the line, and a notice that holds the turn back says so", () => {
+    const made = [making(0), places('a', 1), picture('a', 1)]
+    const write: ChatEvent = { type: 'step', turnId: T, stepId: `${T}.s1`, label: 'Writing a file', tool: 'Write' }
+    expect(line(...made, write)).toEqual({ kind: 'step', text: 'Writing a file' })
+    expect(line(...made, { type: 'notice', code: NOTICE.budgetBusy })).toEqual({ kind: 'held', text: NOTICE_TEXT[NOTICE.budgetBusy] })
+  })
+
+  test("another tool's step keeps its label: only the pictures' own state ends a line", () => {
+    expect(line(step)).toEqual({ kind: 'step', text: 'Looking at your Shopify' })
+    expect(line(making(0), places('a', 1), picture('a', 1), step)).toEqual({ kind: 'step', text: 'Looking at your Shopify' })
   })
 })

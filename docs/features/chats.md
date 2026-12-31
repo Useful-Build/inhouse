@@ -605,14 +605,19 @@ Chat: what the agent made (S-50, S-51)
 
 Chat: pictures the agent makes
   Path:     an answer that uses the built-in `make_image` or `remove_background` tool; the demo: "Make four Riviera prints"
-            (the third fails) and "Make ten Riviera prints"
+            (the third fails), "Make ten Riviera prints" and "Make two Riviera prints and put them on a page" (the
+            pictures come, then the answer goes on to the page they go in)
   Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-silk]` while it's covered,
             `[data-lifting]` as the silk goes; "Enlarge <name>", "Edit image <n>", "Download <name>", "Retry image <n>",
             "Show all <n>"; the viewer's `[data-viewer-foot]`; the status line's `[data-count]`
   Expected: as soon as the call starts, a place per picture asked for shows under the status line ("Working on your
             images"), at the shape asked for; drifting silk covers each place, one ribbon across the grid, and lifts off a
             picture once it can be drawn, whatever order they come in, with "2 of 4 ready" at the line's end; with less
-            motion asked for the silk rests and a picture is simply there. The grid is three to a row, two when the
+            motion asked for the silk rests and a picture is simply there. The line says "Working on your images" only
+            while a picture is still to come: once every image call of the answer has shown its places and each place
+            has its picture or its reason (or the call was refused), the line says "Thinking" until the answer's next
+            step or words, so an answer that goes on to a page, a PDF or a deck never says it works on pictures that
+            are on screen; the same in a chat opened or reloaded while the answer runs. The grid is three to a row, two when the
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
             first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
             Edit (on hover, focus or touch) and Download; no file card repeats a picture. The viewer adds the place in
@@ -641,7 +646,8 @@ Chat: pictures the agent makes
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
-            src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
+            src/screens/chat/made-images.test.ts, src/screens/chat/status.test.ts (the image step's line ends with its
+            pictures: one, several, a second call, a refused one, inside a file's making), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
             what each OpenRouter error reads as, the bytes kept as they came), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
@@ -649,7 +655,11 @@ Chat: pictures the agent makes
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. When Muse's own key is
-            refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings
+            refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings.
+            Any other tool's step keeps its words on the status line until the answer's next step, words or live state:
+            a chat opened while nobody followed the answer gets no live state, so it can say a finished step's words
+            through the model's next call. A place whose call ended with no word for it (a lost event) waits until the
+            answer ends, not until its call does; none was seen on house
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")

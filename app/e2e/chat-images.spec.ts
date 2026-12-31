@@ -1,8 +1,9 @@
 // Pictures the agent makes, on the demo's answers (src/agent/mock-images.ts): the silk while they're made, each arriving in
 // its own order, one that failed and Retry, the grid's columns, ten pictures folded, the viewer by keyboard, Edit into the
-// composer, less motion, and the Admin's switch.
+// composer, less motion, the Admin's switch, and the status line when the pictures go in a file the answer makes after them.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
+import { advanceUntil } from './support/checks.js'
 import { expect, fxFor, test } from './support/fx.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
@@ -50,6 +51,38 @@ test('Images: silk covers each place until its picture comes, in any order; one 
   await expect(grid(page)).toHaveCount(2)
   await expect(tiles(page)).toHaveCount(1)
   await expect(tiles(page).first()).toHaveAttribute('data-picture', 'ready')
+})
+
+test('Images: once the pictures of a page are in, the line stops saying it works on them while the page is made', async ({ page }) => {
+  // On the page clock: the answer holds at each moment looked at, however slow the machine.
+  await page.clock.install()
+  try {
+    await ask(page, 'Make two Riviera prints and put them on a page')
+    const line = page.locator('[data-thinking]')
+    const states = () => tiles(page).evaluateAll(l => l.map(t => (t as HTMLElement).dataset.picture))
+    // While a picture is still to come the line says so, with how many are there.
+    await advanceUntil(page, async () => (await line.locator('[data-count]').allInnerTexts()).join() === '1 of 2 ready', 100, 'one picture is in, the other still to come')
+    await expect(line).toContainText('Working on your images')
+    // Both are in and the answer isn't over: its page is still being written, and no step of it is stored yet.
+    await advanceUntil(page, async () => (await states()).join() === 'ready,ready', 100, 'both pictures are in')
+    await expect(grid(page).locator('[data-silk]')).toHaveCount(0)
+    await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
+    await expect(line).toHaveAttribute('data-status', 'thinking')
+    await expect(line).toContainText('Thinking')
+    await expect(line).not.toContainText('Working on your images')
+    await expect(line.locator('[data-count]')).toHaveCount(0)
+    // The page's own step names the line next, and the pictures stay as they are.
+    await advanceUntil(page, async () => (await line.getAttribute('data-status')) === 'step', 100, "the page's step shows")
+    await expect(line).toContainText('Making a file for you')
+    expect(await states()).toEqual(['ready', 'ready'])
+    await advanceUntil(page, async () => (await line.count()) === 0 && (await log(page).getAttribute('aria-busy')) === null, 100, 'the answer ends')
+    await expect(log(page)).toContainText("at the top of this week's numbers page")
+    await expect(log(page).locator('[data-file-card]')).toHaveCount(1)
+    expect(await states()).toEqual(['ready', 'ready'])
+  } finally {
+    // Running again before the fixtures tear down (the CSP guard waits for an animation frame).
+    await page.clock.resume()
+  }
 })
 
 test('Images: ten fold to six, three to a row, and four, two to a row in a narrow window; Show all opens the rest', async ({ page }) => {

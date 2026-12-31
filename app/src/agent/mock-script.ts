@@ -357,11 +357,14 @@ const OUTSIDE_PAGE_ANSWER = 'I made the refund requests page. Its chart comes fr
  * the picture and plays the clip in place, and gives the project's own link in that tool, which the chat draws as a tool
  * link with its host (the server's stamp, `toolLinks`). The link ends its line, so nothing touches it.
  */
-// Built-in image making: four prints, one of which doesn't come, or ten; and the one the person asks for again.
+// Built-in image making: four prints, one of which doesn't come, or ten; the one the person asks for again; and two
+// that go on a page, which the answer works on after they have come.
 const IMAGES_ASK = /\briviera prints?\b/i
+const IMAGES_PAGE_ASK = /\bon a page\b/i
+const IMAGES_PAGE = 'weekly-numbers-dashboard.html'
 const IMAGE_AGAIN_ASK = /^Try the image "[^"]+" again/
 export const IMAGES_STEPS: readonly string[] = ['Skill', 'mcp__inhouse__make_image']
-export const IMAGES_ANSWER = { some: 'Here are three of the four Riviera prints. The third took too long, so you can ask for it again.', all: 'Here are ten Riviera prints, all bold cut paper with no text.', again: "Here's that print again." } as const
+export const IMAGES_ANSWER = { some: 'Here are three of the four Riviera prints. The third took too long, so you can ask for it again.', all: 'Here are ten Riviera prints, all bold cut paper with no text.', again: "Here's that print again.", page: "Here are two Riviera prints, at the top of this week's numbers page." } as const
 const MEDIA_ASK = /\bproduct shots?\b/i
 export const MEDIA_FILES: ReadonlySet<string> = new Set(['brightframe-81f17b6dcb.png', 'brightframe-455835fc45.mp4', 'brightframe-c05b82409c.webm'])
 export const MEDIA_TOOL_LINK = 'https://app.brightframe.example/projects/bf_7Hq2Lm4Rt9'
@@ -1097,6 +1100,9 @@ export function buildScript(h: ScriptHost, q: string, chatId: string, quote?: st
     return { thinking: [...IMAGES_STEPS], delayMs: 1700, trace: 'generic', parts: [text(IMAGES_ANSWER.again)], images: { call: 2, make: 1, order: [1] } }
   }
   if (IMAGES_ASK.test(q)) {
+    if (IMAGES_PAGE_ASK.test(q)) {
+      return { thinking: [...IMAGES_STEPS], delayMs: 1700, trace: 'generic', parts: [text(IMAGES_ANSWER.page)], images: { call: 3, make: 2, order: [2, 1], then: ['Write'] }, files: DEMO_FILES.filter(f => f.name === IMAGES_PAGE) }
+    }
     const ten = /\b(ten|10)\b/i.test(q)
     return {
       thinking: [...IMAGES_STEPS], delayMs: 1700, trace: 'generic', parts: [text(ten ? IMAGES_ANSWER.all : IMAGES_ANSWER.some)],
