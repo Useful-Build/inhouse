@@ -2,6 +2,7 @@
 // the agent's rules (who to reach, what to do after an app's error, what a job's or an action's note says), byte for
 // byte. Safety words moved out of the system prompt into a description or an answer can't be dropped in a small edit
 // unseen: a diff here is a planned prompt change, rewritten by hand with its eval results (Lane 4), as prompts.golden.txt.
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { ActionState } from '../../shared/contract/actions.ts'
 import { HUB_ERROR_HINTS } from '../egress/hub-error-words.ts'
@@ -22,6 +23,18 @@ import { ROUTINE_PREAMBLE, TEAM_ROUTINE_PREAMBLE } from '../prompt/routines/comm
 
 const GOLDENS = import.meta.glob<string>('./goldens/*', { query: '?raw', import: 'default', eager: true })
 
+/**
+ * The golden's own line break, put after each sentence of a text: one description was one line of up to 3,000
+ * characters, so two changes to two of its sentences could never be merged. The mark ends each line a break was put
+ * on, so the text reads back exactly (`unbroken`) and every byte is held as before.
+ */
+const BREAK = '\u21a9'
+function broken(text: string): string {
+  if (text.includes(BREAK)) throw new Error(`a frozen text holds the golden's own line mark (${BREAK}): it could not be told from a break`)
+  return text.replaceAll('. ', `. ${BREAK}\n`)
+}
+const unbroken = (lines: string): string => lines.replaceAll(`${BREAK}\n`, '')
+
 function renderTools(): string {
   const out: string[] = []
   for (const t of INHOUSE_TOOLS) {
@@ -29,7 +42,8 @@ function renderTools(): string {
     // `make_image` is listed with the brand's own choices: here a brand that made none.
     const input = t.name === 'make_image' ? makeImageInput(NO_IMAGE_CHOICES) : TOOL_HANDLERS.get(t.name)?.input
     if (!input) throw new Error(`no handler for ${t.name}`)
-    out.push(`=== ${t.name}${t.alwaysLoad ? ' (always loaded)' : ''} ===`, t.description, JSON.stringify(z.toJSONSchema(input, { io: 'input' })), '')
+    // The schema a key a line (all of it, in the order it's sent), for the same reason as the breaks.
+    out.push(`=== ${t.name}${t.alwaysLoad ? ' (always loaded)' : ''} ===`, broken(t.description), JSON.stringify(z.toJSONSchema(input, { io: 'input' }), null, 1), '')
   }
   const texts: [string, string][] = [
     ['member_find: data', DATA_TEXT],
@@ -62,12 +76,18 @@ function renderTools(): string {
     ['routine preamble (system)', ROUTINE_PREAMBLE],
     ['routine preamble (team)', TEAM_ROUTINE_PREAMBLE],
   ]
-  for (const [name, text] of texts) out.push(`=== ${name} ===`, text, '')
+  for (const [name, text] of texts) out.push(`=== ${name} ===`, broken(text), '')
   return out.join('\n')
 }
 
 describe('the tool freeze', () => {
   it('every tool description and the rule-bearing answer texts are byte for byte the golden', () => {
     expect(renderTools()).toBe(GOLDENS['./goldens/tools.golden.txt'])
+  })
+  it("the golden's line breaks lose nothing: any text reads back byte for byte, and a text holding the mark is refused", () => {
+    for (const text of ['', 'One.', 'One. Two.', 'One.  Two. ', 'e.g. this\n\nand. \nthat. ', '. . .', 'One.\nTwo. Three']) expect(unbroken(broken(text))).toBe(text)
+    fc.assert(fc.property(fc.string({ unit: fc.constantFrom('a', '.', ' ', '\n', 'B') }), text => unbroken(broken(text)) === text), { numRuns: 500 })
+    expect(broken('One. Two. Three')).toBe(`One. ${BREAK}\nTwo. ${BREAK}\nThree`)
+    expect(() => broken(`One. ${BREAK}`)).toThrow(/line mark/)
   })
 })
