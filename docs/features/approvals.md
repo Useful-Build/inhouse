@@ -424,7 +424,7 @@ Approvals: change prices, product text and a collection's products
             ("$40.00 → $32.00, compare-at none → $40.00") under the store's own names. "Change the text of" a product shows
             each part's old and new words: title, description (as a person reads it, with any link or picture in full), tags,
             search title and search description. "Add 12 products to" or "Remove 2 products from" a collection names the
-            collection and each product. None moves money, so each asks on a card by default. One card holds at most 25
+            collection and each product. None moves money, so each asks on a card by default and an Admin may set it to Always allow. One card holds at most 25
             products for prices and 50 for a collection, an Admin's to change on Shopify's page. A price that would drop by
             more than the brand's "Largest price drop" (50% unless an Admin picked another) is refused before anyone is
             asked, and the agent says an Admin can raise it. Right before it goes out the store is read again, and

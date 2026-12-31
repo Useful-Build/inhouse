@@ -92,7 +92,7 @@ test('S3: You choose where the morning summary goes, and what your agent may cha
   await expect(page.getByRole('heading', { level: 1, name: 'Shopify', exact: true })).toBeVisible()
   await main(page).getByRole('button', { name: 'Show all 16', exact: true }).click()
   const changes = main(page).locator('[data-permission-group="write"]')
-  await expect(changes.getByRole('listitem')).toHaveCount(12)
+  await expect(changes.getByRole('listitem')).toHaveCount(16)
   for (const action of ['Stop overselling', 'Allow overselling', 'Pause selling', 'Resume selling', 'Hold orders', 'Release order holds']) {
     await expect(changes.getByRole('radiogroup', { name: `Permission for ${action}`, exact: true })).toBeVisible()
   }

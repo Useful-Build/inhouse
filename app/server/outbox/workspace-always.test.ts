@@ -86,7 +86,7 @@ describe('set to Always allow', () => {
 })
 
 describe('what always asks (failure 2)', () => {
-  it('six Shopify changes take it; the other six, and a post to Slack, are refused and nothing is written', async () => {
+  it('ten Shopify changes take it; the other six, and a post to Slack, are refused and nothing is written', async () => {
     const takes: string[] = []
     for (const { key } of ECOMMERCE_SHOPIFY.operations) {
       const { rev } = await row(key)
@@ -95,8 +95,9 @@ describe('what always asks (failure 2)', () => {
       else expect([key, r, (await row(key)).rev]).toEqual([key, { refused: 'always_asks' }, rev])
     }
     expect(takes.sort()).toEqual([
-      'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove',
-      'shopify.product.allow_overselling', 'shopify.product.stop_overselling',
+      'shopify.collection.add_products', 'shopify.collection.remove_products', 'shopify.draft_order.create', 'shopify.inventory.restock',
+      'shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.allow_overselling', 'shopify.product.change_prices',
+      'shopify.product.edit_text', 'shopify.product.stop_overselling',
     ])
     expect(await store().set({ operation: 'slack.channel.post', enabled: true, ...LIMITS, always: true, ifRev: null }, at())).toEqual({ refused: 'always_asks' })
   })

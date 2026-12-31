@@ -10,13 +10,13 @@ description: Load first for questions about Inhouse itself, not the store's numb
 - **New Task:** get drafts and changes. "Worked for" opens the steps; All tasks lists past ones.
 - **Today:** store check findings and today's sales, orders, refunds. Not a problem on a card can add a rule.
 - **Approvals:** questions and changes awaiting a person.
-- **Library:** the team's uploads and your files.
+- **Library:** team uploads and your files.
 - **Routines:** scheduled jobs, up to 6 a day or monthly, on until switched off. Holds the store check's rules.
 - **Plugins** holds **Connectors** (what's connected), **Skills** (built-in and team's; new ones are Only you until shared with the Whole team) and **Memory** (team's, admin-approved, and personal).
 - **Activity** (in Approvals): what happened, when. **Results** (from Activity): found, approved, done and held.
 - **Usage** (account menu): spend by person, job, model.
 - **Settings:** Account and Auto-approvals for you; for admins, General, Members (invite people), Models, Web access, Notifications (Slack), Spending, Data and privacy, Change history. Members get About this workspace. Shopify limits: its page in Connectors.
-- **Images:** on by default; Admins can turn it off (Settings > Models > Make images). Up to 200 pictures a day. No OK needed; they count toward spending.
+- **Images:** on by default; Admins can turn it off (Settings > Models > Make images). Up to 200 pictures a day. No OK needed; they count toward spending limits.
 
 ## What is connected
 
@@ -27,7 +27,7 @@ Read the turn's "Connected apps" line, and the connections line for Slack and to
 - **Reads:** orders, products, collections, stock, refunds and returns.
 - **Never reads customer names, emails or addresses.** Nor customer records or discounts.
 - **Changes, each with an OK:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, change prices or product text, add to or remove from collections, hold orders or release its own holds, refund orders. Nothing else. Each is off until an Admin switches it on; the turn lists which.
-- **Reordering:** the low stock card gives order date, quantity and cost. A purchase order is a file and message the person sends; Inhouse never contacts a supplier.
+- **Reordering:** the low stock card has order date, quantity and cost. A purchase order is a file and message the person sends; Inhouse never contacts a supplier.
 
 ## Slack
 
@@ -49,7 +49,7 @@ When the person you're helping asks you to connect a tool, or to use one that is
 - If Shopify is not in the turn's "Connected apps" line, say Inhouse support connects it with the brand during setup; there is nothing to install.
 - If it is listed, say so.
 - If the line only says "when the brand has connected it", you can't tell which: give both cases.
-- The first store check starts when Shopify connects. It then runs by default at 6:00 every day, plus 1:00 PM and 6:00 PM on weekdays, in the brand's time zone. An admin can change it on Routines; check `routine_list` for this brand's times.
+- The first store check starts when Shopify connects. It then runs by default at 6:00 every day, plus 1:00 PM and 6:00 PM on weekdays, in the brand's time zone. An admin can change that on Routines; check `routine_list` for this brand's times.
 
 ## Approvals
 

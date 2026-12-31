@@ -84,12 +84,13 @@ test('a change that always asks never mentions auto-approval', async () => {
 test("the group's Always allow sets every change that can take it, leaves the rest and says they keep asking", async () => {
   expect(await tip('all changes', 'Always allow')).toBe("Always allow. Actions that move money, reach a customer or can't be undone keep asking")
   await act(async () => { choice('all changes', 'Always allow').click() })
-  expect(document.body.textContent).toContain('Always allow 6 actions?')
+  expect(document.body.textContent).toContain('Always allow 10 actions?')
   await pressed('Always allow')
-  await vi.waitFor(() => { expect(useUi.getState().toasts.map(t => t.text)).toEqual(['6 actions are always allowed.']) })
+  await vi.waitFor(() => { expect(useUi.getState().toasts.map(t => t.text)).toEqual(['10 actions are always allowed.']) })
   const { writes } = await agent.shopifyTools()
   expect(writes.filter(w => w.always).map(w => w.operation).sort()).toEqual([
-    'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.allow_overselling', 'shopify.product.stop_overselling',
+    'shopify.collection.add_products', 'shopify.collection.remove_products', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove',
+    'shopify.product.allow_overselling', 'shopify.product.change_prices', 'shopify.product.edit_text', 'shopify.product.stop_overselling',
   ])
   expect(writes.every(w => w.enabled)).toBe(true)
   expect(host.querySelector('[data-permission-group=write]')!.getAttribute('data-level')).toBe('mixed')

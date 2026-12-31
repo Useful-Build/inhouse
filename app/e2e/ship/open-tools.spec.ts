@@ -91,8 +91,8 @@ test('S1: Shopify\'s tool page lists every read and change with its state; an Ad
     await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
     await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('radio', { name: 'Block' })).toBeDisabled()
   }
-  // Each of the twelve changes has its own level and a way to its limits.
-  await expect(rows.getByRole('button', { name: /^Show limits for / })).toHaveCount(12)
+  // Each of the sixteen changes has its own level and a way to its limits.
+  await expect(rows.getByRole('button', { name: /^Show limits for / })).toHaveCount(16)
   await expect(main(page).getByRole('radiogroup', { name: 'Permission for Add tags to orders', exact: true })).toBeVisible()
   await rows.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await expect(main(page).getByRole('button', { name: 'Edit limits: Add tags to orders' })).toBeVisible()

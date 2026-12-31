@@ -664,11 +664,12 @@ Tools: Shopify's page lists each tool (route 152)
             values until an Admin turns one on. A read says Always allow; its other two levels are held back and say
             so. A write has the same three levels as a tool server's action, set by an Admin for the whole workspace (route
             151): off is Block, on is Ask first, and on with `always` is Always allow. Always allow asks first ("Always allow
-            "{title}"?", or "Always allow 6 actions?" for the group), then it runs without a card for everyone, routines
+            "{title}"?", or "Always allow 10 actions?" for the group), then it runs without a card for everyone, routines
             included, up to its daily limit; more at once than its limit still asks. It's a permission the brand holds on
             every scope of that change (`server/permissions/grants.ts` `workspaceAlwaysStmts`), so it isn't listed on
-            Auto-approvals; it stays when a limit changes, and ends with Ask first, Block or a store connected anew. Six can
-            take it: add and remove order tags, create draft orders, add stock, stop and allow overselling. The other six
+            Auto-approvals; it stays when a limit changes, and ends with Ask first, Block or a store connected anew. Ten can
+            take it: add and remove order tags, create draft orders, add stock, stop and allow overselling, change prices and
+            product text, add to and remove from collections. The other six
             always ask (refunds, removing stock, pausing and resuming selling, holding an order and releasing it): their
             Always allow is held back with why ("It moves money and it reaches a customer, so it always asks"), by the
             operation's effects, which the server checks when it's set (400) and `decideCore` before any permission. Blocking
