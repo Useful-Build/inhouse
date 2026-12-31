@@ -31,7 +31,7 @@ The test map (where each kind runs; decision 0028). Catch each bug at the lowest
 | C. Browser and API | Demo app projects (`desktop`, `phone-smoke`, `visual-desktop`, `a11y`, `product`; the phone projects are frozen, set `PHONE=1` to run them) and the test build (`api`, `real-desktop`, `smoke`, the contract suite on the real client) | CI |
 | D. Real world | Sandbox deploy, deploy smoke, hourly monitor, nightly live checks, evals (fake target free; paid needs Wasim's OK on the cap) | Cloud |
 
-**Bundle budget:** it guards against creep and libraries sneaking in, not single bytes. Set it at the measured size plus 1 to 2 KB. A feature that needs a little more raises it with a one-line reason in `check-bundle.mjs`, with no trimming rounds under 1 KB. Investigate only jumps of 5 KB or more, which usually mean a new library came in with the first load.
+**Bundle budget:** it guards against creep and libraries sneaking in, not single bytes. The merge queue builds several PRs together, so the budget needs room for their sum: a raise goes to the next 5 KB step that leaves at least 5 KB over the measured size, with the reason in `check-bundle.mjs`, and no trimming rounds under 1 KB. A jump of 5 KB or more usually means a new library came in with the first load; one that fits in the room passes this check, so the entry tests in `app/build-support/` name the heavy libraries that must stay out.
 
 ## 3. Booting and driving Inhouse
 

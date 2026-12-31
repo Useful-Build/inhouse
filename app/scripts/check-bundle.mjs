@@ -2,8 +2,9 @@
 // Reads the built index.html, takes its module script and modulepreload links, follows each chunk's static imports
 // (dynamic `import()` calls are the lazy routes and don't count), and gzips what the browser needs before Today shows.
 // Fails when the total is over BUDGET_KB, in KiB gzipped. Why it stands where it does (each raise replaces this line):
-// 359.1: main measured 358.0 KB in CI after the fixes to connect cards, layout and late reads, and the refusal toasts add
-// about 0.1 KB; this leaves about 1 KB of room.
+// 365: main measured 355.4 KB in CI. The room is for the merge queue, which builds several PRs together: with about 1 KB
+// of room, PRs that each fit were thrown out as a group for a sum under 0.1 KB over. So this ceiling stops steady growth
+// and no longer a few bytes; a check of each PR against its base is to take over the fine work.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -13,7 +14,7 @@ import { gzipSync } from 'node:zlib'
 import { firstLoadFiles } from './first-load.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 359.1)
+const budgetKb = Number(process.env.BUDGET_KB ?? 365)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)
