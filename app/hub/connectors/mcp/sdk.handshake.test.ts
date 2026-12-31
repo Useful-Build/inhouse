@@ -21,11 +21,18 @@ let deps: SdkDeps
 let held: Record<string, number>
 /** Called as the hub gives a held request up, before it hears of it. */
 let gaveUp: () => void
+/**
+ * The requests the plant holds, kept so each lives until the hub gives it up. Node carries the hub's abort into a
+ * request through a weak reference, and the hub doesn't keep the request it sent: one nobody holds can be collected
+ * while it is held, and then its abort is never heard here.
+ */
+let kept: Request[]
 
 beforeEach(() => {
   fx = fixtures()
   held = {}
   gaveUp = () => {}
+  kept = []
   deps = { upstream: fx.fetch, now: () => 1_000_000, eras: new EraCache(), timeoutMs: DEADLINE }
 })
 
@@ -43,6 +50,7 @@ function hanging(method: string, times = 1): Upstream {
     const rpc = await rpcOf(req)
     if (rpc === method && (held[method] ?? 0) < times) {
       held[method] = (held[method] ?? 0) + 1
+      kept.push(req)
       return new Promise<Response>((_, reject) => req.signal.addEventListener('abort', () => {
         gaveUp()
         reject(req.signal.reason)
