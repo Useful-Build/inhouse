@@ -46,10 +46,11 @@ export function auditReader({ db }: { db: D1Database }) {
   return {
     /**
      * Lines with `id < beforeId` (all when null), newest first, at most `limit`; `names` holds the current name of every
-     * member the lines' arguments name, `routines` the current name of every routine they name, and `reviewed` the asked
-     * actions whose card says Inhouse reviewed the tool (outbox/card.ts `StoredCard`). `lastId` is the page's last id when more lines follow, else null.
+     * member the lines' arguments name, `routines` the current name of every routine they name, and `unreviewed` the asked
+     * actions whose stored card doesn't say Inhouse reviewed the tool (outbox/card.ts `StoredCard`). An action whose row is
+     * gone is in neither state: nothing says which it was. `lastId` is the page's last id when more lines follow, else null.
      */
-    async page(page: { limit: number; beforeId: number | null }): Promise<{ lines: StoredLine[]; names: Record<string, string>; routines: Record<string, string>; reviewed: Set<string>; lastId: number | null }> {
+    async page(page: { limit: number; beforeId: number | null }): Promise<{ lines: StoredLine[]; names: Record<string, string>; routines: Record<string, string>; unreviewed: Set<string>; lastId: number | null }> {
       const rows = await all<LineRow>(db, stmt(
         `SELECT a.id, a.at_ms, a.actor_id, a.action, a.args_json, m.name AS actor_name
          FROM audit_log a JOIN members m ON m.id = a.actor_id
@@ -82,13 +83,13 @@ export function auditReader({ db }: { db: D1Database }) {
         for (const r of found) routines[r.id] = r.name
       }
       const asked = [...new Set(lines.flatMap(l => (l.args.action === 'action.requested' && l.args.guardrail === 'unreviewed' ? [l.args.actionId] : [])))]
-      const reviewed = new Set<string>()
+      const unreviewed = new Set<string>()
       for (let i = 0; i < asked.length; i += 90) {
         const chunk = asked.slice(i, i + 90)
-        const found = await all<{ id: string }>(db, stmt(`SELECT id FROM outbox_actions WHERE id IN (${chunk.map(() => '?').join(', ')}) AND json_extract(card_json, '$.reviewed') = 1`, ...chunk))
-        for (const a of found) reviewed.add(a.id)
+        const found = await all<{ id: string }>(db, stmt(`SELECT id FROM outbox_actions WHERE id IN (${chunk.map(() => '?').join(', ')}) AND json_extract(card_json, '$.reviewed') IS NULL`, ...chunk))
+        for (const a of found) unreviewed.add(a.id)
       }
-      return { lines, names, routines, reviewed, lastId: more ? lines[lines.length - 1].id : null }
+      return { lines, names, routines, unreviewed, lastId: more ? lines[lines.length - 1].id : null }
     },
   }
 }
