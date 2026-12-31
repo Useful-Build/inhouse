@@ -1,6 +1,7 @@
 // `shopify.order.cancel`: cancels one order in the brand's connected Shopify store. It can't be undone and the customer's
 // order is gone, so it is an exact approval every time, never under a grant ("Always allow") and never collected, and
-// admins only: a member's cancel is a card any active admin answers. One order a call.
+// admins only: a member's cancel is a card any active admin answers. One order a call, and one cancel a card: a fix's
+// card of several steps takes a single cancel (`oncePerCard`).
 //
 // It never refunds: the arguments have no refund field (the schema is strict, so one is refused), and the hub sends
 // Shopify's "no refund" with every cancel (hub/packs/ecommerce-shopify/write/ops/order-cancel.ts). Money goes back only
@@ -46,6 +47,9 @@ export const shopifyOrderCancel: OperationEntry<OrderCancelArgs> & { key: 'shopi
   },
   facts: a => ({ orderIds: [a.orderId], variantIds: [] }),
   detail: (a, f: CardFactsView) => detailOf([orderRow(f, a.orderId)]),
+  // One yes cancels one order: a card of several steps holds one cancel at most, whichever order each names.
+  oncePerCard: () => ['an order cancel'],
+  oncePerCardRefusal: 'A card cancels one order at most, and an earlier step already cancels one, so nothing was asked or sent. Ask for each other cancel on its own.',
   effects: { money: false, customer: true, destructive: true, access: false, unreviewed: false },
   memberMay: false,
   reversible: false,

@@ -7,7 +7,8 @@
 // Up to three kinds of request per hub call, and the mutation at most once:
 // 1. Lookup (a query): refused, `sent: 'no'`, when Shopify doesn't show the order (`not_found`, or `order_out_of_reach`
 //    under a grant that can't read orders older than 60 days) or it is cancelled already (`already_cancelled`), so a
-//    second try after an unclear one never sends again once the first has landed.
+//    second try sends nothing once the order shows cancelled. While Shopify's job is still queued the order reads as
+//    open, so a try made then sends the cancel again: it can't refund either, and Shopify refuses or repeats it.
 // 2. The mutation. Shopify only queues the cancel: its answer is a job, `done: false`. User errors with no job mean
 //    nothing was queued (`sent: 'no'`), unless one is Shopify's own internal error. An answer with a job proves nothing
 //    yet, so it reads as unclear.
@@ -76,9 +77,9 @@ function cancelled(data: Record<string, unknown>, orderId: string): boolean | nu
 
 const refuse = (detail: string): LookupVerdict<never> => ({ ok: false, result: { ok: false, error: hubError('upstream_rejected', detail), sent: 'no' } })
 
-/** What went out, for the card: the restock and the email as they were asked, and that no money moved. */
+/** What went out, for the card: that no money moved, and the restock and the email as they were asked (only the cancel is read back). */
 const ref = (a: OrderCancelArgs): string =>
-  `order ${ORDER_GID.exec(a.orderId)![1]} cancelled, no refund, ${a.restock ? 'items restocked' : 'nothing restocked'}${a.notifyCustomer ? ', Shopify asked to email the customer' : ''}`
+  `order ${ORDER_GID.exec(a.orderId)![1]} cancelled, no refund, ${a.restock ? 'restock asked for' : 'no restock'}${a.notifyCustomer ? ', Shopify asked to email the customer' : ''}`
 
 export const orderCancel: ShopifyWriteOp<OrderCancelArgs, null> & { key: 'shopify.order.cancel' } = {
   key: 'shopify.order.cancel',

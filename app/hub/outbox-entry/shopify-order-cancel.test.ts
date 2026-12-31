@@ -48,7 +48,7 @@ function world(status: () => Promise<HubResult<AccountStatus>> = async () => ok(
 describe('a cancel', () => {
   it('is done once the order reads as cancelled: one lookup, one send, one read back', async () => {
     const w = world()
-    expect(await w.cancel()).toEqual({ ok: true, value: { ref: 'order 9001 cancelled, no refund, items restocked' } })
+    expect(await w.cancel()).toEqual({ ok: true, value: { ref: 'order 9001 cancelled, no refund, restock asked for' } })
     expect(w.sends().map(s => s.variables)).toEqual([{ orderId: ORDER(9001), reason: 'CUSTOMER', restock: true, notifyCustomer: false, refundMethod: { originalPaymentMethodsRefund: false } }])
     expect(w.fake.requests.flatMap(q => q.operation ?? [])).toEqual(['OrderCancelState', 'OrderCancel', 'OrderCancelState'])
     expect(w.fake.cancels).toEqual([{ orderId: ORDER(9001), reason: 'CUSTOMER', restock: true, notifyCustomer: false, refunded: false, readsLeft: 0 }])
@@ -59,7 +59,7 @@ describe('a cancel', () => {
     const w = world()
     await w.cancel({ restock: false })
     expect(await w.cancel({ notifyCustomer: false }, 9002)).toMatchObject({ ok: true })
-    expect(await w.cancel({ notifyCustomer: true, restock: false, reason: 'fraud' }, 9003)).toEqual({ ok: true, value: { ref: 'order 9003 cancelled, no refund, nothing restocked, Shopify asked to email the customer' } })
+    expect(await w.cancel({ notifyCustomer: true, restock: false, reason: 'fraud' }, 9003)).toEqual({ ok: true, value: { ref: 'order 9003 cancelled, no refund, no restock, Shopify asked to email the customer' } })
     expect(w.sends().map(s => s.variables.notifyCustomer)).toEqual([false, false, true])
   })
 
@@ -128,7 +128,7 @@ describe('Shopify only queues a cancel', () => {
   it('a job still running at the first reads is done when the order shows it, after the waits between', async () => {
     const w = world()
     w.fake.cancelJobReads = 2
-    expect(await w.cancel()).toEqual({ ok: true, value: { ref: 'order 9001 cancelled, no refund, items restocked' } })
+    expect(await w.cancel()).toEqual({ ok: true, value: { ref: 'order 9001 cancelled, no refund, restock asked for' } })
     expect(w.waits).toEqual(READ_BACK_WAITS_MS)
     expect([w.sends().length, w.reads()]).toEqual([1, 1 + READ_BACK_WAITS_MS.length])
   })
@@ -147,7 +147,7 @@ describe('Shopify only queues a cancel', () => {
   it('a 5xx on a send that Shopify took is settled by reading the order: done, and sent once', async () => {
     const w = world()
     w.answerSend(() => new Response('bad gateway', { status: 502 }), true)
-    expect(await w.cancel({ restock: false })).toEqual({ ok: true, value: { ref: 'order 9001 cancelled, no refund, nothing restocked' } })
+    expect(await w.cancel({ restock: false })).toEqual({ ok: true, value: { ref: 'order 9001 cancelled, no refund, no restock' } })
     expect(w.sends().length).toBe(1)
   })
 

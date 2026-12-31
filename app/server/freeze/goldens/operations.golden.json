@@ -1760,6 +1760,7 @@
           "idempotent": false,
           "key": "shopify.order.cancel",
           "memberMay": false,
+          "oncePerCardRefusal": "A card cancels one order at most, and an earlier step already cancels one, so nothing was asked or sent. Ask for each other cancel on its own.",
           "reversible": false,
           "tool": "shopify_order_cancel",
           "unitsLabel": "orders"
@@ -1769,6 +1770,7 @@
           "detail",
           "facts",
           "itemLine",
+          "oncePerCard",
           "records",
           "scope",
           "units"
