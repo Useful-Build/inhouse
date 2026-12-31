@@ -4,12 +4,14 @@
 //  3. a wrong answer that lasts a moment still fails the build;
 //  4. a failed try says nothing about what the host sent;
 //  5. a host that goes quiet holds one try until the build's own time limit, and the other tries are never made.
+//  6. a download cut off while a chunk is still being written ends the script, and the other tries are never made.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { once } from 'node:events'
+import { createWriteStream, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { PAUSES_MS, fetchPinned } from '../../image/libreoffice/fetch.mjs'
+import { PAUSES_MS, drop, fetchPinned } from '../../image/libreoffice/fetch.mjs'
 
 const URL_ = 'https://example.test/file.tgz'
 const GOOD = Buffer.from('the pinned bytes, '.repeat(5000))
@@ -76,6 +78,17 @@ describe('the pinned download', () => {
       'fetch: try 1 of 3 did not give the pinned file: the download failed (getaddrinfo ENOTFOUND)',
       'fetch: try 2 of 3 did not give the pinned file: the download failed (socket closed)',
     ])
+  })
+
+  it("a try's file dropped with a chunk still being written closes without an error of its own (failure 6)", async () => {
+    // As a real download is cut: the file is open and holds chunks it hasn't written. A fake host can't hold a write
+    // open, so the file is put there by hand. Without the drop, the file's error for those chunks ends the process.
+    const file = createWriteStream(out)
+    await once(file, 'open')
+    file.write(GOOD.subarray(0, 8000))
+    file.write(GOOD.subarray(0, 8000))
+    await drop(file)
+    expect(file.closed).toBe(true)
   })
 
   it('a file that has changed fails after the last try, says the file changed, and leaves nothing behind (failures 1 and 2)', async () => {

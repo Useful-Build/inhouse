@@ -62,11 +62,23 @@ export async function fetchOnce(url, out, fetcher = fetch, limitMs = TRY_MS) {
     await finished(file)
   } catch (e) {
     // A download cut off part way: the next try opens the file again.
-    file.destroy()
+    await drop(file)
     throw e
   }
   const text = /^text\/|json|xml/.test(type) ? Buffer.concat(start).toString('utf8').replace(/\s+/g, ' ').trim() : ''
   return { status: res.status, type, bytes, sha256: hash.digest('hex'), text }
+}
+
+/**
+ * Closes a try's file part way. A file destroyed with a chunk still being written fails with an error of its own for
+ * the chunks behind it. That one is dropped: the try has failed already and its fault is the one to report, and left
+ * unheard it ended the script before the next try. Returns once the file is closed, so deleting it comes after.
+ * @param {import('node:fs').WriteStream} file
+ */
+export async function drop(file) {
+  file.on('error', () => {})
+  file.destroy()
+  if (!file.closed) await new Promise(closed => file.once('close', closed))
 }
 
 /** @param {Try} t */
