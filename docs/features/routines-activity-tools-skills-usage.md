@@ -715,12 +715,14 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             when evidence is due. Analytics takes one dataset (sales or sessions), up to four of its listed figures, at
             most one listed way to group them and one listed period; the connector writes the ShopifyQL itself and
             refuses the whole answer unless the columns that come back are exactly the ones asked for, so no customer
-            column can come back. "Last 7, 30 and 90 days" are that many whole days ending yesterday. A table grouped
-            by day, week or month holds up to 92 rows (a quarter of days) and comes oldest first; by anything else up
-            to 50, largest first. A table cut at its limit keeps the newest days (or the largest rows) and says
-            `more: true`, so it's never read as the whole period. A script (`code_run`) can call chargebacks and
-            analytics, never the customer lookup, and no script's own Shopify query can name a customer, dispute or
-            analytics field, blocked or not.
+            column can come back. "Last 7, 30 and 90 days" are that many whole days ending yesterday; this week,
+            month, quarter and year run from their first day through today. A table grouped by day, week or month has
+            a row for every one of them in the period, oldest first, the ones nothing sold in too (zero, and no value
+            for a rate), so an average over its rows is the period's; it holds up to 92 rows (a quarter of days). By
+            anything else a table holds up to 50, largest first. A table cut at its limit keeps the newest days (or
+            the largest rows) and says `more: true`, so it's never read as the whole period. A script (`code_run`)
+            can call chargebacks and analytics, never the customer lookup, and no script's own Shopify query can name
+            a customer, dispute or analytics field, blocked or not.
             Customer details are on once the store gives the permission, and an Admin can block them: the brand's
             `t:customer_details` setting (routes 9 and 10; saved at once, audited as any setting). The block is held
             by the server on every list and call (`server/egress/customer-details.ts`) and again by the connector,
@@ -741,12 +743,14 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             before any card, under an auto-approval too. A change in a connected tool, and anything asked through
             `approval_request`, waits on a card the person answers with a yes for that one action: a tool on Always
             allow doesn't run on its own, and the card offers no "Always allow". A change to the store by its own
-            tool asks as it always did. A file the task makes from then on stays in its chat and is in no list,
-            search, download or copy of the Library. The history tools find and read that task only from itself, so
-            no other task or routine pulls the answer back out. The audit record of the lookup keeps that it was made
-            and nothing of what it asked. An answer whose customer the log can't identify isn't given. Closing a
-            Shopify erasure request (route 94) clears that customer's id from the access log, every id for a shop's
-            erasure
+            tool asks as it always did. A file the task makes from then on stays in its chat and opens only for its
+            owner: the person whose chat it is sees, previews and downloads it there as any other file, and the task
+            can reuse a picture it made; it is in no list, search or copy of the Library, `library_get` doesn't find
+            it, and it opens for nobody once the chat is deleted. The history tools find and read that task only from
+            itself, so no other task or routine pulls the answer back out. The audit record of the lookup keeps that
+            it was made and nothing of what it asked. An answer whose customer the log can't identify isn't given.
+            Closing a Shopify erasure request (route 94) clears that customer's id from the access log, every id for a
+            shop's erasure
   Covered:  hub/packs/ecommerce-shopify/protected-reads.test.ts (each read behind its own permission; a blocked call gets
             no customer field from any read, any hand-written query or any script; the unblocked lookup by email and by
             order; the analytics column check, with properties), hub/packs/ecommerce-shopify/scope/shopifyql.test.ts
@@ -757,6 +761,8 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             (memory, routines, skills, notices, the history tools), server/outbox/customer-details.test.ts (Slack
             posts), server/outbox/customer-details-cards.test.ts (connected tools and `approval_request`),
             server/api/library-customer-details.test.ts and server/mcp/tools/library/tools.test.ts (the Library),
+            server/api/attachments.test.ts and server/files-io/preview.test.ts (such a file opens only for its owner),
+            server/images/own-files.test.ts (the task reuses its own picture),
             server/do/brand-agent/prompt-copy.test.ts (a block changes the tool stamp),
             src/screens/tools/page/CustomerDetailsLevel.test.ts (the row's switch, a Member, Shopify paused),
             server/packs/ecommerce-shopify/privacy/close.test.ts (erasure), server/migrations/0964.test.ts,

@@ -28,7 +28,9 @@ export const PROTECTED_LIMITS = {
   customer: { found: 2, orders: 5 },
   disputes: { maxFirst: 20, defaultFirst: 10 },
   // `timeRows`: a table grouped by day, week or month may hold a quarter of days, so "last 90 days by day" comes whole.
-  analytics: { maxRows: 50, defaultRows: 30, timeRows: 92, metrics: 4 },
+  // `seriesRows`: the most periods the longest listed range has (a leap year of days), which is the most rows Shopify
+  // can answer a series with.
+  analytics: { maxRows: 50, defaultRows: 30, timeRows: 92, seriesRows: 366, metrics: 4 },
 } as const
 
 /**

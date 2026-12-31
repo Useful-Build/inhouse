@@ -8,6 +8,10 @@
 // - https://shopify.dev/docs/api/shopifyql/latest/syntax/since-until-during (`DURING` takes a named range only; `SINCE`
 //   and `UNTIL` are both inclusive, and `SINCE startOfDay(-30d) UNTIL endOfDay(-1d)` is the docs' own form for "from 30
 //   days ago through yesterday")
+// - https://shopify.dev/docs/api/shopifyql/latest/syntax/group-by (the year to date is `SINCE startOfYear(0y) UNTIL today`)
+// - https://help.shopify.com/en/manual/reports-and-analytics/shopify-reports/report-types/shopifyql-editor/shopifyql-syntax
+//   (`SINCE startOfMonth(0m)` is "the first day of the current month"; `UNTIL today` ends at the end of the current day;
+//   a named range such as `this_month` is "the current calendar month", and `DURING` "defines the full reporting period")
 // - https://shopify.dev/docs/api/shopifyql/latest/schemas/sales_revenue/sales and .../sessions_and_behavior/sessions
 import { z } from 'zod'
 import { PROTECTED_LIMITS } from '../protected-documents'
@@ -41,6 +45,8 @@ export const ANALYTICS_DATASETS = Object.keys(ANALYTICS) as [AnalyticsDataset, .
  * The date ranges, each as the ShopifyQL clause it becomes. `DURING` names Shopify's own range. A rolling one is exactly
  * its count of whole days, the last of them yesterday: both ends are inclusive, so a range that ran to today would hold
  * a day more than its name says, and a part of a day beside whole ones.
+ * A "this" range runs from its first day through today, and is never `DURING this_month`: that is the whole calendar
+ * month, so a series over it would hold a row for each day still to come, and those read as days nothing sold on.
  */
 export const ANALYTICS_RANGES = {
   today: 'DURING today',
@@ -48,12 +54,12 @@ export const ANALYTICS_RANGES = {
   last_7_days: 'SINCE startOfDay(-7d) UNTIL endOfDay(-1d)',
   last_30_days: 'SINCE startOfDay(-30d) UNTIL endOfDay(-1d)',
   last_90_days: 'SINCE startOfDay(-90d) UNTIL endOfDay(-1d)',
-  this_week: 'DURING this_week',
-  this_month: 'DURING this_month',
+  this_week: 'SINCE startOfWeek(0w) UNTIL today',
+  this_month: 'SINCE startOfMonth(0m) UNTIL today',
   last_month: 'DURING last_month',
-  this_quarter: 'DURING this_quarter',
+  this_quarter: 'SINCE startOfQuarter(0q) UNTIL today',
   last_quarter: 'DURING last_quarter',
-  this_year: 'DURING this_year',
+  this_year: 'SINCE startOfYear(0y) UNTIL today',
   last_year: 'DURING last_year',
 } as const
 export type AnalyticsRange = keyof typeof ANALYTICS_RANGES
@@ -78,7 +84,7 @@ export const AnalyticsSpecSchema = z
     dataset: z.enum(ANALYTICS_DATASETS).describe('sales: money and orders (report numbers can differ a little from sums over orders). sessions: visits and conversion.'),
     metrics: z.array(z.enum(ALL_METRICS)).min(1).max(L.metrics).describe(`1 to ${L.metrics} metrics of that dataset, each once.`),
     by: z.enum(ALL_GROUPINGS).optional().describe('What to group the rows by: day, week, month, or one grouping of that dataset. Left out: one row of totals.'),
-    range: z.enum(ANALYTICS_RANGE_KEYS).describe("The period, in the store's own time zone. last_7_days, last_30_days and last_90_days are that many whole days ending yesterday: today is not in them."),
+    range: z.enum(ANALYTICS_RANGE_KEYS).describe("The period, in the store's own time zone. last_7_days, last_30_days and last_90_days are that many whole days ending yesterday: today is not in them. this_week, this_month, this_quarter and this_year run from their first day through today."),
     limit: z.number().int().min(1).max(L.timeRows).optional().describe(`Most rows when grouped. By day, week or month: 1 to ${L.timeRows} (default ${L.timeRows}). By anything else: 1 to ${L.maxRows} (default ${L.defaultRows}).`),
   })
   .refine(s => new Set(s.metrics).size === s.metrics.length && s.metrics.every(m => (ANALYTICS[s.dataset].metrics as readonly string[]).includes(m)), { path: ['metrics'] })
@@ -93,14 +99,18 @@ export const analyticsColumns = (spec: AnalyticsSpec): string[] => [...(spec.by 
 export const analyticsRows = (spec: AnalyticsSpec): number => (spec.by === undefined ? 1 : spec.limit ?? (byTime(spec) ? L.timeRows : L.defaultRows))
 
 /**
- * The ShopifyQL for a checked spec. A grouped table is asked newest first by time, or largest first by the first metric,
- * so a cut keeps the rows that matter: the latest days, the biggest groups. It asks for one row more than the table may
- * hold, so the answer can say rows were left out (analytics-query.ts `more`).
+ * The ShopifyQL for a checked spec.
+ * By time it is a `TIMESERIES`, never a `GROUP BY`: a series has a row for every period of the range, where a grouping
+ * leaves out a day nothing sold on and so reads as a higher daily average than the store had
+ * (https://shopify.dev/docs/api/shopifyql/latest/syntax/timeseries, read 2026-12-31). It is asked whole and oldest
+ * first, the docs' own form: the range bounds its rows (`seriesRows`), and analytics-query.ts keeps the newest.
+ * By anything else it is asked largest first by the first metric, for one row more than the table may hold, so the
+ * answer can say rows were left out (analytics-query.ts `more`).
  */
 export function buildShopifyQl(spec: AnalyticsSpec): string {
-  const parts = [`FROM ${spec.dataset}`, `SHOW ${spec.metrics.join(', ')}`]
-  if (spec.by !== undefined) parts.push(`GROUP BY ${spec.by}`)
-  parts.push(ANALYTICS_RANGES[spec.range])
-  if (spec.by !== undefined) parts.push(`ORDER BY ${byTime(spec) ? spec.by : spec.metrics[0]} DESC`, `LIMIT ${analyticsRows(spec) + 1}`)
-  return parts.join(' ')
+  const show = [`FROM ${spec.dataset}`, `SHOW ${spec.metrics.join(', ')}`]
+  const range = ANALYTICS_RANGES[spec.range]
+  if (spec.by === undefined) return [...show, range].join(' ')
+  if (byTime(spec)) return [...show, `TIMESERIES ${spec.by}`, range, `ORDER BY ${spec.by} ASC`].join(' ')
+  return [...show, `GROUP BY ${spec.by}`, range, `ORDER BY ${spec.metrics[0]} DESC`, `LIMIT ${analyticsRows(spec) + 1}`].join(' ')
 }

@@ -1,8 +1,10 @@
 // The Library and a task that read a customer's details, on the real handlers and tables. The failures this prevents:
-//  1. a file the task made at or after its first read is listed, downloaded, previewed or deleted through the Library,
-//     by the person who asked or anyone else;
+//  1. a file the task made at or after its first read is listed for anyone, or is downloaded, previewed or deleted
+//     through the Library by anyone but the person whose chat made it;
 //  2. a file from before the read, or another task's, is hidden with it;
-//  3. the file is taken from the chat that made it.
+//  3. the file is taken from the chat that made it: the person who asked no longer sees their own picture, video or
+//     page under its answer or in the side panel (both load it by its id from the Library's download and preview);
+//  4. it still opens once its chat is deleted, or for the person through a delete of the Library's.
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Principal } from '../auth/principal.ts'
@@ -70,43 +72,73 @@ const preview = (p: Principal, id: string) => call(previewLibraryFile, p, { meth
 const del = (p: Principal, id: string) => call(deleteLibraryFiles, p, { method: 'POST', path: '/api/library/delete', body: { items: [{ id, ifRev: 1 }] } })
 
 describe("a task that read a customer's details", () => {
-  it('its files from then on are in no list, download, preview or delete of the Library, for anyone; its earlier files and every other task\'s still are (failures 1 to 3)', async () => {
+  const [owner, admin, member] = viewers.map(v => v[1]) as [Principal, Principal, Principal]
+
+  it("its files from then on are in no one's list; each opens by its id for the person whose chat made it and for no one else; earlier files and other tasks' are the team's as before (failures 1 to 3)", async () => {
     const chat = await newChat()
     const other = await newChat()
     const before = await output(chat, 'cd-before.csv', 'a,1\n', 'text/csv', 1_000)
     await readAt(chat, 2_000)
-    const same = await output(chat, 'cd-same.csv', 'Ada Example\n', 'text/csv', 2_000)
-    const after = await output(chat, 'cd-after.html', '<p>Ada Example</p>', 'text/html', 3_000)
+    // What a chat shows of its own: a picture or a video by the download, a drawing and a page by the preview.
+    const picture = await output(chat, 'cd-picture.png', 'Ada Example, as a picture', 'image/png', 2_000)
+    const drawing = await output(chat, 'cd-drawing.svg', '<svg xmlns="http://www.w3.org/2000/svg"><text>Ada Example</text></svg>', 'image/svg+xml', 3_000)
+    const page = await output(chat, 'cd-page.html', '<p>Ada Example</p>', 'text/html', 3_000)
     const elsewhere = await output(other, 'cd-elsewhere.csv', 'b,1\n', 'text/csv', 3_000)
+    const apart = [picture, drawing, page]
     for (const [who, p] of viewers) {
       const listed = new Set(await listAll(p))
       expect([before, elsewhere].every(id => listed.has(id)), who).toBe(true)
-      expect([same, after].filter(id => listed.has(id)), who).toEqual([])
-      expect((await listAll(p, true)).filter(id => id === same || id === after), who).toEqual([])
-      for (const id of [same, after]) {
-        const got = await download(p, id)
-        expect(got.status, who).toBe(404)
-        expect(await got.json(), who).toEqual(NOT_FOUND)
-        expect(await (await preview(p, id)).json(), who).toEqual(NOT_FOUND)
-        expect((await del(p, id)).status, who).toBe(404)
-      }
+      expect(apart.filter(id => listed.has(id)), who).toEqual([])
+      expect((await listAll(p, true)).filter(id => apart.includes(id)), who).toEqual([])
+      // Not the Library's to delete, for the person who asked either: the file goes with its chat.
+      for (const id of apart) expect((await del(p, id)).status, who).toBe(404)
       expect((await download(p, before)).status, who).toBe(200)
+    }
+    const shown = await download(owner, picture)
+    expect(shown.status).toBe(200)
+    expect(await shown.text()).toBe('Ada Example, as a picture')
+    const drawn = await preview(owner, drawing)
+    expect([drawn.status, drawn.headers.get('content-type')]).toEqual([200, 'image/svg+xml'])
+    expect(await drawn.text()).toContain('Ada Example')
+    const opened = await preview(owner, page)
+    expect([opened.status, opened.headers.get('content-type')]).toEqual([200, 'text/html; charset=utf-8'])
+    expect(await opened.text()).toContain('<p>Ada Example</p>')
+    for (const p of [admin, member]) {
+      for (const id of apart) {
+        const got = await download(p, id)
+        expect(got.status).toBe(404)
+        expect(await got.json()).toEqual(NOT_FOUND)
+        expect(await (await preview(p, id)).json()).toEqual(NOT_FOUND)
+      }
     }
     // Still the chat's own files: only the team's list leaves them out.
     const kept = (await db.prepare("SELECT id FROM chat_files WHERE chat_id = ? AND kind = 'output' AND state = 'saved'").bind(chat).all<{ id: string }>()).results.map(r => r.id)
-    expect(new Set(kept)).toEqual(new Set([before, same, after]))
+    expect(new Set(kept)).toEqual(new Set([before, ...apart]))
+  })
+
+  it('once its chat is deleted such a file opens for no one, while a file from before the read stays the team\'s (failure 4)', async () => {
+    const chat = await newChat()
+    const before = await output(chat, 'cd-kept.csv', 'a,1\n', 'text/csv', 1_000)
+    await readAt(chat, 2_000)
+    const after = await output(chat, 'cd-gone.png', 'Ada Example', 'image/png', 3_000)
+    expect((await download(owner, after)).status).toBe(200)
+    await db.prepare('UPDATE chats SET deleted_at_ms = 4000 WHERE id = ?').bind(chat).run()
+    for (const [who, p] of viewers) {
+      expect((await download(p, after)).status, who).toBe(404)
+      expect((await preview(p, after)).status, who).toBe(404)
+      expect((await download(p, before)).status, who).toBe(200)
+    }
   })
 
   it('a file deleted in the Library before the read stays in its deleted list; one made after never gets there (failures 1, 2)', async () => {
     const chat = await newChat()
-    const p = viewers[0]![1]
     const early = await output(chat, 'cd-early.csv', 'a,1\n', 'text/csv', 1_000)
-    expect((await del(p, early)).status).toBe(200)
+    expect((await del(owner, early)).status).toBe(200)
     await readAt(chat, 2_000)
     const late = await output(chat, 'cd-late.csv', 'Ada Example\n', 'text/csv', 3_000)
-    const gone = await listAll(p, true)
+    const gone = await listAll(owner, true)
     expect(gone).toContain(early)
     expect(gone).not.toContain(late)
-    expect(await listAll(p)).not.toContain(late)
+    expect(await listAll(owner)).not.toContain(late)
   })
 })

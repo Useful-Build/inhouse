@@ -164,9 +164,13 @@ function disputes(variables: Record<string, unknown>) {
   return { disputes: { nodes: page, pageInfo: { hasNextPage: more, endCursor: page.length === 0 ? null : `d${from + page.length}` } } }
 }
 
-// The one form the hub builds (scope/shopifyql.ts): a grouped table is asked newest or largest first, with a row cap.
+// The forms the hub builds (scope/shopifyql.ts): totals, a series by time asked oldest first, and a grouping asked
+// largest first with a row cap. A grouping by time is read too, as Shopify reads one: the two differ on a day with no
+// data, which only the series has a row for (shopify.dev/docs/api/shopifyql/latest/syntax/timeseries). A range is a
+// named one, a rolling count of days, or a "this" period up to today; `DURING this_month` is read as well, as the
+// whole calendar month it names.
 const SHOPIFYQL =
-  /^FROM (sales|sessions) SHOW ([a-z_]+(?:, [a-z_]+)*)(?: GROUP BY ([a-z_]+))? (?:DURING [a-z_]+|SINCE startOfDay\(-(\d+)d\) UNTIL endOfDay\(-1d\))(?: ORDER BY [a-z_]+ DESC LIMIT (\d+))?$/
+  /^FROM (sales|sessions) SHOW ([a-z_]+(?:, [a-z_]+)*)(?: GROUP BY ([a-z_]+)| TIMESERIES (day|week|month))? (?:DURING ([a-z_]+)|SINCE startOfDay\(-(\d+)d\) UNTIL endOfDay\(-1d\)|SINCE startOf(?:Week\(0w\)|Month\(0m\)|Quarter\(0q\)|Year\(0y\)) UNTIL today)(?: ORDER BY [a-z_]+ (ASC|DESC)(?: LIMIT (\d+))?)?$/
 
 const TIME: Record<string, string> = { day: 'DAY_TIMESTAMP', week: 'WEEK_TIMESTAMP', month: 'MONTH_TIMESTAMP' }
 const GROUP_VALUES: Record<string, readonly string[]> = {
@@ -180,31 +184,42 @@ const MONEY = /sales|discounts|taxes|shipping_charges|order_value/
 /** The recorded store's yesterday: a rolling range's days count back from it. */
 const LAST_DAY = Date.UTC(2026, 9, 3)
 const DAY_MS = 86_400_000
+/** A day the recorded store sold nothing and nobody visited: no data, so only a series has a row for it. */
+const QUIET_DAY = '2026-09-30'
+/** The period after the recorded store's today. A series over a whole calendar period has its row too, as empty as a quiet day's. */
+const TO_COME: Record<string, string> = { day: '2026-10-05', week: '2026-10-19', month: '2026-11-01' }
+const WHOLE_PERIOD = /^this_(week|month|quarter|year)$/
 
 /** The days of a rolling range, oldest first: one a day, the last of them the store's yesterday. */
 const rollingDays = (count: number): string[] => Array.from({ length: count }, (_, i) => new Date(LAST_DAY - (count - 1 - i) * DAY_MS).toISOString().slice(0, 10))
 
 /**
- * A table for any query of the form the hub builds; the cells are a fixed function of the column and the row. By day
- * over a rolling range it holds every day of the range, otherwise three rows. Rows come in the order asked (the last
- * first, which is the newest day and the largest figure), cut at the limit.
+ * A table for any query of the forms above; the cells are a fixed function of the column and the row. By day over a
+ * rolling range it has the range's days, otherwise three rows, oldest and smallest first until the query asks the other
+ * way round, then cut at its limit. The quiet day has a row in a series alone: nothing sold is zero, and a rate of
+ * nothing has no value. A series over a whole calendar period ends with the period still to come, empty the same way.
  */
 function analytics(variables: Record<string, unknown>) {
   const m = typeof variables.query === 'string' ? SHOPIFYQL.exec(variables.query) : null
   if (!m) return { shopifyqlQuery: { tableData: null, parseErrors: ['the query is not one the recorded store reads'] } }
   const metrics = m[2]!.split(', ')
-  const by = m[3]
-  const groups = by === undefined ? [null] : by === 'day' && m[4] !== undefined ? rollingDays(Math.min(Number(m[4]), 366)) : GROUP_VALUES[by] ?? NAMED
+  const series = m[4] !== undefined
+  const by = m[3] ?? m[4]
+  const toCome = series && m[5] !== undefined && WHOLE_PERIOD.test(m[5]) ? [TO_COME[by!]!] : []
+  const groups = by === undefined ? [null] : by === 'day' && m[6] !== undefined ? rollingDays(Math.min(Number(m[6]), 366)) : [...(GROUP_VALUES[by] ?? NAMED), ...toCome]
   const columns = [
     ...(by === undefined ? [] : [{ name: by, dataType: TIME[by] ?? 'STRING' }]),
     ...metrics.map(name => ({ name, dataType: RATE.test(name) ? 'PERCENT' : MONEY.test(name) ? 'MONEY' : 'INTEGER' })),
   ]
-  const all = groups.map((group, r) => ({
-    ...(by === undefined ? {} : { [by]: group! }),
-    ...Object.fromEntries(metrics.map((name, c) => [name, RATE.test(name) ? `0.${String(r + c + 1).padStart(3, '0')}` : MONEY.test(name) ? `${(r + 1) * 1000 + c * 10}.50` : String((r + 1) * 100 + c)])),
-  }))
-  const rows = m[5] === undefined ? all : all.reverse().slice(0, Number(m[5]))
-  return { shopifyqlQuery: { tableData: { columns, rows }, parseErrors: [] } }
+  const all = groups.flatMap((group, r) => {
+    const quiet = group === QUIET_DAY || toCome.includes(group!)
+    if (quiet && !series) return []
+    const cell = (name: string, c: number) =>
+      RATE.test(name) ? (quiet ? null : `0.${String(r + c + 1).padStart(3, '0')}`) : MONEY.test(name) ? (quiet ? '0.00' : `${(r + 1) * 1000 + c * 10}.50`) : quiet ? '0' : String((r + 1) * 100 + c)
+    return [{ ...(by === undefined ? {} : { [by]: group! }), ...Object.fromEntries(metrics.map((name, c) => [name, cell(name, c)])) }]
+  })
+  const ordered = m[7] === 'DESC' ? all.reverse() : all
+  return { shopifyqlQuery: { tableData: { columns, rows: m[8] === undefined ? ordered : ordered.slice(0, Number(m[8])) }, parseErrors: [] } }
 }
 
 const READS: readonly { document: string; scope: string; answer(variables: Record<string, unknown>): unknown }[] = [

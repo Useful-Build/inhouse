@@ -190,7 +190,7 @@ export type OutboxRequestMode = 'tool' | 'ask_only'
  * `paused`: a connected tool's write on its switch while the agent is paused (decision 0033): it never runs, and never
  * becomes a card to approve after the Resume.
  * `turn_over`: the turn was stopped, or ended, before a change that needs nobody's yes was stored.
- * `customer_details`: a Slack post from a task that read a customer's details (exists.ts `customerDetailsStay`).
+ * `customer_details`: a Slack post from a task that read a customer's details (exists.ts `afterCustomerRead`).
  */
 export type OutboxRefuseReason = RefuseReason | 'invocation_conflict' | 'chat_deleted' | 'fix_set_aside' | 'busy' | 'paused' | 'turn_over' | 'customer_details' | StepRefuseReason
 

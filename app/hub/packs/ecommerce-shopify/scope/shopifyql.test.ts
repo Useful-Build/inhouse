@@ -1,7 +1,8 @@
 // The ShopifyQL the hub builds. Ways it can fail: a column about a person, an order, a visit or a place smaller than a
 // country gets into a list; a query holds a word that isn't one of the lists'; a clause nobody listed (WHERE, COMPARE
 // TO, a second FROM) appears; a row cap is missing from a grouped query; a rolling range holds a day more than its name
-// says; a series cut at its cap loses its newest days; a cut table can't be told from a whole one.
+// says; a table by time is a grouping, which leaves out a day with no data, where a series has a row for it; a cut
+// table can't be told from a whole one.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { PROTECTED_LIMITS } from '../protected-documents'
@@ -44,7 +45,18 @@ describe('the lists', () => {
 
   it('every listed word is lower case letters and underscores, so none can carry a clause', () => {
     for (const d of ANALYTICS_DATASETS) for (const c of [d, ...everyColumn(d), ...TIME_UNITS]) expect(c).toMatch(/^[a-z][a-z_]{1,40}$/)
-    for (const clause of Object.values(ANALYTICS_RANGES)) expect(clause).toMatch(/^(DURING [a-z_]+|SINCE startOfDay\(-\d{1,3}d\) UNTIL endOfDay\(-1d\))$/)
+    for (const clause of Object.values(ANALYTICS_RANGES)) expect(clause).toMatch(/^(DURING [a-z_]+|SINCE startOfDay\(-\d{1,3}d\) UNTIL endOfDay\(-1d\)|SINCE startOf(Week\(0w\)|Month\(0m\)|Quarter\(0q\)|Year\(0y\)) UNTIL today)$/)
+  })
+
+  it('a period still running ends today: none is the whole calendar period, which has days still to come', () => {
+    const { this_week, this_month, this_quarter, this_year } = ANALYTICS_RANGES
+    expect({ this_week, this_month, this_quarter, this_year }).toEqual({
+      this_week: 'SINCE startOfWeek(0w) UNTIL today',
+      this_month: 'SINCE startOfMonth(0m) UNTIL today',
+      this_quarter: 'SINCE startOfQuarter(0q) UNTIL today',
+      this_year: 'SINCE startOfYear(0y) UNTIL today',
+    })
+    for (const clause of Object.values(ANALYTICS_RANGES)) expect(clause).not.toMatch(/^DURING this_/)
   })
 
   it('a rolling range holds exactly the whole days its name says, the last of them yesterday', () => {
@@ -62,32 +74,39 @@ describe('the lists', () => {
 
 describe('buildShopifyQl', () => {
   it('writes the docs\' own forms', () => {
-    expect(buildShopifyQl(clean({ dataset: 'sales', metrics: ['total_sales'], by: 'month', range: 'last_quarter' }))).toBe('FROM sales SHOW total_sales GROUP BY month DURING last_quarter ORDER BY month DESC LIMIT 93')
+    expect(buildShopifyQl(clean({ dataset: 'sales', metrics: ['total_sales'], by: 'month', range: 'last_quarter' }))).toBe('FROM sales SHOW total_sales TIMESERIES month DURING last_quarter ORDER BY month ASC')
+    expect(buildShopifyQl(clean({ dataset: 'sessions', metrics: ['sessions', 'conversion_rate'], by: 'day', range: 'last_7_days', limit: 3 }))).toBe('FROM sessions SHOW sessions, conversion_rate TIMESERIES day SINCE startOfDay(-7d) UNTIL endOfDay(-1d) ORDER BY day ASC')
     expect(buildShopifyQl(clean({ dataset: 'sales', metrics: ['net_sales', 'orders'], by: 'product_title', range: 'last_30_days', limit: 5 }))).toBe('FROM sales SHOW net_sales, orders GROUP BY product_title SINCE startOfDay(-30d) UNTIL endOfDay(-1d) ORDER BY net_sales DESC LIMIT 6')
     expect(buildShopifyQl(clean({ dataset: 'sessions', metrics: ['sessions', 'conversion_rate'], range: 'yesterday' }))).toBe('FROM sessions SHOW sessions, conversion_rate DURING yesterday')
+    expect(buildShopifyQl(clean({ dataset: 'sales', metrics: ['total_sales'], by: 'month', range: 'this_year' }))).toBe('FROM sales SHOW total_sales TIMESERIES month SINCE startOfYear(0y) UNTIL today ORDER BY month ASC')
   })
 
   test.prop([spec])('every query is the fixed clauses over listed words, and nothing else', raw => {
     const s = clean(raw)
     const q = buildShopifyQl(s)
-    const m = /^FROM ([a-z_]+) SHOW ([a-z_]+(?:, [a-z_]+)*)(?: GROUP BY ([a-z_]+))? (DURING [a-z_]+|SINCE startOfDay\(-\d+d\) UNTIL endOfDay\(-1d\))(?: ORDER BY ([a-z_]+) DESC LIMIT (\d+))?$/.exec(q)
+    const m = /^FROM ([a-z_]+) SHOW ([a-z_]+(?:, [a-z_]+)*)(?: GROUP BY ([a-z_]+)| TIMESERIES ([a-z_]+))? (DURING [a-z_]+|SINCE startOfDay\(-\d+d\) UNTIL endOfDay\(-1d\)|SINCE startOf[A-Z][a-z]+\(0[a-z]\) UNTIL today)(?: ORDER BY ([a-z_]+) (ASC|DESC)(?: LIMIT (\d+))?)?$/.exec(q)
     expect(m, q).not.toBeNull()
-    const [, dataset, shown, by, range, orderBy, limit] = m!
+    const [, dataset, shown, grouped, series, range, orderBy, direction, limit] = m!
     expect(dataset).toBe(s.dataset)
     expect(shown!.split(', ')).toEqual(s.metrics)
     expect(shown!.split(', ').every(c => (ANALYTICS[s.dataset].metrics as readonly string[]).includes(c))).toBe(true)
-    expect(by).toBe(s.by)
     expect(Object.values(ANALYTICS_RANGES)).toContain(range)
-    // A grouped table is always ordered and capped; a row of totals is neither. Newest first by time, largest first by
-    // anything else, and one row more than the table may hold: that row says rows were left out.
-    expect(orderBy !== undefined).toBe(s.by !== undefined)
-    if (s.by !== undefined) {
-      expect(orderBy).toBe(isTime(s.by) ? s.by : s.metrics[0])
-      expect(Number(limit)).toBe(analyticsRows(s) + 1)
-      expect(analyticsRows(s)).toBe(s.limit ?? (isTime(s.by) ? PROTECTED_LIMITS.analytics.timeRows : PROTECTED_LIMITS.analytics.defaultRows))
-      expect(analyticsRows(s)).toBeLessThanOrEqual(rowsCap(s.by))
-    } else expect(analyticsRows(s)).toBe(1)
-    expect(q).not.toMatch(/WHERE|COMPARE|HAVING|WITH|VISUALIZE|TIMESERIES|;|'|"/)
+    if (isTime(s.by)) {
+      // By time: a series, which has a row for a period with no data, never a grouping, which has none. Asked whole
+      // and oldest first, with no cap of its own: its range bounds it, and the tool keeps the newest rows.
+      expect([grouped, series, orderBy, direction, limit]).toEqual([undefined, s.by, s.by, 'ASC', undefined])
+      expect(analyticsRows(s)).toBe(s.limit ?? PROTECTED_LIMITS.analytics.timeRows)
+    } else if (s.by !== undefined) {
+      // By anything else: largest first, and one row more than the table may hold: that row says rows were left out.
+      expect([grouped, series, orderBy, direction, Number(limit)]).toEqual([s.by, undefined, s.metrics[0], 'DESC', analyticsRows(s) + 1])
+      expect(analyticsRows(s)).toBe(s.limit ?? PROTECTED_LIMITS.analytics.defaultRows)
+    } else {
+      // A row of totals is neither grouped, ordered nor capped.
+      expect([grouped, series, orderBy, limit]).toEqual([undefined, undefined, undefined, undefined])
+      expect(analyticsRows(s)).toBe(1)
+    }
+    expect(analyticsRows(s)).toBeLessThanOrEqual(rowsCap(s.by))
+    expect(q).not.toMatch(/WHERE|COMPARE|HAVING|WITH|VISUALIZE|;|'|"/)
     expect(analyticsColumns(s)).toEqual([...(s.by === undefined ? [] : [s.by]), ...s.metrics])
     expect(analyticsColumns(s).filter(c => PERSONAL_PART.test(c))).toEqual([])
   })
