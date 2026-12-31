@@ -1,4 +1,4 @@
-// 0963_chat_files_ai_owed on top of every earlier migration, on a database of its own: two nullable columns, one index and nothing else.
+// 0963_chat_files_ai_owed on top of every earlier migration, on a database of its own: three nullable columns, one index and nothing else.
 import { applyD1Migrations } from 'cloudflare:test'
 import type { D1Migration } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
@@ -8,9 +8,9 @@ import { schemaOf } from '../testing/migration-kit.ts'
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const db = e.RESTORE_DB
 
-const ADDED = { ai_source: 'TEXT', ai_ask: 'TEXT' }
+const ADDED = { ai_source: 'TEXT', ai_ask: 'TEXT', ai_tries: 'INTEGER' }
 
-it('adds where an owed picture is and what was asked to chat_files, nullable with no default, and their index, and changes nothing else', async () => {
+it('adds where an owed picture is, what was asked and how often it was tried to chat_files, nullable with no default, and their index, and changes nothing else', async () => {
   await applyD1Migrations(db, e.TEST_MIGRATIONS.filter(m => m.name < '0963_'))
   const before = await schemaOf(db)
   const mine = e.TEST_MIGRATIONS.filter(m => m.name.startsWith('0963_'))

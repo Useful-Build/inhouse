@@ -628,8 +628,10 @@ Chat: pictures the agent makes
             from Slack. A Stop leaves only the pictures that came. A picture the model made that couldn't be saved (its
             download or its save failed) is paid for all the same, and so is one a Stop cut off after it was made. It
             is kept for 20 hours: Retry, or the same request made again in that task, fetches that picture instead of
-            making a new one, and nothing more is charged or asked of a spending limit. If it doesn't come then either
-            it is given up: the agent says a new one costs again, and makes one only when asked. A
+            making a new one, and nothing more is charged or asked of a spending limit. It is given up once its
+            address says it's gone, or after 3 tries that failed (a Stop is no try): the agent then says a new one
+            costs again, and makes one only when asked. The agent is told when a call only fetched a picture or only
+            tried to, so it never says such a call was charged. A
             reload shows the same places, pictures and reasons. Pictures whose price doesn't fit what's left of a spending
             limit (the month's, one answer's or the background job's) aren't started and no place shows: the agent is told
             which limit and that fewer, smaller or cheaper ones may fit, and the answer goes on. On the product every picture
@@ -648,13 +650,17 @@ Chat: pictures the agent makes
             src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
             what each OpenRouter error reads as, the bytes kept as they came), server/images/owed.test.ts (a picture
-            paid for that didn't reach the task is fetched again by the same call, once, and never bought twice),
+            paid for that didn't reach the task is fetched again by the same call and never bought twice; when it is
+            given up),
             server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
   Gaps:     a request that went out and never answered is booked whole and has no address to fetch from, so a new try
             costs again; so does a picture that came inside the answer and couldn't be saved (every model is asked for
             an address), and one whose Worker ended between taking it back and saving it. The Retry button itself
-            doesn't say when a new picture would cost again: the agent's answer does. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
+            doesn't say when a new picture would cost again: the agent's answer does. Once a picture has been fetched
+            in a later answer, the place it left empty in the earlier answer still reads "Made and paid for, but
+            couldn't be saved" with its Retry; the agent is told that name is already here, so it shouldn't buy
+            another unasked, but the place itself doesn't change. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. When Muse's own key is

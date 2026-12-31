@@ -12,7 +12,8 @@
 // A picture the model made and that didn't reach the chat (its download or its save failed, or the task was stopped first)
 // is paid for all the same. Its place is kept as owed, with the address the answer gave for it, and the same call made
 // again in that chat fetches that picture: nothing is asked of the model and nothing goes to the gate (steps 2, then 4).
-// It is fetched again once. If it doesn't come then either it is given up, and the agent is told a new one costs again.
+// It is given up, and the agent told that a new one costs again, once its address says no for good or fetching it again
+// has failed `OWED_TRIES` times.
 // A Stop closes the agent's request, which ends the work here: requests out are dropped, and a picture that lands after
 // its turn is over is deleted.
 import { z } from 'zod'
@@ -30,7 +31,7 @@ import type { LibraryStore } from '../files/store.ts'
 import { safeError } from '../safe-error.ts'
 import type { ImageChoices } from '../../shared/image-models.ts'
 import { dayFrom } from './day.ts'
-import { OWED_MS, REFERENCES_MAX_BYTES } from './limits.ts'
+import { OWED_MS, OWED_TRIES, REFERENCES_MAX_BYTES } from './limits.ts'
 import { isTurned, pixelSize, type PixelSize } from './size.ts'
 import type { ImageNotMade, ImageRefusal } from '../../shared/contract/images.ts'
 import { sniffType } from '../../shared/files/sniff.ts'
@@ -66,13 +67,14 @@ export interface ImageRun { chatId: string; turnId: string; requestId?: string; 
  */
 export interface ImagesAsk extends ImageAsk { model: ImageModel; count: number }
 
-/** `again`: an earlier call paid for it, and this one only fetched it. */
-export interface MadeImage { fileId: string; name: string; bytes: number; contentType: string; again?: true }
+/** `again`: an earlier call paid for it, under this name (less its ending), and this one only fetched it. */
+export interface MadeImage { fileId: string; name: string; bytes: number; contentType: string; again?: string }
 /**
  * One that isn't there: its place among the call's, the name the chat's Retry asks for it by, and for a cut-out the picture
  * it was of. `owed`: the model made it and was paid, and the same call made again fetches it without paying again.
+ * `again`: an earlier call paid for it, and this one only tried to fetch it, so nothing new was charged for it.
  */
-export interface ImageFailure { n: number; name: string; why: ImageNotMade; input?: string; owed?: true }
+export interface ImageFailure { n: number; name: string; why: ImageNotMade; input?: string; owed?: true; again?: true }
 export type ImagesRefused =
   /** `reference_turned`: its pixels lie on their side or upside down, with a note to turn them (`isTurned`). */
   | { refused: 'reference_not_found' | 'reference_type' | 'reference_turned'; fileIds: string[] }
@@ -110,8 +112,10 @@ export interface ImageDeps extends Pick<MediaDeps, 'fetch' | 'ownHosts' | 'recor
 }
 
 type Place = { id: string; name: string; path: string; r2Key: string }
-/** A picture a model made that isn't in a chat yet: where it can be fetched, and when it was made. */
-type Owed = { source: string; sinceMs: number }
+/** A picture a model made that isn't in a chat yet: where it can be fetched, when it was made, and how often fetching it again has failed. */
+type Owed = { source: string; sinceMs: number; tries: number }
+/** One taken for this call, with the file name its place had in the call before. */
+type Taken = Owed & { name: string }
 
 /** A file's name from the prompt's first words, so the Library's search finds it, and a mark of the call's own. */
 export function pictureName(prompt: string, mark: string, n: number, ending: string): string {
@@ -233,9 +237,17 @@ const LATE = [408, 504, 524]
 /** Whether the request reached the provider and only its answer is missing. */
 const wentUnanswered = (status: number, body: string): boolean => LATE.includes(status) || NO_ANSWER_CODE.test(body)
 
-const hex = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
-  [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('')
-/** What one picture is asked for, as a hash: the model, the way its request goes out and the request for one picture, whole. */
+const hex = async (bytes: Uint8Array): Promise<string> =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))].map(x => x.toString(16).padStart(2, '0')).join('')
+/**
+ * What stands for a picture in the hash of a request: its type and the hash of its bytes. Its `data:` address, which the
+ * request itself carries, is a third longer than the picture, and hashing the whole request would copy it twice more.
+ */
+const markOf = async (f: Found, bytes: Uint8Array): Promise<string> => `${f.type}:${await hex(bytes)}`
+/**
+ * What one picture is asked for, as a hash: the model, the way its request goes out, and the request for one picture
+ * with each picture it carries named by its `markOf`.
+ */
 const askOf = (model: string, route: ImageRoute, body: Record<string, unknown>): Promise<string> =>
   hex(new TextEncoder().encode(JSON.stringify([model, route, body])))
 
@@ -324,7 +336,8 @@ export async function makeImages(run: ImageRun, ask: ImagesAsk, d: ImageDeps): P
   const mark = newMark()
   const [w, h] = (ask.aspect ?? '1:1').split(':').map(Number) as [number, number]
   const kept = ask.aspect === undefined && ask.references.length > 0 && model.keepsShape ? first : null
-  const asked1 = await askOf(model.id, model.route, model.body(sent, 1))
+  const marks = await Promise.all(found.map((f, i) => markOf(f, bytes[i]!)))
+  const asked1 = await askOf(model.id, model.route, model.body(mask === undefined ? { ...rest, references: marks } : { ...rest, references: marks.slice(0, -1), mask: marks.at(-1)! }, 1))
   return produce(run, {
     shape: kept ?? { width: w, height: h }, model: model.id, price: model.worstMicro({ ...asked, references: ask.references.length, ...(mask === undefined || first === null ? {} : { first }) }),
     names: Array.from({ length: count }, (_, i) => pictureName(ask.prompt, mark, i + 1, ending)),
@@ -348,7 +361,7 @@ export async function removeBackgrounds(run: ImageRun, refs: readonly string[], 
     const bytes = await bytesOfFound(f)
     if (bytes === null) return { refused: 'reference_not_found', fileIds: [f.ref] }
     if (isTurned(bytes)) turned.push(f.ref)
-    asks.push(await askOf(CUTOUT_MODEL.id, CUTOUT_MODEL.route, CUTOUT_MODEL.body(dataAddress(f, bytes))))
+    asks.push(await askOf(CUTOUT_MODEL.id, CUTOUT_MODEL.route, CUTOUT_MODEL.body(await markOf(f, bytes))))
     first ??= bytes
   }
   if (turned.length > 0) return { refused: 'reference_turned', fileIds: turned }
@@ -388,29 +401,39 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   const failed = new Map<Place, ImageNotMade>()
   /** The places whose bytes reached R2: one that isn't kept has them deleted. */
   const written = new Set<Place>()
-  /** The places whose picture a model has made and that can still be fetched: taken from an earlier call, or this call's own. */
-  const owed = new Map<Place, Owed>()
-  /** The places kept as owed when the call ended. */
+  /** The places that hold a picture taken from an earlier call. */
+  const owed = new Map<Place, Taken>()
+  /** The places kept as owed. */
   const keptOwed = new Set<Place>()
+  /** The places this call only fetches for. */
+  let taken: ReadonlySet<Place> = new Set()
+  const oweNow = async (p: Place, o: Owed) => {
+    if (await owe(p, o, work.asks[places.indexOf(p)]!, written.has(p), d)) keptOwed.add(p)
+  }
   try {
     // After the places, so a call the limits refuse takes nothing; before the money, so what is owed isn't bought again.
     for (const [i, p] of places.entries()) {
       const o = await d.files.takeOwed(run.chatId, work.asks[i]!, nowMs - OWED_MS)
       if (o !== null) owed.set(p, o)
     }
-    const refused = await spend(run, work, callId, places, { made, failed, written, owed, nowMs }, d)
+    taken = new Set(owed.keys())
+    const refused = await spend(run, work, callId, places, { made, failed, written, owed, nowMs, owe: oweNow }, d)
     if (refused !== null) return refused
   } finally {
-    for (const [i, p] of places.entries()) {
-      if (made.has(p)) continue
+    for (const p of places) {
+      if (made.has(p) || keptOwed.has(p)) continue
+      // Taken and never tried (the call was refused its money, or ended first): owed as it was.
       const o = owed.get(p)
-      if (o !== undefined && await owe(p, o, work.asks[i]!, written.has(p), d)) keptOwed.add(p)
-      else await drop(p, written.has(p), d)
+      if (o !== undefined) await oweNow(p, o)
+      if (!keptOwed.has(p)) await drop(p, written.has(p), d)
     }
   }
   return {
     made: places.flatMap(p => made.get(p) ?? []),
-    failed: notMadeOf(places, failed).map(f => ({ ...f, ...(work.inputs === undefined ? {} : { input: work.inputs[f.n - 1]! }), ...(keptOwed.has(places[f.n - 1]!) ? { owed: true as const } : {}) })),
+    failed: notMadeOf(places, failed).map(f => ({
+      ...f, ...(work.inputs === undefined ? {} : { input: work.inputs[f.n - 1]! }),
+      ...(keptOwed.has(places[f.n - 1]!) ? { owed: true as const } : {}), ...(taken.has(places[f.n - 1]!) ? { again: true as const } : {}),
+    })),
   }
 }
 
@@ -434,20 +457,25 @@ async function drop(p: Place, written: boolean, d: ImageDeps): Promise<void> {
  */
 async function owe(p: Place, o: Owed, ask: string, written: boolean, d: ImageDeps): Promise<boolean> {
   try {
-    if (!(await d.files.oweImage(p.id, { ...o, ask }))) return false
-    if (written) await d.files.deleteBytes(p.r2Key)
-    return true
+    if (!(await d.files.oweImage(p.id, { source: o.source, sinceMs: o.sinceMs, tries: o.tries, ask }))) return false
   } catch (e) {
     d.log({ event: 'image_owe_failed', error: safeError(e) })
     return false
   }
+  // By itself: the picture is owed whether or not this works, and bytes left behind go with the row, by the sweep.
+  if (written) await d.files.deleteBytes(p.r2Key).catch((e: unknown) => d.log({ event: 'image_owed_bytes_left', error: safeError(e) }))
+  return true
 }
 
 const MONEY_REFUSED: Record<Extract<AdmitAnswer, { refused: string }>['refused'], MoneyRefusal> = {
   cap_reached: 'spending_limit', turn_budget: 'answer_limit', job_budget: 'job_limit', budget_busy: 'money_held',
 }
 
-type Outcome = { made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; written: Set<Place>; owed: Map<Place, Owed>; nowMs: number }
+type Outcome = {
+  made: Map<Place, MadeImage>; failed: Map<Place, ImageNotMade>; written: Set<Place>; owed: Map<Place, Taken>; nowMs: number
+  /** Keeps a place as owed, now: the call may run for minutes more, and its Worker may not see it end. */
+  owe: (p: Place, o: Owed) => Promise<void>
+}
 
 /**
  * The part that costs: from the gate's word to its close. Null once the pictures were tried. The gate is asked only for
@@ -515,15 +543,16 @@ async function spend(run: ImageRun, work: Work, callId: string, places: Place[],
 
     /**
      * Saves the picture at this address in its place. One that isn't kept and can still be fetched (an https address
-     * whose bytes never got as far as the turn) is owed from here on; `sinceMs` is when it was made. It is fetched
-     * again once: one that doesn't come then either is given up, or its prompt could make no new picture in this chat
-     * for as long as it stayed owed. A Stop is no try: what it cut is still owed.
+     * whose bytes never got as far as the turn) is owed from here on; `sinceMs` is when it was made. Each time fetching
+     * it again fails counts, up to `OWED_TRIES`. A Stop is no try: what it cut off is as fetchable as it was.
      */
     const save = async (p: Place, at: string, sinceMs: number) => {
+      const taken = out.owed.get(p)
       const kept = await keep(run, p, at, out.written, d)
-      if ('fileId' in kept) return void out.made.set(p, again.includes(p) ? { ...kept, again: true } : kept)
-      if (kept.fetchable && at.startsWith('https://') && (!again.includes(p) || kept.why === 'stopped')) out.owed.set(p, { source: at, sinceMs })
-      else out.owed.delete(p)
+      if ('fileId' in kept) return void out.made.set(p, taken === undefined ? kept : { ...kept, again: taken.name.replace(/\.\w+$/, '') })
+      out.owed.delete(p)
+      const tries = (taken?.tries ?? 0) + (taken !== undefined && kept.why === 'unsaved' ? 1 : 0)
+      if (kept.fetchable && at.startsWith('https://') && tries < OWED_TRIES) await out.owe(p, { source: at, sinceMs, tries })
       fail([p], kept.why)
     }
     const fetchAgain = async (p: Place) => {
@@ -616,10 +645,13 @@ function parsed(text: string): unknown {
   }
 }
 
+/** An answer of the address's own that asking again won't change: not one that says to come back later. */
+const saysNoForGood = (status: number): boolean => status >= 400 && status < 500 && ![408, 425, 429].includes(status)
+
 /**
  * One picture's bytes, from the address the answer gives (OpenRouter's store, for a day) or from the answer itself. `lost`:
- * they didn't come this time. `never`: asking again would end the same, as the address is one that isn't fetched here, or
- * what came is more than a picture kept here may be.
+ * they didn't come this time. `never`: asking again would end the same, as the address is one that isn't fetched here, it
+ * says the picture isn't there (any more), or what came is more than a picture kept here may be.
  */
 async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayBuffer> | 'lost' | 'never'> {
   const inline = /^data:image\/[a-z]+;base64,/.exec(address)
@@ -638,7 +670,7 @@ async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayB
   if (typeof res === 'string' || !res.ok || res.body === null) {
     d.log({ event: 'image_download_refused', why: typeof res === 'string' ? res : res.status })
     if (typeof res !== 'string') await res.body?.cancel()
-    return res === 'address' ? 'never' : 'lost'
+    return res === 'address' || (typeof res !== 'string' && saysNoForGood(res.status)) ? 'never' : 'lost'
   }
   return (await readCapped(new Response(endsWith(signal, res.body)) as unknown as Request, IMAGE_MAX_BYTES)) ?? 'never'
 }

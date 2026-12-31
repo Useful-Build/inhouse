@@ -113,11 +113,22 @@ const FAILED: Record<ImageNotMade, string> = {
   stopped: 'the task was stopped',
 }
 /**
- * One that is owed (images/make.ts): the model was paid, and the same call fetches that picture again. Said only of one
- * that couldn't be saved; a stopped or late one is fetched the same way, should the person ask for it again.
+ * One that couldn't be saved, by what stands of it (images/make.ts). `owed`: the model was paid, and the same call
+ * fetches that picture again. `again`: this call only tried to fetch it, so it charged nothing, which the agent must be
+ * able to tell the person. A stopped or late one that is owed is fetched the same way, should the person ask again.
  */
-const UNSAVED_OWED = "it was made and paid for, but couldn't be saved. Ask for it once more with nothing else changed (the same prompt, pictures and settings, and only as many as are missing): that fetches this picture again and isn't paid for twice"
-const wordsOf = (f: ImageFailure): string => (f.why === 'unsaved' && f.owed === true ? UNSAVED_OWED : FAILED[f.why])
+const SAME_CALL = 'with nothing else changed (the same prompt, pictures and settings, and only as many as are missing)'
+const UNSAVED: Record<'new' | 'again', Record<'owed' | 'lost', string>> = {
+  new: {
+    owed: `it was made and paid for, but couldn't be saved. It is kept for some hours: asking for it again ${SAME_CALL} fetches this picture and isn't paid for twice. Ask once more now`,
+    lost: FAILED.unsaved,
+  },
+  again: {
+    owed: `it is a picture an earlier call made and paid for, and fetching it failed again. This call charged nothing. It is still kept: don't try again in this answer, and tell the person that asking again later ${SAME_CALL} fetches it`,
+    lost: "it is a picture an earlier call made and paid for, and it can't be fetched any more. This call charged nothing, but making a new one costs again: tell the person, and make one only if they ask",
+  },
+}
+const wordsOf = (f: ImageFailure): string => (f.why === 'unsaved' ? UNSAVED[f.again === true ? 'again' : 'new'][f.owed === true ? 'owed' : 'lost'] : FAILED[f.why])
 
 /**
  * `setup` for a model on the direct route: its key is its own (egress/gateway.ts `imageUpstream`), so the models on the
@@ -140,9 +151,10 @@ function madeWords(r: ImagesMade, model: { id: string; name: string; route: Imag
   if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
   const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))
   const one = images.length === 1
-  const again = r.made.filter(m => m.again === true).length
-  // Said so the agent doesn't tell the person a new picture was made, or paid for, when one was only fetched.
-  const fetched = again === 0 ? '' : ` ${again === images.length ? (one ? 'It is the picture' : 'They are the pictures') : `${again} of them ${again === 1 ? 'is a picture' : 'are pictures'}`} an earlier call made and paid for and couldn't save: fetched now, with nothing new charged.`
+  const again = r.made.filter(m => m.again !== undefined)
+  // Said so the agent doesn't tell the person a new picture was made, or paid for, when one was only fetched; and by the
+  // name the person knows it by, so a later Retry of that name isn't taken as a wish for one more.
+  const fetched = again.length === 0 ? '' : ` ${again.map(m => `"${m.name}" is "${m.again}"`).join(', ')}, which an earlier call made and paid for and couldn't save: fetched now, with nothing new charged. If the person asks for ${again.length === 1 ? 'that earlier name' : 'one of those earlier names'} again, the picture is already here: say so, and make another only if they want a new one.`
   return answer(
     `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
     + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).${fetched}`

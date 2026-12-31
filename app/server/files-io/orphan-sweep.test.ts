@@ -257,7 +257,7 @@ describe('0121 indexes and the key invariant (review of #199)', () => {
     const previews = await plan(namedPreviewSql(3), 'a', 'b', 'c')
     expect(previews.join(' | ')).toMatch(/SEARCH chat_files USING (COVERING )?INDEX chat_files_preview_key/)
     expect(previews.some(d => /^SCAN chat_files/.test(d))).toBe(false)
-    const pending = await plan(PENDING_SQL, 1, -1, -1, '', 100)
+    const pending = await plan(PENDING_SQL, 1, 1, -1, -1, '', 100)
     expect(pending.join(' | ')).toContain('chat_files_pending')
     expect(pending.some(d => /^SCAN chat_files$/.test(d))).toBe(false)
     expect(pending.some(d => d.includes('USE TEMP B-TREE'))).toBe(false)

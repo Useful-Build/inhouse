@@ -68,9 +68,14 @@ async function namedKeys(db: D1Database, keys: string[]): Promise<Set<string>> {
   }
   return named
 }
-/** One keyset page of pending rows past the window (0121's `chat_files_pending`); the test reads its plan. */
-export const PENDING_SQL = `SELECT id, r2_key, preview_key, turn_id, created_at_ms, ai_source FROM chat_files
-        WHERE state = 'pending' AND created_at_ms < ? AND (created_at_ms > ? OR (created_at_ms = ? AND id > ?))
+/**
+ * One keyset page of pending rows past the window (0121's `chat_files_pending`); the test reads its plan. A picture still
+ * owed is left out here, not skipped after the read: many of them (a day when no download worked) would fill every page
+ * of a pass and keep the rows behind them waiting.
+ */
+export const PENDING_SQL = `SELECT id, r2_key, preview_key, turn_id, created_at_ms FROM chat_files
+        WHERE state = 'pending' AND created_at_ms < ? AND (ai_source IS NULL OR created_at_ms < ?)
+          AND (created_at_ms > ? OR (created_at_ms = ? AND id > ?))
         ORDER BY created_at_ms, id LIMIT ?`
 
 export interface SweepDeps {
@@ -87,12 +92,10 @@ async function expirePending(d: SweepDeps): Promise<{ expired: number; more: boo
   let expired = 0
   let after = { at: -1, id: '' }
   for (let page = 0; page < PENDING_PAGES; page++) {
-    const rows = (await d.db.prepare(PENDING_SQL).bind(d.nowMs - SAFETY_AGE_MS, after.at, after.at, after.id, PENDING_PAGE).all<{ id: string; r2_key: string; preview_key: string | null; turn_id: string | null; created_at_ms: number; ai_source: string | null }>()).results
+    const rows = (await d.db.prepare(PENDING_SQL).bind(d.nowMs - SAFETY_AGE_MS, d.nowMs - OWED_MS, after.at, after.at, after.id, PENDING_PAGE).all<{ id: string; r2_key: string; preview_key: string | null; turn_id: string | null; created_at_ms: number }>()).results
     const gone: string[] = []
     for (const r of rows) {
       if (r.turn_id !== null && d.confirmQueued(r.turn_id)) continue
-      // Paid for and still fetchable: it goes only once its address no longer gives the picture.
-      if (r.ai_source !== null && r.created_at_ms >= d.nowMs - OWED_MS) continue
       // A confirm that flipped it to saved after the read leaves 0 changes: the file is kept, object and all.
       const res = await d.db.prepare("DELETE FROM chat_files WHERE id = ? AND state = 'pending'").bind(r.id).run()
       if ((res.meta.changes ?? 0) === 1) gone.push(r.r2_key, ...(r.preview_key === null ? [] : [r.preview_key]))

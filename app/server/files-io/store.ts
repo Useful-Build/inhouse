@@ -193,31 +193,31 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
      * Turns a picture's place into one that is owed: the model was paid and the picture never reached the chat. The row
      * stays pending, off its turn (it counts toward no answer's files and no day's pictures), with the address the picture
      * can still be fetched from and `ask`, what was asked for it. `sinceMs`: when it was first made, which a later call
-     * that fails to fetch it must not move. False when the place is gone.
+     * that fails to fetch it must not move. `tries`: how often fetching it again has failed. False when the place is gone.
      */
-    async oweImage(id: string, owed: { source: string; ask: string; sinceMs: number }): Promise<boolean> {
+    async oweImage(id: string, owed: { source: string; ask: string; sinceMs: number; tries: number }): Promise<boolean> {
       const [r] = await runBatch(db, [stmt(
-        `UPDATE chat_files SET ai_source = ?, ai_ask = ?, created_at_ms = ?, turn_id = NULL, bytes = 0, sha256 = '', content_type = '', width = NULL, height = NULL
+        `UPDATE chat_files SET ai_source = ?, ai_ask = ?, ai_tries = ?, created_at_ms = ?, turn_id = NULL, bytes = 0, sha256 = '', content_type = '', width = NULL, height = NULL
          WHERE id = ? AND state = 'pending'`,
-        owed.source, owed.ask, owed.sinceMs, id,
+        owed.source, owed.ask, owed.tries, owed.sinceMs, id,
       )])
       return (r?.meta.changes ?? 0) === 1
     },
 
     /**
-     * Takes the chat's oldest owed picture that was asked for as `ask` and made since `sinceMs`: its address, and when it
-     * was made. The row goes in the same statement, so two calls at one moment can't both fetch the same picture. Null
-     * when none is owed.
+     * Takes the chat's oldest owed picture that was asked for as `ask` and made since `sinceMs`: its address, when it
+     * was made, how often fetching it again has failed, and the file name its place had. The row goes in the same
+     * statement, so two calls at one moment can't both fetch the same picture. Null when none is owed.
      */
-    async takeOwed(chatId: string, ask: string, sinceMs: number): Promise<{ source: string; sinceMs: number } | null> {
-      const r = await first<{ ai_source: string; created_at_ms: number }>(db, stmt(
+    async takeOwed(chatId: string, ask: string, sinceMs: number): Promise<{ source: string; sinceMs: number; tries: number; name: string } | null> {
+      const r = await first<{ ai_source: string; created_at_ms: number; ai_tries: number | null; name: string }>(db, stmt(
         `DELETE FROM chat_files WHERE id = (
            SELECT id FROM chat_files WHERE chat_id = ? AND ai_ask = ? AND ai_source IS NOT NULL AND created_at_ms >= ? AND state = 'pending' AND turn_id IS NULL
            ORDER BY created_at_ms, id LIMIT 1)
-         RETURNING ai_source, created_at_ms`,
+         RETURNING ai_source, created_at_ms, ai_tries, name`,
         chatId, ask, sinceMs,
       ))
-      return r === null ? null : { source: r.ai_source, sinceMs: r.created_at_ms }
+      return r === null ? null : { source: r.ai_source, sinceMs: r.created_at_ms, tries: r.ai_tries ?? 0, name: r.name }
     },
 
     /** How many pictures the brand's models made since `dayFrom`, the ones being made now included. */
