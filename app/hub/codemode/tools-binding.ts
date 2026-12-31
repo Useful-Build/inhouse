@@ -68,7 +68,8 @@ export const ownKey = (name: string, server: string): string => (name.startsWith
 /** Every tool a script may reach now (code_describe's list). The listing is the ready gateway's, read now. */
 export async function listScriptTools(deps: ReadyGatewayDeps): Promise<ScriptToolEntry[]> {
   const out: ScriptToolEntry[] = []
-  for (const t of await listReadyTools(deps)) {
+  // As a script's calls: without the call's word on customer details, so no tool that answers them is described.
+  for (const t of await listReadyTools({ ...deps, customerDetails: false })) {
     if (CODE_TOOL_NAMES.has(t.name)) continue
     if (t.trust === 'own') {
       if (!OWN_SERVERS.includes(t.connector)) continue
@@ -148,6 +149,16 @@ export function meteredShopify(inner: ShopifyReadClient, meter: Meter): ShopifyR
       meter.spent += jsonBytes(r.value.data)
       return meter.spent > meter.left ? overBudget(meter) : r
     },
+    // A compiled tool's fixed read (analytics, disputes), charged the same way.
+    ...(inner.protectedRead ? {
+      async protectedRead(name: string, args: unknown) {
+        if (meter.over || meter.spent >= meter.left) return overBudget(meter)
+        const r = await inner.protectedRead!(name, args)
+        if (!r.ok) return r
+        meter.spent += jsonBytes(r.value.data)
+        return meter.spent > meter.left ? overBudget(meter) : r
+      },
+    } : {}),
   }
 }
 
@@ -156,8 +167,8 @@ export function meteredShopify(inner: ShopifyReadClient, meter: Meter): ShopifyR
 function ownTool(deps: ReadyGatewayDeps, server: string, tool: string): string | null {
   if (!OWN_SERVERS.includes(server)) return null
   for (const t of deps.registry.tools.values()) {
-    // A server-audience tool (figures reads) is never a script's, whoever runs it.
-    if (t.connector.id !== server || t.mode !== 'read' || t.audience === 'server' || CODE_TOOL_NAMES.has(t.name)) continue
+    // A server-audience tool (figures reads) is never a script's, whoever runs it; nor is one that answers customer details.
+    if (t.connector.id !== server || t.mode !== 'read' || t.audience === 'server' || t.customerDetails === true || CODE_TOOL_NAMES.has(t.name)) continue
     if (ownKey(t.name, server) === tool) return t.name
   }
   return null
@@ -214,6 +225,8 @@ export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposal
         const { codemode: _codemode, connections: _connections, ...rest } = deps
         const metered: ReadyGatewayDeps = {
           ...rest,
+          // A script's read never carries the call's word on customer details, whatever the deps it was handed say.
+          customerDetails: false,
           shopifyFor: c => meteredShopify(deps.shopifyFor(c), meter),
         }
         const r = await callReadyTool(metered, scope, own, args)

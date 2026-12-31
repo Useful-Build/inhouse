@@ -47,6 +47,9 @@ export const LIMITS = {
   // oneProduct: the variants a page holds when one product is asked for by id.
   productsSearch: { maxFirst: 20, defaultFirst: 10, variants: 3, oneProduct: 50 },
   inventoryLevelsGet: { first: 3, levels: 10 },
+  productGet: { tags: 100, images: 4, variants: 25 },
+  collectionsSearch: { maxFirst: 25, defaultFirst: 10 },
+  collectionGet: { products: 50 },
   discountsSearch: { maxFirst: 20, defaultFirst: 10 },
   // One more of each list is asked for, to tell "more" from "exactly full".
   orderTracking: { first: 2, shipments: 10, tracking: 3 },
@@ -68,6 +71,15 @@ export const CAPS = {
   returnName: 40,
   title: 120,
   variantTitle: 40,
+  // A product's own words as an edit needs them: whole, so what is read can be sent back as the old value.
+  fullTitle: 800,
+  seoDescription: 1600,
+  description: 7000,
+  tag: 400,
+  tags: 2400,
+  imageUrl: 300,
+  imageAlt: 120,
+  handle: 120,
   refundNoteSearch: 120,
   refundNoteGet: 200,
   reason: 60,
@@ -266,6 +278,49 @@ export const PRODUCTS_SEARCH = `query ProductsSearch($first: Int!, $after: Strin
   }
 }`
 
+// One product's text, pictures and prices (docs read 2026-12-31: Product, SEO, Media, ProductVariant `compareAtPrice`).
+export const PRODUCT_GET = `query ProductGet($query: String!, $variantsAfter: String) {
+  shop { currencyCode }
+  products(first: 1, query: $query) {
+    nodes {
+      id title status descriptionHtml tags
+      seo { title description }
+      media(first: ${L.productGet.images}) { nodes { alt preview { image { url } } } pageInfo { hasNextPage } }
+      variants(first: ${L.productGet.variants}, after: $variantsAfter) {
+        nodes { id sku title price compareAtPrice }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}`
+
+// What fills a collection, as collection-sources.ts reads it.
+export const sourcesAsking = (first: string) => `sources {
+        id
+        ... on CollectionConditionsSource {
+          shareable targetType
+          inclusion { conditions { id } }
+          exclusion { conditions { id } selections(first: ${first}) { nodes { product { id } } } }
+        }
+      }`
+
+// Docs read 2026-12-31: queries collections (free text, `id`), Collection.
+export const COLLECTIONS_SEARCH = `query CollectionsSearch($first: Int!, $after: String, $query: String) {
+  collections(first: $first, after: $after, query: $query, sortKey: TITLE) {
+    nodes { id title handle productsCount { count } ${sourcesAsking('1')} }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+export const COLLECTION_GET = `query CollectionGet($query: String!, $after: String) {
+  collections(first: 1, query: $query) {
+    nodes {
+      id title handle productsCount { count } ${sourcesAsking('1')}
+      products(first: ${L.collectionGet.products}, after: $after) { nodes { id title status } pageInfo { hasNextPage endCursor } }
+    }
+  }
+}`
+
 // Discount codes only (`method:code`), newest first. A discount is one of four types and each answers these fields under
 // its own name. Who may use it (`context`) and its name (`title`) are never selected: either can name a customer. Docs read 2026-12-31:
 // discountNodes, DiscountCodeBasic, DiscountCodeBxgy, DiscountCodeFreeShipping, DiscountCodeApp.
@@ -390,6 +445,9 @@ export const TOOL_OPERATIONS = {
   ReturnsSearch: RETURNS_SEARCH,
   ProductsSearch: PRODUCTS_SEARCH,
   InventoryLevelsGet: INVENTORY_LEVELS_GET,
+  ProductGet: PRODUCT_GET,
+  CollectionsSearch: COLLECTIONS_SEARCH,
+  CollectionGet: COLLECTION_GET,
   DiscountsSearch: DISCOUNTS_SEARCH,
   DiscountByCode: DISCOUNT_BY_CODE,
   FiguresSalesPage: FIGURES_SALES_PAGE,

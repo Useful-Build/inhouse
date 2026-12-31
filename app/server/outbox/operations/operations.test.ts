@@ -28,6 +28,7 @@ const facts: ResolveFacts = {
   },
   listedChannels: [{ id: 'C0123ABCD', name: 'Ops' }],
   connections: [],
+  largestPriceDrop: 50,
   discounts: { percentMax: 50, usesMax: 1000, daysMax: 90 },
 }
 
@@ -255,8 +256,10 @@ describe('the table', () => {
     // M3-S2 adds the first operations with an effect flag (reduce: destructive; refund: money and the customer, admins
     // only; stock-refund.test.ts). A cancel is destructive and the customer's, admins only (order-cancel.test.ts). Every
     // other one has none, so a member may ask for it and a grant may cover it. None resends by itself.
-    const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'shopify.order.cancel', 'mcp.tool.call']
-    const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.discount.create', 'shopify.discount.end']
+    const flagged: readonly string[] = ['shopify.inventory.reduce', 'shopify.refund.create', 'shopify.order.cancel', 'shopify.return.process', 'mcp.tool.call']
+    const shopperSees: readonly string[] = ['shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.discount.create', 'shopify.discount.end',
+      'shopify.product.change_prices', 'shopify.product.edit_text', 'shopify.collection.add_products', 'shopify.collection.remove_products',
+      'shopify.return.approve', 'shopify.return.decline', 'shopify.fulfillment.create', 'shopify.fulfillment.update_tracking']
     for (const e of Object.values(OPERATIONS)) {
       expect(e.idempotent, e.key).toBe(false)
       if (flagged.includes(e.key)) continue
@@ -265,9 +268,11 @@ describe('the table', () => {
         expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: true, customer: false, destructive: false, access: false } })
         continue
       }
-      // Every shopper sees a product leave or come back, a held order's customer waits and a code changes what customers pay, so each one is an exact approval that no grant covers.
+      // Every shopper sees a product leave, come back or change, a held order's customer waits, a code changes what customers pay, and a return's answer,
+      // a shipment and its tracking show on the customer's order, so each one is an exact approval that no grant covers.
       if (shopperSees.includes(e.key)) {
-        expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: true, effects: { money: false, customer: true, destructive: false, access: false } })
+        // Marking shipped can take the payment in a store that captures on shipping, so only an Admin approves it.
+        expect(e, e.key).toMatchObject({ defaults: { grant: null }, memberMay: e.key !== 'shopify.fulfillment.create', effects: { money: false, customer: true, destructive: false, access: false } })
         continue
       }
       expect(e, e.key).toMatchObject({ defaults: { grant: { perDay: expect.any(Number) } }, memberMay: true, effects: { money: false, customer: false, destructive: false, access: false } })
@@ -336,6 +341,10 @@ describe('the table keeps the class rules (M3-A)', () => {
       'slack.channel.post': { channel: '#ops', text: 'hi' },
       'shopify.order.tag_add': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
       'shopify.order.tag_remove': { orderIds: ['gid://shopify/Order/42'], tags: ['VIP'] },
+      'shopify.product.change_prices': { currency: 'USD', products: [{ productId: 'gid://shopify/Product/5', variants: [{ variantId: 'gid://shopify/ProductVariant/7', price: { from: 200, to: 150 } }] }] },
+      'shopify.product.edit_text': { productId: 'gid://shopify/Product/5', title: { from: 'Mug', to: 'Tall mug' } },
+      'shopify.collection.add_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
+      'shopify.collection.remove_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
     }
     for (const e of entries as OperationEntry<unknown>[]) {
       expect(e.always !== undefined, e.key).toBe(e.defaults.grant !== null)

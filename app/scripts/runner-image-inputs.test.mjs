@@ -12,7 +12,7 @@ describe('the Dockerfile reader', () => {
   test('the real Dockerfile: every context path it copies, no stage copy, no URL', () => {
     expect(dockerfileInputs(dockerfile)).toEqual([
       'runner/package.json', 'runner/package-lock.json', 'runner/src', 'shared/protocol', 'shared/files',
-      'shared/chat-title.ts', 'runner/image/python/requirements.txt', 'runner/image/libreoffice/inhouse.xcd',
+      'shared/chat-title.ts', 'runner/image/python/requirements.txt', 'runner/image/libreoffice/fetch.mjs', 'runner/image/libreoffice/inhouse.xcd',
       'runner/image/plugin', 'runner/image/lib', 'runner/image/bin/claude', 'runner/image/bin/entrypoint.sh',
     ])
   })

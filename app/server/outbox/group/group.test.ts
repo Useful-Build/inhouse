@@ -143,6 +143,27 @@ describe('storing the steps (failure 1)', () => {
     const lines = await linesSince(db, from)
     expect(lines.map(l => [l.action, l.target_id])).toEqual((await rowsOf(db, card.id)).map(r => ['action.requested', r.id]))
   })
+
+  it('a card marks one order shipped at most, and processes a return once: a second stores nothing; either beside another kind of step is a card', async () => {
+    await ceiling(db, 'shopify.fulfillment.create', { enabled: true, perDayMax: 50, loweredRev: 1 })
+    await ceiling(db, 'shopify.return.process', { enabled: true, perDayMax: 1000, loweredRev: 1, unitsMax: 500 })
+    const ship = (order: number, more: Record<string, unknown> = {}): Proposed => ({ operation: 'shopify.fulfillment.create', args: { orderId: `gid://shopify/Order/${order}`, ...more } })
+    const receive = (name: string, place = 601): Proposed => ({ operation: 'shopify.return.process', args: { orderId: 'gid://shopify/Order/9001', returnName: name, locationId: `gid://shopify/Location/${place}`, units: 2 } })
+    const ask = (steps: Proposed[]) => port(db, clock).requestSteps(requestCtx({ nowMs: now, chatId: FIX }), steps)
+    for (const steps of [[ship(9001), ship(9002)], [tag([1]), ship(9001), ship(9001, { tracking: { number: 'TRK-1' } })]]) {
+      const r = await ask(steps)
+      expect(r).toMatchObject({ outcome: 'refused', reason: 'invalid_args', step: steps.length })
+      if (r.outcome === 'refused') expect(r.text).toContain('A card marks one order shipped at most, and an earlier step already marks one, so nothing was asked or sent.')
+    }
+    // The same return at another location isn't the same step, and would restock it in both places.
+    const twice = await ask([receive('#9001-R1'), receive('#9001-R1', 602)])
+    expect(twice).toMatchObject({ outcome: 'refused', reason: 'invalid_args', step: 2 })
+    if (twice.outcome === 'refused') expect(twice.text).toContain('An earlier step already processes this return, so nothing was asked or sent.')
+    expect(await rows()).toBe(0)
+    // Several returns to a card is what a returns fix is for, and one shipment sits beside them.
+    expect(await ask([receive('#9001-R1'), receive('#9001-R2'), ship(9001)])).toMatchObject({ outcome: 'waiting' })
+    expect(await rows()).toBe(3)
+  })
 })
 
 describe('what is no one card (failure 2)', () => {

@@ -10,7 +10,7 @@ import { countOf } from '../../../outbox/operations/count-words.ts'
 export const shopifyInventoryRestock: OperationEntry<RestockArgs> & { key: 'shopify.inventory.restock' } = {
   key: 'shopify.inventory.restock',
   tool: 'shopify_inventory_restock',
-  description: 'Raise the available stock of one inventory item at one location in the connected Shopify store by a number of units, with a reason (default restock). A person approves it first unless they chose "Always allow".',
+  description: 'Raise the available stock of one inventory item at one location in the connected Shopify store by a number of units, with a reason (default restock). For the items of a return, use shopify_return_process instead: it restocks them and marks the return in Shopify, and this can\'t. A person approves it first unless they chose "Always allow".',
   promptWords: 'add stock of an item at a location in the Shopify store',
   pageLine: 'Increase available stock for one product at one location in Shopify.',
   args: RestockArgsSchema,

@@ -11,7 +11,8 @@ export const NOT_MADE_TEXT: Readonly<Record<Exclude<ImageNotMade, 'stopped'>, st
   setup: "Image making isn't set up yet",
   // Muse is the one model with a key of its own.
   key: "Muse's key was refused or has reached its limit. An Admin can switch Muse off in Settings > Models",
-  unsaved: "This one couldn't be saved",
+  // It was billed when the model answered: said here, as the person's Usage page shows it.
+  unsaved: "Made and paid for, but couldn't be saved",
 }
 
 /** What Retry sends as the person's message, by the picture's own name; null when asking again can't help. */

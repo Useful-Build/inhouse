@@ -12,7 +12,7 @@
 //   hold        the turn waits until the query is interrupted (a stop or an interrupt), then ends as the SDK ends an
 //               interrupted turn
 //   ""          a deferred call's resume: no message comes in (the SDK runs the call from the transcript); one turn
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { flushCompileCache, registerHooks } from 'node:module'
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { QueryFn } from '../../../src/session/core.ts'
@@ -42,7 +42,10 @@ if (existsSync(STORE_FILE)) {
 const fetchStore = egress.fetch
 egress.fetch = async (url, init) => {
   const res = await fetchStore(url, init)
-  writeFileSync(STORE_FILE, JSON.stringify([...egress.parts].map(([k, parts]) => [k, [...parts]])))
+  // Written beside the file, then moved over it: the root ends a session by killing it, at any moment, and a file cut
+  // short by that would crash the chat's next process as it starts.
+  writeFileSync(`${STORE_FILE}.new`, JSON.stringify([...egress.parts].map(([k, parts]) => [k, [...parts]])))
+  renameSync(`${STORE_FILE}.new`, STORE_FILE)
   return res
 }
 

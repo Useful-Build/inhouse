@@ -620,6 +620,26 @@ describe("the tool lists' stamp", () => {
     }, BASE)
   })
 
+  it("an Admin's block on customer details changes it, and lifting the block gives the same one back: a spare's or a kept session's list is read again", async () => {
+    const choose = (value: unknown) => env.DB.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 't:customer_details', ?, 1, 0, 'm_owner', 'req_stamp') ON CONFLICT (owner, key) DO UPDATE SET value_json = excluded.value_json").bind(JSON.stringify(value)).run()
+    const clear = () => env.DB.prepare("DELETE FROM settings WHERE owner = 'brand' AND key = 't:customer_details'").run()
+    await clear()
+    await inStamps(async (stamp, copy) => {
+      await stamp(BASE)
+      const now = () => copy.toolStamp({ ownerId: OWNER }, BASE.version, () => chosenForLists(env.DB))
+      const on = await now()
+      expect(on).toBeDefined()
+      await choose(false)
+      const blocked = await now()
+      expect(blocked).toBeDefined()
+      expect(blocked).not.toBe(on)
+      await choose(true)
+      expect(await now()).toBe(on)
+      await clear()
+      expect(await now()).toBe(on)
+    }, BASE)
+  })
+
   it('none from a copy with no lists to read: every kept turn reads its lists, as before', async () => {
     const hub: Hub = { accounts: { ok: true, value: [SHOPIFY] }, writes: true, calls: 0 }
     await inCopy(hub, async copy => {

@@ -112,6 +112,9 @@ export type QueryRequest = {
   apiVersion: string
 }
 
+/** One of the provider's own fixed reads (provider.ts `ProtectedRead`), by name. `customerDetails`: only `true` allows a read of them. */
+export type ProtectedReadRequest = { accountId: string; name: string; args: unknown; apiVersion: string; customerDetails?: boolean }
+
 export type GrantOutcome = { ok: true; generation: number } | { ok: false; code: HubErrorCode; detail?: string }
 
 export type Acquired = { ok: true; token: string; generation: number } | { ok: false; code: HubErrorCode; detail?: string }

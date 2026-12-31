@@ -9,7 +9,7 @@ export type CardFactsRequest = {
   accountId: 'shopify:store'
   expect: { connectedAtMs: number; shop: string }
   orderIds: string[]
-  /** Variants, or products as a whole (`gid://shopify/Product/…`), for their titles. */
+  /** Variants, or products and collections as a whole (`gid://shopify/Product/…`, `…/Collection/…`), for their titles. */
   variantIds: string[]
   /** A refund about to be asked for: checked against the store as it is before the send, so nobody approves one it would refuse. */
   refund?: RefundAsk
@@ -54,7 +54,7 @@ export type CardOrderFacts =
   | { id: string; found: false; outOfReach?: true }
 
 /**
- * One product variant: its product's title, its own title and its SKU; or a product as a whole, its title alone (`variant`
+ * One product variant: its product's title, its own title and its SKU; or a product or collection as a whole, its title alone (`variant`
  * is empty). `found: false`: nothing has that id.
  */
 export type CardVariantFacts =

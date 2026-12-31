@@ -68,17 +68,31 @@ export interface At {
 }
 
 /**
+ * A file a task made once it had read a customer's details: at or after the access log's first line for its chat
+ * (db/customer-reads.ts). The Library is the whole team's, and what that task holds stays in the chat that asked.
+ */
+const KEPT_APART = 'EXISTS (SELECT 1 FROM customer_data_reads r WHERE r.chat_id = f.chat_id AND r.at_ms <= f.created_at_ms)'
+/**
+ * Who still reads such a file by its id: the person whose chat made it, while that chat stands (route 41's rule), so
+ * their own chat can show it, or that chat's own task, so it can work on what it made. One `?` each. No one else, and
+ * no list, search or copy.
+ */
+const OWN = { person: 'c.owner_id = ? AND c.deleted_at_ms IS NULL', chat: 'f.chat_id = ?' } as const
+export type OwnReader = { person: string } | { chat: string }
+
+/**
  * The listed chat outputs in `from`, which joins `chat_files f`, `chats c` and `library_marks m`. Members' names only
  * while they have one (a pseudonymised member has none). An output of a chat the system owns (`m_system`) is a routine run's.
+ * `seen` holds a file kept apart out of the list, unless a by-id read names who may still have it.
  */
-const outputs = (from: string) => `
+const outputs = (from: string, seen = `NOT ${KEPT_APART}`) => `
   SELECT 'chat' AS source, f.id AS id, f.name AS name, f.content_type AS content_type, f.bytes AS bytes,
     f.created_at_ms AS at_ms, f.r2_key AS r2_key, f.chat_id AS chat_id, c.owner_id AS owner_id, COALESCE(c.custom_title, c.title) AS chat_title,
     CASE WHEN c.deleted_at_ms IS NULL THEN 0 ELSE 1 END AS chat_deleted, NULL AS created_by,
     (SELECT p.name FROM members p WHERE p.id = c.owner_id AND p.pseudonymised_at_ms IS NULL) AS person_name, f.sha256 AS sha256,
     COALESCE(m.rev, 1) AS rev, m.deleted_at_ms AS deleted_at_ms
   FROM ${from}
-  WHERE f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL`
+  WHERE f.kind = 'output' AND f.state = 'saved' AND f.replaced_at_ms IS NULL AND ${seen}`
 /** The listed team uploads in `from`, which joins `library_uploads u` and `library_marks m`: the same columns. */
 const uploads = (from: string) => `
   SELECT 'upload' AS source, u.id AS id, u.name AS name, u.content_type AS content_type, u.bytes AS bytes,
@@ -90,10 +104,13 @@ const uploads = (from: string) => `
   WHERE u.state = 'saved'`
 // `CROSS JOIN` keeps SQLite reading the first table first (https://www.sqlite.org/optoverview.html, "manual control of
 // query plans using CROSS JOIN"): a page's order comes from that table's index.
-const LISTED_CHAT = outputs("chat_files f CROSS JOIN chats c ON c.id = f.chat_id LEFT JOIN library_marks m ON m.file_id = f.id AND m.source = 'chat'")
+const CHAT_FROM = "chat_files f CROSS JOIN chats c ON c.id = f.chat_id LEFT JOIN library_marks m ON m.file_id = f.id AND m.source = 'chat'"
+const LISTED_CHAT = outputs(CHAT_FROM)
 const LISTED_UPLOADS = uploads("library_uploads u LEFT JOIN library_marks m ON m.file_id = u.id AND m.source = 'upload'")
 /** The listed files as one table. `?` slots: none. */
 const LISTED = `${LISTED_CHAT} UNION ALL ${LISTED_UPLOADS}`
+/** The listed files and the ones kept apart that this reader still has, as one table. `?` slots: the reader. */
+const readableBy = (own: keyof typeof OWN) => `${outputs(CHAT_FROM, `(NOT ${KEPT_APART} OR (${OWN[own]}))`)} UNION ALL ${LISTED_UPLOADS}`
 
 /**
  * A page of the live files, or of the deleted ones: `?1` and `?2` are the cursor's time and id, `?3` the limit. Each
@@ -141,10 +158,14 @@ const STILL_AT = `(SELECT COUNT(*) FROM json_each(?) j LEFT JOIN library_marks k
 export type WriteOutcome = { ok: LibraryRow[] } | { not_found: true } | { conflict: LibraryRow[] }
 
 export function libraryStore({ db, bucket, images }: { db: D1Database; bucket: Pick<KeyedBucket, 'put' | 'get' | 'delete'>; images?: ImagesBinding }) {
-  /** The listed files with these ids (deleted or not), by id. */
-  async function resolve(ids: readonly string[]): Promise<Map<string, LibraryRow>> {
+  /** The listed files with these ids (deleted or not), by id; with a reader, the ones kept apart that are theirs too. */
+  async function resolve(ids: readonly string[], reader?: OwnReader): Promise<Map<string, LibraryRow>> {
     if (ids.length === 0) return new Map()
-    const rows = await all<LibraryRow>(db, stmt(`SELECT * FROM (${LISTED}) WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)))
+    const among = 'WHERE id IN (SELECT value FROM json_each(?))'
+    const rows = await all<LibraryRow>(db, reader === undefined
+      ? stmt(`SELECT * FROM (${LISTED}) ${among}`, JSON.stringify(ids))
+      : 'person' in reader ? stmt(`SELECT * FROM (${readableBy('person')}) ${among}`, reader.person, JSON.stringify(ids))
+        : stmt(`SELECT * FROM (${readableBy('chat')}) ${among}`, reader.chat, JSON.stringify(ids)))
     return new Map(rows.map(r => [r.id, r]))
   }
 
@@ -228,17 +249,18 @@ export function libraryStore({ db, bucket, images }: { db: D1Database; bucket: P
       return new Set(rows.map(r => r.file_id))
     },
 
-    /** One listed file (deleted or not), or null. */
-    async byId(id: string): Promise<LibraryRow | null> {
-      return (await resolve([id])).get(id) ?? null
+    /** One listed file (deleted or not), or one kept apart that is this reader's, or null. */
+    async byId(id: string, reader?: OwnReader): Promise<LibraryRow | null> {
+      return (await resolve([id], reader)).get(id) ?? null
     },
 
     /**
      * A file whose bytes the Library serves (route 64's rule): listed and not deleted, else null. Whoever may open the
      * Library may have it: the list is the team's (BD11), so a member, an admin and a routine run see the same files.
+     * With a reader, a file kept apart that is theirs is served too.
      */
-    async live(id: string): Promise<LibraryRow | null> {
-      const row = (await resolve([id])).get(id)
+    async live(id: string, reader?: OwnReader): Promise<LibraryRow | null> {
+      const row = (await resolve([id], reader)).get(id)
       return row && row.deleted_at_ms === null ? row : null
     },
 
@@ -292,10 +314,10 @@ export function libraryStore({ db, bucket, images }: { db: D1Database; bucket: P
 
     /** True when this picture's card and row draw a small copy: the Images binding is here and the picture is worth one. */
     hasSmallPicture: (row: LibraryRow): boolean => images !== undefined && hasSmallPicture(row),
-    /** A live picture's small copy, made on its first view; null when there's none to give (the caller sends the original). */
-    async smallPicture(row: LibraryRow): Promise<{ body: ReadableStream | ArrayBuffer; size: number } | null> {
+    /** A live picture's small copy, made on its first view; null when there's none to give (the caller sends the original). `reader`: who `row` was read for. */
+    async smallPicture(row: LibraryRow, reader?: OwnReader): Promise<{ body: ReadableStream | ArrayBuffer; size: number } | null> {
       if (images === undefined || !hasSmallPicture(row)) return null
-      return smallPicture({ images, bucket, stillLive: async () => (await resolve([row.id])).get(row.id)?.deleted_at_ms === null }, row)
+      return smallPicture({ images, bucket, stillLive: async () => (await resolve([row.id], reader)).get(row.id)?.deleted_at_ms === null }, row)
     },
 
     /**
@@ -318,6 +340,11 @@ export function libraryStore({ db, bucket, images }: { db: D1Database; bucket: P
      */
     async withdrawn(fileId: string): Promise<boolean> {
       return (await first<{ one: number }>(db, stmt("SELECT 1 AS one FROM library_marks WHERE file_id = ? AND source = 'chat' AND deleted_at_ms IS NOT NULL", fileId))) !== null
+    },
+
+    /** Route 41's rule too: true when this chat file is one kept apart, so it opens for its chat's owner alone. */
+    async keptApart(fileId: string): Promise<boolean> {
+      return (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM chat_files f WHERE f.id = ? AND ${KEPT_APART}`, fileId))) !== null
     },
 
     /**

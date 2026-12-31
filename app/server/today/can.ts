@@ -160,7 +160,7 @@ export function cardCan(card: CanCard, f: CanFacts, rows: readonly StopRow[], re
   if (card.kind === RESTOCKED_KIND && added + unclear > 0) {
     const units = (n: number) => `${n} ${n === 1 ? 'unit' : 'units'} to stock in a fix of this`
     const said = added === 0 ? `may have added ${units(unclear)}` : `already added ${units(added)}${unclear === 0 ? '' : `, and may have added ${unclear} more`}`
-    return { ...can, text: `Inhouse ${said}. Shopify keeps listing those returns, so check these aren’t the same items before adding more.` }
+    return { ...can, text: `Inhouse ${said}. Shopify keeps listing those returns, and processing one puts its units in stock again. For units already added, process the return in Shopify without restocking.` }
   }
   // Tagging still works, so a missing permission to hold is said, and stops nothing.
   const { scopes } = f

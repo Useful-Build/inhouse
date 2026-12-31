@@ -415,6 +415,40 @@ Approvals: stop overselling and pause selling, each with an undo
   Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
             seen; no E2E drives these four
 
+Approvals: change prices, product text and a collection's products
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.product.change_prices"]`,
+            `shopify.product.edit_text`, `shopify.collection.add_products` and `shopify.collection.remove_products` on the
+            Shopify page; `[data-price-drop]` under the first one's limits
+  Expected: "Change prices on 3 products" has one item a product, each with its old and new price and compare-at price
+            ("$40.00 → $32.00, compare-at none → $40.00") under the store's own names. "Change the text of" a product shows
+            each part's old and new words: title, description (as a person reads it, with any link or picture in full), tags,
+            search title and search description. "Add 12 products to" or "Remove 2 products from" a collection names the
+            collection and each product. Every shopper sees the change, so each one is an exact card every time,
+            never Always allow. One card holds at most 25
+            products for prices and 50 for a collection, an Admin's to change on Shopify's page, and at most 100 products and
+            variants together. More than 5 products' prices go out as one item a product. A compare-at price that isn't above a
+            new price on the same card says "won’t show as a sale". A price that would drop by
+            more than the brand's "Largest price drop" (50% unless an Admin picked another) is refused before anyone is
+            asked, and the agent says an Admin can raise it. The limit is read again at the approval and at the send: lowered while
+            a card waits, the card says "No price may drop by more than 25% now, and one here does, so it can’t be approved as it
+            is." and nothing goes out. Right before it goes out the store is read again, and
+            nothing is sent when a price, a text or the collection isn't what the card showed; a collection that
+            rules, other collections or an app fill, even in part, is refused with that reason. Prices go out product by product: when a later one stops, the card says
+            how many went out. Shopify finishes a collection change a moment later, so it reads as sent only once its job
+            is read back as done; until then the card says it isn't clear whether it went through, and the agent reads the
+            collection to find out. New scripts, styles, frames, forms and invisible characters in a text are refused
+  Covered:  hub/outbox-entry/shopify-catalog.test.ts (old and new values, a moved value, the job read back and left
+            unfinished, a part sent, each kind of collection that is refused), server/packs/ecommerce-shopify/operations/shopify-catalog.test.ts (the cards, the 25
+            and 50 caps, the refused drop, the compare-at note), server/outbox/price-cards.test.ts (25 products split and sent, the
+            100 rows, a limit lowered while a card waits, after its approval and during its send), shared/packs/ecommerce-shopify/product-text.test.ts,
+            src/screens/chat/item-detail.test.ts, src/screens/tools/page/ShopifyPermissions.test.ts (the price drop),
+            server/outbox/demo-parity.test.ts
+  Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
+            seen; a description, a tag list or a
+            product too long for `product_get` to show whole can't be changed; market prices, pictures and collection
+            texts can't be changed; no E2E drives these four
+
 Approvals: create and end a discount code
   Path:     ask the agent, with the change switched on for the brand (Plugins -> Connectors -> Shopify -> Permissions, off until an Admin switches it on)
   Selector: `[data-action-card]`, its title, lines and `[data-card-detail-note]`; `[data-ability="shopify.discount.create"]` and
@@ -505,6 +539,72 @@ Approvals: cancel an order
             server/outbox/demo-parity.test.ts, e2e/pages-polish.spec.ts (its row on the Shopify page)
   Gaps:     the card isn't checked against the order before it's shown, so an already cancelled order is caught only
             at the send; the waits between the reads aren't tuned on a real store; no E2E drives a cancel
+
+Approvals: answer a return request and process a return
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+            and the store's `write_returns` permission given
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.return.approve"]`,
+            `[data-ability="shopify.return.decline"]` and `[data-ability="shopify.return.process"]` on the Shopify page
+  Expected: "Approve return #1042-R1" and "Decline return #1042-R1" (its reason, and every word of its note) answer a
+            request that still waits; "Process return #1042-R1 and restock 3 units" marks the return's items received
+            and puts every unit left back in stock at one location, and its card says "No refund is issued; use Refund
+            for that.": no field that moves money is ever sent, so a refund stays its own card. Each is an exact card
+            every time, never under "Always allow": it changes what a customer sees, and a decline or a processed return
+            can't be taken back. Every card says whether Shopify is asked to email the customer ("...: yes." or "no."),
+            and the email is off unless the person asked for it. The return is named by its order and its own name, and
+            read again right before it goes out. Nothing is sent, and the card says why, when the order has no return of
+            that name, the return already is what the change would make it ("It was already set that way in Shopify."),
+            it isn't at a step that takes the change, or the units left to process aren't the ones approved. An unclear
+            send is never sent again: the next try reads the return and finds it done. A store without `write_returns`
+            is told that permission is missing and who adds it. On Today, "Restock the items" on returns not restocked
+            is this change, so the return leaves Shopify's list once it went out. Processing is the restock, and its
+            card says "This is the restock: don’t also restock these units with a refund or a stock add." It isn't sent
+            when a refund made outside the return already put units of one of its items back ("...Processing it here
+            may add them a second time."), or when the order has more refunds than that check reads ("This return
+            can’t be checked from here... It has to be processed in Shopify."). A closed return Shopify refuses says "...it may need reopening in Shopify
+            first." A fix card processes each return once: a second step for the same return makes no card
+  Covered:  hub/outbox-entry/shopify-returns.test.ts (each refusal, a lost answer and a timed-out send, the email, the
+            input's fields for any return, a missing permission), hub/outbox-entry/shopify-ops.test.ts,
+            server/packs/ecommerce-shopify/operations/returns-shipping.test.ts (the cards, the words, no grant),
+            server/outbox/operations/operations.test.ts, server/today/can.test.ts, server/outbox/demo-parity.test.ts,
+            server/outbox/group/group.test.ts (a return once to a card)
+  Gaps:     nothing here ran against a real store: whether Shopify processes a closed return without reopening it isn't
+            proven (a refusal says it may need reopening); units added by a plain stock change before processing can't
+            be seen in the store, so only the words warn of them; a refund that restocked other units of the same order
+            line stops the processing too; a return's damaged or missing items can't be processed without a restock;
+            all of a return's units go to one location; no E2E drives these three
+
+Approvals: mark an order shipped and add or fix tracking
+  Path:     ask the agent, with the change switched on for the brand (Tools -> Shopify, off until an Admin switches it on)
+            and the store's `write_merchant_managed_fulfillment_orders` permission given
+  Selector: `[data-action-card]`, its title and lines; `[data-ability="shopify.fulfillment.create"]` and
+            `[data-ability="shopify.fulfillment.update_tracking"]` on the Shopify page
+  Expected: "Mark order 1042 as shipped" ships everything that still ships from the brand's own locations as one
+            shipment, with the tracking number, carrier and link the card shows or "No tracking number.", and says that
+            a store set to take payment when an order ships takes it then. "Add tracking to order 1042" and "Replace the
+            tracking on order 1042" set one shipment's tracking and name the number replaced. Each is an exact card
+            every time, never under "Always allow": the customer sees the shipment and follows the link, and marking
+            shipped can take the payment. So only an Admin approves marking shipped (a Member's ask waits in Approvals
+            for one), and a fix card holds one of them at most. Every card says whether Shopify is asked to email the
+            customer, off unless the person asked. What a fulfillment service ships is never marked or tracked from here: "A fulfillment service
+            ships this, so it marks it shipped and sets the tracking itself. Inhouse only does that for what you ship
+            yourself." On an order that is partly theirs, ours ships and the result says part is still to ship. Nothing
+            is sent, and the card says why, when the order already shipped or already has that tracking, is on hold, has
+            nothing to ship, ships from more than one location, has no shipment yet, or it isn't clear which shipment or
+            number is meant. An order already shipped without the tracking number asked for isn't called done: "The
+            order is already marked shipped in Shopify, without this tracking number. Nothing was changed.", and the
+            agent is pointed to the tracking change. A tracking fix looks only at the shipment it names: the same
+            number on another shipment doesn't make it done. An unclear send is never sent again: the next try reads
+            the order's shipments. A store without the permission is told which one is missing
+  Covered:  hub/outbox-entry/shopify-fulfillment.test.ts (a fulfillment service's order shown, requested, accepted or
+            hidden; each refusal; a lost answer and a timed-out send; the email; a missing permission),
+            hub/outbox-entry/shopify-ops.test.ts, server/packs/ecommerce-shopify/operations/returns-shipping.test.ts,
+            server/outbox/operations/operations.test.ts, server/outbox/demo-parity.test.ts,
+            server/outbox/group/group.test.ts (one shipment to a card), server/prompt/actions.test.ts (Admin only)
+  Gaps:     nothing here ran against a real store; one shipment and one tracking number at a time (no part shipments,
+            no several packages); an order that ships from two of the brand's locations has to be marked in Shopify;
+            the agent's order reads don't show a shipment's tracking, so it takes the number to replace from the person;
+            no E2E drives these two
 
 Approvals: a batch that partly went out and the other write cards in the demo (the demo catch-up's PR 3; Stage 1 M3-B,
 M3-S1, M3-S2)

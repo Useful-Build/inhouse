@@ -15,6 +15,7 @@ import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsAsk, CardFactsReader, CardFactsView } from './detail.ts'
 import type { TakeQuote } from './spend.ts'
+import { largestPriceDrop } from './sql.ts'
 import { OPERATIONS } from './operations/index.ts'
 import type { OperationConnector, OperationEntry } from './operations/types.ts'
 
@@ -150,10 +151,11 @@ export function outboxFacts(d: {
       // Slack's account is whichever connection the hub names as the brand's Slack now (none: Slack isn't connected).
       const slackId = hub.find(h => h.connector === 'slack')?.accountId ?? null
       const ids = [ACCOUNT_IDS.shopify, ...(slackId !== null ? [slackId] : [])]
-      const [rows, channels, connections, discounts] = await Promise.all([
+      const [rows, channels, connections, priceDrop, discounts] = await Promise.all([
         all<AccountRow>(db, stmt(`SELECT account_id, last_state, connected_at_ms, disconnected_at_ms, shop, currency FROM connector_accounts WHERE account_id IN (${ids.map(() => '?').join(', ')})`, ...ids)),
         all<{ channel_id: string; name: string }>(db, stmt('SELECT channel_id, name FROM notify_channels WHERE removed_at_ms IS NULL ORDER BY channel_id')),
         d.connections ? d.connections() : Promise.resolve([] as readonly ConnectionFacts[]),
+        largestPriceDrop(db),
         discountLimitsNow(db),
       ])
       const row = (id: string) => rows.find(r => r.account_id === id)
@@ -167,6 +169,7 @@ export function outboxFacts(d: {
         listedChannels: channels.map(c => ({ id: c.channel_id, name: c.name })),
         // Stage 1 M4-W2 (N46): the hub's word on the runtime connections now, never the D1 copy.
         connections,
+        largestPriceDrop: priceDrop,
         discounts,
       }
     },

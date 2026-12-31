@@ -169,8 +169,12 @@ export const ToolPausedResultSchema = z.object({ paused: z.boolean() })
 /** Route E's answer. `revoked: false`: the tool's access wasn't revoked at its source (the team removes the app there). */
 export const ToolDisconnectResultSchema = z.object({ revoked: z.boolean() })
 
-/** One read the agent has in a built-in tool. Always on: it has no switch and no limit. */
-export const ToolReadSchema = z.object({ key: z.string(), title: z.string(), text: z.string() })
+/**
+ * One read the agent has in a built-in tool. Always on, with no switch and no limit, but for one kind: a read marked
+ * `customerDetails` names a customer in its answer, and an Admin can block those for the brand (the `t:customer_details`
+ * setting, which the page reads and writes as any brand switch).
+ */
+export const ToolReadSchema = z.object({ key: z.string(), title: z.string(), text: z.string(), customerDetails: z.literal(true).optional() })
 export type ToolRead = z.infer<typeof ToolReadSchema>
 
 /**

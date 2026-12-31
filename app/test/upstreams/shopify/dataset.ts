@@ -60,6 +60,8 @@ export type VariantNode = {
   sku: string | null
   title: string
   price: string
+  /** Optional: a missing one is no compare-at price (server.ts). */
+  compareAtPrice?: string | null
   /** Optional with the item and location ids, the policy and a level's location id: the live recording predates them (server.ts fills them). */
   inventoryQuantity?: number
   inventoryPolicy?: string
@@ -74,8 +76,20 @@ export type ProductNode = {
   tracksInventory: boolean
   /** Optional: a missing one is the shop itself (server.ts). */
   vendor?: string
+  /** Optional: a missing one is a product with nothing written about it (server.ts). */
+  descriptionHtml?: string
+  tags?: string[]
+  seo?: { title: string | null; description: string | null }
+  media?: { nodes: { alt: string | null; preview: { image: { url: string } | null } | null }[] }
   variants: { nodes: VariantNode[] }
 }
+type Ids = { id: string }[]
+/** A collection: how it's filled, and its products by id. */
+export type CollectionSourceNode = {
+  id: string; shareable: boolean; targetType: string; inclusion: { conditions: Ids }
+  exclusion: { conditions: Ids; selections: { nodes: { product: { id: string } }[] } } | null
+}
+export type CollectionNode = { id: string; title: string; handle: string; sources: CollectionSourceNode[]; productIds: string[] }
 /**
  * A discount with a code, as `discountNodes` answers it: `status` is stored (no clock here), and a discount of one type has
  * only that type's fields.
@@ -104,6 +118,8 @@ export type Dataset = {
   currency: string
   orders: OrderNode[]
   products: ProductNode[]
+  /** Optional: the live recording predates them, and a missing list is a shop with none. */
+  collections?: CollectionNode[]
   /** Optional: the live recording predates it, and a store without it has no discount codes. */
   discounts?: DiscountNode[]
 }
@@ -215,12 +231,17 @@ const product = obj({
   totalInventory: int,
   tracksInventory: bool,
   vendor: str,
+  descriptionHtml: str,
+  tags: list(str),
+  seo: obj({ title: nullable(str), description: nullable(str) }),
+  media: nodes(obj({ alt: nullable(str), preview: nullable(obj({ image: nullable(obj({ url: str })) })) })),
   variants: nodes(
     obj({
       id: gid,
       sku: nullable(str),
       title: str,
       price: str,
+      compareAtPrice: nullable(str),
       inventoryQuantity: int,
       inventoryPolicy: str,
       createdAt: instant,
@@ -230,9 +251,15 @@ const product = obj({
         unitCost: nullable(obj({ amount: str, currencyCode: str })),
         inventoryLevels: nodes(obj({ location: obj({ id: gid, name: str }, ['id']), quantities: list(obj({ name: str, quantity: int })) })),
       }, ['id', 'unitCost']),
-    }, ['inventoryQuantity', 'inventoryPolicy', 'createdAt']),
+    }, ['compareAtPrice', 'inventoryQuantity', 'inventoryPolicy', 'createdAt']),
   ),
-}, ['vendor'])
+}, ['vendor', 'descriptionHtml', 'tags', 'seo', 'media'])
+const ids = list(obj({ id: gid }))
+const source = obj({
+  id: gid, shareable: bool, targetType: str, inclusion: obj({ conditions: ids }),
+  exclusion: nullable(obj({ conditions: ids, selections: nodes(obj({ product: obj({ id: gid }) })) })),
+})
+const collection = obj({ id: gid, title: str, handle: str, sources: list(source), productIds: list(gid) })
 const discount = obj({
   id: gid,
   createdAt: instant,
@@ -269,15 +296,16 @@ const dataset = obj({
   },
   orders: list(order),
   products: list(product),
+  collections: list(collection),
   discounts: list(discount),
-}, ['discounts'])
+}, ['collections', 'discounts'])
 
 /** Throws (loud) unless `value` is a well-formed dataset with unique ids. */
 export function checkDataset(value: unknown): Dataset {
   dataset(value, 'dataset')
   const d = value as Dataset
   const ids = new Set<string>()
-  for (const id of [...d.orders.map(o => o.id), ...d.products.map(p => p.id), ...d.products.flatMap(p => p.variants.nodes.map(v => v.id)), ...(d.discounts ?? []).map(x => x.id)]) {
+  for (const id of [...d.orders.map(o => o.id), ...d.products.map(p => p.id), ...(d.collections ?? []).map(c => c.id), ...d.products.flatMap(p => p.variants.nodes.map(v => v.id)), ...(d.discounts ?? []).map(x => x.id)]) {
     if (ids.has(id)) bad('dataset', `has a duplicate id ${id}`)
     ids.add(id)
   }

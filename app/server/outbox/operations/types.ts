@@ -61,7 +61,7 @@ export interface OperationBase<A> {
   /**
    * The permission scope, or the refusal `resolve` gives: `not_listed` (the channel or other target isn't one the brand
    * listed); Stage 1 M3-S2: `invalid_args` (an argument the brand's account can't take, such as a refund in another
-   * currency than the shop's), `over_limit` (past a limit an Admin sets that isn't a count, such as how long a discount code may last) and `account_unavailable` (the account lacks a fact the operation needs, such as the shop's
+   * currency than the shop's), `over_limit` (past a limit an Admin sets that isn't a count, such as the largest price drop or how long a discount code may last) and `account_unavailable` (the account lacks a fact the operation needs, such as the shop's
    * currency).
    */
   scope(a: A, f: ResolveFacts): ScopeOf | Promise<ScopeOf>

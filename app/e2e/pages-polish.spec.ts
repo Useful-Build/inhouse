@@ -6,7 +6,7 @@ import { pagesPolish } from './pages-polish-checks.js'
 
 pagesPolish(test, 'desktop')
 
-const LATER_WRITES = [['product.stop_overselling', 'Stop overselling'], ['product.allow_overselling', 'Allow overselling'], ['product.pause_selling', 'Pause selling'], ['product.resume_selling', 'Resume selling'], ['order.hold', 'Hold orders'], ['order.release_hold', 'Release order holds'], ['order.cancel', 'Cancel orders'], ['discount.create', 'Create discount codes'], ['discount.end', 'End discount codes']] as const
+const LATER_WRITES = [['product.stop_overselling', 'Stop overselling'], ['product.allow_overselling', 'Allow overselling'], ['product.pause_selling', 'Pause selling'], ['product.resume_selling', 'Resume selling'], ['order.hold', 'Hold orders'], ['order.release_hold', 'Release order holds'], ['order.cancel', 'Cancel orders'], ['discount.create', 'Create discount codes'], ['discount.end', 'End discount codes'], ['product.change_prices', 'Change prices'], ['product.edit_text', 'Change product text'], ['collection.add_products', 'Add products to collections'], ['collection.remove_products', 'Remove products from collections'], ['return.approve', 'Approve return requests'], ['return.decline', 'Decline return requests'], ['return.process', 'Process returns and restock'], ['fulfillment.create', 'Mark orders shipped'], ['fulfillment.update_tracking', 'Add or fix tracking']] as const
 
 for (const width of [1440, 1024]) {
   test(`Models (desktop ${width}): one "Thinking" caption, over the first picker`, async ({ page, fx }) => {
@@ -32,19 +32,28 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await expect(main.getByRole('heading', { name: 'Connection', exact: true })).toBeVisible()
   await main.getByRole('tab', { name: 'Permissions' }).click()
   const rows = main.locator('[data-ability]')
-  const showAll = main.getByRole('button', { name: 'Show all 15', exact: true })
+  const showAll = main.getByRole('button', { name: 'Show all 24', exact: true })
   await showAll.click()
-  await expect(rows).toHaveCount(23)
-  await expect(main.getByRole('heading', { name: 'Reads 8' })).toBeVisible()
-  await expect(main.getByRole('heading', { name: 'Changes 15' })).toBeVisible()
+  await expect(rows).toHaveCount(38)
+  await expect(main.getByRole('heading', { name: 'Reads 14' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: 'Changes 24' })).toBeVisible()
   /** A level's switch, by its row's or its group's name, and one of its three choices. */
   const choice = (name: string, value: string) => main.getByRole('radiogroup', { name: `Permission for ${name}`, exact: true }).getByRole('radio', { name: value, exact: true })
-  for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['order_tracking_get', 'Track an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['discounts_search', 'Find discount codes'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns']]) {
+  for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['order_tracking_get', 'Track an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['product_get', 'Open a product'], ['collections_search', 'Find collections'], ['collection_get', 'Open a collection'], ['discounts_search', 'Find discount codes'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns'], ['disputes_search', 'Find chargebacks'], ['analytics_query', 'Read store analytics']]) {
     await expect(main.locator(`[data-ability="${key}"]`)).toContainText(title)
     // A read is always allowed: the other two can't be picked.
     await expect(choice(title, 'Always allow')).toBeChecked()
     await expect(choice(title, 'Block')).toBeDisabled()
   }
+  // The one read an Admin can block: it answers a customer's name and email. A read has no Ask first.
+  await expect(main.locator('[data-ability="customer_lookup"]')).toContainText('Look up a customer')
+  await expect(choice('Look up a customer', 'Always allow')).toBeChecked()
+  await expect(choice('Look up a customer', 'Ask first')).toBeDisabled()
+  await choice('Look up a customer', 'Block').click()
+  await expect(choice('Look up a customer', 'Block')).toBeChecked()
+  await expect(main.locator('[data-permission-group="read"]')).toHaveAttribute('data-level', 'mixed')
+  await choice('Look up a customer', 'Always allow').click()
+  await expect(choice('Look up a customer', 'Always allow')).toBeChecked()
   // The question is gone before the next step.
   const answer = async (title: string) => {
     const ask = page.getByRole('dialog', { name: title }).or(page.getByRole('alertdialog', { name: title }))
@@ -95,11 +104,11 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await expect(choice('Add tags to orders', 'Ask first')).toBeChecked()
   await expect(changes).toHaveAttribute('data-level', 'approve')
   await choice('all changes', 'Block').click()
-  await answer('Block 15 actions?')
-  await expect(page.locator('[data-toast]').filter({ hasText: '15 actions are blocked.' })).toBeVisible()
-  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Block', checked: true })).toHaveCount(15)
+  await answer('Block 24 actions?')
+  await expect(page.locator('[data-toast]').filter({ hasText: '24 actions are blocked.' })).toBeVisible()
+  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Block', checked: true })).toHaveCount(24)
   await choice('all changes', 'Ask first').click()
-  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Ask first', checked: true })).toHaveCount(15)
+  await expect(changes.locator('[data-ability]').getByRole('radio', { name: 'Ask first', checked: true })).toHaveCount(24)
   await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await tag.getByRole('button', { name: 'Edit limits: Add tags to orders' }).click()
   // The limits are edited where they're read: Escape closes the form and gives the focus back, Save shows the new limit.
@@ -127,7 +136,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await main.getByRole('tab', { name: 'Permissions' }).click()
   await showAll.click()
-  await expect(rows).toHaveCount(23)
+  await expect(rows).toHaveCount(38)
   await expect(main.getByRole('radiogroup')).toHaveCount(0)
   await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await expect(tag.locator('[data-limits]')).toBeVisible()

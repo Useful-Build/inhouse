@@ -12,6 +12,11 @@ export const connectionOf = (t: { source?: string | undefined }): string | undef
  */
 export const NOT_LISTED_TEXT = "not_listed: this tool isn't available to run right now, so it didn't run and nothing outside Inhouse was changed. Only reading tools run here, and only while their app is connected: if the person expected it to work, ask them to check its app in Plugins > Connectors (it may be paused or need a reconnect)."
 /**
+ * What the model reads when it calls a read of customer details on a turn that isn't a person's own message
+ * (egress/customer-details.ts): the read is listed for the chat, and this turn may not use it.
+ */
+export const CUSTOMER_DETAILS_NOT_NOW_TEXT = "not_now: this didn't run and nothing was read. A customer's details are read only while answering a person's own message in this chat, and this turn isn't one (a job's step, or the turn after an approval or a question). Don't retry: say what you still need, and the person can ask again."
+/**
  * What the model reads when the hub said why a connection's read tool isn't listed now (contract.ts `ToolNotListed`):
  * our words for each fixed reason, naming the connection by its slug only. A reason this Worker doesn't know, or no
  * reason (a hub without it, or a name it can't speak of), is NOT_LISTED_TEXT.

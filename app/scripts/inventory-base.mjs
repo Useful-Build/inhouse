@@ -7,14 +7,15 @@
 // itself, on a first attempt that passed (ci-proof.mjs `listRefusal`).
 // A group behind another in the queue has a base whose own run is still going. Loading app/'s unit test files is nearly
 // all of the time a base's list takes (about 13 of 14 minutes), and that run reports those ids as soon as its unit shards
-// pass. So this waits for them, WAIT_MS at most, and the job lists only the base's other suites itself. The ids are the
-// base's whatever the rest of that run does: every unit job has to pass, on a first attempt (`unitState`). If the run
-// fails later, the queue drops its entry and tests this one again on a new base.
+// pass. So this waits for them, and the job lists only the base's other suites itself: WAIT_MS at most for every shard
+// to get a machine, then for as long as they run (a shard is done in minutes, sooner than its ids are collected here).
+// The ids are the base's whatever the rest of that run does: every unit job has to pass, on a first attempt
+// (`unitState`). If the run fails later, the queue drops its entry and tests this one again on a new base.
 // Collected here instead when:
 //   - this change edits what decides the ids (COLLECTOR): ids listed by the base's copy could differ from what this
 //     head's copy lists at the base; or ci.yml, which sets the jobs' environment (a test only listed under a new env var
 //     would be missing from the reused ids);
-//   - no run has the base's ids: its own run failed a unit shard, was slow to finish them, was cancelled (a fleet tip a
+//   - no run has the base's ids: its own run failed a unit shard, was slow to start them, was cancelled (a fleet tip a
 //     newer merge replaced) or skipped its jobs (docs-only, a push a ready PR covers, or a run
 //     proven by an earlier one, whose list it only carries), and no PR run tested the same tree; or the artifact's 7
 //     days are over; or the run was re-run;
@@ -41,11 +42,23 @@ export function sourceRuns(runs, base) {
   return ok.sort((a, b) => b.id - a.id)
 }
 
-/** How long to wait for the unit shards of the run ahead, and how often to look. Collecting them here takes longer. */
+/**
+ * How long to wait for every unit shard of the run ahead to get a machine, and how often to look. How long that takes
+ * depends on how busy the runners are, and nothing says how much longer it will be: past this, collecting here is the
+ * safer bet.
+ */
 export const WAIT_MS = 8 * 60_000
+/**
+ * How long shards that all have a machine may still run: ci.yml's limit for a unit job. They are done in 3 to 8 minutes,
+ * and collecting their ids here takes about 14, so giving up on them at WAIT_MS cost more than it saved every time.
+ */
+export const RUNNING_MS = 15 * 60_000
 const POLL_MS = 15_000
 
-/** Whether `run`'s unit shards have reported every unit id: `{ ready: <how many shards> }`, `{ no: why }` (they never will), or `{}` (not yet). */
+/**
+ * Whether `run`'s unit shards have reported every unit id: `{ ready: <how many shards> }`, `{ no: why }` (they never
+ * will), `{ running: true }` (every one has a machine, or has passed) or `{}` (some are still waiting for one).
+ */
 export function unitState(run, jobs) {
   if (run.run_attempt !== 1) return { no: `it's on attempt ${run.run_attempt}, and a re-run's unit ids can mix two attempts` }
   const unit = jobs.filter(j => j.name === 'unit' || j.name.startsWith('unit ('))
@@ -54,7 +67,8 @@ export function unitState(run, jobs) {
   // `unit (3/8)`: the name says how many there are, so a list that's missing one isn't read as all of them.
   const total = Number(unit[0]?.name.match(/^unit \(\d+\/(\d+)\)$/)?.[1])
   if (unit.length === total && unit.every(j => j.conclusion === 'success')) return { ready: total }
-  return run.status === 'completed' ? { no: `it ended with ${unit.length} unit jobs` } : {}
+  if (run.status === 'completed') return { no: `it ended with ${unit.length} unit jobs` }
+  return unit.length === total && unit.every(j => j.status === 'in_progress' || j.conclusion === 'success') ? { running: true } : {}
 }
 
 /** `{ run, why }`: the queue run of `base` whose unit shards all passed, waiting for them if they're still going. */
@@ -63,14 +77,15 @@ async function unitRun(base, { read, wait, now }) {
   let run = runs.filter(r => r.head_sha === base && r.event === 'merge_group' && r.path === WORKFLOW).sort((a, b) => b.id - a.id)[0]
   if (!run) return { run: null, why: 'no queue run is testing it' }
   for (const end = now() + WAIT_MS; ; run = await read(`actions/runs/${run.id}`)) {
-    const { ready, no } = unitState(run, (await read(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`)).jobs)
+    const { ready, no, running } = unitState(run, (await read(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`)).jobs)
     if (ready) {
       const kept = (await read(`actions/runs/${run.id}/artifacts?per_page=100`)).artifacts.filter(a => /^unit-inventory-\d+$/.test(a.name) && !a.expired)
       if (kept.length !== ready) return { run: null, why: `merge_group run ${run.id} has ${kept.length} of its ${ready} unit-inventory artifacts` }
       return { run, why: `the unit shards of merge_group run ${run.id} (${run.html_url}) passed at ${base.slice(0, 12)}` }
     }
     if (no) return { run: null, why: `unit ids of merge_group run ${run.id}: ${no}` }
-    if (now() >= end) return { run: null, why: `the unit shards of merge_group run ${run.id} hadn't all passed after ${WAIT_MS / 60_000} minutes` }
+    if (!running && now() >= end) return { run: null, why: `the unit shards of merge_group run ${run.id} hadn't all got a machine after ${WAIT_MS / 60_000} minutes` }
+    if (now() >= end + RUNNING_MS) return { run: null, why: `the unit shards of merge_group run ${run.id} were still running after ${(WAIT_MS + RUNNING_MS) / 60_000} minutes` }
     await wait(POLL_MS)
   }
 }

@@ -8,7 +8,7 @@ import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { HELPER_TOOLS, helperReason, helperSummary, mapSdkMessage, mapTaskMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
-import { keepToolIo, toolInputs } from './tool-io.ts'
+import { keepToolIo, keepsToolIo, toolInputs } from './tool-io.ts'
 import { activeRuns, chatSteps, failedTools, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
@@ -419,7 +419,7 @@ export class AgentCoreIngest extends AgentCoreStart {
             this.emit(t.run_id, t.turn_id, { type: 'helper.progress', turnId: t.turn_id, helperId: b.helperId!, steps: count })
           }
         }
-        if (b.toolUseId !== undefined && inputs?.has(b.toolUseId)) keepToolIo(this.sql, t.turn_id, b.toolUseId, 'args', inputs.get(b.toolUseId), this.d.knownSecrets ?? [])
+        if (b.toolUseId !== undefined && inputs?.has(b.toolUseId) && keepsToolIo(b.tool)) keepToolIo(this.sql, t.turn_id, b.toolUseId, 'args', inputs.get(b.toolUseId), this.d.knownSecrets ?? [])
         steps++
       }
     }
@@ -522,7 +522,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
       o.outcome, o.errorText ?? null, turnId, result.toolUseId,
     )
-    if (this.d.traceSink !== undefined && o.outcome === 'ok') keepToolIo(this.sql, turnId, result.toolUseId, 'result', result.text, this.d.knownSecrets ?? [])
+    if (this.d.traceSink !== undefined && o.outcome === 'ok' && row.tool !== null && keepsToolIo(row.tool)) keepToolIo(this.sql, turnId, result.toolUseId, 'result', result.text, this.d.knownSecrets ?? [])
     if (o.ran === true) {
       this.sql.exec("UPDATE turn_trace SET json = json_set(json, '$.ran', json('true')) WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?", turnId, result.toolUseId)
     }

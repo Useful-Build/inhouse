@@ -160,7 +160,8 @@ export const fakeRefundCreate: FakeWriteOp<'shopify.refund.create'> = {
       parent.refundedMinor = (parent.refundedMinor ?? 0) + parseCents(t.amount)!
     }
     const id = `gid://shopify/Refund/${5001 + fake.refunds.length}`
-    fake.refunds.push({ id, orderId: order.id, amountMinor: total, notify: input.notify })
+    const restocked = rawLines.filter(l => l.restockType === 'RETURN').map(l => ({ lineItemId: String(l.lineItemId), quantity: Number(l.quantity) }))
+    fake.refunds.push({ id, orderId: order.id, amountMinor: total, notify: input.notify, ...(restocked.length > 0 ? { restocked } : {}) })
     return { refundCreate: { refund: { id, totalRefundedSet: { shopMoney: money(total, fake.currency) } }, userErrors: [] } }
   },
 }

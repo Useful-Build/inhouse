@@ -27,12 +27,12 @@ import { cardOfRow, cardRow, cardRows } from './group/read.ts'
 import { pastLimitNow } from './past-limit.ts'
 import { payloadsOf, requestSteps, unclearIn } from './group/request.ts'
 import type { StepsResult } from './group/request.ts'
-import { chatClosed, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
-import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, replayItem, roomForCard } from './batch/request.ts'
+import { beforeDeciding, chatClosed, existsNow, matchesOrderRecord, refusal, turnOver } from './exists.ts'
+import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, overBatchMax, overBulk, replayItem, roomForCard } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
 import {
-  ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
+  ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, dropKept, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
   unreleasedUse, type Exists,
 } from './sql.ts'
 import { insertAction } from './insert.ts'
@@ -95,11 +95,11 @@ export const mayView = (row: Pick<OutboxActionRow, 'asked_by' | 'approver'>, v: 
   v.role === 'admin' || row.asked_by === v.memberId || row.approver === v.memberId
 
 /**
- * Stage 1 M3-L (N23): the row's units are within the ceiling's largest single call now. An approval past it is refused
- * at the answer (the ceiling was lowered since the card was made); a missing row is the claim's `over_ceiling`.
+ * The row's units and price drop are within the ceiling and the brand's limit now. An approval past
+ * either (lowered since the card was made) is refused at the answer; a missing row is the claim's `over_ceiling`.
  */
-const WITHIN_UNITS_MAX = `NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = outbox_actions.operation
-  AND outbox_actions.units > pc.units_max)`
+const WITHIN_UNITS_MAX = `(NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = outbox_actions.operation
+  AND outbox_actions.units > pc.units_max) AND ${dropKept('outbox_actions')})`
 
 /** Stage 1 M3-X (N25): who may undo an approval in its hold: the approver, or for an admins card the admin who approved it. */
 const UNDOER = "(CASE WHEN approver_kind = 'admins' THEN approved_by = ? ELSE approver = ? END)"
@@ -132,21 +132,21 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   /**
    * `decideCore` on fresh facts; `ask_only` never runs (`approval_request`): a grant's run is an ask card, and a switch
    * run is the exact card the tool's write always is without its switch. A script's proposal (`script`) never runs on
-   * the switch either (decision 0033, kept guard 9: connected writes never run from `code_run`); a grant's run stands.
+   * the switch either (decision 0033, kept guard 9: connected writes never run from `code_run`); a grant's run stands. `exactOnly` (exists.ts `beforeDeciding`): only the exact card.
    */
-  function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean): Promise<Verdict> {
+  function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean, exactOnly: boolean): Promise<Verdict> {
     // The decision in a span: where the ask came from, how it was asked, and the verdict (never the write's content).
     return withSpan('outbox.decide', { 'inhouse.request_id': d.requestId, 'inhouse.origin': ctx.origin, 'inhouse.mode': mode, 'inhouse.script': script }, async span => {
-      const v = await decideOn(facts, ctx, r, mode, script)
+      const v = await decideOn(facts, ctx, r, mode, script, exactOnly)
       span.setAttribute('inhouse.outcome', v.verdict)
       return v
     })
   }
 
-  async function decideOn(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean): Promise<Verdict> {
+  async function decideOn(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean, exactOnly: boolean): Promise<Verdict> {
     const f = await facts.decideFacts(r, ctx satisfies DecideCtx)
     const v = decideCore(f, ctx, r)
-    if (script && v.verdict === 'run' && 'authority' in v) return { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' }
+    if ((exactOnly && (v.verdict === 'run' || v.verdict === 'ask')) || (script && v.verdict === 'run' && 'authority' in v)) return { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' }
     if (mode === 'ask_only' && v.verdict === 'run') {
       return 'authority' in v ? { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' } : { verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= NUDGE_AFTER }
     }
@@ -396,9 +396,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         if (item) return item
       }
       // Nothing new from a deleted chat or a set-aside fix's: that withdrew what it had, and this covers a request that lands before its turns end.
-      const closed = await chatClosed(db, ctx.chatId)
-      if (closed) return refusedRequest(closed)
-      let v = await decide(facts, ctx, r, decideMode, script)
+      const held = await beforeDeciding(db, ctx.chatId, r.operation, decideMode === 'ask_only')
+      if (held.refused) return refusedRequest(held.refused)
+      let v = await decide(facts, ctx, r, decideMode, script, held.exact)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
       const dup = await alreadyWaiting(db, ctx, hashes.card, d.now())
       if (dup) return dup
@@ -415,7 +415,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const always = entry.always?.(r.args, rf)
       const spend = await spendOfCall(r, rf, ctx.invocation?.turnId, nowMs, facts.takeQuote)
       // Asked only because the tool is on Needs approval (a spend asks whatever its level): the one card "Always allow this tool" is true on.
-      const askMode = r.toolMode === 'ask' && decideMode === 'tool' && !script && spend === null && r.toolBulk !== true
+      const askMode = r.toolMode === 'ask' && decideMode === 'tool' && !script && spend === null && r.toolBulk !== true && !held.exact
       const card = (nudge: boolean, words = entry.card(r.args, rf)): StoredCard => ({ title: storedTitle(spend, account.label, words.title), lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}), ...(r.toolReads === true ? { reads: true } : {}), ...(r.toolReviewed === true ? { reviewed: true } : {}), ...(spend ? { spend } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
@@ -500,7 +500,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           // Paused: nothing runs on the switch, and it never becomes a card to approve after the Resume.
           if (!(await gateOpen())) return refusedRequest('paused')
           // Past the cap: an exact card, once per call (it never runs on the switch again in this turn).
-          v = await holds(room) ? await decide(facts, ctx, r, decideMode, script) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
+          v = await holds(room) ? await decide(facts, ctx, r, decideMode, script, held.exact) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
           if (v.verdict === 'refuse') return refusedRequest(v.reason)
           // The asker could no longer use it at the insert but the facts read again say they may (a mark changed and
           // back): a card rather than another try, so a request never loops.
@@ -524,7 +524,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         const lost = await batchLost()
         if (lost) return lost
         // As a single `run` below: decide again; a run that still can't reserve is an exact `count` (collected).
-        v = await decide(facts, ctx, r, decideMode, script)
+        v = await decide(facts, ctx, r, decideMode, script, held.exact)
         if (v.verdict === 'refuse') return refusedRequest(v.reason)
         if (v.verdict === 'run') v = (await gateOpen()) ? { verdict: 'exact', guardrail: 'count', approver: 'asker' } : { verdict: 'ask', nudge: false }
       } else if (v.verdict === 'run') {
@@ -558,14 +558,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         // The reservation lost (the day's units spent, the grant revoked meanwhile) or the gate closed: decide again. A
         // `run` that still can't reserve is an exact approval with guardrail `count`, never `run` and never `ask` (N10);
         // a closed gate leaves an ordinary card for after the Resume.
-        v = await decide(facts, ctx, r, decideMode, script)
+        v = await decide(facts, ctx, r, decideMode, script, held.exact)
         if (v.verdict === 'refuse') return refusedRequest(v.reason)
         if (v.verdict === 'run') v = (await gateOpen()) ? { verdict: 'exact', guardrail: 'count', approver: 'asker' } : { verdict: 'ask', nudge: false }
       }
 
       // Stage 1 M3-X (N25): an admins card is always one single waiting card (no batch ever needs an admin).
       const admins = v.verdict === 'exact' && v.approver === 'admins'
-      if (v.verdict === 'exact' && v.guardrail === 'bulk' && splits && !admins) {
+      if (v.verdict === 'exact' && splits && !admins && await overBulk(db, r.operation, r.records)) {
         // Way 1 (N22): over the bulk threshold, one exact card with the full list.
         if (await overBatchMax(db, r.operation, r.records)) return refusedRequest('batch_full')
         const made = await oneCallBatch(bd, call, { kind: 'exact' })

@@ -146,6 +146,7 @@ describe('invalidArgsText never echoes the model\u2019s own words', () => {
     ['lines isn’t valid: each variant once', DraftOrderArgsSchema, { lines: [{ variantId: variant, quantity: 1 }, { variantId: variant, quantity: 1 }] }],
     ['lines isn’t valid: each line once', RefundArgsSchema, { ...refund, lines: [line, line] }],
     ['amount.currency isn’t valid: not a currency', RefundArgsSchema, { ...refund, amount: { minor: 1, currency: 'ZZQ' } }],
+    ['tracking.url isn’t valid: not a link', OPERATIONS['shopify.fulfillment.create'].args, { orderId: order, tracking: { number: 'TRK-1', url: 'https://[' } }],
     ['lines isn’t valid: refund at least one line or the shipping', RefundArgsSchema, { ...refund, lines: [] }],
     ['restock isn’t valid: nothing to restock', RefundArgsSchema, { ...refund, lines: [], shippingMinor: 1, restock: true, restockLocationId: 'gid://shopify/Location/1' }],
     ['restockLocationId isn’t valid', RefundArgsSchema, { ...refund, restockLocationId: 'gid://shopify/Location/1' }],

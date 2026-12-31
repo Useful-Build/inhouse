@@ -83,7 +83,7 @@ export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: read
   const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, reviewed: _v, plain: _p, says: _s, levelTool: _l, movesMoney: _m, billedToRun: _br, like: _k, ...rest } = own
   const result = stepsResult(items)
   // Its bulk step was stopped with one still on its way: the card says so until that one ends.
-  const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? (rows.some(nowReads) ? nowReadsStepsText(rows.every(nowReads)) : own.lapsed)
+  const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? (rows.some(nowReads) ? nowReadsStepsText(rows.every(nowReads)) : own.lapsed ?? cards.find(c => c.state === 'waiting' && c.lapsed)?.lapsed)
   return {
     ...rest, title: stepsTitle(items.length, items.map(s => s.tool.label)), lines: items.map(s => `${s.n}. ${s.summary}`),
     records: items.reduce((n, s) => n + s.records, 0), reachesCustomer: items.some(s => s.reachesCustomer), reversible: items.every(s => s.reversible),

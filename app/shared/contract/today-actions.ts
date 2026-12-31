@@ -49,7 +49,9 @@ export const KIND_ACTIONS: Readonly<Record<ProblemKey, KindAction>> = {
   'late-orders': { label: 'Update the customers', need: WRITE_FIRST },
   'unpaid-orders': { label: 'Follow up on the payments', need: WRITE_FIRST },
   'open-returns': { label: 'Work through the returns', need: PERSON },
-  'returns-not-restocked': { label: 'Restock the items', need: { by: 'operation', operation: 'shopify.inventory.restock', scope: 'write_inventory' } },
+  // Processing the return restocks its items and marks them in Shopify, so the store stops listing it. A plain stock
+  // change can't name a return, and the card came back after every such fix.
+  'returns-not-restocked': { label: 'Restock the items', need: { by: 'operation', operation: 'shopify.return.process', scope: 'write_returns' } },
   'refund-spike': { label: 'Find the cause', need: READING },
   'low-stock': { label: 'Plan the reorder', need: READING },
   'out-of-stock': { label: 'Plan the reorder', need: READING },

@@ -138,10 +138,13 @@ describe('LineReader', () => {
     const bytes = Buffer.from(encodeLine(value))
     const reader = new LineReader()
     let most = 0
+    // Counted here and checked once: an `expect` per byte was nearly all of this test's time, 200,000 of them.
+    let early = 0
     for (let i = 0; i < bytes.length - 1; i++) {
-      expect(reader.push(bytes.subarray(i, i + 1))).toEqual([])
+      early += reader.push(bytes.subarray(i, i + 1)).length
       most = Math.max(most, reader.heldBuffers)
     }
+    expect(early, 'lines read before the newline came').toBe(0)
     expect(most).toBe(1)
     expect(reader.push(bytes.subarray(bytes.length - 1))).toEqual([{ ok: true, value }])
     expect(reader.heldBuffers).toBe(0)

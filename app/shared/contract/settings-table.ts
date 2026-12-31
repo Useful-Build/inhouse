@@ -65,6 +65,12 @@ export const STAGES = ['Watch', 'Act', 'Run'] as const
 export const EFFORT_LABELS = ['Low', 'Medium', 'High', 'Extra high', 'Highest'] as const
 export const DAILY_LIMITS = ['10 actions', '25 actions', '50 actions', '100 actions', '200 actions'] as const
 export const RESTOCK_LIMITS = ['25 units', '50 units', '100 units', '250 units', '500 units'] as const
+/** The most one price may drop in one change (`t:price_drop`), checked before anyone is asked (server/packs/ecommerce-shopify/operations/shopify-catalog.ts). */
+export const PRICE_DROPS = ['10%', '25%', '50%', '75%', '90%', '100%'] as const
+export const DEFAULT_PRICE_DROP: (typeof PRICE_DROPS)[number] = '50%'
+export const PRICE_DROP_SETTING = 't:price_drop'
+/** The percent in force from the setting as stored: the default when it was never set, was reset or isn't one of the list. */
+export const priceDropLimit = (stored: unknown): number => Number.parseInt(PRICE_DROPS.find(p => p === stored) ?? DEFAULT_PRICE_DROP, 10)
 /**
  * What a new discount code may have at most, checked before anyone is asked
  * (server/packs/ecommerce-shopify/operations/shopify-discount.ts): uses in all, and days until it ends. 1,000 uses covers a
@@ -236,6 +242,9 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   't:webfetch_on': safe('brand', bool),
   // Whether the agent may make images, an Admin's: on unless set to false (`imagesOn`).
   't:images': safe('brand', bool),
+  // Whether the agent may read a customer's details (a name, an email) from the brand's store, an Admin's: on unless set
+  // to false (`customerDetailsOn`). Off, no read that answers them is listed or run (server/egress/customer-details.ts).
+  't:customer_details': safe('brand', bool),
   // How it makes them, an Admin's too (`imageChoices`, shared/image-models.ts): the model it uses unless the task needs
   // another, which models it may use at all (`imageChoices` says what an unset one is), their quality, and how many pictures a day.
   'im:default': safe('brand', oneOf(IMAGE_MODEL_KEYS)),
@@ -254,6 +263,8 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // (route 10). Unset, empty or a reset: it reads every connected tool (`checkToolsOff`). The names are ours, so it's
   // logged as it is.
   't:check_off': safe('brand', { t: 'checktools' }),
+  // The largest price drop, an Admin's (route 10).
+  [PRICE_DROP_SETTING]: safe('brand', oneOf(PRICE_DROPS)),
   // The limits on a new discount code, an Admin's (route 10).
   [DISCOUNT_USES_SETTING]: safe('brand', oneOf(DISCOUNT_USES)),
   [DISCOUNT_DAYS_SETTING]: safe('brand', oneOf(DISCOUNT_DAYS)),
@@ -294,6 +305,14 @@ export const webSearchOn = (stored: unknown): boolean => stored === true
 export const webFetchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 /** Whether the agent may make images, from `t:images` as stored: on by default, and off for `false` or any value that isn't a switch's, as `webFetchOn`. */
 export const imagesOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
+
+/** The key of the Admin's block on customer details. */
+export const CUSTOMER_DETAILS_SETTING = 't:customer_details'
+/**
+ * Whether the agent may read a customer's details, from `t:customer_details` as stored: on by default (a brand that
+ * gave the store's permission gets the read), and off for `false` or any value that isn't a switch's, as `webFetchOn`.
+ */
+export const customerDetailsOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
 /** The key of "Members can use changes": the connected tools whose writes members may use. */
 export const MEMBERS_APPROVE_SETTING = 't:mcp_member_approve'

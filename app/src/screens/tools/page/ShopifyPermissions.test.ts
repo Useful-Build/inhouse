@@ -34,6 +34,7 @@ let root: ReturnType<typeof createRoot>
 const draw = (readTag?: string) => act(async () => root.render(createElement(TooltipProvider, null, createElement(Tab, readTag === undefined ? {} : { readTag }))))
 beforeEach(async () => {
   demo!.reset()
+  demo!.setDemo({ scenario: 'Normal', viewAs: 'admin' })
   useUi.setState({ toasts: [] })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
   await draw()
@@ -181,7 +182,8 @@ test('with Shopify paused an Admin still sets what changes may do once it is bac
   const badges = (kind: string) => host.querySelectorAll(`[data-permission-group=${kind}] [data-ability-held]`).length
   await draw('Paused')
   const { reads, writes, ...list } = await agent.shopifyTools()
-  expect([badges('read'), badges('write')]).toEqual([reads.length, 0])
+  // Every read but the customer lookup: an Admin keeps its switch, as for a change, to block it before Shopify is back.
+  expect([badges('read'), badges('write')]).toEqual([reads.length - 1, 0])
   const set = vi.spyOn(agent, 'setCeiling')
   await act(async () => { choice('Add tags to orders', 'Block').click() })
   await pressed('Block')
@@ -190,6 +192,25 @@ test('with Shopify paused an Admin still sets what changes may do once it is bac
   const member = { reads, writes: writes.slice(0, 2), ...list, can: { ...list.can, edit: false } }
   await act(async () => root.render(createElement(TooltipProvider, null, createElement(ShopifyPermissions, { list: member, busy: false, pick: () => {}, limit: async () => true, onForm: () => {}, readTag: 'Paused' }))))
   expect([badges('read'), badges('write'), host.querySelectorAll('[role=radiogroup]').length]).toEqual([reads.length, 2, 0])
+})
+
+test('the largest price drop is half until an Admin picks another, and a Member only reads it', async () => {
+  await pressed(/^Show all/)
+  const row = () => host.querySelector('[data-ability="shopify.product.change_prices"]')!
+  const open = () => act(async () => { row().querySelector<HTMLElement>('[aria-label="Show limits for Change prices"]')!.click() })
+  await open()
+  const drop = () => row().querySelector('[data-price-drop]')!
+  expect(drop().getAttribute('data-price-drop')).toBe('50%')
+  expect(host.querySelectorAll('[data-price-drop]')).toHaveLength(1)
+  await act(async () => { await agent.setSetting('t:price_drop', '75%') })
+  expect(drop().getAttribute('data-price-drop')).toBe('75%')
+  expect(drop().querySelector('[role="combobox"]')?.getAttribute('aria-label')).toBe('Largest price drop: 75%')
+  await act(async () => { demo!.setDemo({ scenario: 'Normal', viewAs: 'member' }) })
+  await vi.waitFor(() => { if (!host.querySelector('[data-ability]')) throw new Error('not read yet') })
+  if (!host.querySelector('[data-ability="shopify.product.change_prices"]')) await pressed(/^Show all/)
+  if (!row().querySelector('[data-price-drop]')) await open()
+  expect(drop().querySelector('[role="combobox"]')).toBeNull()
+  expect(drop().textContent).toContain('75%')
 })
 
 test('a discount code\'s limits: an Admin sets the uses and the days on its own row, and a Member only reads them', async () => {

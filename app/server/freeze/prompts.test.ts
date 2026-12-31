@@ -48,7 +48,9 @@ const OPERATIONS: Readonly<Record<string, readonly WriteOperationKey[]>> = {
   none: [],
   all: ['shopify.order.tag_add', 'slack.channel.post', 'shopify.order.tag_remove', 'shopify.draft_order.create',
     'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create',
-    'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.order.cancel', 'shopify.discount.create', 'shopify.discount.end'],
+    'shopify.product.stop_overselling', 'shopify.product.allow_overselling', 'shopify.product.pause_selling', 'shopify.product.resume_selling', 'shopify.order.hold', 'shopify.order.release_hold', 'shopify.order.cancel', 'shopify.discount.create', 'shopify.discount.end',
+    'shopify.product.change_prices', 'shopify.product.edit_text', 'shopify.collection.add_products', 'shopify.collection.remove_products',
+    'shopify.return.approve', 'shopify.return.decline', 'shopify.return.process', 'shopify.fulfillment.create', 'shopify.fulfillment.update_tracking'],
   'slack-only': ['slack.channel.post'],
 }
 
