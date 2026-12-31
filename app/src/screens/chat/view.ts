@@ -14,7 +14,7 @@
 // history projection (projection.ts) keeps no end row for exactly those, so a reload agrees.
 import type { Attachment, AttachmentRef, ChatEvent, ChatMessage, Instant, Money } from '../../agent/types'
 import type { StepsSummary } from '../../../shared/contract/trace'
-import type { AnswerCall } from './made-images'
+import { quietCall, quietCalls, type AnswerCall } from './made-images'
 import type { TurnFailure, TurnFile, TurnSource } from '../../../shared/contract/runs'
 import type { CallImages } from '../../../shared/contract/images'
 import type { JobEndCause, JobOutcome } from '../../../shared/contract/jobs'
@@ -432,4 +432,22 @@ export function filesOfTurns(v: ChatView | undefined, stored: readonly TurnFile[
 /** These turns' image calls: the live events' where this view saw the turn, else its stored summary's; the live turn's still waits for what isn't there. */
 export function imageCallsOf(v: ChatView | undefined, summaries: ReadonlyMap<string, StepsSummary>, turnIds: ReadonlySet<string>): AnswerCall[] {
   return [...turnIds].flatMap(id => (v?.images[id] ?? summaries.get(id)?.images ?? []).map(c => ({ ...c, live: v?.live === id })))
+}
+
+/**
+ * A file of the turn may still come: it runs, or its run isn't over. The server sends a saved file once its save is
+ * confirmed, which can be after the turn's end, and ends the run only when none is left to confirm.
+ */
+const filesMayCome = (v: ChatView | undefined, turnId: string): boolean =>
+  v !== undefined && (v.live === turnId || (v.turns[turnId] !== undefined && v.openRuns.includes(v.turns[turnId].runId)))
+
+/**
+ * What of these turns' files and image calls the chat draws under them: all but the pictures made for a file, and of
+ * their calls only what `quietCall` keeps, turn by turn (made-images.ts `quietCalls`), so one turn's file never hides
+ * another's pictures.
+ */
+export function drawnOf(v: ChatView | undefined, stored: readonly TurnFile[] | undefined, summaries: ReadonlyMap<string, StepsSummary>, turnIds: ReadonlySet<string>): { files: TurnFile[]; calls: AnswerCall[] } {
+  const files = filesOfTurns(v, stored, turnIds)
+  const quiet = new Set([...turnIds].flatMap(id => quietCalls(files.filter(f => f.turnId === id), imageCallsOf(v, summaries, new Set([id])), filesMayCome(v, id))))
+  return { files: files.filter(f => f.image === undefined || !quiet.has(f.image.call)), calls: imageCallsOf(v, summaries, turnIds).flatMap(c => (quiet.has(c.call) ? quietCall(c) : [c])) }
 }

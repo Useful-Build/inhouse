@@ -74,6 +74,10 @@ test('Images: pictures made for a page take no place in the chat, and the page i
     await advanceUntil(page, async () => (await line.allInnerTexts()).join().includes('Making images for your file'), 100, "the pictures' step shows")
     await expect(line).toHaveAttribute('data-status', 'step')
     await quiet()
+    // A picture comes every 1.2 s of the page's clock: by now one is in and the other still to come, and nothing shows of either.
+    await page.clock.runFor(1500)
+    await expect(line).toContainText('Making images for your file')
+    await quiet()
     // Both are in and the answer isn't over: its page is still being written, and no step of it is stored yet.
     await advanceUntil(page, async () => (await line.getAttribute('data-status')) === 'thinking', 100, 'both pictures are in')
     await expect(line).toContainText('Thinking')

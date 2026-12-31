@@ -615,10 +615,15 @@ Chat: pictures the agent makes
             material for a file of the same answer (a page, a PDF, a deck; the agent says so on the call with
             `for_file`) get no place, no silk and no count, and aren't drawn under the answer: the status line says the
             plain step "Making images for your file" until they're in, the steps list keeps "Made images for your
-            file", the file's card is the result, and the pictures are in the Library like any other. If such an answer
-            ends without saving a file that isn't one of those pictures (the agent changed its mind, or the file
-            failed), the pictures are drawn under it after all, still, with no silk, so nothing that was made is
-            hidden. A call that doesn't say what its pictures are for is drawn as the answer's own, as follows.
+            file", the file's card is the result (or the picture the agent put them together into), and the pictures
+            are in the Library like any other. One of them that fails leaves no tile and no Retry: the agent is told
+            which and why and says so in its answer; only "Image making isn't set up yet" still shows in the chat, with
+            an Admin's link to Settings. If such an answer ends without saving a file that isn't one of those pictures
+            (the agent changed its mind, or the file failed), the pictures are drawn under it after all, still, with
+            no silk, so nothing that was made is hidden; that is decided turn by turn, and only once the run is over,
+            because a saved file can reach the chat just after its answer ends. The agent reads the rule in the two
+            tools' words and in the images, PDF, slides, Word and visual design skills. A call that doesn't say what
+            its pictures are for is drawn as the answer's own, as follows.
             As soon as the call starts, a place per picture asked for shows under the status line ("Working on your
             images"), at the shape asked for; drifting silk covers each place, one ribbon across the grid, and lifts off a
             picture once it can be drawn, whatever order they come in, with "2 of 4 ready" at the line's end; with less
@@ -655,8 +660,9 @@ Chat: pictures the agent makes
             model makes; a masked FLUX edit keeps the picture's framing, not its exact pixel size
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
-            src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, all of them when the
-            answer ends with no file), src/screens/chat/status.test.ts (the image step's line ends with its
+            src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
+            comes before the turn's end or after; all of them when the run ends with no file; one turn's file and
+            another's pictures; the not-set-up line), src/screens/chat/status.test.ts (the image step's line ends with its
             pictures: one, several, a second call, a refused one, inside a file's making, made for a file),
             server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
             words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
@@ -668,7 +674,10 @@ Chat: pictures the agent makes
             measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
             chat with their motion, as before; when it says it for a picture that was the answer and saves another
             file too, that picture is only in the Library. A picture made for a file in one answer and used in a
-            later one is the first answer's own picture. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
+            later one is the first answer's own picture. An answer that failed before any words, read again after a
+            reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one
+            answer makes pictures of both kinds at once, the count ("1 of 2 ready") can stand beside "Making images for
+            your file". No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, how long Sunburst takes at Max (2 to 3 minutes in others' tests), and which file
             type Nano Banana returns (it's named .png), are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. When Muse's own key is
