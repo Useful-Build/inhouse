@@ -16,7 +16,7 @@ import type { ToolClass, ToolStart } from '../index/contract'
 import { alwaysAsks, hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import type { ObjectOpContext } from './hooks'
-import type { ConnectionRecord, ConnectionToolRecord } from './record'
+import { confirmHolds, type ConnectionRecord, type ConnectionToolRecord } from './record'
 
 /** The manifest for a record's endpoint, or null: a built connector, or an address no review knows. */
 export function manifestOf(r: Pick<ConnectionRecord, 'binding'>, manifests: readonly McpManifest[]): McpManifest | null {
@@ -77,11 +77,21 @@ export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolReco
 
 /**
  * A tool's class on its record, what the page shows and the confirm's floor holds to. A tool the server added after
- * connect (`added`, then `addedLate`) is a write whatever its hint says: the hint is the server's word alone, and only a
- * reviewed manifest classes it a read. A built connector's read mark is our own code's, so it counts there.
+ * connect (`added`, then `addedLate`), or started marking read-only after an Admin confirmed it as something else
+ * (`addedLate`), is a write whatever its hint says: the hint is the server's word alone, and only a reviewed manifest
+ * classes it a read. A built connector's read mark is our own code's, so it counts there.
  */
 export const classOn = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint' | 'added' | 'addedLate'>): ToolClass =>
   classOf(manifest, r.binding.transport !== 'connector' && (t.added === true || t.addedLate === true) ? { name: t.name, readOnlyHint: null } : t)
+
+/**
+ * Whether a list marks a tool read-only that an Admin confirmed as anything but a read while it carried no such mark:
+ * no one reviewed the new mark, so the tool stays a write from then on (`addedLate`). A tool still in its first review
+ * takes the mark it has then, the one the review shows, and one that is a read already doesn't change. An unknown old
+ * mark (null, as for a tool that was outside the bounds) counts too: it can't be told from a turn.
+ */
+export const turnsRead = (r: Pick<ConnectionRecord, 'binding'>, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint' | 'confirmedHash'> | undefined, readOnlyHint: boolean | null): boolean =>
+  r.binding.transport !== 'connector' && prev !== undefined && confirmHolds(prev) && prev.mode !== 'read' && prev.readOnlyHint !== true && readOnlyHint === true
 
 const START: Readonly<Record<ToolClass, ToolStart>> = { read: 'read', send: 'ask', write: 'ask', destructive: 'ask' }
 

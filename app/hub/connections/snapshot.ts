@@ -16,7 +16,8 @@
 //   A confirmed tool the server updates (a new description or schema, so a new hash) keeps its mode and stays callable
 //   with the new definition: its confirm moves to the new hash (decision 0033 as amended on 2026-12-10: the approval
 //   follows the tool, as in Claude Code). The one exception is a read whose read mark turned write (`readStepsDown`): it
-//   becomes Ask each time, never hidden. A confirm made before a binding change is `changed` until an Admin confirms again;
+//   becomes Ask each time, never hidden. One confirmed as anything but a read stays a write when its server starts marking it
+//   read-only (defaults.ts `turnsRead`). A confirm made before a binding change is `changed` until an Admin confirms again;
 //   one the list no longer names is `gone` (kept only when an Admin reviewed it: a `new` or an added tool that leaves is
 //   dropped); one outside the admission bounds, or that the SDK left out, is `rejected`: its text isn't stored, only why
 //   (`rejectedWhy`, a closed set a reviewer reads).
@@ -45,7 +46,7 @@ import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmHolds, isWriteMode, samePolicy, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { alwaysAsks, hiddenTools, isBulk, loadManifests, spendOf, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { classedBy, classOf, classOn, manifestOf, manifestStart, shownOf, startsOf } from './defaults'
+import { classedBy, classOf, classOn, manifestOf, manifestStart, shownOf, startsOf, turnsRead } from './defaults'
 
 /**
  * The admission bounds. Hard caps against a pathological or hostile definition (local `$ref` only, bounded size, depth,
@@ -377,7 +378,7 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     const start = adds ? named : null
     const hint = l.tool.annotations?.readOnlyHint
     const readOnlyHint = typeof hint === 'boolean' ? hint : null
-    const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}), ...(prev?.addedLate ? { addedLate: true as const } : {}) } as const
+    const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}), ...(prev?.addedLate || turnsRead(r, prev, readOnlyHint) ? { addedLate: true as const } : {}) } as const
     const reviewed = adds
       ? start !== null
         ? { mode: start, confirmedHash: l.defHash, confirmedGen: r.generation } as const

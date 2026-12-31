@@ -1171,7 +1171,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             check with a property, no link or bare address, refusal and failure logs with no text, a failed, refused
             or slow model as `unavailable` with a refused answer's body cancelled, nothing written),
             src/agent/http/connections.test.ts (route 178), src/agent/mock.connections.test.ts (the demo's draft)
-  Gaps:     no e2e drives the drafted line (the test build's scripted model answers it with a fixed sample line), and a
+  Gaps:     a read whose server adds the read-only label only after an Admin confirmed it stays under Changes until a
+            reviewed manifest classes it or the tool is removed and connected again, and the page doesn't say why;
+            no e2e drives the drafted line (the test build's scripted model answers it with a fixed sample line), and a
             draft is not counted in the brand's usage or spending cap (one small call, an Admin's alone);
             after Use an API key instead moves a sign-in to a key that works, the only way back to a sign-in is to
             remove the tool and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
@@ -1237,7 +1239,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Ask first; Airtable's names its pathless `resource`). A tool the
             server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
-            classes it a read: its own read-only hint never makes it a read. Every connection starts untrusted; a
+            classes it a read: its own read-only hint never makes it a read. The same holds for a tool an Admin confirmed
+            as something other than a read that the server only later labels read-only: it keeps its level, stays under
+            Changes and isn't part of "Permission for all reads". Every connection starts untrusted; a
             cross-tool send the leak guard refuses tells the person to turn on "Share data from your other tools" on the
             tool's page in Plugins > Connectors. The sign-in: an issuer with a path is found by
             path insertion; `resource` is sent exactly as the resource metadata spells it; a login server that doesn't
@@ -1615,7 +1619,8 @@ only)
             hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
             records in one call (`bulk`: Klaviyo's `bulk_*` changes, its list membership and its tag tools) is held the same way: "Changes many items at once"
             (`[data-bulk]`). The group is the tool's class (a
-            reviewed manifest's, else the server's `readOnlyHint`), never its
+            reviewed manifest's, else the server's `readOnlyHint`, which doesn't count when it came after connect or after
+            an Admin confirmed the tool as something other than a read), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read
             confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read
             set to Ask first stays under Reads. A group's header shows its
@@ -2015,7 +2020,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             was kept and never runs the script twice; a helper's script, or one not admitted, throws on a write
   Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; "any update to a tool an Admin set
             keeps its mode", a property over modes, hints and transports; a stored `changed` tool recovering at its next
-            list; a read whose mark turns write asking), hub/connections/defaults.test.ts and
+            list; a read whose mark turns write asking; "a tool whose server starts marking it read-only": it stays a
+            write, one still in its first review or already a read doesn't change), hub/connections/defaults.test.ts and
             hub/connections/slack-manifest.test.ts (an `added` tool its manifest names takes that start; an Admin's own
             level stays), hub/connections/recover.test.ts (the sync read lists a connection
             an older rule left out of use once, live with no Tools-page load; never a fresh list or a connection with

@@ -11,7 +11,7 @@ import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
 import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import {
-  baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, listChanges, readList, schemaRefusal, TOOL_BOUNDS, toolRefusal, withList,
+  baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, listChanges, readList, schemaRefusal, TOOL_BOUNDS, toolRefusal, withDefaults, withList,
 } from './snapshot'
 import { binding } from './testing/kit'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -472,6 +472,59 @@ describe('a tool the server adds after connect', () => {
     expect(checkRecord(marked({ confirmedHash: null, confirmedGen: null }))).toMatchObject({ ok: false })
     // The policy check still holds for an Admin's tools: `a` flipped with no new revision is refused.
     expect(checkTransition(r, { ...r, tools: r.tools.map(t => (t.name === 'a' ? { ...t, mode: 'write' as const } : t)) })).toEqual({ ok: false, reason: 'policy changed in place' })
+  })
+})
+
+describe('a tool whose server starts marking it read-only', () => {
+  const byName = (r: ConnectionRecord, name: string) => r.tools.find(t => t.name === name)!
+  const labelled = (name: string, hint: boolean | undefined) => tool(name, hint === undefined ? {} : { annotations: { readOnlyHint: hint } })
+  const set = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'ask' | 'off', m: McpManifest | null = null) =>
+    confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: byName(r, name).defHash, mode }] }, m)
+  const done = (c: ReturnType<typeof confirmed>): ConnectionRecord => {
+    if (!c.ok) throw new Error(c.detail)
+    return c.record
+  }
+  const classIn = (r: ConnectionRecord, name: string, m: McpManifest | null = null) => toolsOf(r, m).tools.find(t => t.name === name)!.class
+
+  it.each([['marked a write', false], ['unmarked', undefined]])('a tool confirmed while %s stays a write when its server starts marking it read-only; a manifest that classes it a read still can', async (_was, before) => {
+    let r = await stored(fresh(), [labelled('asks', before), labelled('blocked', before), labelled('on', before), labelled('reads', true), labelled('asks_read', true)])
+    for (const [name, mode] of [['asks', 'ask'], ['blocked', 'off'], ['on', 'write'], ['reads', 'read'], ['asks_read', 'ask']] as const) r = done(set(r, name, mode))
+    const next = await stored(r, r.tools.map(t => labelled(t.name, true)), [], T + 1)
+    // Nothing an Admin set moved, so nothing under way is stopped, and no row turns "New".
+    expect(next.policyRev).toBe(r.policyRev)
+    expect(next.tools.map(t => [t.name, t.mode, t.added])).toEqual([['asks', 'ask', undefined], ['blocked', 'off', undefined], ['on', 'write', undefined], ['reads', 'read', undefined], ['asks_read', 'ask', undefined]])
+    expect(checkRecord(next)).toEqual({ ok: true })
+    expect(checkTransition(r, next)).toEqual({ ok: true })
+    // The class outlives the list that saw the label turn: the next one, already read-only before it, and a confirm.
+    const later = await stored(next, r.tools.map(t => labelled(t.name, true)), [], T + 2)
+    for (const [when, x] of [['the first list', next], ['the next list', later], ['a confirm after it', done(set(later, 'asks', 'write'))]] as const) {
+      for (const name of ['asks', 'blocked', 'on']) {
+        expect(classIn(x, name), `${name}, ${when}`).toBe('write')
+        expect(set(x, name, 'read'), `${name}, ${when}`).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+        expect(set(x, name, 'write').ok, `${name}, ${when}`).toBe(true)
+        expect(set(x, name, 'read', classedRead(x, name)).ok, `${name}, ${when}`).toBe(true)
+      }
+      // Reads all along, one of them left on Ask: still reads.
+      for (const name of ['reads', 'asks_read']) expect(classIn(x, name), `${name}, ${when}`).toBe('read')
+      expect(set(x, 'asks_read', 'read').ok, when).toBe(true)
+    }
+  })
+
+  it('a label that turns read-only before the first review is the one reviewed: the connect defaults take it as a read', async () => {
+    const r = await stored(await stored(fresh(), [labelled('a', false), labelled('b', undefined)]), [labelled('a', true), labelled('b', true)], [], T + 1)
+    expect(['a', 'b'].map(n => classIn(r, n))).toEqual(['read', 'read'])
+    const c = done(withDefaults(r, { generation: r.generation, ifRev: r.policyRev, tools: r.tools.map(t => ({ name: t.name, defHash: t.defHash })) }, null))
+    expect(c.tools.map(t => t.mode)).toEqual(['read', 'read'])
+  })
+
+  it('outside the bounds for a while, a read comes back a read, and a write that comes back marked read-only stays a write', async () => {
+    let r = await stored(fresh(), [labelled('reads', true), labelled('asks', false)])
+    r = done(set(done(set(r, 'reads', 'read')), 'asks', 'ask'))
+    const big = (name: string): Tool => ({ ...labelled(name, true), description: 'd'.repeat(TOOL_BOUNDS.description + 1) })
+    const out = await stored(r, [big('reads'), big('asks')], [], T + 1)
+    expect(out.tools.map(t => t.hidden)).toEqual(['rejected', 'rejected'])
+    const back = await stored(out, [labelled('reads', true), labelled('asks', true)], [], T + 2)
+    expect(back.tools.map(t => [t.name, t.mode, t.hidden, classIn(back, t.name)])).toEqual([['reads', 'read', null, 'read'], ['asks', 'ask', null, 'write']])
   })
 })
 
