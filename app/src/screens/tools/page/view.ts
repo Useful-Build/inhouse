@@ -9,10 +9,11 @@ import { askAdmins } from '../../../lib/admins'
 import { STATE, isLeftOut } from './states'
 
 /**
- * Where a personal connection's files go: the Library is the team's, so a file the agent saves from someone's own tool is
- * the team's to see. Said when "Only me" is picked and on that tool's page.
+ * What a personal connection doesn't keep private: the Library is the team's, so a file the agent saves from it is the
+ * team's to see, and every Admin sees the approval cards for changes asked on it. Said when "Just me" is picked and on
+ * that tool's page.
  */
-export const LIBRARY_NOTE = 'Files Inhouse saves from it go to Library, where your team can see them.'
+export const PERSONAL_NOTE = 'Files Inhouse saves from it go to Library, where your team can see them. Admins can see the changes Inhouse asks to make in it.'
 
 /** Who is looking: an Admin connects and reviews, a Member reads. */
 export type Who = 'admin' | 'member'
