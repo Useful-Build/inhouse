@@ -4,7 +4,7 @@
 import { z } from 'zod'
 import type { CallerScope, CallToolValue, HubError, HubResult, ScriptProposal, ToolInfo, ToolNotListed, WriteToolInfo } from '../index/contract'
 import { ACCOUNT_ID, HUB_TOOL_NAME } from '../index/schemas'
-import { err, hubError, isHubErrorCode, ok } from '../index/errors'
+import { err, hubError, isHubErrorCode, ok, scopeMissing } from '../index/errors'
 import type { CodeMode } from '../codemode/types'
 import type { ReadProvider } from '../signin/provider'
 import { CAP_MESSAGES } from '../codemode/caps'
@@ -380,10 +380,10 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
     const retry = result.error?.retryAfterMs
     // Every message is the code's text and the name; code mode's two cap messages are kept too: fixed strings, compared whole.
     const capHint = code === 'rate_limited' ? CAP_MESSAGES.find(m => result.error.message === hubError('rate_limited', m).message) : undefined
-    // So is a tool's own word that its account refused it for the scope it describes itself by: the permission's name is
-    // what the agent has to pass on, and the registry checked that scope at startup.
-    const lacks = t.withScope !== undefined && code === 'scope_mismatch' && result.error.message === hubError('scope_mismatch', `missing ${t.withScope.scope}`).message ? `missing ${t.withScope.scope}` : undefined
-    const detail = capHint ? `${name}; ${capHint}` : lacks ?? name
+    const detail = capHint ? `${name}; ${capHint}` : name
+    // A tool's own word that its account refused it for the scope it describes itself by is kept too: the permission's
+    // name is what the agent has to pass on. By the error's field alone, and rebuilt from the registry's own scope.
+    if (code === 'scope_mismatch' && t.withScope !== undefined && result.error?.missingScope === t.withScope.scope) return scopeMissing(t.withScope.scope)
     return err(code, detail, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
   }
   let json: string | undefined
@@ -506,7 +506,7 @@ async function refusedForScope(deps: ReadyGatewayDeps, t: RegisteredTool, scope:
   const g = await deps.grantedFor(t.connector.accountId, scope)
   // Rebuilt from the code alone, as runTool does: the grant's own detail never reaches the runner.
   if (!g.ok) return err(isHubErrorCode(g.error?.code) ? g.error.code : 'internal', t.name)
-  return g.value.scopes.includes(scope) ? null : err('scope_mismatch', `missing ${scope}`)
+  return g.value.scopes.includes(scope) ? null : scopeMissing(scope)
 }
 
 /** Whether a module's tools may go without its account (code mode's). */

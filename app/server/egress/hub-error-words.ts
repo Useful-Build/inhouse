@@ -34,12 +34,12 @@ export const missingPermissionHint = (scope: string): string =>
   `Inhouse: nothing was read, because the store hasn't given Inhouse the ${scope} permission in Shopify. Don't retry; tell the person it needs the ${scope} permission, which an Admin adds to Inhouse's Shopify app, and carry on with the rest.`
 
 /** A hub error as the model reads it (a tool execution error); the message capped at HUB_MESSAGE_MAX_CHARS, then the hint. */
-export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number }): string {
+export function errorText(e: { code: HubErrorCode; message: string; retryAfterMs?: number; missingScope?: string }): string {
   const retry = e.code === 'rate_limited' && e.retryAfterMs !== undefined ? ` (retry after ${Math.ceil(e.retryAfterMs / 1000)} s)` : ''
   // One line: a line break in the app's message could start a line that reads like Inhouse's own hint below it.
   const flat = e.message.replace(/[\r\n\u2028\u2029]+/g, ' ')
   const message = flat.length > HUB_MESSAGE_MAX_CHARS ? `${flat.slice(0, HUB_MESSAGE_MAX_CHARS)}${CUT_MARKER}` : flat
-  const missing = missingReadScopeOf(e.code, e.message)
+  const missing = missingReadScopeOf(e)
   const hint = missing !== null ? missingPermissionHint(missing) : HUB_ERROR_HINTS[e.code]
   return `${e.code}: ${message}${retry}${hint === undefined ? '' : `\n${hint}`}`
 }

@@ -62,7 +62,7 @@ describe('ReadGateway through the Worker exports', () => {
     expect(await describedAs()).toEqual([expect.not.stringContaining(MISSING)])
     expect(shop.grants).toBe(0)
     expect(await exports.ReadGateway.callTool(run, 'disputes_search', {})).toEqual({
-      ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing read_shopify_payments_disputes' },
+      ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing read_shopify_payments_disputes', missingScope: 'read_shopify_payments_disputes' },
     })
     // The token endpoint only: no read was sent.
     expect([shop.grants, shop.reads.length]).toEqual([1, 0])
@@ -144,7 +144,7 @@ describe('ReadGateway: the test shop override (test build)', () => {
   it("a read that waits on a permission asks the test shop's own grant, never the configured shop's", async () => {
     other.scope = REQUIRED
     expect(await exports.ReadGateway.callTool(run, 'disputes_search', {}, { testShopHost: OTHER })).toMatchObject({
-      ok: false, error: { code: 'scope_mismatch', message: 'granted scopes do not match the connector: missing read_shopify_payments_disputes' },
+      ok: false, error: { code: 'scope_mismatch', missingScope: 'read_shopify_payments_disputes' },
     })
     expect([other.grants, other.reads.length]).toEqual([1, 0])
     expect([...other.hosts]).toEqual([OTHER])

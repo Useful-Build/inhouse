@@ -186,7 +186,8 @@ export const HUB_ERROR_CODES: readonly HubErrorCode[] = [
   'needs_key', 'definition_changed', 'needs_input', 'leak', 'client_fault', 'not_built',
 ]
 const isHubCode = (c: string): c is HubErrorCode => (HUB_ERROR_CODES as readonly string[]).includes(c)
-const HubErrorMirror = z.object({ code: z.string(), message: z.string(), retryAfterMs: z.number().optional() })
+// `missingScope`: the read permission a store's grant lacks (contract.ts `HubError`); one in another shape is none.
+const HubErrorMirror = z.object({ code: z.string(), message: z.string(), retryAfterMs: z.number().optional(), missingScope: z.string().optional().catch(undefined) })
 const resultMirror = <T extends z.ZodType, E extends z.ZodRawShape = Record<never, never>>(value: T, extra: E = {} as E) =>
   z.discriminatedUnion('ok', [z.object({ ok: z.literal(true), value, ...extra }), z.object({ ok: z.literal(false), error: HubErrorMirror })])
 // `trust` as any string: a word this Worker doesn't know reads as untrusted (`trustOf`), never as a failed list.
@@ -578,7 +579,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
           return done(code, rpcResult(id, { content: [{ type: 'text', text: leakText(verdict.code, entry) }], isError: true }))
         }
       }
-      const refusedBy = (error: { code: HubErrorCode; message: string; retryAfterMs?: number }) => {
+      const refusedBy = (error: Parameters<typeof refusedParts>[0]) => {
         const response = rpcResult(id, { content: refusedParts(error, entry.inputSchema, trust === 'own' ? null : accountId ?? 'outside'), isError: true })
         // A connection's input fields are its server's text, captured as its own like any answer of it.
         if (accountId) captureSources.set(response, { tool: name, accountId })
