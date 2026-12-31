@@ -177,7 +177,7 @@ jobs:
           done <<< "$files"
           verdict true "every changed file is documentation"
       # The changed-files test-removal check (app/scripts/pre-push.mjs --removed): the same fast check the local
-      # pre-push hook runs, so a forgotten app/test-removals.txt line fails here at once instead of waiting for
+      # pre-push hook runs, so a forgotten app/test-removals/ line fails here at once instead of waiting for
       # inventory, which stays the full proof. The range is the change's own files: a PR's base...head, a queue entry's
       # base...head, a push's before...sha (or the branch against main when before isn't usable), and a dispatch against
       # main. Only ids in changed test files are compared. Listing Playwright specs needs the app install, so packages
@@ -681,7 +681,7 @@ jobs:
           retention-days: 30
 
   # The test inventory, base against head: every test id the base has must still be there at the head, unless the change
-  # declares its removal in app/test-removals.txt (its header). A partial drop (a deleted test, file, describe or repeat;
+  # declares its removal in a file of its own in app/test-removals/ (its README.txt). A partial drop (a deleted test, file, describe or repeat;
   # a project or spec folder no longer matched) fails here by name, whatever the suites' own counts say. Two jobs, so
   # nothing slow waits for the unit shards:
   # - inventory-lists, beside them, gets every id they don't report. At the head: every Playwright project ci.yml runs
@@ -816,13 +816,16 @@ jobs:
             node scripts/test-ids.mjs "$RUNNER_TEMP/base/app" "$RUNNER_TEMP/ids/base"
             echo "Base ids: collected in this run" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
-      # The declarations this change adds (lines added to app/test-removals.txt since the base).
+      # The declarations this change adds: the lines added since the base in any file of app/test-removals/, and in
+      # app/test-removals.txt, where they went before each change had a file of its own. A file that's new at its path
+      # counts from its first line to its last (--no-renames). app/scripts/gate/lanes.mjs reads the same paths
+      # (REMOVALS_PATHS), and its test holds this step to them.
       - name: Declared removals
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
-          git diff --unified=0 "$BASE" HEAD -- test-removals.txt | { grep '^+[^+]' || true; } | cut -c2- > "$RUNNER_TEMP/ids/declared.txt"
+          git diff --no-renames --unified=0 "$BASE" HEAD -- test-removals.txt test-removals/ | { grep '^+[^+]' || true; } | cut -c2- > "$RUNNER_TEMP/ids/declared.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: inventory-lists
