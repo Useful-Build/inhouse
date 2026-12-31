@@ -12,7 +12,7 @@
 //   `usage`: the split, summed over the closed calls only.
 // - The runs signal: `runs_failed` is red when 3 turns of the last hour failed, or over 20% of them once at least 5 ended
 //   (#159 rounds 1 and 2: a total outage at low volume still shows), counting failures other than the caps and the
-//   brand's own choices (`cap_reached`, `turn_budget`, `budget_busy`, `model_off`; stop and interrupt aren't failures);
+//   brand's own choices (`cap_reached`, `no_limit`, `turn_budget`, `budget_busy`, `model_off`; stop and interrupt aren't failures);
 //   `runs_stuck` counts turns
 //   the watchdog should have ended (a `starting` turn 5 minutes past its deadline; a running one 5 minutes past the
 //   45-minute turn life); `session_damaged` counts chats damaged in the last 24 hours; `scheduler` counts quarantined
@@ -331,7 +331,7 @@ export function runsHealth(sql: SqlStorage, nowMs: number, quarantined: number):
   // class) shows on no signal here; only the gate's tests cover it. A hold that leaks still shows on W4's
   // `usage_stranded` after about 2 hours.
   const failed = n(
-    "SELECT COUNT(*) AS n FROM turns WHERE state = 'ended' AND ended_at_ms >= ? AND outcome = 'failed' AND COALESCE(failure, '') NOT IN ('cap_reached', 'turn_budget', 'budget_busy', 'model_off')",
+    "SELECT COUNT(*) AS n FROM turns WHERE state = 'ended' AND ended_at_ms >= ? AND outcome = 'failed' AND COALESCE(failure, '') NOT IN ('cap_reached', 'no_limit', 'turn_budget', 'budget_busy', 'model_off')",
     nowMs - HOUR_MS)
   const stuck = n(
     `SELECT COUNT(*) AS n FROM turns WHERE (state = 'starting' AND starting_deadline_ms < ?)

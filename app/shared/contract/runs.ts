@@ -51,6 +51,8 @@ export type ChatFrameEnvelope = z.infer<typeof ChatFrameEnvelopeSchema>
 /** Why a turn failed. `budget_busy`, `max_turns` and `turn_budget` are the chat's own; the rest the runner's or the pool's. */
 export const TurnFailureSchema = z.enum([
   'session_crashed', 'protocol', 'store', 'files', 'timeout', 'sdk_error', 'max_turns', 'turn_budget', 'cap_reached',
+  // No monthly spending limit is set, which is not the same as one reached.
+  'no_limit',
   'budget_busy', 'pool_full', 'unknown',
   // The turn's model was switched off (or lost its price) while the turn waited (rechecked at start).
   'model_off',
@@ -62,7 +64,7 @@ export const TurnFailureSchema = z.enum([
 export type TurnFailure = z.infer<typeof TurnFailureSchema>
 
 /** Why a turn that never ran was cancelled. */
-export const CancelWhySchema = z.enum(['paused', 'removed', 'deleted', 'cap_reached', 'pool_full', 'session_unusable',
+export const CancelWhySchema = z.enum(['paused', 'removed', 'deleted', 'cap_reached', 'no_limit', 'pool_full', 'session_unusable',
   // A job's turn its budget refused at the start.
   'job_budget',
   // It waited in a task the person stopped at another turn: that turn's end says so.
@@ -281,7 +283,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,
   }),
-  z.object({ type: z.literal('notice'), code: z.enum(['mirror_error', 'cap_reached', 'cap_short', 'budget_busy', 'paused', 'pool_busy', 'session_damaged']) }),
+  z.object({ type: z.literal('notice'), code: z.enum(['mirror_error', 'cap_reached', 'no_limit', 'cap_short', 'budget_busy', 'paused', 'pool_busy', 'session_damaged']) }),
   z.object({ type: z.literal('run.finished'), runId: RunIdSchema, turns: z.number().int(), durationMs: z.number().int().min(0), cost: MoneySchema }),
   // A job's life. Exactly one `job.ended` per job.
   z.object({ type: z.literal('job.started'), jobId: JobIdSchema, rootTurnId: TurnIdSchema }),

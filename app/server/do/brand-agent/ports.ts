@@ -141,7 +141,7 @@ export interface OpenJobInput { jobId: string; rootTurnId: string; nowMs: number
 
 // W0-A failure-code seam: the ledger and admission ports speak N3's code even before the shared event schema does.
 export type JobBudgetRefusal = 'job_budget'
-export type UsageExtendRefusal = 'cap_reached' | 'turn_budget' | 'held' | JobBudgetRefusal
+export type UsageExtendRefusal = 'cap_reached' | 'no_limit' | 'turn_budget' | 'held' | JobBudgetRefusal
 
 /** A turn's cost by the model each of its calls ran on, in micro-USD: only models that cost something, summing to the turn's. */
 export type ModelMicro = Record<string, number>
@@ -155,7 +155,7 @@ export interface UsageLedgerPort {
    * The turn's start hold, idempotent by turn id: the turn's hold now, and the room it leaves (what `headroom` would
    * answer next, read in the same transaction), so the turn's first model call needs no read of its own.
    */
-  reserve(t: ReserveInput): Promise<{ reservedMicro: number; roomMicro: number } | { refused: 'cap_reached' | 'budget_busy' | JobBudgetRefusal }>
+  reserve(t: ReserveInput): Promise<{ reservedMicro: number; roomMicro: number } | { refused: 'cap_reached' | 'no_limit' | 'budget_busy' | JobBudgetRefusal }>
   /** Raise the turn's hold before admitting a call, idempotent by `(turnId, callId)`; every answer carries the hold after it. */
   extend(turnId: string, callId: string, needMicro: number): Promise<({ ok: true } | { refused: UsageExtendRefusal }) & { ledgerHold: number }>
   /**
@@ -247,7 +247,7 @@ export interface ModelCallUsage {
 }
 
 /** `granted`: send the upstream call after one confirming renew; `refused`: answer 400; `busy`: answer 503 for this call. */
-export type AdmitAnswer = { granted: true } | { refused: 'cap_reached' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal } | { busy: true }
+export type AdmitAnswer = { granted: true } | { refused: 'cap_reached' | 'no_limit' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal } | { busy: true }
 /** `gone`: the row was already closed (lease or unconfirmed grant): abort the upstream call. */
 export type LeaseAnswer = { ok: true } | { gone: true }
 

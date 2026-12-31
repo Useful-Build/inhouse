@@ -16,7 +16,7 @@
 //   only by the price of a turn's one refused ride (below).
 // - `need = tally + Σ worst of deciding, granted and inflight − ledgerHold`; `need ≤ 0` grants without a ledger call.
 //   A refused extend sends the call back to wait while a sibling is `granted`/`inflight`; with nothing in flight, the
-//   call is refused and the turn fenced (`cap_reached`, `turn_budget`, or `budget_busy` for `held`).
+//   call is refused and the turn fenced (`cap_reached`, `no_limit`, `turn_budget`, or `budget_busy` for `held`).
 // - A tool's own paid call (`tool`: pictures) goes through all of this as a counted call does, but its refusal goes to the
 //   tool alone and never fences the turn: the agent reads why and can ask for less. Its caller waits a shorter time than
 //   the gate's bound and says when it stops (`giveUp`), since a waiter at the head holds up every later call.
@@ -73,7 +73,7 @@ export const LEDGER_RETRY_MAX_MS = 60_000
 const OPEN = "('deciding', 'granted', 'inflight')"
 const CLOSED = "('done', 'cut', 'freed')"
 
-export type GateRefusal = 'cap_reached' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal
+export type GateRefusal = 'cap_reached' | 'no_limit' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal
 
 /** How long a turn's reach is trusted without a read: past it, other turns may have spent the room (gate rules above). */
 export const REACH_FRESH_MS = 10_000

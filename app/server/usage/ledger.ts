@@ -220,7 +220,9 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       if (jobId !== null && jobSpentOut(jobId, row<JobBudget>(jobResult), START_HOLD_MICRO)) return { refused: 'job_budget' }
       const m = row<{ cap_micro: number; spent_micro: number }>(monthResult)
       if (!m) throw new Error('usage: the month row is missing after its upsert')
-      // Refused: `cap_reached` when the start hold can't fit even with no other hold; else others' holds (`budget_busy`).
+      // Refused: `no_limit` when nobody has set a limit (it was never reached), `cap_reached` when the start hold can't
+      // fit even with no other hold; else others' holds (`budget_busy`).
+      if (m.cap_micro <= 0) return { refused: 'no_limit' as const }
       return { refused: m.cap_micro - m.spent_micro < START_HOLD_MICRO ? 'cap_reached' as const : 'budget_busy' as const }
     },
 
@@ -261,6 +263,8 @@ export function createUsageLedger(deps: LedgerDeps): UsageLedger {
       if (t.job_id !== null && jobSpentOut(t.job_id, job, need, ledgerHold)) return { refused: 'job_budget', ledgerHold }
       // `cap_reached` when the need can't fit even after every other turn's hold ends (only this turn's own hold and the
       // spend stand in its way); `held` when others' holds are what block it (they may finish). Orchestrator's call, #154 r1.
+      // A limit can be reset while a turn runs: that is no limit, not a limit reached.
+      if (t.cap_micro <= 0) return { refused: 'no_limit', ledgerHold }
       if (t.cap_micro - t.spent_micro - t.reserved_micro < need) return { refused: 'cap_reached', ledgerHold }
       if (t.ceiling === null || t.reserved_micro + need > t.ceiling) return { refused: 'turn_budget', ledgerHold }
       return { refused: 'held', ledgerHold }

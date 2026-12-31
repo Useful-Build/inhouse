@@ -478,7 +478,7 @@ async function owe(p: Place, o: Owed, ask: string, written: boolean, d: ImageDep
 }
 
 const MONEY_REFUSED: Record<Extract<AdmitAnswer, { refused: string }>['refused'], MoneyRefusal> = {
-  cap_reached: 'spending_limit', turn_budget: 'answer_limit', job_budget: 'job_limit', budget_busy: 'money_held',
+  cap_reached: 'spending_limit', no_limit: 'spending_limit', turn_budget: 'answer_limit', job_budget: 'job_limit', budget_busy: 'money_held',
 }
 
 type Outcome = {

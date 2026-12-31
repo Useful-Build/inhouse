@@ -1074,6 +1074,14 @@ describe('budget_busy (4.4 step 2)', () => {
     await settle()
     expect(typesOf(h.events(a.runId))).toEqual(['run.started', 'turn.queued', 'notice', 'turn.cancelled', 'run.finished'])
   }))
+
+  it('no_limit cancels the turn with its own notice and reason', () => inAgent(async h => {
+    h.usage.reserveAnswer = { refused: 'no_limit' }
+    const a = ok(await h.submit('c1', 'key-bud03'))
+    await settle()
+    expect(h.events(a.runId).filter(e => e.type === 'notice' || e.type === 'turn.cancelled'))
+      .toEqual([expect.objectContaining({ type: 'notice', code: 'no_limit' }), expect.objectContaining({ type: 'turn.cancelled', why: 'no_limit' })])
+  }))
 })
 
 describe('the start hold goes back (H2 of #153: call-lease)', () => {

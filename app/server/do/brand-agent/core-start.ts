@@ -401,9 +401,9 @@ export class AgentCoreStart extends AgentCoreAdmit {
     t = this.current(turnId, gen, 'starting')
     if (!t) return
     if ('refused' in r) {
-      if (r.refused === 'cap_reached') {
-        this.emit(t.run_id, null, { type: 'notice', code: 'cap_reached' })
-        return this.cancelUnstarted(t, 'cap_reached')
+      if (r.refused === 'cap_reached' || r.refused === 'no_limit') {
+        this.emit(t.run_id, null, { type: 'notice', code: r.refused })
+        return this.cancelUnstarted(t, r.refused)
       }
       // The job's budget can't take this turn's start hold: cancelled, never retried; the job ends `budget`.
       if (r.refused === 'job_budget') return this.cancelUnstarted(t, 'job_budget')
