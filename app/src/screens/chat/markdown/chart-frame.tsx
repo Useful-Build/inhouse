@@ -30,6 +30,7 @@ export function ChartFence({ source, word, last, Source }: { source: string; wor
 
 export const CARD = 'min-w-0 rounded-xl border border-border bg-card'
 export const HEAD = 'flex min-h-11 items-start gap-3 pt-3 pr-3 pb-1 pl-4'
+// The source line asks for a basis of its own, so the buttons drop to the next row before they squeeze it.
 export const FOOT = 'flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 pr-2 pl-4'
 
 export function Heading({ title, subtitle, id }: { title?: string; subtitle?: string; id?: string }) {
@@ -47,11 +48,16 @@ export function ViewSwitch({ view, onChange }: { view: 'chart' | 'table'; onChan
 
 export function Actions({ onCsv, onPng, onEnlarge, code, onCode }: { onCsv: () => void; onPng: () => void; onEnlarge: () => void; code: boolean; onCode: () => void }) {
   return (
-    <span className="ml-auto flex gap-0.5">
-      <Button variant="ghost" size="sm" onClick={onCsv}>Copy CSV</Button>
-      <Button variant="ghost" size="sm" onClick={onPng}>Save PNG</Button>
-      <Button variant="ghost" size="sm" onClick={onEnlarge}>Enlarge</Button>
-      <Button variant="ghost" size="sm" aria-pressed={code} onClick={onCode}>Code</Button>
+    // A narrow card wraps the buttons two and two, so none is left alone on its row.
+    <span className="ml-auto flex flex-wrap justify-end gap-0.5">
+      <span className="flex gap-0.5">
+        <Button variant="ghost" size="sm" onClick={onCsv}>Copy CSV</Button>
+        <Button variant="ghost" size="sm" onClick={onPng}>Save PNG</Button>
+      </span>
+      <span className="flex gap-0.5">
+        <Button variant="ghost" size="sm" onClick={onEnlarge}>Enlarge</Button>
+        <Button variant="ghost" size="sm" aria-pressed={code} onClick={onCode}>Code</Button>
+      </span>
     </span>
   )
 }
@@ -72,7 +78,7 @@ function ChartStreaming({ peek, Source }: { peek: ReturnType<typeof peekChartTex
         </div>
       </div>
       <div className={FOOT}>
-        {peek.source !== undefined && <span className="min-w-0 flex-1 text-xs text-foreground-3 wrap-anywhere"><Source text={peek.source} /></span>}
+        {peek.source !== undefined && <span className="min-w-0 grow basis-40 text-xs text-foreground-3 wrap-anywhere"><Source text={peek.source} /></span>}
         <span aria-hidden="true" inert className="invisible ml-auto"><Actions onCsv={none} onPng={none} onEnlarge={none} code={false} onCode={none} /></span>
       </div>
     </div>

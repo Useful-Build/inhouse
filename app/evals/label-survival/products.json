@@ -1,0 +1,50 @@
+[
+  {
+    "id": "wash",
+    "thing": "amber glass bottle with a black pump",
+    "size": "19 cm tall",
+    "lines": ["TOLVANNE", "Cedar & Salt", "HAND WASH", "500 ml", "Batch 0417"],
+    "keep": "the black pump, the amber glass and the cream label",
+    "surface": "the rim of a white enamel sink by a back door, with a folded grey towel beside it"
+  },
+  {
+    "id": "tea",
+    "thing": "round dark green tea tin with a stepped lid",
+    "size": "12 cm tall",
+    "lines": ["KESTERWICK", "Smoked Oolong", "LOOSE LEAF TEA", "Net 125 g", "Steep 3 min at 90 C"],
+    "keep": "the stepped lid, the dark green and the gold print",
+    "surface": "a scrubbed pine table under a kitchen window, with an empty stoneware cup beside it"
+  },
+  {
+    "id": "coffee",
+    "thing": "terracotta coffee bag with a folded top and a cream label",
+    "size": "24 cm tall",
+    "lines": ["OBRIMO", "Night Shift Blend", "WHOLE BEAN COFFEE", "Cocoa, Fig, Walnut", "340 g"],
+    "keep": "the folded top, the terracotta bag and the cream label",
+    "surface": "a steel cafe counter in early light, with a small heap of coffee beans beside it"
+  },
+  {
+    "id": "balm",
+    "thing": "low white jar with a cobalt blue lid",
+    "size": "6 cm tall",
+    "lines": ["PELLUNDA", "Oat Barrier Balm", "FRAGRANCE FREE", "60 ml"],
+    "keep": "the cobalt blue lid, the white jar and the blue print",
+    "surface": "a bathroom shelf of pale tiles, with a wooden comb beside it"
+  },
+  {
+    "id": "honey",
+    "thing": "clear jar of dark honey with a black lid and a yellow label",
+    "size": "13 cm tall",
+    "lines": ["HARTSORREL", "Heather Honey", "RAW AND UNFILTERED", "Net 454 g", "Lot 4471"],
+    "keep": "the black lid, the dark honey and the yellow label",
+    "surface": "a linen cloth on a breakfast table, with a slice of toast on a plate beside it"
+  },
+  {
+    "id": "candle",
+    "thing": "tall navy candle carton with an orange band",
+    "size": "15 cm tall",
+    "lines": ["QUILLOBAY", "Fig Leaf Candle", "SOY WAX", "45 hour burn", "220 g"],
+    "keep": "the square carton, the navy and the orange band",
+    "surface": "a dark wood sideboard in a hallway in the evening, with a box of matches beside it"
+  }
+]

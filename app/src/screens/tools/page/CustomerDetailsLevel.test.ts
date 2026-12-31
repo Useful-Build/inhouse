@@ -68,7 +68,7 @@ test('no other read can be blocked', async () => {
   const set = vi.spyOn(agent, 'setToggle')
   const { reads } = await agent.shopifyTools()
   const others = reads.filter(r => !r.customerDetails)
-  expect(others.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'disputes_search', 'analytics_query'])
+  expect(others.map(r => r.key)).toEqual(['orders_search', 'order_get', 'order_tracking_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'disputes_search', 'analytics_query'])
   for (const r of others) {
     expect(choice(r.title, 'Block').getAttribute('aria-disabled'), r.title).toBe('true')
     await act(async () => { choice(r.title, 'Block').click() })

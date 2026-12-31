@@ -61,6 +61,17 @@ export const CASES: readonly LiveCase[] = [
   },
   { name: 'order unknown name', tool: 'order_get', input: { name: '#999999' }, fact: ([p]) => ((p as { order: unknown }).order === null ? null : 'expected no order') },
 
+  // order_tracking_get
+  {
+    name: 'tracking of an unshipped order',
+    tool: 'order_tracking_get',
+    input: { name: '#1001' },
+    fact: ([p]) => {
+      const o = (p as { order: Item | null }).order
+      return o === null ? 'order #1001 not found' : expectCount('shipments on #1001', (o.shipments as Item[]).length, 0)
+    },
+  },
+
   // refunds_search
   {
     name: 'refunds on the stove SKU',

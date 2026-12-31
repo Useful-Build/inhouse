@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep a real product's own pixels in a picture, and check what eyes miss.
 
-Start from a cut-out: the transparent PNG remove_background returns. Each command prints what it did, and stops
+Start from a cut-out: the transparent picture remove_background returns. Each command prints what it did, and stops
 with exit 1 and the reason when the result can't be trusted.
 
   upright PHOTO OUT                      a copy of a photo stored turned or in another colour space, for every later step

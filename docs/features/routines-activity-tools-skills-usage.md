@@ -637,7 +637,10 @@ Tools: what Shopify's reads tell the agent
             part, about 4,000 orders each. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
-            them, rounded, as Shopify shares a discount over the units)
+            them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
+            (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
+            three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
+            address, event place or tracking link, since a carrier can put a postcode or an email in the link
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
   Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
@@ -652,10 +655,10 @@ Tools: Shopify's page lists each tool (route 152)
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
             Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
             Permissions: groups "Reads
-            9" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the nine
-            reads (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
-            `returns_search`, `customer_lookup`, `disputes_search`, `analytics_query`; the last three are their own
-            entry below) and each of the twelve writes (`shopify.order.tag_add` and the others on the ceiling:
+            10" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the ten
+            reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`, `inventory_levels_get`,
+            `refunds_search`, `returns_search`, `customer_lookup`, `disputes_search`, `analytics_query`; the last
+            three are their own entry below) and each of the twelve writes (`shopify.order.tag_add` and the others on the ceiling:
             title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
             {title}"). An
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
@@ -2242,7 +2245,7 @@ Skills: a skill's page
             using it; every one of the 12 sample skills has a full body (When to use, Inputs, Steps, Safety, What you
             get); Use starts a new task holding `Use the "<name>" skill: `; a "Try asking" card shows its question alone and
             asks `Use the "<name>" skill: <question>`, except one about a file the person has to attach (route 79's
-            `needsFile`), which puts those words in a new task with focus on Attach and sends nothing; the Images skill's
+            `needsFile`), which puts those words in a new task with focus on + and sends nothing; the Images skill's
             "About" has a "Make images" row: On, Off ("An Admin can turn this on" for a Member) or "On, but not set up for
             this workspace yet" or "On, but not working" and why the provider refused, each with who to write to, and "Open image settings" for an Admin; every built-in has three examples (route 79 sends `examples`, and
             still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in

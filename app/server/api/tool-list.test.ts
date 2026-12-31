@@ -1,5 +1,5 @@
 // Route 152 on real D1 in the Workers runtime, the list on Shopify's tool page. Ways it can fail, written down first:
-//  2. the list leaves out one of Shopify's six reads or six writes, shows a read with a limit, or lists another tool's write (Slack's);
+//  2. the list leaves out one of Shopify's reads or writes, shows a read with a limit, or lists another tool's write (Slack's);
 //  3. a write's state isn't the ceiling's (it shows a row it doesn't have as on, or an Admin's switch isn't what a Member then reads);
 //  4. `can.edit` is true for a Member or false for an Admin.
 import { env } from 'cloudflare:workers'
@@ -38,7 +38,7 @@ beforeEach(async () => {
 describe('what it lists (failure 2)', () => {
   it("Shopify's six reads, then its six writes off with their limits, and none of Slack's", async () => {
     const l = await list(admin)
-    expect(l.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'customer_lookup', 'disputes_search', 'analytics_query'])
+    expect(l.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'order_tracking_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search', 'customer_lookup', 'disputes_search', 'analytics_query'])
     // The one read an Admin can block says so, so the page shows its level.
     expect(l.reads.filter(r => r.customerDetails).map(r => r.key)).toEqual(['customer_lookup'])
     expect(l.reads.map(({ key, title, text }) => ({ key, title, text }))).toEqual(ECOMMERCE_SHOPIFY.reads.map(({ key, title, text }) => ({ key, title, text })))

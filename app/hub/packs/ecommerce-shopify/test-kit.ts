@@ -21,6 +21,7 @@ import { figuresSalesPage, figuresSalesPageParser } from './tools/figures-sales-
 import { figuresWaitingPage, figuresWaitingPageParser } from './tools/figures-waiting-page'
 import { inventoryLevelsGet, inventoryLevelsGetParser } from './tools/inventory-levels-get'
 import { orderGet, orderGetParser } from './tools/order-get'
+import { orderTrackingGet, orderTrackingGetParser } from './tools/order-tracking-get'
 import { ordersSearch, ordersSearchParser } from './tools/orders-search'
 import { productsSearch, productsSearchParser } from './tools/products-search'
 import { refundsSearch, refundsSearchParser } from './tools/refunds-search'
@@ -37,6 +38,7 @@ export type ToolSpec = { tool: ToolDef<any>; operation: keyof typeof D.TOOL_OPER
 export const TOOLS: Record<string, ToolSpec> = {
   orders_search: { tool: ordersSearch, operation: 'OrdersSearch', parser: ordersSearchParser },
   order_get: { tool: orderGet, operation: 'OrderGet', parser: orderGetParser },
+  order_tracking_get: { tool: orderTrackingGet, operation: 'OrderTrackingGet', parser: orderTrackingGetParser },
   refunds_search: { tool: refundsSearch, operation: 'RefundsSearch', parser: refundsSearchParser },
   returns_search: { tool: returnsSearch, operation: 'ReturnsSearch', parser: returnsSearchParser },
   products_search: { tool: productsSearch, operation: 'ProductsSearch', parser: productsSearchParser },
@@ -238,6 +240,29 @@ export const MAXIMAL: Record<string, { input: unknown; data: unknown }> = {
             },
             refunds: rep(L.orderGet.refunds + 1, () => refundNode(L.orderGet.refundLines)),
             returns: { nodes: rep(L.orderGet.returns, () => returnNode(L.orderGet.returnLines)), pageInfo: more },
+          },
+        ],
+      },
+    },
+  },
+  order_tracking_get: {
+    input: { name: WORST_NAME },
+    data: {
+      orders: {
+        nodes: [
+          {
+            id: W.id,
+            name: WORST_NAME,
+            cancelledAt: W.instant,
+            displayFulfillmentStatus: W.enum,
+            fulfillments: rep(L.orderTracking.shipments + 1, () => ({
+              createdAt: W.instant,
+              status: W.enum,
+              displayStatus: W.enum,
+              estimatedDeliveryAt: W.instant,
+              // Exactly at its cap: a longer number is left out whole.
+              trackingInfo: rep(L.orderTracking.tracking + 1, () => ({ company: W.str(CAPS.carrier), number: '🏕'.repeat(CAPS.trackingNumber / 4) })),
+            })),
           },
         ],
       },

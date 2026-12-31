@@ -1,6 +1,4 @@
-/* The grid of an answer's pictures (PictureGrid.tsx). The silk over a picture still being made is two drawn sheets that drift
- * on 12 and 17 second loops, by transforms only: 450 units of cloth seen 150 at a time, with room to travel past either
- * edge of a tile, and tiles side by side show adjoining views, so one ribbon runs across the grid. */
+/* The grid of an answer's pictures (PictureGrid.tsx), and the still window light under the moving one (window-light/). */
 .pictures { container-type: inline-size; width: 100%; }
 .picture-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .picture-grid[data-single] { grid-template-columns: minmax(0, 1fr); max-width: 380px; }
@@ -34,23 +32,17 @@
   .picture-edit [data-word] { display: none; }
 }
 
-.silk { position: absolute; inset: 0 0 -15%; z-index: 2; overflow: hidden; border-radius: 0 0 87% 45% / 0 0 12% 9%; background: var(--app-silk-ground); pointer-events: none; }
-.silk-cloth { position: absolute; inset: 0 0 13.043478%; }
-.silk-sheet { position: absolute; inset: 0 -25%; background: url("./silk/silk-near-light.svg") var(--crop, 0%) center / 300% 100% no-repeat; }
-.silk-sheet[data-far] { background-image: url("./silk/silk-far-light.svg"); }
-.dark .silk-sheet { background-image: url("./silk/silk-near-dark.svg"); }
-.dark .silk-sheet[data-far] { background-image: url("./silk/silk-far-dark.svg"); }
-@keyframes silk-near { from { transform: translate(-14%, 4%) scaleY(.88); } to { transform: translate(14%, -2%) scaleY(1.02); } }
-@keyframes silk-far { from { transform: translate(15%, -6%) scaleY(.92); } to { transform: translate(-15%, 4%) scaleY(1.07); } }
-@keyframes silk-lift { to { transform: translateY(-101%); } }
-@keyframes silk-carry { to { transform: translateY(72%); } }
-@keyframes picture-settle { from { transform: scale(1.045); } }
+.window-light { position: absolute; inset: 0; z-index: 2; overflow: hidden; background: linear-gradient(151deg, var(--app-light-wall), var(--app-light-wall-deep)); pointer-events: none; }
+.window-light > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.window-light svg { overflow: visible; fill: var(--app-light-sun); filter: blur(3px); }
+.picture-thumb .window-light svg { filter: blur(.5px); }
+.window-light canvas { opacity: 0; }
+.window-light canvas[data-drawn] { opacity: 1; }
+@keyframes light-off { to { opacity: 0; } }
 
-/* Without motion the sheets rest where they're drawn, and a picture that arrives is simply there. */
+/* With less motion asked for the light rests, and a picture that arrives is simply there. */
 @media (prefers-reduced-motion: no-preference) {
-  .picture-tile .silk-sheet { animation: silk-near 6s cubic-bezier(.4, 0, .6, 1) -3s infinite alternate; }
-  .picture-tile .silk-sheet[data-far] { animation: silk-far 8.5s cubic-bezier(.4, 0, .6, 1) -4.25s infinite alternate; }
-  .picture-tile[data-lifting] .silk { animation: silk-lift .72s cubic-bezier(.63, .02, .19, 1) forwards; }
-  .picture-tile[data-lifting] .silk-cloth { animation: silk-carry .72s cubic-bezier(.63, .02, .19, 1) forwards; }
-  .picture-tile[data-lifting] img { animation: picture-settle .77s cubic-bezier(.22, 1, .36, 1); }
+  .window-light canvas[data-drawn] { transition: opacity .5s; }
+  /* The moving light opens onto the picture itself; the still one, where it's all there is, fades. */
+  .picture-tile[data-arriving] .window-light:not(:has([data-drawn])) { animation: light-off .7s ease-out forwards; }
 }

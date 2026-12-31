@@ -10,6 +10,10 @@
       "call": "tools.shopify.order_get"
     },
     {
+      "name": "order_tracking_get",
+      "call": "tools.shopify.order_tracking_get"
+    },
+    {
       "name": "refunds_search",
       "call": "tools.shopify.refunds_search"
     },
@@ -34,6 +38,7 @@
   "described": [
     "orders_search",
     "order_get",
+    "order_tracking_get",
     "refunds_search",
     "returns_search",
     "products_search",
@@ -70,6 +75,13 @@ declare const tools: {
      * Get one order by its name as shown in results (for example #1001): id, statuses, total, owed (still unpaid of that total; below 0 the store owes the customer), processedAt, shippedAt (the first shipment; null when nothing has shipped), test (true: a test order, not a real sale), up to 20 lines (sku, title, current and unfulfilled quantity, unitPrice before discounts, unitPricePaid after all of them, rounded), the first 5 refunds (date, note, amount, up to 5 refunded lines with sku, quantity and restock type) and up to 5 returns (name, status, date, up to 5 lines with sku, quantity, unprocessed quantity and reason). moreRefunds: true means the order has refunds these tools can't show. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.
      */
     readonly order_get: (args: {
+      /** The order name as shown in results, for example #1001. */
+      name: string;
+    }) => Promise<unknown>;
+    /**
+     * Track one order by its name as shown in results (for example #1001): its fulfillmentStatus and up to 10 shipments, each with shippedAt, status (SUCCESS is a live shipment; a CANCELLED one never arrives), deliveryStatus (such as IN_TRANSIT, OUT_FOR_DELIVERY or DELIVERED; FULFILLED or MARKED_AS_FULFILLED: marked shipped, with no news from the carrier; LABEL_PRINTED or LABEL_PURCHASED: a label exists but the carrier may not have the parcel yet, so never call it shipped), expectedAt (null when the carrier gave no date, so never guess one) and up to 3 tracking entries (carrier, number). No shipments: nothing has shipped. truncated: true means a number was too long to give and is null, or a name was cut. Returns order: null when no order from the last 60 days has that name: an older order can't be read, so never say it doesn't exist. Customer names, emails, phones and addresses are never available.
+     */
+    readonly order_tracking_get: (args: {
       /** The order name as shown in results, for example #1001. */
       name: string;
     }) => Promise<unknown>;

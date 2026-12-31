@@ -34,12 +34,12 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   const rows = main.locator('[data-ability]')
   const showAll = main.getByRole('button', { name: 'Show all 12', exact: true })
   await showAll.click()
-  await expect(rows).toHaveCount(21)
-  await expect(main.getByRole('heading', { name: 'Reads 9' })).toBeVisible()
+  await expect(rows).toHaveCount(22)
+  await expect(main.getByRole('heading', { name: 'Reads 10' })).toBeVisible()
   await expect(main.getByRole('heading', { name: 'Changes 12' })).toBeVisible()
   /** A level's switch, by its row's or its group's name, and one of its three choices. */
   const choice = (name: string, value: string) => main.getByRole('radiogroup', { name: `Permission for ${name}`, exact: true }).getByRole('radio', { name: value, exact: true })
-  for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns'], ['disputes_search', 'Find chargebacks'], ['analytics_query', 'Read store analytics']]) {
+  for (const [key, title] of [['orders_search', 'Find orders'], ['order_get', 'Open an order'], ['order_tracking_get', 'Track an order'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock'], ['refunds_search', 'Find refunds'], ['returns_search', 'Find returns'], ['disputes_search', 'Find chargebacks'], ['analytics_query', 'Read store analytics']]) {
     await expect(main.locator(`[data-ability="${key}"]`)).toContainText(title)
     // A read is always allowed: the other two can't be picked.
     await expect(choice(title, 'Always allow')).toBeChecked()
@@ -136,7 +136,7 @@ test("Shopify's tool page (desktop): every read and write is listed with its sta
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await main.getByRole('tab', { name: 'Permissions' }).click()
   await showAll.click()
-  await expect(rows).toHaveCount(21)
+  await expect(rows).toHaveCount(22)
   await expect(main.getByRole('radiogroup')).toHaveCount(0)
   await tag.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await expect(tag.locator('[data-limits]')).toBeVisible()

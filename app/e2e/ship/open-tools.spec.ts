@@ -85,7 +85,7 @@ test('S1: Shopify\'s tool page lists every read and change with its state; an Ad
   const showAll = () => main(page).getByRole('button', { name: 'Show all 12', exact: true }).click()
   await showAll()
   const rows = main(page).locator('[data-ability]')
-  await expect(rows).toHaveCount(21)
+  await expect(rows).toHaveCount(22)
   for (const [key, title] of [['orders_search', 'Find orders'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock']]) {
     await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText(title)
     await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
@@ -101,7 +101,7 @@ test('S1: Shopify\'s tool page lists every read and change with its state; an Ad
   await openAs(page, context, 'dana', '#/tools/shopify')
   await permissions()
   await showAll()
-  await expect(rows).toHaveCount(21)
+  await expect(rows).toHaveCount(22)
   await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
   await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/Ask first|Block/)
