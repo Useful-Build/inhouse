@@ -196,9 +196,9 @@ export class Transport {
     // An error answer: the body names the code when it is ours; a 5xx or a page from in front of the Worker is told by status.
     const err = (await k).ErrorBodySchema.safeParse(data)
     if (err.success) {
-      const { code, reason, current } = err.data.error
+      const { code, reason, detail, current } = err.data.error
       if (code === 'unauthorized') this.onSignedOut?.()
-      throw new AgentError(code, MESSAGE[code], { reason, current })
+      throw new AgentError(code, MESSAGE[code], { reason, detail, current })
     }
     const code = CODE_BY_STATUS[res.status] ?? 'unknown'
     throw code === 'unauthorized' ? this.signedOut() : new AgentError(code, MESSAGE[code])

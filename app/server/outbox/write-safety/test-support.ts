@@ -811,6 +811,8 @@ const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: num
   'shopify.order.hold': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'shopify.order.release_hold': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'shopify.order.cancel': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.discount.create': { perDayMax: 50, unitsMax: 50, bulkThreshold: 5, batchMax: 6 },
+  'shopify.discount.end': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
@@ -990,6 +992,9 @@ function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Re
       return 'an order hold no step asks for'
     case 'shopify.order.cancel':
       return 'an order cancel no step asks for'
+    case 'shopify.discount.create':
+    case 'shopify.discount.end':
+      return 'a discount code no step asks for'
     case 'slack.channel.post':
       return 'a Shopify write for a post'
     case 'mcp.tool.call':

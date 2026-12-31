@@ -21,9 +21,9 @@ type Items<T = Record<string, unknown>> = { items: T[]; nextCursor: string | nul
 const orderGetDescription = () => TOOLS.order_get!.tool.description
 
 describe('registration', () => {
-  it('builds in the registry with nine resource_action tools (the last three server only), each description within 1,024 characters', () => {
+  it('builds in the registry with resource_action tools (the last five server only), each description within 1,024 characters', () => {
     const registry = buildRegistry([shopifyConnector])
-    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
+    expect([...registry.tools.keys()]).toEqual(['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'discounts_search', 'figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
     expect([...registry.tools.values()].filter(t => t.audience === 'server').map(t => t.name)).toEqual(['figures_sales_page', 'figures_refunds_page', 'figures_waiting_page', 'stock_sales_page', 'stock_levels_page'])
     for (const t of registry.tools.values()) {
       expect(t.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION)
@@ -31,7 +31,7 @@ describe('registration', () => {
     }
     const listed = listReadTools({ registry, isConfigured: () => true, shopifyFor: () => dataClient({}), nowMs: () => 0 })
     // Without a server scope the server-only tools aren't listed (figures-tools.test.ts has the rest).
-    expect(listed).toHaveLength(7)
+    expect(listed).toHaveLength(8)
     for (const t of listed) expect(t.inputSchema).toMatchObject({ type: 'object', additionalProperties: false })
   })
 

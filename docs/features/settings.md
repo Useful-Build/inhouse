@@ -287,6 +287,17 @@ Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
             server/outbox/routine-grants.test.ts (the routine's permission listed with its name, and removed),
             src/agent/mock.asking.test.ts (the demo's routine permission)
 
+Limits on a new discount code
+  Path:     Plugins -> Connectors -> Shopify -> Permissions -> "Create discount codes" -> "Show limits for Create discount codes", in the product and the demo
+  Selector: `[data-discount-limit="t:discount_uses"]` and `[data-discount-limit="t:discount_days"]`, each a picker named "Most uses of one code" or
+            "Longest a code may last"
+  Expected: an Admin picks the most uses one code may have (100 to 10,000, 1,000 to start with) and how long it may last (7 to 365 days, 90 to
+            start with); each saves at once with a toast ("A new code can last at most 30 days.") and one audit line. A Member reads both. The
+            largest percent is the row's own limit ("Edit limits", 50 to start with). A setting that was reset or isn't on its list is the
+            default, never no limit
+  Covered:  src/screens/tools/page/ShopifyPermissions.test.ts, server/packs/ecommerce-shopify/operations/shopify-discount.test.ts
+  Gaps:     no browser spec picks one
+
 Action limits, on each tool's page
   Path:     Plugins -> Connectors -> Shopify -> Permissions (`#/settings/team-ceiling` opens it), and Slack's page (Where
             Inhouse posts), in the product and the demo: an Admin edits them, a Member reads Shopify's

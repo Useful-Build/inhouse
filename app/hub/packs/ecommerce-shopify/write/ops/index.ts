@@ -1,5 +1,6 @@
 // The hub's Shopify write operations (Stage 1 M3-S1; M3-S2 adds stock and refunds): one line per operation (a shared entry file, plan section 1).
 // Typed by `ShopifyWriteKey`, so a `shopify.` key in `WRITE_OPERATIONS` with no entry here fails the typecheck.
+import { discountCreate, discountEnd } from './discount'
 import { draftOrderCreate } from './draft-order-create'
 import { inventoryReduce } from './inventory-reduce'
 import { inventoryRestock } from './inventory-restock'
@@ -27,6 +28,8 @@ export const SHOPIFY_WRITE_OPS: { readonly [K in ShopifyWriteKey]: PreparedShopi
   'shopify.order.hold': prepared(orderHold),
   'shopify.order.release_hold': prepared(orderReleaseHold),
   'shopify.order.cancel': prepared(orderCancel),
+  'shopify.discount.create': prepared(discountCreate),
+  'shopify.discount.end': prepared(discountEnd),
 }
 
 export const isShopifyWriteKey = (key: string): key is ShopifyWriteKey => Object.hasOwn(SHOPIFY_WRITE_OPS, key)

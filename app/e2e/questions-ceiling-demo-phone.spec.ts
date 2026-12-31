@@ -38,9 +38,9 @@ for (const theme of ['light', 'dark'] as const) {
 
   test(`Shopify actions fit a phone, and a change shows its limits (${theme})`, async ({ page }) => {
     await startDemo(page, '#/settings/team-ceiling', theme)
-    // The page's old address opens Shopify's Permissions: seven reads and thirteen changes, whose limits open under each.
-    await page.locator('main').getByRole('button', { name: 'Show all 13', exact: true }).click()
-    await expect(page.locator('main [data-ability]')).toHaveCount(20)
+    // The page's old address opens Shopify's Permissions: eight reads and fifteen changes, whose limits open under each.
+    await page.locator('main').getByRole('button', { name: 'Show all 15', exact: true }).click()
+    await expect(page.locator('main [data-ability]')).toHaveCount(23)
     await page.locator('main').getByRole('button', { name: 'Show limits for Add tags to orders', exact: true }).click()
     await expect(page.locator('main').getByRole('button', { name: 'Edit limits: Add tags to orders', exact: true })).toBeVisible()
     await fits(page, 'main [data-ability]')

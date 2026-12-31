@@ -346,6 +346,12 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
     agent: 'Tell the person that. For an older order, don’t try again until they say the permission was added. For a newer one, check the order’s id.',
   },
   already_cancelled: { why: 'The order was already cancelled in Shopify.', agent: NOTHING_LEFT },
+  code_exists: { why: 'Shopify already has this code with these terms.', agent: NOTHING_LEFT },
+  code_taken: { why: 'Shopify already has this code with other terms.', agent: 'Read it with discounts_search, tell the person, and propose another code only if they want one.' },
+  end_passed: { why: 'The code’s end date had passed by the time it was approved.', agent: 'Ask the person when it should end now.' },
+  code_missing: { why: 'Shopify has no such discount code now.', agent: 'Tell the person.' },
+  code_ended: { why: 'The code had already ended in Shopify.', agent: NOTHING_LEFT },
+  code_shared: { why: 'The code is one of several on the same discount, and Shopify can only end them all together.', agent: 'Tell the person: it has to be done in Shopify.' },
 }
 
 /**

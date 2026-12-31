@@ -393,7 +393,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
       },
     })
     const facts = outboxFacts({ db: spy, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES, DESK] })
-    const reads = () => seen.filter(q => q.includes('FROM settings') && !q.includes('mas.')).length
+    const reads = () => seen.filter(q => q.includes('value_json, rev FROM settings') && !q.includes('mas.')).length
     const viaSpy = openOutbox({ db, requestId: fresh('spy'), now: () => T0, turnLive: async () => true, schedule: async () => {}, facts })
     const tag = await viaSpy.request(requestCtx({ nowMs: T0 }), { operation: 'shopify.order.tag_add', args: tagArgs(4471) }, { mode: 'tool' })
     expect(tag.outcome).not.toBe('refused')

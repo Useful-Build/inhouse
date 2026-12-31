@@ -13,12 +13,13 @@ import { sha256Hex } from '../../../connections/hash'
 import { EXPIRY_MARGIN_MS, type SyncStore } from '../../../signin/core-shared'
 import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provider'
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
+import { discountDoc, discountFacts, DISCOUNTS_WRITE_SCOPE } from './ops/discount'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
 import type { MutationStep } from './ops/types'
 import { isKnownCurrency } from './ops/money'
 import { ORDER_OUT_OF_REACH } from './ops/types'
 import { refundFacts, refundLookup } from './ops/refund-create'
-import { holdsScope, postMutation, reachesOldOrders, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
+import { holdsScope, postMutation, reachesOldOrders, type LookupDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIFY_WRITE_OPTIONAL_SCOPES, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
 
 /** One Shopify write as the gateway hands it over (`WriteRequest`'s operation, account, expectation and arguments). */
 export type ShopifyWriteInput = {
@@ -216,8 +217,9 @@ export class ShopifyWriteCore {
    * approved store and account status (paused, connectedAtMs), acquires a write token whose grant covers the operation's
    * scope, then re-checks config, the store, the scope and the account status after every awaited step right before each
    * upstream request. An operation with a lookup (a refund) sends that one query first: any way it fails is `sent: 'no'`
-   * (a query changes nothing), and its answer may refuse the write. Then one mutation document, once, with no retry. An
-   * operation with a read-back (a cancel, which Shopify only queues) is settled by reading after an unclear send.
+   * (a query changes nothing), and its answer may refuse the write. Then one mutation document, once, with no retry. A send
+   * with no clear answer is settled by reading: once where the operation has a `confirm`, a few times where it has a
+   * `readBack` (a cancel, which Shopify only queues).
    */
   async run(req: ShopifyWriteInput): Promise<WriteResult> {
     if (!isShopifyWriteKey(req.operation)) return writeErr('unknown_tool', 'no')
@@ -257,7 +259,7 @@ export class ShopifyWriteCore {
       }
       lookupData = looked.data
     }
-    const step = prepared.call.mutation(lookupData, acquired.scopes)
+    const step = prepared.call.mutation(lookupData, acquired.scopes, this.#d.now())
     if (!step.ok) {
       this.#afterRefusal(step.result, acquired.envelope)
       return step.result
@@ -272,8 +274,13 @@ export class ShopifyWriteCore {
     const answer = await postMutation(upstream, configNow, acquired.token, step.doc, this.#d.writeTimeoutMs)
     const outcome = answer.ok ? step.read(answer.data) : answer.result
     this.#afterRefusal(outcome, acquired.envelope)
-    if (step.readBack === undefined || outcome.ok || outcome.sent !== 'unknown') return outcome
-    return (await this.#readBack(req, op.scopes, acquired, upstream, step.readBack)) ?? outcome
+    if (outcome.ok || outcome.sent !== 'unknown') return outcome
+    if (step.readBack) return (await this.#readBack(req, op.scopes, acquired, upstream, step.readBack)) ?? outcome
+    // The send is out and is never sent again: whatever stops the read leaves the answer as it was.
+    if (step.confirm === undefined || (await this.#recheck(req, op.scopes, acquired.scopes))) return outcome
+    const seen = await postMutation(upstream, configNow, acquired.token, step.confirm.doc, this.#d.writeTimeoutMs)
+    const ref = seen.ok ? step.confirm.done(seen.data, this.#d.now()) : null
+    return ref === null ? outcome : { ok: true, value: { ref } }
   }
 
   /**
@@ -407,12 +414,12 @@ export class ShopifyWriteCore {
   /**
    * Stage 1 M3 (card details, #488): what an approval card shows beside the ids (card-facts.ts), read from the store the
    * action is for (`expect.shop`, `expect.connectedAtMs`, checked as a write's are, again before each query). At most three
-   * queries (orders, variants, a refund's lookup), no retry. The customer is asked only when the grant holds `read_customers`; variants
+   * queries (orders, variants, a refund's or a discount code's lookup), no retry. The customer is asked only when the grant holds `read_customers`; variants
    * only when it holds `read_products` or `write_products` (else `variants: null`). Orders or variants that fail or don't read fail the whole
    * answer: the card then shows its ids only. A refund's check that does is left out, and the card says it wasn't checked.
    */
   async cardFacts(req: CardFactsRequest): Promise<HubResult<CardFacts>> {
-    if (req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined) return { ok: true, value: { orders: null, variants: null } }
+    if (req.orderIds.length === 0 && req.variantIds.length === 0 && req.refund === undefined && req.discountCode === undefined) return { ok: true, value: { orders: null, variants: null } }
     const config = this.#d.config()
     if (!config) return err('not_configured', 'shopify_write')
     if (config.shop !== req.expect.shop) return err('connect_stale', 'shop')
@@ -426,10 +433,12 @@ export class ShopifyWriteCore {
     const ring = await this.#d.keyring()
     if (!ring.ok) return err('key_unavailable')
     const upstream = await this.#d.upstream()
-    const acquired = await this.#acquire(ring.ring, config, upstream, [])
+    const acquired = await this.#acquire(ring.ring, config, upstream, req.discountCode === undefined ? [] : [DISCOUNTS_WRITE_SCOPE])
+    // Said on its own, so nobody is asked to approve a code this app can't make or end.
+    if (!acquired.ok && acquired.detail === `missing ${DISCOUNTS_WRITE_SCOPE}`) return { ok: true, value: { orders: null, variants: null, discount: { state: 'no_permission' } } }
     if (!acquired.ok) return err(acquired.code, acquired.detail)
 
-    const ask = async <T>(doc: MutationDoc, read: (data: Record<string, unknown>) => T | null): Promise<HubResult<T>> => {
+    const ask = async <T>(doc: LookupDoc, read: (data: Record<string, unknown>) => T | null): Promise<HubResult<T>> => {
       const blocked = await ready()
       if (blocked) return blocked as HubResult<T>
       const answer = await postMutation(upstream, config, acquired.token, doc, this.#d.writeTimeoutMs)
@@ -455,6 +464,10 @@ export class ShopifyWriteCore {
       const r = await ask(variantsDoc(req.variantIds), d => readVariants(req.variantIds, d))
       if (!r.ok) return r
       variants = r.value
+    }
+    if (req.discountCode !== undefined) {
+      const discount = await ask(discountDoc(req.discountCode), discountFacts)
+      return discount.ok ? { ok: true, value: { orders, variants, discount: discount.value } } : discount
     }
     if (req.refund === undefined) return { ok: true, value: { orders, variants } }
     const asked = req.refund

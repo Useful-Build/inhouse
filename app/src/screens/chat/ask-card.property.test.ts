@@ -113,6 +113,7 @@ describe('words (4)', () => {
     // Nothing changed on a card refused for a pause or the ceiling: the words say why, not that it changed.
     expect(refusalOf(new AgentError('conflict', 'x', { reason: REASON.paused })).text).toBe("Your Inhouse agent is paused. Answer again once it's resumed.")
     expect(refusalOf(new AgentError('conflict', 'x', { reason: OVER_LIMIT })).text).toBe('This is over the limit one approval can cover.')
+    expect(refusalOf(new AgentError('conflict', 'x', { reason: OVER_LIMIT, detail: 'At most 100 uses.' })).text).toBe('At most 100 uses.')
     expect(refusalOf(new Error('boom')).text).toBe('Something went wrong. Try again.')
   })
   test('a count card says it is past an auto-approval limit, which covers a permission and the connected-tools cap', () => {

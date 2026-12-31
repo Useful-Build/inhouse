@@ -48,15 +48,17 @@ const ARGS: Record<ShopifyKey, unknown> = {
   'shopify.order.hold': { orderId: ORDER(9001), reason: 'bad_batch' },
   'shopify.order.release_hold': { orderId: ORDER(9005) },
   'shopify.order.cancel': { orderId: ORDER(9002), reason: 'customer', restock: false },
+  'shopify.discount.create': { code: 'WINTER20', percentOff: 20, endsAt: '2027-01-31T22:59:00Z', usageLimit: 500 },
+  'shopify.discount.end': { code: 'WELCOME10' },
 }
 const KEYS = Object.keys(ARGS) as ShopifyKey[]
 /**
- * A refund, a product setting and an order's hold send their lookup query first, so each makes two GraphQL requests (one
+ * A refund, a product setting, an order's hold and a discount code send their lookup query first, so each makes two GraphQL requests (one
  * write). A cancel also reads the order back after its write, which Shopify only queues: three.
  */
 const REQUESTS: Partial<Record<ShopifyKey, number>> = {
   'shopify.refund.create': 2, 'shopify.product.stop_overselling': 2, 'shopify.product.allow_overselling': 2, 'shopify.product.pause_selling': 2, 'shopify.product.resume_selling': 2,
-  'shopify.order.hold': 2, 'shopify.order.release_hold': 2, 'shopify.order.cancel': 3,
+  'shopify.order.hold': 2, 'shopify.order.release_hold': 2, 'shopify.order.cancel': 3, 'shopify.discount.create': 2, 'shopify.discount.end': 2,
 }
 
 const req = (operation: ShopifyKey, args: unknown = ARGS[operation], overrides: Partial<WriteRequest> = {}): WriteRequest => ({

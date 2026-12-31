@@ -17,7 +17,7 @@ import { codeModeConnector, utcDay } from './route'
 import { DAY_CAP, DAY_CAP_MESSAGE, RUN_CAP, RUN_CAP_MESSAGE } from './caps'
 import type { CodeMode, CodeModeOutcome } from './types'
 
-const STORE_TOOLS = ['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get']
+const STORE_TOOLS = ['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get', 'discounts_search']
 const runScope = (runId: string): CallerScope => ({ kind: 'run', runId, principalId: 'p-1', requestId: 'r-1' })
 const serverScope: CallerScope = { kind: 'server', job: 'morning-check', requestId: 'r-1' }
 const CODE = 'const r = await shop.graphql("{ shop { currencyCode } }"); return r.data'
@@ -56,7 +56,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('code_run: the module', () => {
-  it('registers beside the six with the shopify id, account and scopes', async () => {
+  it('registers beside the reads with the shopify id, account and scopes', async () => {
     const w = world()
     const t = w.deps.registry.tools.get('code_run')!
     expect(t.connector.id).toBe('shopify')
@@ -68,7 +68,7 @@ describe('code_run: the module', () => {
     expect(new Set((await listReadyTools(w.deps)).map(x => x.connector))).toEqual(new Set(['shopify']))
   })
 
-  it('pausing Shopify hides and refuses it with the six; unconfigured lists neither', async () => {
+  it('pausing Shopify hides and refuses it with the reads; unconfigured lists neither', async () => {
     const w = world()
     w.readiness = { ready: false, code: 'paused' }
     expect(await listReadyTools(w.deps)).toEqual([])

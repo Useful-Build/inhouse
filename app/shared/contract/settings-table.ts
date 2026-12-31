@@ -65,6 +65,28 @@ export const STAGES = ['Watch', 'Act', 'Run'] as const
 export const EFFORT_LABELS = ['Low', 'Medium', 'High', 'Extra high', 'Highest'] as const
 export const DAILY_LIMITS = ['10 actions', '25 actions', '50 actions', '100 actions', '200 actions'] as const
 export const RESTOCK_LIMITS = ['25 units', '50 units', '100 units', '250 units', '500 units'] as const
+/**
+ * What a new discount code may have at most, checked before anyone is asked
+ * (server/packs/ecommerce-shopify/operations/shopify-discount.ts): uses in all, and days until it ends. 1,000 uses covers a
+ * newsletter's code for a small store, and a code that leaks out stops there; 90 days is one season's sale.
+ */
+export const DISCOUNT_USES = ['100', '250', '500', '1,000', '2,500', '5,000', '10,000'] as const
+export const DISCOUNT_DAYS = ['7 days', '14 days', '30 days', '60 days', '90 days', '180 days', '365 days'] as const
+export const DISCOUNT_USES_SETTING = 't:discount_uses'
+export const DISCOUNT_DAYS_SETTING = 't:discount_days'
+/** The most uses any code Inhouse makes may have, whatever the setting. */
+export const DISCOUNT_USES_MAX = 10_000
+export type DiscountLimits = { usesMax: number; daysMax: number }
+const listed = <T extends string>(list: readonly T[], stored: unknown, otherwise: NoInfer<T>): T => list.find(x => x === stored) ?? otherwise
+/** The two as Settings shows them: the default where one was never set, was reset or isn't one of its list. */
+export const discountChoices = (settings: Readonly<Record<string, unknown>>) => ({
+  uses: listed(DISCOUNT_USES, settings[DISCOUNT_USES_SETTING], '1,000'),
+  days: listed(DISCOUNT_DAYS, settings[DISCOUNT_DAYS_SETTING], '90 days'),
+})
+export function discountLimits(settings: Readonly<Record<string, unknown>>): DiscountLimits {
+  const { uses, days } = discountChoices(settings)
+  return { usesMax: Number(uses.replace(',', '')), daysMax: Number.parseInt(days, 10) }
+}
 /** How many agent steps one turn may take (`t:max_turns`, p3-design 4.9). */
 export const MAX_TURNS = ['10', '25', '50', '100'] as const
 /** `t:max_turns` when unset. A person's turn that reaches it carries on as a long job, so a high cap costs no stop. */
@@ -232,6 +254,9 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   // (route 10). Unset, empty or a reset: it reads every connected tool (`checkToolsOff`). The names are ours, so it's
   // logged as it is.
   't:check_off': safe('brand', { t: 'checktools' }),
+  // The limits on a new discount code, an Admin's (route 10).
+  [DISCOUNT_USES_SETTING]: safe('brand', oneOf(DISCOUNT_USES)),
+  [DISCOUNT_DAYS_SETTING]: safe('brand', oneOf(DISCOUNT_DAYS)),
   // technical
   'stage': safe('technical', oneOf(STAGES)),
   // Free text until the server holds a closed list of model mode labels (a later phase makes it an enum): redacted in the log.

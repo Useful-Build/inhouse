@@ -28,6 +28,10 @@
     {
       "name": "inventory_levels_get",
       "call": "tools.shopify.inventory_levels_get"
+    },
+    {
+      "name": "discounts_search",
+      "call": "tools.shopify.discounts_search"
     }
   ],
   "more": 0
@@ -42,7 +46,8 @@
     "refunds_search",
     "returns_search",
     "products_search",
-    "inventory_levels_get"
+    "inventory_levels_get",
+    "discounts_search"
   ],
   "missing": [],
   "more": 0
@@ -136,6 +141,19 @@ declare const tools: {
     readonly inventory_levels_get: (args: {
       /** The exact SKU (case-sensitive). Find one with products_search first. */
       sku: string;
+    }) => Promise<unknown>;
+    /**
+     * List the store's discount codes, newest first. The store hasn't given Inhouse the read_discounts permission yet, so this answers nothing until an Admin adds it to Inhouse's Shopify app: tell the person that. Filters (all optional): status (active, scheduled, ended) and code (one code in full; on its own, an empty list means the store doesn't have it). Returns at most 'first' codes (1 to 20, default 10) and nextCursor; pass it as 'after' with the same filters for the next page. Each: code, status, kind (percent, amount, buy_x_get_y, free_shipping, app), percentOff or amountOff in minor units, startsAt, endsAt (null: no end), uses so far (it can run a little behind the orders), usageLimit in all (null: no limit), oncePerCustomer and moreCodes (how many other codes share the same discount and end with it). Automatic discounts, which need no code, aren't in it. Which customers a code is for is never available.
+     */
+    readonly discounts_search: (args?: {
+      /** Only codes in this state. */
+      status?: "active" | "scheduled" | "ended";
+      /** One code, in full; upper or lower case. */
+      code?: string;
+      /** Codes per page, 1 to 20 (default 10). */
+      first?: number;
+      /** nextCursor from the previous page, with the same filters. */
+      after?: string;
     }) => Promise<unknown>;
   };
 };

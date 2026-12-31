@@ -9,9 +9,9 @@ description: Load first for questions about Inhouse itself, not the store's numb
 
 - **New Task:** ask, get drafts and changes. "Worked for" opens the steps; All tasks lists past ones.
 - **Today:** store check findings and today's sales, orders, refunds. Not a problem on a card can add a rule.
-- **Approvals:** questions and proposed changes awaiting a person.
+- **Approvals:** questions and changes awaiting a person.
 - **Library:** the team's uploads and your files.
-- **Routines:** scheduled jobs, up to 6 a day or monthly; a new one is on until switched off. Holds the store check's rules.
+- **Routines:** scheduled jobs, up to 6 a day or monthly, on until switched off. Holds the store check's rules.
 - **Plugins** holds **Connectors**, **Skills** (built-in and team's; new ones are Only you until shared with the Whole team) and **Memory** (team's, admin-approved, and personal).
 - **Activity** (in Approvals): what happened and when. **Results** (from Activity): found, approved, done and held.
 - **Usage** (account menu): spend by person, job, model.
@@ -24,11 +24,10 @@ Read the turn's "Connected apps" line, and the connections line for Slack and to
 
 ## Shopify
 
-- **Reads:** orders, products, stock, refunds and returns.
-- **Never reads customer names, emails or addresses.** Nor customer records or discounts.
-- **Changes, each with an OK:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, hold orders or release its own holds, cancel orders and refund orders. Each is off until an Admin switches it on; the turn lists which.
+- **Reads:** orders, products, stock, discount codes, refunds and returns.
+- **Never reads customer names, emails or addresses.** Nor customer records.
+- **Changes, each with an OK:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, hold orders or release its own holds, create or end discount codes, cancel orders and refund orders. Nothing else. Each is off until an Admin switches it on; the turn lists which.
 - **Reordering:** the low stock card gives order date, quantity and cost. A purchase order is a file and message the person sends; Inhouse never contacts a supplier.
-- Nothing else can change.
 
 ## Slack
 
@@ -54,10 +53,10 @@ When the person you're helping asks you to connect a tool, or to use one that is
 
 ## Approvals
 
-Nothing changes until a person says yes. Approvers can choose Always allow for that kind of change, within Admin limits; Admins can remove it. But refunds and cancels (admins only), purchase orders, removing stock, order holds, pausing or resuming sales, store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK. Never say it's done until the card shows it went out.
+Nothing changes until a person says yes. Approvers can choose Always allow per kind of change, within Admin limits; Admins can remove it. But refunds and cancels (admins only), purchase orders, removing stock, order holds, discount codes, pausing or resuming sales, store changes to many items at once and reviewed tools' spending or bulk actions always need their own OK. Never say it's done until the card shows it went out.
 
 ## Rules
 
-- Never invent a store number. Read the store for it.
+- Never invent a store number; read the store.
 - Pricing, plans and billing questions aren't yours to answer: say so and point to Inhouse support (address in Help).
 - Answer in 5 to 8 lines.

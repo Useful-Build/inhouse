@@ -82,17 +82,17 @@ test('S1: Shopify\'s tool page lists every read and change with its state; an Ad
   await openAs(page, context, 'admin', '#/tools/shopify')
   const permissions = () => main(page).getByRole('tab', { name: 'Permissions', exact: true }).click()
   await permissions()
-  const showAll = () => main(page).getByRole('button', { name: 'Show all 13', exact: true }).click()
+  const showAll = () => main(page).getByRole('button', { name: 'Show all 15', exact: true }).click()
   await showAll()
   const rows = main(page).locator('[data-ability]')
-  await expect(rows).toHaveCount(20)
+  await expect(rows).toHaveCount(23)
   for (const [key, title] of [['orders_search', 'Find orders'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock']]) {
     await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText(title)
     await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('radio', { name: 'Always allow', checked: true })).toBeVisible()
     await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('radio', { name: 'Block' })).toBeDisabled()
   }
-  // Each of the thirteen changes has its own level and a way to its limits.
-  await expect(rows.getByRole('button', { name: /^Show limits for / })).toHaveCount(13)
+  // Each of the fifteen changes has its own level and a way to its limits.
+  await expect(rows.getByRole('button', { name: /^Show limits for / })).toHaveCount(15)
   await expect(main(page).getByRole('radiogroup', { name: 'Permission for Add tags to orders', exact: true })).toBeVisible()
   await rows.getByRole('button', { name: 'Show limits for Add tags to orders' }).click()
   await expect(main(page).getByRole('button', { name: 'Edit limits: Add tags to orders' })).toBeVisible()
@@ -101,7 +101,7 @@ test('S1: Shopify\'s tool page lists every read and change with its state; an Ad
   await openAs(page, context, 'dana', '#/tools/shopify')
   await permissions()
   await showAll()
-  await expect(rows).toHaveCount(20)
+  await expect(rows).toHaveCount(23)
   await expect(main(page).getByRole('radiogroup')).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
   await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/Ask first|Block/)

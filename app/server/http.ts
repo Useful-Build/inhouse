@@ -16,9 +16,10 @@ const STATUS: Record<AgentErrorCode, number> = {
 }
 
 /** An error answer. `reason` and `current` only where section 4 lists them; never a detail of why auth failed. */
-export function apiError(code: AgentErrorCode, extra: { reason?: string; current?: unknown; headers?: HeadersInit } = {}): Response {
-  const error: { code: AgentErrorCode; reason?: string; current?: unknown } = { code }
+export function apiError(code: AgentErrorCode, extra: { reason?: string; detail?: string; current?: unknown; headers?: HeadersInit } = {}): Response {
+  const error: { code: AgentErrorCode; reason?: string; detail?: string; current?: unknown } = { code }
   if (extra.reason !== undefined) error.reason = extra.reason
+  if (extra.detail !== undefined) error.detail = extra.detail
   if (extra.current !== undefined) error.current = extra.current
   const headers = new Headers(extra.headers)
   headers.set('Content-Type', 'application/json; charset=utf-8')
