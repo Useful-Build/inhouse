@@ -19,10 +19,13 @@ let fx: McpFixtures
 let deps: SdkDeps
 /** How many requests for each method the plant held (never answered). */
 let held: Record<string, number>
+/** Called as the hub gives a held request up, before it hears of it. */
+let gaveUp: () => void
 
 beforeEach(() => {
   fx = fixtures()
   held = {}
+  gaveUp = () => {}
   deps = { upstream: fx.fetch, now: () => 1_000_000, eras: new EraCache(), timeoutMs: DEADLINE }
 })
 
@@ -40,10 +43,26 @@ function hanging(method: string, times = 1): Upstream {
     const rpc = await rpcOf(req)
     if (rpc === method && (held[method] ?? 0) < times) {
       held[method] = (held[method] ?? 0) + 1
-      return new Promise<Response>((_, reject) => req.signal.addEventListener('abort', () => reject(req.signal.reason), { once: true }))
+      return new Promise<Response>((_, reject) => req.signal.addEventListener('abort', () => {
+        gaveUp()
+        reject(req.signal.reason)
+      }, { once: true }))
     }
     return fx.fetch(req)
   }
+}
+
+/**
+ * The hub's clock (`Date.now`) in the test's hands: it stands still, and each held request the hub gives up takes `ms`
+ * of it. What a budget has left after a held request is the budget less a clock reading, and a real clock doesn't read
+ * what the request's timer was set to: a timer runs on another clock (monotonic, in whole milliseconds), so by
+ * `Date.now` it can fire a millisecond before its delay has passed (some 2 in 100 do), and the wall clock can be set
+ * back under it. The timers themselves stay real.
+ */
+function holdsTake(ms: number): void {
+  let now = 1_000_000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  gaveUp = () => { now += ms }
 }
 
 /** Answers the first `times` requests for `method` with `status` and no body; the rest go through. */
@@ -141,21 +160,25 @@ describe('what is never started again', () => {
 
   it("a script's read whose budget the hung attempt spent: no second attempt", async () => {
     const url = `${MODERN}/open/mcp`
+    holdsTake(FIRST)
     const out = await sdkCallTool({ ...deps, upstream: hanging('server/discover', 2) }, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read', budget: { bytes: 1_000_000, ms: FIRST } })
     expect(out).toMatchObject({ kind: 'error', sent: 'no' })
     expect(held['server/discover']).toBe(1)
+    // Nothing more was tried, not even a request refused before it left: the held probe is all its record has.
+    expect(out.wire.map(e => [e.rpc, e.fate, e.answer])).toEqual([['server/discover', 'sent', 'lost']])
   })
 
   it("a script's read with budget left: the second attempt gets only what the first left", async () => {
     const url = `${MODERN}/open/mcp`
     const budget = { bytes: 1_000_000, ms: FIRST + 300 }
+    holdsTake(FIRST)
     const { out, delays } = await withDeadlines(() => sdkCallTool({ ...deps, upstream: hanging('server/discover', 2) }, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read', budget }))
     expect(out).toMatchObject({ kind: 'error', sent: 'no' })
     expect(held['server/discover']).toBe(2)
-    // The second probe's deadline is what the budget had left after the first (at most 300 ms), never the rest's share.
+    // The second probe's deadline is what the budget had left after the first, to the millisecond, never the rest's share.
     expect(delays).toContain(FIRST)
+    expect(delays).toContain(budget.ms - FIRST)
     expect(delays).not.toContain(DEADLINE - FIRST)
-    expect(delays.some(ms => ms > 0 && ms <= budget.ms - FIRST)).toBe(true)
   })
 })
 
