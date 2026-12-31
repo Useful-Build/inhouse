@@ -25,8 +25,9 @@ const GOLDENS = import.meta.glob<string>('./goldens/*', { query: '?raw', import:
 
 /**
  * The golden's own line break, put after each sentence of a text: one description was one line of up to 3,000
- * characters, so two changes to two of its sentences could never be merged. The mark ends each line a break was put
- * on, so the text reads back exactly (`unbroken`) and every byte is held as before.
+ * characters, so a change of one word showed as the whole description, and two changes to it never merged. With a
+ * sentence a line, git merges two changes unless they are to the same sentence or to two next to each other. The mark
+ * ends each line a break was put on, so the text reads back exactly (`unbroken`) and every byte is held as before.
  */
 const BREAK = '\u21a9'
 function broken(text: string): string {
