@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { AgentError, type ConnectionDetail, type DetectAnswer } from '../../../agent/types'
 import { SEES_AS_ONE_LINE } from '../../../../shared/catalog'
-import { LIBRARY_NOTE } from '../page/view'
+import { PERSONAL_NOTE } from '../page/view'
 
 const fake = vi.hoisted(() => ({ detect: vi.fn(), prepare: vi.fn(), startSignIn: vi.fn(), retry: vi.fn(), leave: vi.fn() }))
 // One object, as a store's snapshot is: a new one per read would never settle.
@@ -92,7 +92,7 @@ describe('who uses it', () => {
     // Open to change on the found connector, until the connection is made.
     expect(picked()).toBe('Whole team')
     expect(text()).not.toContain('Only your tasks and routines can use it.')
-    expect(text()).not.toContain(LIBRARY_NOTE)
+    expect(text()).not.toContain(PERSONAL_NOTE)
     await press('Sign in to Kestreldesk')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.prepare.mock.calls[0]![0]).not.toHaveProperty('personal')
@@ -105,7 +105,8 @@ describe('who uses it', () => {
     await press('Just me')
     expect(picked()).toBe('Just me')
     expect(text()).toContain('Only your tasks and routines can use it.')
-    expect(text()).toContain(LIBRARY_NOTE)
+    expect(text()).toContain(PERSONAL_NOTE)
+    expect(text()).toContain('Admins can see the changes Inhouse asks to make in it.')
     await press('Sign in to Kestreldesk')
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: expect.stringMatching(/^kestreldesk[a-z0-9]{4}$/), personal: true })
     // Made: the choice is gone (it can't change now).
@@ -124,7 +125,7 @@ describe('who uses it', () => {
     expect(text()).toContain(SEES_AS_ONE_LINE)
     await press('Just me')
     expect(text()).not.toContain(SEES_AS_ONE_LINE)
-    expect(text()).toContain(LIBRARY_NOTE)
+    expect(text()).toContain(PERSONAL_NOTE)
     await press('Sign in to Notion')
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ slug: expect.stringMatching(/^notion[a-z0-9]{4}$/), personal: true })
@@ -135,7 +136,7 @@ describe('who uses it', () => {
     await check()
     await press('Just me')
     await press('Whole team')
-    expect(text()).not.toContain(LIBRARY_NOTE)
+    expect(text()).not.toContain(PERSONAL_NOTE)
   })
 
   test('a retried Just me prepare sends the same slug, and a taken-slug refusal draws a new one', async () => {

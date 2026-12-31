@@ -416,7 +416,7 @@ Today: what to reorder (the low stock card, supply facts and the agent's supply 
             until a store check reads the stock again. `supply_save` keeps what a
             person said for up to 200 products by SKU, or for every product of one supplier, all of a call or none. It
             refuses a value that isn't a positive whole number or a price in the shop's currency, a SKU nobody sold or that
-            two products share, and a routine. When a save replaces values saved before, its answer lists them (the product,
+            two products share, and a routine. It is refused in a chat that read a customer's details. When a save replaces values saved before, its answer lists them (the product,
             the old value, who set it and when; 200 products at most, those with their own terms first, then a count), and
             `supply_get` says who set each saved fact and when. A save is one Activity line under the person's name, needs no approval, and
             updates the rule counts and works today's card out again. If no order is due, the card leaves Today and

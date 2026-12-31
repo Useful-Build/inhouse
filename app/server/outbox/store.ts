@@ -32,7 +32,7 @@ import { alreadyWaiting, collect, collectingItems, noWaitingDup, oneCallBatch, o
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import { onCeiling } from './operations/types.ts'
 import {
-  ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, dropKept, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
+  ANSWERER, actionLine, both, butNot, CHAT_NOT_DELETED, discountKept, dropKept, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
   unreleasedUse, type Exists,
 } from './sql.ts'
 import { insertAction } from './insert.ts'
@@ -95,11 +95,11 @@ export const mayView = (row: Pick<OutboxActionRow, 'asked_by' | 'approver'>, v: 
   v.role === 'admin' || row.asked_by === v.memberId || row.approver === v.memberId
 
 /**
- * The row's units and price drop are within the ceiling and the brand's limit now. An approval past
- * either (lowered since the card was made) is refused at the answer; a missing row is the claim's `over_ceiling`.
+ * The row's units, price drop and discount are within the ceiling and the brand's limits now. An approval past one (lowered
+ * since the card was made) is refused at the answer; a missing row is the claim's `over_ceiling`. One parameter, the time.
  */
-const WITHIN_UNITS_MAX = `(NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = outbox_actions.operation
-  AND outbox_actions.units > pc.units_max) AND ${dropKept('outbox_actions')})`
+const WITHIN_LIMITS = `(NOT EXISTS (SELECT 1 FROM permission_ceiling pc WHERE pc.operation = outbox_actions.operation
+  AND outbox_actions.units > pc.units_max) AND ${dropKept('outbox_actions')} AND ${discountKept('outbox_actions')})`
 
 /** Stage 1 M3-X (N25): who may undo an approval in its hold: the approver, or for an admins card the admin who approved it. */
 const UNDOER = "(CASE WHEN approver_kind = 'admins' THEN approved_by = ? ELSE approver = ? END)"
@@ -259,8 +259,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
            updated_at_ms = ?, stamp = ?
          WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND expires_at_ms > ? AND ${kindSql}
            AND ${mayDo('?', entry.memberMay, mcp ? membersApproveSql('outbox_actions') : undefined)}
-           AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${ceiled ? ` AND ${WITHIN_UNITS_MAX}` : ''}`,
-        actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
+           AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${ceiled ? ` AND ${WITHIN_LIMITS}` : ''}`,
+        actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId, ...(ceiled ? [nowMs] : []),
       )
       : stmt(
         `UPDATE outbox_actions SET state = 'denied', rev = rev + 1, change_note = ?, change_note_by = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?
@@ -335,7 +335,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     if (after.expires_at_ms <= nowMs) return refusal('conflict')
     if (await chatDeleted(after.chat_id)) return refusal('conflict')
     if (approving && !(await gateOpen())) return refusal('conflict', 'paused')
-    if (approving && ceiled && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_UNITS_MAX}`, actionId))) !== null) {
+    if (approving && ceiled && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_LIMITS}`, actionId, nowMs))) !== null) {
       return refusal('conflict', 'over_limit')
     }
     return refusal('forbidden')

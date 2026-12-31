@@ -77,12 +77,17 @@ Approvals: a card in its Slack thread (product)
             A connected tool's call done only in part says which part went out and which didn't, in the app too. A card
             whose message time wasn't saved loses its buttons when someone next presses it.
             An order is named as the store does (#1042), by its id only when its name isn't known.
+            A waiting card past a limit follows the app's card: it says why it can't be approved as it is and has no Approve,
+            only No, Change something and "Open in Inhouse". A card sent back to wait says why too. An Approve drawn before
+            the limit was lowered approves nothing, and whoever presses it is told why, privately.
   Covered:  server/slack/cards.test.ts (a double click, an outdated card, a Member on an Admin's card, an unlinked person,
-            a refund), server/do/brand-agent/asks.test.ts
+            a refund, a card, a list and a fix past a limit and back within it), server/do/brand-agent/asks.test.ts
   Gaps:     a card whose post Slack took but whose answer was lost is found by its buttons before another is posted, or once its change ends; a card
             that has only an "open in Inhouse" link (a refund, a spend) has no button to find, so it isn't updated, and
             nothing can be approved from it; a lost card is looked for in its thread's last 30 messages only, so an older
-            one keeps its buttons until someone presses one.
+            one keeps its buttons until someone presses one. Changing a limit doesn't redraw the cards already in Slack: one
+            drawn before keeps its Approve (a press is refused with why), and one drawn without it gets it back only when it's
+            next drawn, so until then it's approved in Inhouse.
 
 Approvals: Slack posts follow the post card (demo)
   Path:     Approvals -> the payout or the stuck order -> Approve and post; Slack's page > Where Inhouse posts; Pause
@@ -153,9 +158,11 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             (Always allow first when the server nudges it), an exact one Approve and No, each with Change something before its No
             (the next entry); an approval goes out at once
             from here as from its chat, with no countdown and no Undo (#1570: "It's going out now."), "Needs a check"
-            offers It went out and It didn't go out to its approver or an admin; a card past the largest price drop or the largest
-            single call (lowered since it was made) says it can't be approved as it is and offers only Change something and No, a whole fix with such
-            a step too, and it can be approved again once the limit is raised; an admin sees a member's card's facts
+            offers It went out and It didn't go out to its approver or an admin; a card past the largest price drop, a discount
+            code's limits or the largest single call (lowered since it was made) says it can't be approved as it is and offers only Change something and No, a whole fix with such
+            a step or one whose action was switched off too, and it can be approved again once the limit is raised or the action is on. The largest single call counts the whole of a call:
+            one split into an item each is read by their sum, before the yes, at the yes and before each item goes out, and so is what's
+            left of one that stopped partway; calls that joined one card are each read by their own; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
             the card was read at (once, however often it's clicked), shows the card after it and a toast, and keeps
             focus on the card's title (on Approvals the line over the next request, above); a conflict shows the card as it is now with "This changed before your answer
@@ -439,13 +446,15 @@ Approvals: change prices, product text and a collection's products
             is.", offers no Approve, and nothing goes out. Right before it goes out the store is read again, and
             nothing is sent when a price, a text or the collection isn't what the card showed; a collection that
             rules, other collections or an app fill, even in part, is refused with that reason. Prices go out product by product: when a later one stops, the card says
-            how many went out. Shopify finishes a collection change a moment later, so it reads as sent only once its job
+            how many went out. A limit on products lowered under a card's count works the same way: the card offers no Approve, and an approved
+            one stops before its next product, the rest waiting on a card that says it's over the limit. Shopify finishes a collection change a moment later, so it reads as sent only once its job
             is read back as done; until then the card says it isn't clear whether it went through, and the agent reads the
             collection to find out. New scripts, styles, frames, forms and invisible characters in a text are refused
   Covered:  hub/outbox-entry/shopify-catalog.test.ts (old and new values, a moved value, the job read back and left
             unfinished, a part sent, each kind of collection that is refused), server/packs/ecommerce-shopify/operations/shopify-catalog.test.ts (the cards, the 25
             and 50 caps, the refused drop, the compare-at note), server/outbox/price-cards.test.ts (25 products split and sent, the
-            100 rows, a limit lowered while a card waits, after its approval and during its send), shared/packs/ecommerce-shopify/product-text.test.ts,
+            100 rows, a largest drop or a limit on products lowered while a card waits, after its approval and during its send), server/outbox/batch/batch.test.ts
+            (a limit lowered once the first item went out, a card of a split call's rest and others), shared/packs/ecommerce-shopify/product-text.test.ts,
             src/screens/chat/item-detail.test.ts, src/screens/tools/page/ShopifyPermissions.test.ts (the price drop),
             server/outbox/demo-parity.test.ts
   Gaps:     Shopify takes no compare-and-swap here, so a change in the moment between the last read and the write isn't
@@ -462,17 +471,20 @@ Approvals: create and end a discount code
             customer.", "It doesn’t combine with other discounts." and "No customer is told." The percent is whole; an end date and
             a limit on uses are always needed, and a code is once per customer unless the person says otherwise. Past the brand's
             limits (50 percent, 1,000 uses and 90 days unless an Admin changed them, see "Limits on a new discount code" in settings.md)
-            it's refused before anyone is asked, and the agent reads the limit; a yes to a card past a limit lowered since is refused with
-            the limit as it is now, and No still works. The card says Shopify has no such code yet, or that it couldn't be asked. "End discount code “WELCOME10”" shows how much it's used and
+            it's refused before anyone is asked, and the agent reads the limit. Uses and days are read again on the waiting card, at the yes and right before
+            the code goes out, as the percent is: past a limit lowered since, the card names it ("A new discount code can be used at most 100 times in all, so this can’t be
+            approved as it is."), offers no Approve and No still works; a code already approved isn't sent and its card waits again, or in a whole fix
+            that has started it's withdrawn. The card says Shopify has no such code yet, or that it couldn't be asked. "End discount code “WELCOME10”" shows how much it's used and
             its terms ("Used 214 of 1,000 times. Active, 10% off, ends 31 Jan 2027 (UTC).") and says it can be turned on again in Shopify. Each is an
             exact card every time, never under "Always allow", an Admin's own included. The store is read before the card: a code that exists
             (in any case), one to end that is missing, has ended or shares its discount with other codes, and a write app without the
             write_discounts permission are all refused with why, and nobody is asked. It's read again right before it goes out. When Shopify's
             answer to the change never came, the code is read once: it's done only when the store shows exactly what was approved, else the card
             needs a check, and it's never sent twice
-  Covered:  server/packs/ecommerce-shopify/operations/shopify-discount.test.ts (the limits, the card, what is refused before it),
+  Covered:  server/packs/ecommerce-shopify/operations/shopify-discount.test.ts (the limits, the card, what is refused before it, a limit lowered before,
+            during and after the yes), server/outbox/group/group.test.ts and server/outbox/group/run.test.ts (the same for a step of a whole fix),
             hub/outbox-entry/shopify-discount.test.ts (the terms sent, a code that exists, an answer that never came, the permission)
-  Gaps:     a limit lowered in the moments between the yes and the send is checked again for the percent only; a code takes a percent off
+  Gaps:     a code takes a percent off
             everything only: no amount off, no chosen products or customers; a code that ended can't be turned on again from Inhouse;
             Shopify's count of uses can run a little behind the orders
 
@@ -988,7 +1000,8 @@ Approvals and chat: a whole fix on one card (product and demo)
             for some of its orders isn't done either, whatever a person says of the unclear ones: it names which went out.
             In a batch step the item list marks each such item `partDone`, so the others can still be settled either way. An Admin or the approver settles an unclear step by the
             step's own id, which starts nothing again
-            A pause, an operation switched off, an approver who may no longer approve or 10 minutes without a start sends
+            While it waits, a step whose action an Admin switched off says so on the card ("A step here is turned off now, so this can’t be approved as it
+            is."), with no Approve until it is on again. A pause, an operation switched off, a limit lowered under a step, an approver who may no longer approve or 10 minutes without a start sends
             the whole card back to wait while no step has started; once one has, even a step of many records that hasn't sent
             its first, the steps left are withdrawn. A deleted
             task, an asker who left, a changed store or one step's connection removed withdraws what's left either way. The

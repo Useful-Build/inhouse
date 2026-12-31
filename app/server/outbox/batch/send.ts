@@ -1,13 +1,13 @@
 // A batch's send (Stage 1 M3-B, N22), inside the same `outbox-send:<id>` task as a single action (dispatch.ts hands a
 // batch row here). Its steps:
 //  1. After the hold the batch is claimed once (`approved` to `sending`, all of N11: the gate at the approval's epoch and
-//     the object's pause generation, the hold, the approval's age, and the whole `claimGuardSql` with the largest item's
-//     records and units, since `units_max` bounds one call; a grant-backed batch's call is the whole batch). Refused: it
+//     the object's pause generation, the hold, the approval's age, and the whole `claimGuardSql` with the largest call's
+//     records and units, since `units_max` bounds one call: a call split into items is their sum). Refused: it
 //     lapses back to waiting, or is withdrawn, as M2.
 //  2. Then the items, in order. A pass stops after 20 items or 10 s, whichever is first, and runs again 1 s later. Each:
 //     a. the item's claim: one conditional update `pending` to `sending` whose WHERE is the batch still `sending`, the
 //        item within `approved_upto` and past its `not_before_ms`, the gate checks, the chat kept, the shop kept, and the
-//        whole `claimGuardSql` over the batch with the item's own records and units (a grant-backed batch's: the call's),
+//        whole `claimGuardSql` over the batch with the records and units of the item's whole call,
 //        the grant's use for `(id, approved_rev)` among it. A revoke that commits before an item's claim wins;
 //     b. the permit: the object's pause flag and generation read again, no await before the hub call;
 //     c. one hub call: `item: { n, of }`, `requestId = <id>:<n>`, `idempotencyKey = <id>:<n>`, the account generation and,
@@ -46,7 +46,7 @@ import { chatClosed } from '../exists.ts'
 import { withdrawLapsed } from '../fix-set-aside.ts'
 import { APPROVAL_AGE_FROM, cardIdOf, EARLIER_STEPS_DONE } from '../group/sql.ts'
 import { notifyLapsed, stopRestStmts } from '../group/stop.ts'
-import { actionLine, both, butNot, dropKept, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
+import { actionLine, both, butNot, dropKept, largestCall, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
 import type { Exists, LapseReason } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
@@ -81,34 +81,33 @@ const GATE_AT_EPOCH = `EXISTS (SELECT 1 FROM outbox_gate gt WHERE gt.id = 1 AND 
   AND gt.epoch = outbox_actions.approved_epoch AND gt.do_gen = ?)`
 
 /**
- * The units and records the guard sees for a batch (SQL over `b`, `item` the one call's own when it isn't the whole
- * batch). A grant-backed batch is one call split per order (`oneCallBatch`): the call's are the batch row's, so the
- * grant's `units_max` and the bulk threshold see the whole call, never one order. Any other batch is many calls.
+ * The units and records the guard sees for a batch, over the items its approval covers (sql.ts `largestCall`), and the rows
+ * they are read from: its largest call's at the batch's claim, and at an item's (`i`) those of the call it is of. So one
+ * large call that joined a card never stops the small ones beside it, and the rest of a call split into items still counts
+ * as the whole of it.
  */
-const callCounts = (item: { units: string; records: string }) =>
-  `CASE WHEN b.grant_id IS NOT NULL THEN b.units ELSE ${item.units} END AS units,
-     CASE WHEN b.grant_id IS NOT NULL THEN b.records ELSE ${item.records} END AS records`
+const countsOf = (items = '') => (['units', 'records'] as const).map(c => `${largestCall(c, 'b.id', `ci.n <= b.approved_upto${items}`)} AS ${c}`).join(', ')
+const CALLED = {
+  batch: { counts: countsOf(), from: 'WHERE b.id = ?' },
+  item: { counts: countsOf(' AND ci.tool_use_id IS i.tool_use_id'), from: 'JOIN outbox_items i ON i.action_id = b.id WHERE b.id = ? AND i.item_id = ?' },
+}
 
-/** A row's units and records as the guard saw them at a refused claim (`callCounts`, for `whyRefused`). */
-const asCalled = (batch: OutboxActionRow, call: { units: number; records: number }): { units: number; records: number } =>
-  (batch.grant_id !== null ? { units: batch.units, records: batch.records } : { units: call.units, records: call.records })
+/** A batch, or one item of it, with the units and records the guard saw at its refused claim: the claim's own SQL, so `whyRefused` can't read others. */
+async function asCalled(db: D1Database, batch: OutboxActionRow, itemId?: string): Promise<OutboxActionRow> {
+  const { counts, from } = itemId === undefined ? CALLED.batch : CALLED.item
+  const call = await first<{ units: number | null; records: number | null }>(db, stmt(`SELECT ${counts} FROM outbox_actions b ${from}`, batch.id, ...(itemId === undefined ? [] : [itemId])))
+  return { ...batch, units: call?.units ?? batch.units, records: call?.records ?? batch.records }
+}
 
-/**
- * Step 1, the batch's claim. The guard sees the largest item's units and records: `units_max` bounds one call (an item),
- * never the batch's total; the claim of each item checks its own again. A grant-backed batch's call is the whole batch.
- */
+/** Step 1, the batch's claim: `units_max` bounds one call, never the batch's total; the claim of each item checks its own call again. */
 export function batchClaimStmt(p: { actionId: string; nowMs: number; pauseGen: number; stamp: string }): Stmt {
   const guard = claimGuardSql('ba')
-  const counts = callCounts({
-    units: '(SELECT MAX(i.units) FROM outbox_items i WHERE i.action_id = b.id AND i.n <= b.approved_upto)',
-    records: '(SELECT MAX(i.records) FROM outbox_items i WHERE i.action_id = b.id AND i.n <= b.approved_upto)',
-  })
   // Before the claim, the approved revision is the row's own: the guard's `rev` is `approved_rev`.
   return stmt(
     `UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = attempt + 1, claimed_at_ms = ?, updated_at_ms = ?, stamp = ?
      WHERE id = ? AND kind = 'batch' AND state = 'approved' AND approved_rev = rev AND approved_upto IS NOT NULL AND send_at_ms <= ? AND ? < ${APPROVAL_AGE_FROM}
        AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${dropKept('outbox_actions')} AND ${EARLIER_STEPS_DONE}
-       AND EXISTS (SELECT 1 FROM (${guardFrom(counts, 'WHERE b.id = ?')}) AS ba WHERE ${guard.sql})`,
+       AND EXISTS (SELECT 1 FROM (${guardFrom(CALLED.batch.counts, CALLED.batch.from)}) AS ba WHERE ${guard.sql})`,
     p.nowMs, p.nowMs, p.stamp, p.actionId, p.nowMs, p.nowMs - timing().approvalMaxAgeMs, p.pauseGen, p.actionId, ...(guard.params as SqlValue[]),
   )
 }
@@ -121,20 +120,20 @@ export function itemClaimStmt(p: { actionId: string; itemId: string; nowMs: numb
      WHERE item_id = ? AND action_id = ? AND state = 'pending' AND (not_before_ms IS NULL OR not_before_ms <= ?)
        AND EXISTS (SELECT 1 FROM outbox_actions WHERE id = ? AND kind = 'batch' AND state = 'sending' AND outbox_items.n <= approved_upto
          AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT} AND ${dropKept('outbox_actions')}
-         AND EXISTS (SELECT 1 FROM (${guardFrom(callCounts({ units: 'i.units', records: 'i.records' }), 'JOIN outbox_items i ON i.action_id = b.id WHERE b.id = ? AND i.item_id = ?')}) AS ba
+         AND EXISTS (SELECT 1 FROM (${guardFrom(CALLED.item.counts, CALLED.item.from)}) AS ba
            WHERE ${guard.sql}))`,
     p.nowMs, p.nowMs, p.stamp, p.itemId, p.actionId, p.nowMs, p.actionId, p.pauseGen, p.actionId, p.itemId, ...(guard.params as SqlValue[]),
   )
 }
 
 /**
- * Why an item's claim was refused, read as the claim of a single action with the item's records and units (a
- * grant-backed batch's: the whole call's, `callCounts`) at the batch's approved revision (claim.ts `whyRefused`, in the
+ * Why an item's claim was refused, read as the claim of a single action with the records and units of the
+ * item's call (`asCalled`) at the batch's approved revision (claim.ts `whyRefused`, in the
  * claim's own order). Throws when nothing explains it.
  */
 async function whyItemRefused(db: D1Database, batch: OutboxActionRow, item: OutboxItemRow, nowMs: number, pauseGen: number): Promise<ClaimRefusal> {
   const asItsCall: OutboxActionRow = {
-    ...batch, state: 'approved', rev: batch.approved_rev ?? batch.rev, send_at_ms: nowMs, approved_at_ms: nowMs, ...asCalled(batch, item),
+    ...await asCalled(db, batch, item.item_id), state: 'approved', rev: batch.approved_rev ?? batch.rev, send_at_ms: nowMs, approved_at_ms: nowMs,
   }
   return whyRefused(db, asItsCall, nowMs, pauseGen)
 }
@@ -541,10 +540,7 @@ export async function sendBatch(row: OutboxActionRow, d: DispatchDeps): Promise<
     const claimed = await rowOf(db, batch.id)
     if (!claimed) return { kind: 'not_claimed' }
     if (claimed.stamp !== stamp) {
-      const maxOf = await first<{ units: number; records: number }>(db, stmt(
-        'SELECT MAX(units) AS units, MAX(records) AS records FROM outbox_items WHERE action_id = ? AND n <= ?', claimed.id, claimed.approved_upto ?? 0,
-      ))
-      const why = await whyRefused(db, { ...claimed, ...asCalled(claimed, { units: maxOf?.units ?? claimed.units, records: maxOf?.records ?? claimed.records }) }, nowMs, gen)
+      const why = await whyRefused(db, await asCalled(db, claimed), nowMs, gen)
       if (why.kind === 'gone') return { kind: 'not_claimed' }
       if (why.kind === 'wait') {
         d.again(why.atMs)

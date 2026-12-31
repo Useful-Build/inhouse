@@ -254,6 +254,9 @@ describe('B: the end task on every final path, in the final step (failure 1)', (
     expect(seen.get(queued.turnId)).toEqual([end('k-rm-queu', queued, atRemoval, 'cancelled', 'removed', null, chat)])
     expect(seen.get(live.turnId)).toEqual([end('k-rm-live', live, atRelease, 'cancelled', 'removed')])
     expect(seen.get(capped.turnId)).toEqual([end('k-cap-001', capped, atRelease, 'cancelled', 'cap_reached')])
+    h.usage.reserveAnswer = { refused: 'no_limit' }
+    const unset = ok(await submit(h, chatOf('k-unset-1'), 'k-unset-1')); await settle()
+    expect(seen.get(unset.turnId)).toEqual([end('k-unset-1', unset, atRelease, 'cancelled', 'no_limit')])
   }))
 
   it('the watchdog: session_crashed (status unknown twice) and the inactivity timeout', () => inSeams(async h => {

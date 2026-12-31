@@ -351,80 +351,101 @@ Today and in the reorder plan, and nothing says so.
 **When.** The brand's database or stores are lost or damaged and an R2 backup is the way back. The restore never
 writes to the live database: it builds a new one, and a switch at the end points the deployment at it.
 
-**What works today.** The house has a drill for steps 2 to 5. A brand has none. The switch (step 6) isn't automated for
-either. No restore has been run on a deployment yet: the Rehearsal record below is blank until one is.
+**What works today.** The house has a drill for steps 2 to 5. A brand has none: stop and ask the orchestrator. The switch
+(step 6) isn't automated for either. No restore has been run on a deployment yet: the Rehearsal record below is blank until
+one is.
 
-Roles: the **operator** is an active Admin in the restored database who runs the steps. The **approver** is an active Admin who approves in writing. They may be the same person. Only when the restored database has no active Admin at all are both the service row `m_system`, and ops sends an Admin invite after the switch.
+**Which restore is this?**
+
+| | What to do | When to start |
+|---|---|---|
+| A drill | Steps 1 to 5. Never step 6 | At the time step 1 gives |
+| Real, and the live database can be read | Steps 1 to 6 | At once, at any hour |
+| Real, and the live database can't be read | Read steps 1 to 6 once. Then follow "When the live database is lost", after step 6: it gives the order and what's different | At once, at any hour |
+
+**Words used below.**
+- **The copy** (or the restored database): the new database the backup goes into. The code calls it the target.
+- **The checkout**: the app's code at the commit the deployment runs now. Every step runs from it.
+- **The record**: `restore/<restoreId>/record.json` in the bucket. Every step writes what it did, or why it refused, there.
+- **The operator**: an active Admin in the copy who runs the steps. **The approver**: an active Admin there who approves in
+  writing. They may be the same person. Only when the copy has no active Admin at all are both the service row `m_system`,
+  and ops sends an Admin invite after the switch.
 
 ### 1. Freeze and approve
-1. Pause the brand (above).
-2. Pick the time. Retention runs inside the Worker at 03:30 UTC. Nothing turns it off, a pause included. Start after one
-   night's run has finished and reach the switch (step 6) before the next, or step 5 refuses. Run no person deletion in between.
-3. Get an Admin's approval **in writing** (email, or a message from the brand to Inhouse support). Save the message. The
-   confirm in step 4 names that Admin as `approvedBy`, so the approval must exist before it runs.
-4. Pick the backup id and write down why. Any complete backup still in the bucket works (they're kept 30 days), whatever
-   releases came after it.
-5. Find **the commit the deployment runs now**: the ops repo's last release names it. The whole restore runs on that
-   commit's code (`app/ops/` and `app/server/migrations/`), however old the backup is. Not the commit from the backup's
-   night, and not `main` when `main` is ahead: the switch hands the restored database to the Worker that's live.
+1. Pause the brand and switch its routines off ("Pause a brand", above). Run no person deletion until the restore is over.
+2. **Only for a drill, pick the time.** Retention runs inside the Worker at 03:30 UTC. Nothing turns it off, a pause included.
+   Start after one night's run has finished and end step 5 before the next. A real restore doesn't wait. If a nightly run
+   lands in the middle of it, step 5 refuses: start again from step 2 with a new copy.
+3. Get an Admin's approval **in writing** (email, or a message from the brand to Inhouse support). Save the message. Step 4
+   names that Admin as `approvedBy`, so the approval must exist before it runs.
+4. Pick the backup id and write down why. Take the newest good one.
+   - Backups are kept 30 days. Any complete one restores, whatever releases came after it, with one exception: if a later
+     release dropped a table that retention ages, pick a backup from after that release.
+   - A backup from a newer release than the deployment runs now (it was rolled back since) can't be used. Pick one from
+     before that release.
+   - A task comes back as the backup had it. One that was in the trash or near its age limit then, and was put back or used
+     again since, keeps its files through the restore. The first nightly run after the switch still removes it with its files
+     once the restored row is past its limit.
+5. Find **the commit the deployment runs now**: the ops repo's last release names it. However old the backup is, the whole
+   restore runs on that commit's code (`app/ops/` and `app/server/migrations/`). Not the commit from the backup's night, and
+   not `main` when `main` is ahead: the switch hands the copy to the Worker that's live.
 
-**The order, on that one checkout:**
-1. **Import** (step 2) into a new database that has exactly the backup's migrations.
-2. **Migrate forward** (step 2b): the same database gets every later migration of the checkout.
-3. **Finish** (steps 3 to 5): reconcile, confirm and the check before the switch.
+**What happens next, in three stages:**
+1. **Import** (step 2): the backup goes into a new database that has exactly the backup's migrations.
+2. **Migrate forward** (step 2b): that copy gets every later migration of the checkout.
+3. **Finish** (steps 3 to 5): what happened since the backup is applied, an Admin confirms, and a last check runs.
 
-**On the house: the drill.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main` (`backup_id`,
-`app_ref`, `operator_id`, `approved_by`; `app_ref` is the commit from step 1, and both ids are active Admins of the
-restored database, or `m_system` for both when it has none). It runs steps 2 to 5 into a new D1
-`inhouse-house-restore-r<run>-<attempt>`, reads the live database only, writes R2 only under `restore/<restoreId>/`,
-rewinds no Durable Object, stops instead of deleting a live R2 object when the deletion-log replay would (the stop names
-the key, which may already be gone from the bucket: check; those deletions belong to the switch), and stops after
-`checkBeforeSwitch`; its summary says what the switch would do. It refuses to start while an earlier
-`inhouse-house-restore-*` copy exists: delete that copy by hand first (it holds brand data that later deletions don't
-reach). The switch is a separate, separately approved change.
+**On the house: the drill does steps 2 to 5.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main` with
+`backup_id`, `app_ref` (the commit from step 1), `operator_id` and `approved_by` (both active Admins in the copy, or
+`m_system` for both when it has none). The steps below say what it does and what each refusal means.
+- It makes a new D1, `inhouse-house-restore-r<run>-<attempt>`. It won't start while an earlier `inhouse-house-restore-*` copy
+  exists: delete that one by hand first (it holds brand data that later deletions don't reach).
+- It only reads the live database, writes to R2 only under `restore/<restoreId>/` and rewinds no Durable Object.
+- It deletes nothing from the live bucket. Step 3 repeats the deletions logged since the backup, and if one would remove a live
+  R2 object, the drill stops and names the key. It may already be gone from the bucket: check. Those deletions belong to the
+  switch.
+- It ends after step 5, and its summary says what the switch would do. The switch is separate, with its own approval.
 
 ### 2. Snapshot, write and prove (`app/ops/backup/restore.ts`)
-Run the restore against a freshly migrated target database. Pass each Durable Object's recovery time from point-in-time
-recovery. It runs, in order: snapshot the live audit log and the deletion log list to `restore/<restoreId>/snapshot/`;
-check the backup (manifest, format, the same set of applied migrations as the target, the same schema, tables and
-columns, every part's rows and sha256);
-check the target is fresh; write each part; re-read and prove every table against the manifest; write the restore
-record. The backup's manifest says which tables to import, not the checkout's registry, so an older backup imports too.
+**Never rewind the BrandAgent.** It holds the turns the brand has already run. That's what stops a routine, a Slack ask or
+an approved change from running a second time after the switch. There's also no tool yet that repeats the deletions inside a
+rewound one. Leave every Durable Object as it is and pass the restore's start time as its recovery time, as the drill does.
+If the BrandAgent itself is lost or damaged, stop and ask the orchestrator.
 
-Migrate the target to exactly the backup's migrations first: apply them from a folder that holds only the files in the
-manifest's `migrations` list. The check compares names, not the order they were applied in, and `migration_mismatch`
-names each one missing or extra on the target. Later migrations wait for step 2b: the proof compares the target with the
-backup as it was.
+1. Make a new database and migrate it to **exactly the backup's migrations**: apply them from a folder that holds only the
+   files in the manifest's `migrations` list. Later ones wait for step 2b, because the proof compares the copy with the backup
+   as it was.
+2. Run the restore on it. In order, it saves a snapshot of the live audit log and the deletion log's list under
+   `restore/<restoreId>/snapshot/`, checks the backup, checks that the copy is fresh, writes every part, then reads every
+   table back and compares it with the manifest. The backup's own manifest says which tables to import, so an older backup
+   imports too.
+3. The record must say `restored_unreconciled`. That's not done yet: go on to step 2b.
 
-`schema_mismatch` means the migration names agree and the tables, indexes or triggers don't: the refusal names the objects
-(comments, spacing and creation order don't count). A migration file was edited after the brand applied it, the two
-databases applied them in an order that gives another result, or a database was changed by hand. Compare the named
-objects' `sql` in `sqlite_master` with the live database's, make the fresh target match, and run the restore again. A
-backup without a schema fingerprint skips this check.
+If it refuses:
 
-A backup without a migration list (`migrations` in its manifest) is refused as `manifest_invalid: migrations`. Use a
-later backup, or take a new one if the live database is readable.
+| Refusal | What it means | What to do |
+|---|---|---|
+| `migration_mismatch` | The copy's migrations aren't the backup's. It names each one missing or extra (the order they were applied in doesn't matter) | Make a new copy with exactly the manifest's list |
+| `schema_mismatch` | The migrations agree, but the named tables, indexes or triggers differ (comments, spacing and order don't count). A migration file was edited after the brand applied it, the order gave another result, or a database was changed by hand | Compare the named objects' `sql` in `sqlite_master` with the live database's, make the fresh copy match and run it again |
+| `tables_mismatch`, `columns_mismatch` | A table, search index or column is in the backup or the copy, but not in both | Make a new copy. If it refuses again, use another backup |
+| `manifest_invalid` | The backup's manifest can't be used: it can't be read, a field is missing or wrong (a migration list that's missing or out of order included), it carries another backup's id, it names a key that isn't one of the table's columns, or it lists a part under the wrong name | Use another backup, or take a new one if the live database can be read |
+| `part_...`, `table_sha256` | A file of the backup is missing or damaged | Use another backup |
 
-`tables_mismatch`, `columns_mismatch` and any other `manifest_invalid` mean the manifest doesn't describe the target: a
-table, search index, column or key is in one and not the other. With the right migrations applied, that's a damaged
-manifest or a target changed by hand. Make a new target. If it refuses again, use another backup.
-
-The result is `restored_unreconciled`. That is not done. If the live database can't be read, the snapshot records the
-gap and the audit lines come from the daily copy, so lines after the last copied one are lost.
+A backup without a schema fingerprint skips the `schema_mismatch` check. The others still run.
 
 ### 2b. Migrate forward
-Only after step 2 says `restored_unreconciled`, apply every migration of the checkout to the same target
-(`wrangler d1 migrations apply`, with a config that names only the target and the checkout's whole
-`app/server/migrations/` folder). It skips the ones already applied. When the backup is from the release that runs now,
-there's nothing to apply. If a migration fails, stop: the target isn't usable. Fix the cause and start again from step 2
-with a new target.
+1. Apply every migration of the checkout to the same copy: `wrangler d1 migrations apply`, with a config that names only the
+   copy and the checkout's whole `app/server/migrations/` folder. It skips the ones already applied. For a backup from the
+   release that runs now, there's nothing to apply.
+2. If a migration fails, stop: the copy is between two releases, so never use it. Fix the cause and start again from step 2
+   with a new copy.
 
 ### 3. Reconcile (`app/ops/backup/reconcile/`)
-Run it on the `restored_unreconciled` record, and pass it `migrations`: the name of every `.sql` file in the checkout's
-`app/server/migrations/`. Before anything else it checks that the target has exactly those applied, and refuses with
-`target_not_migrated` if not. Each step is idempotent, so a refused or stopped run is finished by
-running it again. In order:
-1. **FTS rebuild** (`rebuildAfterRestore`, `app/ops/backup/fts/rebuild.ts`). It rebuilds the checkout's search indexes, runs
+This applies to the copy what happened since the backup. The steps are the current release's, so they do the same for a
+backup of any age. Run it on the `restored_unreconciled` record and pass it `migrations`: the name of every `.sql` file in the
+checkout's `app/server/migrations/`. Every step can run twice, so a refused or stopped run is finished by running it again.
+Before the first one, it checks that the copy has exactly those migrations and this release's tables. Then, in order:
+1. **FTS rebuild** (`rebuildAfterRestore`, `app/ops/backup/fts/rebuild.ts`). It rebuilds this release's search indexes, runs
    FTS5's integrity check against the source and writes `restore/<restoreId>/fts.json`. The reconcile continues only if
    the call and that file both say `rebuilt`. **If it fails**, the search index isn't proven to match the data: don't
    confirm. Read `fts.json` for the failing index, fix the cause and run the reconcile again. Never switch with a
@@ -434,93 +455,223 @@ running it again. In order:
    with no email, title or photo, and `removed` so it can't sign in. Each placeholder gets a
    `restore.member_placeholder` line.
 3. **Member changes again.** Removals and role changes recorded in those lines are applied again, so a removed member
-   doesn't come back with old access. Re-invites after a removal aren't replayed: invite them again.
-4. **Outbox hold** (`app/server/outbox/restore-hold.ts`). The restored database is the backup's, so it can name
+   doesn't come back with old access. Re-invites after a removal aren't replayed: invite them again. The Slack link of anyone
+   removed, unlinked or linked to another account since the backup goes too: they link again themselves. A Library file put
+   back from the trash since the backup is out of the trash again. A file whose upload started before the backup and finished
+   after it is lost, like any file added later: the audit log names it, the Library doesn't show it, and a nightly run after
+   the switch removes its bytes.
+4. **Work open at the backup** (`open-work.ts`). A Slack message still being dealt with and a routine run still open are
+   closed, and every routine's schedule moves up to the time of this run. The live brand normally finished that work after the
+   backup, so nobody is told to ask again or that a routine was missed. Two cases to know:
+   - Nothing checks that the live brand answered each Slack message. It answers, or says to ask again, within about ten
+     minutes. If it was lost sooner than that after the backup, look in Slack for messages to Inhouse from just before the
+     backup with no answer, and ask those people to ask again after the switch.
+   - A time before this run that the brand really missed isn't caught up, and nobody is told. A time between this run and the
+     switch passes with nothing running it. After the switch the routine's maker is told it didn't run, or, if the routine
+     catches up and the brand is resumed in time, the newest one runs late, once.
+5. **Outbox hold** (`app/server/outbox/restore-hold.ts`). The restored database is the backup's, so it can name
    actions the live brand sent after the backup, and grants it revoked since. The hold sets `outbox_gate.restore_hold`
    (no answer and no send while it's set) and `do_gen = -1` (so the first sync after the switch re-seats the gate at the
-   recovered BrandAgent's generation). Every `approved` or `sending` action, and every `waiting` one the re-appended
+   BrandAgent's generation). Every `approved` or `sending` action, and every `waiting` one the re-appended
    audit lines show was approved after the backup, becomes "Needs a check" with an `action.needs_check` line
    (`why: restore`). With an audit gap (lines read from the daily copy), every `waiting` action is held too. A
    `waiting` action the live brand denied, withdrew or let expire after the backup is closed again the same way. Every
    live permission is revoked with reason `restore`. The record's `reconcile.outbox` lists the held action ids, the
    revoked permission ids and the closed action ids. Once this restore is confirmed, the step changes nothing. Nothing held is ever sent by the system: after the switch, the approver (or an Admin) checks the tool
    and says whether it went out. A Resume never lifts the hold; only the confirm does.
-5. **Deletion-log replay.** Apply each retention job at its logged cutoffs and repeat person deletions from each
-   store's recovery point. If a person deletion stopped after pseudonymisation, replay the member update. Any
-   later retry has its own log entries. Run reconcile in the recovered BrandAgent's context when replay reaches
-   its retention data. Pass its SQLite storage as `retentionSql` and its `personData` through `brandAgentRunner`.
+6. **Deletion-log replay.** Apply each retention job at its logged cutoffs and repeat person deletions from each
+   store's recovery point. Of the tasks and the Library's files, only those a logged run removed are removed again. If a person deletion stopped after pseudonymisation, replay the member update. Any
+   later retry has its own log entries. A deletion that has to be repeated inside the BrandAgent refuses
+   (`replay_custom_unrun`, below).
 
 A refusal is stored on the record (`reconcile.refusal`) and returned. Read it by name. `record_changed` means another
 run wrote the record: stop the other run, then run the reconcile again.
 
 **Paths you may hit.**
-- **The target isn't at this release** (`target_not_migrated`). Nothing ran yet. `missing on the target` names the
-  migrations step 2b skipped: run step 2b, then the reconcile again. `extra on the target` means the checkout is older
-  than the target: use the commit the deployment runs now.
+- **The copy isn't at this release** (`target_not_migrated`). Nothing ran yet. If it says the restored database **lacks** some
+  of this release's migrations, step 2b was skipped or stopped: do it, then run the reconcile again. If it says the restored
+  database **has** some that the reconcile's list lacks, the list was left out or cut short, or the checkout is older than the
+  copy: use the commit the deployment runs now and pass its whole list.
+- **The copy's tables aren't this release's** (`target_schema`). Nothing ran yet. Every migration is recorded, but a named table
+  is missing, extra or not what this release expects. Someone changed the copy by hand: start again from step 2 with a new one.
 - **Old team rows.** A backup from before the one-door release (decision 0032) may hold `kind='inhouse'` rows, and
-  audit lines they wrote. They're inert:
-  they can't sign in and can't be the operator or the approver. A re-appended line whose actor has no row in the
-  restored database gets the "Former member" placeholder, as for any other removed person.
-- **The operator and the approver.** Each must be an active Admin in the restored database. The restored `members`
-  table is the backup's, so an Admin who existed at the backup is already there. Before you pick the backup, run
-  `SELECT id FROM members WHERE kind='person' AND role='admin' AND status='active'` on the target and use those ids.
-  Never hand-INSERT a row into the target. If that query returns nothing, see the next item.
+  audit lines they wrote. They can't sign in and can't be the operator or the approver. A re-appended line whose actor has no
+  row in the copy gets the "Former member" placeholder, as for any other removed person.
+- **The operator and the approver.** Each must be an active Admin in the copy. Its `members` table is the backup's, so an Admin
+  who existed at the backup is already there. Run
+  `SELECT id FROM members WHERE kind='person' AND role='admin' AND status='active'` on the copy and use those ids.
+  Never hand-INSERT a row into the copy. If that query returns nothing, see the next item.
 - **Replay stopped on `last_admin`.** The replay deletes a person the same way person deletion does, and person
   deletion refuses the last active Admin. If the replay stops on `last_admin`, the brand has no other Admin in the
-  restored database. Don't skip it. Have the Admin make a second Admin (or invite one), run the reconcile again, then
-  go on. If the restored database has no active Admin at all, the confirm in step 4 takes `m_system` as both the
+  copy. Don't skip it. Have the Admin make a second Admin (or invite one), run the reconcile again, then
+  go on. If the copy has no active Admin at all, step 4 takes `m_system` as both the
   actor and `approvedBy`, but only then, and you record why in writing. Send the brand's owner an Admin invite once the
   switch is done.
 - **Replay stopped** (`replay_stopped`: a store is `busy`, or `last_admin` above). Fix the cause, then run the
-  reconcile again. Each step is idempotent.
-- **Replay refused for a store it doesn't know** (`replay_unknown_store`). The deletion log names a table the checkout's
-  code doesn't have. The replay is planned before it writes anything, and running it again doesn't help. Usually the
-  checkout is older than the deployment: start again from step 2 with a new target and the commit the deployment runs now.
-  If it is that commit, the deployment was rolled back past the release that added the table: go forward to a release
-  that has it, then restore with that one.
+  reconcile again.
+- **Replay refused for a store it doesn't know** (`replay_unknown_store`). The deletion log names a table this release's code
+  doesn't have. The replay is planned before it writes anything, and running it again doesn't help. Check the commit first: if
+  the checkout isn't the one the deployment runs now, start again from step 2 with that one. If it is, a release since the
+  backup dropped the table: start again with a backup from after that release. If there's no such backup, or the deployment was
+  rolled back past the release that added the table, stop and ask the orchestrator.
 - **Replay refused for a custom store with no runner** (`replay_custom_unrun`). The replay is planned before anything is
   written, so nothing was written. Don't skip it: the store's runner has to exist first. Stop and ask the orchestrator.
 
 ### 4. Confirm
-Run the confirm (`confirmRestore`) with two ids: the actor is an active Admin in the restored database, and
-`approvedBy` is the active Admin whose written approval you hold. They may be the same person. When the restored
-database has no active Admin at all, both are `m_system`. The confirm refuses unless every step is done, and refuses if anything was
+Run the confirm (`confirmRestore`) with two ids: the actor is an active Admin in the copy, and
+`approvedBy` is the active Admin whose written approval you hold. They may be the same person. When the
+copy has no active Admin at all, both are `m_system`. The confirm refuses unless every step is done, and refuses if anything was
 logged in the deletion log after the replay read it. It writes one `restore.confirmed` line, clears the outbox hold
 in the same batch (and sets `do_gen` back to -1, so nothing is claimed until the live BrandAgent's first sync after the
 switch), and the record becomes `restored`. A record from before the hold existed (`outbox: 'p8b_pending'`)
 is refused: run the reconcile again first.
 
+`members_unreviewed` means the live database couldn't be read, so some audit lines are lost. Follow "When the live database is
+lost", after step 6.
+
 ### 5. Hard gate: `checkBeforeSwitch`
-Right before the switch, run `checkBeforeSwitch` against the live database. This is a **hard gate**: no switch on
+Run `checkBeforeSwitch` against the live database, and again right before the switch. This is a **hard gate**: no switch on
 anything but `{ ok: true }`. It refuses on `deletion_after_replay` (a deletion was logged after the replay read the
-log) and `audit_after_snapshot` (the live database wrote an audit line after the snapshot). Either means the freeze
-leaked. Start again from a new snapshot.
+log) and `audit_after_snapshot` (the live database wrote an audit line after the snapshot). Either means the brand wasn't
+frozen, or a nightly run landed in between. Start again from step 2 with a new copy.
+
+A drill ends here.
 
 ### 6. Switch
-**Erase again first.** A backup from before a Shopify erasure still holds the customer's details, and the replay doesn't know
+**6a. Erase again.** A backup from before a Shopify erasure still holds the customer's details, and the replay doesn't know
 about them. For every erasure finished after the backup, take its private ops record and repeat this part of "Erase a
-customer's details" (below) on the restored database, after step 5 and before the switch:
-1. Steps 3 and 4, with the recorded task ids and order ids.
-2. Step 7, with the recorded tables and row ids. Then check those stores for anything else that came back.
-3. Write down every approval card and question of those tasks that step 4 left because it's still open. The restore holds
+customer's details" (below) on the copy:
+1. Its steps 3 and 4, with the recorded task ids and order ids.
+2. Its step 7, with the recorded tables and row ids. Then check those stores for anything else that came back.
+3. Write down every approval card and question of those tasks that its step 4 left because it's still open. The restore holds
    some cards as "Needs a check", and those have no end time yet.
 
-After the switch, have an Admin say on each of those cards whether it went out, and wait until each question has closed by
-itself, up to 7 days after it was asked. Retention removes that task on the night after, and the other tasks at its next
-run. Then run step 4's two deletes again, and do step 6.
+**6b. Carry over the privacy requests received since the backup.** The copy doesn't have them, so its health signal
+says all is well while Shopify's 30 days run out.
+1. List them on the restored database, with the record's `reconcile.audit.afterId`:
+   `SELECT id, action, args_json FROM audit_log WHERE id > <afterId> AND action IN ('privacy.requested', 'privacy.closed')`.
+2. For each `requestId`, copy its whole `privacy_requests` row from the live database, over the restored one if there is one.
+   A closed request comes across closed.
+3. Check that `SELECT id, status, due_at_ms FROM privacy_requests` gives the same rows on both.
+4. If the live database is lost, ask the merchant which requests were made since the backup. Write them in the private ops
+   record with their due dates and work from there.
 
-**Not automated yet.** The last step points the deployment's D1 binding at the restored database: a new Worker version with
-the new database id, through the ops repo's deploy. No workflow can do that today, because the house release refuses any
-database but its own. It takes a reviewed change to the ops repo and Wasim's OK, so plan for that time while the brand is
-paused. Then resume the brand.
+**6c. Switch.** Run step 5's check again, then point the deployment's D1 binding at the copy: a new Worker version with
+the new database id, through the ops repo's deploy. **Not automated yet:** no workflow can do that today, because the house
+release refuses any database but its own. It takes a reviewed change to the ops repo and Wasim's OK, so plan for that time
+while the brand is paused.
+
+**6d. Resume the brand.** If the live database was lost, first do what "When the live database is lost" lists for before Resume.
+
+**6e. After Resume.**
+1. Run the store check (Run now). Today stays on the backup's day until a new check has run.
+2. The routines you switched off for the freeze are on again, as the backup had them. Switch off any that should stay off.
+3. If you erased again in 6a: have an Admin say on each card you wrote down whether it went out, and wait until each question
+   has closed by itself, up to 7 days after it was asked. Retention removes that task on the night after, and the other tasks
+   at its next run. Then run the two deletes of "Erase a customer's details" step 4 again, and do its step 6.
 
 **Verify.** The record says `restored` and its confirm names both ids. A chat message, a Library search and the member
 list work. A person deleted after the backup is still gone. The audit log runs unbroken: ids continue past the backup's
 last line. The operator records the restore in the rehearsal record and the incident notes.
 
-**Roll back.** Before the switch, nothing live changed: delete the target database, and keep the `restore/<restoreId>/`
-prefix as the record (it expires with the backups, after 30 days). After the switch, redeploy the previous release's database binding. Then the old
-database is live again but is missing whatever was written after the switch: pause first and plan the gap.
+**Roll back.** Before the switch, the live database is as it was. In the live bucket, the replay may have removed files the
+deletion log says were already deleted, and nothing else. Delete the target database, and keep the `restore/<restoreId>/`
+prefix as the record (it expires with the backups, after 30 days). After the switch and **before Resume**, redeploy the
+previous release's database binding: nobody could approve anything in between. Files a nightly run (03:30 UTC) removed since
+the switch don't come back, and the old database may still list them.
+
+**After Resume, don't point back at the old database.** It doesn't know what happened on the new one. A card that waited at
+the switch, and was approved and sent since, is waiting there again, and a person can approve the same refund twice. Treat it
+as a new restore: start at step 1 with a backup of the database in use. If it can't wait:
+1. Pause the brand, and keep it paused until the last step.
+2. On the new database, list every card answered or checked since the confirm. `<auditId>` is the record's
+   `reconcile.confirm.auditId`:
+   `SELECT id, action, target_id, args_json FROM audit_log WHERE id > <auditId> AND action IN ('action.answered', 'action.resolved')`.
+3. Redeploy the old database's binding.
+4. On the old database, list the waiting cards: `SELECT id FROM outbox_actions WHERE state = 'waiting'`. Have an Admin press
+   No on every one that step 2 names. That works while the brand is paused, approving doesn't. Then list them again: none may
+   be on both lists.
+5. List what else was written since the confirm, with step 2's query and `member.removed`, `member.role_changed`,
+   `permission.revoked`, `slack.linked`, `slack.unlinked`, `privacy.requested`, `privacy.closed` and `action.sent` as the
+   actions. Do the member changes again in Settings, end those permissions again, and have those people unlink Slack or link it
+   again. Carry the privacy requests over as in step 6. For an `action.sent` whose card isn't in the old database, tell the person who asked
+   that it went out, so nobody asks for it again.
+6. Resume the brand.
+
+### When the live database is lost
+Lost means that a direct query on it fails too, not only the app. Nothing can check that for you: "lost" is your word, and
+calling a short outage a loss throws away changes. **If the live database answers at any point below, stop** and do a normal
+restore from step 2: then nothing is lost.
+
+**What's lost.** Everything after the backup, except the audit lines up to the last daily copy (02:00 UTC). Someone removed or
+made a Member after that copy has their old access back in the restored database, and nothing in it says so. So the brand's
+owner checks the members before the confirm.
+
+**How it runs.** Start at once, at any hour: without the live database, no nightly job gets in the way. On the house it's the
+same drill with two more inputs, `live_lost` and `reviewed_members`, and it takes **two runs**: the first makes the list of
+people, the second takes the owner's answer. Both do the three stages (import, migrate forward, finish) on the release that
+runs now. A brand has no tool for it: stop and ask the orchestrator.
+
+**Before the switch**
+1. **Pause, if you can.** Signing in needs the database, so you usually can't press it. Don't wait for it: without the database
+   nobody can sign in to approve a change. You press it right after the switch instead (step 11).
+2. Do step 1's items 3 to 5: the written approval, the newest good backup and the commit the deployment runs now.
+3. **First run.** Dispatch the drill with `live_lost` and no `reviewed_members`. If you don't know an Admin's id yet, use
+   `m_system` as `operator_id` and `approved_by`. It does steps 2, 2b and 3, then stops at step 4 with `members_unreviewed`
+   and lists the copy's people by id and role. It ends red: that's expected. It has confirmed nothing and removed nobody.
+4. Get their names from that copy:
+   `SELECT id, name, email_norm, role, status FROM members WHERE kind='person' AND status IN ('active', 'invited')`.
+5. Send the list to **the brand's owner**, through a contact we already hold (the contract or the onboarding record). Never
+   pick the person or the address from the restored list: it may name someone who was removed. Save the written answer. Ask:
+   - Who is still on the team, and who is an Admin?
+   - For each open invite (`invited`), by name: should it still stand?
+   - Which privacy requests came in since the backup?
+   - Which Library files were put back from the trash, and who unlinked Slack or linked another account, since the last daily
+     copy?
+6. Write the answer as `<member id>:admin` or `<member id>:member`, separated by commas, one for everyone who stays, open
+   invites included. Leaving someone out removes them and their Slack link. `member` for an Admin makes them a Member. The list
+   can't add anyone or raise a role: do that in Settings after the switch.
+7. **Keep at least one active Admin on the list**: someone who is already an active Admin in the copy, such as one of our own
+   people if the owner agrees. If there's nobody, stop and ask the orchestrator before the second run. `m_system` could confirm,
+   but the owner may then be impossible to make an Admin: the invite for a first Admin does nothing when that email already
+   belongs to someone on the team, and no Admin is left to raise them.
+8. Take everyone you left off the list out of the sign-in policy too ("Remove a member", step 2).
+9. **Second run.** Delete the first copy by hand. Try one read of the live database (`SELECT MAX(id) FROM audit_log`): if it
+   answers, stop. If not, dispatch the drill again with the same backup and commit, `live_lost`, the list as
+   `reviewed_members`, and two Admins from the list as `operator_id` and `approved_by`. It does steps 2 to 5:
+   - The confirm applies the list in the same write, with an audit line for each change. The record keeps the list and what it
+     changed (`reconcile.confirm.review`). Check who was removed and who was made a Member against the owner's answer.
+   - `checkBeforeSwitch` still checks the deletion log. It can't compare the live audit log, so it checks that the review is
+     recorded and that no newer daily copy exists.
+10. Do 6a and 6b on the new copy. Right before 6c, try the same read of the live database once more: if it answers, stop. Then
+    run step 5's check again with `live: 'unreadable'` and switch.
+
+**After the switch, before Resume**
+
+11. Have an Admin pause the brand now and switch its routines off ("Pause a brand"), before anything else.
+12. **Find what already went out.** A change that was created and sent in the lost time, a refund for example, left no card and
+    no line in the restored database. Someone who doesn't see it can ask for it again, and it goes out twice. Look in Shopify and
+    in every other connected tool for changes made after the backup, and tell the team what already went out.
+13. Put the Library files the owner named back from the trash. The first nightly run (03:30 UTC) removes any that are past
+    their 30 days, so do it before then.
+14. Have the people who unlinked Slack or linked another account unlink it again: the old link is back.
+15. In Settings, invite the people and raise the roles the list couldn't.
+16. Resume the brand (6d), then go on with 6e.
+
+**Refusals you may see.** Except for `member_review_changed`, a refusal about the list means no member was changed: correct the
+list with the owner, delete the copy and do the second run again.
+
+| Refusal | What it means |
+|---|---|
+| `members_unreviewed` | Lines are lost and no list was passed. Expected on the first run |
+| `member_review_adds` | The list names someone who isn't active or invited in the restored database. Take them off, invite them after the switch |
+| `member_review_raises` | The list makes a Member an Admin. Write `member`, change it after the switch |
+| `member_review_invalid` | The list is empty, names someone twice, or has an entry that isn't `<member id>:<role>` |
+| `member_review_changed` | This restore was already confirmed with another list. Use the same one |
+| `member_review_unexpected` | No line is lost, so the reconcile already applied every change. Leave the list out |
+| `not_admin` | The operator or the approver isn't both an active Admin in the copy and an Admin on the list |
+| `live_not_lost` | `checkBeforeSwitch` got `unreadable`, but this restore read the live database. Pass the live database |
+| `audit_copied_after_reconcile` | A daily copy was made since the reconcile, so the live database works. Do a normal restore from step 2 |
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Backup id: ___ Result: ___
 

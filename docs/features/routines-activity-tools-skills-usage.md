@@ -13,7 +13,8 @@ Routines: the list (Wave 4)
             (Run now, Pause or Resume, Edit in a task, Delete); section "Deleted" (`data-deleted-routine`,
             "Restore <name>", and "More for <name>" with Remove now)
   Expected: a row and its sheet say what a team routine does in the plain sentence written with it
-            (`routines.description`, migration 0965), never its instruction, which is written for the agent; one with none
+            (`routines.description`, migration 0965), never its instruction, which is written for the agent and stands
+            folded in the sheet (below); one with none
             (made before, or given a new instruction with no new sentence) leaves the line out, so its name and schedule
             say it; route 52 marks a system routine `builtIn` (by "Inhouse") and names a team routine's maker (`by`, a former
             member's left out); the chip reads "7:30 AM daily · 11:30 AM, 2:00 PM, 6:00 PM weekdays" when the later
@@ -28,7 +29,8 @@ Routines: the list (Wave 4)
             routine whose maker holds a personal
             connection reads "Uses your own Gorgias sign-in" to the maker and "Uses Sam's own sign-in" to a teammate
             (`personal`: the maker's name, and their own live tools' names only for the maker; a maker who left reads
-            "a former member"); the last run line says who an open question waits on ("Waiting on Sam to answer a
+            "a former member"; the sheet's longer line says who can open its runs and ends "Files it saves go to
+            Library, where your team can see them.", to the maker and teammates alike); the last run line says who an open question waits on ("Waiting on Sam to answer a
             question" to a teammate, "Waiting for your answer" to the one it asks; `last.openQuestion`, never its
             question or answer), else its summary for a viewer who may read the run ("Sent 1 notice to #support"), else
             "Private to Sam" for anyone else (`last.privateTo`); after a Run now the line says when it was pressed only
@@ -45,10 +47,17 @@ Routines: the list (Wave 4)
             The routines health signal counts an incomplete check as a failure only when it skipped a tool
             as `not_read` and made no allowed app call (a `code_run` or `code_describe` call isn't one: a script names
             no app it read). A vendor outage after a call stays green.
+            The sheet of a team routine has a closed fold, "What the agent was told", with its whole current instruction
+            exactly as stored (plain text, never markdown; a long one wraps and scrolls inside the fold), only for the
+            routine's maker and Admins: route 52 and the writes' answers send `instruction` to nobody else, and never for
+            a built-in check or a deleted routine. An instruction holding characters that draw nothing or change how it
+            reads (`argsCharProblem`) has a warning line under the fold's button, with the fold closed too, on the sheet
+            and on the task's card (`data-hidden-characters`); the text stays as stored.
   Covered:  src/screens/routine-lines.test.ts, src/screens/routine-lines.ts (`doesWord`, `lastRowWords`, `lastOf`),
-            src/screens/Routines.test.ts (the Deleted section, Restore and Remove now), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
+            src/screens/Routines.test.ts (the Deleted section, Restore and Remove now, the instruction's fold), server/routines/store.test.ts (the 30 days, built-in ones always, removed for good),
             shared/contract/routine.test.ts, server/routines/run-tools.test.ts, server/migrations/0965.test.ts, server/api/routines.test.ts
-            ("route 52: the list", no instruction in any answer; "routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now), e2e/states.ts `act-routine-remove`
+            ("route 52: the list", the instruction only to its maker and Admins; "routes 52 and 86: ..."), e2e/page-details.spec.ts, e2e/api/routines.spec.ts (Remove now, who is sent the instruction),
+            e2e/states.ts `act-routine-remove` and `act-routine-instruction`
   Gaps:     a routine made before 0965 has no sentence until someone asks for one in a task;
             a team routine's tool logos and write come from its last finished run's kept tool calls, so a run older
             than retention shows neither
@@ -392,12 +401,14 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             and its Open lands on Routines with that routine's panel open. The agent has `routine_create`'s inputs in view
             from the start of every chat (always loaded, about 600 tokens), so its first call needs no tool search.
             `routine_create` needs a `description` (one plain sentence, at most 160 characters) and `routine_update` takes
-            one: the card shows it, never the instruction, an older card's saved one included
+            one: the card shows it, and under its switch the same closed fold as the sheet, "What the agent was told"
+            (`data-routine-instruction`), after a create and after a rewrite. The fold reads the live routine, so a later
+            rewrite shows the current text; the chat stores no copy, and an older card's saved one never shows
   Covered:  server/mcp/registry.test.ts (`routine_create` always loaded), server/mcp/tools/routines/tools.test.ts
             ("a routine the agent makes starts on, and only a person turns an off one on"; who reads a whole instruction),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its description, clamped to 3
-            lines; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
+            lines, and the instruction's fold; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
             card in the chat's history), e2e/mock-behaviour.spec.ts (the demo's Open opens the routine's panel),
             e2e/ship/open-tools.spec.ts (S4: on on the Routines page, one click off, holds after a reload)
   Gaps:     CAP-08 still runs as two chats with the asker's turn-on step, now a no-op (#1262)
@@ -439,7 +450,8 @@ Activity: log
             If the agent's actions can't be read before any showed, the page says "Couldn't load the agent's actions." with
             Retry (and no "Nothing yet"); when only the permissions can't be read it says "Couldn't load the auto-approvals."
             above the actions, as no row can then offer "Stop allowing this". A failed routine's line says why in words
-            ("The spending limit was reached", "Shopify isn't connected"), never its stored code; "Something went wrong
+            ("The spending limit was reached", "No monthly spending limit is set" when nobody set one, "Shopify isn't
+            connected"), never its stored code; "Something went wrong
             partway" stands for faults and for a reason this version doesn't know.
             In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
@@ -779,9 +791,9 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             which task, Shopify's customer id; never a name or an email) before the agent gets the answer; no line, no
             answer. From then on, in that task: staff traces carry no content (the message, the answer, each model
             call and each tool's arguments and result are left out; the lookup's own are never kept); saving or
-            changing a memory, making or changing a routine, saving a skill and sending a notice are refused ("this
-            chat read a customer's details, and those stay in the chat that asked"); and a Slack post is refused
-            before any card, under an auto-approval too. A change in a connected tool, and anything asked through
+            changing a memory, making or changing a routine, saving a skill, sending a notice and saving supply facts
+            (the supplier name is free text the whole team reads) are refused ("this chat read a customer's
+            details, and those stay in the chat that asked"); and a Slack post is refused before any card, under an auto-approval too. A change in a connected tool, and anything asked through
             `approval_request`, waits on a card the person answers with a yes for that one action: a tool on Always
             allow doesn't run on its own, and the card offers no "Always allow". A change to the store by its own
             tool asks as it always did. A file the task makes from then on stays in its chat and opens only for its
@@ -806,7 +818,7 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             server/egress/customer-details.test.ts (the gate on the real tables, the hub route with it, the access
             log, a block in the middle of a turn), server/egress/customer-details-trace.test.ts and
             server/do/brand-agent/customer-details-trace.test.ts (traces), server/mcp/server/customer-details.test.ts
-            (memory, routines, skills, notices, the history tools), server/outbox/customer-details.test.ts (Slack
+            (memory, routines, skills, notices, supply facts, the history tools; pictures stay open), server/outbox/customer-details.test.ts (Slack
             posts), server/outbox/customer-details-cards.test.ts (connected tools and `approval_request`),
             server/api/library-customer-details.test.ts and server/mcp/tools/library/tools.test.ts (the Library),
             server/api/attachments.test.ts and server/files-io/preview.test.ts (such a file opens only for its owner),
@@ -1171,7 +1183,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             check with a property, no link or bare address, refusal and failure logs with no text, a failed, refused
             or slow model as `unavailable` with a refused answer's body cancelled, nothing written),
             src/agent/http/connections.test.ts (route 178), src/agent/mock.connections.test.ts (the demo's draft)
-  Gaps:     no e2e drives the drafted line (the test build's scripted model answers it with a fixed sample line), and a
+  Gaps:     a read whose server adds the read-only label only after an Admin confirmed it stays under Changes until a
+            reviewed manifest classes it or the tool is removed and connected again, and the page doesn't say why;
+            no e2e drives the drafted line (the test build's scripted model answers it with a fixed sample line), and a
             draft is not counted in the brand's usage or spending cap (one small call, an Admin's alone);
             after Use an API key instead moves a sign-in to a key that works, the only way back to a sign-in is to
             remove the tool and connect it again; the app's ID for Change the app and the refused step is kept in this tab only (another
@@ -1237,7 +1251,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Ask first; Airtable's names its pathless `resource`). A tool the
             server adds after connect asks each time, and Always allow runs it as a write unless a reviewed manifest
-            classes it a read: its own read-only hint never makes it a read. Every connection starts untrusted; a
+            classes it a read: its own read-only hint never makes it a read. The same holds for a tool an Admin confirmed
+            as something other than a read that the server only later labels read-only: it keeps its level, stays under
+            Changes and isn't part of "Permission for all reads". Every connection starts untrusted; a
             cross-tool send the leak guard refuses tells the person to turn on "Share data from your other tools" on the
             tool's page in Plugins > Connectors. The sign-in: an issuer with a path is found by
             path insertion; `resource` is sent exactly as the resource metadata spells it; a login server that doesn't
@@ -1407,11 +1423,11 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
   Path:     Plugins -> Connectors -> "Add by address" -> the dialog's "Who uses it" (Whole team or Just me) -> the rest of the connect; then
             Tools (`#/tools`) and the tool's page, and any run (a chat, a job, a routine)
   Selector: the Segmented control "Who uses it" ("Whole team", "Just me") under the address field, before the connection
-            is made; with Just me, the Library line ("Files your Inhouse agent saves from this tool are in Library,
-            where your team can see them."); Connected's line says "for the whole team" only on a team connection; a
+            is made; with Just me, the personal note ("Files Inhouse saves from it go to Library, where your team can see
+            them. Admins can see the changes Inhouse asks to make in it."); Connected's line says "for the whole team" only on a team connection; a
             catalog entry's "Everyone in the brand can use what this sign-in can see." only while Whole team is picked; the list
             row's badge `[data-only-you]` "Only you"; the tool page's Connection row "Used by" ("Whole team", or "Only
-            you" with the Library line under the rows on a personal one)
+            you" with the personal note under the rows on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
             (from its row's Connect, or its address pasted) too, under a slug of the name plus four random characters
             (`notionk3x9`; a name with no Latin letters or starting with a digit gets a leading `x`, so Just me takes any name,
@@ -1507,7 +1523,7 @@ only)
             `[data-fact=<label>]` in one order, each left out when it doesn't apply: Status `[data-tool-status]`,
             Since, App ID, API key, Address, Used by, Actions or "Actions checked" (what a check just said stands in for
             its time, `[data-checked]`), Last read, "Members' changes",
-            "Other tools' data"; `[data-connection-note]` (how Shopify is connected, the Library line on a personal one);
+            "Other tools' data"; `[data-connection-note]` (how Shopify is connected, the personal note on a personal one);
             "Skills that use it"; and last, an Admin's red "Remove <name>" `[data-remove-tool]`.
             Permissions (`[data-permissions]`): "Access" with the two switches ("Members can use changes"
             `[data-members-approve=on|off]`, "Share data from your other tools" `[data-tool-trust=trusted|untrusted]`;
@@ -1615,7 +1631,8 @@ only)
             hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
             records in one call (`bulk`: Klaviyo's `bulk_*` changes, its list membership and its tag tools) is held the same way: "Changes many items at once"
             (`[data-bulk]`). The group is the tool's class (a
-            reviewed manifest's, else the server's `readOnlyHint`), never its
+            reviewed manifest's, else the server's `readOnlyHint`, which doesn't count when it came after connect or after
+            an Admin confirmed the tool as something other than a read), never its
             mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read
             confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read
             set to Ask first stays under Reads. A group's header shows its
@@ -2015,7 +2032,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             was kept and never runs the script twice; a helper's script, or one not admitted, throws on a write
   Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; "any update to a tool an Admin set
             keeps its mode", a property over modes, hints and transports; a stored `changed` tool recovering at its next
-            list; a read whose mark turns write asking), hub/connections/defaults.test.ts and
+            list; a read whose mark turns write asking; "a tool whose server starts marking it read-only": it stays a
+            write, one still in its first review or already a read doesn't change), hub/connections/defaults.test.ts and
             hub/connections/slack-manifest.test.ts (an `added` tool its manifest names takes that start; an Admin's own
             level stays), hub/connections/recover.test.ts (the sync read lists a connection
             an older rule left out of use once, live with no Tools-page load; never a fresh list or a connection with

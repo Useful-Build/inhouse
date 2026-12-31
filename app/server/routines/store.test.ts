@@ -344,6 +344,7 @@ describe('a routine\'s runs (route 86)', () => {
       [row('ended', { outcome: 'done' }), 'done', 'It finished'],
       [row('ended', { outcome: 'done', result_text: 'Found 3 things (fixed: 1 cut)' }), 'done', 'Found 3 things'],
       [row('ended', { outcome: 'failed', failure: 'run_failed' }), 'failed', 'It stopped before it finished'],
+      [row('ended', { outcome: 'cancelled', failure: 'no_limit' }), 'failed', 'No monthly spending limit is set'],
       [row('ended', { outcome: 'done', failure: 'not_connected', result_text: 'Shopify isn\'t connected' }), 'failed', 'Shopify isn\'t connected'],
       [row('ended', { outcome: 'stopped' }), 'skipped', 'It was stopped before it finished'],
       [row('ended', { outcome: 'interrupted' }), 'skipped', 'It was stopped before it finished'],

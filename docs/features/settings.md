@@ -300,7 +300,7 @@ Limits on a new discount code
   Expected: an Admin picks the most uses one code may have (100 to 10,000, 1,000 to start with) and how long it may last (7 to 365 days, 90 to
             start with); each saves at once with a toast ("A new code can last at most 30 days.") and one audit line. A Member reads both. The
             largest percent is the row's own limit ("Edit limits", 50 to start with). A setting that was reset or isn't on its list is the
-            default, never no limit
+            default, never no limit. A lower one applies at once to a code that waits for a yes or was approved and hasn't gone out (approvals.md)
   Covered:  src/screens/tools/page/ShopifyPermissions.test.ts, server/packs/ecommerce-shopify/operations/shopify-discount.test.ts
   Gaps:     no browser spec picks one
 
@@ -374,7 +374,11 @@ Settings: Spending
             spending limit is set." with "Set spending limit"; See who used what opens Usage; the background job limit (`s:job_cap`, the most one long job may spend, $25 by default) takes $0.25 to $100: the
             field says "Enter an amount from $0.25 to $100." and doesn't save outside it, and the server refuses it too
             (400); only an Admin changes either amount (a Member reads both as text, and the server refuses a Member's
-            write); a cap and alert level show on
+            write); with no limit set, a task asked says "No monthly spending limit is set.", its turn "No monthly
+            spending limit is set, so this answer didn't run. An admin can set one in Settings > Spending." (a limit
+            reset while it answers: "so this answer stopped"), and Activity and the run's line on Routines say "No
+            monthly spending limit is set", never that a limit was reached (the turn ends `no_limit`; rows from a limit
+            that was reached keep their words); a cap and alert level show on
             Usage; when the month's spend reaches the alert level, or work pauses a little short of the limit, every Admin
             gets a bell notice and the alerts channel (when one is set, and the row says so only then) a post, once per
             month, limit and level, so a raised limit is told again (no email); a wrong amount says why and isn't saved;
@@ -382,7 +386,8 @@ Settings: Spending
             when the usage read says the cap is reached (its start hold can pause runs a little before spend alone reaches it); values survive a reload; on
             a phone it reads as text; a model call that may search the web makes at most 1 search and holds it at its
             fee plus 25,000 tokens of results (house's 8 measured search calls read 11,713 to 16,079 input tokens in
-            all), and is refused before it runs (the turn ends `cap_reached`) when that hold doesn't fit under the
+            all), and is refused before it runs (the turn ends `cap_reached`, or `no_limit` with no limit
+            set) when that hold doesn't fit under the
             monthly limit, so a search never settles past it unless its results pass that allowance (logged as
             `egress_model_over_bound` on the production route)
   Covered:  server/egress/search-cap.test.ts (the search hold and the cap), server/usage/spend-alert.test.ts (the alert),
@@ -390,11 +395,14 @@ Settings: Spending
             e2e/sample-data.spec.ts, e2e/pages-polish-phone.spec.ts, e2e/phone.spec.ts, e2e/settings-team-pages.spec.ts,
             src/screens/settings/web-and-spend.test.ts, e2e/api/web-switches.spec.ts, e2e/real/product-settings.spec.ts,
             src/screens/settings/SpendBar.test.ts (no limit set), src/shell/TopBar.test.ts (the banner with none),
+            server/usage/ledger.test.ts, server/do/brand-agent/core.test.ts, server/do/brand-agent/routine-seams.test.ts,
+            server/routines/end.test.ts, server/routines/store.test.ts, src/screens/chat/view.test.ts,
+            src/state/derive.activity.test.ts (the refusal with no limit set),
             src/screens/settings/spend-meter.test.ts, src/screens/settings/typed-field.test.ts ("Saved" only once saved;
             the agent's rollback keeps what was typed since), src/screens/settings/saved.test.ts (when
             "Saved" shows), e2e/stage2-ui-demo.spec.ts,
             e2e/stage2-ui-demo-phone.spec.ts
-  Gaps:     a task asked with no limit set still reads "Your team has reached its spending limit"
+  Gaps:     a long job ended because the limit was reset while it ran still says the team reached its limit
 
 Settings: Data and privacy
   Path:     Settings -> Data and privacy

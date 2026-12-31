@@ -36,6 +36,8 @@ describe('judge: N3\'s table', () => {
     ['budget_busy (never ran)', { outcome: 'failed', failure: 'budget_busy', steps_n: 0, parts_n: 0 }, 'busy'],
     ['budget_busy (refused mid-run)', { outcome: 'failed', failure: 'budget_busy' }, 'busy'],
     ['cancelled cap_reached (the monthly cap)', { cancel_why: 'cap_reached' }, { end: 'budget', cause: 'month_cap' }],
+    ['no_limit failed (the limit was reset mid-run)', { outcome: 'failed', failure: 'no_limit' }, { end: 'budget', cause: 'month_cap' }],
+    ['cancelled no_limit', { cancel_why: 'no_limit' }, { end: 'budget', cause: 'month_cap' }],
     ['cancelled job_budget', { cancel_why: 'job_budget' }, { end: 'budget' }],
     ['cancelled pool_full', { cancel_why: 'pool_full' }, 'again'],
     // A continuation that started into a chat waiting on a person's question; tried again (it waits the

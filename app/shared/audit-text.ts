@@ -227,7 +227,7 @@ export function auditText(
     case 'today.set_aside': return args.reason === null ? { what: 'put back an item on Today', detail: '' } : { what: SET_ASIDE[args.reason], detail: '' }
     case 'today.rule_added': return { what: 'added a rule to the store check', detail: PROBLEM_KINDS[args.kind].name }
     case 'today.rule_removed': return { what: 'removed a rule from the store check', detail: PROBLEM_KINDS[args.kind].name }
-    case 'restore.confirmed': return { what: 'confirmed a restore from a backup', detail: `Approved by ${who(args.approvedBy)}` }
+    case 'restore.confirmed': return { what: 'confirmed a restore from a backup', detail: `Approved by ${who(args.approvedBy)}${args.membersReviewed ? ', member list reviewed' : ''}` }
     case 'restore.member_placeholder': return { what: 'kept a former member’s history after a restore', detail: who(args.memberId) }
     // The topic only: the line never says whom a request was about.
     case 'privacy.requested': return { what: 'received a privacy request from Shopify', detail: args.parsed ? PRIVACY_TOPIC[args.topic] : `${PRIVACY_TOPIC[args.topic]} (couldn’t be read)` }

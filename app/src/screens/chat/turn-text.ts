@@ -26,6 +26,7 @@ export const FAILURE_TEXT: Record<TurnFailure, string> = {
   // the answer was cut short at it. These words name no model: `failureText` adds the cheaper mode when the server named
   // one. A turn refused at the cap itself is cancelled instead (CANCELLED_TEXT).
   [FAIL.capReached]: "There isn't enough left of this month's spending limit, so this answer stopped. An admin can raise the monthly spending limit in Settings.",
+  [FAIL.noLimit]: 'No monthly spending limit is set, so this answer stopped. An admin can set one in Settings > Spending.',
   [FAIL.budgetBusy]: "This answer waited for others to finish and didn't get its turn. Try again in a minute.",
   [FAIL.poolFull]: 'Your Inhouse agent is busy right now. Try again in a moment.',
   [FAIL.unknown]: RUN_FAILED,
@@ -84,6 +85,7 @@ export const CANCELLED_TEXT: Record<(typeof CANCEL)[keyof typeof CANCEL], string
   [CANCEL.removed]: null,
   [CANCEL.deleted]: null,
   [CANCEL.capReached]: "Your team has reached its spending limit, so this answer didn't run.",
+  [CANCEL.noLimit]: "No monthly spending limit is set, so this answer didn't run. An admin can set one in Settings > Spending.",
   [CANCEL.poolFull]: FAILURE_TEXT[FAIL.poolFull],
   [CANCEL.sessionUnusable]: "This task's memory couldn't be saved, so this question was not asked.",
   // Only a job's turn is cancelled for its job budget (Stage 1, N5); the job's own end says why. Jobs are off until M1-P.

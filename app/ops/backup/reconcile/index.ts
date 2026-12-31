@@ -7,7 +7,10 @@
 //     `restore/<restoreId>/fts.json`, and the reconcile stops unless the call and that file both say rebuilt. It reads
 //     the record and never writes it, so the etag read before it still guards the reconcile's own write;
 //  3. the audit re-append (audit.ts);
-//  3b. the member removals and role changes those lines record, applied again (members.ts);
+//  3b. the member removals, role changes and ended Slack links those lines record, applied again (members.ts);
+//  3c. the files those lines say were put back from the trash, or deleted again, marked so (files.ts);
+//  3d. the Slack deliveries and routine runs open at the backup closed, and the routines' cursors moved up to now
+//     (open-work.ts);
 //  4. the outbox hold (M2-R, server/outbox/restore-hold.ts): the gate held and re-seated (`restore_hold = 1`,
 //     `do_gen = -1`), every `approved` or `sending` row, and every `waiting` row the re-appended lines show approved, to
 //     "Needs a check", every live grant revoked; a `waiting` row the re-appended lines show denied, withdrawn or expired
@@ -32,7 +35,9 @@ import type { RestoreRecord } from '../manifest.ts'
 import { appliedMigrations, migrationMismatch } from '../migrations.ts'
 import { holdOutbox } from '../../../server/outbox/restore-hold.ts'
 import { reappendAudit, restoreStamp } from './audit.ts'
+import { reapplyFileMarks } from './files.ts'
 import { reapplyMemberChanges } from './members.ts'
+import { closeOpenWork } from './open-work.ts'
 import { emptyReconcile, readRecord, writeRecord } from './record.ts'
 import { replayDeletionLog } from './replay.ts'
 import type { PersonRunner } from './replay.ts'
@@ -94,8 +99,12 @@ export async function reconcile(deps: ReconcileDeps): Promise<ReconcileResult> {
     const fts = await ftsRebuilt(deps)
     // 3. The audit lines newer than the backup's.
     const audit = await reappendAudit(deps.bucket, deps.target, record, deps.at)
-    // 3b. The member removals and role changes since the backup.
+    // 3b. The member removals, role changes and ended Slack links since the backup.
     const members = await reapplyMemberChanges(deps.target, audit.afterId)
+    // 3c. The Library's trash, before the replay empties it.
+    await reapplyFileMarks(deps.target, audit.afterId)
+    // 3d. The work the backup caught half way.
+    await closeOpenWork(deps.target, deps.at.nowMs)
     // 4. The outbox hold, before the replay and the confirm.
     const outbox = await holdOutbox(deps.target, {
       restoreId: deps.restoreId, afterId: audit.afterId, gap: audit.gap !== null,

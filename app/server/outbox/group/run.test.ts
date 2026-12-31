@@ -431,6 +431,19 @@ describe('something changes under it (failure 4)', () => {
     expect(await view(card.id)).toMatchObject({ state: 'failed' })
   })
 
+  it.each([['uses', 't:discount_uses', '100'], ['days', 't:discount_days', '7 days']])('a discount limit on %s lowered while step 1 is out: the code behind it is withdrawn, over the limit', async (_n, key, value) => {
+    await ceiling(db, 'shopify.discount.create', { enabled: true, perDayMax: 50, loweredRev: 1, unitsMax: 50 })
+    await db.prepare("DELETE FROM settings WHERE key LIKE 't:discount_%'").run()
+    const code = { operation: 'shopify.discount.create', args: { code: 'WINTER20', percentOff: 20, endsAt: new Date(T0 + 30 * 86_400_000).toISOString(), usageLimit: 500 } } as const
+    const card = await approved([tag([1]), code])
+    const hub = byStep({}, async () => {
+      await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, 0, 'm_admin', 'req-code')").bind(key, JSON.stringify(value)).run()
+    })
+    await drain(db, card.id, hub.gateway, clock)
+    expect(hub.calls.map(c => c.step)).toEqual([1])
+    expect((await rowsOf(db, card.id)).map(r => [r.state, r.lapsed_reason])).toEqual([['sent', null], ['withdrawn', 'over_limit']])
+  })
+
   it('an approving admin demoted: before anything, it waits for any admin; halfway, the rest is withdrawn', async () => {
     await person(db, 'm_ob_admin2', 'admin')
     const steps = [tag([1]), note('Order 1 is on its way'), tag([2])]

@@ -32,7 +32,7 @@ import { EditDetails } from './EditDetails'
 import { ReplaceApp } from './ReplaceApp'
 import { ToolMark } from './ToolMark'
 import { iconOf } from './icon-src'
-import { APP_ID_UNSHOWN, LIBRARY_NOTE, appRowOf, checkedWords, foundIn, isConnected, isLeftOut, isReview, laterThan, lostOf, noticeOf, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs } from './view'
+import { APP_ID_UNSHOWN, PERSONAL_NOTE, appRowOf, checkedWords, foundIn, isConnected, isLeftOut, isReview, laterThan, lostOf, noticeOf, removedText, removeWords, settingUp, statusOf, toolsChanged, whenOf, whoIs } from './view'
 import { ConnectorPage, FactLink } from './ConnectorPage'
 import type { PageNotice } from './ConnectorPage'
 import { canLines, permissionGroups } from './levels'
@@ -363,7 +363,7 @@ export function McpToolPage({ toolKey, detail, connection, admins = [], skills =
         questions={usable ? detail.ex : []} onAsk={q => { void ask(q) }}
         can={usable && groups !== null ? canLines(rows, groups.write.length > 0, name) : []}
         waiting={usable ? unread : undefined}
-        facts={facts} note={connection.personal === true ? LIBRARY_NOTE : undefined} skills={skills}
+        facts={facts} note={connection.personal === true ? PERSONAL_NOTE : undefined} skills={skills}
         remove={admin ? { busy: working === 'remove', disabled: working !== null, onClick: () => setConfirmingRemove(true) } : undefined}
         permissions={!listed ? undefined : {
           count: usable && groups !== null ? rows.length : undefined, edits: admin, ask: admin ? null : askAdmins(admins, 'change one'),

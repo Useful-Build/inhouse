@@ -122,6 +122,14 @@ describe('budget_busy waits, it does not fail', () => {
 })
 
 describe('notices', () => {
+  test('no_limit says nobody set one, on the notice, a turn that never ran and one that stopped', () => {
+    expect(run({ type: 'notice', code: 'no_limit' }).notice?.text).toBe('No monthly spending limit is set.')
+    expect(run(queued, { type: 'turn.cancelled', turnId: T, why: 'no_limit' }).messages.at(-1))
+      .toHaveProperty('text', "No monthly spending limit is set, so this answer didn't run. An admin can set one in Settings > Spending.")
+    expect(lastText(run(queued, { type: 'turn.started', turnId: T, model: 'sonnet' }, { type: 'turn.finished', turnId: T, outcome: 'failed', reason: 'no_limit' },
+      { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } })))
+      .toBe('No monthly spending limit is set, so this answer stopped. An admin can set one in Settings > Spending.')
+  })
   test('cap_reached and paused say what they are', () => {
     expect(run({ type: 'notice', code: 'cap_reached' }).notice?.text).toBe('Your team has reached its spending limit.')
     expect(run({ type: 'notice', code: 'paused' }).notice?.text).toBe("Your Inhouse agent is paused, so it can't answer questions until an Admin resumes it.")

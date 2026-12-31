@@ -66,6 +66,32 @@ test('a routine says what it does, and one with no description shows its name an
   expect(row('rt_bare').querySelector('[data-schedule-chip]')!.textContent).not.toBe('')
 })
 
+test('the sheet folds what the agent was told, whole, and offers nothing when the viewer isn\'t sent it', async () => {
+  const instruction = '**Read** the payouts.\n\nPost nothing.'
+  const [sent, not] = [{ ...aTeamRoutine(), id: 'rt_sent', instruction }, { ...aTeamRoutine(), id: 'rt_not', canManage: false, instruction: undefined }]
+  const data = { ...agent.read(), routines: [sent, not] }
+  vi.spyOn(agent, 'read').mockReturnValue(data)
+  await open()
+  const fold = () => document.querySelector<HTMLButtonElement>('[role="dialog"] [data-routine-instruction] button')
+  await act(async () => goRoutine('rt_sent'))
+  expect(fold()!.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => fold()!.click())
+  expect(document.querySelector('[role="dialog"] [data-routine-instruction] pre')!.textContent).toBe(instruction)
+  await act(async () => goRoutine('rt_not'))
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  expect(fold()).toBeNull()
+})
+
+test.each([['a zero-width space', '\u200b', true], ['a direction override', '\u202e', true], ['nothing hidden', ' ', false]])('the sheet flags an instruction with %s before its fold is opened', async (_, c, flagged) => {
+  const r = { ...aTeamRoutine(), id: 'rt_sent', instruction: `Read the payouts.${c}Post nothing.` }
+  const data = { ...agent.read(), routines: [r] }
+  vi.spyOn(agent, 'read').mockReturnValue(data)
+  await open()
+  await act(async () => goRoutine('rt_sent'))
+  expect(document.querySelector('[role="dialog"] [data-routine-instruction] button')!.getAttribute('aria-expanded')).toBe('false')
+  expect(document.querySelector('[role="dialog"] [data-hidden-characters]') !== null).toBe(flagged)
+})
+
 test('the deleted routines the real client keeps apart are listed once each, and only who may restore one gets the button', async () => {
   const [a, b] = [{ ...aTeamRoutine(), id: 'rt_a', name: 'Payouts', by: 'Sam Mercer', canManage: false }, { ...aTeamRoutine(), id: 'rt_b', name: 'Returns' }]
   const from = agent.read(), snap = agent.getSnapshot()

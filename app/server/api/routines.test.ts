@@ -125,13 +125,31 @@ describe('route 52: the list', () => {
     // 2026-06-01 is a Monday; 12:00Z is 08:00 EDT, so the next weekday 06:30 is Tuesday's (10:30Z).
     expect(seen.routines[1]).toEqual({
       id: a.id, name: 'Check stock', what: '', freq: 'Weekdays', day: '', time: { hour: 6, minute: 30 },
-      next: { iso: '2026-06-02T10:30:00.000Z', ms: Date.parse('2026-06-02T10:30:00Z') }, need: 1, by: 'Test person', drafts: false, canManage: true, rev: 1,
+      next: { iso: '2026-06-02T10:30:00.000Z', ms: Date.parse('2026-06-02T10:30:00Z') }, need: 1, by: 'Test person', drafts: false, canManage: true, instruction: 'Check the stock levels.', rev: 1,
     })
     expect(seen.routines[0]).toMatchObject({ freq: 'Weekly', day: 'Monday, Thursday', canManage: false })
-    // The description when it has one, else nothing (above): never the instruction, for its maker or an Admin either.
+    // The description when it has one, else nothing (above): never the instruction, which stands apart for whoever may manage it.
     expect(seen.routines[0].what).toBe('Counts the socks.')
-    for (const who of [person(ALEX), person(SAM), person(ADMIN, 'admin')]) expect(JSON.stringify(await list(who))).not.toMatch(/orders_search|Check the stock levels/)
+    expect(JSON.stringify(seen.routines[0])).not.toContain('orders_search')
     expect((await list(person(ADMIN, 'admin'))).routines.every(r => r.canManage)).toBe(true)
+  })
+
+  it('sends a team routine\'s whole instruction to its maker and an Admin, in the list and a write\'s answer, and never to another Member', async () => {
+    const instruction = `Use orders_search with processedFrom.\n\n${'Then look again. '.repeat(200)}`.trim()
+    const r = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW, instruction, description: 'Counts the socks.' }))
+    const gone = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW, instruction: 'A deleted one.', deleted_at_ms: NOW - 5 }))
+    const builtIn = await insertRoutine(routine({ creator_id: 'm_system', checked_until_ms: NOW, origin: 'system', prompt_ref: Object.keys(SYSTEM_ROUTINE_DESCRIPTIONS)[0], instruction: 'A built-in one.' }))
+    // Neither the deleted one's nor the built-in one's is sent to anyone: neither runs it.
+    for (const [who, sent] of [[person(SAM), { [r.id]: instruction }], [person(ADMIN, 'admin'), { [r.id]: instruction }], [person(ALEX), {}]] as const) {
+      const all = Object.values(await list(who)).flat().filter(x => typeof x === 'object')
+      expect(all.map(x => x.id)).toEqual(expect.arrayContaining([r.id, gone.id, builtIn.id]))
+      expect(Object.fromEntries(all.filter(x => 'instruction' in x).map(x => [x.id, x.instruction]))).toEqual(sent)
+    }
+    // A stale write answers the routine as it is now, to a Member who may not manage it too: without the instruction.
+    const stale = await send(person(ALEX), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 9 })
+    expect(stale).toMatchObject({ status: 409, body: { error: { current: { routine: { id: r.id, canManage: false } } } } })
+    expect(JSON.stringify(stale)).not.toContain('orders_search')
+    expect((await send(person(SAM), 'PUT', `/api/routines/${r.id}/enabled`, { on: false, ifRev: 1 })).body).toMatchObject({ routine: { instruction }, enabled: false })
   })
 
   it('words a routine with several times and a monthly one: times only when there is more than one, next within a month', async () => {

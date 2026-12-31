@@ -69,6 +69,11 @@ export const RoutineDefSchema = z.strictObject({
   personal: z.object({ by: z.string(), tools: z.array(z.string()) }).optional(),
   /** Whether the signed-in person may switch, run or delete it. Absent means yes (the demo, and a server that doesn't say). */
   canManage: z.boolean().optional(),
+  /**
+   * A live team routine's whole instruction, as stored: what the agent is told on each run. Only for whoever may manage
+   * it (its maker or an Admin); missing for anyone else.
+   */
+  instruction: z.string().optional(),
   /** Revision of this routine (a switch, a delete or a restore bumps it): a write sends it back as `ifRev`. */
   rev: z.number().int().min(1),
 })

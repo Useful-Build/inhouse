@@ -101,7 +101,7 @@ export class FakeUsageLedger implements UsageLedgerPort {
     const job = t.jobId === undefined ? undefined : this.jobs.get(t.jobId)
     if (t.jobId !== undefined && jobSpentOut(t.jobId, job, need)) return { refused: 'job_budget' }
     if (this.capMicro !== null && this.capMicro - this.spent - this.monthReserved < need) {
-      return { refused: this.capMicro - this.spent < need ? 'cap_reached' : 'budget_busy' }
+      return { refused: this.capMicro <= 0 ? 'no_limit' : this.capMicro - this.spent < need ? 'cap_reached' : 'budget_busy' }
     }
     if (job && !jobHasRoom(job, need)) return { refused: 'budget_busy' }
     if (t.jobId !== undefined) this.turnJobs.set(t.turnId, t.jobId)
@@ -125,6 +125,7 @@ export class FakeUsageLedger implements UsageLedgerPort {
       const ceiling = this.ceilings[this.models.get(turnId) ?? '']
       const fits = this.capMicro - this.spent - this.monthReserved >= need && ceiling !== undefined && hold + need <= ceiling
       refusal = fits ? null
+        : this.capMicro <= 0 ? 'no_limit'
         : this.capMicro - this.spent - hold < need ? 'cap_reached'
           : ceiling === undefined || hold + need > ceiling ? 'turn_budget' : 'held'
     }

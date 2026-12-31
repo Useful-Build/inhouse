@@ -294,7 +294,8 @@ const otherLines = [
   line('today.set_aside', { itemId: TodayItemIdSchema, reason: SetAsideReasonSchema.nullable() }),
   // The restore's and the backup's ids only (`timeId`: a UTC stamp and 8 hex characters), never a row of either.
   /** `approvedBy`: the brand's Admin who approved it (the service row `m_system` only when none is left); the actor ran it. */
-  line('restore.confirmed', { restoreId: RestoreIdSchema, backupId: RestoreIdSchema, approvedBy: MemberIdSchema }),
+  /** `membersReviewed`: the newest lines were lost, so the brand's owner confirmed the member list (its changes have lines of their own). */
+  line('restore.confirmed', { restoreId: RestoreIdSchema, backupId: RestoreIdSchema, approvedBy: MemberIdSchema, membersReviewed: z.literal(true).optional() }),
   /** The member id the placeholder row keeps (its actor's audit lines need it), and the restore that wrote it. */
   line('restore.member_placeholder', { memberId: MemberIdSchema, restoreId: RestoreIdSchema }),
   // The actor is `m_system` on both: Shopify and the release token have no member row.

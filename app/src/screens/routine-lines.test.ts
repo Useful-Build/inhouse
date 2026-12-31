@@ -73,8 +73,8 @@ describe('the row', () => {
     expect(personalNote({ personal: { by: 'Dana Kim', tools: ['Gorgias', 'Slack'] } }, 'Dana Kim')).toBe('Uses your own Gorgias and Slack sign-ins')
     expect(personalNote({ personal: { by: 'Sam Mercer', tools: [] } }, 'Dana Kim')).toBe("Uses Sam's own sign-in")
     expect(personalNote({}, 'Dana Kim')).toBeNull()
-    expect(personalSheetLine({ personal: { by: 'Sam Mercer', tools: ['Gorgias'] } }, 'Dana Kim')).toBe("It uses Sam's own Gorgias sign-in, so only Sam can open its runs.")
-    expect(personalSheetLine({ personal: { by: 'Dana Kim', tools: ['Gorgias'] } }, 'Dana Kim')).toBe('It uses your own Gorgias sign-in, so only you can open its runs. Your team sees when it ran.')
+    expect(personalSheetLine({ personal: { by: 'Sam Mercer', tools: ['Gorgias'] } }, 'Dana Kim')).toBe("It uses Sam's own Gorgias sign-in, so only Sam can open its runs. Files it saves go to Library, where your team can see them.")
+    expect(personalSheetLine({ personal: { by: 'Dana Kim', tools: ['Gorgias'] } }, 'Dana Kim')).toBe('It uses your own Gorgias sign-in, so only you can open its runs. Your team sees when it ran. Files it saves go to Library, where your team can see them.')
     expect(onlyMakerLine('Sam Mercer')).toBe('Only Sam or an admin can change it.')
   })
 

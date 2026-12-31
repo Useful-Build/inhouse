@@ -2,7 +2,8 @@
 //  1. since each one always asks, a card over the bulk threshold stays one call, which the hub refuses once it's approved;
 //  2. the card is stored with more rows than its reader takes, so nobody can open or answer it;
 //  3. an Admin lowers the largest price drop while a card waits, or after its approval or during its send, and a deeper drop
-//     still goes out; the card doesn't say why, or still offers Approve; a card within the new limit, or one with no drop, is stopped too.
+//     still goes out; the card doesn't say why, or still offers Approve; a card within the new limit, or one with no drop, is stopped too;
+//  4. an Admin lowers how many products one call may change, and a call already on a card is read product by product, so all of it passes.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PRICE_DROP_SETTING } from '../../shared/contract/settings-table.ts'
@@ -11,11 +12,11 @@ import { itemHub, itemsOf, pass } from './batch/test-support.ts'
 import { cardsOf } from './card.ts'
 import { factsView } from './detail.ts'
 import { outboxFacts } from './facts.ts'
-import { cardWith, FIX, fixWorld, port } from './group/test-support.ts'
+import { cardWith, drain, FIX, fixWorld, port, rowsOf, stepHub } from './group/test-support.ts'
 import { openOutbox } from './store.ts'
 import { ASKER, fresh, HUB_FACTS, requestCtx, rowOf, sendNow } from './test-support.ts'
 import type { OutboxActionRow } from './types.ts'
-import { LIMIT_RAISED_TEXT } from './words.ts'
+import { LAPSE_TEXT, LIMIT_RAISED_TEXT } from './words.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -172,5 +173,57 @@ describe('the largest price drop, lowered since the card was made (failure 3)', 
       expect(await approve(row.id)).toMatchObject({ action: { state: 'approved' } })
       expect((await sendNow(db, row.id, T0 + 60_000)).calls).toHaveLength(1)
     }
+  })
+})
+
+describe('the most products one call may change, lowered since the card was made (failure 4)', () => {
+  const most = (unitsMax: number, loweredRev: number) => ceiling(db, PRICES, { enabled: true, perDayMax: 200, loweredRev, unitsMax, bulkThreshold: 5, batchMax: 500 })
+
+  it('a waiting card of 10 can\'t be approved under a limit of 3, and can once the limit takes all 10 again', async () => {
+    const row = await waiting(prices(10))
+    expect((await card(row.id)).can.approve).toBe(true)
+    await most(3, 2)
+    expect(await card(row.id)).toMatchObject({ lapsed: LAPSE_TEXT.over_limit, can: { approve: false, deny: true } })
+    expect(await approve(row.id, 10)).toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
+    expect((await rowOf(db, row.id))!.state).toBe('waiting')
+    await most(9, 3)
+    expect((await card(row.id)).can.approve).toBe(false)
+    await most(10, 3)
+    expect((await card(row.id)).lapsed).toBeUndefined()
+    expect(await approve(row.id, 10)).toMatchObject({ action: { state: 'approved' } })
+  })
+
+  it('an approved card of 10 isn\'t sent: it waits again, over the limit until the limit takes all 10', async () => {
+    const row = await waiting(prices(10))
+    await approve(row.id, 10)
+    await most(3, 2)
+    const hub = itemHub(db, () => 'ok')
+    await pass(db, row.id, { nowMs: T0 + 60_000, hub: hub.gateway })
+    expect(hub.calls).toEqual([])
+    expect(await rowOf(db, row.id)).toMatchObject({ state: 'waiting', lapsed_reason: 'over_limit' })
+    expect(await card(row.id)).toMatchObject({ lapsed: LAPSE_TEXT.over_limit, can: { approve: false } })
+    await most(10, 3)
+    expect(await card(row.id)).toMatchObject({ lapsed: LIMIT_RAISED_TEXT, can: { approve: true } })
+  })
+
+  it('the same for a step of a whole fix, waiting or approved', async () => {
+    const steps = [{ operation: PRICES, args: prices(1, 9_000) }, { operation: PRICES, args: prices(10) }] as const
+    const answer = (id: string, ifRev: number) => port(db, () => T0).answer(ME, id, { choice: 'approve', ifRev, steps: 2 })
+    const shown = async (id: string) => {
+      const row = (await port(db, () => T0).list(ME, {} as never)).find(r => r.id === id)!
+      return { rev: row.rev, card: (await cardsOf(db, [row], ME, T0))[0]! }
+    }
+    const { id, rev } = await cardWith(db, () => T0, steps)
+    await most(3, 2)
+    expect((await shown(id)).card).toMatchObject({ lapsed: LAPSE_TEXT.over_limit, can: { approve: false, deny: true } })
+    expect(await answer(id, rev)).toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
+    await most(25, 3)
+    expect(await answer(id, rev)).toMatchObject({ action: { state: 'approved' } })
+    // Step 1 is one product, so it goes; the 10 behind it don't.
+    await most(3, 4)
+    const hub = stepHub(db, () => 'ok')
+    await drain(db, id, hub.gateway, () => T0 + 60_000)
+    expect(hub.calls.map(c => c.step)).toEqual([1])
+    expect((await rowsOf(db, id)).map(r => [r.state, r.lapsed_reason])).toEqual([['sent', null], ['withdrawn', 'over_limit']])
   })
 })

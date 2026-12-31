@@ -54,12 +54,15 @@ const comparable = async (db: D1Database) => {
   })
   // The restored gate differs by design: step 4 holds it and re-seats it (M2-R). `comparableHeld` checks those fields.
   d1.outbox_gate = d1.outbox_gate.map(row => ({ ...row, restore_hold: true, do_gen: true, epoch: true, updated_at_ms: true }))
+  // So do the routines' cursors: the reconcile moves each up to its own time. `comparableHeld` checks them.
+  d1.routines = d1.routines.map(row => ({ ...row, checked_until_ms: true }))
   return { d1, r2: Object.fromEntries(Object.entries(r2).filter(([key]) => !/^(backups|restore|deletion-log)\//.test(key))) }
 }
 
-/** The restored database after a reconcile: its outbox gate held at `do_gen = -1` (step 4), everything else as `comparable`. */
+/** The restored database after a reconcile: its outbox gate held at `do_gen = -1` (step 4) and no routine's cursor before the reconcile, everything else as `comparable`. */
 const comparableHeld = async (db: D1Database) => {
   expect(await db.prepare('SELECT restore_hold, do_gen FROM outbox_gate WHERE id = 1').first()).toEqual({ restore_hold: 1, do_gen: -1 })
+  expect(await db.prepare('SELECT COUNT(*) AS n FROM routines WHERE checked_until_ms <= ?').bind(AFTER).first()).toEqual({ n: 0 })
   return comparable(db)
 }
 

@@ -28,7 +28,10 @@ asking and let a person turn that off per tool; neither runs writes unattended b
    connect starts on Ask each time, unless a reviewed manifest names it: then it takes the start it would have had on
    connect (the hub's connect starts, `hub/connections/defaults.ts`), so a sign-in again that asks more scopes brings
    their tools as a connect would. A tool that changes after connect (a new description or schema) keeps the mode an
-   Admin set and is used with its new definition; a read whose read-only mark turns write becomes Ask each time.
+   Admin set and is used with its new definition; a read whose read-only mark turns write becomes Ask each time. A tool
+   an Admin confirmed as something other than a read keeps that class if the server later starts labelling it read-only,
+   the same way a tool added after connect is never a read on the server's label alone: only a reviewed manifest makes
+   it a read.
    (Amended by Wasim's decision of 2026-12-10, issue #1349, which replaced "a tool that appears or changes after connect
    is hidden until an Admin sets it": approval follows the tool, not its exact text, as in Claude Code and other
    mainstream MCP clients. Servers update their tools several times a day, and every update stopped the agent until an
@@ -42,9 +45,12 @@ asking and let a person turn that off per tool; neither runs writes unattended b
    when its creator asks for it in their own message; any other rewrite (an Admin's of another person's routine, a job's
    step, a resume) switches it off until a person turns it on. The run grant carries which turn it is, read from the
    turn's own row, and a grant without it reads as not the person's message. Every create and rewrite shows a card with
-   the routine's instruction and a one-click off. The agent never turns an off routine on or runs it. Limit: the agent
-   can delete a routine a person switched off and make it again, and the new one starts on like any create, so a
-   person's off doesn't stop the agent making the same routine again. This is the same risk as any new create. (Amended
+   a one-click off and what the routine does in one plain sentence. The card, and the routine's sheet on Routines, also
+   show its whole current instruction, as plain text in a closed fold ("What the agent was told"), to its creator and
+   Admins: whoever may change it. Another Member isn't sent it. The agent never turns an off routine on or runs it.
+   Limit: the agent can delete a routine a person switched off and make it again, and the new one starts on like any
+   create, so a person's off doesn't stop the agent making the same routine again. This is the same risk as any new
+   create. (Amended
    by Wasim's decision of 2026-12-09, which replaced "off until a person turns it on": the person asked for it in the
    chat, so the extra step was friction. He accepted the risk above.)
 7. **Personal tools** work only in the connecting person's chats and routines, checked by the hub against the

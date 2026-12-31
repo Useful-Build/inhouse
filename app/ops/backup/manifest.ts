@@ -142,8 +142,13 @@ export const ReconcileSchema = z.object({
   /**
    * The confirm, with its audit line's id in the target: `actorId` the active Admin who ran it, `approvedBy` the active
    * Admin whose written approval it carries (the same person or two; both `m_system` when the target has no active Admin).
+   * `review` only when audit lines were lost (`audit.gap`): the members the actor handed over as the brand's owner confirmed
+   * them (`<member id>:<role>`), and whom that removed or demoted.
    */
-  confirm: z.object({ actorId: z.string().min(1), approvedBy: z.string().min(1), atMs: Count, auditId: Count }).nullable(),
+  confirm: z.object({
+    actorId: z.string().min(1), approvedBy: z.string().min(1), atMs: Count, auditId: Count,
+    review: z.object({ members: z.array(z.string()), removed: z.array(z.string()), demoted: z.array(z.string()) }).optional(),
+  }).nullable(),
   refusal: z.string().nullable(),
 })
 
@@ -201,6 +206,7 @@ export const RestoreRecordSchema = z.object({
     && r.d1.derived.every(d => d.state === 'rebuilt')
   if ((r.status === 'restored') !== done) ctx.addIssue({ code: 'custom', path: ['status'], message: 'restored needs the FTS rebuild, the audit re-append, the member changes, the outbox hold, the replay, the confirm and no refusal' })
   if (r.status !== 'restored' && r.d1.derived.some(d => d.state === 'rebuilt')) ctx.addIssue({ code: 'custom', path: ['d1', 'derived'], message: 'rebuilt only on a restored record' })
+  if (c !== null && c.confirm !== null && (c.confirm.review !== undefined) !== (c.audit !== null && c.audit.gap !== null)) ctx.addIssue({ code: 'custom', path: ['reconcile', 'confirm', 'review'], message: 'a member review goes with lost audit lines, and only with them' })
   if (r.reconciled !== (r.status === 'restored')) ctx.addIssue({ code: 'custom', path: ['reconciled'], message: 'reconciled is true only when restored' })
   if (r.reconcile !== null && r.status !== 'restored_unreconciled' && r.status !== 'restored') ctx.addIssue({ code: 'custom', path: ['reconcile'], message: 'only a proven restore is reconciled' })
 })

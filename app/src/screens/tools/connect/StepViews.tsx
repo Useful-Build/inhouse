@@ -12,7 +12,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 import { Button, Icon, Segmented } from '../../../ui'
 import type { CatalogEntry } from '../../../../shared/catalog'
-import { LIBRARY_NOTE } from '../page/view'
+import { PERSONAL_NOTE } from '../page/view'
 import { Body, BusyTile, Fact, Head, MainButton, Points } from './ConnectDialog'
 import { NameFields, Row, SecretField } from './FoundStep'
 import { aboutProblem, appWhere, credentialProblem, keyPlaceLine, keyPlaceProblem, keyWhere, nameProblem, shortAddress } from './flow'
@@ -151,7 +151,7 @@ export function WhoRow({ value, onChange, children }: { value: WhoUses; onChange
         <span>Who uses it</span>
         <Segmented label="Who uses it" value={value} options={[['everyone', 'Whole team'], ['me', 'Just me']]} onChange={onChange} className="flex-none" />
       </div>
-      {value === 'me' && <p className="mt-2 text-sm text-pretty text-muted-foreground">Only your tasks and routines can use it. {LIBRARY_NOTE}</p>}
+      {value === 'me' && <p className="mt-2 text-sm text-pretty text-muted-foreground">Only your tasks and routines can use it. {PERSONAL_NOTE}</p>}
       {children}
     </div>
   )

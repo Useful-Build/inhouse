@@ -99,6 +99,7 @@ export function personalNote(r: Pick<RoutineDef, 'personal'>, me: string): strin
 /**
  * The sheet's longer note on a routine that uses its maker's own sign-ins: who reads its runs. "It uses Sam's own Gorgias
  * sign-in, so only Sam can open its runs." For the maker: "... so only you can open its runs. Your team sees when it ran."
+ * Both end by saying the files it saves are in Library: only the run is private.
  */
 export function personalSheetLine(r: Pick<RoutineDef, 'personal'>, me: string): string | null {
   if (!r.personal) return null
@@ -106,8 +107,9 @@ export function personalSheetLine(r: Pick<RoutineDef, 'personal'>, me: string): 
   const first = personLabel(r.personal.by)
   const { tools } = r.personal
   const what = tools.length === 0 ? 'sign-in' : `${listWords(tools)} sign-in${tools.length > 1 ? 's' : ''}`
-  return mine ? `It uses your own ${what}, so only you can open its runs. Your team sees when it ran.`
+  const who = mine ? `It uses your own ${what}, so only you can open its runs. Your team sees when it ran.`
     : `It uses ${first}'s own ${what}, so only ${first} can open its runs.`
+  return `${who} Files it saves go to Library, where your team can see them.`
 }
 
 /** Why a teammate can't switch or delete it: "Only Sam or an admin can change it.", or can't bring a deleted one back ("restore"). */

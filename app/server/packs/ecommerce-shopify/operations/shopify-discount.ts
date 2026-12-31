@@ -2,8 +2,8 @@
 // any code in it turned off. Both change what customers pay, so each is an exact approval (`customer`), never under a
 // grant, and no customer is told. What a new code may give away is bounded three ways, each an Admin's to change on
 // Shopify's page: the percent is the call's `units` (the ceiling's largest call), and the uses and the days it may last are
-// brand settings (`t:discount_uses`, `t:discount_days`). All three are checked when the agent asks and again at the yes
-// (`pastLimit`). A code always has an end and a limit on uses,
+// brand settings (`t:discount_uses`, `t:discount_days`). All three are checked when the agent asks, again at the yes
+// (`pastLimit`) and again at the send. A code always has an end and a limit on uses,
 // and never combines with another discount.
 // The store is read before a person is asked (`problem`), and again by the hub right before it sends
 // (hub/packs/ecommerce-shopify/write/ops/discount.ts).

@@ -67,10 +67,11 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
   const calls = ended && lastReadable && r.last_tools_json !== null
     ? runCallSummary(stringList(r.last_tools_json, 'last_tools_json'), new Set(stringList(r.connection_slugs_json, 'connection_slugs_json')), r.last_slack_post === 1)
     : null
+  const canManage = viewer.manageAll || r.creator_id === viewer.memberId
   return {
     id: r.id,
     name: r.name,
-    // Never the instruction: it is written for the agent and names its tools.
+    // Never the instruction: it is written for the agent and names its tools (`instruction` carries it, below).
     what: r.origin === 'system' ? systemDescription(r.prompt_ref) : r.description ?? '',
     ...freqAndDay(r.days_mask, r.month_day),
     time: { hour: r.hour, minute: r.minute },
@@ -96,7 +97,10 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
     ...(r.origin === 'system' ? { builtIn: true as const, by: 'Inhouse' } : r.creator_name !== null ? { by: r.creator_name } : {}),
     drafts: r.drafted === 1,
     ...(r.creator_personal_now === 1 ? { personal: { by: r.creator_name ?? FORMER, tools: r.creator_id === viewer.memberId ? stringList(r.personal_tools_json, 'personal_tools_json') : [] } } : {}),
-    canManage: viewer.manageAll || r.creator_id === viewer.memberId,
+    canManage,
+    // What the agent was told, only for whoever may change it (as the agent's own `routine_list` answers it). A built-in
+    // routine never runs its row's instruction, and a deleted one runs nothing, so neither sends it.
+    ...(canManage && r.origin === 'team' && r.deleted_at_ms === null ? { instruction: r.instruction } : {}),
     rev: r.rev,
   }
 }

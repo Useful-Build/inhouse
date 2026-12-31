@@ -35,11 +35,11 @@ export type Verdict = 'done' | 'unfinished' | 'carry' | 'retry' | 'again' | 'bus
 
 const CARRY = new Set(['max_turns', 'turn_budget'])
 const RETRY = new Set(['session_crashed', 'protocol', 'store', 'unknown'])
-const BUDGET = new Set(['cap_reached', 'job_budget'])
+const BUDGET = new Set(['cap_reached', 'no_limit', 'job_budget'])
 /** The server's interrupts that carry the job on (a deadline cut ended the job before it asked). */
 const CARRYING_CUTS = new Set<string>(['job_cut', 'message'] satisfies CutCause[])
 
-const budgetEnd = (code: string): Verdict => (code === 'cap_reached' ? { end: 'budget', cause: 'month_cap' } : { end: 'budget' })
+const budgetEnd = (code: string): Verdict => (code === 'job_budget' ? { end: 'budget' } : { end: 'budget', cause: 'month_cap' })
 
 /**
  * The done line and its matcher live in shared/job-done-line.ts, re-exported above: the chat and exports strip

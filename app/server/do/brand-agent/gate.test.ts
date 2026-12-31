@@ -702,7 +702,7 @@ describe('refusals and waiters at the turn\'s end (8.2)', () => {
     expect(h.events(a.runId).filter(e => e.type === 'turn.finished')).toEqual([])
   }))
 
-  for (const [refusal, answer, reason] of [['cap_reached', 'cap_reached', 'cap_reached'], ['turn_budget', 'turn_budget', 'turn_budget'], ['held', 'budget_busy', 'budget_busy']] as const) {
+  for (const [refusal, answer, reason] of [['cap_reached', 'cap_reached', 'cap_reached'], ['turn_budget', 'turn_budget', 'turn_budget'], ['no_limit', 'no_limit', 'no_limit'], ['held', 'budget_busy', 'budget_busy']] as const) {
     it(`an extend refused ${refusal} with nothing in flight refuses the call and fences the turn ${reason}`, () => inAgent(async h => {
       const a = await liveTurn(h)
       h.usage.extendRefusal = refusal
