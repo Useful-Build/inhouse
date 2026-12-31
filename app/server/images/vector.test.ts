@@ -31,14 +31,14 @@ beforeEach(async () => {
 })
 
 /** One picture asked of `model`, whose answer is `body` (by default at an address, as OpenRouter gives it). */
-async function made(body: string, { model = VECTOR as ImageModel, inline = false, cost = undefined as number | undefined } = {}) {
+async function made(body: string, { model = VECTOR as ImageModel, way = 'address' as 'address' | 'inline' | 'data', cost = undefined as number | undefined } = {}) {
   const rpc = new FakeEgressRpc()
   const sent: { body: Record<string, unknown>; route: string }[] = []
   const d: ImageDeps = {
     files, library: libraryStore({ db, bucket: env.FILES }), rpc, directReady: true, choices: NO_IMAGE_CHOICES,
     upstream: async (asked, init) => {
       sent.push({ body: asked, route: init.route })
-      return Response.json({ data: [{ ...(inline ? { b64_json: btoa(body) } : { url: 'https://pictures.example/1' }), media_type: 'image/svg+xml' }], ...(cost === undefined ? {} : { usage: { cost } }) })
+      return Response.json({ data: [{ ...(way === 'inline' ? { b64_json: btoa(body) } : { url: way === 'data' ? `data:image/svg+xml;base64,${btoa(body)}` : 'https://pictures.example/1' }), media_type: 'image/svg+xml' }], ...(cost === undefined ? {} : { usage: { cost } }) })
     },
     fetch: (async (input: RequestInfo | URL) => String(input).startsWith('https://cloudflare-dns.com/')
       ? Response.json({ Status: 0, Answer: [{ type: 1, data: '93.184.216.34' }] }) : new Response(body)) as typeof fetch,
@@ -56,8 +56,8 @@ async function made(body: string, { model = VECTOR as ImageModel, inline = false
   }
 }
 
-it.each([['at an address', false], ['inline', true]])('an SVG that comes %s is cleaned, then kept as an SVG file of its own shape, at 8 cents', async (_way, inline) => {
-  const r = await made(HOSTILE, { inline })
+it.each([['at an address', 'address'], ['inline', 'inline'], ['in a data: address', 'data']] as const)('an SVG that comes %s is cleaned, then kept as an SVG file of its own shape, at 8 cents', async (_how, way) => {
+  const r = await made(HOSTILE, { way })
   expect(r.failed).toEqual([])
   expect(r.sent.map(s => [s.body.model, s.body.output_format, s.route])).toEqual([['recraft/recraft-v4.1-vector', 'svg', 'gateway']])
   expect([r.held, r.booked]).toEqual([[80_000], [80_000]])

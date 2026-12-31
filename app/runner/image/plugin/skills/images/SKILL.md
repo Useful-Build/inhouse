@@ -67,7 +67,7 @@ Starts that usually work. Leave one when the job gives you a reason:
 - One change in a real photo, or several real products together: Nano Banana.
 - The words are the picture (several lines, small print, a designed ad): GPT Image.
 - A made object on a transparent background: Flare, or Nano Banana. A real product: `remove_background`.
-- A logo, an icon or a simple mark: Recraft Vector, with the brand's `colors`. The file is code: Read shows its text, not a picture, so say you haven't seen it drawn. If a `fill` isn't the brand's color, or a full-size shape sits behind a mark that should have none, save a corrected copy to `outputs/`.
+- A logo, an icon or a simple mark: Recraft Vector, with the brand's `colors`. The file is code: Read shows its text, not a picture, so say you haven't seen it drawn. If a `fill` isn't the brand's color, or a full-size shape sits behind a mark that should have none, save a corrected copy to `outputs/`. To change a vector picture, edit its SVG code and save the copy to `outputs/`, or make it again with Recraft Vector: never pass an SVG as a reference.
 - Print or a heavy crop: Nano Banana at `2K` (about 23 cm wide in print) or `4K` (46 cm). Type and logos go in the layout, not the picture.
 
 If the model you'd pick isn't in the list, take the one whose strengths come nearest.

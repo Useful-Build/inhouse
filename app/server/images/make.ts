@@ -547,7 +547,7 @@ function parsed(text: string): unknown {
 
 /** One picture's bytes, from the address the answer gives (OpenRouter's store, for a day) or from the answer itself. */
 async function bytesOf(address: string, d: ImageDeps): Promise<Uint8Array<ArrayBuffer> | null> {
-  const inline = /^data:image\/[a-z]+;base64,/.exec(address)
+  const inline = /^data:image\/[a-z+]+;base64,/.exec(address)
   if (inline !== null) {
     // A plain loop: a 4K picture is tens of millions of characters, and `Uint8Array.from` would list them all first.
     const text = atob(address.slice(inline[0].length))
