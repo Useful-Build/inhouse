@@ -33,7 +33,7 @@ const MORNING_CHECK = 'routine-morning-check'
 const runKey = () => randomBytes(16).toString('hex')
 const HOUR = 3_600_000
 
-interface Def { id: string; name: string; rev: number; canManage?: boolean; next: { ms: number }; time: { hour: number; minute: number }; last?: { at: { ms: number }; result: string } }
+interface Def { id: string; name: string; rev: number; canManage?: boolean; instruction?: string; next: { ms: number }; time: { hour: number; minute: number }; last?: { at: { ms: number }; result: string } }
 const list = async (request: Parameters<typeof call>[0], who: Actor) => {
   const r = await call(request, who, 'GET', '/api/routines')
   expect(r.status, r.text).toBe(200)
@@ -64,6 +64,8 @@ test.describe('routes 52 to 56: who may do what to which routine', () => {
     for (const [who, a, canManageRoutine, canManageSystem] of expected) {
       const page = await list(request, a)
       expect(defOf(page, routine), `${who} sees the routine`).toMatchObject({ canManage: canManageRoutine, rev: 1, time: { hour: 6, minute: 0 } })
+      // What the agent was told goes to whoever may manage the routine, and to nobody else.
+      expect(defOf(page, routine)!.instruction, `${who}: the instruction`).toBe(canManageRoutine ? 'scenario:hello E2E routine routes' : undefined)
       expect(defOf(page, MORNING_CHECK), `${who} sees the morning check`).toMatchObject({ canManage: canManageSystem })
       expect(page.enabled[routine], `${who}: the switch`).toBe(true)
       expect(page.deleted.map(r => r.id)).not.toContain(routine)

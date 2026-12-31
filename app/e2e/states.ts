@@ -393,6 +393,17 @@ export const STATES: UiState[] = [
     },
   },
   {
+    // A team routine's sheet with "What the agent was told" opened: the instruction as plain text, above Last runs.
+    name: 'act-routine-instruction', scenario: 'Normal', hash: '#/routines', ready: 'Routines', a11y: true,
+    act: async page => {
+      await page.locator('main').getByRole('button', { name: 'Amazon payout check', exact: true }).click()
+      const sheet = page.getByRole('dialog', { name: 'Amazon payout check' })
+      await sheet.getByRole('button', { name: 'What the agent was told' }).click()
+      await expect(sheet.getByRole('region', { name: 'What the agent was told: Amazon payout check' })).toBeVisible()
+      await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+    },
+  },
+  {
     // Today's clear day with a tool switched off for the check: its row at the foot of the receipt, its checks not counted.
     name: 'act-quiet-day-off', scenario: 'Quiet day', hash: '#/today', ready: 'None need you.', a11y: true,
     settings: { 't:check_off': 'gorgias' },

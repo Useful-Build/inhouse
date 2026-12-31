@@ -66,6 +66,22 @@ test('a routine says what it does, and one with no description shows its name an
   expect(row('rt_bare').querySelector('[data-schedule-chip]')!.textContent).not.toBe('')
 })
 
+test('the sheet folds what the agent was told, whole, and offers nothing when the viewer isn\'t sent it', async () => {
+  const instruction = '**Read** the payouts.\n\nPost nothing.'
+  const [sent, not] = [{ ...aTeamRoutine(), id: 'rt_sent', instruction }, { ...aTeamRoutine(), id: 'rt_not', canManage: false, instruction: undefined }]
+  const data = { ...agent.read(), routines: [sent, not] }
+  vi.spyOn(agent, 'read').mockReturnValue(data)
+  await open()
+  const fold = () => document.querySelector<HTMLButtonElement>('[role="dialog"] [data-routine-instruction] button')
+  await act(async () => goRoutine('rt_sent'))
+  expect(fold()!.getAttribute('aria-expanded')).toBe('false')
+  await act(async () => fold()!.click())
+  expect(document.querySelector('[role="dialog"] [data-routine-instruction] pre')!.textContent).toBe(instruction)
+  await act(async () => goRoutine('rt_not'))
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  expect(fold()).toBeNull()
+})
+
 test('the deleted routines the real client keeps apart are listed once each, and only who may restore one gets the button', async () => {
   const [a, b] = [{ ...aTeamRoutine(), id: 'rt_a', name: 'Payouts', by: 'Sam Mercer', canManage: false }, { ...aTeamRoutine(), id: 'rt_b', name: 'Returns' }]
   const from = agent.read(), snap = agent.getSnapshot()

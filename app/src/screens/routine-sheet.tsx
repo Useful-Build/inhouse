@@ -27,6 +27,7 @@ import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../ui/dialogs'
 import { MORNING_CHECK } from '../state/today'
 import { tell } from './settings/write'
+import { RoutineInstruction } from './routine-instruction'
 import { RoutineRun, RunFilePreview } from './RoutineRun'
 import { backToRoutine, closeRoutine, openRun } from './routine-route'
 import { manages, onlyMakerLine, personLabel, personalSheetLine, rowOf, runRows, scheduleChip, toolsOf } from './routine-lines'
@@ -225,6 +226,7 @@ export function RoutineSheet({ item, chatId, phone, paused, actions }: { item: I
             </div>
           )}
 
+          {r.instruction !== undefined && !locked && <RoutineInstruction name={r.name} text={r.instruction} className="mt-5" />}
           {r.builtIn && !locked && <CheckReads r={r} />}
           {r.id === MORNING_CHECK && !locked && (
             <button type="button" data-check-rules aria-haspopup="dialog" onClick={() => useUi.getState().openPop('rules')} className="group flex min-h-11 w-full items-center gap-3 rounded-lg text-left">

@@ -137,6 +137,40 @@ test("Routines: the built-in check's Reads opens folded, an Admin switches a too
   await expect(sheet.locator('[data-check-reads]')).toContainText('Only admins can change what this check reads.')
 })
 
+test("Routines: what the agent was told opens from the routine's sheet and from its card in the task, as plain text", async ({ fx, page }) => {
+  await start(page, fx, '#/routines')
+  await page.getByRole('button', { name: 'Amazon payout check', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Amazon payout check' })
+  const fold = sheet.getByRole('button', { name: 'What the agent was told' })
+  const told = sheet.getByRole('region', { name: 'What the agent was told: Amazon payout check' })
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(told).toHaveCount(0)
+  // By keyboard: the fold opens, and the next Tab lands on the text, so a long one scrolls.
+  await fold.focus()
+  await page.keyboard.press('Enter')
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await expect(told).toContainText("Read yesterday's Amazon payouts and the matching bank lines in Xero.")
+  await expect(told).toContainText('If every payout matches, say so in one line and post nothing.')
+  await page.keyboard.press('Tab')
+  await expect(told).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(told).toHaveCount(0)
+  // A built-in check runs no instruction of its own, so its sheet offers none.
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Morning check', exact: true }).click()
+  const check = page.getByRole('dialog', { name: 'Morning check' })
+  await expect(check.getByRole('list', { name: 'Last runs' })).toBeVisible()
+  await expect(check.getByRole('button', { name: 'What the agent was told' })).toHaveCount(0)
+
+  // The card in the task that made a routine offers the same, under its switch.
+  await page.goto('/?demo#/chats/stuck')
+  const card = page.locator('[data-routine-card]').filter({ hasText: 'Stuck orders check' })
+  await expect(card.getByRole('switch', { name: 'Stuck orders check on or off' })).toBeVisible()
+  await card.getByRole('button', { name: 'What the agent was told' }).click()
+  await expect(card.getByRole('region', { name: 'What the agent was told: Stuck orders check' })).toContainText("Only read. Don't change an order or message a customer.")
+})
+
 test("Activity: a routine run's line opens its report", async ({ fx, page }) => {
   await start(page, fx, '#/activity')
   await showAll(page, page.locator('button[data-activity-row]'))
