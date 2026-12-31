@@ -17,7 +17,7 @@ import { backup } from '../backup.ts'
 import type { RestoreRecord } from '../manifest.ts'
 import { restore } from '../restore.ts'
 import { reconcile } from './index.ts'
-import { ftsStub } from './test-support.ts'
+import { ftsStub, migrations } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000
@@ -45,7 +45,7 @@ beforeAll(async () => {
 
 it('appends the copied lines past the backup once, and records the gap after the last one', async () => {
   expect(record).toMatchObject({ status: 'restored_unreconciled', snapshot: { gap: 'unreadable' } })
-  const deps = { bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts, at: at(T + 60), registry }
+  const deps = { bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(T + 60), registry }
   const first = await reconcile(deps)
   if (!('ok' in first)) throw new Error(first.refused)
   const lastCopied = copied[copied.length - 1].id as number
@@ -62,6 +62,6 @@ it('appends the copied lines past the backup once, and records the gap after the
 it('refuses a target line that differs from the copy, and records the refusal', async () => {
   const id = (copied[copied.length - 1].id as number) + 1
   await e.RESTORE_DB.prepare("INSERT INTO audit_log (id, at_ms, actor_id, action, args_json, req_id) VALUES (?, 1, 'm_system', 'test.other', '{}', 'req-other')").bind(id).run()
-  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts, at: at(T + 70), registry })
+  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(T + 70), registry })
   expect(out).toMatchObject({ refused: `audit_conflict: the target has line ${id} the source lacks`, record: { status: 'restored_unreconciled', reconcile: { audit: null, replay: null, refusal: `audit_conflict: the target has line ${id} the source lacks` } } })
 })

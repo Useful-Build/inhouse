@@ -144,6 +144,15 @@ describe('a backup that is wrong (failures 1, 3)', () => {
   it('refuses a backup that names a table the target has no entry for', async () => {
     await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: [...m.tables, { ...m.tables[1], name: 'ghost_table' }] }) }), /^tables_mismatch: backup \[members, settings, support_grants, audit_log, [a-z_, ]+, ghost_table\]/)
   })
+  it('refuses a manifest that names a table twice, or a key that is not a column', async () => {
+    await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: [...m.tables, m.tables[1]] }) }), /^tables_mismatch: backup \[/)
+    await expectRefused(await copyBackup({ manifest: m => ({ ...m, tables: m.tables.map(t => (t.name === 'settings' ? { ...t, orderBy: ['ghost'] } : t)) }) }), /^manifest_invalid: settings: key ghost not a column$/)
+  })
+  it('refuses a backup without a fingerprint that lacks a table or an index the target has', async () => {
+    const unprinted = (change: (m: BackupManifest) => Partial<BackupManifest>) => copyBackup({ manifest: m => ({ ...m, ...change(m), schema: undefined }) })
+    await expectRefused(await unprinted(m => ({ tables: m.tables.filter(t => t.name !== 'support_grants') })), /^tables_mismatch: backup \[/)
+    await expectRefused(await unprinted(m => ({ derived: m.derived.slice(1) })), /^tables_mismatch: derived/)
+  })
   it('refuses a part whose lines aren\'t rows of its table, even when its sha256 matches', async () => {
     const settings = good.tables.find(t => t.name === 'settings')
     expect(settings?.parts).toHaveLength(1)

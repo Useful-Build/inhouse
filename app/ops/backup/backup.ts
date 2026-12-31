@@ -23,8 +23,9 @@ export interface BackupDeps {
   db: D1Database
   bucket: R2Bucket
   nowMs: number
-  /** The table registry; tests pass fixtures. */
+  /** The table registry and its rules; tests pass fixtures. */
   registry?: readonly TableEntry[]
+  rules?: readonly TableRule[]
   testing?: { afterPointBatch?: () => Promise<void> }
 }
 
@@ -41,7 +42,7 @@ const json = { httpMetadata: { contentType: 'application/json' } }
 /** Takes a backup of every canonical table and returns its manifest (written last). */
 export async function backup(deps: BackupDeps): Promise<BackupManifest> {
   const { db, bucket, nowMs } = deps
-  const { rules, derived } = await canonicalTables(db, deps.registry)
+  const { rules, derived } = await canonicalTables(db, deps.registry, deps.rules)
   const columns = new Map<string, string[]>()
   for (const r of rules) columns.set(r.name, await tableColumns(db, r.name))
   const cols = (name: string) => columns.get(name) as string[]

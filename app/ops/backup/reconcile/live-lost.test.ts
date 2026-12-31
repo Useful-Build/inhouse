@@ -22,7 +22,7 @@ import { RestoreRecordSchema } from '../manifest.ts'
 import { restore } from '../restore.ts'
 import { checkBeforeSwitch, confirmRestore, reconcile } from './index.ts'
 import { readRecord } from './record.ts'
-import { ftsStub } from './test-support.ts'
+import { ftsStub, migrations } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000
@@ -34,7 +34,7 @@ let restoreId: string
 /** Everyone who stays, as the owner says: Ana is not on it, and Kai is a Member. */
 let review: string[]
 
-const run = (nowMs: number) => reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId, rebuildFts: ftsStub().rebuildFts, at: at(nowMs), registry })
+const run = (nowMs: number) => reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(nowMs), registry })
 const confirm = (nowMs: number, reviewedMembers?: string[], who: { actor?: string; approvedBy?: string; bucket?: R2Bucket } = {}) =>
   confirmRestore({ bucket: who.bucket ?? e.FILES, target: e.RESTORE_DB, restoreId, at: at(nowMs, who.actor ?? ids.admin), approvedBy: who.approvedBy ?? ids.admin, ...(reviewedMembers ? { reviewedMembers } : {}) })
 const people = async () => (await e.RESTORE_DB.prepare("SELECT id, role, status FROM members WHERE kind = 'person' ORDER BY id").all<{ id: string; role: string; status: string }>()).results

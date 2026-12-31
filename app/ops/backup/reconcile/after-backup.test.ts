@@ -29,7 +29,7 @@ import { tables } from '../../tables/index.ts'
 import { backup } from '../backup.ts'
 import { restore } from '../restore.ts'
 import { checkBeforeSwitch, confirmRestore, reconcile } from './index.ts'
-import { ftsStub } from './test-support.ts'
+import { ftsStub, migrations } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const HOUR = 60 * MIN
@@ -75,7 +75,7 @@ async function night(db: D1Database, nowMs: number): Promise<void> {
   }
 }
 
-const run = (nowMs: number) => reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId, rebuildFts: ftsStub().rebuildFts, at: at(nowMs), registry })
+const run = (nowMs: number) => reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(nowMs), registry })
 const linkOf = (memberId: string) => e.RESTORE_DB.prepare('SELECT user_id FROM slack_links WHERE member_id = ?').bind(memberId).first<string>('user_id')
 const slots = async () => (await e.RESTORE_DB.prepare('SELECT slot_key, state, reason FROM routine_slots WHERE routine_id IN (?, ?) ORDER BY due_at_ms').bind(daily, once).all()).results
 /** What people would hear about routines: bell notices and Activity lines. */

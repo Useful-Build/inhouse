@@ -17,7 +17,7 @@ import { tables } from '../../tables/index.ts'
 import { backup } from '../backup.ts'
 import { restore } from '../restore.ts'
 import { brandAgentRunner, confirmRestore, reconcile } from './index.ts'
-import { ftsStub } from './test-support.ts'
+import { ftsStub, migrations } from './test-support.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
 const T = 1_800_000_000_000
@@ -61,7 +61,7 @@ it('runs BrandAgent before every other custom store (chats, notices) even though
     // Sanity check: chats still comes before BrandAgent in the registry itself.
     expect(tables.findIndex(t => t.name === 'chats')).toBeLessThan(tables.findIndex(t => t.name === 'BrandAgent'))
     const out = await reconcile({
-      bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts,
+      bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts,
       at: at(B + 30),
       runners: { BrandAgent: wrap('BrandAgent', ba), chats: wrap('chats', real.chats), notices: wrap('notices', real.notices) },
     })
@@ -110,7 +110,7 @@ it('pending unflushed turn stops on busy before chats is deleted, so the flush r
     fixTurnRows(sql, 't_busy', B - 400)
 
     const deps = {
-      bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts,
+      bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts,
       at: at(B + 30), runners: { BrandAgent: brandAgentRunner(instance) },
     }
     const stopped = await reconcile(deps)

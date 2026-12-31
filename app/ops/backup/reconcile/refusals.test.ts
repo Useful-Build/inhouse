@@ -28,7 +28,7 @@ import { RestoreRecordSchema } from '../manifest.ts'
 import type { RestoreRecord } from '../manifest.ts'
 import { restore } from '../restore.ts'
 import { brandAgentRunner, confirmRestore, reconcile } from './index.ts'
-import { ftsStub } from './test-support.ts'
+import { ftsStub, migrations } from './test-support.ts'
 import { readRecord, writeRecord } from './record.ts'
 
 const e = env as Env & { RESTORE_DB: D1Database; TEST_MIGRATIONS: D1Migration[] }
@@ -64,10 +64,21 @@ it('stops before the audit re-append when the FTS rebuild didn\'t rebuild', asyn
   const lines = async () => (await e.RESTORE_DB.prepare('SELECT COUNT(*) AS n FROM audit_log').first<{ n: number }>())?.n
   const before = await lines()
   const fts = ftsStub('failed')
-  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: fts.rebuildFts, at: at(T + 35), runners: runners() })
+  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: fts.rebuildFts, at: at(T + 35), runners: runners() })
   expect(out).toMatchObject({ refused: 'fts_rebuild_failed: failed', record: { status: 'restored_unreconciled', reconcile: { fts: null, audit: null, replay: null } } })
   expect(fts.calls).toBe(1)
   expect(await lines()).toBe(before)
+})
+
+it('refuses a restored database that isn\'t at this release, saying which side has what', async () => {
+  const run = (given: readonly string[]) => reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations: given, rebuildFts: ftsStub().rebuildFts, at: at(T + 34), runners: runners() })
+  expect(await run([...migrations, '9998_later.sql'])).toMatchObject({ refused: "target_not_migrated: the restored database lacks this release's [9998_later.sql]" })
+  expect(await run(migrations.slice(1))).toMatchObject({ refused: `target_not_migrated: the restored database has [${migrations[0]}], which the reconcile's list of this release's migrations lacks` })
+  // Every name is there and a table isn't: the names alone would pass it.
+  const { sql } = (await e.RESTORE_DB.prepare("SELECT sql FROM sqlite_master WHERE name = 'eval_write_fault'").first<{ sql: string }>())!
+  await e.RESTORE_DB.prepare('DROP TABLE eval_write_fault').run()
+  expect(await run(migrations)).toMatchObject({ refused: 'target_schema: backup: missing_table (eval_write_fault)', record: { status: 'restored_unreconciled', reconcile: { fts: null, audit: null } } })
+  await e.RESTORE_DB.prepare(sql).run()
 })
 
 it('returns, never throws, a record changed by another run while this one refused (L-d)', async () => {
@@ -77,7 +88,7 @@ it('returns, never throws, a record changed by another run while this one refuse
     await e.FILES.put(restoreKey(record.restoreId, 'record.json'), JSON.stringify({ ...kept, reconcile: { ...(kept.reconcile ?? {}), refusal: 'another_run' } }))
     return { failed: 'racing' } as const
   }
-  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: racing, at: at(T + 36), runners: runners() })
+  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: racing, at: at(T + 36), runners: runners() })
   expect(out).toEqual({ refused: `fts_rebuild_failed: racing (and record_changed: ${record.restoreId})`, record: null })
   expect((await stored()).reconcile?.refusal).toBe('another_run')
   await e.FILES.put(restoreKey(record.restoreId, 'record.json'), JSON.stringify(kept))
@@ -86,7 +97,7 @@ it('returns, never throws, a record changed by another run while this one refuse
 it('refuses by name when the recovered BrandAgent person runner is missing and writes nothing of the replay', async () => {
   expect(record.status).toBe('restored_unreconciled')
   const before = await row(ids.dana)
-  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts, at: at(T + 40) })
+  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(T + 40) })
   const refusal = "replay_custom_unrun: BrandAgent's rule is custom and its runner isn't built yet"
   expect(out).toMatchObject({ refused: refusal })
   expect(await stored()).toMatchObject({ status: 'restored_unreconciled', reconciled: false, reconcile: { audit: null, replay: null, refusal } })
@@ -97,7 +108,7 @@ it('refuses by name when the recovered BrandAgent person runner is missing and w
 it('refuses a Durable Object a deletion reaches with no recorded recovery time', async () => {
   const kept = await stored()
   await e.FILES.put(restoreKey(record.restoreId, 'record.json'), JSON.stringify({ ...kept, durableObjects: [] }))
-  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts, at: at(T + 50), registry: fixture, runners: runners() })
+  const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(T + 50), registry: fixture, runners: runners() })
   expect(out).toMatchObject({ refused: 'do_recovery_unrecorded: BrandAgent' })
   await e.FILES.put(restoreKey(record.restoreId, 'record.json'), JSON.stringify(kept))
 })
@@ -106,7 +117,7 @@ it('refuses a record from before the reconcile by name, and a write over a recor
   const kept = await stored()
   const { reconcile: _gone, ...old } = kept
   await e.FILES.put(restoreKey(record.restoreId, 'record.json'), JSON.stringify(old))
-  expect(await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts, at: at(T + 51), registry: fixture, runners: runners() })).toMatchObject({ refused: `record_pre_reconcile: ${record.restoreId}`, record: null })
+  expect(await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(T + 51), registry: fixture, runners: runners() })).toMatchObject({ refused: `record_pre_reconcile: ${record.restoreId}`, record: null })
   await e.FILES.put(restoreKey(record.restoreId, 'record.json'), JSON.stringify(kept))
   // Another run writes first (an etag is the content's, so it writes something else); the stale write then refuses.
   const { etag } = await readRecord(e.FILES, record.restoreId)
@@ -148,7 +159,7 @@ it('records deletion_log_invalid when replayRetention hits a missing cutoff tag 
   }))
   try {
     const withChats = [...fixture, tables.find(t => t.name === 'chats')!]
-    const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: badRestoreId, rebuildFts: ftsStub().rebuildFts, at: at(T + 70), registry: withChats, runners: runners() })
+    const out = await reconcile({ bucket: e.FILES, target: e.RESTORE_DB, restoreId: badRestoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(T + 70), registry: withChats, runners: runners() })
     expect(out).toMatchObject({
       refused: expect.stringMatching(/^deletion_log_invalid: .*chats.*trash/),
       record: { status: 'restored_unreconciled', reconcile: { replay: null, refusal: expect.stringMatching(/^deletion_log_invalid: /) } },
@@ -160,7 +171,7 @@ it('records deletion_log_invalid when replayRetention hits a missing cutoff tag 
 })
 
 it('skips a refused run (the Admin stays as restored), refuses a deletion logged after the replay, then lets a new reconcile through', async () => {
-  const deps = { bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, rebuildFts: ftsStub().rebuildFts, at: at(T + 60), registry: fixture, runners: runners() }
+  const deps = { bucket: e.FILES, target: e.RESTORE_DB, restoreId: record.restoreId, migrations, rebuildFts: ftsStub().rebuildFts, at: at(T + 60), registry: fixture, runners: runners() }
   const adminBefore = await row(ids.admin)
   const ok = await reconcile(deps)
   if (!('ok' in ok)) throw new Error(ok.refused)
