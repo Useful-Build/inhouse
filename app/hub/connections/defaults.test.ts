@@ -296,8 +296,9 @@ describe('a server that replaces its whole list after connect (Linear, from snak
   const unreviewed = manifest({})
   const OLD = [tool('list_issues', true), tool('get_issue', true), tool('save_issue', false)]
   const READS = ['ListIssues', 'SearchEntities', 'GetCurrentUser']
-  const ALWAYS_ASK = ['PinDocument', 'BulkUpdateIssue', 'RunAutomation', 'MergeIssueLabels']
-  const NEW = [...READS.map(n => tool(n, true)), ...['UpdateProject', 'PostComment', 'DeleteIssue', 'UpdateAutomation', ...ALWAYS_ASK].map(n => tool(n, false))]
+  const SPENDS = ['CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation']
+  const ALWAYS_ASK = [...SPENDS, 'PinDocument', 'BulkUpdateIssue', 'MergeIssueLabels']
+  const NEW = [...READS.map(n => tool(n, true)), ...['UpdateProject', 'PostComment', 'DeleteIssue', ...ALWAYS_ASK].map(n => tool(n, false))]
   const live = (r: ConnectionRecord, m: McpManifest) => toolsOf(r, m).tools.filter(t => t.hidden === null)
   const shown = (r: ConnectionRecord, m: McpManifest) => Object.fromEntries(live(r, m).map(t => [t.name, [t.class, t.start, t.mode]]))
   const set = (r: ConnectionRecord, names: readonly string[], mode: 'read' | 'write' | 'ask', m: McpManifest) =>
@@ -321,7 +322,7 @@ describe('a server that replaces its whole list after connect (Linear, from snak
     const now = {
       ListIssues: ['read', 'read', 'ask'], SearchEntities: ['read', 'read', 'ask'], GetCurrentUser: ['read', 'read', 'ask'],
       UpdateProject: ['write', 'ask', 'ask'], PostComment: ['send', 'ask', 'ask'], DeleteIssue: ['destructive', 'ask', 'ask'],
-      PinDocument: ['write', 'ask', 'ask'], UpdateAutomation: ['send', 'ask', 'ask'], BulkUpdateIssue: ['write', 'ask', 'ask'], RunAutomation: ['send', 'ask', 'ask'], MergeIssueLabels: ['destructive', 'ask', 'ask'],
+      PinDocument: ['write', 'ask', 'ask'], CreateAutomation: ['send', 'ask', 'ask'], UpdateAutomation: ['send', 'ask', 'ask'], EditAutomation: ['send', 'ask', 'ask'], BulkUpdateIssue: ['write', 'ask', 'ask'], RunAutomation: ['send', 'ask', 'ask'], MergeIssueLabels: ['destructive', 'ask', 'ask'],
     }
     // Read with the review at once, with no new list, and the next list moves no level and spends no revision.
     expect(shown(r, reviewed)).toEqual(now)
@@ -338,10 +339,10 @@ describe('a server that replaces its whole list after connect (Linear, from snak
     expect(readToolsOf(c.record).tools.map(t => t.hubName)).toHaveLength(READS.length)
     expect(live(c.record, reviewed).filter(t => t.mode === 'read').map(t => t.name)).toEqual(READS)
     for (const name of ['UpdateProject', 'PostComment', 'DeleteIssue']) expect(set(r, [name], 'read', reviewed), name).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
-    // A delete of one thing, or an automation changed or turned off, asks until an Admin says otherwise.
-    for (const name of ['DeleteIssue', 'UpdateAutomation']) expect(set(r, [name], 'write', reviewed).ok, name).toBe(true)
+    // A delete of one thing asks until an Admin says otherwise, as on every reviewed server.
+    expect(set(r, ['DeleteIssue'], 'write', reviewed).ok).toBe(true)
     for (const mode of ['read', 'write'] as const) {
-      for (const name of ALWAYS_ASK) expect(set(r, [name], mode, reviewed), `${name} ${mode}`).toEqual({ ok: false, code: 'invalid_args', detail: name === 'RunAutomation' ? 'spends' : 'bulk' })
+      for (const name of ALWAYS_ASK) expect(set(r, [name], mode, reviewed), `${name} ${mode}`).toEqual({ ok: false, code: 'invalid_args', detail: SPENDS.includes(name) ? 'spends' : 'bulk' })
     }
   })
 

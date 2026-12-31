@@ -78,9 +78,9 @@ export const LINEAR_MANIFEST: McpManifest = {
     ],
   }),
   // Linear bills AI credits for each automation run and each review of a pull request
-  // (https://linear.app/docs/ai-credits, read 2026-12-31), so these two calls spend. Making, editing or turning on an
-  // automation doesn't: it runs later, on its trigger or schedule, and its card would say this call spends.
-  spends: credits('RunAutomation', 'RerunPullRequestReview'),
+  // (https://linear.app/docs/ai-credits, read 2026-12-31). Making, changing or turning on an automation asks too: one yes
+  // covers every run it then starts by itself.
+  spends: credits('CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview'),
   // One call changes many: up to 100 issues, 50 memberships, 100 resources of a team's home or 20 pinned documents; a label
   // merge moves every item that has the label. Every other delete names one thing, so it is `destructive` alone, as on the other servers.
   bulk: ['BulkUpdateIssue', 'BulkAddTeamMember', 'DeleteTeamResource', 'PinDocument', 'MergeIssueLabels', 'MergeProjectLabels', 'MergeInitiativeLabels'],

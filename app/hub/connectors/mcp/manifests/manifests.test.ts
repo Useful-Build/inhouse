@@ -100,9 +100,9 @@ describe('where a server\'s pictures and videos are', () => {
   it("only Higgsfield's review names tools that spend: the three with a price of their own, each by its quote's read, and the rest unpriced", () => {
     // Spend credits, that is: the tools that move real money are the next test's. Linear bills credits too, for each
     // automation run and each pull request review, with no quote to price one (this test's name is from before its review).
-    // Making or changing an automation spends nothing itself, so it isn't one.
+    // Making or changing an automation is one too: a yes to it covers every run it then starts by itself.
     expect(MANIFESTS.filter(m => Object.values(m.spends ?? {}).some(s => !s.money)).map(m => m.endpoint)).toEqual(['https://mcp.linear.app/mcp', 'https://mcp.higgsfield.ai/mcp'])
-    expect(LINEAR_MANIFEST.spends).toEqual(Object.fromEntries(['RunAutomation', 'RerunPullRequestReview'].map(n => [n, { makes: 'other' }])))
+    expect(LINEAR_MANIFEST.spends).toEqual(Object.fromEntries(['CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview'].map(n => [n, { makes: 'other' }])))
     const { generate_image, generate_video, generate_audio, ...others } = manifestFor('https://mcp.higgsfield.ai/mcp')!.spends!
     const rest = Object.fromEntries(Object.entries(others).filter(([, s]) => !s.money))
     expect([generate_image, generate_video, generate_audio]).toEqual([
