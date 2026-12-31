@@ -150,7 +150,8 @@ describe('a call that changes many records at once', () => {
     expect(recordsIn({ data: { attributes: { profiles: { data } }, relationships: { lists: { data: [{ id: '1' }, { id: '2' }] } } } })).toBe(4)
     expect(recordsIn({ data: { type: 'job', relationships: { 'object-records': { data } } } })).toBe(4)
     expect(recordsIn({ list_id: 'L1', profile_ids: ['a', 'b', 'c'] })).toBe(3)
-    // Linear's: the issues that take one change, and the people added to teams.
+    // Linear's: the issues that take one change, the documents pinned, and the people added to teams.
+    expect(recordsIn({ documents: events(4), pinned: true })).toBe(4)
     expect(recordsIn({ issues: events(3), assignee: { id: 'u' }, priority: 2 })).toBe(3)
     expect(recordsIn({ memberships: [{ team: { id: 't' }, user: 'u1' }, { team: { id: 't' }, user: 'u2', owner: true }] })).toBe(2)
   })

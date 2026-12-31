@@ -100,8 +100,9 @@ describe('where a server\'s pictures and videos are', () => {
   it("only Higgsfield's review names tools that spend: the three with a price of their own, each by its quote's read, and the rest unpriced", () => {
     // Spend credits, that is: the tools that move real money are the next test's. Linear bills credits too, for each
     // automation run and each pull request review, with no quote to price one (this test's name is from before its review).
+    // Making or changing an automation spends nothing itself, so it isn't one.
     expect(MANIFESTS.filter(m => Object.values(m.spends ?? {}).some(s => !s.money)).map(m => m.endpoint)).toEqual(['https://mcp.linear.app/mcp', 'https://mcp.higgsfield.ai/mcp'])
-    expect(LINEAR_MANIFEST.spends).toEqual(Object.fromEntries(['CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview'].map(n => [n, { makes: 'other' }])))
+    expect(LINEAR_MANIFEST.spends).toEqual(Object.fromEntries(['RunAutomation', 'RerunPullRequestReview'].map(n => [n, { makes: 'other' }])))
     const { generate_image, generate_video, generate_audio, ...others } = manifestFor('https://mcp.higgsfield.ai/mcp')!.spends!
     const rest = Object.fromEntries(Object.entries(others).filter(([, s]) => !s.money))
     expect([generate_image, generate_video, generate_audio]).toEqual([
@@ -278,15 +279,15 @@ describe('reads and bulk changes a review names', () => {
   it("Linear's two lists are classed whole, the one it serves now and the one it served before; what changes many items in one call always asks", () => {
     const entries = Object.entries(LINEAR_MANIFEST.tools)
     const count = (now: boolean) => Object.fromEntries(['read', 'write', 'send', 'destructive'].map(c => [c, entries.filter(([name, cls]) => cls === c && /^[A-Z]/.test(name) === now).length]))
-    expect(count(true)).toEqual({ read: 43, write: 59, send: 12, destructive: 22 })
-    expect(count(false)).toEqual({ read: 38, write: 28, send: 4, destructive: 6 })
+    expect(count(true)).toEqual({ read: 43, write: 57, send: 14, destructive: 22 })
+    expect(count(false)).toEqual({ read: 38, write: 27, send: 5, destructive: 6 })
     for (const [name, cls] of entries) if (/^(?:Delete|Merge|delete_|merge_)/.test(name)) expect(cls, name).toBe('destructive')
-    for (const name of ['PostComment', 'save_comment', 'CreateProjectSlackChannel', 'RunAutomation', 'submit_diff_review']) expect(LINEAR_MANIFEST.tools[name], name).toBe('send')
+    for (const name of ['PostComment', 'save_comment', 'CreateProjectSlackChannel', 'CreateProjectUpdate', 'UpdateProjectUpdate', 'save_status_update', 'CreateAutomation', 'RunAutomation', 'submit_diff_review']) expect(LINEAR_MANIFEST.tools[name], name).toBe('send')
     // One fetches the images in any text it is given; the other isn't marked read-only by Linear.
     for (const name of ['extract_images', 'whoami']) expect(LINEAR_MANIFEST.tools[name], name).toBe('write')
     // A delete that names one thing isn't a bulk change.
     const many = entries.filter(([name]) => /^(?:Bulk|Merge)/.test(name)).map(([name]) => name)
-    expect([...LINEAR_MANIFEST.bulk!].sort()).toEqual([...many, 'DeleteTeamResource'].sort())
+    expect([...LINEAR_MANIFEST.bulk!].sort()).toEqual([...many, 'DeleteTeamResource', 'PinDocument'].sort())
   })
 
   it('a bulk tool is one its review classed, never as a read', () => {

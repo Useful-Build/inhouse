@@ -9,8 +9,9 @@
 //   addresses outside Linear; `whoami` isn't marked read-only by Linear and takes a `source` to report.
 // - `send`: what can reach Slack, GitHub or another service. A comment goes on to the Slack, Jira or GitHub thread its own
 //   is synced with, an issue can be tied to a Slack thread, a new project can open a public Slack channel, and an
-//   automation can post to Slack and to synced issues. Feedback goes to Linear itself. Sharing with people of the same
-//   workspace is a `write`.
+//   automation can post to Slack and to synced issues. A project or initiative update, and an edit to one, goes on to the
+//   Slack channel set for it (https://linear.app/docs/initiative-and-project-updates, read 2026-12-31). Feedback goes to
+//   Linear itself. Sharing with people of the same workspace is a `write`.
 // - `destructive`: each delete (to the trash too), a merge of labels (the source label is deleted) and a merged pull request.
 import type { ToolSpend } from '../../../../shared/spend.ts'
 import { classes, type McpManifest } from './types'
@@ -51,7 +52,7 @@ export const LINEAR_MANIFEST: McpManifest = {
       'UpdateCycle', 'UpdatePullRequestReviewFinding', 'CreateDocumentTemplate', 'UpdateDocumentTemplate',
       'CreateProjectTemplate', 'UpdateProjectTemplate', 'UpdateInboxNotification', 'SetReminder', 'UpdateProject',
       'RestoreProject', 'CreateProjectMilestone', 'UpdateProjectMilestone', 'CreateProjectView', 'UpdateProjectView',
-      'CreateProjectUpdate', 'UpsertProjectUpdateDraft', 'UpdateProjectUpdate', 'SaveReviewCriterion',
+      'UpsertProjectUpdateDraft', 'SaveReviewCriterion',
       'UpdateRiskAssessment', 'ResolveComment', 'CreateDocument', 'UpdateDocument', 'RestoreDocument', 'ShareDocument',
       'PinDocument', 'CreateTeamResource', 'UpdateTeamResource', 'CreateWorkspaceResource', 'UpdateWorkspaceResource',
       'CreateIssueView', 'UpdateIssueView', 'PrepareFileUpload', 'CreateFile',
@@ -59,12 +60,13 @@ export const LINEAR_MANIFEST: McpManifest = {
       'create_attachment', 'save_document', 'share_document', 'unshare_document', 'save_home_section', 'save_home_pin',
       'save_issue', 'save_issue_label', 'create_issue_label', 'retire_issue_label', 'restore_issue_label', 'save_project',
       'retire_project_label', 'restore_project_label', 'save_project_label', 'save_release', 'save_release_note',
-      'share_issue', 'unshare_issue', 'save_milestone', 'mark_notification', 'resolve_diff_thread', 'save_status_update',
+      'share_issue', 'unshare_issue', 'save_milestone', 'mark_notification', 'resolve_diff_thread',
     ],
     send: [
       'CreateIssue', 'UpdateIssue', 'PostComment', 'EditComment', 'CreateProject', 'CreateProjectSlackChannel',
+      'CreateProjectUpdate', 'UpdateProjectUpdate',
       'CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview', 'SubmitToolFeedback',
-      'save_comment', 'save_diff_comment', 'submit_diff_review', 'update_diff',
+      'save_comment', 'save_diff_comment', 'submit_diff_review', 'update_diff', 'save_status_update',
     ],
     destructive: [
       'DeleteIssueLabel', 'MergeIssueLabels', 'DeleteProjectLabel', 'MergeProjectLabels', 'DeleteInitiativeLabel',
@@ -76,10 +78,10 @@ export const LINEAR_MANIFEST: McpManifest = {
     ],
   }),
   // Linear bills AI credits for each automation run and each review of a pull request
-  // (https://linear.app/docs/ai-credits, read 2026-12-31). Making, changing or turning on an automation asks too: one yes
-  // covers every run it then starts by itself.
-  spends: credits('CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview'),
-  // One call changes many: up to 100 issues, 50 memberships or 100 resources of a team's home; a label merge moves every
-  // item that has the label. Every other delete names one thing, so it is `destructive` alone, as on the other servers.
-  bulk: ['BulkUpdateIssue', 'BulkAddTeamMember', 'DeleteTeamResource', 'MergeIssueLabels', 'MergeProjectLabels', 'MergeInitiativeLabels'],
+  // (https://linear.app/docs/ai-credits, read 2026-12-31), so these two calls spend. Making, editing or turning on an
+  // automation doesn't: it runs later, on its trigger or schedule, and its card would say this call spends.
+  spends: credits('RunAutomation', 'RerunPullRequestReview'),
+  // One call changes many: up to 100 issues, 50 memberships, 100 resources of a team's home or 20 pinned documents; a label
+  // merge moves every item that has the label. Every other delete names one thing, so it is `destructive` alone, as on the other servers.
+  bulk: ['BulkUpdateIssue', 'BulkAddTeamMember', 'DeleteTeamResource', 'PinDocument', 'MergeIssueLabels', 'MergeProjectLabels', 'MergeInitiativeLabels'],
 }
