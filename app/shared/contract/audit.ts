@@ -25,7 +25,7 @@ export type AuditEntry = z.infer<typeof AuditEntrySchema>
 /** Every action the log records. Closed: a new one is a contract change. */
 export const AuditActionSchema = z.enum([
   'member.invited', 'member.reinvited', 'member.bound', 'member.restored', 'member.role_changed', 'member.removed',
-  'setting.changed', 'photo.changed', 'photo.removed',
+  'setting.changed', 'photo.changed', 'photo.removed', 'logo.changed', 'logo.removed',
   // An Admin's pause and resume.
   'agent.paused', 'agent.resumed',
   // An Admin forgets a team fact, or undoes that.
@@ -254,6 +254,8 @@ const otherLines = [
   line('member.removed', member),
   line('photo.changed', { type: PhotoTypeSchema, size: z.number().int().min(1).max(1024 * 1024) }),
   line('photo.removed', {}),
+  line('logo.changed', { type: PhotoTypeSchema, size: z.number().int().min(1).max(1024 * 1024) }),
+  line('logo.removed', {}),
   line('agent.paused', {}),
   line('agent.resumed', {}),
   /** A team fact forgotten, or that undone (it then waits for an admin's OK again). Ids only, never the fact's text. `proposedBy`: who asked to retire it, when an admin approved that. `rev`: the revision it had until then (older lines have none). */

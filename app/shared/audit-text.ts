@@ -206,6 +206,8 @@ export function auditText(
     }
     case 'photo.changed': return { what: 'changed their photo', detail: '' }
     case 'photo.removed': return { what: 'removed their photo', detail: '' }
+    case 'logo.changed': return { what: 'changed the brand logo', detail: '' }
+    case 'logo.removed': return { what: 'removed the brand logo', detail: '' }
     case 'agent.paused': return { what: 'paused the agent', detail: '' }
     case 'agent.resumed': return { what: 'resumed the agent', detail: '' }
     case 'memory.forgotten': return { what: 'forgot a team memory', detail: '' }

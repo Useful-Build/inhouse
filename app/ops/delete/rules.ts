@@ -34,6 +34,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   support_grants: { action: 'keep', why: 'the brand access history: created_by and ended_by keep the pseudonymous id', kept: ['created_by', 'ended_by'] },
   audit_log: { action: 'keep', why: 'decision Q3: never shortened or edited', kept: ['actor_id', 'target_id', 'args_json:$.memberId', 'args_json:$.replaces', 'args_json:$.value', 'args_json:$.approvedBy', 'args_json:$.proposedBy'] },
   'photos/': { action: 'delete_objects' },
+  'brand-logo/': { action: 'keep', why: 'the brand\'s own logo, with nothing of a person\'s' },
   'backups/': { action: 'keep', why: 'kept 30 days by the R2 lifecycle rule (Q3)' },
   'restore/': { action: 'keep', why: 'kept 30 days by the R2 lifecycle rule (Q3)' },
   'deletion-log/': { action: 'keep', why: 'the deletion log is never shortened' },

@@ -323,6 +323,9 @@ export class MockAgentRecords extends MockAgentCore {
     if (!this.members().some(m => m.id === memberId && m.status !== 'removed')) return this.rejected(NOT_FOUND, 'No such member.', true)
     return this.writeRecs([[`member:${memberId}`, 1]], {}, { photos: { ...this.server.photos, [memberId]: dataUrl } })
   }
+  setBrandLogo(dataUrl: string | null) {
+    return this.refuseMember<void>() ?? this.writeRecs([['brand:logo', 0]], {}, { logo: dataUrl })
+  }
 
   // ----- records with a rev -----
 

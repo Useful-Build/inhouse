@@ -117,6 +117,8 @@ export const SettingWriteInputSchema = z.object({ value: z.unknown(), ifRev: z.n
 /** `GET /api/settings/<scope>`: every key of the scope that has a value or a history. A key not listed was never set (rev 0). */
 export const SettingsListSchema = z.object({
   items: z.array(SettingRecordSchema),
+  /** The brand's list only: its logo (`BrandLogoSchema`). Missing from the other scopes and from an older server. */
+  logoUrl: z.string().nullable().optional(),
   /**
    * The brand's list only: whether an image provider is set up, so images can be made while `t:images` is on. It says nothing of
    * the provider's credits, which only a real call can tell. Missing from the other scopes and from an older server.
@@ -127,3 +129,7 @@ export const SettingsListSchema = z.object({
   /** The brand's list only: how many pictures it made today, cut-outs and the ones being made included. Missing from an older server. */
   imagesToday: z.number().int().min(0).optional(),
 })
+
+/** `PUT` and `DELETE /api/brand/logo`, and a refusal's `current`: the Worker's URL for the brand's logo as it is now, with its version, or null. */
+export const BrandLogoSchema = z.object({ logoUrl: z.string().nullable() })
+export type BrandLogo = z.infer<typeof BrandLogoSchema>

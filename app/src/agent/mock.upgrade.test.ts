@@ -218,6 +218,18 @@ describe('a demo saved before C2 and C9 loads with ids, roles and photos on the 
     expect(back?.photo).toBeNull()
   })
 
+  test("the brand's logo is kept over a reload, a removed one stays removed, and Reset demo takes it off", async () => {
+    const agent = new MockAgent()
+    const logo = () => new MockAgent().read().meta.brand.logoUrl
+    expect(logo()).toBeNull()
+    await agent.setBrandLogo('data:image/png;base64,AAAA')
+    expect(logo()).toBe('data:image/png;base64,AAAA')
+    await agent.setBrandLogo(null)
+    expect(logo()).toBeNull()
+    await agent.setBrandLogo('data:image/png;base64,AAAA')
+    agent.reset()
+    expect(agent.read().meta.brand.logoUrl).toBeNull()
+  })
   test('a removed photo is saved as removed and stays removed after a reload', async () => {
     const agent = load({})
     expect(agent.read().people.members.find(m => m.id === 'm_sam')?.photo, 'the sample photo').not.toBeNull()

@@ -8,6 +8,7 @@ import { meHandler } from './auth/me-handler.ts'
 import { changeMemberRole, inviteMember, listMembers, removeMember } from './api/members.ts'
 import { exportAudit, readAudit } from './api/audit.ts'
 import { deletePhoto, getMemberPhoto, putPhoto } from './api/photo.ts'
+import { deleteBrandLogo, getBrandLogo, putBrandLogo } from './api/brand-logo.ts'
 import { health } from './ops/health.ts'
 import { getBrandSettings, getPersonalSettings, getTechnicalSettings, putBrandSetting, putPersonalSetting, putTechnicalSetting } from './api/settings.ts'
 import { SECURITY_HEADERS, apiError } from './http.ts'
@@ -176,6 +177,9 @@ export const routes: readonly Route[] = [
   /* 13 */ { method: 'PUT', pattern: '/api/photo', handler: putPhoto, changes: ['members'] },
   /* 14 */ { method: 'DELETE', pattern: '/api/photo', handler: deletePhoto, changes: ['members'] },
   /* 15 */ { method: 'GET', pattern: '/api/members/:id/photo', handler: getMemberPhoto },
+  /* 196 */ { method: 'PUT', pattern: '/api/brand/logo', handler: putBrandLogo, changes: ['meta'] },
+  /* 197 */ { method: 'DELETE', pattern: '/api/brand/logo', handler: deleteBrandLogo, changes: ['meta'] },
+  /* 198 */ { method: 'GET', pattern: '/api/brand/logo', handler: getBrandLogo },
   /* 19 */ { method: 'GET', pattern: '/api/audit', handler: readAudit },
   /* 20 */ { method: 'GET', pattern: '/api/audit/export.csv', handler: exportAudit },
   // A report row, so no stores.

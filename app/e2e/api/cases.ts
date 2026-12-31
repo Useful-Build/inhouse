@@ -2,7 +2,7 @@
 // tokens; p2-design section 3, written out here by hand and never read from access-matrix.ts, so a row the server
 // widens fails routes.spec.ts), the request that proves it, and the status an allowed caller gets. A write is sent with a
 // body that passes access and then fails its schema (or names nothing), so the sweep changes nothing but one thing:
-// DELETE /api/photo is a real delete. It answers 200 and, with no photo present (the sweep runs before photo.spec.ts and
+// DELETE /api/photo (and DELETE /api/brand/logo) is a real delete. It answers 200 and, with no photo present (the sweep runs before photo.spec.ts and
 // no earlier spec leaves one), changes nothing and writes no line. routes.spec.ts fails when a route in
 // access-matrix.ts has no case here, or a case here has no route.
 import type { Row } from './kit.ts'
@@ -23,7 +23,7 @@ export interface RouteCase {
   /** The concrete path: `:id` segments filled with ids that name nothing. */
   path: string
   json?: unknown
-  /** Bytes sent with this `Content-Type` instead of JSON (the photo route). */
+  /** Bytes sent with this `Content-Type` instead of JSON (the photo and logo routes). */
   bytes?: { content: Buffer; contentType: string }
   /** The status of a caller the matrix lets through (a `webhook` row lets none: its sweep expects 401). */
   passes: number
@@ -77,6 +77,10 @@ export const CASES: Record<string, RouteCase> = {
   'DELETE /api/photo': { design: d('personal', PEOPLE), path: '/api/photo', passes: 200 },
   'GET /api/dictation/model/:file': { design: d('baseline', PEOPLE), path: '/api/dictation/model/nobody.bin', passes: 404 },
   'GET /api/members/:id/photo': { design: d('baseline', PEOPLE), path: `/api/members/${NO_MEMBER}/photo`, passes: 404 },
+  // Rows 196 to 198: the brand's logo. No spec leaves one, so the removal changes nothing and the read finds none.
+  'PUT /api/brand/logo': { design: d('baseline', ['admin']), path: '/api/brand/logo', bytes: { content: Buffer.from('not an image'), contentType: 'image/png' }, passes: 400 },
+  'DELETE /api/brand/logo': { design: d('baseline', ['admin']), path: '/api/brand/logo', passes: 200 },
+  'GET /api/brand/logo': { design: d('baseline', PEOPLE), path: '/api/brand/logo', passes: 404 },
   'GET /api/audit': { design: d('baseline', PEOPLE), path: '/api/audit', passes: 200 },
   'GET /api/audit/export.csv': { design: d('baseline', PEOPLE), path: '/api/audit/export.csv', passes: 200 },
   // Class 'report' is the agreed change from PR0b (server/auth/matrix.ts:15): both hosts post it, never a service token.

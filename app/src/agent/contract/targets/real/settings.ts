@@ -42,6 +42,8 @@ export async function resetSettings(s: Signer): Promise<void> {
       rev = now.rev
     }
   }
+  const logo = await s.api('admin', 'DELETE', '/api/brand/logo')
+  if (logo.status >= 300) throw new Error(`The real contract target couldn't take the logo off: ${logo.status}`)
   const [personal, technical, brand] = await Promise.all([list('personal'), list('technical'), list('brand')])
   for (const rec of personal) {
     if (rec.value !== null && rec.key !== 'g:name') await put('personal', rec.key, null, rec.rev)

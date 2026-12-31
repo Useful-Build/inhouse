@@ -18,6 +18,7 @@ import { copyText } from './chat/copy'
 import { Dictation } from './settings/Dictation'
 import { GiveQuestion } from './settings/GiveQuestion'
 import { InviteDialog } from './settings/InviteDialog'
+import { LogoRow } from './settings/LogoRow'
 import { ModelTable } from './settings/Models'
 import { Permissions } from './settings/Permissions'
 import { CARD, RowButton, RowSwitch, SavedMark, SettingRow, type Ask } from './settings/SettingRow'
@@ -183,7 +184,7 @@ export function Settings() {
   const menu = menuFor(me?.role)
   const found = needle ? searchSettings(menu, needle, tab => settingsPage(tab, env)) : null
 
-  const rowNode = (row: Row, i: number, dense?: boolean) => (
+  const rowNode = (row: Row, i: number, dense?: boolean) => row.kind === 'logo' ? <LogoRow key="logo" row={row} brand={data.meta.brand} editable={!readOnly && allowed(row)} /> : (
     <SettingRow key={`${row.key ?? row.title}|${i}`} row={row} on={isOn(row)} phone={phone} readOnly={readOnly} denied={!allowed(row)} dense={dense}
       known={!!row.avatar && !!memberFor(data, row.avatar.who, userName(ctx))} removable={showsRemove(row, me?.can)} onAsk={setAsk} />
   )
@@ -215,7 +216,7 @@ export function Settings() {
 
   return (
     <div className={phone ? 'relative flex min-h-below-topbar flex-wrap content-start' : 'relative flex min-h-0 grow basis-0'}>
-      {(!phone || atMenu) && <SettingsMenu menu={menu} brand={data.meta.brand.name} tab={setTab} phone={phone} query={query} setQuery={setQuery} found={found} onPick={pick} />}
+      {(!phone || atMenu) && <SettingsMenu menu={menu} brand={data.meta.brand} tab={setTab} phone={phone} query={query} setQuery={setQuery} found={found} onPick={pick} />}
       {/* The same hairline as the sidebar's. On its own element, since both sides of it scroll. */}
       {!phone && <i aria-hidden="true" className="side-rule relative -mt-2 flex-none" />}
       {!atMenu && (

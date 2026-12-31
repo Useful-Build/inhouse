@@ -14,7 +14,7 @@ import { MemoryDataSchema, MemoryForgetInputSchema, MemoryLineSchema } from '../
 import { MemoryApproveInputSchema, ProposalStandingSchema, WaitingMemoryListSchema } from '../../../shared/contract/memory-approvals'
 import { NotificationsListSchema, NotificationsReadInputSchema } from '../../../shared/contract/notifications'
 import { pageOf } from '../../../shared/contract/paging'
-import { SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
+import { BrandLogoSchema, SettingRecordSchema, SettingWriteInputSchema, SettingsListSchema } from '../../../shared/contract/settings'
 import { ResultsAnswerSchema } from '../../../shared/contract/results'
 import { UsageDataSchema } from '../../../shared/contract/usage'
 import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema, SkillReferenceSchema } from '../../../shared/contract/skill'
@@ -185,7 +185,7 @@ const UsageRead = z.object({ ...UsageDataSchema.shape, breakdown: z.object({ per
 /** What each route answers with. */
 export const ANSWERS = lenientAll({
   me: MeRead, settings: SettingsListSchema, setting: SettingRecordSchema, members: pageOf(MemberRecordSchema), member: MemberRecordSchema,
-  audit: AuditPageSchema, photo: PhotoResultSchema, usage: UsageRead, results: ResultsAnswerSchema,
+  audit: AuditPageSchema, photo: PhotoResultSchema, brandLogo: BrandLogoSchema, usage: UsageRead, results: ResultsAnswerSchema,
   // Routes 43 to 45.
   memory: MemoryDataSchema, memoryLine: MemoryLineSchema,
   // The waiting team facts (route 77; route 78 answers `memoryLine`).

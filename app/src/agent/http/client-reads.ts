@@ -26,7 +26,7 @@ import { readTools } from './tools'
 import { readUsage } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, brandDayMemo, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase, byRecent, confirmChat } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CHAT_MORE_PAGE, CATCH_UP_EVERY_MS, mergeChatPage, replaceById, keepEqualSlices, brandDayMemo, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase, BRAND_LOGO, byRecent, confirmChat } from './client-shared'
 import type { ChatPageParts, Slices, HttpAgentOptions, Loaded, SettingsRead } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -47,7 +47,7 @@ export class HttpAgentReads extends HttpAgentBase {
   protected readonly now: () => number
   protected s: Slices = {
     me: null, members: [], audit: [], auditNext: null, memory: EMPTY_DATA.memory, chats: [], chatsNext: null, served: null, modelList: [],
-    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], activityNext: null, notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, todayScene: EMPTY_DATA.todayScene, todayCheck: EMPTY_DATA.todayCheck, todayFixes: EMPTY_DATA.todayFixes, asideStash: {}, revs: {}, state: EMPTY_STATE, res: EMPTY_DATA.resources,
+    usage: null, usageMonths: [], tools: null, pause: { paused: false, at: null, by: null }, activity: [], activityNext: null, notifications: [], files: NO_FILES, gone: {}, routines: [], routinesGone: [], skills: [], problems: [], aside: {}, todaySummary: null, todayScene: EMPTY_DATA.todayScene, todayCheck: EMPTY_DATA.todayCheck, todayFixes: EMPTY_DATA.todayFixes, asideStash: {}, revs: {}, logoUrl: null, state: EMPTY_STATE, res: EMPTY_DATA.resources,
   }
   protected readonly socket: ChatSocket
   /** Whether the server can be reached (reach.ts). */
@@ -70,7 +70,7 @@ export class HttpAgentReads extends HttpAgentBase {
   /**
    * The last value the server confirmed for a record: what a refused write goes back to. `setting:<key>`, `member:<id>`
    * and `photo:<id>` for the signed-in person's photo (it is on `me` and on their row, and the client may hold no
-   * row for them). Filled only from what the server answered (`takeMe`, `confirmMember`, a write's answer or refusal), never
+   * row for them), and `BRAND_LOGO`. Filled only from what the server answered (`takeMe`, `confirmMember`, a write's answer or refusal), never
    * from what the screen shows.
    */
   protected confirmed = new Map<string, unknown>()
@@ -155,7 +155,7 @@ export class HttpAgentReads extends HttpAgentBase {
     // A change to what read() doesn't carry (a setting, a switch) leaves its object alone, so nothing re-renders for it.
     const last = this.lastBuilt
     // The brand's name is the one setting `build()` reads for `meta` (`b:name`), so a change to it rebuilds.
-    const same = last && last.split === split && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'activityNext', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'imagesReady', 'imageRefusal', 'imagesToday', 'res'] as const).every(k => last.s[k] === this.s[k])
+    const same = last && last.split === split && last.s.state.settings['b:name'] === this.s.state.settings['b:name'] && (['me', 'members', 'audit', 'auditNext', 'memory', 'chats', 'chatsNext', 'modelList', 'served', 'usage', 'usageMonths', 'activity', 'activityNext', 'routines', 'routinesGone', 'skills', 'problems', 'todaySummary', 'todayScene', 'todayCheck', 'todayFixes', 'tools', 'logoUrl', 'imagesReady', 'imageRefusal', 'imagesToday', 'res'] as const).every(k => last.s[k] === this.s[k])
     const data = same ? last.data : this.build(now)
     this.dataCache.set(this.s, { data, split })
     this.lastBuilt = { s: this.s, data, split }
@@ -168,7 +168,7 @@ export class HttpAgentReads extends HttpAgentBase {
       ...EMPTY_DATA,
       status: this.s.res.meta.status === 'ready' ? 'ready' : 'loading',
       // The brand's name is its `b:name` setting (an Admin edits it on the General page); unset reads as empty.
-      meta: { ...EMPTY_DATA.meta, brand: { ...EMPTY_DATA.meta.brand, name: this.s.state.settings['b:name'] ?? '', staff: members.filter(m => m.status === 'active').length }, currentUser: person },
+      meta: { ...EMPTY_DATA.meta, brand: { ...EMPTY_DATA.meta.brand, name: this.s.state.settings['b:name'] ?? '', logoUrl: this.s.logoUrl, staff: members.filter(m => m.status === 'active').length }, currentUser: person },
       people: { ...EMPTY_DATA.people, members },
       auditLog: this.s.audit,
       memory: this.s.memory,
@@ -278,7 +278,7 @@ export class HttpAgentReads extends HttpAgentBase {
     this.takeMe(meRead.value)
     if (listsRead.status === 'rejected') throw listsRead.reason
     const [lists, brand] = [listsRead.value, listsRead.value[scopes.indexOf('brand')]!]
-    const read: SettingsRead = { settings: {}, toggles: {}, revs: {}, said: new Map(), imagesReady: brand.imagesReady, imageRefusal: brand.imageRefusal, imagesToday: brand.imagesToday }
+    const read: SettingsRead = { settings: {}, toggles: {}, revs: {}, said: new Map([[BRAND_LOGO, brand.logoUrl ?? null]]), logoUrl: brand.logoUrl ?? null, imagesReady: brand.imagesReady, imageRefusal: brand.imageRefusal, imagesToday: brand.imagesToday }
     const { settings, toggles, revs, said } = read
     const held = this.s.state
     for (const { items } of lists) for (const r of items) {
@@ -296,10 +296,10 @@ export class HttpAgentReads extends HttpAgentBase {
     return read
   }
   /** Takes a settings read: what to show, and what a refused change goes back to. A routine's switch (`r:<id>`) comes from route 52, not the settings, and stays as it is now. */
-  private takeSettings({ settings, toggles, revs, said, imagesReady, imageRefusal, imagesToday }: SettingsRead): Pick<Slices, 'revs' | 'state' | 'imagesReady' | 'imageRefusal' | 'imagesToday'> {
+  private takeSettings({ settings, toggles, revs, said, logoUrl, imagesReady, imageRefusal, imagesToday }: SettingsRead): Pick<Slices, 'revs' | 'state' | 'logoUrl' | 'imagesReady' | 'imageRefusal' | 'imagesToday'> {
     said.forEach((value, key) => this.confirmed.set(key, value))
     const routines = Object.entries(this.s.state.toggles).filter(([key]) => key.startsWith('r:'))
-    return { revs, imagesReady, imageRefusal, imagesToday, state: { ...this.s.state, settings, toggles: { ...toggles, ...Object.fromEntries(routines) } } }
+    return { revs, logoUrl, imagesReady, imageRefusal, imagesToday, state: { ...this.s.state, settings, toggles: { ...toggles, ...Object.fromEntries(routines) } } }
   }
   /** `meta` again (a live notice, a catch-up): who is signed in, the settings and the pause. A failure leaves what is shown. */
   private async refreshMeta() {

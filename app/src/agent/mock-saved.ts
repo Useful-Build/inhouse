@@ -115,6 +115,8 @@ export interface Server {
   roles: Record<string, MemberRole>
   /** A photo as a data URL, or null once removed. A member with no entry keeps the sample photo. */
   photos: Record<string, string | null>
+  /** The brand's logo as a data URL, or null. */
+  logo: string | null
   removed: Record<string, true>
   invited: MemberRecord[]
   revs: Record<string, number>
@@ -159,7 +161,7 @@ const teamLineOf = (l: MemoryLine): MemoryLine => ({
 const waitingLineOf = (l: WaitingLine): WaitingLine => ({ ...teamLineOf(l), ...(str(l.note) ? { note: l.note } : {}), ...(str(l.proposed) ? { proposed: l.proposed } : l.retiring === true ? { retiring: true as const } : {}) })
 /** A first-run server: the sample team. */
 export const defaultServer = (): Server => ({
-  roles: {}, photos: {}, removed: {}, invited: [], revs: {}, memoryWaiting, memoryApproved: [], memoryDecided: {}, skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
+  roles: {}, photos: {}, logo: null, removed: {}, invited: [], revs: {}, memoryWaiting, memoryApproved: [], memoryDecided: {}, skillsDeleted: {}, skillsChanged: {}, filesDeleted: {}, skillsSharing: {}, chatsOpened: {}, toolPauses: {},
 })
 export const isRole = (x: unknown): x is MemberRole => x === 'member' || x === 'admin'
 /** A saved invited member: the shape of a `MemberRecord` (hand-checked, so the mock doesn't carry zod's runtime; members.ts holds the schema). */
@@ -185,6 +187,7 @@ const savedServer = (v: unknown): Server => {
   return {
     roles: recOf(v.roles, isRole),
     photos: recOf(v.photos, (x): x is string | null => str(x) || x === null),
+    logo: str(v.logo) ? v.logo : null,
     removed: flagsOf(v.removed),
     invited: (isArr(v.invited) ? v.invited : []).filter(isMemberRecord),
     revs: recOf(v.revs, (x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0),

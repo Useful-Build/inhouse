@@ -10,6 +10,8 @@ import { memberStore } from './members.ts'
 import type { MemberStore } from './members.ts'
 import { photoStore } from './photos.ts'
 import type { PhotoStore, PhotoStoreDeps } from './photos.ts'
+import { brandLogoStore } from './brand-logo.ts'
+import type { BrandLogoStore } from './brand-logo.ts'
 import { all, first, stmt } from './sql.ts'
 import { settingStore } from './settings.ts'
 import type { SettingStore } from './settings.ts'
@@ -89,6 +91,7 @@ export interface Stores extends AuthStores {
   audit: AuditReader
   settings: SettingStore
   photos: PhotoStore
+  brandLogo: BrandLogoStore
   /** What the health route's signals read (server/ops/signals/core.ts). */
   health: {
     /** Throws when D1 can't answer `SELECT 1`. */
@@ -189,6 +192,7 @@ export function openStores(env: StoresEnv, hook?: AuditHook, testing: { beforePh
     audit: auditReader({ db }),
     settings: settingStore({ db, hashKey, members, hook }),
     photos: photoStore({ db, files: env.FILES, hook, beforeBatch: testing.beforePhotoBatch, afterBatch: testing.afterPhotoBatch }),
+    brandLogo: brandLogoStore({ db, files: env.FILES, hook }),
     health: {
       async ping() {
         if ((await first<{ one: number }>(db, stmt('SELECT 1 AS one')))?.one !== 1) throw new Error('D1 did not answer SELECT 1')

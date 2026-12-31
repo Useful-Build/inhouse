@@ -166,6 +166,21 @@ describe('routes 1 and 13 to 20 run their handlers (failure 1)', () => {
     expect(await call('/api/photo', { method: 'DELETE', token: tokens.member })).toEqual({ status: 200, body: { photoUrl: null, rev: await memberRev(who.member) } })
     expect((await call(`/api/members/${who.member}/photo`, { token: tokens.admin })).status).toBe(404)
   })
+  it("196 to 198: an Admin uploads the brand's logo, a Member sees it with the photo's headers but can't change it, and it is removed", async () => {
+    const up = await call('/api/brand/logo', { method: 'PUT', token: tokens.admin, raw: PNG, type: 'image/png' })
+    expect(up).toEqual({ status: 200, body: { logoUrl: expect.stringMatching(/^\/api\/brand\/logo\?v=[0-9a-f]{32}$/) } })
+    for (const [method, raw] of [['PUT', PNG], ['DELETE', undefined]] as const) {
+      expect(await call('/api/brand/logo', { method, token: tokens.member, raw, type: raw ? 'image/png' : undefined })).toEqual({ status: 403, body: { error: { code: 'forbidden' } } })
+    }
+    const res = await send((up.body as { logoUrl: string }).logoUrl, { token: tokens.member })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Content-Type')).toBe('image/png')
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(res.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox")
+    expect(res.headers.get('Cache-Control')).toBe('private, no-cache')
+    expect(await call('/api/brand/logo', { method: 'DELETE', token: tokens.admin })).toEqual({ status: 200, body: { logoUrl: null } })
+    expect((await call('/api/brand/logo', { token: tokens.member })).status).toBe(404)
+  })
   it("a handler can't loosen the site's CSP or caching: only the photo's exact values survive the wrap (failure 6)", async () => {
     const loose: Handler = async () => new Response('{}', { headers: { 'Content-Security-Policy': "default-src *", 'Cache-Control': 'public, max-age=600' } })
     const table = routes.map(r => (r.pattern === '/api/members' && r.method === 'GET' ? { ...r, handler: loose } : r))

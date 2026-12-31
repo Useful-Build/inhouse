@@ -485,6 +485,36 @@ describe('writes', () => {
     expect(((await errorOf(agent.setPhoto(ME_ID, 'data:text/html;base64,AAAA'))) as AgentError).reason).toBe('bad_type')
   })
 
+  test("the brand's logo: read with the brand's settings, sent as bytes with its type, taken back when refused, and null removes it", async () => {
+    const PNG2 = 'data:image/png;base64,iVBORw0KGgoAAAA='
+    const url = (v: string) => `/api/brand/logo?v=${v}`
+    const seen: Req[] = []
+    let answer: Answer = { body: { logoUrl: url('b') } }
+    const { agent } = await loaded({
+      ...reads(),
+      'GET /api/settings/brand': { body: { items: [], logoUrl: url('a') } },
+      'PUT /api/brand/logo': q => { seen.push(q); return answer },
+      'DELETE /api/brand/logo': { body: { logoUrl: null } },
+    })
+    const shown = () => agent.read().meta.brand.logoUrl
+    expect(shown()).toBe(url('a'))
+    const saving = agent.setBrandLogo(PNG2)
+    expect(shown(), 'the picked logo shows while it saves').toBe(PNG2)
+    await saving
+    expect(seen[0].headers['Content-Type']).toBe('image/png')
+    expect(shown()).toBe(url('b'))
+    answer = refusal(503, 'unavailable')
+    expect(((await errorOf(agent.setBrandLogo(PNG2))) as AgentError).code).toBe('unavailable')
+    expect(shown(), 'the saved logo is back').toBe(url('b'))
+    answer = refusal(409, 'conflict', { current: { logoUrl: url('c') } })
+    expect(((await errorOf(agent.setBrandLogo(PNG2))) as AgentError).code).toBe('conflict')
+    expect(shown(), "someone else's logo").toBe(url('c'))
+    expect(((await errorOf(agent.setBrandLogo('data:image/svg+xml;base64,AAAA'))) as AgentError).reason).toBe('bad_type')
+    expect(seen).toHaveLength(3)
+    await agent.setBrandLogo(null)
+    expect(shown()).toBeNull()
+  })
+
   test('members: invite, role and removal send the rev read, and a conflict shows the current record', async () => {
     const seen: Req[] = []
     const answers: Record<string, Answer> = {

@@ -12,7 +12,7 @@ import { realTargets } from './targets/real/index'
 /** Every client method that writes and returns a promise: the ones `injectError` can fail. */
 export type WriteMethod =
   | 'approve' | 'editDraft' | 'undoHandled' | 'redoHandled' | 'createChat' | 'pause' | 'resume' | 'setToggle'
-  | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto'
+  | 'setToolPaused' | 'connectTool' | 'disconnectTool' | 'forgetMemory' | 'setSetting' | 'setPhoto' | 'setBrandLogo'
   | 'markNoticesRead' | 'deleteFiles' | 'restoreFiles' | 'setAside' | 'runRoutine' | 'deleteRoutine' | 'restoreRoutine' | 'purgeRoutine'
   | 'renameChat' | 'pinChat' | 'deleteChats' | 'restoreChats'
   | 'inviteMember' | 'setMemberRole' | 'removeMember' | 'reviewMemory'
@@ -67,6 +67,8 @@ export interface Fixtures {
   photoDataUrl: string
   /** What a member's `photo` reads as after `setPhoto(personId, photoDataUrl)`: the demo keeps the picture as sent, the product serves it from `/api/members/<id>/photo?v=<the photo's version>` (a pattern: the version is the server's). */
   photoAfterSet: string | RegExp
+  /** What the brand's `logoUrl` reads as after `setBrandLogo(photoDataUrl)`, as `photoAfterSet`. */
+  logoAfterSet: string | RegExp
   newChat: { id: string; title: string }
   /** The picker's model id a send names (`sonnet`). A target that names none uses `sonnet`. */
   model?: string
@@ -183,7 +185,7 @@ const MOCK_STORAGE_KEY = 'inhouse.demo.v2'
 
 const WRITE_METHODS: ReadonlySet<string> = new Set<WriteMethod>([
   'approve', 'editDraft', 'undoHandled', 'redoHandled', 'createChat', 'pause', 'resume', 'setToggle',
-  'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'markNoticesRead', 'deleteFiles',
+  'setToolPaused', 'connectTool', 'disconnectTool', 'forgetMemory', 'setSetting', 'setPhoto', 'setBrandLogo', 'markNoticesRead', 'deleteFiles',
   'restoreFiles', 'setAside', 'runRoutine', 'deleteRoutine', 'restoreRoutine', 'purgeRoutine', 'renameChat', 'pinChat', 'deleteChats', 'restoreChats',
   'inviteMember', 'setMemberRole', 'removeMember', 'reviewMemory',
   'saveNotifyChannels',
@@ -294,6 +296,7 @@ function mockTarget(): ContractTarget {
       choices: { key: 'g:tz', values: ['Europe/London', 'America/Chicago', 'Australia/Sydney'] },
       photoDataUrl: 'data:image/png;base64,AAAA',
       photoAfterSet: 'data:image/png;base64,AAAA',
+      logoAfterSet: 'data:image/png;base64,AAAA',
       newChat: { id: 'contract-chat-1', title: 'A new chat' },
       model: 'sonnet',
       paddedTitle: '  Padded   title  ',

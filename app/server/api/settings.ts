@@ -11,6 +11,7 @@ import { readBody, readQuery, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { hasGateway, type GatewayEnv } from '../egress/gateway.ts'
 import { usesScriptedModel } from '../egress/index.ts'
+import { brandLogoUrl } from '../db/brand-logo.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
 import { isSupportedTimeZone } from '../usage/month.ts'
 import { z } from 'zod'
@@ -78,13 +79,13 @@ type ImageEnv = GatewayEnv & { INHOUSE_TEST_BUILD?: string }
 /** Whether an image model can be called: what `imageUpstream` (egress/gateway.ts) needs before it sends, or the test build's scripted one. */
 const imagesReady = (env: ImageEnv): boolean => usesScriptedModel(env) || hasGateway(env)
 
-/** Route 9, `GET /api/settings/brand`: the brand's settings, whether images can be made (`imagesReady`), how many were today, and what the provider last refused them for. */
+/** Route 9, `GET /api/settings/brand`: the brand's settings, its logo's URL, whether images can be made (`imagesReady`), how many were today, and what the provider last refused them for. */
 export async function getBrandSettings(c: ApiCtx & { env: ImageEnv }): Promise<Response> {
   const query = readQuery(c.request, NoQuery)
   if ('error' in query) return query.error
-  const { settings, files } = storesOf(c)
-  const [items, refusal, imagesToday] = await Promise.all([settings.list(BRAND_OWNER, 'brand'), settings.imageRefusal(), files.imagesMadeSince(dayFrom(Date.now()))])
-  return apiJson({ items, imagesReady: imagesReady(c.env), imagesToday, ...(refusal === null ? {} : { imageRefusal: refusal }) })
+  const { settings, files, brandLogo } = storesOf(c)
+  const [items, logo, refusal, imagesToday] = await Promise.all([settings.list(BRAND_OWNER, 'brand'), brandLogo.version(), settings.imageRefusal(), files.imagesMadeSince(dayFrom(Date.now()))])
+  return apiJson({ items, logoUrl: brandLogoUrl(logo), imagesReady: imagesReady(c.env), imagesToday, ...(refusal === null ? {} : { imageRefusal: refusal }) })
 }
 /** Route 10, `PUT /api/settings/brand/:key` `{ value, ifRev }`. */
 export const putBrandSetting = putSetting('brand')

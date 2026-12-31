@@ -1,6 +1,7 @@
 {
   "brand": {
     "name": "Northline Outdoor",
+    "logoUrl": null,
     "staff": 40,
     "sells": "outdoor gear",
     "emailDomain": "northline.example"

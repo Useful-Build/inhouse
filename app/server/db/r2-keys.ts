@@ -2,6 +2,8 @@
 // Each owner adds its prefixes at its own anchor below, each with its registry entry and key builders, in the same PR.
 export const R2_PREFIXES = [
   'photos/',
+  // The brand's logo (server/db/brand-logo.ts); entry in ops/tables/core.ts.
+  'brand-logo/',
 
   // 'sessions/' and 'files/'; entries in ops/tables/files.ts.
   'sessions/',
@@ -33,6 +35,8 @@ const segment = (what: string, value: string): string => {
 
 /** A member's photo object: `photos/<memberId>/<random>`, a new key on every upload. */
 export const photoKey = (memberId: string, random: string): string => `photos/${memberId}/${random}`
+/** The brand's logo object: `brand-logo/<version>`, a new random version on every upload. */
+export const brandLogoKey = (version: string): string => `brand-logo/${version}`
 
 // Key builders (sessions/, files/).
 /** The bucket a module writes only through these builders (the egress's store route). */

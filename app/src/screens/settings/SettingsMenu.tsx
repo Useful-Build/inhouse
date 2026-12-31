@@ -4,7 +4,8 @@ import type { KeyboardEvent } from 'react'
 import { cn } from '@/lib/utils'
 import { userName } from '../../state/derive'
 import { useCtx } from '../../state/store'
-import { Avatar, NavItem, PageHeader } from '../../ui'
+import type { AgentMeta } from '../../../shared/contract/meta'
+import { Avatar, BrandTile, NavItem, PageHeader } from '../../ui'
 import { SearchBox } from '../../ui/fields'
 import type { Page } from './content'
 import type { SettingsPage, SettingsSection } from './menu'
@@ -26,17 +27,17 @@ export function searchSettings(menu: readonly SettingsSection[], needle: string,
   return hits
 }
 
-/** Whose settings these are: the person, or the brand by its first letter. */
-function Owner({ id, section, brand }: { id: string; section: SettingsSection; brand: string }) {
+/** Whose settings these are: the person, or the brand's, by its logo. */
+function Owner({ id, section, brand }: { id: string; section: SettingsSection; brand: AgentMeta['brand'] }) {
   const ctx = useCtx()
   const you = section.id === 'you'
   return (
     <div className="flex items-center gap-2.5 px-1.75 pt-3.5 pb-2">
       {you
         ? <Avatar who={ctx.data.meta.currentUser.id} size={26} />
-        : <span aria-hidden="true" className="flex size-6.5 flex-none items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">{[...brand.trim()][0]?.toUpperCase()}</span>}
+        : <BrandTile brand={brand} />}
       <div id={id} className="min-w-0 leading-tight">
-        <span className="ellipsis block text-sm font-strong">{you ? userName(ctx) : brand}</span>{' '}
+        <span className="ellipsis block text-sm font-strong">{you ? userName(ctx) : brand.name}</span>{' '}
         <span className="block text-xs whitespace-nowrap text-muted-foreground">{section.label}</span>
       </div>
     </div>
@@ -44,7 +45,7 @@ function Owner({ id, section, brand }: { id: string; section: SettingsSection; b
 }
 
 export function SettingsMenu({ menu, brand, tab, phone, query, setQuery, found, onPick }: {
-  menu: readonly SettingsSection[]; brand: string; tab: string; phone: boolean
+  menu: readonly SettingsSection[]; brand: AgentMeta['brand']; tab: string; phone: boolean
   query: string; setQuery: (q: string) => void
   /** What the search found, by page; null while nothing is searched for. */
   found: ReadonlyMap<string, string[]> | null

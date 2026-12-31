@@ -13,6 +13,8 @@ export const VALID: { [A in AuditAction]: Extract<AuditArgs, { action: A }> } = 
   'setting.changed': { action: 'setting.changed', scope: 'personal', key: 'g:theme', value: 'Dark' },
   'photo.changed': { action: 'photo.changed', type: 'image/png', size: 2048 },
   'photo.removed': { action: 'photo.removed' },
+  'logo.changed': { action: 'logo.changed', type: 'image/png', size: 2048 },
+  'logo.removed': { action: 'logo.removed' },
   'agent.paused': { action: 'agent.paused' },
   'agent.resumed': { action: 'agent.resumed' },
   'memory.forgotten': { action: 'memory.forgotten', memoryId: 'mem_AAAAAAAAAAAAAAAAAAAAAA' },
