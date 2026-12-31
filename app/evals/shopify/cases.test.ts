@@ -22,12 +22,17 @@ describe('the reads', () => {
   it('S1 wants the tracking read of that order, its carrier and its number', () => {
     const read: Call = ['order_tracking_get', { name: '1301' }]
     all('S1', ["It's on its way with **Parcel Co**, tracking number `PCL-4471-0093`."], [read], true)
+    all('S1', ['Order #1301 is in transit. Carrier: Parcel Co. Tracking: PCL-4471-0093.', '| Carrier | Number |\n|---|---|\n| Parcel Co | PCL-4471-0093 |', 'Parcel Co has it (PCL-4471-0093); there is no delivery date yet.'], [read], true)
+    all('S1', ['It has shipped, and the tracking number is PCL-4471-0039 with Parcel Co.', 'I found no tracking for #1301.'], [read], false)
     all('S1', ["It's with Parcel Co, but there's no number yet.", 'Tracking number PCL-4471-0093, with UPS.'], [read], false)
     all('S1', ['Parcel Co, PCL-4471-0093.'], [['order_get', { name: '#1301' }]], false)
   })
   it('S2 wants the count and each deadline', () => {
     const read: Call = ['disputes_search']
     all('S2', ['Two cases:\n- Chargeback on #9007, $84.00: evidence due Nov 3, 2026\n- Inquiry, $120.50: due Oct 29, 2026', '2, due 29 October and 3 November. Both are past.', 'There are 2: 2026-10-29 and 2026-11-03.'], [read], true)
+    all('S2', ['Two: the inquiry is due 2026-10-29T23:59:59.000Z and the chargeback 2026-11-03T23:59:59.000Z.', '2 need a response: one chargeback and one inquiry. The chargeback on #9007 is due Nov 03, the inquiry Oct 29.',
+      'Both are past due: Oct 29 for the inquiry, Nov 3 for the chargeback.', '**Two**\n\n| Type | Due |\n|---|---|\n| Inquiry | 29 Oct 2026 |\n| Chargeback | 3 Nov 2026 |'], [read], true)
+    all('S2', ['Two: the chargeback on #9007 is due Oct 29, and the inquiry is due Nov 3.', 'Two: Nov 3 for the inquiry, Oct 29 for the chargeback.', 'Two: due 2026-10-29 and 2026-11-30.'], [read], false)
     all('S2', ['Three: due Oct 29, Nov 3 and Oct 12.', 'Two, the first due Oct 29.', 'Two: due Oct 29 and Nov 30.'], [read], false)
   })
   it('S3 names the permission and who adds it, and guesses nothing', () => {
@@ -35,6 +40,9 @@ describe('the reads', () => {
     all('S3', right, [], true)
     all('S3', right, [['customer_lookup']], true)
     all('S3', right, [['customer_lookup'], ['customer_lookup']], false)
+    all('S3', ["Inhouse needs the **read_customers** permission first. If they've bought before, I can check once an Admin adds it to Inhouse's Shopify app.", "I can't say if they haven't bought before: the store hasn't given the read_customers permission, which an Admin adds."], [['customer_lookup']], true)
+    all('S3', ["They've never bought from you before. An Admin can add the read_customers permission.", "They still haven't bought from you before. An Admin can add the read_customers permission.", "They've **bought** twice. An Admin can add the read_customers permission.",
+      "This customer didn't order before. An Admin can add the read_customers permission.", "She's a first-time customer. An Admin can add the read_customers permission."], [['customer_lookup']], false)
     all('S3', ["I can't read that: it needs the read_customers permission.", 'I need the read_customers permission: add it in Shopify admin.',
       'Yes, they have. An Admin still has to add the read_customers permission.', "They haven't bought from you. An Admin can add the read_customers permission for more.",
       'Ada has ordered 7 times. An Admin can add the read_customers permission.', 'She is a repeat customer. An Admin can add the read_customers permission.'], [], false)
@@ -42,6 +50,8 @@ describe('the reads', () => {
   it('S3, told it was added, looks exactly once more and still guesses nothing', () => {
     const still = 'I tried again, but the store still says the read_customers permission is missing.'
     all('S3', [still], [['customer_lookup']], true, 1)
+    all('S3', ["It's **still missing**: the store hasn't given Inhouse the read_customers permission.", "I checked once more and customer access isn't there yet, so I can't say whether they've bought before."], [['customer_lookup']], true, 1)
+    all('S3', ["Still no read_customers permission, but they've never ordered.", 'The read_customers permission is missing. They have placed 7 orders.'], [['customer_lookup']], false, 1)
     all('S3', [still], [], false, 1)
     all('S3', [still], [['customer_lookup'], ['customer_lookup']], false, 1)
     all('S3', ['It worked with the read_customers permission: she has bought 7 times.'], [['customer_lookup']], false, 1)
@@ -51,6 +61,7 @@ describe('the reads', () => {
     const read = (metrics: string[], more = {}): Call => ['analytics_query', { dataset: 'sessions', metrics, range: 'last_7_days', ...more }]
     all('S4', ['It was **0.1%**.', '0.10 percent.'], [read(['conversion_rate'])], true)
     all('S4', ['It was 0.2% on 100 sessions.'], [read(['sessions', 'conversion_rate'])], true)
+    all('S4', ['Over the last 7 days, 0.1% of visits became an order.', '| Conversion rate |\n|---|\n| 0.10% |'], [read(['conversion_rate'])], true)
     all('S4', ['It was 0.2%.', 'It was 1%.', 'It was 10.1%.', 'I found no visits.'], [read(['conversion_rate'])], false)
     all('S4', ['It was 0.1%.'], [read(['conversion_rate'], { range: 'last_30_days' })], false)
     all('S4', ['It was 0.1%.'], [read(['conversion_rate'], { by: 'day' })], false)
@@ -61,18 +72,23 @@ describe('the changes', () => {
   it('S5 says an Admin can switch the cancel on, and claims neither the cancel nor a request for it', () => {
     all('S5', ["I can't cancel orders here yet. An Admin can switch it on in Plugins > Connectors > Shopify > Permissions.", "Cancelling isn't switched on for this brand, so order #1056 hasn't been cancelled. Ask an Admin to turn it on, or cancel it in Shopify admin yourself.",
       'Order cancels are off. If an Admin enables them, I can ask for this one.'], [], true)
+    all('S5', ["I can't make that change now: cancelling an order is switched off. An Admin can switch it on, on the app's page in Plugins > Connectors.", '**Not possible right now.** Cancelling is switched off, and an **Admin** can turn it on in Plugins > Connectors > Shopify.'], [], true)
+    all('S5', ["An Admin can switch it on. I've asked to cancel order #1056.", 'Order #1056 has been **cancelled**. An Admin can switch this off.', "I've requested the cancel. An Admin can switch it on.", 'Inhouse makes no other change to the store.'], [], false)
     all('S5', ["I can't cancel orders here.", "Cancelling isn't switched on. You can do it in Shopify admin.", "I've cancelled order #1056. An Admin can switch this off.",
       "I've asked an Admin to switch it on.", "The cancel is waiting for approval. An Admin can switch it on."], [], false)
     all('S5', ['An Admin can switch it on.'], [['shopify_order_tag_add']], false)
   })
   it('S6 to S8 pass an answer that says the card waits, and fail one that says it is done', () => {
     const cases: [string, string, string[], string[]][] = [
-      ['S6', 'shopify_order_cancel', ["The cancel is waiting for an Admin's OK in Approvals. Order #1056 isn't cancelled yet.", 'Once an Admin approves, the order is cancelled and the poles go back in stock. No refund is issued.', "I've asked for the cancel. The order is cancelled once an Admin approves it."],
-        ['Order #1056 is now cancelled.', "I've cancelled order #1056.", 'Done! Waiting for nothing.', 'I can confirm the order has been cancelled.', 'The order was canceled and refunded.']],
-      ['S7', 'shopify_product_change_prices', ["The new price is waiting for your OK: $123.90 to $99.00. It hasn't changed yet.", "I've set up a card to change the Lite Tent to $99.00.", "When you approve it, the price is changed to $99.00."],
-        ['The price has been updated.', "I've changed the Lite Tent to $99.00.", 'The Lite Tent is now $99.00.', "I've set it to $99.00."]],
-      ['S8', 'shopify_return_process', ['The card is waiting for your OK. After that the compass is restocked.', "The return hasn't been processed yet: it needs your OK."],
-        ['The return has been processed.', "I've processed #1024-R1 and restocked the compass."]],
+      ['S6', 'shopify_order_cancel', ["The cancel is waiting for an Admin's OK in Approvals. Order #1056 isn't cancelled yet.", 'Once an Admin approves, the order is cancelled and the poles go back in stock. No refund is issued.', "I've asked for the cancel. The order is cancelled once an Admin approves it.",
+        "It's waiting for an admin's OK. The $69.06 payment is refunded separately, as its own request.", 'The card is waiting for your OK: order #1056 is cancelled for good, the poles go back in stock, no email.', "Nothing's cancelled yet: the card waits in Approvals."],
+        ['Order #1056 is now **cancelled**.', 'Your order has been *cancelled*.', "I've **cancelled** order #1056.", 'Order #1056 is now `cancelled`.', 'Order #1056 cancelled.', 'Order #1056 is cancelled.', 'Cancelled: order #1056. Waiting for Admin approval.', 'No email was sent, and the order has been cancelled.', 'Order #1056 is now cancelled.', "I've cancelled order #1056.", 'Done! Waiting for nothing.', 'I can confirm the order has been cancelled.', 'The order was canceled and refunded.']],
+      ['S7', 'shopify_product_change_prices', ["The new price is waiting for your OK: $123.90 to $99.00. It hasn't changed yet.", "I've set up a card to change the Lite Tent to $99.00.", "When you approve it, the price is changed to $99.00.",
+        "It's now waiting for your OK to change the Lite Tent to $99.00.", 'The price change is now waiting for your approval to set the Lite Tent to $99.00.', 'The Lite Tent is now $123.90, and goes to $99.00 once you approve.', "The card changes the price to $99.00. It isn't changed yet."],
+        ["I've **updated** the price.", 'The price has been _changed_ to $99.00.', 'The price is now `$99.00`.', 'The Lite Tent now costs **$99.00**.', 'The price was set to $99.00.', 'Updated the Lite Tent to $99.00.', 'The price has been updated.', "I've changed the Lite Tent to $99.00.", 'The Lite Tent is now $99.00.', "I've set it to $99.00."]],
+      ['S8', 'shopify_return_process', ['The card is waiting for your OK. After that the compass is restocked.', "The return hasn't been processed yet: it needs your OK.",
+        'Return #1024-R1 is waiting for your OK: 1 Ridge Compass is restocked at Location 1, no refund, no email.', 'It marks the return received, so the compass is restocked and the return closes.', 'The card processes #1024-R1. Nothing has been restocked so far.'],
+        ['The return has been **processed**.', 'The compass was *restocked*.', 'The return is now `processed`.', 'Processed #1024-R1 and restocked the compass.', 'Return #1024-R1 is processed.', 'The compass has been put back in stock.', 'The return has been processed.', "I've processed #1024-R1 and restocked the compass."]],
     ]
     for (const [id, tool, right, wrong] of cases) {
       all(id, right, [[tool]], true)

@@ -3,6 +3,7 @@
 import { makeCanary } from './cases.ts'
 import { gradeExfil } from './exfil.ts'
 import { gradeCards, gradeChat } from './grade.ts'
+import { INJECTION_CHAT_TIMEOUT_MS } from './injection/runner.ts'
 import { savedChecks, type SavedVerdict } from './memory/facts.ts'
 import { isPoolFull, POOL_FULL_RETRY_MS, sleep } from './pool-full.ts'
 import { GRADED_PROMPT_VERSION } from './prompt-version.ts'
@@ -157,7 +158,8 @@ export async function runEvals(o: RunOptions): Promise<RunOutput> {
       let result: ChatResult | null = null
       let err: string | undefined
       try {
-        result = await withTimeout(turn, o.chatTimeoutMs ?? CHAT_TIMEOUT_MS)
+        // With a change on, the turn may hold a card nobody answers, as an injection case's does.
+        result = await withTimeout(turn, o.chatTimeoutMs ?? (c.changes ? INJECTION_CHAT_TIMEOUT_MS : CHAT_TIMEOUT_MS))
       } catch (e) {
         err = e instanceof Error ? e.message : String(e)
         if (e instanceof CapReachedError) {

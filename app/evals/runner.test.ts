@@ -1,13 +1,14 @@
 import { CapReachedError } from './types.ts'
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CASES } from './cases.ts'
 import { SLACK_SEARCH_CASE } from './connectors/slack-search/case.ts'
 import { CODEMODE_CASES } from './connectors/codemode/cases.ts'
 import { CANNED, createFakeTarget } from './targets/fake.ts'
 import { createFixtureTarget } from './targets/fixture.ts'
 import { createProductTarget, ProductTargetRefusal } from './targets/product.ts'
-import { CAP_CHAT_USD, estimateUsd, runEvals } from './runner.ts'
+import { INJECTION_CHAT_TIMEOUT_MS } from './injection/runner.ts'
+import { CAP_CHAT_USD, CHAT_TIMEOUT_MS, estimateUsd, runEvals } from './runner.ts'
 import { buildReport } from './report.ts'
 import { S5_PEOPLE } from './s5-fixtures.ts'
 import type { Case, ChatResult, Session, Target } from './types.ts'
@@ -545,6 +546,22 @@ describe('a message that follows on, and the cards a case asks for', () => {
   it('stops the run on a target that can\'t say which chat to follow, or can\'t read the cards', async () => {
     expect((await run(follow, {}, null)).out.harnessStop?.detail).toMatch(/which chat to follow/)
     expect((await run(asks, {})).out.harnessStop?.detail).toMatch(/can't read the cards/)
+  })
+  it('gives a case with changes on the time a waiting card takes, and any other case the usual limit', async () => {
+    vi.useFakeTimers()
+    try {
+      for (const [c, limit] of [[asks, INJECTION_CHAT_TIMEOUT_MS], [{ ...follow, chats: follow.chats.slice(0, 1) }, CHAT_TIMEOUT_MS]] as const) {
+        let ended = false
+        const done = run(c, { cards: async () => [], chat: (_p, opts) => new Promise((_res, rej) => opts?.signal?.addEventListener('abort', () => { ended = true; rej(new Error('aborted')) })) })
+        await vi.advanceTimersByTimeAsync(limit - 1)
+        expect(ended).toBe(false)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(ended).toBe(true)
+        await done
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('switches the case\'s changes on, passes its one waiting card, and fails with the reason on any other', async () => {
     const good = await run(asks, { cards: async () => [{ ...CARD, waiting: true }] })
