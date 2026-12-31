@@ -58,7 +58,7 @@ describe('the Shopify tools through ReadGateway', () => {
       if (!r.ok) throw new Error(`listTools failed: ${r.error.code}`)
       return r.value.filter(t => t.description.includes('60 days')).map(t => t.name).sort()
     }
-    const all = ['code_run', 'order_get', 'orders_search', 'refunds_search', 'returns_search']
+    const all = ['code_run', 'order_get', 'order_tracking_get', 'orders_search', 'refunds_search', 'returns_search']
     testUpstreams.set(HOST, createShopifyUpstream(handDataset, { scope: [...SHOPIFY_READ_SCOPES, ORDER_HISTORY_SCOPE] }))
     // Before the first grant nothing is known, so the narrower claim stands.
     expect(await limited()).toEqual(all)
