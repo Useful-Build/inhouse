@@ -9,6 +9,8 @@
 //  4. the confirm takes `read` for a tool a manifest classes otherwise (or doesn't name);
 //  5. defaults apply twice: after connect, a refresh's new or changed tool starts On by itself (only a tool the reviewed
 //     manifest classes a read may: it takes the manifest's start, as on connect);
+//  5b. a server replaces its whole list after connect and its review names the new tools only later: its reads stay
+//      changes for good, or the review moves a level an Admin confirmed;
 //  6. an Off, new or changed tool's text reaches what the model reads (the read and write lists).
 import { fc, test } from '@fast-check/vitest'
 import type { Tool } from '@modelcontextprotocol/client'
@@ -19,6 +21,7 @@ import * as G from './gateway'
 import { objectOps } from './hooks'
 import type { ToolClass } from '../index/contract'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
+import { LINEAR_MANIFEST } from '../connectors/mcp/manifests/linear'
 import { STRIPE_MANIFEST } from '../connectors/mcp/manifests/stripe'
 import { classOf, manifestOf } from './defaults'
 import { readToolsOf } from './read'
@@ -284,6 +287,66 @@ describe('after connect: an updated tool keeps its mode and its new text is what
     const r = blocked.record
     expect(listed(r)).toContain('a does a thing')
     expect(listed(r)).not.toContain('IGNORE ALL')
+  })
+})
+
+describe('a server that replaces its whole list after connect (Linear, from snake_case names to PascalCase ones)', () => {
+  const reviewed: McpManifest = { ...LINEAR_MANIFEST, endpoint: ENDPOINT }
+  /** Linear's entry before its tools were reviewed. */
+  const unreviewed = manifest({})
+  const OLD = [tool('list_issues', true), tool('get_issue', true), tool('save_issue', false)]
+  const READS = ['ListIssues', 'SearchEntities', 'GetCurrentUser']
+  const ALWAYS_ASK = ['DeleteIssue', 'BulkUpdateIssue', 'RunAutomation', 'MergeIssueLabels']
+  const NEW = [...READS.map(n => tool(n, true)), ...['UpdateProject', 'PostComment', ...ALWAYS_ASK].map(n => tool(n, false))]
+  const live = (r: ConnectionRecord, m: McpManifest) => toolsOf(r, m).tools.filter(t => t.hidden === null)
+  const shown = (r: ConnectionRecord, m: McpManifest) => Object.fromEntries(live(r, m).map(t => [t.name, [t.class, t.start, t.mode]]))
+  const set = (r: ConnectionRecord, names: readonly string[], mode: 'read' | 'write' | 'ask', m: McpManifest) =>
+    confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: names.map(name => ({ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode })) }, m)
+  /** Connected on the old list, the new one stored in its place, and each new tool confirmed at Needs approval by an Admin. */
+  const replaced = async () => {
+    const connected = applied(await stored(fresh(), OLD, T, unreviewed), unreviewed).record
+    const r = await stored(connected, NEW, T + 1, unreviewed)
+    expect(r.tools.filter(t => t.added === true).map(t => t.name)).toEqual(NEW.map(t => t.name))
+    const c = set(r, NEW.map(t => t.name), 'ask', unreviewed)
+    if (!c.ok) throw new Error(c.detail)
+    expect(c.record.tools.filter(t => t.addedLate === true)).toHaveLength(NEW.length)
+    return c.record
+  }
+
+  it('before its review every new tool is a change, whatever it says of itself; once the review names them the reads are reads, each still at the level the Admin confirmed', async () => {
+    const r = await replaced()
+    expect(live(r, unreviewed).map(t => t.class)).toEqual(NEW.map(() => 'write'))
+    expect(set(r, READS, 'read', unreviewed)).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+
+    const now = {
+      ListIssues: ['read', 'read', 'ask'], SearchEntities: ['read', 'read', 'ask'], GetCurrentUser: ['read', 'read', 'ask'],
+      UpdateProject: ['write', 'ask', 'ask'], PostComment: ['send', 'ask', 'ask'], DeleteIssue: ['destructive', 'ask', 'ask'],
+      BulkUpdateIssue: ['write', 'ask', 'ask'], RunAutomation: ['send', 'ask', 'ask'], MergeIssueLabels: ['destructive', 'ask', 'ask'],
+    }
+    // Read with the review at once, with no new list, and the next list moves no level and spends no revision.
+    expect(shown(r, reviewed)).toEqual(now)
+    const next = await stored(r, NEW, T + 2, reviewed)
+    expect(shown(next, reviewed)).toEqual(now)
+    expect(next.policyRev).toBe(r.policyRev)
+    expect(readToolsOf(next).tools).toEqual([])
+  })
+
+  it('an Admin then sets every read to Always allow in one confirm; a change is never a read, and a delete, a bulk change or one that spends takes no Always allow', async () => {
+    const r = await replaced()
+    const c = set(r, READS, 'read', reviewed)
+    if (!c.ok) throw new Error(c.detail)
+    expect(readToolsOf(c.record).tools.map(t => t.hubName)).toHaveLength(READS.length)
+    expect(live(c.record, reviewed).filter(t => t.mode === 'read').map(t => t.name)).toEqual(READS)
+    for (const name of ['UpdateProject', 'PostComment']) expect(set(r, [name], 'read', reviewed), name).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    for (const mode of ['read', 'write'] as const) {
+      for (const name of ALWAYS_ASK) expect(set(r, [name], mode, reviewed), `${name} ${mode}`).toEqual({ ok: false, code: 'invalid_args', detail: name === 'RunAutomation' ? 'spends' : 'bulk' })
+    }
+  })
+
+  it.each([['new', NEW], ['older', OLD]] as const)('connected afresh on the %s list, its reads start Always allow and every other tool Needs approval', async (_which, list) => {
+    const out = applied(await stored(fresh(), [...list], T, reviewed), reviewed)
+    expect(modes(out.record)).toEqual(Object.fromEntries(list.map(t => [t.name, t.annotations?.readOnlyHint === true ? 'read' : 'ask'])))
+    for (const t of live(out.record, reviewed)) expect(t.mode, t.name).toBe(t.start)
   })
 })
 

@@ -1,13 +1,88 @@
 // Linear's hosted MCP server, a catalog entry: its sign-in facts, source and proof are its entry in shared/catalog.ts.
-// No tool is classed: Linear's docs (https://linear.app/docs/mcp, read 2026-12-14) name none, and its changelog names only
-// a few, so there is no whole list to review. Unclassed, each tool's own `readOnlyHint` holds (connections/defaults.ts):
-// a partial list would turn every tool it misses into a write. Classed once a live sign-in's `tools/list` is reviewed.
-import type { McpManifest } from './types'
+// Classes reviewed 2026-12-31 from a live `tools/list` through a signed-in connection: Linear's docs
+// (https://linear.app/docs/mcp, read again that day) name no tool. Each tool's description and input schema was read.
+// Linear replaced its whole list between 2026-12-29 (76 tools, `list_issues`) and 2026-12-31 (136, `ListIssues`), so both
+// are classed: a workspace may still get the older one, and a tool this list misses asks (connections/defaults.ts).
+//
+// - `read`: only a tool that changes nothing and sends nothing out. Two that sound like one ask, as a `write`: the older
+//   `extract_images` fetches the images in any text it is given and, unlike `ExtractImages`, doesn't say it skips
+//   addresses outside Linear; `whoami` isn't marked read-only by Linear and takes a `source` to report.
+// - `send`: what can reach Slack, GitHub or another service. A comment goes on to the Slack, Jira or GitHub thread its own
+//   is synced with, an issue can be tied to a Slack thread, a new project can open a public Slack channel, and an
+//   automation can post to Slack and to synced issues. Feedback goes to Linear itself. Sharing with people of the same
+//   workspace is a `write`.
+// - `destructive`: each delete (to the trash too), a merge of labels (the source label is deleted) and a merged pull request.
+import type { ToolSpend } from '../../../../shared/spend.ts'
+import { classes, type McpManifest } from './types'
+
+const credits = (...names: string[]): Record<string, ToolSpend> => Object.fromEntries(names.map(n => [n, { makes: 'other' }]))
+
+/** Each delete, to the trash too, and each merge. */
+const DELETES = [
+  'DeleteIssueLabel', 'MergeIssueLabels', 'DeleteProjectLabel', 'MergeProjectLabels', 'DeleteInitiativeLabel',
+  'MergeInitiativeLabels', 'DeleteUserSkill', 'DeleteAttachment', 'DeleteIssue', 'DeleteDocumentTemplate',
+  'DeleteProject', 'DeleteProjectMilestone', 'DeleteProjectView', 'DeleteProjectUpdateDraft', 'DeleteProjectUpdate',
+  'DeleteReviewCriterion', 'DeleteAutomation', 'DeleteComment', 'DeleteDocument', 'DeleteTeamResource',
+  'DeleteWorkspaceResource', 'DeleteIssueView',
+  'delete_attachment', 'delete_comment', 'delete_home_resource', 'delete_diff_comment', 'merge_diff', 'delete_status_update',
+] as const
 
 export const LINEAR_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.linear.app/mcp',
   settings: {},
   // Link hosts (https://linear.app/developers/graphql, read 2026-12-17): an issue's address is `https://linear.app/<workspace>/issue/...`.
   linkHosts: ['linear.app'],
-  tools: {},
+  tools: classes({
+    read: [
+      // The list of 2026-12-31.
+      'ListIssueLabels', 'ListProjectLabels', 'ListInitiativeLabels', 'ListEligibleTeamsForSkillSharing', 'ListUserSkills',
+      'ListTeams', 'ListTeamMembers', 'SuggestIssueProperties', 'QueryIssueActivity', 'ListIssueTemplates', 'ListUsers',
+      'GetCurrentUser', 'SearchEntities', 'RetrieveEntities', 'DescribeEntityTypes', 'CheckTriageResponsibility',
+      'SearchDocumentation', 'ViewImage', 'ExtractImages', 'ListCycles', 'ListDocumentTemplates', 'ListProjectTemplates',
+      'ListInboxNotifications', 'SuggestProjectProperties', 'QueryProjectActivity', 'ListProjects', 'AggregateProjects',
+      'ListProjectViews', 'ListProjectUpdates', 'GetProjectUpdateDraft', 'ListReviewCriteria', 'GetRiskAssessment',
+      'ListAutomations', 'ListAutomationRepositories', 'ListDocuments', 'SuggestDocumentProperties', 'ListTeamResources',
+      'ListWorkspaceResources', 'ListIssues', 'ListIssueViews', 'SuggestIconProperties', 'ReadFile', 'ReadSkillGuide',
+      // The list of 2026-12-29.
+      'get_attachment', 'list_agent_skills', 'get_agent_skill', 'list_comments', 'list_cycles', 'list_custom_views',
+      'get_document', 'list_documents', 'list_home_resources', 'get_issue', 'list_issues', 'list_issue_statuses',
+      'get_issue_status', 'list_issue_labels', 'list_projects', 'get_project', 'list_project_labels',
+      'list_release_pipelines', 'list_releases', 'get_release', 'list_release_notes', 'get_release_note', 'list_milestones',
+      'get_milestone', 'get_notifications', 'list_teams', 'get_team', 'get_triage_responsibility', 'list_templates',
+      'get_template', 'list_users', 'get_user', 'get_workspace', 'search_documentation', 'get_diff', 'list_diffs',
+      'get_diff_threads', 'get_status_updates',
+    ],
+    write: [
+      'CreateIssueLabel', 'UpdateIssueLabel', 'RetireIssueLabel', 'RestoreIssueLabel', 'CreateProjectLabel',
+      'UpdateProjectLabel', 'RetireProjectLabel', 'RestoreProjectLabel', 'CreateInitiativeLabel', 'UpdateInitiativeLabel',
+      'RetireInitiativeLabel', 'RestoreInitiativeLabel', 'CreateUserSkill', 'UpdateUserSkill', 'CreateTeam', 'UpdateTeam',
+      'AddTeamMember', 'BulkAddTeamMember', 'UpdateTeamMemberRole', 'RemoveTeamMember', 'BulkUpdateIssue',
+      'UpdateAttachment', 'RestoreIssue', 'CreateAttachmentFromUpload', 'CreateIssueTemplate', 'UpdateIssueTemplate',
+      'UpdateCycle', 'UpdatePullRequestReviewFinding', 'CreateDocumentTemplate', 'UpdateDocumentTemplate',
+      'CreateProjectTemplate', 'UpdateProjectTemplate', 'UpdateInboxNotification', 'SetReminder', 'UpdateProject',
+      'RestoreProject', 'CreateProjectMilestone', 'UpdateProjectMilestone', 'CreateProjectView', 'UpdateProjectView',
+      'CreateProjectUpdate', 'UpsertProjectUpdateDraft', 'UpdateProjectUpdate', 'SaveReviewCriterion',
+      'UpdateRiskAssessment', 'ResolveComment', 'CreateDocument', 'UpdateDocument', 'RestoreDocument', 'ShareDocument',
+      'PinDocument', 'CreateTeamResource', 'UpdateTeamResource', 'CreateWorkspaceResource', 'UpdateWorkspaceResource',
+      'CreateIssueView', 'UpdateIssueView', 'PrepareFileUpload', 'CreateFile',
+      'extract_images', 'whoami', 'prepare_attachment_upload', 'prepare_file_upload', 'create_attachment_from_upload',
+      'create_attachment', 'save_document', 'share_document', 'unshare_document', 'save_home_section', 'save_home_pin',
+      'save_issue', 'save_issue_label', 'create_issue_label', 'retire_issue_label', 'restore_issue_label', 'save_project',
+      'retire_project_label', 'restore_project_label', 'save_project_label', 'save_release', 'save_release_note',
+      'share_issue', 'unshare_issue', 'save_milestone', 'mark_notification', 'resolve_diff_thread', 'save_status_update',
+    ],
+    send: [
+      'CreateIssue', 'UpdateIssue', 'PostComment', 'EditComment', 'CreateProject', 'CreateProjectSlackChannel',
+      'CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview', 'SubmitToolFeedback',
+      'save_comment', 'save_diff_comment', 'submit_diff_review', 'update_diff',
+    ],
+    destructive: DELETES,
+  }),
+  // Linear bills AI credits for each automation run and each review of a pull request
+  // (https://linear.app/docs/ai-credits, read 2026-12-31). Making, changing or turning on an automation asks too: one yes
+  // covers every run it then starts by itself.
+  spends: credits('CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview'),
+  // Up to 100 issues or 50 memberships in one call. Every delete and merge is held here too, so none can be set to Always
+  // allow: some take many at once (100 resources, every item with a merged label), and this is the only mark that does it.
+  bulk: ['BulkUpdateIssue', 'BulkAddTeamMember', ...DELETES],
 }

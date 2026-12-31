@@ -84,7 +84,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     endpoint: 'https://mcp.linear.app/mcp',
     signIn: { issuer: 'https://mcp.linear.app', authorize: 'https://mcp.linear.app/authorize', token: 'https://mcp.linear.app/token', registration: 'https://mcp.linear.app/register' },
     client: 'cimd+dcr', first: true, seesAsOne: false,
-    source: { url: 'https://linear.app/docs/mcp', read: READ, note: 'Signing in needs a Linear workspace: a person with none is asked to make one at Linear first.' },
+    source: { url: 'https://linear.app/docs/mcp', read: READ, note: 'Signing in needs a Linear workspace: a person with none is asked to make one at Linear first. Its docs name no tool, so its tools were classed from a live tools/list through a signed-in connection, 2026-12-31.' },
   },
   {
     // Its resource metadata names the server without the endpoint's path (a same-origin prefix, so the sign-in takes it),

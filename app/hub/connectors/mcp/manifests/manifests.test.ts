@@ -12,6 +12,7 @@ import { isLinkHost, isLinkHostEntry, TOOL_LINK_HOSTS_MAX, TOOL_LINKS_MAX } from
 import { classes, type McpManifest } from './types'
 import { GORGIAS_MANIFEST } from './gorgias'
 import { KLAVIYO_MANIFEST } from './klaviyo'
+import { LINEAR_MANIFEST } from './linear'
 import { PAYPAL_MANIFEST } from './paypal'
 import { SHIPBOB_MANIFEST } from './shipbob'
 
@@ -97,8 +98,10 @@ describe('where a server\'s pictures and videos are', () => {
   })
 
   it("only Higgsfield's review names tools that spend: the three with a price of their own, each by its quote's read, and the rest unpriced", () => {
-    // Spend credits, that is: the tools that move real money are the next test's.
-    expect(MANIFESTS.filter(m => Object.values(m.spends ?? {}).some(s => !s.money)).map(m => m.endpoint)).toEqual(['https://mcp.higgsfield.ai/mcp'])
+    // Spend credits, that is: the tools that move real money are the next test's. Linear bills credits too, for each
+    // automation run and each pull request review, with no quote to price one (this test's name is from before its review).
+    expect(MANIFESTS.filter(m => Object.values(m.spends ?? {}).some(s => !s.money)).map(m => m.endpoint)).toEqual(['https://mcp.linear.app/mcp', 'https://mcp.higgsfield.ai/mcp'])
+    expect(LINEAR_MANIFEST.spends).toEqual(Object.fromEntries(['CreateAutomation', 'UpdateAutomation', 'EditAutomation', 'RunAutomation', 'RerunPullRequestReview'].map(n => [n, { makes: 'other' }])))
     const { generate_image, generate_video, generate_audio, ...others } = manifestFor('https://mcp.higgsfield.ai/mcp')!.spends!
     const rest = Object.fromEntries(Object.entries(others).filter(([, s]) => !s.money))
     expect([generate_image, generate_video, generate_audio]).toEqual([
@@ -137,10 +140,10 @@ describe('the catalog\'s manifests', () => {
       expect(matches, e.key).toHaveLength(1)
       expect(manifestFor(e.endpoint), e.key).toBe(matches[0])
       expect(matches[0]!.settings, e.key).toEqual({})
-      // Classed from the vendor's own whole tool list. A closed entry is never connected; Linear's and
-      // Higgsfield's docs name no whole list, and a partial one would make every tool it misses ask, so the server's own
-      // hints hold there.
-      const unreviewed = e.closed !== undefined || e.key === 'linear' || e.key === 'higgsfield'
+      // Classed from the vendor's own whole tool list, Linear too since its live list was read (this test's name is from
+      // before that). A closed entry is never connected; Higgsfield's docs name no whole list, and a partial one would
+      // make every tool it misses ask, so the server's own hints hold there.
+      const unreviewed = e.closed !== undefined || e.key === 'higgsfield'
       expect(Object.keys(matches[0]!.tools).length === 0, e.key).toBe(unreviewed)
       // The nightly check reads the catalog's resource; the sign-in takes it because it covers the endpoint, or because
       // the manifest pins it.
@@ -149,13 +152,14 @@ describe('the catalog\'s manifests', () => {
   })
 
   it('no tool a review classes a read is named for a change: its verb never creates, changes, sends, spends or deletes', () => {
-    const CHANGES = new Set(['create', 'update', 'delete', 'remove', 'send', 'post', 'patch', 'put', 'cancel', 'publish', 'submit', 'pay', 'refund', 'merge', 'schedule', 'set', 'add', 'move', 'restore', 'upload', 'bulk', 'write', 'transfer', 'convert', 'checkout', 'accept', 'apply', 'reply', 'archive', 'enable', 'disable', 'trigger', 'run', 'refresh', 'clone', 'spawn', 'connect'])
+    const CHANGES = new Set(['create', 'update', 'delete', 'remove', 'send', 'post', 'patch', 'put', 'cancel', 'publish', 'submit', 'pay', 'refund', 'merge', 'schedule', 'set', 'add', 'move', 'restore', 'upload', 'bulk', 'write', 'transfer', 'convert', 'checkout', 'accept', 'apply', 'reply', 'archive', 'enable', 'disable', 'trigger', 'run', 'refresh', 'clone', 'spawn', 'connect', 'save', 'edit', 'share', 'unshare', 'retire', 'resolve', 'mark', 'pin', 'prepare', 'rerun', 'upsert'])
     for (const m of MANIFESTS) {
       for (const [name, cls] of Object.entries(m.tools)) {
         if (cls !== 'read') continue
         // A vendor's prefix is stripped, so a generic dispatcher (`stripe_api_write`, `cio_write_api`) shows its verb, as
-        // does a tool named by its area first (ShipBob's `orders-cancel-order-by-orderid`).
-        const verb = name.replace(/^(mailchimp_|notion-calendar-|notion-|stripe_api_|cio_|(?:orders|products|inventory-history|inventory|receiving|returns|billing|tracking|channels|locations|webhooks)-)/, '').split(/[_-]/)[0]!
+        // does a tool named by its area first (ShipBob's `orders-cancel-order-by-orderid`). A PascalCase name (Linear's
+        // `DeleteIssue`) is split at its capitals.
+        const verb = name.replace(/^(mailchimp_|notion-calendar-|notion-|stripe_api_|cio_|(?:orders|products|inventory-history|inventory|receiving|returns|billing|tracking|channels|locations|webhooks)-)/, '').split(/[_-]|(?<=[a-z])(?=[A-Z])/)[0]!.toLowerCase()
         expect(CHANGES.has(verb), `${m.endpoint} ${name}`).toBe(false)
       }
     }
@@ -268,6 +272,20 @@ describe('reads and bulk changes a review names', () => {
     expect([...KLAVIYO_MANIFEST.bulk!].sort()).toEqual(changes.sort())
     for (const name of changes) expect(alwaysAsks(KLAVIYO_MANIFEST, name), name).toBe(true)
     for (const name of ['get_bulk_create_variants_jobs', 'create_catalog_item', 'constructor']) expect(isBulk(KLAVIYO_MANIFEST, name), name).toBe(false)
+  })
+
+  // The names the live server gave, counted by class: one dropped or moved by a slip shows here.
+  it("Linear's two lists are classed whole, the one it serves now and the one it served before; a delete or a bulk change always asks", () => {
+    const entries = Object.entries(LINEAR_MANIFEST.tools)
+    const count = (now: boolean) => Object.fromEntries(['read', 'write', 'send', 'destructive'].map(c => [c, entries.filter(([name, cls]) => cls === c && /^[A-Z]/.test(name) === now).length]))
+    expect(count(true)).toEqual({ read: 43, write: 59, send: 12, destructive: 22 })
+    expect(count(false)).toEqual({ read: 38, write: 28, send: 4, destructive: 6 })
+    for (const [name, cls] of entries) if (/^(?:Delete|Merge|delete_|merge_)/.test(name)) expect(cls, name).toBe('destructive')
+    for (const name of ['PostComment', 'save_comment', 'CreateProjectSlackChannel', 'RunAutomation', 'submit_diff_review']) expect(LINEAR_MANIFEST.tools[name], name).toBe('send')
+    // One fetches the images in any text it is given; the other isn't marked read-only by Linear.
+    for (const name of ['extract_images', 'whoami']) expect(LINEAR_MANIFEST.tools[name], name).toBe('write')
+    const held = entries.filter(([name, cls]) => cls === 'destructive' || name.startsWith('Bulk')).map(([name]) => name)
+    expect([...LINEAR_MANIFEST.bulk!].sort()).toEqual(held.sort())
   })
 
   it('a bulk tool is one its review classed, never as a read', () => {
