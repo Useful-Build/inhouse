@@ -1,4 +1,4 @@
-// The Shopify connector: seven read tools over the Admin GraphQL API, pinned to 2026-10, plus three
+// The Shopify connector: eight read tools over the Admin GraphQL API, pinned to 2026-10, plus three
 // server-only figure reads that return sums (tools/figures-*.ts) and two stock reads (tools/stock-*.ts).
 // Docs read 2026-11-20: https://shopify.dev/docs/api/usage/access-scopes (each scope below is needed by a tool:
 // read_orders for orders and refunds, read_products for products and variants, read_inventory for stock,
