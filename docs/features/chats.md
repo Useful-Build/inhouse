@@ -1646,7 +1646,7 @@ Chat: chart cards
             where the card cuts it;
             Enlarge opens the chart larger in a window, Escape closes it and
             focus goes back to Enlarge; in a narrow card (beside an open file) the four buttons wrap two and two and stay
-            inside it; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
+            inside it, and the source line takes its own row before the buttons would squeeze it; Code shows the raw block; a block the reader refuses, or a drawing that throws, is
             "Couldn't draw this chart." with the reader's one-sentence reason over the block's source (a funnel over
             eight stages is refused there with a plain sentence); every label is
             React text, and a source line that is one web address is a link only by the answer's own link rules
@@ -1671,7 +1671,7 @@ Chat: chart cards
             e2e/chart-card.spec.ts (every type draws, the note's chart in the steps row, streaming height equals drawn
             height, a long legend stays one row at the streaming height and scrolls to its rest, table and back, Copy
             CSV on the clipboard, Code, Enlarge by keyboard, Save PNG's name and size, the failed card, every button inside
-            a 274 px card), e2e/states.ts `act-chat-charts` (visual light and dark, a11y: the top of
+            274 and 340 px cards with a readable source line, light and dark), e2e/states.ts `act-chat-charts` (visual light and dark, a11y: the top of
             the chat with the stacked bars as a table), e2e/visual.spec.ts `act-chat-charts-all` (light and dark,
             desktop: the whole chat grown to its height, so the stacked bars with a line, sideways bars, donut, funnel and
             failed card each have a baseline)
