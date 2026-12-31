@@ -3,6 +3,7 @@
 // `agent.resumed` lines (routes 36 and 37), and the chats and their history (routes 22 to 28; 4.8 writes the history,
 // from the BrandAgent). Whether a chat is `running` is the BrandAgent's, so records here leave it out.
 import { withdrawForDeletedChats } from '../outbox/chat-deleted.ts'
+import { shownTitle } from '../../shared/chat-title.ts'
 import type { FileNote, StoredMessage, TurnEnd } from '../../shared/contract/chats.ts'
 import type { FileRefusalReason } from '../../shared/contract/attachments.ts'
 import type { CancelWhy, TurnFailure, TurnFile } from '../../shared/contract/runs.ts'
@@ -113,7 +114,7 @@ const inOrder = (chatIds: string[], rows: ChatRow[]): ChatRecord[] => {
 }
 
 const record = (r: ChatRow): ChatRecord => ({
-  id: r.id, ownerId: r.owner_id, title: r.custom_title ?? r.title, customTitle: r.custom_title, pinned: r.pinned === 1,
+  id: r.id, ownerId: r.owner_id, title: r.custom_title ?? shownTitle(r.title), customTitle: r.custom_title, pinned: r.pinned === 1,
   deleted: r.deleted_at_ms !== null, at: instant(r.last_at_ms), rev: r.rev, openedAt: r.opened_at_ms === null ? null : instant(r.opened_at_ms),
 })
 

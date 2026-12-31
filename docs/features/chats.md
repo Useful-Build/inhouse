@@ -86,13 +86,15 @@ Chat: its title in the top bar
             own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a failed or
             unusable answer keeps the first question (logged: `chat_title_failed`, `chat_title_unusable`), and the
             chat's second turn asks once more with the first question (an answer cut after `TITLE_GRACE_MS` included;
-            `turns.titled` marks a title asked and come); after that no message names the chat again
+            `turns.titled` marks a title asked and come); after that no message names the chat again.
+            An older name saved whole in `<title>` tags shows without them wherever the task is named (the lists, the
+            header, the Library); what's stored doesn't change, and a name the person typed shows as typed
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
             server's; the demo's short titles; property: every question gives a title the server takes, and a short
             title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown, wrapping tags and stops off; a
             refusal, an answer or a blank is no title; property: one clean line within the caps; `capitalFirst`: a capital first,
-            mixed-case first words kept, property: only that letter changes), server/do/brand-agent/
-            server/do/brand-agent/chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
+            mixed-case first words kept, property: only that letter changes; `shownTitle`: an older name's tags off, any other name kept),
+            server/db/ensure-chat.test.ts and server/api/library.test.ts (such a name as the lists and the Library read it), server/do/brand-agent/chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
             unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
             runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows a bar,
@@ -135,7 +137,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             time, and a mid-session clock correction while awake moves the gap with it (a forward step across
             sleep is ignored so a replayed frame doesn't drag it back); switching to another chat and back
             mid-task carries the clock on; a chat opened on a question asked days ago
-            shows none). A card in the turn speaks in the line, with the clock still counting: "Waiting for your
+            shows none). A new task, and the next message in one that has ended, starts at zero from the press on Send,
+            whatever other tasks this tab follows. A card in the turn speaks in the line, with the clock still counting: "Waiting for your
             OK" (the person can answer it), "Waiting for an admin's approval" (they can't), "Sending your OK" from the
             press on Approve (the card shows the answer on that frame, before the server's reply, and the keyboard moves
             to the card's heading on that frame; a read already out at the press, answering at the same revision, never
@@ -215,7 +218,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             reloaded in the middle and one opened after show the same messages, files, steps, helpers, cards and job end;
             its fixed scripts include a late question card in a turn that only left a note and its end line),
             src/screens/chat/status.test.ts (the line's precedence, card and question waits),
-            src/screens/chat/task-clock.test.ts (the anchor; send, reload, switching chats and back, a follow-on task, a waiting question,
+            src/screens/chat/task-clock.test.ts (the anchor; send, a new task beside another one's replayed frames, the next message after an ended task, reload, switching chats and back, a follow-on task, a waiting question,
             a browser clock ahead of the server's, a demo reload, and a corrected browser clock; property:
             the clock never counts back over any order of tasks), src/screens/chat/card-fold.test.ts (`cardWaitOf`),
             src/screens/chat/AskCard.instant.test.ts (the answer on the press's frame, focus on the heading from that frame;
@@ -653,7 +656,9 @@ Chat: pictures the agent makes
             download or its save failed) is paid for all the same, and so is one a Stop cut off after it was made. It
             is kept for 20 hours: Retry, or the same request made again in that task, fetches that picture instead of
             making a new one, and nothing more is charged or asked of a spending limit. It comes under the name its
-            empty place had, with the ending of its type, however many tries it took, so every Retry for it names the same picture. It is given up once its
+            empty place had, with the ending of its type, however many tries it took. Once it's saved in the task, every place it
+            left empty goes away with its Retry, in that answer and in earlier ones, at once and after a reload; a picture that
+            is still missing keeps its place and its Retry. It is given up once its
             address says it's gone, or after 3 tries that failed (a Stop is no try): the agent then says a new one
             costs again, and makes one only when asked. The agent is told when a call only fetched a picture or only
             tried to, so it never says such a call was charged. A
@@ -683,7 +688,8 @@ Chat: pictures the agent makes
             no stylesheet rule starts Edit's word out unseen),
             src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
             comes before the turn's end or after; all of them when the run ends with no file; one turn's file and
-            another's pictures; the not-set-up line), src/screens/chat/status.test.ts (the image step's line ends with its
+            another's pictures; the not-set-up line; the empty place of a picture fetched later gone, in the same answer and an
+            earlier one, while one still missing stays), src/screens/chat/status.test.ts (the image step's line ends with its
             pictures: one, several, a second call, a refused one, inside a file's making, made for a file),
             server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
             words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
@@ -710,12 +716,8 @@ Chat: pictures the agent makes
             A request that went out and never answered is booked whole and has no address to fetch from, so a new try
             costs again; so does a picture that came inside the answer and couldn't be saved (every model is asked for
             an address), and one whose Worker ended between taking it back and saving it. The Retry button itself
-            doesn't say when a new picture would cost again: the agent's answer does. Once a picture has been
-            fetched, the place it left empty still reads "Made and paid for, but couldn't be saved" with its Retry:
-            most often in the same answer (the agent is told to ask once more at once, so that answer shows the empty
-            place and the picture), and in an earlier answer when it was fetched later. Every such place asks by the
-            name the picture now has and the agent is told that name is already here, so it shouldn't buy another
-            unasked, but the place itself doesn't change. No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, whether a live agent picks Recraft Vector for a logo (evals/images I12, paid, not run yet), how close Recraft Vector keeps to the colors it's given and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
+            doesn't say when a new picture would cost again: the agent's answer does.
+            No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask, whether a live agent picks Recraft Vector for a logo (evals/images I12, paid, not run yet), how close Recraft Vector keeps to the colors it's given and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
             are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. Any other tool's step keeps its words on the status line until the answer's next step, words or live state:

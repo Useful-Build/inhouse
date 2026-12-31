@@ -166,7 +166,7 @@ function madeWords(r: ImagesMade, model: { id: string; name: string }, did: stri
   const again = r.made.filter(m => m.again === true)
   // Said so the agent doesn't tell the person a new picture was made, or paid for, when one was only fetched. It keeps
   // the name its place had when it couldn't be saved, so a later Retry of that name isn't taken as a wish for one more.
-  const fetched = again.length === 0 ? '' : ` ${again.map(m => `"${m.name}"`).join(', ')} ${again.length === 1 ? 'is a picture' : 'are pictures'} an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for ${again.length === 1 ? 'it' : 'one of them'} again by that name, it is already here: say so, and make another only if they want a new one.`
+  const fetched = again.length === 0 ? '' : ` ${again.map(m => `"${m.name}"`).join(', ')} ${again.length === 1 ? 'is a picture' : 'are pictures'} an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for ${again.length === 1 ? 'it' : 'one of them'} again by that name, it is already ${forFile ? 'made and in the Library' : 'here'}: say so, and make another only if they want a new one.`
   return answer(
     `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. `
     + (forFile

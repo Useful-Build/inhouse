@@ -447,7 +447,7 @@ async function produce(run: ImageRun, work: Work, d: ImageDeps): Promise<ImagesM
   }
 }
 
-/** The places that stay empty, each by its name: no other call's picture has it. */
+/** The places that stay empty, each by its name: only the same picture, fetched by a later call, ever has it too. */
 const notMadeOf = (places: readonly Place[], failed: ReadonlyMap<Place, ImageNotMade>) =>
   places.flatMap((p, i) => (failed.has(p) ? [{ n: i + 1, name: p.name, why: failed.get(p)! }] : []))
 

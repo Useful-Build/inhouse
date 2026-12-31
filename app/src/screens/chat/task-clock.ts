@@ -30,11 +30,14 @@ const clocks = new Map<string, Clock>()
 /**
  * The person's turn the chat's task answers: the newest turn they wrote (no `source`) at or before the turn running or
  * starting, or the turn their newest send started (`asked`) before the view knows it. With none running (a question waits
- * on them), the newest one they wrote.
+ * on them), the newest one they wrote. `sending`: a send is on its way and its turn has no name yet, so with none running
+ * the task is that one's, never the one that ended before it.
  */
-export function taskAnchorOf(v: ChatView | undefined, asked: string | null): TaskAnchor {
+export function taskAnchorOf(v: ChatView | undefined, asked: string | null, sending = false): TaskAnchor {
   const ids = v === undefined ? [] : Object.keys(v.turns)
-  const current = v?.live ?? v?.starting ?? asked
+  const running = v?.live ?? v?.starting ?? null
+  if (running === null && sending) return { anchor: null, at: null }
+  const current = running ?? asked
   if (current !== null && !ids.includes(current)) return { anchor: current, at: null }
   const upTo = current === null ? ids.length : ids.indexOf(current) + 1
   for (let i = upTo - 1; i >= 0; i--) {
@@ -57,10 +60,13 @@ export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.no
     else clocks.set(chatId, c)
   }
   const framesNow = clock !== undefined && clock.known() ? clock.at(now) : null
-  /** The start in the caller's `now` clock; a local start moves onto the frames' clock once one is known. */
+  /**
+   * The start in the caller's `now` clock; a local start moves onto the frames' clock once the task's own turn is on it.
+   * Until then the only frames may be another task's, replayed: that clock is behind by their age, and so would the start be.
+   */
   const displayOf = (c: Clock): number | null => {
     if (!c.onFrames) {
-      if (framesNow === null) return c.start
+      if (framesNow === null || task?.at === null) return c.start
       set({ ...c, start: framesNow - (now - c.start), onFrames: true })
       return c.start
     }
@@ -97,7 +103,7 @@ export function taskStart(chatId: string, task: TaskAnchor | null, now = Date.no
     set({ anchor: task.anchor, start })
     return start
   }
-  if (framesNow === null) {
+  if (framesNow === null || task.at === null) {
     if (had === null && task.at !== null) {
       set({ anchor: task.anchor, start: task.at, onFrames: true })
       return null
