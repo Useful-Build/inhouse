@@ -1,12 +1,13 @@
-// The product hides what only the demo wires (`demo !== null` at each call site): Attach's "From Google
-// Drive" and "Screenshot of this page", the account menu's Help and guides, and an open task's Export. Dropping a
-// guard fails here. Each hidden item is checked next to one that must show, so an empty or closed menu
+// The product hides what only the demo wires (`demo !== null` at each call site): the composer's "From Google
+// Drive" and "Screenshot of this page" (so "+" opens the file picker itself on a computer), the account menu's Help and
+// guides, and an open task's Export. Dropping a guard fails here. Each hidden item is checked next to one that must show, so an empty or closed menu
 // can't pass. The demo shows all of them (e2e/not-connected-stubs.spec.ts, e2e/help-account-menu.spec.ts,
 // e2e/chats-manage.spec.ts).
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
 import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
+import { settleAnimations } from '../support/settle-animations.js'
 
 test("The product's composer and account menu leave out the demo-only items", async ({ page, context }) => {
   await signInAs(context, 'admin')
@@ -17,18 +18,42 @@ test("The product's composer and account menu leave out the demo-only items", as
 
   // Dictate is wired in the product (route 173): it sits in the composer's row on a computer (a phone's slim row never has it).
   if (!phone) {
-    await expect(composer.getByRole('button', { name: 'Attach', exact: true })).toBeVisible()
     await expect(composer.getByRole('button', { name: 'Dictate' })).toBeVisible()
   }
 
-  // Attach: Upload files, and neither demo stub.
-  await composer.getByRole('button', { name: /^Attach/ }).click()
-  const attach = page.getByRole('menu')
-  await expect(attach.getByRole('menuitem', { name: /Upload files/ })).toBeVisible()
-  await expect(attach.getByRole('menuitem', { name: /From Google Drive/ })).toHaveCount(0)
-  await expect(attach.getByRole('menuitem', { name: /Screenshot of this page/ })).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expect(attach).toHaveCount(0)
+  if (phone) {
+    // "+" keeps its menu, with Upload files and neither demo stub.
+    await composer.getByRole('button', { name: /^Attach/ }).click()
+    const attach = page.getByRole('menu')
+    await expect(attach.getByRole('menuitem', { name: /Upload files/ })).toBeVisible()
+    await expect(attach.getByRole('menuitem', { name: /From Google Drive/ })).toHaveCount(0)
+    await expect(attach.getByRole('menuitem', { name: /Screenshot of this page/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(attach).toHaveCount(0)
+  } else {
+    // With both stubs gone files are the only choice, so one press of "+" opens the picker, and no menu.
+    const plus = composer.getByRole('button', { name: 'Upload files', exact: true })
+    await expect(plus).not.toHaveAttribute('aria-haspopup')
+    // Its tooltip says so, with the types; a picture of it in each theme goes to the run's artifacts.
+    const tip = page.getByRole('tooltip')
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme })
+      await expect(page.locator('html')).toHaveClass(scheme === 'dark' ? /\bdark\b/ : /^(?!.*\bdark\b)/)
+      await plus.hover()
+      await expect(tip).toHaveText('Upload filesPDF, spreadsheets, images, invoices')
+      await settleAnimations(page)
+      await page.screenshot({ path: test.info().outputPath(`upload-files-${scheme}.png`) })
+      await page.mouse.move(0, 0)
+      await expect(tip).toHaveCount(0)
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+    const picker = page.waitForEvent('filechooser')
+    await plus.click()
+    const chooser = await picker
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await chooser.setFiles({ name: 'stock.csv', mimeType: 'text/csv', buffer: Buffer.from('sku,qty\nmug,12\n') })
+    await expect(composer.getByText('stock.csv')).toBeVisible()
+  }
 
   // The account menu: Settings, and no Help and guides.
   if (phone) await page.getByRole('button', { name: 'Menu' }).click()

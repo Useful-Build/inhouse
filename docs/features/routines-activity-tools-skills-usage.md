@@ -2164,7 +2164,7 @@ Skills: a skill's page
             using it; every one of the 12 sample skills has a full body (When to use, Inputs, Steps, Safety, What you
             get); Use starts a new task holding `Use the "<name>" skill: `; a "Try asking" card shows its question alone and
             asks `Use the "<name>" skill: <question>`, except one about a file the person has to attach (route 79's
-            `needsFile`), which puts those words in a new task with focus on Attach and sends nothing; the Images skill's
+            `needsFile`), which puts those words in a new task with focus on + and sends nothing; the Images skill's
             "About" has a "Make images" row: On, Off ("An Admin can turn this on" for a Member) or "On, but not set up for
             this workspace yet" or "On, but not working" and why the provider refused, each with who to write to, and "Open image settings" for an Admin; every built-in has three examples (route 79 sends `examples`, and
             still `example`, the first, for a tab loaded before the list; the page falls back to it); every skill, built-in

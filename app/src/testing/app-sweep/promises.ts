@@ -27,7 +27,8 @@ const under = <T,>(r: Record<string, T>, keys: readonly string[]) => Object.from
 
 const PROMISES: Promises = {
   // server/api/tools.ts: the lists name built-in tools only (tools-catalog.ts), and a connected one has its date. Every
-  // other tool goes by its connection's id and is in no list. The one channel is Slack.
+  // other tool goes by its connection's id and is in no list. The one channel is Slack. Records to attach are the demo's
+  // alone: the server sends none.
   tools: a => {
     const [builtIn, others] = [Object.values(a.details).slice(0, BUILT_IN.length), Object.values(a.details).slice(BUILT_IN.length)]
     const listed = (l: readonly string[]) => (l.length > 0 ? BUILT_IN.slice(0, builtIn.length) : [])
@@ -40,7 +41,7 @@ const PROMISES: Promises = {
         ...builtIn.map((d, i) => [BUILT_IN[i]!, { ...d, connection: undefined, ...(connected.length > 0 && { since: d.since ?? a.lastRead.default }) }] as const),
         ...others.flatMap(d => (d.connection ? [[d.connection.id, { ...d, accountId: d.connection.id }] as const] : [])),
       ]),
-      ...(a.attachExamples && { attachExamples: a.attachExamples.map(e => ({ ...e, sources: connected })) }),
+      attachExamples: undefined,
     }
   },
   // server/api/tool-connections: a connection's page is the one its path names.

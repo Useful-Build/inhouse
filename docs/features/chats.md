@@ -304,7 +304,7 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             A turn the person stopped, or one cut off, that had written words ends like a done one: its row and its
             answer card from that moment. No worded control in a chat has a tooltip (a card's buttons, a question's
             options, a work row): its words say what it does. Only some icon-only ones do, in a word or two (Copy, Edit,
-            Reply, Regenerate, Download, Attach, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
+            Reply, Regenerate, Download, Attach or Upload files, Dictate, Tools, Send when done); Close, Jump to latest, the ratings,
             More, the model, Send and Stop have none (the shell's Tooltips entry).
   Covered:  e2e/chat-bubbles.spec.ts (a note just before a code mode call is never a bubble, the steps row is there
             while live and opens without it), src/screens/chat/StepsLists.test.ts (a short such note is left out, a long one stays; other notes,
@@ -1185,9 +1185,12 @@ Chat: Google Drive and Slack stubs
   Expected: demo-only Attach items (`From Google Drive`, `Screenshot of this page`) and `Send to Slack` in the demo say
             "<What> isn't connected in this demo." and change nothing; the approver's "Ask Leo" left with the drafts
             that carried it (they're findings since #726, and the product has no approver note). In the product build
-            `From Google Drive` and `Screenshot of this page` are hidden
-  Covered:  e2e/not-connected-stubs.spec.ts, e2e/real/product-hides.spec.ts (the product's
-            Attach menu has Upload files and neither stub)
+            `From Google Drive` and `Screenshot of this page` are hidden, so on a computer files are the only choice and
+            one press of + ("Upload files"; its tooltip adds the file types) opens the file picker, with no menu and focus left where it
+            was. + keeps its menu when there's a second choice: a phone (tools and model), the demo, or a record to attach
+  Covered:  e2e/not-connected-stubs.spec.ts, e2e/real/product-hides.spec.ts (one press of the product's + opens the file
+            picker and no menu; a phone's menu has Upload files and neither stub), src/components/Composer.picker.test.ts
+            (the picker, focus staying in the field, Cancel dictation on the same button, and the menu on a phone or with a record to attach)
 
 Chat: Dictate
   Path:     composer -> Dictate (a computer; a phone's slim row has none)
