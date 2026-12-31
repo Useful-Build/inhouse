@@ -114,6 +114,10 @@ const recorded = {
       currentSubtotalLineItemsQuantity: 1,
       lineItems: { nodes: [line('HX-0089', 'Rain shell, medium', 1, 0, '149.00')] },
       refunds: [],
+      fulfillments: [{
+        createdAt: '2026-11-11T09:00:00Z', status: 'SUCCESS', displayStatus: 'OUT_FOR_DELIVERY', estimatedDeliveryAt: '2026-11-14T18:00:00Z',
+        trackingInfo: [{ company: 'Example Post', number: 'EX1004A' }],
+      }],
       returns: { nodes: [ret('#1004-R1', 'OPEN', '2026-11-17T08:00:00Z', [['HX-0089', 1, 1, 'Too small']])] },
     },
     {

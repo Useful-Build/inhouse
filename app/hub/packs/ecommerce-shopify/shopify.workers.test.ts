@@ -12,10 +12,11 @@ import { call, fakeClient, handDataset } from './test-kit'
 
 const HOST = 'example-fixture.myshopify.com'
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'principal-1', requestId: 'req-1' }
-const NAMES = ['orders_search', 'order_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get']
+const NAMES = ['orders_search', 'order_get', 'order_tracking_get', 'refunds_search', 'returns_search', 'products_search', 'inventory_levels_get']
 const INPUTS: [string, Record<string, unknown>][] = [
   ['orders_search', { financialStatus: 'paid', first: 20 }],
   ['order_get', { name: '#1006' }],
+  ['order_tracking_get', { name: '#1004' }],
   ['refunds_search', { createdFrom: '2026-11-19T00:00:00Z', sku: 'HX-0062' }],
   ['returns_search', { sku: 'HX-0089' }],
   ['products_search', { stockBelow: 1 }],
@@ -57,7 +58,7 @@ describe('the Shopify tools through ReadGateway', () => {
       if (!r.ok) throw new Error(`listTools failed: ${r.error.code}`)
       return r.value.filter(t => t.description.includes('60 days')).map(t => t.name).sort()
     }
-    const all = ['code_run', 'order_get', 'orders_search', 'refunds_search', 'returns_search']
+    const all = ['code_run', 'order_get', 'order_tracking_get', 'orders_search', 'refunds_search', 'returns_search']
     testUpstreams.set(HOST, createShopifyUpstream(handDataset, { scope: [...SHOPIFY_READ_SCOPES, ORDER_HISTORY_SCOPE] }))
     // Before the first grant nothing is known, so the narrower claim stands.
     expect(await limited()).toEqual(all)

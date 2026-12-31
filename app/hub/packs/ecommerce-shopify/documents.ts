@@ -44,6 +44,8 @@ export const LIMITS = {
   // oneProduct: the variants a page holds when one product is asked for by id.
   productsSearch: { maxFirst: 20, defaultFirst: 10, variants: 3, oneProduct: 50 },
   inventoryLevelsGet: { first: 3, levels: 10 },
+  // One more of each list is asked for, to tell "more" from "exactly full".
+  orderTracking: { first: 2, shipments: 10, tracking: 3 },
   // Shipments read per order to find the first one that went out.
   fulfillments: 10,
   // The server-only figure reads: sums only, so no string and no nested list reaches a result. `first`
@@ -68,17 +70,20 @@ export const CAPS = {
   location: 60,
   sku: 64,
   vendor: 60,
+  carrier: 60,
+  trackingNumber: 64,
 } as const
 
 /** The recorder's nested limits and page sizes (smaller than the tools' where the fixture is small; see record docs). */
 export const RECORDER = {
-  pages: { orders: 30, refunds: 18, returns: 10, products: 17 },
+  pages: { orders: 20, refunds: 18, returns: 10, products: 17 },
   lines: 5,
   refunds: 3,
   refundLines: 5,
   returns: 3,
   returnLines: 5,
   fulfillments: 3,
+  tracking: 3,
   variants: 3,
   levels: 2,
   maxCost: 900,
@@ -136,6 +141,21 @@ export const ORDER_GET = `query OrderGet($query: String!) {
           returnLineItems(first: ${L.orderGet.returnLines}) { nodes { ${RETURN_LINE} } pageInfo { hasNextPage } }
         }
         pageInfo { hasNextPage }
+      }
+    }
+  }
+}`
+
+// Its own read, not more of ORDER_GET: that answer's worst case is already near the size budget (docs read 2026-12-31:
+// Fulfillment, FulfillmentTrackingInfo, both under `read_orders`). A shipment's origin address and events are never
+// asked for, nor its tracking link: a carrier or tracking app can put the customer's postcode or email in it.
+export const ORDER_TRACKING_GET = `query OrderTrackingGet($query: String!) {
+  orders(first: ${L.orderTracking.first}, query: $query) {
+    nodes {
+      id name cancelledAt displayFulfillmentStatus
+      fulfillments(first: ${L.orderTracking.shipments + 1}) {
+        createdAt status displayStatus estimatedDeliveryAt
+        trackingInfo(first: ${L.orderTracking.tracking + 1}) { company number }
       }
     }
   }
@@ -273,7 +293,7 @@ export const RECORD_ORDERS = `query RecordOrders($first: Int!, $after: String) {
         nodes { id sku title currentQuantity unfulfilledQuantity originalUnitPriceSet ${MONEY} }
         pageInfo { hasNextPage }
       }
-      ${fulfillments(R.fulfillments)}
+      fulfillments(first: ${R.fulfillments}) { createdAt status displayStatus estimatedDeliveryAt trackingInfo(first: ${R.tracking}) { company number } }
     }
     pageInfo { hasNextPage endCursor }
   }
@@ -331,6 +351,7 @@ export const RECORD_PRODUCTS = `query RecordProducts($first: Int!, $after: Strin
 export const TOOL_OPERATIONS = {
   OrdersSearch: ORDERS_SEARCH,
   OrderGet: ORDER_GET,
+  OrderTrackingGet: ORDER_TRACKING_GET,
   RefundsSearch: REFUNDS_SEARCH,
   ReturnsSearch: RETURNS_SEARCH,
   ProductsSearch: PRODUCTS_SEARCH,

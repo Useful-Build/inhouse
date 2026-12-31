@@ -125,10 +125,10 @@ describe('P4 lines (wave-4 PR0)', () => {
   })
 
   it('routine.updated: changed is 1 to 3 of instruction, schedule and missed, each once (failure 7)', () => {
-    for (const changed of [['instruction'], ['schedule', 'missed'], ['missed', 'instruction', 'schedule']]) {
+    for (const changed of [['instruction'], ['schedule', 'missed'], ['missed', 'instruction', 'schedule'], ['description'], ['instruction', 'description', 'schedule', 'missed']]) {
       expect(ok({ action: 'routine.updated', routineId: rt, changed }), changed.join()).toBe(true)
     }
-    for (const changed of [[], ['name'], ['schedule', 'schedule'], ['instruction', 'schedule', 'missed', 'instruction'], 'schedule']) {
+    for (const changed of [[], ['name'], ['schedule', 'schedule'], ['instruction', 'description', 'schedule', 'missed', 'instruction'], 'schedule']) {
       expect(ok({ action: 'routine.updated', routineId: rt, changed }), String(changed)).toBe(false)
     }
   })
