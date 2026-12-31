@@ -9,7 +9,7 @@ async function start(page: Page, fx: Fx, hash: string) {
 }
 
 
-test('Phone: Usage breakdown rows stack inside 390 px in every tab, with cost, share and conversations shown', async ({ fx, page }) => {
+test('Phone: Usage breakdown rows stack inside 390 px in every tab, with cost, share and tasks shown', async ({ fx, page }) => {
   await start(page, fx, '#/usage')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Usage')
   for (const tab of ['Person', 'Job', 'Model', 'Tool']) {
@@ -22,7 +22,7 @@ test('Phone: Usage breakdown rows stack inside 390 px in every tab, with cost, s
       expect(box.x + box.width).toBeLessThanOrEqual(390)
       await expect(row).toContainText(/\$\d+\.\d\d/)
       await expect(row).toContainText(/\d+%/)
-      await expect(row).toContainText(/\d+ conversations?/)
+      await expect(row).toContainText(/\d+ tasks?/)
       // Nothing in the row runs past its edge.
       expect(await row.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
     }

@@ -66,3 +66,17 @@ test('an earlier month is read when it is picked: loading meanwhile, a failure w
   expect(host.textContent).toContain('$111.00')
   expect(asked).toHaveBeenCalledTimes(2)
 })
+
+test('each day label on the chart sits under its own bar', async () => {
+  const base = agent.read()
+  const usd = (minor: number) => ({ minor, currency: 'USD' })
+  const usage = { ...base.usage, month: 'December', monthKey: '2026-12', months: ['2026-12'], daily: Array.from({ length: 31 }, () => usd(100)) }
+  vi.spyOn(agent, 'read').mockReturnValue({ ...base, usage, usageMonths: [usage] })
+  const host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root.render(createElement(Usage)))
+  const slots = [...host.querySelector('[data-usage-axis]')!.children].map(c => c.textContent)
+  expect(slots).toHaveLength(31)
+  expect([slots[0], slots[7], slots[30]]).toEqual(['DEC 1', 'DEC 8', 'DEC 31'])
+})
