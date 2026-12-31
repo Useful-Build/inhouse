@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BACKOFF_MS, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, REJECTED_COOLDOWN_MS } from './core'
+import { BACKOFF_MS, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, REJECTED_COOLDOWN_MS, SCOPE_ASK_AGAIN_MS } from './core'
 import { ACCOUNT, API, harness, LIFETIME_S, MemStore, readQuery, ringJson, START_MS, type Harness } from './testing/kit'
 
 // Quiet the JSON log lines; tests that inspect them install their own spy.
@@ -182,6 +182,75 @@ describe('grants and reads', () => {
     const grants = h.shop.grants
     expect(await readQuery(h)).toEqual(ok)
     expect(h.shop.grants).toBe(grants)
+  })
+})
+
+// What a read that needs an optional scope goes by (registry.ts `refusedForScope`). The kit's store gives read_orders and
+// read_returns; read_products is the one its connector reads without requiring. Ways it can fail: a store with no token is
+// read as one that gave nothing; a rejected sign-in reads as a missing permission; a permission added since the grant never
+// counts until the refresh, hours later; every refused read costs the token endpoint a call; a new grant that fails
+// leaves the old one's scopes standing as the store's word.
+describe('grantedFor: the scopes a read that needs one goes by', () => {
+  const asked = (h: Harness, scope = 'read_products') => h.core.grantedFor(ACCOUNT, scope)
+
+  it('with no token it grants first, and answers what that grant holds; no read is sent', async () => {
+    const h = harness()
+    expect(await asked(h)).toEqual({ ok: true, value: { scopes: ['read_orders', 'read_returns'] } })
+    expect(h.store.record()).toMatchObject({ state: 'active', generation: 1 })
+    expect([h.shop.grants, h.shop.reads.length]).toEqual([1, 0])
+  })
+
+  it('a rejected sign-in is the answer, and inside the cooldown the next ask costs no token call', async () => {
+    const h = harness()
+    h.shop.grantMode = { kind: 'status', status: 401 }
+    expect(codeOf(await asked(h))).toBe('credentials_rejected')
+    expect(codeOf(await asked(h))).toBe('credentials_rejected')
+    expect(h.shop.grants).toBe(1)
+    expect(h.store.record()).toMatchObject({ state: 'failed', scopes: [] })
+  })
+
+  it('a grant that lacks the scope is asked again once it is a minute old, so one added since counts; one that holds it never is', async () => {
+    const h = harness()
+    await asked(h)
+    h.clock.ms += SCOPE_ASK_AGAIN_MS - 1
+    expect(await asked(h)).toMatchObject({ ok: true, value: { scopes: ['read_orders', 'read_returns'] } })
+    expect(h.shop.grants).toBe(1)
+    // A minute old: asked again, and the store still hasn't given it. That grant is new, so the next ask believes it.
+    h.clock.ms += 1
+    expect(await asked(h)).toMatchObject({ ok: true, value: { scopes: ['read_orders', 'read_returns'] } })
+    expect(await asked(h)).toMatchObject({ ok: true, value: { scopes: ['read_orders', 'read_returns'] } })
+    expect(h.shop.grants).toBe(2)
+    // The store's owner adds it; nothing tells the hub. The next ask, a minute on, finds it.
+    h.shop.scope = 'read_orders,read_returns,read_products'
+    h.clock.ms += SCOPE_ASK_AGAIN_MS
+    expect(await asked(h)).toEqual({ ok: true, value: { scopes: ['read_orders', 'read_returns', 'read_products'] } })
+    expect(h.shop.grants).toBe(3)
+    // Held: however old the grant, a read that needs it asks for no new one.
+    h.clock.ms += 60 * SCOPE_ASK_AGAIN_MS
+    expect(await asked(h)).toMatchObject({ ok: true })
+    expect(await asked(h, 'read_orders')).toMatchObject({ ok: true })
+    expect(h.shop.grants).toBe(3)
+  })
+
+  it("a new grant that fails is the answer: the old grant's scopes are not passed off as the store's word now", async () => {
+    const h = harness()
+    await asked(h)
+    h.clock.ms += SCOPE_ASK_AGAIN_MS
+    h.shop.grantMode = { kind: 'throw' }
+    expect(codeOf(await asked(h))).toBe('upstream_unavailable')
+    // The token it had still reads, and the next ask tries the store again.
+    expect(await readQuery(h)).toEqual(ok)
+    h.shop.grantMode = { kind: 'ok' }
+    expect(await asked(h)).toMatchObject({ ok: true })
+    expect(h.shop.grants).toBe(3)
+  })
+
+  it('refuses a connection account, another account and a scope that is not text, before any token call', async () => {
+    const h = harness()
+    expect(codeOf(await h.core.grantedFor('mcp:notes', 'read_products'))).toBe('not_configured')
+    expect(codeOf(await h.core.grantedFor('shopify:nobody', 'read_products'))).toBe('not_configured')
+    expect(codeOf(await h.core.grantedFor(ACCOUNT, 7 as never))).toBe('invalid_args')
+    expect(h.shop.grants).toBe(0)
   })
 })
 

@@ -113,9 +113,10 @@ export type ToolDef<I> = {
    */
   audience?: 'server'
   /**
-   * Run only while the account's grant holds `scope`, one its connector reads but doesn't require. Until then it is
-   * listed with `description` instead (what it is for, and which permission the store hasn't given), and a call is
-   * refused by that permission's name before anything is asked of the account: hidden, the agent couldn't say why.
+   * Run only while the account's grant holds `scope`, one its connector reads but doesn't require. Under a grant known to
+   * lack it, it is listed with `description` instead (what it is for, and which permission the store hasn't given), and a
+   * call is refused by that permission's name before any of the account's data is asked for: hidden, the agent couldn't
+   * say why.
    */
   needsScope?: { scope: string; description: string }
   /**
@@ -280,10 +281,17 @@ export type ReadyGatewayDeps = GatewayDeps & {
   /** Asks the account's SignIn: not paused. */
   isReady(accountId: string): Promise<Readiness>
   /**
-   * The scopes the account's live grant holds; empty when none is known. Absent: every tool lists its plain description,
-   * and one that needs a scope the one that says so.
+   * The scopes the account's live grant holds, or null when none is known (no grant yet, a failed one, a status that
+   * can't be read). Asks nothing of the account's provider. Absent: none is known. A tool then lists its plain
+   * description: a tool that needs a scope is said to lack it only under a grant known to.
    */
-  grantedScopes?(accountId: string): Promise<readonly string[]>
+  grantedScopes?(accountId: string): Promise<readonly string[] | null>
+  /**
+   * The same for a call that needs `scope`, asked of the account itself: a grant is made first when it has none, and one
+   * that lacks `scope` is asked again once it isn't new, since an Admin may have added the permission. A failure is the
+   * grant's own. Absent: a tool that needs a scope is never run.
+   */
+  grantedFor?(accountId: string, scope: string): Promise<HubResult<{ scopes: readonly string[] }>>
   /** The tools connected by address (index.ts passes connections/read.ts's). Absent: none are listed or run. */
   connections?: ConnectionReads
   /**
@@ -315,10 +323,6 @@ const gated = (t: RegisteredTool): boolean => t.needsScope !== undefined || t.cu
 /** A tool that answers customer details, on a call that may not read them: not listed and not run, whatever the grant holds. */
 const withheld = (t: RegisteredTool, deps: ReadyGatewayDeps): boolean => t.customerDetails === true && deps.customerDetails !== true
 
-/** The scope a tool needs and the account's grant doesn't hold, or null. */
-const missingScope = (t: RegisteredTool, granted: readonly string[] | undefined): string | null =>
-  t.needsScope !== undefined && !(granted ?? []).includes(t.needsScope.scope) ? t.needsScope.scope : null
-
 /** Read tools whose connector account is configured. Server-audience tools only for a `server` scope. */
 export function listReadTools(deps: GatewayDeps, scope?: CallerScope): ToolInfo[] {
   const out: ToolInfo[] = []
@@ -331,11 +335,18 @@ export function listReadTools(deps: GatewayDeps, scope?: CallerScope): ToolInfo[
 }
 
 /** A compiled tool as listed: its account is the brand's own, so `trust` is `own`. */
-const compiledInfo = (t: RegisteredTool, granted: readonly string[] = []): ToolInfo => ({ name: t.name, connector: t.connector.id, description: describedBy(t, granted), inputSchema: t.inputSchema, source: t.connector.accountId, trust: 'own' })
+const compiledInfo = (t: RegisteredTool, granted: readonly string[] | null = null): ToolInfo => ({ name: t.name, connector: t.connector.id, description: describedBy(t, granted), inputSchema: t.inputSchema, source: t.connector.accountId, trust: 'own' })
 
-/** A tool's description under a grant: the one that names its missing permission first, since without it nothing else it says holds. */
-const describedBy = (t: RegisteredTool, granted: readonly string[]): string =>
-  missingScope(t, granted) !== null ? t.needsScope!.description : t.withScope && granted.includes(t.withScope.scope) ? t.withScope.description : t.description
+/**
+ * A tool's description under a grant. Not known (null): its plain one, since a store may well have given what nothing
+ * here can see. Known to lack the scope the tool needs: the one that names that permission, first, since without it
+ * nothing else the tool says holds.
+ */
+const describedBy = (t: RegisteredTool, granted: readonly string[] | null): string => {
+  if (granted === null) return t.description
+  if (t.needsScope !== undefined && !granted.includes(t.needsScope.scope)) return t.needsScope.description
+  return t.withScope && granted.includes(t.withScope.scope) ? t.withScope.description : t.description
+}
 
 /** A connection's tool as listed: `connector` and `source` are its account (`mcp:<slug>`), `trust` the hub's record's. */
 const connectionInfo = (t: ConnectionReadTool): ToolInfo => ({ name: t.name, connector: t.accountId, description: t.description, inputSchema: t.inputSchema, source: t.accountId, trust: t.trusted ? 'trusted' : 'untrusted' })
@@ -369,7 +380,10 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
     const retry = result.error?.retryAfterMs
     // Every message is the code's text and the name; code mode's two cap messages are kept too: fixed strings, compared whole.
     const capHint = code === 'rate_limited' ? CAP_MESSAGES.find(m => result.error.message === hubError('rate_limited', m).message) : undefined
-    const detail = capHint ? `${name}; ${capHint}` : name
+    // So is a tool's own word that its account refused it for the scope it describes itself by: the permission's name is
+    // what the agent has to pass on, and the registry checked that scope at startup.
+    const lacks = t.withScope !== undefined && code === 'scope_mismatch' && result.error.message === hubError('scope_mismatch', `missing ${t.withScope.scope}`).message ? `missing ${t.withScope.scope}` : undefined
+    const detail = capHint ? `${name}; ${capHint}` : lacks ?? name
     return err(code, detail, typeof retry === 'number' && Number.isFinite(retry) && retry >= 0 ? retry : undefined)
   }
   let json: string | undefined
@@ -395,8 +409,8 @@ async function readinessByAccount(deps: ReadyGatewayDeps, accounts: Iterable<str
   return new Map(ids.map((id, i) => [id, answers[i]!]))
 }
 
-/** The scopes each account's grant holds, asked once per account; an account switched off for the turn isn't asked. */
-async function grantedByAccount(deps: ReadyGatewayDeps, accounts: Iterable<string>): Promise<Map<string, readonly string[]>> {
+/** The scopes each account's grant holds (null: not known), asked once per account; an account switched off for the turn isn't asked. */
+async function grantedByAccount(deps: ReadyGatewayDeps, accounts: Iterable<string>): Promise<Map<string, readonly string[] | null>> {
   const ids = deps.grantedScopes ? [...new Set(accounts)].filter(id => !deps.off?.has(id)) : []
   return new Map(await Promise.all(ids.map(async id => [id, await deps.grantedScopes!(id)] as const)))
 }
@@ -430,7 +444,7 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
       continue
     }
     if (withheld(t, deps)) continue
-    out.push(compiledInfo(t, granted.get(t.connector.accountId)))
+    out.push(compiledInfo(t, granted.get(t.connector.accountId) ?? null))
   }
   if (!deps.connections || (name !== undefined && deps.registry.tools.has(name))) return out
   for (const t of every ? await every : await deps.connections.list(name)) {
@@ -476,10 +490,23 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
   // Customer details on a call that may not read them: an unknown tool, as the listing left it out, and before the grant
   // is asked, so such a call reads the same whatever the store gave.
   if (withheld(t, deps)) return err('unknown_tool', name)
-  // A permission the store hasn't given: refused by its name, before anything is asked of the account. The grant is asked only for such a tool.
-  const missing = t.needsScope === undefined ? null : missingScope(t, (await grantedByAccount(deps, [t.connector.accountId])).get(t.connector.accountId))
-  if (missing !== null) return err('scope_mismatch', `missing ${missing}`)
-  return runTool(deps, scope, t, args, deps, sink)
+  // The grant is asked only for a tool that needs a scope.
+  const refused = t.needsScope === undefined ? null : await refusedForScope(deps, t, t.needsScope.scope)
+  return refused ?? runTool(deps, scope, t, args, deps, sink)
+}
+
+/**
+ * A tool that needs a scope, on a call: null when the account's grant holds it. The account is asked first, so a store with
+ * no grant yet gets one, a permission an Admin has just added counts, and a failed sign-in answers as itself (its code and
+ * the tool's name, as any read's), never as a missing permission. Only a grant that lacks the scope is refused by the
+ * permission's name. None of the account's data is asked for on the way.
+ */
+async function refusedForScope(deps: ReadyGatewayDeps, t: RegisteredTool, scope: string): Promise<HubResult<never> | null> {
+  if (!deps.grantedFor) return err('internal', t.name)
+  const g = await deps.grantedFor(t.connector.accountId, scope)
+  // Rebuilt from the code alone, as runTool does: the grant's own detail never reaches the runner.
+  if (!g.ok) return err(isHubErrorCode(g.error?.code) ? g.error.code : 'internal', t.name)
+  return g.value.scopes.includes(scope) ? null : err('scope_mismatch', `missing ${scope}`)
 }
 
 /** Whether a module's tools may go without its account (code mode's). */

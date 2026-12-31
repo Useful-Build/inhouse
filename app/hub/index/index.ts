@@ -67,16 +67,20 @@ async function shopFor(env: HubEnv, options: unknown): Promise<HubResult<{ shop:
 }
 
 /**
- * The ready gateway's deps, plus the scopes an account's live grant holds. None are known before the first grant or when
- * the status can't be read: a tool then lists its plain description, which only ever claims less.
+ * The ready gateway's deps, plus the scopes an account's live grant holds. They aren't known (null) before the first
+ * grant, after a failed one, or when the status can't be read: a listing then never says a permission is missing, and a
+ * call that needs one asks the account (`grantedFor`), which grants first and answers its own failure.
  */
 async function gatewayDeps(env: Env, testShop: string | null = null): Promise<ReadyGatewayDeps> {
+  const signIn = (accountId: string) => signInFor(env, signInName(accountId, testShop))
   return {
     ...(await readyGatewayDeps(env, testShop)),
     grantedScopes: async accountId => {
-      const r = (await settledAnswer(signInFor(env, signInName(accountId, testShop)).status(accountId))) as HubResult<AccountStatus>
-      return r.ok && r.value.state === 'active' ? r.value.scopes : []
+      const r = (await settledAnswer(signIn(accountId).status(accountId))) as HubResult<AccountStatus>
+      return r.ok && r.value.state === 'active' ? r.value.scopes : null
     },
+    grantedFor: async (accountId, scope) =>
+      (await settledAnswer(signIn(accountId).grantedFor({ accountId, scope, ...(testShop === null ? {} : { testShop }) }))) as HubResult<{ scopes: string[] }>,
   }
 }
 

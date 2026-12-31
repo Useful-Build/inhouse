@@ -645,7 +645,8 @@ Tools: what Shopify's reads tell the agent
             and ended, newest first: each one's percent or amount off, start, end, uses so far, limit on uses, whether it's once per
             customer and how many other codes share its discount. It never says which customers a code is for, nor a discount's own
             name, and leaves out automatic discounts. A connection without the optional `read_discounts` says so in the tool's own
-            words and when it's called.
+            words and when it's called: Shopify's refusal reaches the agent by the permission's name, with the same words
+            as the three reads below.
             `product_get` opens one product: its description
             (HTML), tags, search listing, up to four pictures and 25 variants a page with price and compare-at price; a
             part too long to show whole says so. `collections_search` finds collections by title and
@@ -653,8 +654,8 @@ Tools: what Shopify's reads tell the agent
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts, hub/packs/ecommerce-shopify/product-text-tools.test.ts, hub/packs/ecommerce-shopify/discounts-search.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
   Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
-            token's life, about 12 hours); a store that adds `read_customers`, `read_discounts`, `read_reports` or
-            `read_shopify_payments_disputes` stays connected, but no tool uses them yet; what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
+            token's life, about 12 hours; a call of `customer_lookup`, `disputes_search` or `analytics_query` asks for
+            one sooner, see their entry); what Shopify gives as `owed` on an authorized order isn't documented, so the store check counts such an
             order's total; the recorded fixture
             predates the new fields, so its orders show no shipment
 
@@ -724,12 +725,16 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             reads, so it has no Ask first"); a Member reads the level. With it blocked the Reads group reads Mixed and
             Overview lists it under "Never" (`src/screens/tools/page/CustomerDetailsLevel.tsx`)
   Expected: each of the three runs only while the store's read app holds that read's own optional permission
-            (`read_customers`, `read_shopify_payments_disputes`, `read_reports`). Without it the read is still listed
-            for the agent, with words that say what it's for and that "the store hasn't given Inhouse the
-            `read_customers` permission yet", and a call is refused before Shopify is asked, by that permission's name:
-            the agent is told nothing was read, which permission is missing and that an Admin adds it to Inhouse's
-            Shopify app, so it says that to the person rather than guessing. (A blocked brand's lookup stays unlisted
-            and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
+            (`read_customers`, `read_shopify_payments_disputes`, `read_reports`). Under a grant known not to hold it
+            the read is still listed for the agent, with words that say what it's for and that "the store hasn't given
+            Inhouse the `read_customers` permission yet". While the grant isn't known (none yet, or Shopify rejected
+            the sign-in) the list claims nothing, and the read keeps its full words. A call asks the store first: a
+            first grant when there is none, and a new one when the grant lacks the permission and is a minute old, so
+            a permission an Admin has just added counts. A rejected sign-in answers as that ("needs a person to sign
+            in again"), as for any other read. Only a grant that lacks the permission is refused by that permission's
+            name, before any of the store's data is asked for: the agent is told nothing was read, which permission is
+            missing and that an Admin adds it to Inhouse's Shopify app, so it says that to the person rather than
+            guessing. (A blocked brand's lookup stays unlisted and unknown, whatever its store gave.) The order reads say where a customer's name and email come from
             (`customer_lookup` only) and that phones and addresses are never available. The customer lookup takes an
             exact email or
             an order's name and answers one customer: name, email, how many orders, whether they bought before, what
@@ -776,10 +781,13 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             shop's erasure. The About Inhouse skill says so in one line: customer addresses are never read, and a
             name and an email come from `customer_lookup` only
   Covered:  hub/packs/ecommerce-shopify/protected-reads.test.ts (each read behind its own permission, listed with the
-            missing permission's words and refused by its name without it; a blocked call gets
+            missing permission's words and refused by its name without it, and the words the agent reads for that
+            answer; no grant yet, a rejected sign-in and a permission just added; a blocked call gets
             no customer field from any read, any hand-written query or any script; the unblocked lookup by email and by
-            order; the analytics column check, with properties), server/egress/hub-reads.test.ts and
-            server/egress/customer-details.test.ts (the words the agent reads for a missing permission),
+            order; the analytics column check, with properties), hub/signin/core.test.ts (the grant a call asks for,
+            at most one a minute), hub/index/index.workers.test.ts (the same through the Worker),
+            server/egress/hub-reads.test.ts (what isn't read as a missing permission) and
+            server/egress/customer-details.test.ts (the words at the route),
             hub/packs/ecommerce-shopify/scope/shopifyql.test.ts
             (no customer column can be asked for; the query is built from listed words only),
             server/egress/customer-details.test.ts (the gate on the real tables, the hub route with it, the access
@@ -797,9 +805,13 @@ Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an
             server/api/tool-list.test.ts and src/agent/mock.questions-ceiling.test.ts (the page's list),
             e2e/pages-polish.spec.ts (the three rows, an Admin blocks and allows the lookup; the demo)
   Gaps:     the person's own chat keeps the answer until the chat is deleted; customer details are kept out of
-            shared places, and the detail of that is tracked in inhouse-ops#125; a session kept from before the store
-            gave a permission keeps that read's "permission missing" words until its list is next read (a call
-            already runs); a store that gave `read_customers` but whose app has no protected customer data access is
+            shared places, and the detail of that is tracked in inhouse-ops#125; after an Admin adds a permission the
+            list keeps that read's "permission missing" words until the hub's next grant (a call of the read asks for
+            one, at most once a minute; otherwise the refresh, up to about 12 hours), and a kept session until its
+            list is next read; a call in the minute after a grant that lacked the permission is still refused by its
+            name; `discounts_search` asks for no new grant, so a `read_discounts` added since the grant is refused
+            until the refresh; while a store's grant isn't known, `discounts_search` (unlike the three) still lists its
+            "permission missing" words; a store that gave `read_customers` but whose app has no protected customer data access is
             refused by Shopify itself, and the agent reads that plain rejection with no words of ours for it; a blocked
             brand's agent isn't told why it has no lookup; the Permissions page lists the three rows
             whether or not the store gave the permission (the row's text says what it needs); no spec drives the
