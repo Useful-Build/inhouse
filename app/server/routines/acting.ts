@@ -26,7 +26,7 @@ const NO_ONE: Acting = { reads: null, writes: null, off: [] }
 export async function actingFor(db: D1Database, run: { ownerId: string; chatId: string }): Promise<Acting> {
   const person = async (id: string): Promise<Acting> => {
     const m = await first<{ id: string; role: string; own: string }>(db, stmt(
-      `SELECT id, role, (SELECT json_group_array(account_id) FROM tool_connections WHERE (owner = members.id OR owner_known = 0) AND removed IS NOT 'removed') AS own
+      `SELECT id, role, (SELECT json_group_array(account_id) FROM tool_connections WHERE (owner = members.id AND removed IS NOT 'removed') OR (owner_known = 0 AND removed IS NULL)) AS own
        FROM members WHERE id = ? AND kind = 'person' AND status = 'active' AND NOT ${OTHERS_READ}`, id, run.chatId))
     if (m === null) return NO_ONE
     return m.role === 'admin' ? { reads: m.id, writes: m.id, off: [] } : { reads: m.id, writes: null, off: (JSON.parse(m.own) as string[]).sort() }

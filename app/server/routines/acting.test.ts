@@ -118,7 +118,7 @@ describe('a routine run', () => {
 describe('someone made a Member', () => {
   it('uses no connection of their own from then on, in a chat and in their routine; an Admin does, and a team one stays', async () => {
     await db.prepare('DELETE FROM tool_connections').run()
-    for (const [slug, owner, known, removed] of [['own', A, 1, null], ['gone', A, 1, 'absent'], ['done', A, 1, 'removed'], ['unknown', null, 0, null], ['team', null, 1, null], ['theirs', B, 1, null]] as const) {
+    for (const [slug, owner, known, removed] of [['own', A, 1, null], ['gone', A, 1, 'absent'], ['done', A, 1, 'removed'], ['unknown', null, 0, null], ['unlisted', null, 0, 'absent'], ['team', null, 1, null], ['theirs', B, 1, null]] as const) {
       await db.prepare(
         `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, owner, owner_known, removed, removed_at_ms, req_id)
          VALUES (?, ?, 'T', '', 'https', 'none', 'live', 0, 0, 0, 1, 1, 1, ?, ?, ?, ?, 'req')`).bind(`mcp:${slug}`, slug, owner, known, removed, removed === null ? null : 1).run()

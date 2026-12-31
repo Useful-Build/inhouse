@@ -115,8 +115,8 @@ export function requestArgs(operation: WriteOperationKey, scope: Record<string, 
 
 
 /** Whether the row's asker is an active Admin now, as a column of a read of `outbox_actions`. */
-export const ASKER_ADMIN = `EXISTS (SELECT 1 FROM members oam WHERE oam.id = outbox_actions.asked_by AND oam.kind = 'person'
-  AND oam.status = 'active' AND oam.role = 'admin') AS asker_admin`
+export const ASKER_ADMIN = `EXISTS (SELECT 1 FROM members asker WHERE asker.id = outbox_actions.asked_by AND asker.kind = 'person'
+  AND asker.status = 'active' AND asker.role = 'admin') AS asker_admin`
 
 /**
  * The member a write acts for: its asker (a routine's is its creator), only while they're an active Admin (`ASKER_ADMIN`,

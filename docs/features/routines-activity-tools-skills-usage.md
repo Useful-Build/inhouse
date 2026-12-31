@@ -1478,8 +1478,10 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             drives Only me end to end; a personal
             connection whose removal the hub refused stays, with its stored sign-in, until the next Admin load of the
             Tools list, and no screen says so: until then nobody's agent can read or send through it (a turn already
-            running when its owner is made a Member may read for up to 5 minutes more); one the hub removed whose last
-            step here didn't finish keeps its waiting cards and Slack grants, with no history line and possibly one of
+            running when its owner is made a Member may read for up to 5 minutes more, and one the copy has no row for
+            isn't switched off until the next sync); a tool whose owner the copy doesn't know yet, a team one too, is off
+            for Members until a sync reads it (the first turn or so after an upgrade from before migration 0907); one the hub
+            removed whose last step here didn't finish keeps its waiting cards and Slack grants, with no history line and possibly one of
             the 20 places, until that load too; the prompt tells the owner of one that was paused, or whose login ended,
             that they can fix it, which a Member can't; an owner made an Admin again
             while the removal is under way still loses it and connects it again; the demo keeps a tool made there with Just me
