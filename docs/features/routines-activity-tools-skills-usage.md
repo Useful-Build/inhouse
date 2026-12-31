@@ -1209,7 +1209,16 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             `resource`, and its sign-in asks only `moby:read` and `offline_access` (never `amb:write`), so it is
             sign-in only (no API key offered); its `run-sql` asks. A read is only a
             tool that reads; one that can change data, send or spend is a write, send or destructive (Stripe's
-            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear and Higgsfield, whose docs name no
+            `stripe_analytics` asks: its Queries API is priced by use from 2027-02-01). Linear, whose docs name no tool, is
+            classed from a live signed-in list (2026-12-31), under the names it serves now (`ListIssues`) and the ones it
+            served until 2026-12-29 (`list_issues`): its lists, gets and searches are reads; what always asks, and
+            can't be set to Always allow, is a bulk update of issues or members, a removal of several team home resources,
+            several documents pinned or unpinned, a label merge, an automation made, changed or run,
+            and a pull request review asked for again (Linear bills automation runs and reviews in AI credits, and one yes to
+            an automation covers every run it then starts by itself). Any other delete starts Ask first, and an Admin may
+            change it. A connection whose list Linear replaced after it connected
+            keeps every level an Admin confirmed: its reads move from Changes to Reads, still on Ask
+            first, and "Permission for all reads" sets them to Always allow at once. Higgsfield, whose docs name no
             whole list, and the closed entries class none; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
             be confirmed a read, any other starts Ask first; Airtable's names its pathless `resource`). A tool the
@@ -1268,10 +1277,12 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             listed, closed wins; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
             signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
             write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry, every reviewed entry
-            classed and Linear, Higgsfield and the closed ones not, no read named for a change (a dispatcher's verb too), the
+            classed and Higgsfield and the closed ones not, no read named for a change (a dispatcher's verb too), Linear's
+            two lists counted by class with the ones that always ask, the
             auth- and secret-adjacent tools Gorgias and Klaviyo mark read-only asking, a name never in two classes, the
             same resource), hub/connections/defaults.test.ts (Stripe's reviewed classes: a read with no hint starts
-            Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
+            Always allow, a write that calls itself read-only asks, a tool the list doesn't name asks; a server that
+            replaces its whole list after connect, on Linear's review: reads again, at the levels an Admin confirmed), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
             metadata replayed; a closed entry refused before any request, in any spelling and at Intercom's EU and SSE
             addresses), hub/oauth/flow-catalog.test.ts ("the
             catalog's sign-in edges": a closed entry refused at start with nothing sent, pathed issuer, the PRM's
@@ -1290,10 +1301,10 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             read or a stale list's refresh starts once more inside one deadline; a write, a sent `tools/call`, a spent
             script budget and a list someone asked for never do)
   Gaps:     the 13 open entries are listed before a live proof on house, so a vendor quirk shows at a brand's connect
-            until it is tried live; Linear has no list of what it can do until its tools are reviewed; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
+            until it is tried live; the classes come from each vendor's docs (Gorgias's from its own list), so a tool the
             live list names otherwise
-            asks until a review adds it; Linear's tools are unclassed (its docs name none; `linear_whoami` asks until a
-            signed-in list is reviewed); a chat card's catalog connect offers no trust box (it answers the card and goes
+            asks until a review adds it; a tool Linear renames or adds after 2026-12-31 asks until it is
+            reviewed too; a chat card's catalog connect offers no trust box (it answers the card and goes
             back to the chat), so those tools are trusted on their page; Xero, Canva, Intercom and Square are `closed`, deferred
             until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
             new entry each then; Intercom and Square allowlist each return address on request); Intercom's AU

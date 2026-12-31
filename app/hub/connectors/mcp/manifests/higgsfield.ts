@@ -1,7 +1,7 @@
 // Higgsfield's hosted MCP server (pictures and videos made from a brief), a catalog entry: its sign-in facts and source
 // are its entry in shared/catalog.ts. Its help page
 // (https://higgsfield-enterprise-help.higgsfield.app/docs/mcp-cli-integrations, read 2026-12-17) names this endpoint and
-// no tool list, so no tool is classed and each tool's own `readOnlyHint` holds (connections/defaults.ts), as for Linear.
+// no tool list, so no tool is classed and each tool's own `readOnlyHint` holds (connections/defaults.ts).
 //
 // What the review adds is where its files are. A generation is a write that answers with run ids; the pictures come on
 // the reads that poll a run, one object per picture with three addresses: a thumbnail (`url`), a preview
