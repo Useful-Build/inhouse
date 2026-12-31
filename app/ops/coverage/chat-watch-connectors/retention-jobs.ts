@@ -399,7 +399,9 @@ export const library: RetentionJob = {
     const c = libraryCondition(ctx)
     const found = await ids(ctx.db, `SELECT u.id AS id FROM library_uploads u WHERE ${c.where} ORDER BY u.id`, c.params, ctx.limit)
     const marked = found.units.length === 0 ? 0 : await count(ctx.db, stmt(`SELECT COUNT(*) AS n FROM library_marks WHERE source = 'upload' AND file_id IN (${marks(found.units.length)})`, ...found.units))
-    const stray = found.more ? { keys: [], more: true } : await strayCopies(ctx, ctx.limit - found.units.length)
+    // Never in a replay: its database is older than the bucket, so a picture added since would look stray. The next nightly
+    // run takes the real ones.
+    const stray = ctx.replay ? { keys: [], more: found.more } : found.more ? { keys: [], more: true } : await strayCopies(ctx, ctx.limit - found.units.length)
     return { counts: { library_uploads: found.units.length, library_marks: marked, 'library/': found.units.length, 'small/': stray.keys.length }, units: [...found.units, ...stray.keys], cutoffs: c.cutoffs, more: found.more || stray.more }
   },
   async run(ctx, plan, round) {
