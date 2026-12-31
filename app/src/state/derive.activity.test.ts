@@ -9,7 +9,7 @@
 import { describe, expect, test } from 'vitest'
 import { HttpAgent } from '../agent/http/client'
 import type { ActivityLine, AgentData, Instant } from '../agent/types'
-import { activityRows } from './derive'
+import { activityRows, plainWhy } from './derive'
 import type { Ctx } from './derive'
 
 const stub = new HttpAgent()
@@ -53,4 +53,9 @@ describe('a real client\'s lines', () => {
     const rows = activityRows(ctxOf([], [line(NOW - 86_400_000 * 2, 'n', { kind: 'needs' }), line(NOW - 86_400_000 * 2, 'p', { kind: 'problem' }), line(NOW - 86_400_000 * 2, 'r')]))
     expect(rows.map(r => [r.text, r.icon]).sort()).toEqual([['n', 'front_hand'], ['p', 'error'], ['r', 'visibility']])
   })
+})
+
+test("a failed run's reason is words, never its stored code", () => {
+  for (const code of ['sdk_error', 'session_crashed', 'cap_reached', 'timeout', 'unknown']) expect(plainWhy(`It stopped with ${code}`)).not.toMatch(/_|stopped with/)
+  expect(plainWhy('Its time came')).toBe('Its time came')
 })

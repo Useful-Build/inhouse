@@ -21,8 +21,9 @@ const { TooltipProvider } = await import('@/components/ui/tooltip')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const root = createRoot(document.body.appendChild(document.createElement('div')))
-afterEach(() => { act(() => root.unmount()); vi.restoreAllMocks() })
+const host = () => createRoot(document.body.appendChild(document.createElement('div')))
+let root = host()
+afterEach(() => { act(() => root.unmount()); document.body.replaceChildren(); root = host(); vi.restoreAllMocks() })
 
 const draw = () => act(async () => root.render(createElement(TooltipProvider, null, createElement(Activity))))
 const count = (selector: string) => document.querySelectorAll(selector).length
@@ -41,5 +42,18 @@ test('no line or action is drawn until both have answered', async () => {
   await draw()
   expect(count('[data-list-loading]')).toBe(0)
   expect(count('[data-activity-row]')).toBeGreaterThan(0)
+  expect(count('[data-activity-action]')).toBeGreaterThan(0)
+})
+
+test("actions that can't be read say so with Retry, and Retry brings them", async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const actions = vi.spyOn(agent, 'actions').mockRejectedValueOnce(new Error('500'))
+  await draw()
+  expect(document.querySelector('[role=alert]')?.textContent).toContain("Couldn't load the agent's actions.")
+  expect(count('[data-activity-action]')).toBe(0)
+
+  await act(async () => { [...document.querySelectorAll('button')].find(b => b.textContent === 'Retry')!.click() })
+  await act(async () => { await actions.mock.results[1]!.value })
+  expect(document.querySelector('[role=alert]')).toBeNull()
   expect(count('[data-activity-action]')).toBeGreaterThan(0)
 })

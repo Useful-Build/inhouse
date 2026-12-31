@@ -31,3 +31,9 @@ export function removeRefusal(e: unknown): string {
   if (e instanceof AgentError && e.code === 'forbidden') return "You can't remove this permission."
   return e instanceof AgentError ? e.message : 'Something went wrong. Try again.'
 }
+
+// A team-wide permission or another one still skips the card after this one goes, so neither sentence promises one.
+export const REMOVED_WORDS = 'Removed. Inhouse asks first, unless another auto-approval covers it.'
+/** `whose`: who approves it, when not the person reading. */
+export const askAgainWords = (title: string, whose: string | null = null): string =>
+  `“${title}” goes back to waiting for ${whose === null ? 'an' : `${whose}'s`} approval each time, unless another auto-approval covers it.`

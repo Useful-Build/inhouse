@@ -92,7 +92,7 @@ export function Activity() {
         <Button variant="outline" onClick={() => useUi.getState().go('results')}>Results</Button>
       </div>
       <ListGate {...gate} state={state} what="Activity">
-        {days.length === 0 && (needle
+        {days.length === 0 && !actions.failed && (needle
           ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}"{readSoFar}.</EmptyState>
           : <EmptyState className="mt-6">{empty}</EmptyState>)}
       </ListGate>

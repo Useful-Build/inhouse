@@ -621,6 +621,15 @@ export interface ActivityRow {
 /** The icon a line without a hand-picked one shows, by its kind. */
 const ACTIVITY_ICON = { read: 'visibility', change: 'check_circle', needs: 'front_hand', problem: 'error' } as const
 
+// A failed run's line arrives with the stored reason code in it ("It stopped with sdk_error"); a person reads words.
+const STOP_WORDS: Record<string, string> = {
+  cap_reached: 'The spending limit was reached', model_unavailable: "The model service wasn't available", timeout: 'It took too long',
+}
+export const plainWhy = (why: string): string => {
+  const code = /^It stopped with ([a-z_]+)\.?$/.exec(why)?.[1]
+  return code === undefined ? why : STOP_WORDS[code] ?? 'Something went wrong partway'
+}
+
 export function activityRows(ctx: Ctx): ActivityRow[] {
   const { S, agent } = ctx
   const f = flags(ctx)
@@ -680,7 +689,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     for (const e of today) {
       if (below(e)) continue
       rows.push({ ...base, ...when(e.at), icon: ACTIVITY_ICON[e.kind], kind: e.kind, trace: e.trace, who: e.who, whoBy: e.actorId ? byName(ctx.data, e.actorId) : undefined,
-        why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone, ...(e.run ? { run: e.run } : {}) })
+        why: plainWhy(e.why), by: fmtProse(e.by, d0), text: e.text, result: e.result, iconTone: e.kind === 'problem' ? 'bg-destructive-tint text-destructive' : base.iconTone, ...(e.run ? { run: e.run } : {}) })
     }
   }
   if (morning) {
@@ -704,7 +713,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
       // The routines that ran today, after the morning check (none on day one: nothing was connected to read).
       for (const e of today.slice(1)) {
         if (below(e)) continue
-        rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: e.why, by: fmtProse(e.by, d0), text: e.text, result: e.result, ...(e.run ? { run: e.run } : {}) })
+        rows.push({ ...base, ...when(e.at), icon: 'visibility', kind: e.kind, trace: e.trace, who: e.who, why: plainWhy(e.why), by: fmtProse(e.by, d0), text: e.text, result: e.result, ...(e.run ? { run: e.run } : {}) })
       }
     }
   }
@@ -712,7 +721,7 @@ export function activityRows(ctx: Ctx): ActivityRow[] {
     if (below(e)) continue
     const change = e.kind === 'change'
     rows.push({ day: fmtWeekday(e.at, d0), ...when(e.at), icon: change ? 'check_circle' : e.text.startsWith('Saved the weekly') ? 'summarize' : ACTIVITY_ICON[e.kind], text: e.text, who: e.who,
-      kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: e.why, result: e.result, by: fmtProse(e.by, d0), ...(e.run ? { run: e.run } : {}) })
+      kind: e.kind, trace: e.trace, iconTone: change ? 'bg-background text-foreground' : 'bg-background text-foreground-3', why: plainWhy(e.why), result: e.result, by: fmtProse(e.by, d0), ...(e.run ? { run: e.run } : {}) })
   }
   return rows.map(r => ({ ...r, key: `${r.day}|${r.t}|${r.text}` }))
 }
