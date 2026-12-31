@@ -637,7 +637,10 @@ Tools: what Shopify's reads tell the agent
             part, about 4,000 orders each. `orders_search`,
             `order_get` and `refunds_search` mark a test order (`test`), which isn't a real sale; `code_run` says to
             skip them. `order_get` gives each line's `unitPrice` (before discounts) and `unitPricePaid` (after all of
-            them, rounded, as Shopify shares a discount over the units)
+            them, rounded, as Shopify shares a discount over the units). `order_tracking_get` gives one order's shipments
+            (up to 10): when each shipped, its delivery status, the expected date when the carrier gave one, and up to
+            three carriers and tracking numbers; a number too long to give whole is null, never cut. It asks for no name,
+            address, event place or tracking link, since a carrier can put a postcode or an email in the link
   Covered:  hub/packs/ecommerce-shopify/tools.test.ts and hub/packs/ecommerce-shopify/search.test.ts, hub/codemode/route.test.ts, hub/packs/ecommerce-shopify/morning-check-set.test.ts (cases `oversold-variant`,
             `late-deliveries`, `long-order`, `late-orders-old`)
   Gaps:     a scope the store adds or takes away shows in the tools only from the hub's next grant (up to half a
@@ -652,8 +655,8 @@ Tools: Shopify's page lists each tool (route 152)
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
             Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
             Permissions: groups "Reads
-            6" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the six
-            reads (`orders_search`, `order_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
+            7" and "Changes 12" (the first 6 until "Show all 12"), one row `[data-ability=<key>]` for each of the seven
+            reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`, `inventory_levels_get`, `refunds_search`,
             `returns_search`) and each of the twelve writes (`shopify.order.tag_add` and the others on the ceiling:
             title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
             {title}"). An

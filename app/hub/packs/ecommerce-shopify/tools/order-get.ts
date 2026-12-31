@@ -8,7 +8,7 @@ import { mapOrderCore, orderCore } from './orders-search'
 const L = LIMITS.orderGet
 const NAME = /^#?[A-Za-z0-9-]{1,32}$/
 
-const input = z.strictObject({
+export const input = z.strictObject({
   name: z.string().regex(NAME).describe('The order name as shown in results, for example #1001.'),
 })
 type Input = z.infer<typeof input>
@@ -74,7 +74,7 @@ export const mapReturnLines = (cut: Cut, r: ReturnNode, max: number) =>
     reason: l.returnReasonDefinition === null ? null : cap(cut, l.returnReasonDefinition.name, CAPS.reason),
   }))
 
-const bare = (name: string) => (name.startsWith('#') ? name.slice(1) : name)
+export const bare = (name: string) => (name.startsWith('#') ? name.slice(1) : name)
 
 function map(d: Data, name: string) {
   const exact = d.orders.nodes.filter(o => bare(o.name) === bare(name))
