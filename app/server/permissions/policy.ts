@@ -34,7 +34,8 @@ export const NUDGE_WINDOW_MS = 30 * 86_400_000
 /**
  * The scope key of an Admin's Always allow for a built-in change (route 151): a grant the brand holds on every scope of
  * the operation, so the level holds for the whole workspace, routines included, as a tool server's does. No operation has
- * a scope named `scope`, so it never equals a real call's key.
+ * a scope named `scope`, so it never equals a real call's key: code from before it asks, so it needed no new `POLICY_REV`,
+ * which would have ended every person's own Always allow.
  */
 export const ANY_SCOPE = 'scope=any'
 

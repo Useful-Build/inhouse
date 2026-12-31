@@ -6,8 +6,10 @@
 //  3. more records at once than the bulk threshold, or a day past the limit, goes out without a card;
 //  4. it outlives what should end it: Ask first, Block, a store connected anew; or a change of limits ends it;
 //  5. setting it back to Ask first ends a person's own auto-approval, or a person's smaller one makes them ask sooner;
-//  6. a stale change, or one by someone no longer an Admin, moves it; or it lands without its audit line;
-//  7. it's listed under Settings > Auto-approvals, where it doesn't belong;
+//  6. a stale change (in the same millisecond as the one that won, too), one by someone no longer an Admin, or one the store
+//     disconnected under, moves it; or it lands without its audit line;
+//  7. it's listed under Settings > Auto-approvals, where it doesn't belong, or removed from there;
+//  9. a change of limits sends back an action already approved under it;
 //  8. an Admin whose brand has never proposed a change is told the store isn't connected.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -136,6 +138,21 @@ describe('what ends it, and what leaves it (failures 4 to 6)', () => {
     expect((await ask(3)).outcome).toBe('approved')
   })
 
+  it('a change of limits leaves an action already approved under it going out (failure 9)', async () => {
+    const r = await ask(1)
+    if (r.outcome !== 'approved') throw new Error(`expected it to run, got ${r.outcome}`)
+    await set({ perDayMax: 40, batchMax: 100 })
+    const hub = fakeHub(db, () => 'ok')
+    await sendAction(r.action.id, { db, nowMs: NOW, hub: hub.gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
+    expect((await rowOf(db, r.action.id))?.state).toBe('sent')
+  })
+
+  it("isn't an auto-approval to remove (failure 7)", async () => {
+    const g = (await db.prepare('SELECT id, rev FROM permission_grants WHERE scope_key = ? AND revoked_at_ms IS NULL').bind(ANY_SCOPE).first<{ id: string; rev: number }>())!
+    expect(await permissionStore({ db }).remove({ id: g.id, ifRev: g.rev }, { memberId: ADMIN, role: 'admin' }, at())).toEqual({ refused: 'not_found' })
+    expect((await row()).always).toBe(true)
+  })
+
   it('Block ends it, and switching back on asks first', async () => {
     expect(await set({ enabled: false })).toMatchObject({ ok: { always: false, enabled: false } })
     expect(await ask(1)).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
@@ -164,6 +181,35 @@ describe('what ends it, and what leaves it (failures 4 to 6)', () => {
   })
 })
 
+describe('changes that meet (failure 6)', () => {
+  /** The store over a D1 whose first batch runs `first` before it: what lands between the change's read and its write. */
+  const racing = (first: () => Promise<unknown>) => {
+    let ran = false
+    return ceilingStore({ db: new Proxy(db, {
+      get(target, key) {
+        if (key === 'batch') return async (stmts: D1PreparedStatement[]) => { if (!ran) { ran = true; await first() } return target.batch(stmts) }
+        const v = Reflect.get(target, key, target) as unknown
+        return typeof v === 'function' ? v.bind(target) : v
+      },
+    }) })
+  }
+  const change = async (always: boolean) => ({ operation: TAG, enabled: true, ...LIMITS, always, ifRev: (await row()).rev } as const)
+
+  it.each([true, false])('of two by one Admin in one millisecond, only the winner sets the level (the loser wanted %s)', async loser => {
+    if (!loser) await set({ always: true })
+    const [lost, won] = [await change(loser), await change(!loser)]
+    expect(await racing(() => store().set(won, at())).set(lost, at())).toMatchObject({ conflict: { always: !loser } })
+    expect((await row()).always).toBe(!loser)
+  })
+
+  it('a store disconnected under it writes nothing and says so', async () => {
+    const { rev } = await row()
+    const gone = () => connectorAccountStore({ db }).recordDisconnect('shopify:store', 'shopify', { action: 'tools.disconnect', accountId: 'shopify:store', revoked: false }, at())
+    expect(await racing(gone).set(await change(true), at())).toEqual({ refused: 'not_connected' })
+    expect(await row()).toMatchObject({ rev, always: false })
+  })
+})
+
 describe('the route (failure 8)', () => {
   const put = async (body: unknown, connect?: unknown) => {
     const { c } = ctx(openStores(env), personPrincipal(ADMIN, 'admin'), { method: 'PUT', path: `/api/ceiling/${TAG}`, body, params: { operation: TAG }, nowMs: NOW })
@@ -176,6 +222,7 @@ describe('the route (failure 8)', () => {
     const body = { enabled: true, ...LIMITS, always: true, ifRev: 1 }
     expect(await put(body)).toEqual({ status: 409, body: { error: { code: 'conflict', reason: 'not_connected' } } })
     const connect = { listAccounts: async () => ({ ok: true, value: [{ accountId: 'shopify:store', connector: 'shopify', status: { state: 'active', paused: false, connectedAt: { ms: 5_000 } }, shop: 'store-a', currency: 'USD' }] }) }
+    expect((await put(body, { listAccounts: async () => { throw new Error('down') } })).status).toBe(503)
     expect(await put(body, connect)).toMatchObject({ status: 200, body: { always: true } })
   })
 

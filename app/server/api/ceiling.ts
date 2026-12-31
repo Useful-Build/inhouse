@@ -24,7 +24,7 @@ export const getCeiling: Handler = async c => {
 /**
  * Route 151: the operation's whole row at `ifRev`. 404 for a key that names no operation on the ceiling; 403 once
  * the caller is no longer an Admin; 409 with the row as it is now when stale. Always allow (`always`) for one that always
- * asks is 400, and with no store connected 409 `not_connected`.
+ * asks is 400, and with no store connected 409 `not_connected` (503 when the hub can't say).
  */
 export const putCeiling: Handler = async c => {
   // The matrix lets only an Admin through (row 151); anything else here is a wiring bug.
@@ -38,10 +38,12 @@ export const putCeiling: Handler = async c => {
   // Always allow is made for the connection as it stands, and `connector_accounts` holds the hub's connection date only once
   // something has read it: nothing may have, on a brand whose agent hasn't proposed a change yet.
   if (values.always === true && c.env.HUB_CONNECT) {
-    await hubAccountFacts({
+    const facts = await hubAccountFacts({
       connect: c.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>, accounts: storesOf(c).connectors,
-      nowMs: c.nowMs, requestId: c.requestId, log: e => console.log(e),
+      nowMs: c.nowMs, requestId: c.requestId, log: entry => console.log(entry),
     })
+    // The hub couldn't be read: a level made on an older date would end, without a word, at the next read.
+    if (!facts.some(f => f.connector === 'shopify')) return apiError('unavailable')
   }
   const done = await storesOf(c).ceiling.set({ operation, ifRev, ...values }, writer(c))
   if ('notWriter' in done) return apiError('forbidden')

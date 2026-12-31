@@ -206,16 +206,24 @@ export async function alwaysAllowed(db: D1Database): Promise<ReadonlySet<string>
   return new Set((await all<{ operation: string }>(db, stmt(`SELECT g.operation FROM permission_grants g WHERE ${FOR_ALL} AND ${CURRENT}`, POLICY_REV))).map(r => r.operation))
 }
 
+/** What a ceiling change does to the workspace's Always allow: `end` it, `move` the standing one's limits, or `start` one for a connection. */
+export type AlwaysChange = { do: 'end' } | { do: 'move' } | { do: 'start'; accountId: string; accountGen: number; perDay: number }
+
 /**
- * Sets the workspace's Always allow for one operation, in the batch of the ceiling change it goes with and after it: the
- * one that stands ends, and with `account` (the connection it's for) a new one is made at the ceiling's limits as they
- * are now, so lowering a limit keeps the level and moves its limits. `when`: that ceiling change was applied. Only an
- * account still on that generation gets one.
+ * The workspace's Always allow for one operation, in the batch of the ceiling change it goes with and after it. Its limits
+ * are always the ceiling's as they are now: a change of limits moves the standing one's rather than making another, so an
+ * action already going out under it isn't sent back to wait. `when`: that ceiling change was applied.
  */
-export function workspaceAlwaysStmts(input: { operation: WriteOperationKey; account: { id: string; gen: number } | null; perDay: number; when: Exists; at: At }): Stmt[] {
-  const { operation, account, at, when } = input
-  const ended = revokeWhere(`holder = 'brand' AND operation = ? AND scope_key = ? AND routine_id IS NULL`, [operation, ANY_SCOPE], account ? 'superseded' : 'removed', at, when)
-  if (!account) return ended
+export function workspaceAlwaysStmts(operation: WriteOperationKey, change: AlwaysChange, when: Exists, at: At): Stmt[] {
+  if (change.do === 'move') {
+    return [stmt(
+      `UPDATE permission_grants SET (per_day, units_max, ceiling_rev) = (SELECT per_day_max, units_max, lowered_rev FROM permission_ceiling WHERE operation = permission_grants.operation), rev = rev + 1
+       WHERE holder = 'brand' AND operation = ? AND scope_key = ? AND routine_id IS NULL AND revoked_at_ms IS NULL AND EXISTS (${when.sql})`,
+      operation, ANY_SCOPE, ...when.params,
+    )]
+  }
+  const ended = revokeWhere(`holder = 'brand' AND operation = ? AND scope_key = ? AND routine_id IS NULL`, [operation, ANY_SCOPE], change.do === 'end' ? 'removed' : 'superseded', at, when)
+  if (change.do === 'end') return ended
   const id = newPermissionId()
   const stamp = writeStamp(at.requestId)
   return [
@@ -227,12 +235,12 @@ export function workspaceAlwaysStmts(input: { operation: WriteOperationKey; acco
        FROM permission_ceiling c JOIN connector_accounts ca ON ca.account_id = ? AND ca.connected_at_ms = ?
          AND (ca.disconnected_at_ms IS NULL OR ca.disconnected_at_ms < ca.connected_at_ms)
        WHERE c.operation = ? AND c.enabled = 1 AND EXISTS (${when.sql})`,
-      id, ANY_SCOPE, POLICY_REV, at.actorId, at.nowMs, stamp, account.id, account.gen, operation, ...when.params,
+      id, ANY_SCOPE, POLICY_REV, at.actorId, at.nowMs, stamp, change.accountId, change.accountGen, operation, ...when.params,
     ),
     lineWhere(
       {
         atMs: at.nowMs, actorId: at.actorId, targetId: id, requestId: at.requestId,
-        args: { action: 'permission.granted', permissionId: id, operation, accountId: account.id, scopeKey: ANY_SCOPE, holder: 'brand', perDay: input.perDay },
+        args: { action: 'permission.granted', permissionId: id, operation, accountId: change.accountId, scopeKey: ANY_SCOPE, holder: 'brand', perDay: change.perDay },
       },
       { sql: 'SELECT 1 FROM permission_grants WHERE id = ? AND stamp = ?', params: [id, stamp] },
     ),
@@ -409,7 +417,7 @@ export function permissionStore({ db, hook = s => s }: { db: D1Database; hook?: 
 
     /**
      * Removes a live grant at `ifRev`: its holder, or an active admin (checked in the statement, so a role lowered in
-     * between refuses). One batch with its `permission.revoked` line. A grant the viewer may not see is `not_found`.
+     * between refuses), never the workspace's level (route 151's alone). One batch with its `permission.revoked` line. A grant the viewer may not see is `not_found`.
      */
     async remove(input: { id: string; ifRev: number }, viewer: Viewer, at: At): Promise<RemoveOutcome> {
       const stamp = writeStamp(at.requestId)
@@ -419,7 +427,7 @@ export function permissionStore({ db, hook = s => s }: { db: D1Database; hook?: 
       const [change] = await runBatch(db, [
         stmt(
           `UPDATE permission_grants SET revoked_at_ms = ?, revoked_by = ?, revoke_reason = 'removed', rev = rev + 1, stamp = ?
-           WHERE id = ? AND rev = ? AND revoked_at_ms IS NULL
+           WHERE id = ? AND rev = ? AND revoked_at_ms IS NULL AND scope_key <> '${ANY_SCOPE}'
              AND (holder = ? OR EXISTS (${ACTIVE_PERSON}))`,
           at.nowMs, at.actorId, stamp, input.id, input.ifRev, memberHolder(viewer.memberId), viewer.memberId, 'admin',
         ),

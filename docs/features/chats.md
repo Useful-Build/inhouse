@@ -1124,7 +1124,7 @@ Chat: a task in Slack (product; the demo shows one)
             in any other channel it was invited to, a private one or a picked one made private since included, it tells the
             person privately that it isn't on there. A
             channel task uses only whole-team tools, skills and memory, can't save a personal memory or a routine and
-            ignores a personal Always allow; a DM is its owner's own. In Inhouse the task shows as any other, with a
+            ignores a personal Always allow (an Admin's for the whole workspace, on a connector's page, still runs there); a DM is its owner's own. In Inhouse the task shows as any other, with a
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
             `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task

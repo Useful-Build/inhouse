@@ -30,6 +30,7 @@ import type { AccountConnector } from '../outbox/operations/types.ts'
 import { CEILING_LIMIT_DEFAULTS, ceilingAtRev, setCeilingStmt } from '../permissions/ceiling.ts'
 import { EFFECT_GUARDRAILS } from '../permissions/decide.ts'
 import { alwaysAllowed, workspaceAlwaysStmts } from '../permissions/grants.ts'
+import type { AlwaysChange } from '../permissions/grants.ts'
 
 /** The tool each operation on the ceiling writes to (every one writes to an account connector). */
 export const TOOL: Readonly<Record<AccountConnector, string>> = { shopify: 'Shopify', slack: 'Slack' }
@@ -129,10 +130,14 @@ export function ceilingStore({ db, hook = s => s }: { db: D1Database; hook?: Aud
       if (stale) return { conflict: rowOf(operation, before ?? undefined, currency, held) }
       if (always === true && !takesAlways(operation)) return { refused: 'always_asks' }
       if (always === true && !store) return { refused: 'not_connected' }
-      // Left out, it stays as it is: a standing one is made again at the new limits.
-      const on = values.enabled && (always ?? held.has(operation))
       const rev = ceilingAtRev(operation, ifRev)
-      const guard = { sql: `${rev.sql} AND ${writer.sql}`, params: [...rev.params, ...writer.params] }
+      // Setting Always allow also needs the store still on the connection just read, or nothing is written at all.
+      const also = always === true && store ? {
+        sql: `${writer.sql} AND EXISTS (SELECT 1 FROM connector_accounts aa WHERE aa.account_id = ? AND aa.connected_at_ms = ?
+          AND (aa.disconnected_at_ms IS NULL OR aa.disconnected_at_ms < aa.connected_at_ms))`,
+        params: [...writer.params, ACCOUNT_IDS.shopify, store.gen],
+      } : writer
+      const guard = { sql: `${rev.sql} AND ${also.sql}`, params: [...rev.params, ...also.params] }
       // The line first, under the same condition as the row's write: both in one batch, so both apply or neither.
       // `auditInsert` checks the line against the audit schema; its values are the line's columns in order.
       const plain = auditInsert({
@@ -140,16 +145,21 @@ export function ceilingStore({ db, hook = s => s }: { db: D1Database; hook?: Aud
         args: { action: 'ceiling.changed', operation, old: before ? valuesOf(before) : null, new: values },
       }, null)
       const line = hook(stmt(`${AUDIT_COLUMNS} SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}`, ...plain.params, ...guard.params))
-      // The row as only this change leaves it: a stale one moves no level either.
+      // This change's own line, which lands only with its row: a stale one, even in the same millisecond, moves no level.
       const applied = {
-        sql: 'SELECT 1 FROM permission_ceiling WHERE operation = ? AND rev = ? AND updated_by = ? AND updated_at_ms = ?',
-        params: [operation, (ifRev ?? 0) + 1, at.actorId, at.nowMs],
+        sql: "SELECT 1 FROM audit_log WHERE action = 'ceiling.changed' AND target_kind IS NULL AND target_id IS NULL AND req_id = ?",
+        params: [at.requestId],
       }
+      // Left out, the level stays as it is.
+      const level: AlwaysChange | null = !values.enabled || always === false ? { do: 'end' }
+        : held.has(operation) ? { do: 'move' }
+          : always && store ? { do: 'start', accountId: ACCOUNT_IDS.shopify, accountGen: store.gen, perDay: values.perDayMax } : null
       const results = await runBatch(db, [
-        line, setCeilingStmt({ operation, ...values, ifRev, actorId: at.actorId, nowMs: at.nowMs, also: writer }),
-        ...workspaceAlwaysStmts({ operation, account: on && store ? { id: ACCOUNT_IDS.shopify, gen: store.gen } : null, perDay: values.perDayMax, when: applied, at }).map(hook),
+        line, setCeilingStmt({ operation, ...values, ifRev, actorId: at.actorId, nowMs: at.nowMs, also }),
+        ...(level ? workspaceAlwaysStmts(operation, level, applied, at).map(hook) : []),
       ])
       if (results[1]!.meta.changes !== 1 && !(await stillWriter())) return { notWriter: true }
+      if (results[1]!.meta.changes !== 1 && always === true && !(await shop())) return { refused: 'not_connected' }
       const [after, now] = await Promise.all([read(operation), alwaysAllowed(db)])
       if (results[1]!.meta.changes !== 1) return { conflict: rowOf(operation, after ?? undefined, currency, now) }
       if (!after) throw new Error(`ceiling: ${operation} has no row after its change`)
