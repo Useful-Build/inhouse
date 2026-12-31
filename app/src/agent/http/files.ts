@@ -6,6 +6,7 @@ import { AgentError } from '../types'
 import type { Transport } from './transport'
 import { OLD_OFFICE, keptTypesText } from '../../../shared/files/kept-types'
 import { badNameWhy } from '../../lib/file-name-words'
+import { libraryDownloadPath } from './library'
 
 /** Route 39's name header: `FILE_NAME_HEADER` in shared/contract/attachments.ts, which can't be imported here (it pulls zod into the entry; the upload test pins the value). */
 const FILE_NAME_HEADER = 'X-File-Name'
@@ -35,10 +36,11 @@ export function cleanName(raw: string): string | null {
 
 /**
  * Route 41, `GET /api/files/:fileId`: the file and the name the server gave it (null when it gave none); with `preview`,
- * route 174, `GET /api/files/:fileId/preview`: a saved deck's PDF preview. Rejects with an `AgentError`.
+ * route 174, `GET /api/files/:fileId/preview`: a saved deck's PDF preview; with `library`, route 64, a Library file.
+ * Rejects with an `AgentError`.
  */
-export async function downloadFile(http: Transport, fileId: string, o: { preview?: boolean } = {}): Promise<{ blob: Blob; name: string | null }> {
-  const { blob, disposition } = await http.download(`/api/files/${encodeURIComponent(fileId)}${o.preview === true ? '/preview' : ''}`)
+export async function downloadFile(http: Transport, fileId: string, o: { preview?: boolean; library?: boolean } = {}): Promise<{ blob: Blob; name: string | null }> {
+  const { blob, disposition } = await http.download(o.library === true ? libraryDownloadPath(fileId) : `/api/files/${encodeURIComponent(fileId)}${o.preview === true ? '/preview' : ''}`)
   return { blob, name: nameFromDisposition(disposition) }
 }
 

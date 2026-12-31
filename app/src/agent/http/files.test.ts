@@ -36,6 +36,12 @@ describe('downloadFile (route 41)', () => {
     expect(seen[0]!.url).toBe('http://app.test/api/files/a%2Fb%3Fc')
   })
 
+  test('reads a Library file from its own route, and a login redirect there is signed out', async () => {
+    const { http, seen } = setup(() => Object.defineProperty(new Response(null), 'type', { value: 'opaqueredirect' }))
+    await expect(downloadFile(http, FILE_ID, { library: true })).rejects.toMatchObject({ code: 'unauthorized' })
+    expect(seen[0]!.url).toBe(`http://app.test/api/library/${FILE_ID}/download`)
+  })
+
   test('takes the name from Content-Disposition, the UTF-8 form first', async () => {
     const { http } = setup(() => new Response('x', { headers: { 'Content-Disposition': attachment('Bestellungen Märż "Q1".csv') } }))
     expect((await downloadFile(http, FILE_ID)).name).toBe('Bestellungen Märż "Q1".csv')

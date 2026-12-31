@@ -81,6 +81,12 @@ describe('a real Library file in the viewer', () => {
   })
 })
 
+test('a Word file says it has no preview', async () => {
+  vi.spyOn(agent, 'fileDownloadUrl').mockReturnValue('/api/library/f1/download')
+  await render(file({ type: 'DOCX', name: 'letter.docx' }))
+  expect(host.textContent).toBe('No preview for this file. Download it to open it.')
+})
+
 describe('a demo Library file in the viewer', () => {
   test('keeps its invented document page and table instead of reading bytes', async () => {
     vi.spyOn(agent, 'fileDownloadUrl').mockReturnValue(null)
