@@ -168,7 +168,8 @@ export function SettingRow({ row, on, phone, readOnly, denied, known, removable,
   const asText = (readOnly || denied) && !isAction(row)
   const control = !asText && !(denied && isAction(row))
   const photo = row.kind === 'photo'
-  const title = row.who ? <><span className="font-medium">{row.who}</span>{row.title.slice(row.who.length)}</> : row.title
+  // A change history sentence with a subject of its own doesn't start with the person.
+  const title = row.who && row.title.startsWith(row.who) ? <><span className="font-medium">{row.who}</span>{row.title.slice(row.who.length)}</> : row.title
   return (
     <div data-setting={row.title} className={cn(
       'flex gap-x-7 gap-y-3.5 border-t border-divider px-5 first:rounded-t-2xl first:border-t-0 last:rounded-b-2xl',
