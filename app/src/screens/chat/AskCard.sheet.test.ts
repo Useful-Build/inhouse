@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A batch's answer from its full list, against the card that opened it. Ways it could break, written first: the card
 // draws the count it grew to over the answer that went out, or the list stays open after its answer.
-// And a refund's card, whose Approve could be pressed with an item or a line only in its panel.
+// And a refund's card, whose Approve could be pressed with an item or a line only in its panel; and a cancel's, whose "No refund is issued" was behind Show more.
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { createElement } from 'react'
 import { act } from 'react'
@@ -82,4 +82,19 @@ test('a refund shows every item and every line beside its Approve, with nothing 
   expect([...host.querySelectorAll('[data-card-detail] [data-row]')].map(r => r.textContent)).toEqual(['KES-3901Alex Moore$42.00', '2 × Linen shirt, MLIN-M', '1 × Canvas tote'])
   expect([...host.querySelectorAll('[data-card-rows] li')].map(l => l.textContent)).toEqual([lines[0], lines[3], lines[4]])
   expect(host.querySelector('[data-card-more]')).toBeNull()
+})
+
+test('a cancel shows all it does and doesn\'t do beside its Approve; a long price list keeps the usual two rows', async () => {
+  const exact: ActionCard = { ...batch(1), batch: undefined, guardrail: 'customer', reachesCustomer: true, reversible: false }
+  const lines = ['This can’t be undone.', 'No refund is issued. Use Refund for that.', 'Restock the items: no.', 'The customer isn’t emailed.', 'Reason: fraud']
+  const show = (card: ActionCard) => act(async () => root.render(createElement(TooltipProvider, null, createElement(AskCard, { key: card.id, actionId: card.id, initial: card }))))
+  const shown = () => [...host.querySelectorAll('[data-card-rows] li')].map(l => l.textContent)
+  await show({ ...exact, title: 'Cancel order 9001', lines, detail: { rows: [{ ref: 'Order 9001', order: 'KES-3901', customer: 'Alex Moore', amount: '$42.00', currency: 'USD' }] } })
+  expect(shown()).toEqual(lines)
+  expect(host.querySelector('[data-card-more]')).toBeNull()
+  expect(host.querySelector('[data-card-caption]')?.textContent).toBe('It goes out now, exactly as shown.')
+  const prices = Array.from({ length: 9 }, (_, i) => `Variant ${i + 1}: $40.00 → $32.00`)
+  await show({ ...exact, id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', title: 'Change prices on product 1', lines: prices })
+  expect(shown()).toEqual(prices.slice(0, 2))
+  expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 7 moreShow 7 more')
 })

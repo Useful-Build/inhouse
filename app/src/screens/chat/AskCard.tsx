@@ -50,7 +50,7 @@ import { FixSteps, StepsLogos } from './FixSteps'
 import { stepsRisk } from './fix-steps'
 import { amountFirst, pricedNow } from './spend-words'
 import { SpendRows } from './SpendRows'
-import { argRows, ARGS_SHOWN, hasJoiners, inputsOf, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
+import { argRows, ARGS_SHOWN, hasJoiners, inputsOf, isUnreviewed, JOINER_NOTE, UNKNOWN_ROWS, unreviewedText } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_ROWS, KICKER_TONE } from './ask-look'
 import { CardAnswers } from './CardAnswers'
 import { CHANGE, ChangeSlot, focusChange, NO_CHANGE } from './change-slot'
@@ -592,7 +592,10 @@ export function AskCard({ actionId, initial, seen, told, reading, onChange, onAn
   // with), since any of them may be how much, for what or who gets it. Never one on a tool nobody has reviewed either,
   // where only the rows say what the call does.
   const said = !inputs.unknown && !card.movesMoney && (!!card.says || (card.spend !== undefined && card.spend.makes !== 'other'))
-  const rowCap = said ? 0 : inputs.unknown ? inputs.cap : card.movesMoney || card.guardrail === 'money' ? ARGS_SHOWN : CARD_ROWS
+  // One that reaches a customer or can't be taken back shows every row too while they're few: what it doesn't do ("No
+  // refund is issued") is what a person would get wrong. A long one (a price list) keeps the usual cap.
+  const weighty = (card.guardrail === 'customer' || card.guardrail === 'destructive') && singleCount(card, args) <= UNKNOWN_ROWS
+  const rowCap = said ? 0 : inputs.unknown ? inputs.cap : card.movesMoney || card.guardrail === 'money' || weighty ? ARGS_SHOWN : CARD_ROWS
   // A purchase order's products are a table while it's open, and one line once it's answered.
   const order = gone ? undefined : card.purchaseOrder
   const singleHidden = batch || steps ? 0 : order ? (phase === 'done' ? 0 : Math.max(0, order.lines.length - ORDER_ROWS)) : Math.max(0, singleCount(card, args) - rowCap)

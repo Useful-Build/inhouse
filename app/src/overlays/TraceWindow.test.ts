@@ -199,3 +199,16 @@ describe('TraceWindow for a routine run', () => {
     read.mockRestore()
   })
 })
+
+test('closing it, or Escape, leaves the review it was opened from open; the next Escape closes that', async () => {
+  useUi.setState({ openId: 'ticket-refund' })
+  await openTrace('ticket-refund')
+  await act(async () => { document.body.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click() })
+  expect([useUi.getState().traceId, useUi.getState().openId]).toEqual([null, 'ticket-refund'])
+  // App's Escape calls the same action.
+  useUi.setState({ traceId: 'ticket-refund' })
+  useUi.getState().closeOverlays()
+  expect([useUi.getState().traceId, useUi.getState().openId]).toEqual([null, 'ticket-refund'])
+  useUi.getState().closeOverlays()
+  expect(useUi.getState().openId).toBeNull()
+})

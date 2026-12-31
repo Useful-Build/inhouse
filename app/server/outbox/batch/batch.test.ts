@@ -290,7 +290,12 @@ describe('answers (failure 2)', () => {
       }
       const r = await outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'shopify.order.tag_add', args: wideArgs([7, 8]) }, { mode: 'tool' })
       if (r.outcome !== 'collected') throw new Error(`expected collected, got ${r.outcome}`)
+      // Its largest item counts, never its total: two orders in one call pass a limit of two.
+      const offered = async () => (await cardsOf(db, [(await rowOf(db, r.action.id))!], ME, now))[0]!.can
+      await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 2, unitsMax: 2 })
+      expect(await offered()).toMatchObject({ approve: true, deny: true })
       await ceiling(db, 'shopify.order.tag_add', { enabled: true, perDayMax: 50, loweredRev: 2, unitsMax: 1 })
+      expect(await offered()).toMatchObject({ approve: false, deny: true })
       expect(await outbox(db, clock).answer(ME, r.action.id, { choice: 'approve', ifRev: 1, upTo: 1, totals: { records: 2, units: 2 } }))
         .toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
     }

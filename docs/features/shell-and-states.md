@@ -515,11 +515,12 @@ Trace window
             `needs_check` counts as failed (the server's words are its `errorText`); a call a hook denied counts once
             (its `fail` step); a deferred call's result pairs onto the asking turn's step; a result over the runner's
             cap keeps its error flag; Replay maps `t` to pending, running, or done and updates stats and playhead; an
-            answer sent mid-run opens its own steps
+            answer sent mid-run opens its own steps; opened from the review window, its Close, a click outside or Escape
+            closes the trace alone and the review stays, and the next Escape closes the review
   Covered:  e2e/app.spec.ts, e2e/conversation-polish.spec.ts, e2e/no-persona.spec.ts, e2e/overlays-keyboard.spec.ts,
             e2e/trace-replay.spec.ts (on the page clock: Replay from the start, Pause replay holds, the speed steps 1×,
             2×, 5×, the replay ends on the full result, Restart, Stop and show everything),
-            src/overlays/TraceWindow.test.ts (the failed tool step in stock-over-limit, Plain and Technical),
+            src/overlays/TraceWindow.test.ts (the failed tool step in stock-over-limit, Plain and Technical; it closes alone),
             server/do/brand-agent/runs-read.test.ts (pairing, failed writes, the cap stub, a hook denial, a deferred
             call, error text scrubbed at write and at read, a tool call's measured length)
   Gaps:     a write tool's result over the

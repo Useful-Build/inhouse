@@ -88,7 +88,8 @@ export function kickerOf(card: ActionCard, whose: Whose = null): string {
     case 'waiting':
       // Stage 1 M3 (N25): an admins card, as an admin who may answer it sees it, and as its asker does.
       if (card.approverKind === 'admins') {
-        if (card.can.approve) return whose === null ? "Needs an admin's approval" : `${cap(whose)} asks an admin`
+        // Who may say no is who answers it: a card past a limit offers them no Approve.
+        if (card.can.deny) return whose === null ? "Needs an admin's approval" : `${cap(whose)} asks an admin`
         return `Waiting for ${whose ?? card.waitingFor ?? 'an admin'}`
       }
       if (whose !== null) return `Waiting for ${whose}`
@@ -294,7 +295,7 @@ export function subtitleOf(card: ActionCard, whose: Whose = null): { text: strin
   const tool = toolsOf(card)
   const kicker = kickerOf(card, whose)
   if (card.state === 'waiting' && card.approverKind === 'admins') {
-    if (card.can.approve && whose !== null) return { text: kicker, warn: false }
+    if (card.can.deny && whose !== null) return { text: kicker, warn: false }
   } else if (card.state === 'waiting' && whose === null && card.batch) {
     // A table says its total once, in its header: the line under the title is the tool alone.
     return { text: isTable(card.batch) ? tool : `${tool} · ${coversLine(card.batch)}`, warn: false }

@@ -153,7 +153,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             (Always allow first when the server nudges it), an exact one Approve and No, each with Change something before its No
             (the next entry); an approval goes out at once
             from here as from its chat, with no countdown and no Undo (#1570: "It's going out now."), "Needs a check"
-            offers It went out and It didn't go out to its approver or an admin; an admin sees a member's card's facts
+            offers It went out and It didn't go out to its approver or an admin; a card past the largest price drop or the largest
+            single call (lowered since it was made) says it can't be approved as it is and offers only Change something and No, a whole fix with such
+            a step too, and it can be approved again once the limit is raised; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
             the card was read at (once, however often it's clicked), shows the card after it and a toast, and keeps
             focus on the card's title (on Approvals the line over the next request, above); a conflict shows the card as it is now with "This changed before your answer
@@ -171,7 +173,7 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             item’s stock. It may be a bundle."), any other refusal of one only "It didn’t go out."; the
             card's tool shows its vendor's logo on the meta line whenever the Tools catalog or the channels know it,
             connected or not (the demo's Slack card), the neutral glyph only for a tool nothing knows; a question's answer here is the option's own text (own words are the chat composer's,
-            docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
+            docs/features/library.md), then "You answered: X", X being the option or the person's own words, also when they gave it in another tab (or "Someone
             answered first: X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; A Pause sends every card approved but not yet
             claimed back to waiting with the server's words ("The agent was paused, so this needs your approval again."), its
             buttons back and an "Approval sent back" notice; while paused no approval is taken (the card says it changed
@@ -434,7 +436,7 @@ Approvals: change prices, product text and a collection's products
             more than the brand's "Largest price drop" (50% unless an Admin picked another) is refused before anyone is
             asked, and the agent says an Admin can raise it. The limit is read again at the approval and at the send: lowered while
             a card waits, the card says "No price may drop by more than 25% now, and one here does, so it can’t be approved as it
-            is." and nothing goes out. Right before it goes out the store is read again, and
+            is.", offers no Approve, and nothing goes out. Right before it goes out the store is read again, and
             nothing is sent when a price, a text or the collection isn't what the card showed; a collection that
             rules, other collections or an app fill, even in part, is refused with that reason. Prices go out product by product: when a later one stops, the card says
             how many went out. Shopify finishes a collection change a moment later, so it reads as sent only once its job
@@ -519,7 +521,7 @@ Approvals: cancel an order
             issued. Use Refund for that. Shopify releases a payment that was only authorized, not charged.", "Restock
             the items: yes." or "no.", then "The customer isn’t emailed." or, only when the person asked for it,
             "Shopify emails the customer that the order is cancelled.", and "Reason: the customer asked" (or not enough
-            stock, fraud, payment declined, staff error, other). Admins only: a Member's ask is a card for the admins. It
+            stock, fraud, payment declined, staff error, other), all of it on the card with nothing behind Show more. Admins only: a Member's ask is a card for the admins. It
             is an exact card every time, one order a card (a fix's card included), never under "Always allow". A cancel never refunds: it has no
             refund field (one is refused before a card is made) and Shopify is told "no refund" with every cancel. The
             order is read right before it goes out, and nothing is sent when it's already cancelled ("The order was
@@ -534,7 +536,7 @@ Approvals: cancel an order
             cancelled, an unknown send settled by a read, a job that doesn't finish),
             hub/outbox-entry/shopify-scopes.test.ts (an order out of reach),
             server/outbox/workspace-always.test.ts and e2e/api/ceiling.spec.ts (Always allow is refused),
-            server/outbox/group/group.test.ts (one cancel a card),
+            server/outbox/group/group.test.ts (one cancel a card), src/screens/chat/AskCard.sheet.test.ts (every line on the card),
             server/packs/ecommerce-shopify/operations/order-cancel.test.ts (admins only, always exact under any grant,
             the card's lines, the ceiling), hub/outbox-entry/shopify-ops.test.ts,
             server/outbox/operations/operations.test.ts, server/prompt/actions.test.ts,
@@ -684,7 +686,7 @@ demo's Larkdesk ticket chat)
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
-  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (a tool nobody has reviewed: up to 8, since its inputs are all the card says, so 8 inputs or fewer all show with no "Show N more"; more, up to 40, when a request's method and address or its sums need it) (the store's facts first, then the arguments or lines), then Approve and No, in view without scrolling where the card shows 2 rows; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
+  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its meta line, its title and at most 2 rows (a tool nobody has reviewed: up to 8, since its inputs are all the card says, so 8 inputs or fewer all show with no "Show N more"; more, up to 40, when a request's method and address or its sums need it; one that reaches a customer or can't be taken back, such as a cancel, a shipment or a return: every row when there are 8 or fewer) (the store's facts first, then the arguments or lines), then Approve and No, in view without scrolling where the card shows 2 rows; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own answers at its foot
             (`CardAnswers`, the approval card redesign: the ink main answer, which no longer stretches, quiet answers with a tint that follows the pointer and the keyboard, and one caption `[data-card-caption]` for the answer you're on, Always allow's covers line by default; an answer pressed there holds at .6 and the others at .3 while it's out, and none presses once the card left waiting or needing a check; a card decided elsewhere (another tab, a teammate, expiry) folds its answers the same way, and keyboard focus that was on one of them moves to the card's title). The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
             (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);

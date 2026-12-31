@@ -74,19 +74,21 @@ export function stepsResult(items: readonly Pick<ActionStep, 'state' | 'partDone
   ].join(' ')
 }
 
-/** The fix's one card. `own`: step 1's card, read with the group's state and revision (group/read.ts); `cards`: each step's own. */
-export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: readonly ActionCard[]): ActionCard {
+/** The fix's one card. `own`: step 1's card, read with the group's state and revision (group/read.ts); `cards`: each step's own; `past`: why a step past a limit can't be approved, if one is. */
+export function groupCard(own: ActionCard, rows: readonly StepRow[], cards: readonly ActionCard[], past?: string): ActionCard {
   const items = rows.map((r, i) => stepOf(r, cards[i]!))
   const count = (state: ActionStepState) => items.filter(s => s.state === state).length
   const counts = { done: count('done'), failed: count('failed'), unclear: count('needs_check'), notRun: count('not_run') }
   // What only a single action says of itself isn't true of the group: each step says its own.
   const { result: _r, toolError: _e, partDone: _o, detail: _d, batch: _b, guardrail: _g, reviewed: _v, plain: _p, says: _s, levelTool: _l, movesMoney: _m, billedToRun: _br, like: _k, ...rest } = own
   const result = stepsResult(items)
+  // A step past a limit keeps the whole card from being approved, so its reason comes before any other step's.
   // Its bulk step was stopped with one still on its way: the card says so until that one ends.
-  const lapsed = cards.find(c => c.state === 'sending')?.lapsed ?? (rows.some(nowReads) ? nowReadsStepsText(rows.every(nowReads)) : own.lapsed ?? cards.find(c => c.state === 'waiting' && c.lapsed)?.lapsed)
+  const lapsed = past ?? cards.find(c => c.state === 'sending')?.lapsed ?? (rows.some(nowReads) ? nowReadsStepsText(rows.every(nowReads)) : own.lapsed ?? cards.find(c => c.state === 'waiting' && c.lapsed)?.lapsed)
+  const approve = own.can.approve && past === undefined
   return {
     ...rest, title: stepsTitle(items.length, items.map(s => s.tool.label)), lines: items.map(s => `${s.n}. ${s.summary}`),
     records: items.reduce((n, s) => n + s.records, 0), reachesCustomer: items.some(s => s.reachesCustomer), reversible: items.every(s => s.reversible),
-    ...(result !== undefined ? { result } : {}), ...(lapsed !== undefined ? { lapsed } : {}), can: { ...own.can, resolve: false, stopRest: items.some(s => s.canStop) || undefined }, steps: { items, counts },
+    ...(result !== undefined ? { result } : {}), ...(lapsed !== undefined ? { lapsed } : {}), can: { ...own.can, approve, resolve: false, stopRest: items.some(s => s.canStop) || undefined }, steps: { items, counts },
   }
 }

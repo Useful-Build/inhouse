@@ -17,12 +17,14 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { openStores } from '../db/stores.ts'
 import { CEILING_LIMIT_DEFAULTS } from './ceiling.ts'
 import { runBatch } from '../db/sql.ts'
+import { cardsOf } from '../outbox/card.ts'
 import { sendAction } from '../outbox/dispatch.ts'
 import { grantDefaults } from '../outbox/operations/index.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { ASKER, HUB_FACTS, OTHER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, world } from '../outbox/test-support.ts'
 import { itemHub, itemsOf, pass } from '../outbox/batch/test-support.ts'
 import { newActionId, reserveUseByKeyWhere, reserveUseWhere } from '../outbox/sql.ts'
+import { LAPSE_TEXT } from '../outbox/words.ts'
 import { setCeilingStmt } from './ceiling.ts'
 import { POLICY_REV } from './policy.ts'
 import { account, ceiling, insertGrant, person, resetPermissions, tagKey } from './test-support.ts'
@@ -273,13 +275,17 @@ describe('the outbox at the answer and the claim (L5, L6)', () => {
   })
 
   it('L5: a ceiling lowered while the card waits refuses the approval (over_limit), not the No', async () => {
+    const offered = async (id: string) => (await cardsOf(db, [(await rowOf(db, id))!], { memberId: ASKER, role: 'member' }, T0))[0]!
     await setLimit(3)
     const id = await waitingCard(3)
+    expect((await offered(id)).can).toMatchObject({ allowOnce: true, alwaysAllow: true, deny: true })
     await setLimit(2)
+    expect(await offered(id)).toMatchObject({ lapsed: LAPSE_TEXT.over_limit, can: { allowOnce: false, alwaysAllow: false, deny: true } })
     const ob = outbox(db, () => T0)
     expect(await ob.answer({ memberId: ASKER, role: 'member' }, id, { choice: 'once', ifRev: 1 })).toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
     expect((await rowOf(db, id))?.state).toBe('waiting')
     await setLimit(3)
+    expect((await offered(id)).can.allowOnce).toBe(true)
     const ok = await ob.answer({ memberId: ASKER, role: 'member' }, id, { choice: 'once', ifRev: 1 })
     expect('action' in ok && ok.action.state).toBe('approved')
     const id2 = await waitingCard(3)

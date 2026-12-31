@@ -5,12 +5,14 @@
 //  - the keyboard falls to the page as a question's buttons leave;
 //  - a card of one question shows a step or Back;
 //  - the tab reloads itself into a new release with some answers given, and they are lost; or never does afterwards;
+//  - an answer this person gave in another tab is said to be someone else's, or someone else's to be theirs;
 //  - a double click answers the next question too, which the person never read.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Question } from '../../agent/types'
+import { AgentError } from '../../agent/types'
 import { reloadHeld } from '../../release'
 
 const fake = vi.hoisted(() => ({ answerQuestion: vi.fn() }))
@@ -134,5 +136,16 @@ describe('a card of several questions', () => {
     expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Every store', 'Online only'])
     await press('Online only')
     expect(fake.answerQuestion).toHaveBeenCalledWith(q.id, 'Online only')
+  })
+})
+
+describe('a question already answered elsewhere', () => {
+  test.each([['m_Owner', 'You answered: Every store'], ['m_Dana', 'Someone answered first: Every store']])('answered by %s, it says "%s"', async (answeredBy, said) => {
+    const q = card({ steps: undefined })
+    fake.answerQuestion.mockRejectedValue(new AgentError('conflict', 'Already answered.', { current: { ...q, state: 'answered', answer: 'Every store', answeredBy } }))
+    await show(q)
+    await press('Online only')
+    expect(host.textContent).toContain(said)
+    expect(host.querySelectorAll('button')).toHaveLength(0)
   })
 })

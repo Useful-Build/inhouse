@@ -68,6 +68,9 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   stopped: 'Someone stopped it.',
 }
 
+/** A card sent back for being over a limit that has been raised since: it can be approved again. */
+export const LIMIT_RAISED_TEXT = 'It was over the limit set in Settings and isn’t any more, so this needs your approval again.'
+
 /** A waiting card with a price drop past the brand's limit, which was lowered since it was made. */
 export const dropTooDeepText = (percent: number): string => `No price may drop by more than ${percent}% now, and one here does, so it can’t be approved as it is.`
 

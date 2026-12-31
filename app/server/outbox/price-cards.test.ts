@@ -2,7 +2,7 @@
 //  1. since each one always asks, a card over the bulk threshold stays one call, which the hub refuses once it's approved;
 //  2. the card is stored with more rows than its reader takes, so nobody can open or answer it;
 //  3. an Admin lowers the largest price drop while a card waits, or after its approval or during its send, and a deeper drop
-//     still goes out; the card doesn't say why; a card within the new limit, or one with no drop, is stopped too.
+//     still goes out; the card doesn't say why, or still offers Approve; a card within the new limit, or one with no drop, is stopped too.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PRICE_DROP_SETTING } from '../../shared/contract/settings-table.ts'
@@ -15,6 +15,7 @@ import { cardWith, FIX, fixWorld, port } from './group/test-support.ts'
 import { openOutbox } from './store.ts'
 import { ASKER, fresh, HUB_FACTS, requestCtx, rowOf, sendNow } from './test-support.ts'
 import type { OutboxActionRow } from './types.ts'
+import { LIMIT_RAISED_TEXT } from './words.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -110,13 +111,15 @@ describe('the largest price drop, lowered since the card was made (failure 3)', 
 
   it.each([['one call', 1], ['a card that splits', 6]])('%s can\'t be approved, and the card names the new limit; raised again, it can', async (_, n) => {
     const row = await waiting(prices(n, 6_999))
+    expect(await card(row.id)).toMatchObject({ can: { approve: true, deny: true } })
     expect((await card(row.id)).lapsed).toBeUndefined()
     await limit('25%')
     expect(await approve(row.id, n)).toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
     expect((await rowOf(db, row.id))!.state).toBe('waiting')
-    expect((await card(row.id)).lapsed).toBe(NOW_25)
+    expect(await card(row.id)).toMatchObject({ lapsed: NOW_25, can: { approve: false, deny: true } })
     await limit('50%')
     expect((await card(row.id)).lapsed).toBeUndefined()
+    expect((await card(row.id)).can.approve).toBe(true)
     expect(await approve(row.id, n)).toMatchObject({ action: { state: 'approved' } })
   })
 
@@ -127,7 +130,10 @@ describe('the largest price drop, lowered since the card was made (failure 3)', 
     const { calls } = await sendNow(db, row.id, T0 + 60_000)
     expect(calls).toEqual([])
     expect(await rowOf(db, row.id)).toMatchObject({ state: 'waiting', lapsed_reason: 'over_limit' })
-    expect((await card(row.id)).lapsed).toBe(NOW_25)
+    expect(await card(row.id)).toMatchObject({ lapsed: NOW_25, can: { approve: false } })
+    await limit('50%')
+    expect(await card(row.id)).toMatchObject({ lapsed: LIMIT_RAISED_TEXT, can: { approve: true } })
+    expect(await approve(row.id)).toMatchObject({ action: { state: 'approved' } })
   })
 
   it('a card that splits stops before its first product, or before the next one when it is lowered on the way', async () => {
@@ -154,7 +160,7 @@ describe('the largest price drop, lowered since the card was made (failure 3)', 
     await limit('25%')
     expect(await port(db, () => T0).answer(ME, steps.id, { choice: 'approve', ifRev: steps.rev, steps: 2 })).toEqual({ refused: { code: 'conflict', reason: 'over_limit' } })
     const shown = (await port(db, () => T0).list(ME, { state: 'waiting' } as never)).filter(r => r.chat_id === FIX)
-    expect((await cardsOf(db, shown, ME, T0)).map(c => c.lapsed)).toEqual([NOW_25])
+    expect((await cardsOf(db, shown, ME, T0)).map(c => [c.lapsed, c.can.approve, c.can.deny])).toEqual([[NOW_25, false, true]])
   })
 
   it('leaves a drop within the new limit, a rise and a new compare-at price alone', async () => {
