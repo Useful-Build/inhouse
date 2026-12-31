@@ -154,7 +154,7 @@ test("Images: an Admin's switch in Settings is on to begin with, and stays off o
 
 test('Images: in a narrow chat the Edit button keeps its pencil and drops the word', async ({ page }) => {
   await ask(page, FOUR)
-  await expect(tiles(page).first()).toHaveAttribute('data-picture', 'ready')
+  await answered(page, DONE.four)
   // Narrowed once asked: at phone widths the composer isn't focused for `ask`.
   await page.setViewportSize({ width: 360, height: 900 })
   const edit = page.getByRole('button', { name: 'Edit image 1' })
