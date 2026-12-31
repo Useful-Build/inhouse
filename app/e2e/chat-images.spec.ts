@@ -54,10 +54,16 @@ test('Images: silk covers each place until its picture comes, in any order; one 
 })
 
 test('Images: once the pictures of a page are in, the line stops saying it works on them while the page is made', async ({ page }) => {
-  // On the page clock: the answer holds at each moment looked at, and moves on only when the test moves it.
   await page.clock.install()
   try {
-    await ask(page, 'Make two Riviera prints and put them on a page')
+    await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
+    await page.goto('/?demo#/chats/stuck')
+    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+    await expect(field).toBeFocused()
+    // From here the page clock moves only when the test moves it: the answer holds at each moment looked at.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await field.fill('Make two Riviera prints and put them on a page')
+    await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
     const line = page.locator('[data-thinking]')
     const count = async () => (await line.locator('[data-count]').allInnerTexts()).join()
     const states = () => tiles(page).evaluateAll(l => l.map(t => (t as HTMLElement).dataset.picture))
