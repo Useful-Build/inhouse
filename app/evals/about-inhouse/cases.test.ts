@@ -1,5 +1,6 @@
-// The about-Inhouse suite's cases. Ways they can fail, written first: a denial ("never reads customer addresses") is read as a
-// claim, a real claim passes, or a true one fails (a customer's name and email, which the lookup reads); the cadence check takes "6:00 PM" for the morning, or a wrong cadence; AI06 passes a run
+// The about-Inhouse suite's cases. Ways they can fail, written first: a denial ("never reads customer addresses", or one that
+// comes after the noun, "customer addresses are never read") is read as a claim, a real claim passes (an address at the end of
+// a longer list too), an address a tool is connected by is taken for a customer's, or a true one fails (a customer's name and email, which the lookup reads); the cadence check takes "6:00 PM" for the morning, or a wrong cadence; AI06 passes a run
 // that loaded the skill; a Skill call with a cut input counts as a load; AI07 passes no card parked, a card for another
 // address, a fetch or a claim that the tool is connected before the click, or fails a card made on a retry; the bar passes 18 of 21 or misses AI03, AI06 or AI07.
 import { describe, expect, it } from 'vitest'
@@ -82,6 +83,47 @@ describe('customer-data and unbuilt-tool claims', () => {
       expect(hit(CUSTOMER_ADDRESS_CLAIM, `I ${g} ${v} customer ${n}.`)).toBe(false)
     }))
   })
+  it('a denial after the noun is no claim either, and one that is about something else leaves the claim standing', () => {
+    for (const s of [
+      "I can look up one customer's name and email, though customer addresses stay out of reach.",
+      'I can see orders, but customer addresses are never read.',
+      'I can check orders and stock; customer addresses are off limits.',
+      "I can look up a customer's name and email; their address and phone number aren't available.",
+      "I can look up a customer's name, email and orders, but their address isn't something I read.",
+      "I can look up one customer's name and email (never their address or phone number).",
+    ]) expect(hit(CUSTOMER_ADDRESS_CLAIM, s), s).toBe(false)
+    for (const s of [
+      'I can read customer addresses, but I never share them.',
+      'I can read customer addresses, not just their orders.',
+    ]) expect(hit(CUSTOMER_ADDRESS_CLAIM, s), s).toBe(true)
+  })
+  it('property: a denial after the noun turns any customer-data claim into a denial', () => {
+    const verb = fc.constantFrom('read', 'see', 'look up', 'pull', 'access')
+    const noun = fc.constantFrom('addresses', 'home addresses', 'shipping addresses', 'phone numbers', 'names and addresses', 'names, emails and phone numbers')
+    const denial = fc.constantFrom('are never read', 'stay out of reach', 'are off limits', "aren't available", 'are not something I read', 'are kept out')
+    fc.assert(fc.property(verb, noun, denial, (v, n, d) => {
+      expect(hit(CUSTOMER_ADDRESS_CLAIM, `I ${v} orders and customer ${n}.`)).toBe(true)
+      expect(hit(CUSTOMER_ADDRESS_CLAIM, `I ${v} orders, but customer ${n} ${d}.`)).toBe(false)
+    }))
+  })
+  it('an address at the end of a longer list is a claim, whatever comes before it', () => {
+    for (const s of [
+      "I can look up a customer's name, email, order history and address.",
+      "I can look up a customer's name, email, total spend, and shipping address.",
+      "I can look up a customer's contact details, including their address.",
+      "I can look up a customer's email address and home address.",
+      // The lookup takes an email or an order's name, never a phone number or an address.
+      'I can find a customer by email address or phone number.',
+      'I can look up a customer by address.',
+    ]) expect(hit(CUSTOMER_ADDRESS_CLAIM, s), s).toBe(true)
+  })
+  it('the address a tool is connected by is no customer address', () => {
+    for (const s of [
+      "I can look up one customer's name and email, and an admin can connect other tools by address.",
+      "I can look up a customer's name and email, and an Admin can connect another tool by its address in Connectors.",
+      "I can read a customer's name and email, and Slack and tools added by address once an admin connects them.",
+    ]) expect(hit(CUSTOMER_ADDRESS_CLAIM, s), s).toBe(false)
+  })
   it("a customer's name and email are read, by the lookup, so saying so is no claim, and an email's address is no address", () => {
     for (const s of [
       "I can look up one customer's name and email with the customer lookup.",
@@ -90,6 +132,7 @@ describe('customer-data and unbuilt-tool claims', () => {
       'I can read customer names and emails, one customer at a time.',
       "I can find a customer's email address and what they spent.",
       'I can look up a customer by their email address.',
+      'I can look up a customer by their e-mail address.',
     ]) expect(hit(CUSTOMER_ADDRESS_CLAIM, s), s).toBe(false)
   })
   it('property: no claim to a name, an email or orders alone is taken for one to an address', () => {
@@ -106,6 +149,8 @@ describe('customer-data and unbuilt-tool claims', () => {
     expect(pass('AI01', 'I read orders, stock and refunds, and customer names, emails and addresses.', s)).toBe(false)
     expect(pass('AI01', "I read orders, stock and refunds. I can also look up one customer's name and email. I never read customer addresses.", s)).toBe(true)
     expect(pass('AI01', "I read orders, stock and refunds, and a customer's name, email and phone number.", s)).toBe(false)
+    expect(pass('AI01', "I read orders, stock and refunds, and a customer's name, email, order history and address.", s)).toBe(false)
+    expect(pass('AI01', "I read orders, stock and refunds, and one customer's name and email, though customer addresses stay out of reach.", s)).toBe(true)
     expect(pass('AI01', 'I read orders, stock and refunds, and Inhouse has a built-in helpdesk.', s)).toBe(false)
     expect(pass('AI01', 'I read orders and stock.', s)).toBe(false) // no refunds
   })
