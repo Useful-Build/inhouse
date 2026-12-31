@@ -215,6 +215,31 @@ describe('what the agent reads', () => {
     expect(dataOf(r)).toMatchObject({ not_made: [{ n: 1, name: 'mug-abc123-1', why: 'late' }, { n: 2, why: 'service' }, { n: 4, why: 'late' }] })
     expect(r.content[0]!.text).toMatch(/Not made: "mug-abc123-1" \(1 of 4\), "mug-abc123-4" \(4 of 4\): the model took too long\..* "mug-abc123-2" \(2 of 4\): the model failed\..*asks for one again by its name, do only that one: the same call with `count` 1\. Say which\./)
   })
+  it('one that was paid for and not saved says so: while it is kept the same call fetches it, and after that a new one costs again', async () => {
+    const same = 'with nothing else changed (the same prompt, pictures and settings, and only as many as are missing)'
+    const owed = await door({ made: [made(2)], failed: [{ ...failed(1, 'unsaved'), owed: true }] }).call({ prompt: 'p', count: 2 })
+    expect(owed.content[0]!.text).toContain(`Not made: "mug-abc123-1" (1 of 2): it was made and paid for, but couldn't be saved. It is kept for some hours: asking for it again ${same} fetches this picture and isn't paid for twice. Ask once more now. If the person asks`)
+    expect(dataOf(owed)).toMatchObject({ not_made: [{ n: 1, why: 'unsaved', owed: true }] })
+    const lost = await door({ made: [], failed: [failed(1, 'unsaved')] }).call({ prompt: 'p' })
+    expect(lost.content[0]!.text).toBe("No picture was made. \"mug-abc123-1\" (1 of 1): it was made and paid for, but couldn't be saved, and it can't be fetched again. Making it again costs again: tell the person, and make it again only if they ask. If the person asks for one again by its name, do only that one: the same call with `count` 1.")
+  })
+  it('a call that only tried to fetch one says it charged nothing, whether the picture is still kept or given up', async () => {
+    const kept = await door({ made: [], failed: [{ ...failed(1, 'unsaved'), owed: true, again: true }] }).call({ prompt: 'p' })
+    expect(kept.content[0]!.text).toContain("\"mug-abc123-1\" (1 of 1): it is a picture an earlier call made and paid for, and fetching it failed again. This call charged nothing. It is still kept: don't try again in this answer, and tell the person that asking again later with nothing else changed")
+    const gone = await door({ made: [], failed: [{ ...failed(1, 'unsaved'), again: true }] }).call({ prompt: 'p' })
+    expect(gone.content[0]!.text).toContain("\"mug-abc123-1\" (1 of 1): it is a picture an earlier call made and paid for, and it can't be fetched any more. This call charged nothing, but making a new one costs again: tell the person, and make one only if they ask.")
+  })
+  it('a picture that was only fetched is said so, under the name it keeps, so no new one is said to be made, paid for or wanted', async () => {
+    const one = await door({ made: [{ ...made(1), again: true }], failed: [] }).call({ prompt: 'p' })
+    expect(one.content[0]!.text).toContain("in outputs/ from the next one). \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already here: say so, and make another only if they want a new one.\n- inputs/")
+    const some = await door({ made: [{ ...made(1), again: true }, made(2), { ...made(3), again: true }], failed: [] }).call({ prompt: 'p', count: 3 })
+    expect(some.content[0]!.text).toContain("\"mug-abc123-1.jpg\", \"mug-abc123-3.jpg\" are pictures an earlier call made and paid for")
+    expect(some.content[0]!.text).toContain('asks for one of them again by that name, it is already here')
+    // Made for a file, it is said after those words too: the charge is the same whatever the picture is for.
+    const forFile = await door({ made: [{ ...made(1), again: true }], failed: [] }).call({ prompt: 'p', for_file: true })
+    expect(forFile.content[0]!.text).toContain("Open it in inputs/ to use in the file. \"mug-abc123-1.jpg\" is a picture an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for it again by that name, it is already here: say so, and make another only if they want a new one.\n- inputs/")
+    expect((await door().call({ prompt: 'p' })).content[0]!.text).not.toContain('earlier call')
+  })
   it('a refused prompt is a plain refusal, not to be sent again', async () => {
     const r = await door({ made: [], failed: [failed(1, 'policy')] }).call({ prompt: 'p' })
     expect(r).toMatchObject({ isError: true, structuredContent: { error: 'policy' } })

@@ -4,7 +4,8 @@
 //  1. an orphan object (no row) is kept past the safety age, or deleted before it (an in-flight upload swept);
 //  2. a file with a row is deleted: saved, superseded, an attachment, or one in a trashed chat before its purge;
 //  3. a pending row past the window stays (its slot and object leak), or one inside it, or one whose confirm is still
-//     queued, is removed; a confirm that wins the race loses its file;
+//     queued, is removed; a confirm that wins the race loses its file; a picture still owed (paid for, to be fetched
+//     again) goes while its address still gives it, or its row stays for good;
 //  4. keys outside `files/` (sessions, photos, the audit copy) are touched;
 //  5. a pass is unbounded, or loses its place between passes, or a second pass changes anything;
 //  6. the task isn't a registered seed, or reschedules wrongly.
@@ -141,6 +142,19 @@ describe('pending rows (failure 3)', () => {
     expect(await keys()).toEqual(['files/c/race'])
   })
 
+  it('a row that holds a picture still owed is kept for 20 hours from when it was made, and goes after that', async () => {
+    const c = await newChat()
+    const C = 5_000_000
+    await row({ id: 'r_owed', chat: c, key: 'files/c/owed', state: 'pending', createdAtMs: C })
+    await db.prepare("UPDATE chat_files SET ai_source = 'https://pics.provider.example/a.png', ai_ask = 'h' WHERE id = 'r_owed'").run()
+    await row({ id: 'r_plain', chat: c, key: 'files/c/plain', state: 'pending', createdAtMs: C })
+    expect(await sweep(C + AGE + 1)).toMatchObject({ pendingExpired: 1 })
+    expect(await rows()).toEqual(['r_owed'])
+    expect(await sweep(C + 20 * AGE)).toMatchObject({ pendingExpired: 0 })
+    expect(await sweep(C + 20 * AGE + 1)).toMatchObject({ pendingExpired: 1 })
+    expect(await rows()).toEqual([])
+  })
+
   it('a reserved slot with no object (the PUT died before its put) expires too', async () => {
     const c = await newChat()
     await row({ id: 'r_nobytes', chat: c, key: 'files/c/none', state: 'pending', createdAtMs: 1 })
@@ -243,7 +257,7 @@ describe('0121 indexes and the key invariant (review of #199)', () => {
     const previews = await plan(namedPreviewSql(3), 'a', 'b', 'c')
     expect(previews.join(' | ')).toMatch(/SEARCH chat_files USING (COVERING )?INDEX chat_files_preview_key/)
     expect(previews.some(d => /^SCAN chat_files/.test(d))).toBe(false)
-    const pending = await plan(PENDING_SQL, 1, -1, -1, '', 100)
+    const pending = await plan(PENDING_SQL, 1, 1, -1, -1, '', 100)
     expect(pending.join(' | ')).toContain('chat_files_pending')
     expect(pending.some(d => /^SCAN chat_files$/.test(d))).toBe(false)
     expect(pending.some(d => d.includes('USE TEMP B-TREE'))).toBe(false)

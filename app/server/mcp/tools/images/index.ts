@@ -118,9 +118,26 @@ const FAILED: Record<ImageNotMade, string> = {
   busy: 'the model has too many requests right now. Try another of the models',
   setup: "Image making isn't set up for this workspace yet. Don't try again, or with another model: tell the person just that",
   key: 'its own key was refused',
-  unsaved: "it was made but couldn't be saved. You can try once more",
+  unsaved: "it was made and paid for, but couldn't be saved, and it can't be fetched again. Making it again costs again: tell the person, and make it again only if they ask",
   stopped: 'the task was stopped',
 }
+/**
+ * One that couldn't be saved, by what stands of it (images/make.ts). `owed`: the model was paid, and the same call
+ * fetches that picture again. `again`: this call only tried to fetch it, so it charged nothing, which the agent must be
+ * able to tell the person. A stopped or late one that is owed is fetched the same way, should the person ask again.
+ */
+const SAME_CALL = 'with nothing else changed (the same prompt, pictures and settings, and only as many as are missing)'
+const UNSAVED: Record<'new' | 'again', Record<'owed' | 'lost', string>> = {
+  new: {
+    owed: `it was made and paid for, but couldn't be saved. It is kept for some hours: asking for it again ${SAME_CALL} fetches this picture and isn't paid for twice. Ask once more now`,
+    lost: FAILED.unsaved,
+  },
+  again: {
+    owed: `it is a picture an earlier call made and paid for, and fetching it failed again. This call charged nothing. It is still kept: don't try again in this answer, and tell the person that asking again later ${SAME_CALL} fetches it`,
+    lost: "it is a picture an earlier call made and paid for, and it can't be fetched any more. This call charged nothing, but making a new one costs again: tell the person, and make one only if they ask",
+  },
+}
+const wordsOf = (f: ImageFailure): string => (f.why === 'unsaved' ? UNSAVED[f.again === true ? 'again' : 'new'][f.owed === true ? 'owed' : 'lost'] : FAILED[f.why])
 
 /**
  * `key`: a model's own key was refused (egress/gateway.ts `imageUpstream`), so the models on the gateway still work, and
@@ -130,8 +147,8 @@ const ownKeyWords = (name: string) => `${name} isn't working on this account rig
 
 /** The pictures that failed, each by the name Retry gives, and why. An account that can't pay is one sentence for all. */
 function failedWords(failed: readonly ImageFailure[], asked: number, model: { name: string }): string {
-  const why = [...new Set(failed.map(f => f.why))].map(w => (w === 'setup' || w === 'key' ? `${w === 'key' ? ownKeyWords(model.name) : FAILED.setup}.`
-    : `${failed.filter(f => f.why === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${FAILED[w]}.`))
+  const why = [...new Set(failed.map(wordsOf))].map(w => (w === FAILED.setup || w === FAILED.key ? `${w === FAILED.key ? ownKeyWords(model.name) : FAILED.setup}.`
+    : `${failed.filter(f => wordsOf(f) === w).map(f => `"${f.name}" (${f.n} of ${asked}${f.input === undefined ? '' : `, from "${f.input}"`})`).join(', ')}: ${w}.`))
   const again = failed.every(f => f.why === 'setup' || f.why === 'key' || f.why === 'stopped') ? []
     : [`If the person asks for one again by its name, do only that one: the same call with ${failed[0]!.input === undefined ? '`count` 1' : 'only its picture'}.`]
   return [...why, ...again].join(' ')
@@ -146,12 +163,17 @@ function madeWords(r: ImagesMade, model: { id: string; name: string }, did: stri
   if (r.made.length === 0) return refusal(r.failed[0]!.why, `${NOTHING}. ${why}`)
   const images = r.made.map(m => ({ file_id: m.fileId, name: m.name, path: `inputs/${m.name}`, type: kindOf(m.contentType).type, bytes: m.bytes, size: formatSize(m.bytes) }))
   const one = images.length === 1
+  const again = r.made.filter(m => m.again === true)
+  // Said so the agent doesn't tell the person a new picture was made, or paid for, when one was only fetched. It keeps
+  // the name its place had when it couldn't be saved, so a later Retry of that name isn't taken as a wish for one more.
+  const fetched = again.length === 0 ? '' : ` ${again.map(m => `"${m.name}"`).join(', ')} ${again.length === 1 ? 'is a picture' : 'are pictures'} an earlier call made and paid for and couldn't save: fetched now under the same name, with nothing new charged. If the person asks for ${again.length === 1 ? 'it' : 'one of them'} again by that name, it is already here: say so, and make another only if they want a new one.`
   return answer(
     `${did} ${one ? '1 picture' : `${images.length} pictures`} with ${model.name}. `
     + (forFile
       ? `${one ? "It's" : "They're"} saved in the Library, and the chat shows the file you put ${one ? 'it' : 'them'} in, not ${one ? 'the picture' : 'the pictures'}: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. Open ${one ? 'it' : 'them'} in inputs/ to use in the file.`
       : `The person sees ${one ? 'it' : 'them'} under your answer, and ${one ? "it's" : "they're"} saved in the Library: don't link or list the ${one ? 'file' : 'files'}, and don't copy ${one ? 'it' : 'them'} to outputs/. `
         + `To look at one, or to use it in a deck, a PDF or a page, open it in inputs/ in this answer (in outputs/ from the next one).`)
+    + fetched
     + `${r.failed.length === 0 ? '' : ` Not made: ${why} Say which.`}\n${images.map(i => `- ${i.path} (file_id: ${i.file_id}, ${i.type}, ${i.size})`).join('\n')}`,
     { model: model.id, images, ...(r.failed.length > 0 ? { not_made: r.failed } : {}) },
   )
