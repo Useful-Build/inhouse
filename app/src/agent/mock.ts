@@ -39,15 +39,16 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     return m ?? this.rejected(NOT_FOUND, 'No such member.', true)
   }
 
-  inviteMember(input: InviteInput): Promise<void> {
+  inviteMember(input: InviteInput, opts?: { quiet?: boolean }): Promise<void> {
     const refused = this.refuseMember<void>()
     if (refused) return refused
+    const tell = opts?.quiet !== true
     const parsed = readInvite(input)
-    if (!parsed) return this.rejected('invalid', 'Check the name and the email.', true)
+    if (!parsed) return this.rejected('invalid', 'Check the name and the email.', tell)
     const { name, email, title, role } = parsed
     const norm = email.trim().toLowerCase()
     const same = this.members().filter(m => m.email?.toLowerCase() === norm)
-    if (same.some(m => m.status !== 'removed')) return this.rejected('conflict', 'That email is already on the team.', true, { reason: REASON.alreadyMember })
+    if (same.some(m => m.status !== 'removed')) return this.rejected('conflict', 'That email is already on the team.', tell, { reason: REASON.alreadyMember })
     const back = same[0]
     if (back) {
       // A removed person invited again comes back as an invited member with the new name, title and role.

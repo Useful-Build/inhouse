@@ -45,6 +45,8 @@ export function TypedField({ row, type, disabled }: { row: Row; type: FieldType;
   const common = fieldProps(row, type, disabled, useControlSize().field)
   const errorId = `field-error-${row.key}`
   const commit = () => {
+    // An amount nobody has set is empty: passing through the field isn't an answer to check.
+    if (draft === '' && row.value === '') { setError(null); return }
     const r = checkField(type, draft)
     if ('error' in r) { setError(r.error); return }
     setError(null)

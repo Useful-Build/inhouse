@@ -1,5 +1,6 @@
-// Invite someone: name, work email, job title and role. Saved through `inviteMember`; a refusal shows here and keeps what was typed.
-import { useState } from 'react'
+// Invite someone: name, work email, job title and role. Saved through `inviteMember`, which only adds them to the team: no
+// email goes out and the brand's sign-in isn't changed, so the window says both. A refusal shows here and keeps what was typed.
+import { useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import type { MemberRole } from '../../agent/types'
@@ -11,6 +12,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { checkField } from './content'
 
+/** What a refused invite says. The agent's own words otherwise (offline, signed out), as they say what to do. */
+const refusal = (e: unknown): string =>
+  !(e instanceof AgentError) ? "Something went wrong. Try again."
+    : e.code === 'conflict' ? 'That email is already on the team.'
+      : e.code === 'forbidden' ? "You can't invite people."
+        : e.message
+
 const ROLES: [MemberRole, string, string][] = [['member', 'Member', 'Works with Inhouse'], ['admin', 'Admin', 'Changes workspace settings too']]
 
 export function InviteDialog({ onClose }: { onClose: () => void }) {
@@ -20,7 +28,10 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState<MemberRole>('member')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const showToast = useUi(s => s.showToast)
+  const { showToast } = useUi.getState()
+  // It can be closed while an invite is on its way: what comes back then has no window to show in, or to close.
+  const open = useRef(false)
+  useEffect(() => { open.current = true; return () => { open.current = false } }, [])
   useEscape(onClose)
 
   const send = async () => {
@@ -30,13 +41,13 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
     if ('error' in mail) return setError(mail.error)
     setError(null); setBusy(true)
     try {
-      await agent.inviteMember({ name: who, email: mail.value, ...(title.trim() ? { title: title.trim() } : {}), role })
-      showToast(`Invited ${who}. They sign in with their work email.`)
-      onClose()
+      await agent.inviteMember({ name: who, email: mail.value, ...(title.trim() ? { title: title.trim() } : {}), role }, { quiet: true })
+      showToast(`Invited ${who}. Inhouse didn't email them, so send them the link.`)
+      if (open.current) onClose()
     } catch (e) {
-      // The agent's own notice already told the person why; the window keeps what was typed.
       if (!(e instanceof AgentError)) console.error('Inhouse: could not invite.', e)
-      setError(e instanceof AgentError && e.code === 'conflict' ? 'That email is already on the team.' : e instanceof AgentError && e.code === 'forbidden' ? "You can't invite people." : "Couldn't send the invite. Check the details and try again.")
+      if (open.current) setError(refusal(e))
+      else showToast(`${who} wasn't invited. ${refusal(e)}`, { icon: 'error' })
     } finally { setBusy(false) }
   }
 
@@ -49,7 +60,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
   )
   return (
     <Window onClose={onClose} label="Invite someone" size="sm" initialFocus="input">
-      <WindowHeader title="Invite someone" description="They sign in with their work email." onClose={onClose} />
+      <WindowHeader title="Invite someone" description="Inhouse doesn't email them, so send them the link yourself. Your brand's sign-in (Cloudflare Access) must also allow their work email, or they can't get in." onClose={onClose} />
       <form className="flex flex-col gap-3.5 px-5.5 pt-3 pb-5.5" onSubmit={e => { e.preventDefault(); void send() }}>
         {field('invite-name', 'Name', name, setName)}
         {field('invite-email', 'Work email', email, setEmail, { type: 'email' })}
@@ -63,7 +74,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
         {error && <p role="alert" className="m-0 text-sm text-destructive-text">{error}</p>}
         <div className="mt-1 flex justify-end gap-2">
           <Button variant="outline" size="lg" onClick={onClose}>Cancel</Button>
-          <Button size="lg" type="submit" disabled={busy}>Send invite</Button>
+          <Button size="lg" type="submit" disabled={busy}>Invite to team</Button>
         </div>
       </form>
     </Window>

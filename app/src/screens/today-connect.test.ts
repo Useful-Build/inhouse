@@ -25,7 +25,7 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const STEPS: SetupStep[] = [
-  { key: 'store', title: 'Connect your store', text: 'Shopify connects on the Connectors page. There is nothing to install.', state: 'todo', note: null, optional: false },
+  { key: 'store', title: 'Connect your store', text: 'Connect Shopify in Plugins > Connectors. There is nothing to install.', state: 'todo', note: null, optional: false },
   { key: 'check', title: 'First check of your store', text: 'Your Inhouse agent reads orders, stock and refunds, then lists what needs you.', state: 'todo', note: 'After Shopify', optional: false },
 ]
 

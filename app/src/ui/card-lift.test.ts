@@ -4,6 +4,7 @@
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, test } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { AddButton, PluginCard } from '../screens/plugin-card'
 import { TryAsking } from './detail'
 
@@ -16,7 +17,7 @@ afterEach(() => { act(() => root?.unmount()); root = null; host?.remove() })
 
 const draw = (node: ReactElement) => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
-  act(() => root!.render(node))
+  act(() => root!.render(createElement(TooltipProvider, null, node)))
 }
 
 function expectStillTarget(hover: HTMLElement, group: string) {

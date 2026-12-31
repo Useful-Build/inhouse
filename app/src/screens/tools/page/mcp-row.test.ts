@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ToolDetail } from '../../../agent/types'
 import type { LogoKey } from '../../../../shared/known-logo'
 import type { UpdateLine } from '../update-words'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { McpRow } from './McpRow'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -26,14 +27,14 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 test('the reader\'s own personal connection says Only you; everyone\'s says nothing of the kind', async () => {
   for (const personal of [true, false]) {
     const d = detail(personal)
-    await act(async () => root.render(createElement(McpRow, { detail: d, connection: d.connection!, who: 'admin', onOpen: () => {} })))
+    await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpRow, { detail: d, connection: d.connection!, who: 'admin', onOpen: () => {} }))))
     expect(host.querySelector('[data-only-you]')?.textContent ?? null, String(personal)).toBe(personal ? 'Only you' : null)
   }
 })
 
 test("the name's button is described by who uses it, what it's for and how it stands; a pause comes before anything else wrong", async () => {
   const described = async (d: ToolDetail, found: UpdateLine | null = null) => {
-    await act(async () => root.render(createElement(McpRow, { detail: d, connection: d.connection!, who: 'admin', onOpen: () => {}, found })))
+    await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpRow, { detail: d, connection: d.connection!, who: 'admin', onOpen: () => {}, found }))))
     const ids = host.querySelector('[data-card-open]')!.getAttribute('aria-describedby')!.split(' ')
     return ids.map(id => {
       const e = document.getElementById(id)!.cloneNode(true) as HTMLElement
@@ -52,11 +53,11 @@ test("the name's button is described by who uses it, what it's for and how it st
 
 test('a known vendor address shows its logo, not the initials; an unknown one keeps the initials', async () => {
   const slack = { ...detail(false, 'slack'), name: 'Slack workspace' }
-  await act(async () => root.render(createElement(McpRow, { detail: slack, connection: slack.connection!, who: 'admin', onOpen: () => {} })))
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpRow, { detail: slack, connection: slack.connection!, who: 'admin', onOpen: () => {} }))))
   expect(host.querySelector('img')?.getAttribute('src')).toBe('/logos/slack.svg')
   expect(host.querySelector('[data-mcp-row] > [data-card-face] > span')?.textContent).toBe('')
   const lark = { ...detail(false), name: 'Larkdesk' }
-  await act(async () => root.render(createElement(McpRow, { detail: lark, connection: lark.connection!, who: 'admin', onOpen: () => {} })))
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(McpRow, { detail: lark, connection: lark.connection!, who: 'admin', onOpen: () => {} }))))
   expect(host.querySelector('img')).toBeNull()
   expect(host.querySelector('[data-mcp-row] > [data-card-face] > span')?.textContent).toBe('LA')
 })

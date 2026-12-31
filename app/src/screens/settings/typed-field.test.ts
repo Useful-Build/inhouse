@@ -57,6 +57,18 @@ const refusedWrite = (rejectWith: AgentError) => (key: string, value: string) =>
   return (async () => { await Promise.resolve(); store(CAP.value); throw rejectWith })()
 }
 describe('other outcomes', () => {
+  test('passing through a field nobody has set says nothing is wrong; clearing one that is set does', async () => {
+    const leave = () => act(async () => { input().focus(); input().blur() })
+    await act(async () => { store('') })
+    await leave()
+    expect(message()).toBeNull()
+    await act(async () => { store('$200') })
+    await type('')
+    await leave()
+    expect(message()).not.toBeNull()
+    expect(fake.setSetting).not.toHaveBeenCalled()
+  })
+
   test('a saved write says "Saved" once it is saved, and the field shows the saved value', async () => {
     let done!: () => void
     fake.setSetting.mockImplementation((_key: string, value: string) => { store(value); return new Promise<void>(r => { done = r }) })

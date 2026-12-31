@@ -141,7 +141,7 @@ describe('the Slack notices store', () => {
     ['not_member', { channelId: 'C0TEST0005' }, "The connected Slack account isn't in #warehouse. Add it in Slack first."],
     ['not_found', { channelId: 'C9UNKNOWN0' }, "That channel isn't in Slack any more."],
     ['name_taken', { channelId: 'C0TEST0002' }, '#general has the same name as another listed channel.'],
-    ['slack_not_connected', undefined, "Slack isn't connected, or it's paused or needs a reconnect. Check it on the Connectors page."],
+    ['slack_not_connected', undefined, "Slack isn't connected, or it's paused or needs a reconnect. Check it in Plugins > Connectors."],
   ] as const)('a %s refusal says so, naming the channel', async (reason, current, text) => {
     const f = fake({ saveNotifyChannels: async () => { throw new AgentError(reason === 'slack_not_connected' ? 'unavailable' : 'conflict', 'x', { reason, ...(current ? { current } : {}) }) } })
     f.store.open(true)

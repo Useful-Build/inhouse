@@ -34,7 +34,7 @@ export function LevelSwitch({ value, label, busy, onPick, notes, describedBy }: 
           <TooltipTrigger asChild>
             {/* The trigger passes its own data-state down, which would win over the item's on or off: stated here. */}
             <ToggleGroupItem value={l.level} data-state={value === l.level ? 'on' : 'off'} aria-label={l.label} aria-disabled={busy || (heldBack(l.level) && value !== l.level) || undefined}
-              className={cn('relative h-7 w-9 rounded-md p-0 text-muted-foreground data-[state=on]:bg-transparent data-[state=on]:shadow-none', ON[l.level], heldBack(l.level) && value !== l.level && 'cursor-default opacity-32 hover:text-muted-foreground')}>
+              className={cn('relative h-7 w-9 rounded-md p-0 text-muted-foreground data-[state=on]:bg-transparent data-[state=on]:shadow-none', ON[l.level], heldBack(l.level) && value !== l.level && 'cursor-default text-level-held hover:text-level-held')}>
               <Icon name={l.icon} size={18} />
             </ToggleGroupItem>
           </TooltipTrigger>

@@ -281,8 +281,9 @@ describe("day one's checklist", () => {
       [agent({ paused: SIX_AM }), 'Paused', 'Your Inhouse agent is paused. Resume it and the first check runs.'],
       [ctxOf({ routines: [] }), 'Deleted', 'The store check is deleted. Restore it in Routines and the first check runs.'],
       [agent({ toggles: { [`r:${MORNING_CHECK}`]: false } }), 'Off', 'The store check is off. Turn it on in Routines and the first check runs.'],
-      [agent({ toolPaused: { shopify: true } }), 'Paused', 'Shopify is paused. Resume it in Connectors and the first check runs.'],
+      [agent({ toolPaused: { shopify: true } }), 'Paused', 'Shopify is paused. Resume it in Plugins > Connectors and the first check runs.'],
       [ctxOf({ routines: [morning()], usage }), 'Limit reached', "This month's spending limit is reached. Raise it in Settings and the first check runs."],
+      [ctxOf({ routines: [morning()], usage: { ...usage, total: { minor: 0, currency: 'USD' }, cap: { minor: 0, currency: 'USD' } } }), 'No limit set', 'No monthly spending limit is set. Set one in Settings > Spending and the first check runs.'],
     ]
     for (const [ctx, note, text] of held) {
       expect(words(ctx)).toEqual({ text, held: true })

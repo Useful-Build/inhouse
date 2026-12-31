@@ -11,7 +11,7 @@ import type { Instant, Problem, RoutineDef } from '../agent/types'
 import { calendarOf, daysBefore, fmtNearDay, fmtTime, type Display } from '../lib/format'
 import { isUrgent } from '../ui/severity'
 import type { Ctx } from './derive'
-import { capStatus, checkOffNow, firstName, hasDraft, listState, lostTool, readingTools, setupDue, toolState, userName, vendorTools, visibleProblems } from './derive'
+import { capStatus, checkOffNow, firstName, hasDraft, listState, lostTool, noCap, readingTools, setupDue, toolState, userName, vendorTools, visibleProblems } from './derive'
 import { dayIndexOf, sampleQuestions, type FindingArea, type SampleSet } from './sample-questions'
 
 /** The morning check's id, in the demo and the product (server/routines: the system routine). */
@@ -294,8 +294,10 @@ export function firstCheckHeld(ctx: Ctx, admin: boolean): { note: string; text: 
     if (routine === undefined || ctx.agent.routinesDeleted[routine.id]) return held('Deleted', 'The store check is deleted.', 'restore it in Routines')
     if (ctx.agent.toggles[`r:${routine.id}`] === false) return held('Off', 'The store check is off.', 'turn it on in Routines')
   }
-  if (listState(ctx.data, 'tools') === 'ready' && ctx.data.tools.details[STORE] && toolState(ctx, STORE) === 'paused') return held('Paused', `${storeNameOf(ctx)} is paused.`, 'resume it in Connectors')
-  if (capStatus(ctx).reached) return held('Limit reached', "This month's spending limit is reached.", 'raise it in Settings')
+  if (listState(ctx.data, 'tools') === 'ready' && ctx.data.tools.details[STORE] && toolState(ctx, STORE) === 'paused') return held('Paused', `${storeNameOf(ctx)} is paused.`, 'resume it in Plugins > Connectors')
+  const { reached, cap } = capStatus(ctx)
+  if (reached && noCap(cap)) return held('No limit set', 'No monthly spending limit is set.', 'set one in Settings > Spending')
+  if (reached) return held('Limit reached', "This month's spending limit is reached.", 'raise it in Settings')
   return null
 }
 
@@ -324,7 +326,7 @@ export function setupSteps(ctx: Ctx, opts: { admin: boolean }): SetupStep[] {
   const held = firstCheckHeld(ctx, opts.admin)
   const steps: SetupStep[] = [
     {
-      key: 'store', title: 'Connect your store', text: `${storeName} connects on the Connectors page. There is nothing to install.`,
+      key: 'store', title: 'Connect your store', text: `Connect ${storeName} in Plugins > Connectors. There is nothing to install.`,
       state: connected ? 'done' : connecting ? 'connecting' : 'todo',
       // When it connects, as its row on Tools says ("Connecting today"); without a date, that it's under way.
       note: connecting ? setupDue(ctx.data, STORE) ?? 'Being connected' : null, optional: false,

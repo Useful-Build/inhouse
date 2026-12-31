@@ -35,8 +35,8 @@ export class HttpAgentWrites extends HttpAgentReads {
   // ---------- writes ----------
 
   /** A write that never reached the server (the client's own check refused it): nothing changed, the person is told. */
-  protected refuseLocal<T = void>(code: AgentErrorCode, text: string, reason?: ErrorReason): Promise<T> {
-    return guard(Promise.reject<T>(this.fail(new AgentError(code, text, reason ? { reason } : {}))))
+  protected refuseLocal<T = void>(code: AgentErrorCode, text: string, reason?: ErrorReason, quiet = false): Promise<T> {
+    return guard(Promise.reject<T>(this.fail(new AgentError(code, text, reason ? { reason } : {}), quiet)))
   }
 
   /**
@@ -65,6 +65,8 @@ export class HttpAgentWrites extends HttpAgentReads {
     undo: (now: Slices, before: Slices, others: boolean) => Slices
     onConflict?: (s: Slices, current: Record<string, unknown> | null, others: boolean) => Slices
     after?: () => Promise<void>
+    /** The caller tells the person about a refusal itself. */
+    quiet?: boolean
   }): Promise<void> {
     const before = this.s
     this.commit(o.apply(before))
@@ -109,7 +111,7 @@ export class HttpAgentWrites extends HttpAgentReads {
         // Queued behind another write, it found that one's change on screen, not what the server has: the list is read again.
         if (prior && w) w.dirty = true
         this.commit(err.current !== undefined && o.onConflict ? o.onConflict(undone, err.current, others()) : undone)
-        throw this.fail(err)
+        throw this.fail(err, o.quiet)
       } finally {
         finished()
         // A read of this list was given up on (or taken as it came) while writes were on their way: the last one reads it
@@ -252,9 +254,10 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
 
   private seq = 0
-  inviteMember = this.needs((k, input: Parameters<AgentClient['inviteMember']>[0]): Promise<void> => {
+  inviteMember = this.needs((k, input: Parameters<AgentClient['inviteMember']>[0], opts?: Parameters<AgentClient['inviteMember']>[1]): Promise<void> => {
+    const quiet = opts?.quiet === true
     const body = k.BODIES.invite.safeParse(input)
-    if (!body.success) return this.refuseLocal('invalid', 'Check the name and the email.')
+    if (!body.success) return this.refuseLocal('invalid', 'Check the name and the email.', undefined, quiet)
     const temp: MemberRecord = { id: `m_pending_${++this.seq}`, name: body.data.name, email: body.data.email.trim().toLowerCase(), title: body.data.title ?? null, role: body.data.role, status: 'invited', photo: null, rev: 1 }
     return this.write({
       apply: s => ({ ...s, members: [...s.members, temp] }),
@@ -262,6 +265,7 @@ export class HttpAgentWrites extends HttpAgentReads {
       // A person invited again keeps their old row: the answer replaces it, and the placeholder goes.
       done: (s, m) => { this.confirmMember(m); return { ...s, members: replaceById(s.members.filter(x => x.id !== temp.id), m) } },
       undo: s => ({ ...s, members: s.members.filter(x => x.id !== temp.id) }),
+      quiet,
     })
   })
 
