@@ -90,9 +90,9 @@ test('S3: You choose where the morning summary goes, and what your agent may cha
 
   await page.evaluate(() => { location.hash = '#/settings/team-ceiling' })
   await expect(page.getByRole('heading', { level: 1, name: 'Shopify', exact: true })).toBeVisible()
-  await main(page).getByRole('button', { name: 'Show all 19', exact: true }).click()
+  await main(page).getByRole('button', { name: 'Show all 24', exact: true }).click()
   const changes = main(page).locator('[data-permission-group="write"]')
-  await expect(changes.getByRole('listitem')).toHaveCount(19)
+  await expect(changes.getByRole('listitem')).toHaveCount(24)
   for (const action of ['Stop overselling', 'Allow overselling', 'Pause selling', 'Resume selling', 'Hold orders', 'Release order holds']) {
     await expect(changes.getByRole('radiogroup', { name: `Permission for ${action}`, exact: true })).toBeVisible()
   }

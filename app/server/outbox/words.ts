@@ -360,6 +360,20 @@ const REFUSED: Readonly<Record<SettingRefusal, { why: string; agent: string }>> 
   code_missing: { why: 'Shopify has no such discount code now.', agent: 'Tell the person.' },
   code_ended: { why: 'The code had already ended in Shopify.', agent: NOTHING_LEFT },
   code_shared: { why: 'The code is one of several on the same discount, and Shopify can only end them all together.', agent: 'Tell the person: it has to be done in Shopify.' },
+  return_not_found: { why: 'The order has no return with that name in Shopify.', agent: 'Read the order’s returns again and use the name one of them has.' },
+  return_status: { why: 'The return isn’t at a step in Shopify where this can be done. A request can be answered only while it waits for an answer, and a return can be processed only once it’s approved and while Shopify still takes its items.', agent: 'Read the return again and tell the person where it stands. A closed return with items left may have to be reopened in Shopify first.' },
+  return_units: { why: 'What’s left to process on this return in Shopify isn’t what this was approved for.', agent: 'Read the return again and propose it with the units it has left now.' },
+  third_party_ships: { why: 'A fulfillment service ships this, so it marks it shipped and sets the tracking itself. Inhouse only does that for what you ship yourself.', agent: 'Tell the person that, and don’t try it again.' },
+  cannot_ship: { why: 'Shopify doesn’t let what’s left of this order be marked shipped now. It may be on hold or scheduled for later.', agent: 'Read the order again and tell the person what holds it back.' },
+  nothing_to_ship: { why: 'The order has nothing left to ship in Shopify.', agent: 'Tell the person that.' },
+  several_locations: { why: 'What’s left of this order ships from more than one location, and Inhouse marks one shipment at a time. It has to be marked shipped in Shopify.', agent: 'Tell the person that, and don’t try it again.' },
+  not_shipped: { why: 'The order has no shipment in Shopify yet, so there’s nothing to put tracking on.', agent: 'Tell the person. If it has shipped, propose marking it shipped with the tracking instead.' },
+  tracking_not_found: { why: 'No shipment on this order has the tracking number that was to be replaced.', agent: 'Read the order again and use the number its shipment has now.' },
+  which_tracking: { why: 'It isn’t clear which shipment or tracking number on this order is meant.', agent: 'Read the order again. Name the number to replace, or tell the person it has to be done in Shopify.' },
+  restocked_by_refund: { why: 'A refund on this order already put units of an item in this return back in stock. Processing it here may add them a second time.', agent: 'Tell the person. If those were this return’s units, it has to be processed in Shopify without restocking. Don’t try it again.' },
+  refunds_uncounted: { why: 'This return can’t be checked from here. The order’s refunds are more than Inhouse reads, so it can’t tell whether these units are back in stock already. It has to be processed in Shopify.', agent: 'Tell the person to process this return in Shopify. Don’t try it again.' },
+  return_closed: { why: 'Shopify didn’t take this. The return is closed there, so it may need reopening in Shopify first.', agent: 'Tell the person this return may need reopening in Shopify first. Don’t try it again until they say it was reopened.' },
+  shipped_without_tracking: { why: 'The order is already marked shipped in Shopify, without this tracking number. Nothing was changed.', agent: 'Tell the person. To put the number on it, propose shopify_fulfillment_update_tracking, which can also ask Shopify to email the customer.' },
 }
 
 /**

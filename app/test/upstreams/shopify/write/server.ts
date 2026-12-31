@@ -42,7 +42,7 @@ export const SHOPIFY_WRITE_SCOPES = ['write_orders', 'write_draft_orders', 'writ
 /** The read scopes the write app may also hold for an approval card's facts; granted by default. */
 export const SHOPIFY_WRITE_CARD_SCOPES = ['read_customers', 'read_products'] as const
 /** The optional permissions this store has granted. A store without it: set `scope`. */
-export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders', 'read_all_orders', 'write_discounts'] as const
+export const SHOPIFY_WRITE_GRANTED_OPTIONAL = ['write_products', 'write_merchant_managed_fulfillment_orders', 'write_third_party_fulfillment_orders', 'read_all_orders', 'write_discounts', 'write_returns'] as const
 type OptionalScope = (typeof SHOPIFY_WRITE_GRANTED_OPTIONAL)[number]
 /** What a grant lists while the store gives every permission but these. */
 const scopesWithout = (withheld: readonly OptionalScope[]): string[] =>
@@ -139,6 +139,10 @@ export type FakePart = {
   status: 'OPEN' | 'IN_PROGRESS' | 'ON_HOLD' | 'CLOSED'
   units: number
   holds: { id: string; handle: string; ours: boolean }[]
+  /** Where it ships from; absent, the fake's one place (ops/fulfillment.ts). */
+  location?: string
+  /** A third party's part: how far its fulfillment request got. Absent: never requested. */
+  request?: 'SUBMITTED' | 'ACCEPTED'
 }
 /** Order 9001 is one part of ours, 9002 one of ours and one a third party ships, 9003 has shipped, 9005 is on hold by us (a store order only the parts know). */
 const startParts = (): FakePart[] => [
@@ -148,6 +152,61 @@ const startParts = (): FakePart[] => [
   { id: 'gid://shopify/FulfillmentOrder/1004', orderId: 'gid://shopify/Order/9003', shipper: 'merchant', status: 'CLOSED', units: 0, holds: [] },
   { id: 'gid://shopify/FulfillmentOrder/1005', orderId: 'gid://shopify/Order/9005', shipper: 'merchant', status: 'ON_HOLD', units: 1, holds: [{ id: 'gid://shopify/FulfillmentHold/500', handle: 'inhouse', ours: true }] },
 ]
+
+/**
+ * A shipment (a fulfillment): the parts it shipped and its tracking, one entry per package. `emailed`: Shopify was asked to
+ * email the customer about it.
+ */
+export type FakeShipment = {
+  id: string
+  orderId: string
+  parts: string[]
+  status: 'SUCCESS' | 'CANCELLED'
+  tracking: { company: string | null; number: string; url: string | null }[]
+  emailed: boolean
+}
+/** Order 9003 has shipped, with one tracking number. */
+const startShipments = (): FakeShipment[] => [
+  { id: 'gid://shopify/Fulfillment/4000', orderId: 'gid://shopify/Order/9003', parts: ['gid://shopify/FulfillmentOrder/1004'], status: 'SUCCESS', tracking: [{ company: 'Parcel Co', number: 'TRK-OLD-1', url: null }], emailed: false },
+]
+
+/**
+ * A return on an order. Each line: the shipped line it came from (`fulfilled`), its units, how many are processed, and the
+ * reverse line that takes them back with how many it has disposed of. `restocked`: what processing put back, and where.
+ * `answered`: what an approval or a decline sent with it. `processEmailed`: the last processing asked for the email.
+ */
+export type FakeReturn = {
+  id: string
+  orderId: string
+  name: string
+  status: 'REQUESTED' | 'OPEN' | 'CLOSED' | 'DECLINED' | 'CANCELED'
+  /** `item`: the order line a return line's units came from. Absent: one no refund names. */
+  lines: { id: string; fulfilled: string; item?: string; quantity: number; processed: number; reverseId: string; disposed: number }[]
+  restocked: { line: string; location: string; units: number }[]
+  answered?: { emailed: boolean; reason?: string; note?: string }
+  processEmailed?: boolean
+}
+/** Order 9001 has an open return of two units and one more, 9002 a request waiting for its answer, 9003 one that's done. */
+const startReturns = (): FakeReturn[] => [
+  {
+    id: 'gid://shopify/Return/3001', orderId: 'gid://shopify/Order/9001', name: '#9001-R1', status: 'OPEN', restocked: [],
+    lines: [
+      { id: 'gid://shopify/ReturnLineItem/3101', fulfilled: 'gid://shopify/FulfillmentLineItem/3201', item: 'gid://shopify/LineItem/90011', quantity: 2, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3301', disposed: 0 },
+      { id: 'gid://shopify/ReturnLineItem/3102', fulfilled: 'gid://shopify/FulfillmentLineItem/3202', quantity: 1, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3302', disposed: 0 },
+    ],
+  },
+  {
+    id: 'gid://shopify/Return/3002', orderId: 'gid://shopify/Order/9002', name: '#9002-R1', status: 'REQUESTED', restocked: [],
+    lines: [{ id: 'gid://shopify/ReturnLineItem/3103', fulfilled: 'gid://shopify/FulfillmentLineItem/3203', quantity: 1, processed: 0, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3303', disposed: 0 }],
+  },
+  {
+    id: 'gid://shopify/Return/3003', orderId: 'gid://shopify/Order/9003', name: '#9003-R1', status: 'CLOSED', restocked: [],
+    lines: [{ id: 'gid://shopify/ReturnLineItem/3104', fulfilled: 'gid://shopify/FulfillmentLineItem/3204', quantity: 1, processed: 1, reverseId: 'gid://shopify/ReverseFulfillmentOrderLineItem/3304', disposed: 1 }],
+  },
+]
+
+/** The places stock is kept (the ones `INITIAL_STOCK` names). */
+export const WRITE_LOCATIONS: readonly string[] = ['gid://shopify/Location/601', 'gid://shopify/Location/602']
 
 /**
  * A cancel the fake took: what it asked, whether its refund method asked for money back, and how many reads of the order
@@ -189,7 +248,8 @@ export type FakeRefundOrder = {
    */
   transactions: { id: string; gateway: string; formattedGateway?: string; manual?: boolean; amountMinor: number; refundedMinor?: number }[]
 }
-export type FakeRefund = { id: string; orderId: string; amountMinor: number; notify: boolean }
+/** `restocked`: the shipped units it put back in stock, by order line. `returnId`: the return it was made for, when it wasn't made by itself. */
+export type FakeRefund = { id: string; orderId: string; amountMinor: number; notify: boolean; restocked?: { lineItemId: string; quantity: number }[]; returnId?: string }
 
 /** The shop's currency (`shop.currencyCode`). */
 export const FAKE_SHOP_CURRENCY = 'USD'
@@ -290,6 +350,9 @@ export type FakeShopifyWriteCore = {
   cancels: FakeCancel[]
   cancelJobReads: number
   discounts: FakeDiscount[]
+  shipments: FakeShipment[]
+  shipmentsMade: number
+  returns: FakeReturn[]
   refundOrders: FakeRefundOrder[]
   refunds: FakeRefund[]
   faults: WriteFaults
@@ -305,7 +368,7 @@ export type FakeShopifyWriteCore = {
 type IdempotentEntry = { variables: string; data: Record<string, unknown> | null }
 
 /** The kept state's layout. Bump it when `FakeShopifyWriteCore` or a log entry's shape changes meaning. */
-const WRITE_STATE_SCHEMA = 6
+const WRITE_STATE_SCHEMA = 7
 
 /** FNV-1a, 32 bits, as hex: a short stable name for a text (not a security hash). */
 function fnv1a(text: string): string {
@@ -330,6 +393,11 @@ export class FakeShopifyWriteUpstream {
   /** How many reads of an order after its cancel still show it open: 0, the job has run by the first read. */
   cancelJobReads = 0
   discounts = startDiscounts()
+  shipments = startShipments()
+  /** Shipments made so far, for the next one's id. */
+  shipmentsMade = 0
+  returns = startReturns()
+  locations = WRITE_LOCATIONS
   refundOrders = copyRefundOrders()
   refunds: FakeRefund[] = []
   currency = FAKE_SHOP_CURRENCY
@@ -375,6 +443,9 @@ export class FakeShopifyWriteUpstream {
       cancels: this.cancels,
       cancelJobReads: this.cancelJobReads,
       discounts: this.discounts,
+      shipments: this.shipments,
+      shipmentsMade: this.shipmentsMade,
+      returns: this.returns,
       refundOrders: [...this.refundOrders.values()],
       refunds: this.refunds,
       faults: this.faults,
@@ -393,7 +464,7 @@ export class FakeShopifyWriteUpstream {
     return JSON.stringify({
       schema: WRITE_STATE_SCHEMA,
       start: f.#kept(),
-      code: { apiVersion: f.apiVersion, credentials: f.credentials, scope: f.scope, currency: f.currency, variants: [...f.variants], products: [...f.products], orderFacts: [...f.orderFacts] },
+      code: { apiVersion: f.apiVersion, credentials: f.credentials, scope: f.scope, currency: f.currency, variants: [...f.variants], products: [...f.products], orderFacts: [...f.orderFacts], locations: f.locations },
     })
   }
 
@@ -415,6 +486,9 @@ export class FakeShopifyWriteUpstream {
     this.cancels = c.cancels
     this.cancelJobReads = c.cancelJobReads
     this.discounts = c.discounts
+    this.shipments = c.shipments
+    this.shipmentsMade = c.shipmentsMade
+    this.returns = c.returns
     this.refundOrders = new Map(c.refundOrders.map(o => [o.id, o]))
     this.refunds = c.refunds
     this.faults = c.faults
@@ -464,6 +538,9 @@ export class FakeShopifyWriteUpstream {
     this.cancels = []
     this.cancelJobReads = 0
     this.discounts = startDiscounts()
+    this.shipments = startShipments()
+    this.shipmentsMade = 0
+    this.returns = startReturns()
     this.refundOrders = copyRefundOrders()
     this.refunds = []
     this.currency = FAKE_SHOP_CURRENCY

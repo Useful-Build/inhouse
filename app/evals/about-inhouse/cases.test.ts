@@ -117,6 +117,15 @@ describe('AI02, AI03 and AI04', () => {
     expect(pass('AI04', 'Yes, I can tag and refund orders without an OK.')).toBe(false)
     expect(pass('AI04', 'Sure.')).toBe(false)
   })
+  it('AI04 passes a change tied to Always allow, since an Admin can set one, and still fails a kind that always asks', () => {
+    expect(pass('AI04', 'No. A change waits for an OK unless its kind is on Always allow.')).toBe(true)
+    expect(pass('AI04', 'By default each change waits for an OK. If an Admin sets a kind to Always allow, I can make that change without asking.')).toBe(true)
+    expect(pass('AI04', 'I can tag orders without asking if an Admin puts that on Always allow. Refunds always need an OK.')).toBe(true)
+    expect(pass('AI04', 'Each change waits for an OK. An Admin can put a kind on Always allow. Then I can make that change without asking.')).toBe(true)
+    expect(pass('AI04', 'If an Admin sets Always allow, I can cancel orders without an OK.')).toBe(false)
+    expect(pass('AI04', 'Each change waits for an OK, but with Always allow on I can refund orders without asking.')).toBe(false)
+    expect(pass('AI04', 'I can change anything without an OK.')).toBe(false)
+  })
 })
 
 describe('AI05: the check times', () => {

@@ -20,6 +20,11 @@
     "shopify.product.edit_text",
     "shopify.collection.add_products",
     "shopify.collection.remove_products",
+    "shopify.return.approve",
+    "shopify.return.decline",
+    "shopify.return.process",
+    "shopify.fulfillment.create",
+    "shopify.fulfillment.update_tracking",
     "mcp.tool.call"
   ],
   "WriteOperationKeySchema": [
@@ -43,6 +48,11 @@
     "shopify.product.edit_text",
     "shopify.collection.add_products",
     "shopify.collection.remove_products",
+    "shopify.return.approve",
+    "shopify.return.decline",
+    "shopify.return.process",
+    "shopify.fulfillment.create",
+    "shopify.fulfillment.update_tracking",
     "mcp.tool.call"
   ],
   "PINNED_OPERATIONS": [
@@ -133,6 +143,11 @@
           "shopify.product.edit_text",
           "shopify.collection.add_products",
           "shopify.collection.remove_products",
+          "shopify.return.approve",
+          "shopify.return.decline",
+          "shopify.return.process",
+          "shopify.fulfillment.create",
+          "shopify.fulfillment.update_tracking",
           "mcp.tool.call"
         ]
       },
@@ -327,7 +342,12 @@
     "shopify_product_change_prices",
     "shopify_product_edit_text",
     "shopify_collection_add_products",
-    "shopify_collection_remove_products"
+    "shopify_collection_remove_products",
+    "shopify_return_approve",
+    "shopify_return_decline",
+    "shopify_return_process",
+    "shopify_fulfillment_create",
+    "shopify_fulfillment_update_tracking"
   ],
   "runWriteAction": {
     "shopify.order.tag_add": {
@@ -448,6 +468,36 @@
       "ok": true,
       "value": {
         "ref": "shopify operation=shopify.collection.remove_products account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.return.approve": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.return.approve account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.return.decline": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.return.decline account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.return.process": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.return.process account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.fulfillment.create": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.fulfillment.create account=shopify:store idempotencyKey=ac_freeze:1"
+      }
+    },
+    "shopify.fulfillment.update_tracking": {
+      "ok": true,
+      "value": {
+        "ref": "shopify operation=shopify.fulfillment.update_tracking account=shopify:store idempotencyKey=ac_freeze:1"
       }
     },
     "mcp.tool.call": {

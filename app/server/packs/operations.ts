@@ -12,7 +12,9 @@ import { shopifyOrderHold, shopifyOrderReleaseHold } from './ecommerce-shopify/o
 import { shopifyOrderTagAdd } from './ecommerce-shopify/operations/shopify-order-tag-add.ts'
 import { shopifyOrderTagRemove } from './ecommerce-shopify/operations/shopify-order-tag-remove.ts'
 import { shopifyAllowOverselling, shopifyPauseSelling, shopifyResumeSelling, shopifyStopOverselling } from './ecommerce-shopify/operations/shopify-product.ts'
+import { shopifyFulfillmentCreate, shopifyTrackingUpdate } from './ecommerce-shopify/operations/shopify-fulfillment.ts'
 import { shopifyRefundCreate } from './ecommerce-shopify/operations/shopify-refund-create.ts'
+import { shopifyReturnApprove, shopifyReturnDecline, shopifyReturnProcess } from './ecommerce-shopify/operations/shopify-returns.ts'
 
 export const PACK_OPERATIONS: readonly OperationEntry[] = [
   shopifyOrderTagAdd,
@@ -34,4 +36,9 @@ export const PACK_OPERATIONS: readonly OperationEntry[] = [
   shopifyEditText,
   shopifyCollectionAdd,
   shopifyCollectionRemove,
+  shopifyReturnApprove,
+  shopifyReturnDecline,
+  shopifyReturnProcess,
+  shopifyFulfillmentCreate,
+  shopifyTrackingUpdate,
 ]

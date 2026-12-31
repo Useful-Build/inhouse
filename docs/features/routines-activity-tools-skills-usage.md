@@ -664,9 +664,9 @@ Tools: Shopify's page lists each tool (route 152)
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
             Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
             Permissions: groups "Reads
-            11" and "Changes 19" (the first 6 until "Show all 19"), one row `[data-ability=<key>]` for each of the eleven
+            11" and "Changes 24" (the first 6 until "Show all 24"), one row `[data-ability=<key>]` for each of the eleven
             reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`, `inventory_levels_get`, `product_get`, `collections_search`, `collection_get`, `discounts_search`, `refunds_search`,
-            `returns_search`) and each of the nineteen writes (`shopify.order.tag_add` and the others on the ceiling:
+            `returns_search`) and each of the twenty-four writes (`shopify.order.tag_add` and the others on the ceiling:
             title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
             {title}"). An
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
@@ -683,9 +683,10 @@ Tools: Shopify's page lists each tool (route 152)
             included, up to its daily limit; more at once than its limit still asks. It's a permission the brand holds on
             every scope of that change (`server/permissions/grants.ts` `workspaceAlwaysStmts`), so it isn't listed on
             Auto-approvals; it stays when a limit changes, and ends with Ask first, Block or a store connected anew. Six can
-            take it: add and remove order tags, create draft orders, add stock, stop and allow overselling. The other thirteen
+            take it: add and remove order tags, create draft orders, add stock, stop and allow overselling. The other eighteen
             always ask (refunds, cancelling an order, removing stock, pausing and resuming selling, holding an order and releasing
-            it, creating and ending a discount code, changing prices and product text, adding to and removing from collections): their
+            it, creating and ending a discount code, changing prices and product text, adding to and removing from collections,
+            answering and processing returns, marking an order shipped and its tracking): their
             Always allow is held back with why ("It moves money and it reaches a customer, so it always asks"), by the
             operation's effects, which the server checks when it's set (400) and `decideCore` before any permission. Blocking
             asks first ("Block "{title}"?") and then says "{title} is blocked.", with no Undo (the auto-approvals under it are
@@ -700,7 +701,7 @@ Tools: Shopify's page lists each tool (route 152)
             Member reads it); route 151 still refuses a Member; a stale change shows the row as it is now;
             a page whose login ended says "Shopify's sign-in ended" with an Admin's "Sign in again", and never claims
             the agent can read it
-  Covered:  e2e/pages-polish.spec.ts (both tabs, the nineteen rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
+  Covered:  e2e/pages-polish.spec.ts (both tabs, the twenty-four rows, an Admin's levels one by one and as a group with their confirms, the limits' form, a
             Member's read-only view; the demo), e2e/pages-polish-checks.ts and e2e/data-states.spec.ts (paused,
             resumed), e2e/api/ceiling.spec.ts (route 152 for a Member and an Admin, an Admin's switch and
             Always allow read back, a Member's refused, and one that always asks refused),

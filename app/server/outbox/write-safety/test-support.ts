@@ -817,6 +817,11 @@ const M3_CEILING: Record<CeilingOperationKey, { perDayMax: number; unitsMax: num
   'shopify.product.edit_text': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'shopify.collection.add_products': { perDayMax: 50, unitsMax: 50, bulkThreshold: 5, batchMax: 6 },
   'shopify.collection.remove_products': { perDayMax: 50, unitsMax: 50, bulkThreshold: 5, batchMax: 6 },
+  'shopify.return.approve': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.return.decline': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.return.process': { perDayMax: 1_000, unitsMax: 500, bulkThreshold: 5, batchMax: 6 },
+  'shopify.fulfillment.create': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
+  'shopify.fulfillment.update_tracking': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 6 },
   'slack.channel.post': { perDayMax: 50, unitsMax: 1, bulkThreshold: 5, batchMax: 500 },
 }
 
@@ -1003,6 +1008,13 @@ function storeDiffers(sent: Sent, want: { operation: WriteOperationKey; args: Re
     case 'shopify.discount.create':
     case 'shopify.discount.end':
       return 'a discount code no step asks for'
+    case 'shopify.return.approve':
+    case 'shopify.return.decline':
+    case 'shopify.return.process':
+      return 'a return change no step asks for'
+    case 'shopify.fulfillment.create':
+    case 'shopify.fulfillment.update_tracking':
+      return 'a shipment no step asks for'
     case 'slack.channel.post':
       return 'a Shopify write for a post'
     case 'mcp.tool.call':

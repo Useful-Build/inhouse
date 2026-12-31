@@ -65,6 +65,7 @@ const CUSTOM_WORDS: Readonly<Record<string, string>> = {
   'Each variant once': 'isn’t valid: each variant once',
   'Each line once': 'isn’t valid: each line once',
   'Not a currency': 'isn’t valid: not a currency',
+  'Not a link': 'isn’t valid: not a link',
   'Refund at least one line or the shipping': 'isn’t valid: refund at least one line or the shipping',
   'Nothing to restock': 'isn’t valid: nothing to restock',
   'It ends after it starts': 'isn’t valid: it ends after it starts',

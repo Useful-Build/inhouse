@@ -452,6 +452,11 @@ const validArgs = {
   'shopify.product.edit_text': { productId: 'gid://shopify/Product/5', title: { from: 'Mug', to: 'Tall mug' } },
   'shopify.collection.add_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
   'shopify.collection.remove_products': { collectionId: 'gid://shopify/Collection/3', productIds: ['gid://shopify/Product/5'] },
+  'shopify.return.approve': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1' },
+  'shopify.return.decline': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1', reason: 'final_sale' },
+  'shopify.return.process': { orderId: 'gid://shopify/Order/42', returnName: '#42-R1', locationId: 'gid://shopify/Location/6', units: 1 },
+  'shopify.fulfillment.create': { orderId: 'gid://shopify/Order/42' },
+  'shopify.fulfillment.update_tracking': { orderId: 'gid://shopify/Order/42', tracking: { number: 'TRK1' } },
   // The server sets `connection` and `tool` (egress/actions.ts); the model's own are `arguments`.
   'mcp.tool.call': { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'hi' } },
   'purchase_order.create': { supplier: 'Kestrel Supply', currency: 'USD', expectedOn: '2027-01-15', lines: [{ variantId: 'gid://shopify/ProductVariant/7', sku: null, title: 'Mug', quantity: 1, unitCost: 1 }] },

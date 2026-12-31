@@ -54,6 +54,12 @@ const ARGS: Record<ShopifyKey, unknown> = {
   'shopify.product.edit_text': { productId: PRODUCT(5001), title: { from: 'Linen shirt', to: 'Relaxed linen shirt' } },
   'shopify.collection.add_products': { collectionId: 'gid://shopify/Collection/301', productIds: [PRODUCT(5003)] },
   'shopify.collection.remove_products': { collectionId: 'gid://shopify/Collection/301', productIds: [PRODUCT(5001)] },
+  'shopify.return.approve': { orderId: ORDER(9002), returnName: '#9002-R1' },
+  'shopify.return.decline': { orderId: ORDER(9002), returnName: '#9002-R1', reason: 'final_sale' },
+  'shopify.return.process': { orderId: ORDER(9001), returnName: '#9001-R1', locationId: 'gid://shopify/Location/601', units: 3 },
+  'shopify.fulfillment.create': { orderId: ORDER(9001) },
+  // `replaces` keeps its shape apart from marking shipped, which takes an order and a tracking number too.
+  'shopify.fulfillment.update_tracking': { orderId: ORDER(9003), tracking: { number: 'TRK-NEW-2' }, replaces: 'TRK-OLD-1' },
 }
 const KEYS = Object.keys(ARGS) as ShopifyKey[]
 /**
@@ -66,6 +72,7 @@ const REQUESTS: Partial<Record<ShopifyKey, number>> = {
   'shopify.product.change_prices': 2, 'shopify.product.edit_text': 2,
   // A collection's change is read back once more after the send.
   'shopify.collection.add_products': 3, 'shopify.collection.remove_products': 3,
+  'shopify.return.approve': 2, 'shopify.return.decline': 2, 'shopify.return.process': 2, 'shopify.fulfillment.create': 2, 'shopify.fulfillment.update_tracking': 2,
 }
 
 const req = (operation: ShopifyKey, args: unknown = ARGS[operation], overrides: Partial<WriteRequest> = {}): WriteRequest => ({
@@ -109,7 +116,7 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
   /** Write requests that reached the GraphQL endpoint (the token grant isn't one). */
   const graphql = () => fake.requests.filter(q => q.path.endsWith('/graphql.json'))
   /** Everything an operation can change in the fake store. */
-  const snapshot = () => JSON.stringify({ orders: [...fake.orders.values()], drafts: fake.drafts, stock: [...fake.stock], refunds: fake.refunds, refundOrders: [...fake.refundOrders.values()], products: [...fake.selling.products], variants: [...fake.selling.variants], collections: [...fake.selling.collections], jobs: fake.selling.jobs, parts: fake.parts })
+  const snapshot = () => JSON.stringify({ orders: [...fake.orders.values()], drafts: fake.drafts, stock: [...fake.stock], refunds: fake.refunds, refundOrders: [...fake.refundOrders.values()], products: [...fake.selling.products], variants: [...fake.selling.variants], collections: [...fake.selling.collections], jobs: fake.selling.jobs, parts: fake.parts, returns: fake.returns, shipments: fake.shipments })
   return { fake, run, graphql, snapshot }
 }
 

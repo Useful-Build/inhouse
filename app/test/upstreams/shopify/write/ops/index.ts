@@ -6,11 +6,13 @@ import {
 } from './catalog.js'
 import { fakeDiscountByCode, fakeDiscountCreate, fakeDiscountEnd } from './discount.js'
 import { fakeDraftOrderCreate } from './draft-order-create.js'
+import { fakeFulfillmentCreate, fakeOrderShipments, fakeOrderShipping, fakeTrackingUpdate } from './fulfillment.js'
 import { fakeInventoryReduce, fakeInventoryRestock } from './inventory.js'
 import { fakeOrderCancel, fakeOrderCancelState } from './order-cancel.js'
 import { fakeOrderHold, fakeOrderParts, fakeOrderReleaseHold } from './order-hold.js'
 import { fakeAllowOverselling, fakePauseSelling, fakeProductStatus, fakeResumeSelling, fakeStopOverselling, fakeVariantPolicy } from './product.js'
 import { fakeRefundCreate, fakeRefundSuggestion, fakeShopCurrency } from './refund.js'
+import { fakeOrderReturnLines, fakeOrderReturns, fakeReturnApprove, fakeReturnDecline, fakeReturnProcess } from './returns.js'
 import { fakeOrderTagAdd, fakeOrderTagRemove } from './tags.js'
 import type { FakeWriteOp } from './types.js'
 
@@ -48,6 +50,15 @@ const OPS = [
   fakeCollectionJob, // a query
   fakeAddToCollection,
   fakeRemoveFromCollection,
+  fakeOrderReturns, // a query
+  fakeReturnApprove,
+  fakeReturnDecline,
+  fakeOrderReturnLines, // a query
+  fakeReturnProcess,
+  fakeOrderShipping, // a query
+  fakeFulfillmentCreate,
+  fakeOrderShipments, // a query
+  fakeTrackingUpdate,
 ] as const
 
 /** The operation keys the fake answers (and keys its faults and call log by). */

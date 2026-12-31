@@ -32,6 +32,11 @@ export const SHOPIFY_WRITE_HANDLERS: { readonly [K in ShopifyWriteKey]: PackWrit
   'shopify.product.edit_text': viaWriteSignIn('shopify.product.edit_text'),
   'shopify.collection.add_products': viaWriteSignIn('shopify.collection.add_products'),
   'shopify.collection.remove_products': viaWriteSignIn('shopify.collection.remove_products'),
+  'shopify.return.approve': viaWriteSignIn('shopify.return.approve'),
+  'shopify.return.decline': viaWriteSignIn('shopify.return.decline'),
+  'shopify.return.process': viaWriteSignIn('shopify.return.process'),
+  'shopify.fulfillment.create': viaWriteSignIn('shopify.fulfillment.create'),
+  'shopify.fulfillment.update_tracking': viaWriteSignIn('shopify.fulfillment.update_tracking'),
 }
 
 export const shopifyWriteSide: PackWriteSide = {
