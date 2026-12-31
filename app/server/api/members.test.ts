@@ -32,11 +32,12 @@ const json = async (r: Promise<Response>) => {
   return { status: res.status, body: (await res.json()) as Record<string, unknown> }
 }
 const invite = (body: unknown) => json(inviteMember(ctx(stores, as(), { method: 'POST', path: '/api/members/invites', body }).c))
-const role = (id: string, body: unknown) => json(changeMemberRole(ctx(stores, as(), { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body }).c))
 // The handler tells the BrandAgent after its batch, so it gets an env (a recording stand-in here), and a hub that holds
-// no connections (a removed member's own are registry.test.ts's).
+// no connections (a removed or demoted person's own are tool-connections' registry.test.ts's and demotion.test.ts's).
 const noConnections = { listConnections: async () => ({ ok: true, value: [] }) }
 const envOf = (agent: ReturnType<typeof recordingAgent>) => ({ ...agent.env, HUB_CONNECT: noConnections }) as unknown as Parameters<typeof removeMember>[0]['env']
+const role = (id: string, body: unknown) =>
+  json(changeMemberRole({ ...ctx(stores, as(), { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body }).c, env: envOf(recordingAgent()) }))
 const remove = (id: string, query: string, agent = recordingAgent()) =>
   json(removeMember({ ...ctx(stores, as(), { method: 'DELETE', path: `/api/members/${id}${query}`, params: { id } }).c, env: envOf(agent) }))
 const rev = async (id: string) => (await stores.members.get(id))!.rev
@@ -88,7 +89,7 @@ describe('a caller no longer an Admin (failure 6)', () => {
     const mark = await lastLineId(db)
     const forbidden = { status: 403, body: { error: { code: 'forbidden' } } }
     expect(await json(inviteMember(ctx(stores, p, { method: 'POST', path: '/api/members/invites', body: { name: 'New Example', email: `n-${uniq()}@example.test`, role: 'admin' } }).c))).toEqual(forbidden)
-    expect(await json(changeMemberRole(ctx(stores, p, { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body: { role: 'admin', ifRev: await rev(id) } }).c))).toEqual(forbidden)
+    expect(await json(changeMemberRole({ ...ctx(stores, p, { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body: { role: 'admin', ifRev: await rev(id) } }).c, env: envOf(agent) }))).toEqual(forbidden)
     expect(await json(removeMember({ ...ctx(stores, p, { method: 'DELETE', path: `/api/members/${id}?ifRev=${await rev(id)}`, params: { id } }).c, env: envOf(agent) }))).toEqual(forbidden)
     expect(await linesSince(db, mark)).toEqual([])
     expect(agent.calls).toEqual([])
@@ -113,7 +114,7 @@ describe('one Admin over another', () => {
     const p = personPrincipal(actor, 'admin')
     return {
       invite: (body: unknown) => json(inviteMember(ctx(stores, p, { method: 'POST', path: '/api/members/invites', body }).c)),
-      role: (id: string, body: unknown) => json(changeMemberRole(ctx(stores, p, { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body }).c)),
+      role: (id: string, body: unknown) => json(changeMemberRole({ ...ctx(stores, p, { method: 'PUT', path: `/api/members/${id}/role`, params: { id }, body }).c, env: envOf(recordingAgent()) })),
       remove: (id: string, ifRev: number) =>
         json(removeMember({ ...ctx(stores, p, { method: 'DELETE', path: `/api/members/${id}?ifRev=${ifRev}`, params: { id } }).c, env: envOf(recordingAgent()) })),
     }

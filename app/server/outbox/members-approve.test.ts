@@ -464,6 +464,32 @@ describe('a card made before the mark, and a role change, never strand a card (R
     expect((await rowOf(db, id))!.state).toBe('sent')
   })
 
+  it('a demoted Admin\'s cards on a connection of their own are withdrawn with the role change: no other admin can approve or send them', async () => {
+    await db.prepare(
+      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+       VALUES ('mcp:notes', 'notes', 'Notes desk', '', 'https', 'none', 'live', 1, 0, 0, 7, 3, 1, 'req_own', ?, 1)`,
+    ).bind(ADMIN).run()
+    try {
+      const waiting = await ask('mcp:notes', { asker: AN_ADMIN })
+      const approved = await ask('mcp:notes', { asker: AN_ADMIN })
+      expect(await port(T0 + 1).answer(AN_ADMIN, approved, { choice: 'approve', ifRev: 1 })).toMatchObject({ action: { state: 'approved' } })
+      const team = await ask('mcp:desk', { asker: AN_ADMIN })
+      await roleOf(ADMIN, 'member')
+      const hub = fakeHub(db, () => 'ok')
+      for (const id of [waiting, approved]) {
+        const now = (await rowOf(db, id))!
+        expect(now).toMatchObject({ state: 'withdrawn', approver_kind: 'person', lapsed_reason: 'account_changed' })
+        expect(await handedOver(id)).toEqual([])
+        expect(await port(T0 + 10).answer(ANOTHER_ADMIN, id, { choice: 'approve', ifRev: now.rev })).not.toHaveProperty('action')
+        await send(id, HOLD_OVER, hub.gateway)
+      }
+      expect(hub.calls).toEqual([])
+      expect(await rowOf(db, team)).toMatchObject({ state: 'waiting', approver_kind: 'admins' })
+    } finally {
+      await db.prepare("DELETE FROM tool_connections WHERE account_id = 'mcp:notes'").run()
+    }
+  })
+
   it('a demotion hands over only that person\'s waiting cards the mark doesn\'t cover, and nothing when it is refused', async () => {
     const theirs = await ask('mcp:desk', { asker: AN_ADMIN })
     const other = await ask('mcp:desk', { asker: ANOTHER_ADMIN })

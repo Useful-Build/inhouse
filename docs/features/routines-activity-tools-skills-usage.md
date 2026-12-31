@@ -1425,11 +1425,16 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             `owner` there. Removing a member (route 6) removes each personal connection they own the same way, as the
             removing Admin (revoked at the vendor where the hub can, a `connection.removed` line each); the hub's list
             says whose each is (one it can't read now goes when the copy names the member its owner), and a failure is
-            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. One left behind is
-            removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
+            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. Making an Admin a
+            Member (route 5) removes theirs the same way, since only an Admin may hold one: their waiting and approved
+            cards on those connections are withdrawn with the role change itself, never handed to the Admins, even while
+            the hub can't be reached; a team tool they connected stays, and its cards go to the Admins. It finishes for
+            an Admin who demotes themselves too, whose "Members can use changes" mark on it may stay behind: it covers
+            nothing, and a later connection of that name starts unmarked. One left behind is removed on the next Admin load of route C, after the answer: it checks every listed owner in one read
             (including a connection the hub listed but couldn't read now when the copy names the member its owner),
-            and removes any whose owner is removed (a Member's load, or an owner re-invited since, changes nothing);
-            its `connection.removed` line carries `retry: true` and reads as finishing a removed member's connection,
+            and removes any whose owner is removed or a Member (a Member's load, or an owner who is an Admin again,
+            changes nothing); its `connection.removed` line carries `retry: true` and reads as finishing one whose owner
+            left or is no longer an admin,
             and a retry that fails is logged again. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
             and audit lines still name it to Admins (decision 0033). The acting member (`server/routines/acting.ts`) is
             a chat's or job's own active person; a routine run's creator only while the routine is a live team routine,
@@ -1451,7 +1456,11 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             its owner only; the retry runs after the answer with the unreadable entries), server/db/tool-connections.test.ts
             (the owner's notice; unreadable entries; two removals at once write one line),
             server/api/tool-connections/registry.test.ts (route 161's flag; a removed member's go; one members read;
-            a leftover the hub lists unreadable), shared/audit-text.test.ts (the retry's words),
+            a leftover the hub lists unreadable), server/api/tool-connections/demotion.test.ts (a demoted Admin's go and
+            their cards are withdrawn, by another Admin and by themselves, and with the hub failing midway; a promotion
+            removes nothing),
+            server/outbox/members-approve.test.ts (no other Admin can approve or send a demoted Admin's own),
+            shared/audit-text.test.ts (the retry's words),
             server/db/connector-accounts.test.ts (the pause line off its index),
             src/screens/tools/connect/who-uses.test.ts,
             src/screens/tools/connect/flow.test.ts (personal slugs stay valid for names with no Latin letters or a leading digit),
@@ -1459,8 +1468,9 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
             drives Only me end to end; a personal
-            connection whose owner was removed before this change, or whose removal the hub refused at the time, stays
-            until an Admin removes it by id, and no screen lists it to anyone; Members connecting
+            connection whose removal the hub refused stays until the next Admin load of the Tools list, no screen
+            says so, and until then the demoted owner can still use it; the demo keeps a tool made there with Just me
+            when its owner is demoted; Members connecting
             their own tools comes with the Gmail build
 
 Tools: a tool connected by address (Stage 1 M4-U2a; mockup set 2, Wasim's picks 1A, 2 in 1A's layout and 3A; product
@@ -1774,8 +1784,7 @@ withdrawn in both views, its bell waiting notices follow, and its "members can u
   Gaps:     the tab isn't in the address (a reload opens Overview); skills say which built-in tools they use, not which
             connected ones, so "Skills that use it" shows only in the demo, and no connection carries questions to try; no
             routine or skill
-            records which connected tool it uses, so Remove's confirm can't count them; only an Admin removes (a Member
-            who owns a personal connection, an Admin demoted since, can't)
+            records which connected tool it uses, so Remove's confirm can't count them; only an Admin removes
             shows a logo on a connection (the demo's `act-tool-larkdesk` is invented and keeps initials; Ledgerline wears
             the demo's one fetched icon); a server's declared icon addresses are read from a handshake with no credential, so a
             server that answers nothing before sign-in gets a favicon, or the icon it hands over inline, only; the chat's step rows keep the neutral tile

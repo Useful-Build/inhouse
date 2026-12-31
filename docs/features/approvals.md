@@ -722,7 +722,8 @@ demo's Larkdesk ticket chat)
             Approve and No (still no Allow once or Always allow). Only `mcp.tool.call` reads the mark. The mark moved or
             removed hands each member's waiting card it no longer covers to the admins in the same write (a new rev;
             their Approve is a 403, the card reads "Waiting for an admin" with Withdraw, and it stays the admins' if the
-            mark comes back); a refund's card is handed over the same way when the Admin it waits on becomes a Member; a card made before the mark stays the admins'. Removed before the claim, the send is
+            mark comes back); a refund's card is handed over the same way when the Admin it waits on becomes a Member, while a card on that person's own
+            ("Just me") connection is withdrawn, never handed over; a card made before the mark stays the admins'. Removed before the claim, the send is
             stopped and the card waits again as the admins', lapsed `approver_not_allowed` ("The approver can no longer
             approve this, so it needs approval again."); any other lapse back to waiting (a Pause, a stale approval, a
             restore hold, a lowered limit) hands such a card over too, its notice still to the member who approved, and

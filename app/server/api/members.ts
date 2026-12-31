@@ -9,6 +9,8 @@ import { encodeCursor, readBody, readPage, readQuery, storesOf, writer } from '.
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { removeOwnedConnections } from './tool-connections/registry.ts'
+import type { WithdrawingCtx } from './tool-connections/kit.ts'
+import { tellActionChanged } from './actions.ts'
 import { safeError } from '../safe-error.ts'
 
 /** `GET /api/members?cursor&limit`: every person row with its status (removed ones too, for history), by id. */
@@ -33,14 +35,34 @@ const memberIdParam = (c: ApiCtx): string | null => {
   return id.success ? id.data : null
 }
 
-/** `PUT /api/members/:id/role` `{ role, ifRev }`. */
-export async function changeMemberRole(c: ApiCtx): Promise<Response> {
+/**
+ * The person's own ("Just me") tool connections go when they stop being an Admin: only an Admin may hold or manage one.
+ * The member change has committed, so a failure here can't fail it: it is logged, and the next Admin load of the tools
+ * list finishes it (`removeLeftConnections`).
+ */
+async function endOwnConnections(c: WithdrawingCtx, id: string): Promise<void> {
+  try {
+    await removeOwnedConnections(c, id)
+  } catch (err) {
+    console.error({ event: 'owned_connections_left', memberId: id, requestId: c.requestId, error: safeError(err) })
+  }
+}
+
+/**
+ * `PUT /api/members/:id/role` `{ role, ifRev }`. A demotion withdraws the person's cards on their own connections in the
+ * role change's batch, then removes those connections at the hub, as a removal does.
+ */
+export async function changeMemberRole(c: WithdrawingCtx): Promise<Response> {
   const id = memberIdParam(c)
   if (id === null) return apiError('not_found')
   const body = await readBody(c.request, RoleChangeInputSchema)
   if ('error' in body) return body.error
   const done = await storesOf(c).members.changeRole({ id, role: body.ok.role, ifRev: body.ok.ifRev }, writer(c))
-  if ('ok' in done) return apiJson(done.ok)
+  if ('ok' in done) {
+    for (const action of done.withdrawn) await tellActionChanged(c, action)
+    if (done.ok.role === 'member') await endOwnConnections(c, id)
+    return apiJson(done.ok)
+  }
   if ('conflict' in done) return apiError('conflict', { current: done.conflict })
   switch (done.refused) {
     case 'not_admin': return apiError('forbidden')
@@ -59,7 +81,7 @@ export async function changeMemberRole(c: ApiCtx): Promise<Response> {
  * BrandAgent hears of it (`onMemberRemoved`): their sockets close and their turns are fenced. A lost
  * call doesn't undo the removal: the object's authority sweep finds it in D1 within 5 minutes.
  */
-export async function removeMember(c: ApiCtx & { env: Pick<Env, 'BRAND_AGENT' | 'HUB_CONNECT'> }): Promise<Response> {
+export async function removeMember(c: WithdrawingCtx): Promise<Response> {
   const id = memberIdParam(c)
   if (id === null) return apiError('not_found')
   const query = readQuery(c.request, MemberRemoveQuerySchema)
@@ -74,12 +96,7 @@ export async function removeMember(c: ApiCtx & { env: Pick<Env, 'BRAND_AGENT' | 
     } catch (err) {
       console.error({ event: 'authority_call_lost', call: 'onMemberRemoved', requestId: c.requestId, error: err instanceof Error ? err.name : 'unknown' })
     }
-    // Their personal tool connections go with them. The removal has committed, so a failure here can't fail it.
-    try {
-      await removeOwnedConnections(c, id)
-    } catch (err) {
-      console.error({ event: 'owned_connections_left', memberId: id, requestId: c.requestId, error: safeError(err) })
-    }
+    await endOwnConnections(c, id)
     return apiJson(done.ok)
   }
   if ('conflict' in done) return apiError('conflict', { current: done.conflict })

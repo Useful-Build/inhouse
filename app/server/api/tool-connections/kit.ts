@@ -18,7 +18,7 @@ import type { HandlerEnv } from '../../routes.ts'
 export type ConnectionsGateway = Pick<ConnectGateway, 'prepareConnection' | 'getConnection' | 'updateConnection' | 'removeConnection' | 'listConnections'>
 
 export type ConnectionsCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT'> }
-/** Routes 169 and 171 (and 171's removed-member and read-the-list retries): they also nudge BrandAgent for the cards they withdraw. */
+/** Routes 169 and 171 (and 171's for a removed or demoted owner, and the read-the-list retry): they also nudge BrandAgent for the cards they withdraw. */
 export type WithdrawingCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_CONNECT' | 'BRAND_AGENT'> }
 
 /**

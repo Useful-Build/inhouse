@@ -778,11 +778,11 @@ describe('removing a member removes their personal connections, as route 171 doe
     err.mockRestore()
     const unreadable: ConnectionsGateway = { ...f.hub, listConnections: async () => ({ ok: true, value: [...f.held.keys()].map(accountId => ({ accountId, unreadable: 'upstream_unavailable' as const })) }) }
     const asked: string[] = []
-    const spyStores = { ...stores, members: { ...stores.members, get: async (id: string) => { asked.push(`get:${id}`); return stores.members.get(id) }, removedAmong: async (ids: readonly string[]) => { asked.push(`removedAmong:${ids.length}`); return stores.members.removedAmong(ids) } } }
+    const spyStores = { ...stores, members: { ...stores.members, get: async (id: string) => { asked.push(`get:${id}`); return stores.members.get(id) }, notAdminsAmong: async (ids: readonly string[]) => { asked.push(`notAdminsAmong:${ids.length}`); return stores.members.notAdminsAmong(ids) } } }
     const since = await lastLineId(db)
     const { c } = ctx(spyStores, firstAdmin, { method: 'GET', path: '/api/tools', nowMs: T })
     await removeLeftConnections({ ...c, env: { HUB_CONNECT: unreadable, BRAND_AGENT: noBrandAgent } } as unknown as Parameters<typeof removeLeftConnections>[0], [{ owner: mid(firstAdmin) }, { owner: mid(admin) }], [{ accountId: f.theirs, owner: f.leaverId }])
-    expect(asked).toEqual(['removedAmong:3'])
+    expect(asked).toEqual(['notAdminsAmong:3'])
     expect(f.held.has(f.theirs)).toBe(false)
     expect(await linesFor(since, f.theirs)).toEqual([['connection.removed', mid(firstAdmin), { accountId: f.theirs, revoked: true, retry: true }]])
   })

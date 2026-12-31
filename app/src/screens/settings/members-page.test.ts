@@ -1,7 +1,8 @@
 // The Members page, and what the pages beside it read. Ways it can fail:
 //  1. a member reads as anything but Admin or Member (an "Approver" label, a note about approval rules);
 //  2. a page reads a list it doesn't show, or shows one it never asked for;
-//  3. an invited person isn't marked on the Members list, or on what a Member reads of the team.
+//  3. an invited person isn't marked on the Members list, or on what a Member reads of the team;
+//  4. taking Admin away doesn't say that the person's own tools go with it.
 import { describe, expect, it, vi } from 'vitest'
 import { testEnv } from './testing/env'
 
@@ -34,6 +35,18 @@ describe('a member as text', () => {
     // The job title stands under the name; the role has a row of its own.
     expect(page('Head of Ops')).toEqual(['Admin', 'Head of Ops'])
     expect(page(null)).toEqual(['Admin', ''])
+  })
+})
+
+describe('taking Admin away asks first', () => {
+  it('says the tools connected for "Just me" go too, for yourself and for someone else; a promotion asks nothing', () => {
+    const data = agent.read()
+    const members = data.people.members.map(m => (m.name === 'Dana Kim' ? { ...m, role: 'admin' as const } : m))
+    const people = rows('team-members', env({ data: { ...data, people: { ...data.people, members } } }))
+    const ask = (name: string, to: string) => people.find(r => r.title === name)!.confirm?.(to)
+    expect(ask('Sam Mercer', 'Member')?.text).toContain('tools you connected for "Just me" are removed')
+    expect(ask('Dana Kim', 'Member')?.text).toContain('tools they connected for "Just me" are removed')
+    expect(ask('Dana Kim', 'Admin')).toBeNull()
   })
 })
 

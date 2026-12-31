@@ -207,7 +207,8 @@ Settings: Members
             emailed; a refused invite says why once: in the window, with what was typed kept, or as a toast
             that names the person if the window was closed meanwhile; a one-person team reads "1 person" under the title; the last active Admin's role is text, not a choice; a member is an Admin or a Member, never labelled "Approver", and the
             Members page says nothing about approval rules (Remove's question and a removed member's toast don't mention
-            them); removing Admin asks first; a wrong cap shows why and isn't saved; in the product every Admin is
+            them); removing Admin asks first and says the tools they connected for "Just me" are removed (in the product they go
+            with the role, see Tools: a personal connection); a wrong cap shows why and isn't saved; in the product every Admin is
             equal: an Admin invites an Admin, promotes, demotes and removes another Admin, each change with its one
             audit line, and the server refuses to demote or remove the last active Admin (409 `last_admin`, nothing
             written), and the person reads "There has to be at least one active Admin. Another Admin has to sign in
@@ -216,7 +217,7 @@ Settings: Members
   Covered:  e2e/page-details.spec.ts, e2e/edge-cases.spec.ts, e2e/cross-screen.spec.ts, server/api/members.test.ts,
             server/api/routes-wired.test.ts, e2e/api/members.spec.ts, src/agent/http/client.test.ts (a team of three
             pages, the last Admin's words), src/screens/settings/InviteDialog.test.ts (what the window and toast say, one
-            error for a refusal)
+            error for a refusal), src/screens/settings/members-page.test.ts (what the question says about "Just me" tools)
   Gaps:     Inhouse doesn't add the person to the brand's sign-in policy or email them: an Admin does both
 
 Settings: Notifications, and where Inhouse posts in Slack

@@ -319,7 +319,7 @@ export function auditText(
     case 'connection.tools_updated': return { what: `a connected tool updated ${plural(args.count, 'tool')}`, detail: connectorName(args.accountId) }
     case 'connection.removed':
       return {
-        what: args.retry ? 'finished removing a connected tool left by a removed member' : 'removed a connected tool',
+        what: args.retry ? 'finished removing a connected tool whose owner left or is no longer an admin' : 'removed a connected tool',
         detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its login wasn’t removed on the tool’s side, so remove the app there too`,
       }
   }

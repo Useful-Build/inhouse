@@ -13,6 +13,7 @@ import { photoUrl } from './photos.ts'
 import { revokeMemberGrantsStmts } from '../permissions/grants.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import { ADMINS_APPROVER } from '../outbox/card.ts'
+import { withdrawForRemovedConnection } from '../outbox/connection-removed.ts'
 import { BRAND_WRITER } from './settings.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import type { Stmt } from './sql.ts'
@@ -256,11 +257,11 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
       return r && memberRecord(r)
     },
 
-    /** Which of `ids` are removed people, in one read. */
-    async removedAmong(ids: readonly string[]): Promise<string[]> {
+    /** Which of `ids` may hold no connection of their own (removed people and Members), in one read. */
+    async notAdminsAmong(ids: readonly string[]): Promise<string[]> {
       if (ids.length === 0) return []
       const rows = await all<{ id: string }>(db, stmt(
-        `SELECT id FROM members WHERE kind = 'person' AND status = 'removed' AND id IN (${ids.map(() => '?').join(', ')})`, ...ids,
+        `SELECT id FROM members WHERE kind = 'person' AND (status = 'removed' OR role = 'member') AND id IN (${ids.map(() => '?').join(', ')})`, ...ids,
       ))
       return rows.map(r => r.id)
     },
@@ -294,11 +295,20 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
       return { ok: memberRecord(r), reinvited: removed !== null }
     },
 
-    /** A role change. Demoting needs another active Admin, checked in the statement. */
-    async changeRole(input: { id: string; role: MemberRole; ifRev: number }, at: At): Promise<Outcome<MemberRecord, 'not_found' | 'last_admin' | 'unchanged' | 'not_admin'>> {
+    /**
+     * A role change. Demoting needs another active Admin, checked in the statement. `withdrawn`: the cards a demotion
+     * ended, those on the person's own connections. They end in this batch, before the rest are handed to the admins, so
+     * none of them is handed to someone else, even while the hub can't remove the connection. The copy says whose a connection is; read here it can only end a card, never let one out, and a
+     * connection it doesn't know yet loses its cards when the hub removes it.
+     */
+    async changeRole(input: { id: string; role: MemberRole; ifRev: number }, at: At): Promise<{ ok: MemberRecord; withdrawn: string[] } | Exclude<Outcome<MemberRecord, 'not_found' | 'last_admin' | 'unchanged' | 'not_admin'>, { ok: MemberRecord }>> {
       const from: MemberRole = input.role === 'admin' ? 'member' : 'admin'
       const stamp = writeStamp(at.requestId)
-      const [change] = await write([
+      const own = input.role === 'admin' ? [] : await all<{ account_id: string }>(db, stmt(
+        'SELECT account_id FROM tool_connections WHERE owner = ? AND owner_known = 1 AND removed IS NULL', input.id,
+      ))
+      const ended = own.map(o => withdrawForRemovedConnection(o.account_id, at, changedBy(input.id, stamp)))
+      const results = await write([
         stmt(
           `UPDATE members SET role = ?, rev = rev + 1, req_id = ?
            WHERE id = ? AND rev = ? AND kind = 'person' AND ${OPEN} AND role = ?
@@ -310,10 +320,15 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
         // Lowering a role ends the member's own "Always allow" grants, in this batch, only where the
         // change applied.
         ...(input.role === 'member' ? revokeMemberGrantsStmts(input.id, 'role_lowered', at, changedBy(input.id, stamp)) : []),
+        ...ended.flatMap(e => e.stmts),
         ...(input.role === 'member' ? demotedCardsStmts(input.id, stamp, at) : []),
+        stmt(
+          `SELECT DISTINCT COALESCE(group_id, id) AS id FROM outbox_actions WHERE state = 'withdrawn' AND stamp IN (${ended.map(() => '?').join(', ')}) ORDER BY 1`,
+          ...ended.map(e => e.stamp),
+        ),
       ])
       const r = await person(input.id)
-      if (change.meta.changes > 0 && r) return { ok: memberRecord(r) }
+      if (results[0].meta.changes > 0 && r) return { ok: memberRecord(r), withdrawn: (results.at(-1)!.results as { id: string }[]).map(w => w.id) }
       if (!(await callerIsAdmin(at))) return { refused: 'not_admin' }
       if (!r || r.status === 'removed') return { refused: 'not_found' }
       if (r.rev !== input.ifRev) return { conflict: memberRecord(r) }

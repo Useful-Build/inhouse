@@ -404,8 +404,8 @@ export function settingsPage(tab: string, env: Env): Page {
   const roleQuestion = (m: MemberRecord, label: string): Question | null => {
     if (label === 'Admin' || m.role !== 'admin') return null
     return m.id === me.id
-      ? { title: 'Stop being an admin?', text: "You won't be able to change workspace settings. Another admin has to give it back.", action: 'Make me a member' }
-      : { title: `Make ${m.name} a member?`, text: `${m.name.split(' ')[0]} won't be able to change workspace settings any more.`, action: 'Make member' }
+      ? { title: 'Stop being an admin?', text: 'You won\'t be able to change workspace settings, and tools you connected for "Just me" are removed. Another admin has to make you an admin again.', action: 'Make me a member' }
+      : { title: `Make ${m.name} a member?`, text: `${m.name.split(' ')[0]} won't be able to change workspace settings any more, and tools they connected for "Just me" are removed.`, action: 'Make member' }
   }
   const memberRow = (m: MemberRecord): Row => {
     const first = m.name.split(' ')[0]
