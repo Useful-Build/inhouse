@@ -127,6 +127,9 @@ test('Toasts: delete two routines and undo both; a notice never pushes out an Un
 
 test('Toasts: after a keyboard Undo or Dismiss, focus goes to the next toast, then to the page', async ({ fx, page }) => {
   await start(page, fx, '#/routines')
+  // The page is drawn before the clock is held: one still loading its code then would never draw (React shows a
+  // loaded page after a timer of its own).
+  await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
   await hold(page)
   for (const name of ['Monday reorder list', 'Amazon payout check']) await deleteRoutine(page, name)
   await expect(toasts(page)).toHaveCount(2)
