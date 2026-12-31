@@ -44,11 +44,12 @@ export type RefundAsk = {
 /**
  * One order as the card shows it: its name ("#3901"), its customer's display name (null for a guest order, a deleted
  * customer, or a write app without `read_customers`) and its current total in the shop's currency (Shopify's decimal
- * string). `found: false`: no order has that id (deleted, or never existed).
+ * string). `found: false`: no order has that id (deleted, or never existed), or, with `outOfReach`, it may be older than
+ * the 60 days a write app without `read_all_orders` can reach.
  */
 export type CardOrderFacts =
   | { id: string; found: true; name: string; customer: string | null; total: { amount: string; currencyCode: string } | null }
-  | { id: string; found: false }
+  | { id: string; found: false; outOfReach?: true }
 
 /**
  * One product variant: its product's title, its own title and its SKU; or a product as a whole, its title alone (`variant`

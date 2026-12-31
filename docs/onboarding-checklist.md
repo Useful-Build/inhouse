@@ -10,13 +10,20 @@ Related: [runbook-backend.md](runbook-backend.md), [data-map.md](data-map.md).
 
 - [ ] **Two Shopify apps for `<brand>`, one read and one write.** Create both in the Dev Dashboard, in the brand's
       own merchant organization (not ours). The read app asks only for read scopes:
-      `read_orders`, `read_all_orders`, `read_products`, `read_inventory`, `read_locations` and `read_returns`, and no
-      others (the hub refuses a grant with any other). `read_all_orders` lets Inhouse read orders older than 60 days; an
-      app in the brand's own organization
-      [needs no approval for it](https://shopify.dev/docs/api/usage/access-scopes#orders-permissions). It's optional:
-      without it everything works on the last 60 days. **Never add `read_all_orders` to the write app:** the hub
-      refuses a write grant that holds it, so no change could be sent. The write app is created now but
-      stays unused until a later phase turns writes on. Install each on the brand's store.
+      `read_orders`, `read_products`, `read_inventory`, `read_locations` and `read_returns`. The write app needs
+      `write_orders`, `write_draft_orders` and `write_inventory`. Install each on the brand's store. The write app is
+      created now but stays unused until a later phase turns writes on.
+      - **Add `read_all_orders` to both apps.** It lets the read app read orders older than 60 days, and the write app
+        change them. An app in the brand's own organization
+        [needs no approval for it](https://shopify.dev/docs/api/usage/access-scopes#orders-permissions). Without it on
+        an app, everything that app does works on the last 60 days.
+      - **Other optional scopes the hub accepts.** Read app: `read_customers`, `read_discounts`, `read_reports` and
+        `read_shopify_payments_disputes`. Write app: `read_customers`, `read_products`, `write_products`,
+        `write_merchant_managed_fulfillment_orders`, `write_third_party_fulfillment_orders`, `write_returns` and
+        `write_discounts` (or a `write_` scope's own `read_`). A store without one keeps everything else.
+      - **Add no other scope.** The hub refuses a grant that holds one it doesn't know, which stops that app's
+        connection until the scope is removed. Give a store a new scope only once a hub that accepts it is live there,
+        and don't roll that hub back past it.
 - [ ] **Compliance webhooks, per app.** Shopify doesn't allow these through the Admin API. Subscribe each app to
       the three topics through its CLI app config.
       1. `shopify app config link` to link the app.

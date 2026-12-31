@@ -14,7 +14,7 @@ const order = (n: number) => `gid://shopify/Order/${n}`
 const done = (n: number) => ({ node: { id: order(n) }, userErrors: [] })
 const refused = { node: null, userErrors: [{ message: 'x' }] }
 /** The hub's answer to a tag_add on these orders, given each aliased root's data (`o0`, `o1`, ...). */
-const hubTags = (orders: number[], data: Record<string, unknown>): WriteResult => readTags(data, { orderIds: orders.map(order), tags: ['rush'] }, '')
+const hubTags = (orders: number[], data: Record<string, unknown>): WriteResult => readTags(data, { orderIds: orders.map(order), tags: ['rush'] }, '', ['write_orders'])
 const groupsOf = (r: WriteResult) => {
   if (r.ok) throw new Error('expected a partial answer')
   expect(r.sent).toBe('unknown')

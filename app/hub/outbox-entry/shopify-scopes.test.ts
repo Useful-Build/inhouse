@@ -1,7 +1,8 @@
 // The write app's grant when Shopify's permissions differ per store, through the shared write core against the fake write
 // upstream. Ways it can go wrong, written first:
 // - a store connected before a new permission existed loses the operations it had;
-// - a permission Inhouse never asked for passes the grant;
+// - a permission Inhouse never asked for passes the grant, or one a store may add ends the connection;
+// - an order too old for the grant reads as one that doesn't exist, or the permission added since isn't seen until the token runs out;
 // - a grant that lists `write_products` alone (Shopify leaves out the read it includes) loses the product names on cards;
 // - a permission added in Shopify is not seen for a day, or a store that lacks one is asked on every list;
 // - the account list waits for Shopify, or a store that can run everything, is paused or is disconnected is asked again;
@@ -17,6 +18,7 @@ import { holdsScope, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_OPTIONAL_READS, SHOPIF
 import { writeAccountStatus, writeConfig, writeCore } from '../packs/ecommerce-shopify/write/testing/kit'
 import { createShopifyWriteUpstream, SHOPIFY_WRITE_SHOP } from '../../test/upstreams/shopify/write/server'
 import { missingScopeOf } from '../../shared/missing-scope'
+import { settingRefusalOf } from '../../shared/setting-refusal'
 import { HOLD_ORDERS, KIND_ACTIONS } from '../../shared/contract/today-actions'
 import { SHOPIFY_WRITE_OPS } from '../packs/ecommerce-shopify/write/ops/index'
 
@@ -81,6 +83,22 @@ describe('the write app\'s grant', () => {
     for (const [operation, args] of REQUIRED_OPS) expect(await w.run(operation, args), operation).toMatchObject({ ok: true })
     expect(w.fake.writes).toHaveLength(REQUIRED_OPS.length)
     expect(w.fake.issuedTokens).toHaveLength(1)
+  })
+
+  it.each([...SHOPIFY_WRITE_OPTIONAL_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_READS])('a connected store given %s keeps writing after its next grant', async scope => {
+    const w = world(SHOPIFY_WRITE_SCOPES)
+    await w.run(...REQUIRED_OPS[0]!)
+    w.fake.scope = [...SHOPIFY_WRITE_SCOPES, scope]
+    w.tick(25 * 3600_000)
+    expect(await w.run(...REQUIRED_OPS[1]!)).toMatchObject({ ok: true })
+    expect(w.fake.issuedTokens).toHaveLength(2)
+    expect(w.core.grantedScopes()).toContain(scope)
+  })
+
+  it('takes the order, return, discount and shipping permissions a store may add', () => {
+    expect([...SHOPIFY_WRITE_OPTIONAL_SCOPES, ...SHOPIFY_WRITE_OPTIONAL_READS]).toEqual(expect.arrayContaining([
+      'read_all_orders', 'read_returns', 'write_returns', 'read_discounts', 'write_discounts', 'write_merchant_managed_fulfillment_orders',
+    ]))
   })
 
   it('a permission Inhouse never asked for still fails the grant', async () => {
@@ -194,6 +212,63 @@ describe('the permissions the store gave, for its account row', () => {
   it('Today\'s cards name the permission each write needs', () => {
     for (const { need } of Object.values(KIND_ACTIONS)) if (need.by === 'operation') expect(SHOPIFY_WRITE_OPS[need.operation as keyof typeof SHOPIFY_WRITE_OPS].scopes, need.operation).toEqual([need.scope])
     expect(SHOPIFY_WRITE_OPS[HOLD_ORDERS.operation].scopes).toEqual(HOLD_ORDERS.scopes)
+  })
+})
+
+describe('an order the store doesn\'t show', () => {
+  const GONE = 'gid://shopify/Order/9999'
+  const HOLDS = 'write_merchant_managed_fulfillment_orders'
+  const refund = { ...(REQUIRED_OPS[5]![1] as Record<string, unknown>), orderId: GONE }
+  const CALLS: [string, unknown, string][] = [
+    ['shopify.order.tag_add', { orderIds: [GONE], tags: ['priority'] }, 'refused 9999'],
+    ['shopify.order.tag_remove', { orderIds: [GONE], tags: ['priority'] }, 'refused 9999'],
+    ['shopify.refund.create', refund, 'order'],
+    ['shopify.order.hold', { orderId: GONE, reason: 'oversold' }, 'not_found'],
+    ['shopify.order.release_hold', { orderId: GONE }, 'not_found'],
+  ]
+  const why = (r: WriteResult) => {
+    expect(r).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'no' })
+    return r.ok ? null : settingRefusalOf(r.error.code, r.error.message)
+  }
+
+  it.each(CALLS)('%s says it may be too old for the write app, and only while the app can\'t reach old orders', async (operation, args, detail) => {
+    const limited = world([...SHOPIFY_WRITE_SCOPES, HOLDS])
+    expect(why(await limited.run(operation, args))).toBe('order_out_of_reach')
+    const whole = world([...SHOPIFY_WRITE_SCOPES, HOLDS, 'read_all_orders'])
+    const r = await whole.run(operation, args)
+    expect(why(r)).toBeNull()
+    expect(r).toMatchObject({ error: { message: hubError('upstream_rejected', detail).message } })
+  })
+
+  it('a tag Shopify refuses for anything but the order never reads as an order out of reach', async () => {
+    const w = world(SHOPIFY_WRITE_SCOPES)
+    w.fake.faults['shopify.order.tag_add'] = 'refuse'
+    expect(why(await w.run(...REQUIRED_OPS[0]!))).toBeNull()
+  })
+
+  it('a card says the same of it, and never of an order the store shows', async () => {
+    const ask = { accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, orderIds: [ORDER, GONE], variantIds: [] }
+    expect(await world(SHOPIFY_WRITE_SCOPES).core.cardFacts(ask)).toMatchObject({ ok: true, value: { orders: [{ id: ORDER, found: true }, { id: GONE, found: false, outOfReach: true }] } })
+    const whole = await world([...SHOPIFY_WRITE_SCOPES, 'read_all_orders']).core.cardFacts(ask)
+    expect(whole.ok && whole.value.orders?.[1]).toEqual({ id: GONE, found: false })
+  })
+
+  it.each(['a write', 'a card'])('after %s missed one, a permission added since counts on the next call, and the store isn\'t asked again for each miss', async from => {
+    const w = world(SHOPIFY_WRITE_SCOPES)
+    const miss = async () => {
+      if (from === 'a write') return why(await w.run(...(CALLS[0]!.slice(0, 2) as [string, unknown])))
+      const r = await w.core.cardFacts({ accountId: SHOPIFY_WRITE_ACCOUNT, expect: EXPECT, orderIds: [GONE], variantIds: [] })
+      const o = r.ok ? r.value.orders?.[0] : undefined
+      return o?.found === false && o.outOfReach ? 'order_out_of_reach' : null
+    }
+    expect(await miss()).toBe('order_out_of_reach')
+    expect(await miss()).toBe('order_out_of_reach')
+    expect(w.fake.issuedTokens).toHaveLength(1)
+    w.fake.scope = [...SHOPIFY_WRITE_SCOPES, 'read_all_orders']
+    w.tick(SCOPES_ASK_AGAIN_MS)
+    expect(await miss()).toBe('order_out_of_reach')
+    expect(await miss()).toBeNull()
+    expect(w.fake.issuedTokens).toHaveLength(2)
   })
 })
 

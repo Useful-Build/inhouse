@@ -95,7 +95,12 @@ function refundProblem(a: RefundArgs, f: CardFactsView): string | null {
   const nothing = 'so nothing was asked or sent.'
   switch (r?.problem) {
     case undefined: case null: return null
-    case 'order': return `Shopify has no such order, ${nothing} Check the order’s id.`
+    case 'order': {
+      const order = f.order(a.orderId)
+      return order?.found === false && order.outOfReach
+        ? `Inhouse’s write app can’t find this order in Shopify, ${nothing} It doesn’t have the read_all_orders permission, so it can’t reach an order older than 60 days. If this one is older, tell the person that an Admin needs to add that permission to Inhouse’s write app in Shopify. If it’s newer, check the order’s id.`
+        : `Shopify has no such order, ${nothing} Check the order’s id.`
+    }
     case 'currency': return `This order wasn’t paid in the shop’s own currency, and Inhouse can’t refund those yet, ${nothing} It has to be refunded in Shopify.`
     case 'quantity': {
       const over = a.lines.flatMap(l => {
