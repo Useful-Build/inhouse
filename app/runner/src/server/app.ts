@@ -87,7 +87,7 @@ type LiveRun = {
   lists: RunLists
 }
 
-export type RootDeps = Pick<Parameters<typeof createKeptTable>[0], 'diskLow'> & {
+export type RootDeps = Pick<Parameters<typeof createKeptTable>[0], 'diskLow'> & Pick<Parameters<typeof createSpares>[0], 'spareReadyMs'> & {
   users: SessionUsers
   spawnSession: SpawnSession
   proxyPort: number
@@ -280,7 +280,7 @@ export function createRoot(deps: RootDeps): Root {
     stopping: () => stopping,
     spawn: (user) => deps.spawnSession(user, sessionEnv(user, deps.proxyPort, deps.extraCaCerts)),
     release: (chatId, user, id) => keptRelease(chatId, user, id),
-    stopGraceMs: deps.stopGraceMs,
+    stopGraceMs: deps.stopGraceMs, spareReadyMs: deps.spareReadyMs,
     timers,
     log: deps.log,
     readLists: (token, actions) => prestartLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, tokenHeader: RUN_TOKEN_HEADER }, token, actions),

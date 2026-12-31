@@ -11,5 +11,10 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     environment: 'node',
+    // A test's limit is there for a hang, not for speed. Many of these tests start real session processes, and CI
+    // machines differ several times over in speed: under Vitest's 5 s default a slow one failed tests that had nothing
+    // wrong. 30 s is what the heavier cases already carried one by one. A wait that never ends still fails sooner, and
+    // by name (`waitFor`, 10 s).
+    testTimeout: 30_000,
   },
 })

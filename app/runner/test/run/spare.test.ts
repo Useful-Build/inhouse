@@ -8,6 +8,7 @@
 //   can't go on: its next message fails, or its user is released twice or never;
 // - spares pile up past their cap, sit beside a kept process or a live run of the same chat, or outlive the runner's stop;
 // - with the switch off (or below `SPEED_VERSION`) a spare starts at all;
+// - a spare whose process never says `ready` is waited for without end, stays a spare, or keeps its user;
 // - a stop or an interrupt on the turn that took a spare leaves no end, or two;
 // - the run that took a spare doesn't say so in its timing, or one that didn't says it did;
 // - a first message that comes while its spare is still being set up starts a second process or user, is refused as a
@@ -23,6 +24,7 @@
 //   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again;
 // - a chat's kept process reaches its age while the chat is in use, and the next message pays for a new one; or it is ended
 //   early where no session ahead can follow, or the one that follows is started again and again for a chat nobody uses.
+import type { ChildProcess } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
 import { COLD_WHY_HEADER, PERSON_HEADER, PRESTART_STAMP_HEADER, PRESTART_TOKEN_HEADER, SPARE_MAX } from '../../../shared/protocol/spare.ts'
@@ -216,6 +218,19 @@ describe('a spare session process', () => {
     // The spare's allocation and the run's, each released exactly once.
     expect(root.users.allocated).toEqual([start.chatId, start.chatId])
     expect(root.users.released).toEqual([start.chatId, start.chatId])
+  })
+
+  it("a spare whose process hasn't said ready when its time is up is ended, with its user released once", async () => {
+    const children: ChildProcess[] = []
+    const root = await startTestRoot(spawnFixture('silent-session.ts', { onSpawn: (c) => children.push(c) }), { sessionPrestart: true, spareReadyMs: 50 })
+    roots.push(root)
+    const start = runStart({ prompt: 'one', chatId: 'c-never-ready' })
+    expect(await postSpare(root, launchOf(start))).toEqual({ status: 202, body: { started: true } })
+    await waitFor(() => root.users.released.length === 1, "the spare's user to be released")
+    expect(root.logs.filter((l) => l.type === 'spare_failed').map((l) => l.why)).toEqual(['ended'])
+    expect(root.logs.some((l) => l.type === 'spare_started')).toBe(false)
+    expect(children.map((c) => c.signalCode)).toEqual(['SIGKILL'])
+    expect([root.users.allocated, root.users.released]).toEqual([[start.chatId], [start.chatId]])
   })
 
   it(`holds at most SPARE_MAX (${SPARE_MAX}): the next is refused full, nothing started for it`, async () => {
