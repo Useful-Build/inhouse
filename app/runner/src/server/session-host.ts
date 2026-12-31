@@ -559,7 +559,12 @@ export function hostSession(opts: SessionRun & {
 
   // `close` comes after the exit and once every pipe has closed, so every line the session sent has been read: the
   // terminal event is decided here, not on `exit`.
-  child.on('close', (code, signal) => finish(code, signal))
+  child.on('close', (code, signal) => {
+    // Node says so from inside the last pipe's own `close`, ahead of that pipe's listener above: when fd 3 was the last
+    // to close, its close is now, and the exit record would otherwise go out without it.
+    if (fromSession) channelClosedAt ??= since()
+    finish(code, signal)
+  })
 
   const alive = () => !closed && !exited && !killed && toSession !== null && !toSession.destroyed
   return {

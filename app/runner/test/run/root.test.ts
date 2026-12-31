@@ -24,19 +24,20 @@
 // - a session that ends without its end event leaves no trace of how (its exit code or signal, when its channel closed,
 //   what it said last), or that record carries anything but numbers, or reaches a Worker below SPEED_VERSION.
 import type { ChildProcess } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import type { Readable, Writable } from 'node:stream'
+import { PassThrough, type Readable, type Writable } from 'node:stream'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
 import { ACCEPTED_VERSIONS, DROP_CALLS_HEADER, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
-import { SessionMessage } from '../../src/protocol/local.ts'
+import { SessionMessage, monotonicMs } from '../../src/protocol/local.ts'
 import { expectOneEnd, heldRunTimeout, openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { createSessionHost } from '../../src/guards/host.ts'
 import { createSessionPool } from '../../src/guards/users.ts'
-import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
+import { LOCAL_LINE_MAX_BYTES, encodeLine } from '../../src/protocol/ndjson.ts'
 import { LINGER_MS, realTimers, type Timers } from '../../src/server/pusher.ts'
 import { RunStream } from '../../src/server/run-stream.ts'
 import { hostSession, stopEndWithinMs, type SessionHandle } from '../../src/server/session-host.ts'
@@ -502,6 +503,27 @@ describe('a Worker that reads slowly', () => {
       cleanup(users)
     }
   }, 30_000)
+})
+
+describe("a session's exit record", () => {
+  it('says when the channel closed, also when the channel was the last of its pipes to close', async () => {
+    // Node says a child has closed from inside its last pipe's own `close`, before any later listener on that pipe has
+    // run. Which pipe is last is the OS's order with a real process, so a stand-in child gives that order here.
+    const from = new PassThrough()
+    const child = Object.assign(new EventEmitter(), { pid: undefined, stdout: null, stderr: null, stdio: [null, null, null, from, new PassThrough()] }) as unknown as ChildProcess
+    from.on('close', () => child.emit('close', 3, null))
+    const { runToken: _token, ...config } = runStart({ prompt: 'one' })
+    const events: RunEvent[] = []
+    const stream = new RunStream(config.runId, (e) => events.push(e))
+    stream.emit({ type: 'started', sessionId: config.sessionId, resume: config.resume })
+    const handle = hostSession({ child, stream, config, protocol: SPEED_VERSION, stopGraceMs: 200, log: () => {}, recordAudit: async () => true, onQueryStarted: () => {}, onStoreResult: () => {}, timing: { t0: monotonicMs(), marks: {} } })
+    child.emit('exit', 3, null)
+    from.end(encodeLine({ type: 'ready' }))
+    await handle.done
+    const end = events.at(-1) as { timing?: unknown }
+    expect(end).toMatchObject({ type: 'failed', reason: 'session_crashed' })
+    expect(RunTiming.parse(end.timing).exit).toMatchObject({ code: 3, lines: 1, exit_ms: expect.any(Number), channel_closed_ms: expect.any(Number), last_line_ms: expect.any(Number) })
+  })
 })
 
 describe('an audit answer the root fails to handle', () => {
