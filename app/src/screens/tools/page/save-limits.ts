@@ -1,6 +1,6 @@
 // Saves one action's switch and limits, whichever page holds its row (Shopify's Permissions, Slack's page). The whole row goes
 // at the revision it was read at; a stale save shows the row as it is now.
-import { CONFLICT } from '../../../../shared/contract/error-codes'
+import { CONFLICT, REASON } from '../../../../shared/contract/error-codes'
 import { agent } from '../../../agent'
 import type { CeilingRow, CeilingValues } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
@@ -10,14 +10,17 @@ import { changeRefusal } from './ceiling-words'
 /** The page's own list: `put` replaces a row in it, `read` reads it again. */
 export interface HeldRows { put: (row: CeilingRow) => void; read: () => unknown }
 
+/** What a save sends: the row's switch and limits, and for a level, whether it's always allowed (left out, that stays as it is). */
+export type CeilingSave = CeilingValues & { always?: boolean }
+
 /** Resolves with the saved row, or null when it was refused (the reason, after `before`, is told in a toast). */
-export async function saveCeiling(row: CeilingRow, next: CeilingValues, { put, read }: HeldRows, before = ''): Promise<CeilingRow | null> {
+export async function saveCeiling(row: CeilingRow, next: CeilingSave, { put, read }: HeldRows, before = ''): Promise<CeilingRow | null> {
   try {
     const saved = await agent.setCeiling(row.operation, { ...next, ifRev: row.rev })
     put(saved)
     return saved
   } catch (e) {
-    const stale = e instanceof AgentError && e.code === CONFLICT
+    const stale = e instanceof AgentError && e.code === CONFLICT && e.reason !== REASON.notConnected
     // A stale save without the row as it is now: read the list again, so the page never keeps the old values.
     if (stale && e.current) put(e.current as unknown as CeilingRow)
     else if (stale) read()

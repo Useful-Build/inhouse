@@ -167,7 +167,7 @@ export class HttpAgentReads extends HttpAgentBase {
     return {
       ...EMPTY_DATA,
       status: this.s.res.meta.status === 'ready' ? 'ready' : 'loading',
-      // The brand's name is its `b:name` setting (an Admin edits it on the Inhouse agent page); unset reads as empty.
+      // The brand's name is its `b:name` setting (an Admin edits it on the General page); unset reads as empty.
       meta: { ...EMPTY_DATA.meta, brand: { ...EMPTY_DATA.meta.brand, name: this.s.state.settings['b:name'] ?? '', staff: members.filter(m => m.status === 'active').length }, currentUser: person },
       people: { ...EMPTY_DATA.people, members },
       auditLog: this.s.audit,

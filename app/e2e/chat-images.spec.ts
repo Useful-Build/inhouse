@@ -1,8 +1,9 @@
 // Pictures the agent makes, on the demo's answers (src/agent/mock-images.ts): the silk while they're made, each arriving in
 // its own order, one that failed and Retry, the grid's columns, ten pictures folded, the viewer by keyboard, Edit into the
-// composer, less motion, and the Admin's switch.
+// composer, less motion, the Admin's switch, and the status line when the pictures go in a file the answer makes after them.
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
+import { advanceUntil } from './support/checks.js'
 import { expect, fxFor, test } from './support/fx.js'
 
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
@@ -50,6 +51,51 @@ test('Images: silk covers each place until its picture comes, in any order; one 
   await expect(grid(page)).toHaveCount(2)
   await expect(tiles(page)).toHaveCount(1)
   await expect(tiles(page).first()).toHaveAttribute('data-picture', 'ready')
+})
+
+test('Images: pictures made for a page take no place in the chat, and the page is what the answer shows', async ({ page }) => {
+  await page.clock.install()
+  try {
+    await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
+    await page.goto('/?demo#/chats/stuck')
+    const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+    await expect(field).toBeFocused()
+    // From here the page clock moves only when the test moves it: the answer holds at each moment looked at.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    await field.fill('Make two Riviera prints and put them on a page')
+    await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
+    const line = page.locator('[data-thinking]')
+    const quiet = async () => {
+      await expect(tiles(page)).toHaveCount(0)
+      await expect(log(page).locator('[data-silk]')).toHaveCount(0)
+      await expect(line.locator('[data-count]')).toHaveCount(0)
+    }
+    // While the pictures are made the line says what they are for, as a plain step: no places, no silk, no count.
+    await advanceUntil(page, async () => (await line.allInnerTexts()).join().includes('Making images for your file'), 100, "the pictures' step shows")
+    await expect(line).toHaveAttribute('data-status', 'step')
+    await quiet()
+    // A picture comes every 1.2 s of the page's clock: by now one is in and the other still to come, and nothing shows of either.
+    await page.clock.runFor(1500)
+    await expect(line).toContainText('Making images for your file')
+    await quiet()
+    // Both are in and the answer isn't over: its page is still being written, and no step of it is stored yet.
+    await advanceUntil(page, async () => (await line.getAttribute('data-status')) === 'thinking', 100, 'both pictures are in')
+    await expect(line).toContainText('Thinking')
+    await quiet()
+    await expect(log(page).locator('[data-file-card]')).toHaveCount(0)
+    // The page's own step names the line next.
+    await advanceUntil(page, async () => (await line.getAttribute('data-status')) === 'step', 100, "the page's step shows")
+    await expect(line).toContainText('Making a file for you')
+    await quiet()
+    // The page is the result: its card, and none of the pictures in it.
+    await advanceUntil(page, async () => (await line.count()) === 0 && (await log(page).getAttribute('aria-busy')) === null, 100, 'the answer ends')
+    await expect(log(page)).toContainText("at the top of this week's numbers page")
+    await expect(log(page).locator('[data-file-card]')).toHaveCount(1)
+    await quiet()
+  } finally {
+    // Running again before the fixtures tear down (the CSP guard waits for an animation frame).
+    await page.clock.resume()
+  }
 })
 
 test('Images: ten fold to six, three to a row, and four, two to a row in a narrow window; Show all opens the rest', async ({ page }) => {

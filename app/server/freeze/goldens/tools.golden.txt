@@ -1234,7 +1234,7 @@ For an edit, or to keep a real product true, pass the picture in `references`; f
 Read the images skill first for how to write the prompt. ↩
 Never for a chart, a diagram or numbers (draw those in code), never a real person or another brand's logo, and not when the person's own photo would do. ↩
 To only take a background away, use remove_background. ↩
-The person sees each picture in the chat; you get its file in `inputs/`. ↩
+The person sees each picture in the chat, unless you say it goes in a file you make (`for_file`); you get its file in `inputs/`. ↩
 It takes up to a minute or two, longer where a model says so. ↩
 Leave `model` out for the brand's default. ↩
 Each model's strengths: `black-forest-labs/flux-3.1-image` is the default, about 1 cent a picture: everyday product scenes, photoreal shots and editorial or film-style photography; and the one with a `mask`, which locks the product as it is in the photo (1.5 to 11 cents by the photo's size); `openai/gpt-image-2.6-flare` is about 2 cents at low quality, more with references: fast; words in the picture, a designed ad or layout, and made objects on a transparent background; `openai/gpt-image-2.6-sunburst` is about 2 cents at low quality and 21 at max, more with references: complex layouts and fine detail, for a top-end picture where cost matters less; slow, up to 4 minutes at xhigh or max; `openai/gpt-image-2.5-sunburst` is about 0.6 cents at low quality and 21 at max, more with references: leads blind tests on commercial design, text and edits over several rounds; slow, up to 4 minutes at xhigh or max; `google/nano-banana-3` is about 4 cents at 1K: hard edits, scenes with many products, full-width heroes, 4:1 and 1:4, and up to 4K; `meta/muse-image-2.0` is about 1 cent a picture: everyday product scenes and photoreal shots, and the one that makes 3:1.
@@ -1349,6 +1349,10 @@ Each model's strengths: `black-forest-labs/flux-3.1-image` is the default, about
     "transparent",
     "opaque"
    ]
+  },
+  "for_file": {
+   "description": "true only when the pictures are material for a file you make in this same answer (a page, a PDF, a deck): the chat then shows that file and not the pictures (it shows them after all if you save no file). Leave it out when a picture is itself what the person asked for.",
+   "type": "boolean"
   }
  },
  "required": [
@@ -1361,7 +1365,7 @@ Each model's strengths: `black-forest-labs/flux-3.1-image` is the default, about
 Take the background out of 1 to 10 pictures: each comes back as a transparent PNG cut-out of its subject, edges, hair and glass included, about 1 cent each. ↩
 Use it for a product on a clean or new background, a cut-out for a slide or a page, or as the start of a mask for make_image. ↩
 It takes no prompt and changes nothing else. ↩
-The person sees each cut-out in the chat; you get its file in `inputs/`.
+The person sees each cut-out in the chat, unless you say it goes in a file you make (`for_file`); you get its file in `inputs/`.
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "type": "object",
@@ -1384,6 +1388,10 @@ The person sees each cut-out in the chat; you get its file in `inputs/`.
     ]
    },
    "description": "The pictures to cut out, 1 to 10, each a `file_id` (from library_search or an earlier picture; an attachment's starts its name in `inputs/`: `f_` and 22 characters) or the `outputs/` path of a picture you wrote in this answer. A file passed by its `outputs/` path is a working file: it isn't saved as one of your answer's files. PNG, JPEG or WebP."
+  },
+  "for_file": {
+   "description": "true only when the pictures are material for a file you make in this same answer (a page, a PDF, a deck): the chat then shows that file and not the pictures (it shows them after all if you save no file). Leave it out when a picture is itself what the person asked for.",
+   "type": "boolean"
   }
  },
  "required": [
