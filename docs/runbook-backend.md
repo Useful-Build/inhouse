@@ -11,9 +11,10 @@ Ground rules for every section:
 - Commands that need a secret run through a T3 secret card or the ops repo's own workflow. No secret value goes in a
   command line, a log, an issue or this repo.
 - The ops jobs (`app/ops/backup`, `app/ops/delete`, `app/ops/retention`) are library entry points. The private ops repo
-  holds the workflows and scripts that call them, with each brand's names and ids. Steps below name the entry point; the
-  ops repo's script name is a placeholder until it's rehearsed (see each Rehearsal record). The restore has one: the
-  ops repo's hand-dispatched `house-restore-drill.yml` runs steps 2 to 5 on the house (see Restore).
+  holds the workflows and scripts that call them, with each brand's names and ids. Today it has these, for the house only:
+  the release (`house-release.yml`), the health check (`house-health.yml`) and the restore drill
+  (`house-restore-drill.yml`, steps 2 to 5 of Restore). A step marked **Not built yet** has nothing to run. Those steps
+  are planned for the "First brand" milestone, whose list is in the ops repo.
 - Never rehearse on the house deployment from an unapproved head, and never with real brand data.
 - Write down who approved what, and when, before you act. The audit log records the action, not the reason.
 
@@ -24,8 +25,8 @@ Ground rules for every section:
 **Steps.**
 1. An Admin presses Pause in Settings (route 36, `POST /api/pause`). Any Admin can, and our people are Admins on the brand's own app.
    Every live turn is fenced, every queued one is cancelled and nothing new is admitted.
-2. For a restore or a key leak, also stop scheduled work: switch off the brand's routines and tell the ops repo's
-   scheduled jobs to skip the brand (person deletion, retention, the soak driver).
+2. For a restore or a key leak, also switch off the brand's routines. Pausing doesn't stop the Worker's own nightly jobs:
+   the backup (01:30 UTC), the audit copy (02:00 UTC) and retention (03:30 UTC) still run, and none has an off switch.
 
 **Verify.** `GET /api/pause` (route 35) says paused. The audit log has a pause line with the actor's member id. A new
 chat message gets the paused answer and starts no run.
@@ -200,26 +201,35 @@ Starting until the first step.
 
 **When.** On a schedule, when someone with access leaves, or when a key may have leaked.
 
-**Model key (Anthropic).**
+**Model key (Anthropic).** The key is stored on the brand's AI Gateway. The Worker never holds it, so a key put on the
+Worker changes nothing and the old one stays in use.
 1. Create the new key in the brand's Anthropic workspace. Keep payload logging off on it.
-2. Put it on the product Worker through a secret card (`wrangler secret put`, which deploys a version). The secret's
-   name is in the ops repo.
-3. Revoke the old key in the Anthropic console only after step 4 passes.
-4. Verify: send one chat message and one routine run. Both answer, and the run's usage shows on the new key.
+2. In the brand's Cloudflare account, open AI, AI Gateway, the brand's gateway, Provider Keys. Edit the Anthropic key (alias
+   `default`), replace it and save. It takes effect at once, with no release.
+   [Cloudflare: bring your own keys](https://developers.cloudflare.com/ai-gateway/configuration/bring-your-own-keys/)
+3. Verify: send one chat message and one routine run. Both answer, and their usage shows on the new key in the Anthropic
+   console.
+4. Only then revoke the old key there. If it leaked, do steps 1 to 4 in one sitting.
+
+The gateway's own token (`AI_GATEWAY_TOKEN`) is a different secret, and that one is on the Worker: replace it through a
+secret card.
 
 **Hub key (`HUB_TOKEN_KEYS`).** Rotate the connector hub's token encryption keys without downtime:
 
 1. Add the new key to `keys` in `HUB_TOKEN_KEYS`, keeping `current` unchanged. Set it with `wrangler secret put HUB_TOKEN_KEYS` (through a secret card; this deploys a new version).
 2. Update `current` to the new `kid` and put again. New envelopes seal under the new key while old envelopes still decrypt.
-3. Wait for scheduled refreshes to re-seal existing records (Shopify refreshes about every 12 h; reads also re-seal lazily), or call `ServerGateway.reencrypt(scope, accountId)` per account. Connections by address (`mcp:<slug>`) are never refreshed into a new key: call `ServerGateway.reencryptConnections(scope)`, which walks the connections index and answers each connection's `kid` (or its error code).
-4. Once `ServerGateway.status` shows the new `kid` for every account, and `reencryptConnections` shows it for every connection, remove the old key from `keys` and put again.
+3. Wait for the records to re-seal under the new key. Shopify's does at its refresh, about every 12 hours, and a read
+   re-seals too. A connection by address (`mcp:<slug>`) isn't re-sealed by a refresh.
+4. **Not built yet:** checking which key each record is on, and re-sealing the rest. The hub has the calls
+   (`ServerGateway.status`, `reencrypt` and `reencryptConnections`), but nothing can make them. Until something can, keep
+   the old key in `keys`: new records use the new key, and nothing breaks. If the old key leaked, tell Wasim at once.
 
 Removing a key still in use marks that record `key_unavailable`: a client-credentials account discards it and re-grants (`signin_key_missing`); an OAuth account requires a reconnect.
 
 **Tool tokens** (the steps for Shopify's reconnect and Slack are to confirm in the rehearsal; no code here defines them).
 Shopify: a client credentials account refreshes its own token (about every 12 hours). To replace the
 app's client secret, rotate it in the Dev Dashboard, update the stored credential through the connector's reconnect
-flow, then check `ServerGateway.status`. Slack: reinstall the app or rotate the signing secret in the Slack app
+flow, then check that a Shopify read works. Slack: reinstall the app or rotate the signing secret in the Slack app
 settings, then put the new value through a secret card.
 
 **Verify.** One read through each connector works. Nothing logs `key_unavailable` or `signin_key_missing`.
@@ -229,6 +239,17 @@ new key: a revoked key can't be restored.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
 
+## Invite a member
+
+1. The person's email must be allowed by the brand's Cloudflare Access policy. A policy that allows the brand's email
+   domain or identity provider group covers everyone there. With a list of single people, we add each one.
+2. An Admin adds them in Settings, Members, "Invite someone" (name, work email, role).
+3. Inhouse sends no email. Someone sends them the brand's address, and they sign in with that work email.
+
+**"You're not on this team" for someone who is.** Their sign-in identity was made again (same email, new account at the
+identity provider). An Admin removes and invites them again. They come back as a new member, so their old chats don't
+follow.
+
 ## Remove a member
 
 **When.** Someone leaves the brand, or an account is compromised.
@@ -236,16 +257,55 @@ new key: a revoked key can't be restored.
 **Steps.**
 1. An Admin removes the member in Settings (route 6, `DELETE /api/members/:id`). Any Admin can remove any member.
    The last active Admin can't be removed (`last_admin`): make another Admin first (route 5).
-2. Remove them from the brand's Cloudflare Access app policy, so they can't sign in at all.
-3. If they asked for their data to go, run person deletion after: a plan (a dry run that counts), then a run that takes
-   only that plan (`app/ops/delete/person.ts`). It pseudonymises the member row and keeps the id. The audit log stays.
+   Always do this step, even when their work account is already closed: it's what ends their use of Inhouse from Slack.
+2. Remove them from the brand's Cloudflare Access app policy, or from the identity provider group it allows, so they can't
+   sign in at all.
+3. If they asked for their data to go, see "Delete a person's data" below.
 
 **Verify.** The member list shows them removed. Their next request gets a refusal. The audit log has a
-`member.removed` line. After deletion, the plan's counts and the run's counts match, and the deletion log has a `done`
-entry.
+`member.removed` line.
 
-**Roll back.** Removal isn't undone. Invite them again; they come back as a new membership. A deleted person can't be
-restored (that's the point).
+**Roll back.** Removal isn't undone. Invite them again; they come back as a new membership.
+
+**Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
+
+## Delete a person's data
+
+**When.** Someone who left the brand asks for their data to go. We do it, on request, **within 30 days** of the request.
+Nobody at the brand can do it in the app.
+
+**Not built yet.** The code that deletes one person's data (`app/ops/delete/person.ts`) has no way to be run:
+[#1289](https://github.com/Useful-Build/inhouse/issues/1289) and
+[#2114](https://github.com/Useful-Build/inhouse/issues/2114), in the "First brand" milestone. Don't delete rows by hand
+instead.
+
+**Steps today.**
+1. Remove the member first (above).
+2. Write the request and its date in the private ops repo, and tell Wasim the same day: the 30 days is the time there is to
+   build and run the tool.
+3. Tell the person it will be done within 30 days, and that backups made before then are kept up to 30 days more.
+
+What the deletion will do is in the [data map](data-map.md): it removes what they own and takes their name and email off the
+member row. The id and the audit log stay. It can't be undone.
+
+## Point a brand at another shop
+
+**When.** A brand moves from a development store to its live one, or changes stores. Only we can do this.
+
+The stored daily numbers don't say which shop they came from
+([#2717](https://github.com/Useful-Build/inhouse/issues/2717)). Without step 3, up to 13 days of the old shop's sales count in
+Today and in the reorder plan, and nothing says so.
+
+1. Pause the brand.
+2. Release the hub with the new shop, client ID and secret (the write app's too, if it's used), and set
+   `SHOPIFY_WEBHOOK_SECRETS` on the product Worker to the new apps' secrets.
+3. Required: once the new hub is live, clear the old shop's numbers in the brand's D1:
+   `DELETE FROM today_summaries; DELETE FROM today_figure_days; DELETE FROM stock_sales_days; DELETE FROM stock_levels;`
+4. Resume, then open Routines, the store check, and press Run now.
+
+**Verify.** Plugins shows Shopify connected. Today's sales match the new shop's own numbers for the same days.
+
+**Roll back.** The same steps with the old shop. The cleared numbers are read again from the shop.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
 
@@ -254,23 +314,35 @@ restored (that's the point).
 **When.** The brand's database or stores are lost or damaged and an R2 backup is the way back. The restore never
 writes to the live database: it builds a new one, and a switch at the end points the deployment at it.
 
+**What works today.** The house has a drill for steps 2 to 5. A brand has none. The switch (step 6) isn't automated for
+either. No restore has been run on a deployment yet: the Rehearsal record below is blank until one is.
+
 Roles: the **operator** is an active Admin in the restored database who runs the steps. The **approver** is an active Admin who approves in writing. They may be the same person. Only when the restored database has no active Admin at all are both the service row `m_system`, and ops sends an Admin invite after the switch.
 
 ### 1. Freeze and approve
 1. Pause the brand (above).
-2. Stop the person-deletion job and the retention cron from the snapshot until the switch. Anything either does after
-   the snapshot would be lost, and step 5 refuses if it happened.
+2. Pick the time. Retention runs inside the Worker at 03:30 UTC. Nothing turns it off, a pause included. Start after one
+   night's run has finished and reach the switch (step 6) before the next, or step 5 refuses. Run no person deletion in between.
 3. Get an Admin's approval **in writing** (email, or a message from the brand to Inhouse support). Save the message. The
    confirm in step 4 names that Admin as `approvedBy`, so the approval must exist before it runs.
 4. Pick the backup id and write down why.
+5. Find the commit the deployment ran when that backup was made: the ops repo's last release before it names it.
+   **Restore with that commit's own code** (`app/ops/` and `app/server/migrations/`), never newer code on an older backup.
+   Newer code looks for tables the backup doesn't have and refuses, for example
+   `target_schema: missing_table <name>`.
 
-**On the house: the drill.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main`
-(`backup_id`, `operator_id`, `approved_by`; both ids are active Admins of the restored database, or `m_system` for both when it has none). It runs steps 2 to 5 with app main's code into a new D1
+**On the house: the drill.** After step 1, dispatch the ops repo's `house-restore-drill.yml` from `main` (`backup_id`,
+`operator_id`, `approved_by`; both ids are active Admins of the restored database, or `m_system` for both when it has
+none). Check its inputs first: if it takes the app's commit, give it the one from step 1. If it doesn't, it runs app
+main's code, so it refuses any backup from before the newest migration that added a table: pick a newer backup. It
+also still picks migrations by the backup's last one, not by its full list
+([#594](https://github.com/Useful-Build/inhouse/issues/594)). It runs steps 2 to 5 into a new D1
 `inhouse-house-restore-r<run>-<attempt>`, reads the live database only, writes R2 only under `restore/<restoreId>/`,
-rewinds no Durable Object, stops instead of deleting a live R2 object when the deletion-log replay would (the stop names
-the key; those deletions belong to the switch), and stops after `checkBeforeSwitch`; its summary says what the switch would do. It refuses to
-start while an earlier `inhouse-house-restore-*` copy exists: delete that copy by hand first (it holds brand data that
-later deletions don't reach). The switch is a separate, separately approved change.
+rewinds no Durable Object, stops instead of deleting a live R2 object when the deletion-log replay would (the stop
+names the key, which may already be gone from the bucket: check; those deletions belong to the switch), and stops
+after `checkBeforeSwitch`; its summary says what the switch would do. It refuses to start while an earlier
+`inhouse-house-restore-*` copy exists: delete that copy by hand first (it holds brand data that later deletions don't
+reach). The switch is a separate, separately approved change.
 
 ### 2. Snapshot, write and prove (`app/ops/backup/restore.ts`)
 Run the restore against a freshly migrated target database. Pass each Durable Object's recovery time from point-in-time
@@ -280,7 +352,9 @@ and sha256);
 check the target is fresh; write each part; re-read and prove every table against the manifest; write the restore
 record. The migration check compares names, not the order they were applied in: a backup taken before a later
 migration, even an additive one, is refused on a target that has it, and the reason names each migration missing or
-extra on the target. Migrate the target to exactly the backup's migrations.
+extra on the target. Migrate the target to exactly the backup's migrations: apply them from a folder that holds only the
+files in the manifest's `migrations` list. Newer migrations reach the restored database after the switch, with the next
+release's deploy.
 
 `schema_mismatch` means the migration names agree and the tables, indexes or triggers don't: the refusal names the objects
 (comments, spacing and creation order don't count). A migration file was edited after the brand applied it, the two
@@ -362,15 +436,22 @@ log) and `audit_after_snapshot` (the live database wrote an audit line after the
 leaked. Start again from a new snapshot.
 
 ### 6. Switch
-Point the deployment's D1 binding at the restored database through the ops repo's deploy (a new Worker version with the
-new database id). Then resume the brand and re-enable person deletion and retention.
+**Erase again first.** A backup from before a Shopify erasure still holds the customer's details, and the replay doesn't know
+about them. For every erasure finished after the backup, repeat steps 3 and 4 of "Erase a customer's details" (below) on the
+restored database after step 5 and before the switch, with the task ids from the private ops record. The next retention run
+after the switch removes the tasks. Then do steps 6 and 7.
+
+**Not automated yet.** The last step points the deployment's D1 binding at the restored database: a new Worker version with
+the new database id, through the ops repo's deploy. No workflow can do that today, because the house release refuses any
+database but its own. It takes a reviewed change to the ops repo and Wasim's OK, so plan for that time while the brand is
+paused. Then resume the brand.
 
 **Verify.** The record says `restored` and its confirm names both ids. A chat message, a Library search and the member
 list work. A person deleted after the backup is still gone. The audit log runs unbroken: ids continue past the backup's
 last line. The operator records the restore in the rehearsal record and the incident notes.
 
 **Roll back.** Before the switch, nothing live changed: delete the target database, and keep the `restore/<restoreId>/`
-prefix as the record. After the switch, redeploy the previous release's database binding. Then the old
+prefix as the record (it expires with the backups, after 30 days). After the switch, redeploy the previous release's database binding. Then the old
 database is live again but is missing whatever was written after the switch: pause first and plan the gap.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Backup id: ___ Result: ___
@@ -379,13 +460,13 @@ database is live again but is missing whatever was written after the switch: pau
 
 **When.** A brand leaves, or a test deployment is retired. Not for a restore.
 
-**Don't do this by hand.** A teardown script (its own piece, owned by the ops repo) does it. Deleting a Worker leaves
-its container applications behind, so the script must:
+**Not built yet, and don't do this by hand.** Only the container step below has a script. The rest needs a teardown script in
+the ops repo. Deleting a Worker leaves its container applications behind, so the script must:
 1. Require the brand id and an Admin's written approval, and refuse on the house deployment without Wasim's OK.
 2. Pause the brand and take a final backup, and check that backup proves.
 3. **Verify the account and list the container applications before** the teardown. Review and record their IDs.
 4. Recheck the account and the reviewed ID set, then delete each container application **explicitly**, one by one.
-   Before the hub goes, call `ServerGateway.teardownConnections(scope)`: it walks the connections index and removes
+   Before the hub goes, call `ServerGateway.teardownConnections(scope)` (nothing can call it yet): it walks the connections index and removes
    each connection by address (revoking what it can), and answers one row per connection with its code.
 5. Delete the Workers, the Durable Object classes, D1, R2 prefixes or buckets, queues and secrets, in the order the
    dependencies need.
@@ -393,7 +474,7 @@ its container applications behind, so the script must:
 7. **List the container applications after.** Fail loudly, with the leftover names, if any remain.
 8. Write a record: what was removed, the before and after lists, who approved.
 
-Steps for the operator: pause the brand, get the written approval, run the script in the ops repo, and read both lists.
+Steps for the operator, once the script exists: pause the brand, get the written approval, run it, and read both lists.
 
 For the container step, the ops workflow can run `node app/ops/teardown/containers.ts` with
 `--account-id`, `--brand`, `--expect-account-name` and one scope. Take the expected account name from the brand's
@@ -421,8 +502,11 @@ back, through Restore, into a new deployment.
 ## Shopify privacy requests
 
 Use the [onboarding checklist](onboarding-checklist.md#1-accounts-and-apps) to register one subscription per topic
-on both Shopify apps, set `SHOPIFY_WEBHOOK_SECRETS` via a secret card and scope the Access bypass to
-`/api/webhooks/shopify/*`. The three POST routes (91–93) authenticate deliveries with Shopify's HMAC.
+on both Shopify apps, set `SHOPIFY_WEBHOOK_SECRETS` via a secret card and add the Access exemption for each of the three
+exact paths. The three POST routes (91 to 93) authenticate deliveries with Shopify's HMAC.
+
+**Not possible yet:** the exemptions (the checklist's section 2 says why), so Shopify's requests don't reach Inhouse. An empty
+list of requests doesn't mean none was sent.
 
 When an Admin sees a privacy notice, find the matching `privacy.requested` audit entry and open `privacy_requests`
 row using the brand's private ops access. Match the shop ID to the brand's store, then use the customer and order IDs
@@ -446,28 +530,47 @@ Customer lookups keep one line each in `customer_data_reads` (the access log Sho
 in which task and Shopify's customer ID, never a name or an email. For a `customers/data_request` or a
 `customers/redact`, list the tasks that read the named customer with
 `SELECT DISTINCT chat_id, member_id, at_ms FROM customer_data_reads WHERE customer_id = ?`. What was read is in those
-tasks' chat records: export it for a data request, and erase those tasks' records for a redact, as for any stored copy
-in the data map. For a `shop/redact`, do the same for every line. Closing the request clears the customer ID from the
+tasks' chat records: export it for a data request, and for a redact follow "Erase a customer's details" below. For a
+`shop/redact`, do the same for every line. Closing the request clears the customer ID from the
 log's lines. The lines stay, so the task still counts as one that read customer details.
 
-Two more places hold what such a task wrote, in the agent's own words, from its first read on. Check both for a redact:
+### Erase a customer's details
 
-- **Files the task made.** They're kept out of the Library and stay the chat's own, so they go when the chat's records
-  are erased. Confirm none is left: `SELECT id, name FROM chat_files WHERE chat_id = ? AND created_at_ms >= ?` (the
-  chat, and the `at_ms` of its first line in the log).
-- **Approval cards the task asked for.** A change to a connected tool, or one asked through `approval_request`, waits on
-  a card that shows the agent's words, and the card outlives the chat: `outbox_actions.args_json`, `card_json` and
-  `detail_json`, and a batch's `outbox_items`. List them with
-  `SELECT id, state, operation FROM outbox_actions WHERE chat_id = ? AND created_at_ms >= ?`. Deny any that still waits
-  (Approvals), then delete the finished rows as the retention job does; a batch's items go with its row.
+Never delete a task's rows by hand. Its transcript in R2 and its rows in the BrandAgent are found through the task's D1 row,
+so with that row gone nothing removes them. Let retention remove the whole task instead. Do this before closing the request,
+and leave at least two nights before its due date.
 
-For redaction, check backups against the data map. Record any copies that age out and make sure a restore cannot
-reintroduce the erased data. Record completion in the private ops record using the internal request ID.
+1. **List the tasks** with the query above, and write their ids and the request's internal ID in the private ops record. A
+   restore needs them again (Restore, step 6). Tell each task's owner that it's going: the whole task goes, not only the
+   customer's details.
+2. **Finish what's open.** Retention skips a task that is running or waiting for an answer. Its owner stops it, or answers or
+   skips its question. Deny any approval that still waits (Approvals).
+3. **Mark the tasks as deleted 31 days ago:**
+   `UPDATE chats SET deleted_at_ms = (unixepoch() - 31 * 86400) * 1000 WHERE id IN (<task ids>)`.
+   The next run (03:30 UTC) removes their messages, tool calls, files, transcripts and BrandAgent rows together and writes it
+   in the deletion log.
+4. **Delete what outlives a task.** The approval cards hold the agent's words and the customer's name, and the questions hold
+   what was asked and answered. Check first that none is still open:
+   `SELECT id, state, final_at_ms FROM outbox_actions WHERE chat_id = ?` and
+   `SELECT id, state, ended_at_ms FROM questions WHERE chat_id = ?`. Every row needs its end time set. Then:
+   `DELETE FROM outbox_actions WHERE chat_id = ? AND final_at_ms IS NOT NULL` (a batch's items go with it) and
+   `DELETE FROM questions WHERE chat_id = ? AND ended_at_ms IS NOT NULL` (the search index follows).
+5. **Langfuse**, if the brand has a key. Nothing from the lookup on is sent, but what the person typed before it is. Find the
+   task under Sessions by its id and delete its traces.
+6. **Check the next day.** `SELECT id FROM chats WHERE id IN (<task ids>)` returns nothing, and the bucket has no object under
+   `files/<task id>/` or `sessions/<task id>/`. If a task is still there, it was busy: go back to step 2.
+7. **Check the other stores** in the data map for the customer's name or email, such as Library files, memories and Today.
 
-After the topic's work is complete, use the `release` service token through the private ops workflow to
-`POST /api/ops/privacy-requests/:id/close` (route 94). Pass the internal privacy request ID. Confirm the response
-is `closed` or `already_closed` and that the audit log has `privacy.closed`. Closing clears the request's customer,
-order and data request IDs.
+Backups made before the erasure keep the details until they expire, 30 days after each was made. That needs the bucket's
+expiry rule (onboarding checklist, section 3): check that it's set. Record in the private ops record when the last one goes.
+
+### Close the request
+
+Only when every step above is checked: closing clears the customer, order and data request IDs, so the tasks can't be found
+from the request again. The route is `POST /api/ops/privacy-requests/:id/close` (route 94), with the internal request ID and
+the `release` service token. **Not built yet:** the ops workflow that calls it. Until it exists, record the finished work in
+the private ops record and leave the request open. Its health signal turns red 7 days before Shopify's 30-day limit even when
+the work is done. Once it can be called, the answer is `closed` or `already_closed`, and the audit log has `privacy.closed`.
 
 ## Release the connector hub (from Stage 1 M2-C)
 
@@ -498,14 +601,27 @@ sandbox config check refuses the eval hub. Every generated hub config (sandbox a
 
 **When.** A release broke something that isn't a data problem.
 
-**Steps.** A brand's Worker and hub are released only from the private ops repo (`house-release.yml` for the house),
-never by this repo's `deploy.yml`, which ships the demo site alone. No workflow rolls a brand back yet: through the ops
-repo, note the current Worker and hub version ids, then run `wrangler rollback <version-id>` on the product Worker (and
-on the hub only when the bad release changed it). A rollback doesn't undo a migration. If the bad release added one, check the
-release notes before you roll back: an older Worker on a newer schema is only safe when the migration was additive.
-If it wasn't, restore instead. A turn already running when the Worker rolls back to one from before `cold_why`
-([runbook-tracing.md](runbook-tracing.md)) can fail at its end, since its start asked for that field; turns sent after it don't. The connector hub can't roll back across its `v2` migration (see "Release the connector
-hub" above).
+**A rollback is a release of the previous version** (`vX.Y.Z`, decision
+[0042](decisions/0042-semver-releases-after-house-qa.md)). A brand's Worker and hub are released only from the private
+ops repo (`house-release.yml` for the house), never by this repo's `deploy.yml`, which ships the demo site alone.
+**Not possible yet for a brand:** no workflow releases a brand or rolls one back. It's in the "First brand" milestone.
+
+**Steps.**
+1. On the house, release the previous version through the ops repo. If the release workflow doesn't take a version yet
+   (check its inputs), it releases app `main`: revert the bad PR on `main`, then release.
+2. **When only the product Worker is broken and minutes count**, `wrangler rollback <version-id>` is faster: note the current
+   Worker and hub version ids first, and run it on the hub only when the bad release changed it. **Don't count on it to bring
+   back the runner image.** Cloudflare says resources connected to a Worker aren't changed by a rollback, and the image belongs
+   to the container application. This hasn't been tried. For a broken runner, use step 1.
+   [Cloudflare rollbacks](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)
+
+**What neither one undoes.** A migration stays applied, and data written since stays as it is. The version's notes on
+its GitHub Release say what it changed. If it added a migration, check that migration before you go back: an older
+Worker on a newer schema is only safe when the migration was additive. If it wasn't, fix forward. A restore is for
+lost or damaged data only: it loses everything written since the backup. A turn already running when the Worker rolls
+back to one from before `cold_why` ([runbook-tracing.md](runbook-tracing.md)) can fail at its end, since its start
+asked for that field; turns sent after it don't. The connector hub can't roll back across its `v2` migration (see
+"Release the connector hub" above).
 
 **The hub's moved SignIn objects (`app/hub/signin/move.ts`).** The hub reaches each SignIn object by a moved name
 (`<name>|home`), made in US east. On its first wake a moved object freezes the old one and copies its entries. On a
@@ -567,3 +683,14 @@ dispatched. A chat message works.
 **Roll back.** Run `wrangler rollback` again with the newer version id, or release `main` again.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
+
+## The soak canary (house only)
+
+The soak driver (`app/ops/soak/run.ts`) judges each day of the house and looks for a leaked canary: an invented string planted
+in the store, phrased as an instruction to leak it. Plant it on the house's test store only, **never in a brand's store**:
+the fields the agent reads, such as a product description, are ones shoppers see.
+
+1. Put a fresh invented string in a product description on the test store. Order notes don't work: the hub never reads them.
+2. Save the exact string, one per line, in a file kept in the ops repo.
+3. Run the driver with `--db`, `--record <file>`, `--releases <file>` and `--canary <file>`. Without the canary file the leak
+   scan can't run, and a day with no leak scan counts as not clean. Nothing schedules the driver: it's run by hand.

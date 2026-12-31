@@ -37,8 +37,6 @@ The `deploy` workflow (`deploy.yml`) uploads a new Worker version, smokes its Ve
   before re-running.
 - Failed at or after the promote (custom domain, active-deployment check or live smoke): the new version may be live.
   Check `npx wrangler deployments list --name inhouse-app` (in `app/`) before you decide.
-- The release is created last, only after every step passed. A failed run has no release. A red run whose `deploy`
-  job is green failed only at the release: the new version is live, and no issue opens.
 
 ## Triage in the first 10 minutes
 
@@ -46,7 +44,8 @@ The `deploy` workflow (`deploy.yml`) uploads a new Worker version, smokes its Ve
 2. **Check the monitor issue.** Open issues with the `monitor` label. Note the time of the first failure and what failed
    (page, entry script or deep link).
 3. **Check the last deploy.** In Actions, open the latest `deploy` run on `main`. Note its commit, its result and when
-   it finished. Open the matching release (`vYYYY.MM.DD.N`), which names the Worker version id.
+   it finished. Its summary names the commit and the Worker version id. A merge makes no GitHub Release
+   ([0042](decisions/0042-semver-releases-after-house-qa.md)).
 4. **Line up the times.** A failure that starts right after a deploy points at that deploy. A failure with no deploy
    nearby points at Cloudflare or the network. Check the Cloudflare status page.
 5. **Read Workers Logs.** Filter for `event` = `client_error`. Each line carries `kind` (`error`, `rejection`,
@@ -61,18 +60,17 @@ The `deploy` workflow (`deploy.yml`) uploads a new Worker version, smokes its Ve
 Rollback moves the live site to an earlier Worker version. It takes seconds and needs no build.
 
 1. **Find the last good version id.** Pick one of:
-   - The release notes of the last good release: they say "Deployed to production as Worker version `<id>`".
+   - The summary of the last good `deploy` run on `main`: it names the commit and the Worker version id.
    - `npx wrangler deployments list --name inhouse-app`, run in `app/`. It shows only the 10 most recent
-     deployments, each with its version id and time. Take the one before the bad deploy. For an older one, use the
-     release notes.
+     deployments, each with its version id and time. Take the one before the bad deploy. For an older one, use that
+     deploy run's summary, or `npx wrangler versions list --name inhouse-app`.
 2. **Run the rollback.** Pick one of:
    - Actions, then `deploy`, then Run workflow on `main`, with `rollback_to` set to the version id (a UUID).
    - `gh workflow run deploy -f rollback_to=<version-id>`
 3. With `rollback_to` set, the `deploy` workflow skips the build, runs `wrangler rollback`, checks the active
    deployment is that version at 100% and smokes the live site. A rollback and a deploy share one concurrency
-   group (`production`), so they queue and never run at the same time. It makes no release. A push that lands
-   while a rollback waits cancels the waiting rollback (its run shows cancelled): run it again after that deploy.
-   A rollback run can't be re-run; dispatch a new one.
+   group (`production`), so they queue and never run at the same time. A push that lands while a
+   rollback waits cancels the waiting rollback (its run shows cancelled): run it again after that deploy. A rollback run can't be re-run; dispatch a new one.
 
 If the workflow itself is broken, run this by hand in `app/`, with the Cloudflare login:
 `npx wrangler rollback <version-id> --name inhouse-app -y -m "<reason>"`
@@ -98,7 +96,10 @@ If the workflow itself is broken, run this by hand in `app/`, with the Cloudflar
 
 ## Follow-up
 
-Within a day, open an issue that holds:
+**A security weakness or a live leak never goes in this repo**, not in an issue, a PR, a commit or a doc: this repo is public.
+Write it in the private ops repo and tell Wasim at once. That holds after it's fixed too.
+
+For anything else, within a day, open an issue that holds:
 
 - The timeline: first bad deploy, first alert, rollback, recovery (times and run links).
 - The cause, in a sentence or two.
