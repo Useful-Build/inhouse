@@ -176,6 +176,11 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const { patch, ask, go, stopRun, queueMessage, cancelEdit, sendEdit, switchTool } = useUi.getState()
   // A phone's box, Today's and a chat's: the tools and the model sit in "+", no logo stack or dictate (M27).
   const slim = phone
+  // Google Drive and the page screenshot aren't wired: the demo alone shows them.
+  const demoStubs = demo !== null
+  const attachExample = data.tools.attachExamples?.[0]
+  // With files the only thing to add, "+" opens the picker itself: a menu of one item is a wasted press.
+  const picksFiles = !slim && !demoStubs && !attachExample
   // The box that opens, on a computer only (the phone keeps its box, decision 0031).
   const fx = slim ? undefined : flex
   const flexOn = fx !== undefined
@@ -184,7 +189,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const toolsHead = useId()
   // The field's top edge fades once it scrolls (over 8 lines), so a cut line reads as more above (M12).
   const [scrolled, setScrolled] = useState(false)
-  const [pop, setPop] = useState<Pop>(null)
+  const [popAsked, setPop] = useState<Pop>(null)
+  // A window widened with the phone's "+" menu open drops that menu without closing it: it can't count as open.
+  const pop = picksFiles && popAsked === 'attach' ? null : popAsked
   // Radix focuses a menu's trigger after it unmounts: keep an empty open box busy until focus lands.
   const [closingPop, setClosingPop] = useState(false)
   useEffect(() => { if (closingPop) { const id = window.setTimeout(() => setClosingPop(false), 0); return () => window.clearTimeout(id) } }, [closingPop])
@@ -384,8 +391,6 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   }, [])
 
   // Stubs say what they are (M36).
-  // Google Drive and the page screenshot aren't wired: the demo alone shows them.
-  const demoStubs = demo !== null
   const notConnected = (what: string) => useUi.getState().showToast(`${what} isn't connected in this demo.`, { icon: 'info' })
   const canSend = !!draft.trim() && !noModel && !modelsLoading && about !== ''
   const send = () => {
@@ -419,7 +424,6 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   // Tools switched off for this chat and tools the agent can't read (paused, disconnected) are different things: the
   // label says one or the other, never a count that mixes them.
   // Where an order, product or customer can come from: the tools that hold them and that the agent can read now.
-  const attachExample = data.tools.attachExamples?.[0]
   const holders = TOOL_KEYS.filter(k => attachExample?.sources.includes(k)).map(k => toolDetail(data, k).name)
   const orderSources = holders.length < 2 ? `From ${holders[0] ?? 'your connected tools'}` : `From ${holders.slice(0, -1).join(', ')} or ${holders[holders.length - 1]}`
   const offHere = TOOL_KEYS.length - onTools.length
@@ -479,6 +483,17 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
   const restNote = flexOn && !open && !dictating && said.slot === null && (atts.length > 0 || rejected.length > 0)
   const restLabel = rejected.length > 0 ? (rejected.length === 1 ? rejected[0]!.name : `${rejected.length} files`) : (atts.length === 1 ? atts[0]!.name : `${atts.length} files`)
   const restRemoveLabel = rejected.length > 0 ? (rejected.length === 1 ? `Dismiss ${rejected[0]!.name}` : 'Dismiss rejected files') : (atts.length === 1 ? `Remove ${atts[0]!.name}` : 'Remove all files')
+
+  const plus = (
+    <InputGroupButton variant={null} size="icon-sm" data-composer-attach aria-label={recording ? 'Cancel dictation' : slim ? 'Attach, tools and model' : picksFiles ? 'Upload files' : 'Attach'} {...(recording ? { 'aria-haspopup': undefined, 'aria-expanded': undefined } : null)}
+      // As a menu's button does, a press leaves focus where it is: an open empty box would close behind the picker.
+      {...(picksFiles ? { onMouseDown: (e: MouseEvent) => e.preventDefault(), onClick: () => { if (recording) control?.cancel(); else fileRef.current?.click() } } : null)}
+      className={flexOn
+        ? cn(FLEX_PLUS, FLEX_PLUS_AT[at], pop === 'attach' ? 'bg-fill-hover' : open ? 'bg-transparent' : 'bg-fill')
+        : cn(ROUND, 'text-foreground-2', pop === 'attach' ? 'bg-fill-hover' : 'bg-secondary hover:bg-fill-hover')}>
+      {flexOn ? <Icon name="composer_plus" size={20} weight={400} /> : <Icon name="add" size={20} />}
+    </InputGroupButton>
+  )
 
   return (
     <InputGroup ref={groupRef} data-composer data-composer-flex={flexOn ? at : undefined} data-dragging={dragging || undefined} style={flexStyle}
@@ -607,15 +622,9 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
           takeFiles(Array.from(e.target.files ?? []))
           e.target.value = ''
         }} />
-        <DropdownMenu modal={false} open={pop === 'attach'} onOpenChange={shown => { if (!recording) onOpen('attach')(shown); else if (shown) control?.cancel() }}>
+        {picksFiles ? <Tip label={recording ? 'Cancel dictation' : 'Upload files'} keys={recording ? 'Esc' : undefined}>{plus}</Tip> : <DropdownMenu modal={false} open={pop === 'attach'} onOpenChange={shown => { if (!recording) onOpen('attach')(shown); else if (shown) control?.cancel() }}>
           <Tip label={recording ? 'Cancel dictation' : 'Attach'} keys={recording ? 'Esc' : undefined}>
-            <DropdownMenuTrigger asChild>
-              <InputGroupButton variant={null} size="icon-sm" data-composer-attach aria-label={recording ? 'Cancel dictation' : slim ? 'Attach, tools and model' : 'Attach'} {...(recording ? { 'aria-haspopup': undefined, 'aria-expanded': undefined } : null)} className={flexOn
-                ? cn(FLEX_PLUS, FLEX_PLUS_AT[at], pop === 'attach' ? 'bg-fill-hover' : open ? 'bg-transparent' : 'bg-fill')
-                : cn(ROUND, 'text-foreground-2', pop === 'attach' ? 'bg-fill-hover' : 'bg-secondary hover:bg-fill-hover')}>
-                {flexOn ? <Icon name="composer_plus" size={20} weight={400} /> : <Icon name="add" size={20} />}
-              </InputGroupButton>
-            </DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild>{plus}</DropdownMenuTrigger>
           </Tip>
           <MenuContent {...menuProps} align="start" alignOffset={-8} className={cn(MENU, 'w-menu-attach')}>
             <DropdownMenuItem className={cn(ATTACH_ITEM, 'cursor-pointer')} onSelect={() => fileRef.current?.click()}>
@@ -653,7 +662,7 @@ export function Composer({ variant, showToolsLabel, docked = false, flex }: { va
               </>
             )}
           </MenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
         {!slim && <DropdownMenu modal={false} open={pop === 'tools'} onOpenChange={onOpen('tools')}>
           <Tip label="Tools">
             <DropdownMenuTrigger asChild>
