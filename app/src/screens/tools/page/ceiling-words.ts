@@ -1,7 +1,7 @@
 // What a built-in action's limits say, and the checks their editor runs before it saves. Limits.tsx draws them. Plain words only: the page is technical, but a person reads it.
 import type { CeilingRow, CeilingValues } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
-import { CONFLICT, FORBIDDEN } from '../../../../shared/contract/error-codes'
+import { CONFLICT, FORBIDDEN, REASON } from '../../../../shared/contract/error-codes'
 import type { Guardrail } from '../../../../shared/contract/permissions'
 import { fmtCount, fmtMoney, majorOf, moneyOf } from '../../../lib/format'
 import { display } from '../../../state/display'
@@ -56,6 +56,15 @@ function whyOf(r: CeilingRow): string | null {
   return why.length > 0 ? why.join(' and ') : null
 }
 
+/** Whether a person approves it every time, whatever its level: its effects, or an Admin's to approve (the server's rule). */
+export const alwaysAsks = (r: CeilingRow): boolean => r.guardrails.length > 0 || r.approverKind === 'admins'
+
+/** Why it has no Always allow ("It moves money and it reaches a customer, so it always asks"). */
+export const alwaysAsksNote = (r: CeilingRow): string => {
+  const why = whyOf(r)
+  return why === null ? 'An admin approves each one, so it always asks' : `${why.charAt(0).toUpperCase()}${why.slice(1)}, so it always asks`
+}
+
 /**
  * Who approves it, a fact the server fixes per action and the page never offers as a control. `short` is the quiet tag on the
  * row (null when the ordinary rule holds); `long` is the line the editor shows.
@@ -65,6 +74,7 @@ export function approvalFact(r: CeilingRow): { short: string | null; long: strin
   const because = why === null ? '.' : ` because ${why}.`
   if (r.approverKind === 'admins') return { short: 'Admin approves each one', long: `An admin must approve this every time${because}` }
   if (why !== null) return { short: 'Approval each time', long: `The person who asked must approve this every time${because}` }
+  if (r.always) return { short: null, long: 'Inhouse goes ahead without asking, up to these limits.' }
   return { short: null, long: 'The person who asked approves it first or turns on auto-approval.' }
 }
 
@@ -179,6 +189,7 @@ export const changes = (prev: CeilingValues, next: CeilingValues): boolean =>
 
 /** What a refused change says. A stale one shows the row as it is now. */
 export function changeRefusal(e: unknown): string {
+  if (e instanceof AgentError && e.reason === REASON.notConnected) return "Connect the tool first, then set this to Always allow."
   if (e instanceof AgentError && e.code === CONFLICT) return 'Someone changed this first. It shows the latest now.'
   if (e instanceof AgentError && e.code === FORBIDDEN) return 'Only admins can change action limits.'
   return e instanceof AgentError ? e.message : 'Something went wrong. Try again.'

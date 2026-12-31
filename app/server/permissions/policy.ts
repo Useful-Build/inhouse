@@ -31,6 +31,13 @@ export const NUDGE_AFTER = 3
 /** ...within this window. */
 export const NUDGE_WINDOW_MS = 30 * 86_400_000
 
+/**
+ * The scope key of an Admin's Always allow for a built-in change (route 151): a grant the brand holds on every scope of
+ * the operation, so the level holds for the whole workspace, routines included, as a tool server's does. No operation has
+ * a scope named `scope`, so it never equals a real call's key.
+ */
+export const ANY_SCOPE = 'scope=any'
+
 /** Why a live grant was revoked (`permission_grants.revoke_reason`, the `permission.revoked` line): the audit contract's list. */
 export const REVOKE_REASONS = RevokeReasonSchema.options
 export type { RevokeReason }

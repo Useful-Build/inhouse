@@ -278,7 +278,8 @@ Settings: Auto-approvals (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Expected: a member sees their own permissions, an admin everyone's; a routine's permission names its routine and is
             removed like any other; Remove shows only where the permission's `can.remove` says so, asks first, sends the
             rev it read and shows the list after it with a toast; a stale Remove says "This permission changed first.
-            Here it is now." and reads the list again; none: "Nothing yet."; usable on a phone (a You page, not read-only)
+            Here it is now." and reads the list again; none: "Nothing yet."; usable on a phone (a You page, not read-only);
+            an Admin's Always allow on Shopify's page is a level there, not listed here
   Covered:  e2e/real/actions-ui.spec.ts, src/screens/approvals/agent-asks.test.ts,
             src/screens/settings/product-settings.test.ts, src/screens/settings/permission-words.test.ts,
             server/outbox/routine-grants.test.ts (the routine's permission listed with its name, and removed),
@@ -293,7 +294,8 @@ Action limits, on each tool's page
             its help line, "Cancel", "Save limits")
   Expected: a value outside its bounds says which and isn't sent; "Save limits" stays off until something changed;
             lowering a limit says "Lowering a limit ends the auto-approvals under it. People are asked again." before the
-            save; a save goes at the revision read (route 151), shows the row after it and says "Saved the limits for
+            save (on a change at Always allow, "Lowering a limit ends people's own auto-approvals under it. This stays on
+            Always allow."); a save goes at the revision read (route 151), shows the row after it and says "Saved the limits for
             {title}."; a stale save says someone changed it first and shows the latest; closing the form (Cancel, Escape
             or a save) returns focus to "Edit limits", and an invalid field names its error in `aria-describedby`. Who
             approves an action is a fact the server fixes, never a control: an action that moves money, reaches a customer
