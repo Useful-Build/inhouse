@@ -437,9 +437,10 @@ Activity: log
             someone; a drafted line still shows under All); the Klaviyo line takes its date from the data;
             a Member reads the demo's morning check line in full, as an Admin does, with no steps to open.
             If the agent's actions can't be read before any showed, the page says "Couldn't load the agent's actions." with
-            Retry (and no "Nothing yet"); the same words stand when only the permissions can't be read, as no row can then
-            offer "Stop allowing this". A failed routine's line says why in words ("The spending limit was reached", "Something
-            went wrong partway"), never its stored code.
+            Retry (and no "Nothing yet"); when only the permissions can't be read it says "Couldn't load the auto-approvals."
+            above the actions, as no row can then offer "Stop allowing this". A failed routine's line says why in words
+            ("The spending limit was reached", "Shopify isn't connected"), never its stored code; "Something went wrong
+            partway" stands for faults and for a reason this version doesn't know.
             In the product, a Today dismissal or snooze names the card's kind in fixed words at read time ("Dana Kim dismissed the late
             orders card on Today", from the card's key, never its title, which later checks and saved facts rewrite; "an
             item" once its card row is gone). Activity's line has no Undo: Handled today's Bring back is the way back on

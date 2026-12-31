@@ -622,12 +622,33 @@ export interface ActivityRow {
 const ACTIVITY_ICON = { read: 'visibility', change: 'check_circle', needs: 'front_hand', problem: 'error' } as const
 
 // A failed run's line arrives with the stored reason code in it ("It stopped with sdk_error"); a person reads words.
-const STOP_WORDS: Record<string, string> = {
-  cap_reached: 'The spending limit was reached', model_unavailable: "The model service wasn't available", timeout: 'It took too long',
+// The reasons are the server's: a turn's failure or cancel reason, a result handler's, an admission refusal that ends a
+// wait, and `job_<outcome>`. derive.activity.test.ts holds the list and fails for one without words.
+export const STOP_WORDS: Readonly<Record<string, string>> = {
+  // The spending and size limits.
+  cap_reached: 'The spending limit was reached', job_budget: "The job's budget ran out", turn_budget: 'It reached the spending limit for one task',
+  budget_busy: 'Other work was using the budget that was left', budget_wait: 'It waited too long for its budget', max_turns: 'It took too many steps',
+  input_too_long: 'It read more than the model can take in one run', timeout: 'It took too long',
+  // Busy or switched off.
+  pool_full: 'Too much other work was running', queue_full: 'Too many tasks were already waiting', paused: 'Inhouse was paused',
+  draining: 'Inhouse was updating', model_off: 'Its model was switched off', model_unavailable: "The model service wasn't available",
+  provider_changed: 'The model provider changed',
+  // Someone ended it, or what it ran in is gone.
+  stopped: 'It was stopped', answer_stopped: 'Its answer was stopped', interrupted: 'It was interrupted', deleted: 'Its task was deleted',
+  removed: 'The person it ran for was removed from the team', not_found: 'Its task is gone', waiting_answer: 'Its task was waiting for an answer',
+  session_damaged: "Its task couldn't be continued", session_unusable: "Its task couldn't be continued",
+  job_done: 'Its job had already finished', job_failed: 'Its job failed', job_cancelled: 'Its job was cancelled',
+  job_time: 'Its job ran out of time', job_stuck: 'Its job stopped making progress', job_taken_over: 'Someone took over its job',
+  // What it could read or make.
+  not_connected: "Shopify isn't connected", incomplete: "Some of your tools couldn't be read", run_failed: "It didn't finish",
+  invalid_result: "Its result couldn't be used", structured_output: "Its result couldn't be used",
+  // Faults.
+  sdk_error: 'Something went wrong partway', session_crashed: 'Something went wrong partway', protocol: 'Something went wrong partway',
+  store: "Its work couldn't be saved", files: "Its files couldn't be opened", unknown: 'Something went wrong partway',
 }
 export const plainWhy = (why: string): string => {
-  const code = /^It stopped with ([a-z_]+)\.?$/.exec(why)?.[1]
-  return code === undefined ? why : STOP_WORDS[code] ?? 'Something went wrong partway'
+  const code = /^It stopped with (\S+?)\.?$/.exec(why)?.[1]
+  return code === undefined ? why : (Object.hasOwn(STOP_WORDS, code) ? STOP_WORDS[code]! : 'Something went wrong partway')
 }
 
 export function activityRows(ctx: Ctx): ActivityRow[] {

@@ -56,7 +56,7 @@ export function useActivityActions(needle: string): ActivityActions {
     readPermissions(),
   ]), [readPermissions])
   // Read again when an action moves on or a permission changes anywhere (the agent's work, an answer in another tab).
-  useLiveRead(['activity', 'approvals', 'permissions'], read, { on: brandPerson })
+  const retry = useLiveRead(['activity', 'approvals', 'permissions'], read, { on: brandPerson })
 
   // Without the permissions the rows still read, but none can offer "Stop allowing this", so that is said too.
   const failed = actions === null && actionsError !== null
@@ -90,6 +90,6 @@ export function useActivityActions(needle: string): ActivityActions {
       )}
     </>
   )
-  const problem = loadError !== null && <LoadError what="the agent's actions" error={loadError instanceof AgentError ? loadError.code : undefined} onRetry={() => void read()} />
+  const problem = loadError !== null && <LoadError what={failed ? "the agent's actions" : 'the auto-approvals'} error={loadError instanceof AgentError ? loadError.code : undefined} onRetry={retry} />
   return { rows, row, around, failed, problem }
 }
