@@ -10,7 +10,7 @@ import type { ApiCtx } from '../db/handler-kit.ts'
 import { servedType } from '../files-io/caps.ts'
 import { attachmentDisposition, libraryDownloadName, uploadName } from '../files/names.ts'
 import { SMALL_PICTURE_TYPE, hasSmallPicture } from '../files/small-picture.ts'
-import type { LibraryRow, WriteOutcome } from '../files/store.ts'
+import type { LibraryRow, OwnReader, WriteOutcome } from '../files/store.ts'
 import { libraryFile, viewerOf } from '../files/view.ts'
 import { previewHtml } from '../../shared/files/safe-markup.ts'
 import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
@@ -56,6 +56,12 @@ export async function uploadLibraryFile(c: ApiCtx): Promise<Response> {
 }
 
 /**
+ * Who asks for one file by its id, for the files the list leaves out (files/store.ts `OwnReader`): a chat shows its own
+ * pictures, videos and pages through these two routes, so the person whose chat made a file still opens it here.
+ */
+const readerOf = (c: ApiCtx): OwnReader | undefined => (c.principal.kind === 'person' ? { person: c.principal.memberId } : undefined)
+
+/**
  * Row 64, `GET /api/library/:id/download`: the bytes, always as an attachment, `nosniff` (also the site headers),
  * `default-src 'none'; sandbox` and `private, no-store` (`FILE_RESPONSE_HEADERS`, as route 41; `keepPhotoHeaders` keeps
  * them through the API's wrap), the stored type or `application/octet-stream`. One byte range of it when asked
@@ -65,7 +71,7 @@ export async function downloadLibraryFile(c: ApiCtx): Promise<Response> {
   const id = FileIdSchema.safeParse(c.params.id)
   if (!id.success) return apiError('not_found')
   const library = storesOf(c).library
-  const row = await library.live(id.data)
+  const row = await library.live(id.data, readerOf(c))
   if (!row) return apiError('not_found')
   const file = { size: row.bytes, sha256: row.sha256, contentType: servedType(row.content_type), disposition: attachmentDisposition(libraryDownloadName(row.name, row.content_type)) }
   return (await fileResponse(c.request, file, async range => (await library.readObject(row, range))?.body ?? null)) ?? apiError('not_found')
@@ -98,11 +104,12 @@ export async function previewLibraryFile(c: ApiCtx): Promise<Response> {
   const id = FileIdSchema.safeParse(c.params.id)
   if (!id.success) return apiError('not_found')
   const library = storesOf(c).library
-  const row = await library.byId(id.data)
+  const reader = readerOf(c)
+  const row = await library.byId(id.data, reader)
   const dest = c.request.headers.get('sec-fetch-dest')
   if (row && row.deleted_at_ms === null && hasSmallPicture(row)) {
     if (dest !== null && !SMALL_PICTURE_DESTS.includes(dest)) return apiError('not_found')
-    const small = await library.smallPicture(row)
+    const small = await library.smallPicture(row, reader)
     if (!small) return downloadLibraryFile(c)
     return new Response(small.body, { status: 200, headers: { 'Content-Type': SMALL_PICTURE_TYPE, 'Content-Length': String(small.size), 'X-Content-Type-Options': 'nosniff', ...FILE_RESPONSE_HEADERS } })
   }

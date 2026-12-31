@@ -43,6 +43,11 @@ export interface ReadData {
   readonly connector: string
   /** A task's step while it runs, without the tool's name ("Reading orders"); finished, its first word is said in the past. */
   readonly step: string
+  /**
+   * Its answer names a customer (a name, an email). The one kind of read an Admin can block, for the whole brand
+   * (`CUSTOMER_DETAILS_SETTING`, shared/contract/settings-table.ts); the hub's own tests check the hub marks the same tools.
+   */
+  readonly customerDetails?: true
 }
 
 /** An installed pack's data: its id (its folder's name), the connector ids its keys start with, its reads and its operations. */

@@ -148,6 +148,8 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'egress_taint_files', orderBy: ['n'], mode: 'paged', createdColumn: 'seen_at_ms' },
   // P8a F2: a row per data request Shopify sends, updated when it closes.
   { name: 'privacy_requests', orderBy: ['id'], mode: 'paged', createdColumn: 'received_at_ms', pageRows: 500 },
+  // A row per read of customer details, updated when a redact request closes (its customer id is cleared).
+  { name: 'customer_data_reads', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms', pageRows: 500 },
   // Dictation: insert-only (a use's audio time is set once, right after), growing with every clip: paged.
   { name: 'dictation_uses', orderBy: ['id'], mode: 'paged', createdColumn: 'at_ms' },
   // The ceiling is a row per operation. Revoked grants stay, and a grant's holder references members. The uses are

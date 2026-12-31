@@ -249,12 +249,12 @@ describe("routes 40 and 41: a routine run's chat (one door)", () => {
 })
 
 /** Saves an output named by `path` with these bytes as `type` (bypassing the sniffer: what a stored row could hold). */
-async function savedOutput(chatId: string, path: string, body: string, type: string): Promise<string> {
+async function savedOutput(chatId: string, path: string, body: string, type: string, atMs = 1): Promise<string> {
   const turnId = `t_${uniq()}`
   const id = newFileId()
   const bytes = enc.encode(body) as Uint8Array<ArrayBuffer>
   const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('')
-  await files.reserveOutput({ id, chatId, turnId, path, name: path.split('/').pop()!, r2Key: `files/${chatId}/${id}`, nowMs: 1 }, 20)
+  await files.reserveOutput({ id, chatId, turnId, path, name: path.split('/').pop()!, r2Key: `files/${chatId}/${id}`, nowMs: atMs }, 20)
   await files.putBytes(`files/${chatId}/${id}`, bytes, h, type)
   await files.completeOutput(id, { contentType: type, bytes: bytes.length, sha256: h })
   await files.confirm(chatId, turnId, path, h, 2)
@@ -436,6 +436,30 @@ describe('route 41: a Library delete withdraws an output (P4 W5, line A answer 4
     expect((await get(colleague, other)).status).toBe(200)
     await db.prepare('UPDATE library_marks SET deleted_at_ms = NULL, deleted_by = NULL, rev = 3 WHERE file_id = ?').bind(id).run()
     expect((await get(colleague, id)).status).toBe(200)
+  })
+})
+
+describe("route 41: an output its task made once it had read a customer's details", () => {
+  it("opens for its chat's owner alone, an Admin included; an output from before the read, and another task's, still open for anyone on the brand", async () => {
+    const chatId = await newChat()
+    const elsewhere = await newChat()
+    const before = await savedOutput(chatId, 'outputs/before.csv', 'a,1\n', 'text/csv', 1_000)
+    await db.prepare("INSERT INTO customer_data_reads (at_ms, member_id, chat_id, turn_id, tool, customer_id) VALUES (2000, ?, ?, 't_att_cd', 'customer_lookup', '7001')").bind(OWNER, chatId).run()
+    const same = await savedOutput(chatId, 'outputs/same.csv', 'Ada Example\n', 'text/csv', 2_000)
+    const after = await savedOutput(chatId, 'outputs/after.csv', 'Ada Example, again\n', 'text/csv', 3_000)
+    const other = await savedOutput(elsewhere, 'outputs/other.csv', 'b,1\n', 'text/csv', 3_000)
+    const own = await get(personPrincipal(OWNER, 'member'), after)
+    expect(own.status).toBe(200)
+    expect(await own.text()).toBe('Ada Example, again\n')
+    expect((await get(personPrincipal(OWNER, 'member'), same)).status).toBe(200)
+    for (const p of [personPrincipal(OTHER, 'member'), personPrincipal(ADMIN, 'admin')]) {
+      for (const id of [same, after]) {
+        const res = await get(p, id)
+        expect(res.status).toBe(404)
+        expect(await res.json()).toEqual({ error: { code: 'not_found' } })
+      }
+      for (const id of [before, other]) expect((await get(p, id)).status).toBe(200)
+    }
   })
 })
 

@@ -17,6 +17,7 @@ import { LoadError } from '../../../ui/retry'
 import { connectTool } from '../reconnect'
 import { ConnectorPage } from './ConnectorPage'
 import type { PageNotice } from './ConnectorPage'
+import { useCustomerDetailsLevel } from './CustomerDetailsLevel'
 import { canLines, readOnlyLine } from './levels'
 import type { CanLine } from './levels'
 import { ASK_FIRST_MEANS, levelOf, ShopifyPermissions, useShopifyActions } from './ShopifyPermissions'
@@ -46,6 +47,7 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
   const isShopify = toolKey === 'shopify'
   const shopify = useShopifyActions(isShopify)
   const list = shopify.state.status === 'ready' ? shopify.state.list : null
+  const customers = useCustomerDetailsLevel()
 
   const [signingIn, setSigningIn] = useState(false)
   useResetOnRestore(() => setSigningIn(false))
@@ -80,7 +82,7 @@ export function BuiltInPage({ toolKey, manage, admins, skills }: { toolKey: stri
   const drafts = view.abilities.find(ab => ab.key === 'draft')
   const can: CanLine[] = !usable ? []
     : isShopify
-      ? list === null ? [] : canLines([...list.reads.map(r => ({ title: r.title, level: 'allow' as const })), ...list.writes.map(w => ({ title: w.title, level: levelOf(w) }))], list.writes.length > 0, name)
+      ? list === null ? [] : canLines([...list.reads.map(r => ({ title: r.title, level: r.customerDetails ? customers : 'allow' })), ...list.writes.map(w => ({ title: w.title, level: levelOf(w) }))], list.writes.length > 0, name)
       : reads.tag === 'On' ? [{ key: 'allow', icon: 'check_circle', title: 'On its own', text: reads.text, count: null }, ...(!tool.acts ? [readOnlyLine(name)] : drafts?.tag === 'On' ? [{ key: 'approve' as const, icon: 'front_hand', title: 'Asks first', text: drafts.text, count: null }] : [])] : []
   const unread = !isShopify || list !== null ? undefined
     : shopify.state.status === 'error' ? <LoadError what="Shopify's actions" error={shopify.state.error} onRetry={shopify.retry} />

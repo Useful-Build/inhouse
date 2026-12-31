@@ -100,6 +100,9 @@ export function privacyRequestStore(db: D1Database) {
     /**
      * Closes an open request once Inhouse support has acted on it: clears the Shopify ids it named and writes
      * `privacy.closed`. `not_found` for an unknown id, `already_closed` for a closed one (no line).
+     * An erasure also clears the customer's id from the access log of customer details (`customer_data_reads`): the one
+     * a `customers/redact` named, every one for a `shop/redact`. The log's lines stay, so the task that read them still
+     * counts as one that did. Support finds and deletes those tasks by that id before closing (the runbook's steps).
      */
     async close(id: string, at: { nowMs: number; requestId: string }): Promise<'closed' | 'already_closed' | 'not_found'> {
       const row = await first<{ topic: PrivacyTopic; status: string }>(db, stmt('SELECT topic, status FROM privacy_requests WHERE id = ?', id))
@@ -114,8 +117,15 @@ export function privacyRequestStore(db: D1Database) {
       const line = auditInsert({
         atMs: at.nowMs, actorId: SYSTEM_MEMBER_ID, args: { action: 'privacy.closed', requestId: id, topic: row.topic, by: 'release' }, target: null, requestId: at.requestId,
       }, { table: 'privacy_requests', where: 'id = ?', params: [id], stamp })
-      const results = await storage('D1', () => db.batch([prepare(db, update), prepare(db, line)]))
-      return (results[0].meta.changes ?? 0) > 0 ? 'closed' : 'already_closed'
+      // First in the batch: it reads the customer the request names, which the update clears.
+      const erase = stmt(
+        `UPDATE customer_data_reads SET customer_id = NULL WHERE customer_id IS NOT NULL AND EXISTS (
+           SELECT 1 FROM privacy_requests p WHERE p.id = ? AND p.status = 'open'
+             AND (p.topic = 'shop/redact' OR (p.topic = 'customers/redact' AND p.customer_id = customer_data_reads.customer_id)))`,
+        id,
+      )
+      const results = await storage('D1', () => db.batch([prepare(db, erase), prepare(db, update), prepare(db, line)]))
+      return (results[1].meta.changes ?? 0) > 0 ? 'closed' : 'already_closed'
     },
 
     /** The open requests, oldest first (ids, topics and dates only), for the health signal. */

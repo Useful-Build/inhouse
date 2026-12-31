@@ -18,7 +18,8 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
-import { createOutputCollector, generationSpan, inputOfRequest, outputOfMessage } from '../trace/generation.ts'
+import { callsCustomerRead, createOutputCollector, generationSpan, inputOfRequest, outputOfMessage } from '../trace/generation.ts'
+import { CUSTOMER_DETAILS_LEFT_OUT, readCustomerDetails } from '../db/customer-reads.ts'
 import { PreSendError } from './gateway.ts'
 import type { CallMeta } from './gateway.ts'
 import { moveToolList } from './tool-list.ts'
@@ -528,20 +529,29 @@ class CallLease {
       markOutcome(this.span, kind === 'tally' && redirected ? 'redirected' : kind, kind !== 'tally' || redirected)
     }
     const endMs = this.d.now()
+    // A task that read customer details sends its generations without content: the request holds the read's answer, and
+    // the model's answer may repeat it. Known at once when this call names such a read; else asked of the access log
+    // beside the release, so the close waits on neither twice. A log that can't be read says it did.
+    const output = this.output()
+    const bare = this.trace === undefined ? false
+      : callsCustomerRead(this.trace.body.messages) || callsCustomerRead([output]) ? true
+      : readCustomerDetails(this.d.db, this.trace.grant.chatId).catch(() => true)
+    let leftOut = true
     try {
       await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(clamped ? { clamped: true as const } : {}), ...(capCut ? { capCut: true as const } : {}), timing: this.timing, ...(cutWorst === undefined ? {} : { cutWorst }) })
     } catch (e) {
       // The lease closes it instead (priced by the cut-stream rule).
       this.d.log({ event: 'egress_release_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
     } finally {
+      leftOut = await bare
       this.resolveDone()
     }
     // After the release and the answer: building and scrubbing the generation costs CPU that neither should wait on.
-    this.exportGeneration(kind, usage, endMs)
+    this.exportGeneration(kind, usage, endMs, output, leftOut)
   }
 
   /** The call's generation, handed to the export sink (sent after the answer, never in its way). */
-  private exportGeneration(kind: CloseKind, usage: ModelCallUsage, endMs: number): void {
+  private exportGeneration(kind: CloseKind, usage: ModelCallUsage, endMs: number, output: unknown, leftOut: boolean): void {
     const sink = this.d.traceSink
     if (sink === undefined || this.trace === undefined) return
     const { grant, model, body } = this.trace
@@ -553,7 +563,8 @@ class CallLease {
         startMs: this.sentAtMs ?? endMs, endMs, close: kind,
         ...(this.upstreamStatus !== undefined ? { status: this.upstreamStatus } : {}),
         ...(this.firstByteMs !== undefined ? { firstByteMs: this.firstByteMs } : {}),
-        maxTokens: this.worst.maxTokens, held: { inputTokens: this.worst.inputTokens, bound: this.trace.bound }, usage, micro: usage.micro, input: inputOfRequest(body), output: this.output(),
+        maxTokens: this.worst.maxTokens, held: { inputTokens: this.worst.inputTokens, bound: this.trace.bound }, usage, micro: usage.micro,
+        ...(leftOut ? { input: { leftOut: CUSTOMER_DETAILS_LEFT_OUT }, output: { leftOut: CUSTOMER_DETAILS_LEFT_OUT } } : { input: inputOfRequest(body), output }),
       })
     } catch (e) {
       this.d.log({ event: 'trace_export_failed', status: 'build', error: safeError(e) })

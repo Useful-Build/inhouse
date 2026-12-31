@@ -11,6 +11,12 @@ import { CAP_MESSAGES } from '../codemode/caps'
 
 export type ShopifyReadClient = {
   graphql(document: string, variables?: Record<string, unknown>, apiVersion?: string): Promise<HubResult<{ data: unknown }>>
+  /**
+   * One of the read provider's own fixed reads, by name (signin/provider.ts `ProtectedRead`): the account's SignIn builds
+   * the document from `args`, so no caller's document reaches it. Left out (a stand-in that reads documents only), a tool
+   * that needs one answers `not_configured`.
+   */
+  protectedRead?(name: string, args: unknown): Promise<HubResult<{ data: unknown }>>
 }
 
 /** A text part of an MCP tool result. Other part types are dropped at the call and counted. */
@@ -106,6 +112,13 @@ export type ToolDef<I> = {
    * Left out, any caller may use it.
    */
   audience?: 'server'
+  /** Listed and run only while the account's grant holds this scope, one its connector reads but doesn't require. */
+  needsScope?: string
+  /**
+   * Its answer names a customer (a name, an email). Listed and run only for a call whose scope says it may read them
+   * (contract.ts `customerDetails`), and never by a script: code mode reaches other tools without that word.
+   */
+  customerDetails?: true
   input: z.ZodType<I>
   run(ctx: ToolContext, input: I): Promise<HubResult<unknown>>
 }
@@ -142,6 +155,9 @@ export type RegisteredTool = {
   mode: string
   /** `'server'`: product server code only (ToolDef.audience). */
   audience?: 'server'
+  /** ToolDef.needsScope and ToolDef.customerDetails. */
+  needsScope?: string
+  customerDetails?: true
   input: z.ZodType<unknown>
   inputSchema: Record<string, unknown>
   run(ctx: ToolContext, input: unknown): Promise<HubResult<unknown>>
@@ -200,6 +216,8 @@ export function buildRegistry(modules: readonly HubConnector[]): Registry {
         if (!read.includes(scope) || required.includes(scope)) throw new Error(`hub registry: tool "${t.name}" describes itself by "${scope}", not an optional scope of its connector`)
         if (description.length === 0 || description.length > MAX_DESCRIPTION) throw new Error(`hub registry: tool "${t.name}" description with ${scope} must be 1 to ${MAX_DESCRIPTION} characters`)
       }
+      if (t.needsScope !== undefined && (!read.includes(t.needsScope) || required.includes(t.needsScope))) throw new Error(`hub registry: tool "${t.name}" needs "${t.needsScope}", not an optional scope of its connector`)
+      if (t.customerDetails !== undefined && t.customerDetails !== true) throw new Error(`hub registry: tool "${t.name}" customerDetails must be true or left out`)
       if (!isStrictObject(t.input)) throw new Error(`hub registry: tool "${t.name}" input isn't a strict z.object`)
       if (t.audience !== undefined && t.audience !== 'server') throw new Error(`hub registry: tool "${t.name}" audience must be server or left out`)
       let inputSchema: Record<string, unknown>
@@ -214,6 +232,8 @@ export function buildRegistry(modules: readonly HubConnector[]): Registry {
         ...(t.withScope === undefined ? {} : { withScope: t.withScope }),
         mode: t.mode,
         ...(t.audience === undefined ? {} : { audience: t.audience }),
+        ...(t.needsScope === undefined ? {} : { needsScope: t.needsScope }),
+        ...(t.customerDetails === true ? { customerDetails: true as const } : {}),
         input: t.input,
         inputSchema,
         run: t.run,
@@ -233,8 +253,12 @@ export type GatewayDeps = {
   registry: Registry
   /** Whether a connector's account is configured (Shopify: shop, client id and secret all set). Env only. */
   isConfigured(connector: HubConnector): boolean
-  /** The read client for a connector's account (the SignIn stub). Tool code never sees a token. */
-  shopifyFor(connector: HubConnector): ShopifyReadClient
+  /**
+   * The read client for a connector's account (the SignIn stub). Tool code never sees a token. `customerDetails`: the
+   * client's fixed reads may read a customer's name and email. Only `runTool` says so, for a tool marked for it on a call
+   * whose scope allows it; every other client (a script's too) is refused them by the SignIn.
+   */
+  shopifyFor(connector: HubConnector, customerDetails?: boolean): ShopifyReadClient
   nowMs(): number
   /** Code mode, set by the hub entry (orchestrator wiring). Absent: code_run is not_configured. */
   codemode?: CodeMode
@@ -258,6 +282,8 @@ export type ReadyGatewayDeps = GatewayDeps & {
    * `tools.shopify` refused. Absent: none.
    */
   off?: ReadonlySet<string>
+  /** This call may read customer details (the scope's `customerDetails`, index.ts). Absent: it may not. */
+  customerDetails?: boolean
 }
 
 /**
@@ -272,11 +298,19 @@ export const toolNameForLog = (registry: Registry, name: string, heldByConnectio
  */
 export const visibleTo = (t: RegisteredTool, scope: CallerScope | undefined): boolean => t.audience !== 'server' || scope?.kind === 'server'
 
+/** A tool that waits on the account's grant or on the call's word: only the ready gateway can tell whether it is open. */
+const gated = (t: RegisteredTool): boolean => t.needsScope !== undefined || t.customerDetails === true
+
+/** Whether a gated tool is open now: its scope is granted, and the call may read customer details where the tool answers them. */
+const open = (t: RegisteredTool, deps: ReadyGatewayDeps, granted: readonly string[] | undefined): boolean =>
+  (t.customerDetails !== true || deps.customerDetails === true) && (t.needsScope === undefined || (granted ?? []).includes(t.needsScope))
+
 /** Read tools whose connector account is configured. Server-audience tools only for a `server` scope. */
 export function listReadTools(deps: GatewayDeps, scope?: CallerScope): ToolInfo[] {
   const out: ToolInfo[] = []
   for (const t of deps.registry.tools.values()) {
-    if (t.mode !== 'read' || !deps.isConfigured(t.connector) || !visibleTo(t, scope)) continue
+    // A gated tool is never listed here: nothing says what the account's grant holds.
+    if (t.mode !== 'read' || !deps.isConfigured(t.connector) || !visibleTo(t, scope) || gated(t)) continue
     out.push(compiledInfo(t))
   }
   return out
@@ -292,7 +326,7 @@ const connectionInfo = (t: ConnectionReadTool): ToolInfo => ({ name: t.name, con
 export async function callReadTool(deps: GatewayDeps, scope: CallerScope, name: string, args: unknown): Promise<HubResult<{ data: unknown }>> {
   const t = deps.registry.tools.get(name)
   // A tool this scope may not see answers as an unknown one: its existence isn't told.
-  if (!t || !visibleTo(t, scope)) return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
+  if (!t || !visibleTo(t, scope) || gated(t)) return err('unknown_tool', TOOL_NAME.test(name) ? name : undefined)
   if (t.mode !== 'read') return err('write_refused', name)
   if (!deps.isConfigured(t.connector)) return err('not_configured', t.connector.id)
   return runTool(deps, scope, t, args)
@@ -302,9 +336,11 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
   const name = t.name
   const parsed = t.input.safeParse(args)
   if (!parsed.success) return err('invalid_args', name)
-  const ctx: ToolContext = { shopify: shopify ?? deps.shopifyFor(t.connector), scope, nowMs: deps.nowMs() }
+  // Customer details only to a tool marked for them, on a call that may read them (`open` already held both).
+  const ctx: ToolContext = { shopify: shopify ?? deps.shopifyFor(t.connector, t.customerDetails === true && gateway?.customerDetails === true), scope, nowMs: deps.nowMs() }
   if (deps.codemode) ctx.codemode = deps.codemode
-  if (gateway) ctx.gateway = gateway
+  // What a tool reaches other tools through (code mode's scripts) never carries the call's word on customer details.
+  if (gateway) ctx.gateway = { ...gateway, customerDetails: false }
   if (sink) ctx.proposals = sink
   const reads: ReadSink = { outcomes: null }
   ctx.reads = reads
@@ -365,7 +401,7 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
   const every = deps.connections && (name === undefined || candidates.some(t => orTrustedConnection(t.connector))) ? deps.connections.list() : null
   // Started before anyone waits on it: a failure is thrown where it is awaited below, never as an unhandled rejection.
   every?.catch(() => undefined)
-  const accounts = configured.filter(t => t.withScope).map(t => t.connector.accountId)
+  const accounts = configured.filter(t => t.withScope || t.needsScope).map(t => t.connector.accountId)
   const [ready, granted] = await Promise.all([readinessByAccount(deps, configured.map(t => t.connector.accountId)), grantedByAccount(deps, accounts)])
   const out: ToolInfo[] = []
   for (const t of candidates) {
@@ -375,6 +411,7 @@ export async function listReadyTools(deps: ReadyGatewayDeps, options: { name?: s
       if (orTrustedConnection(t.connector) && every && trustedReadIn(deps, await every)) out.push(compiledInfo(t))
       continue
     }
+    if (!open(t, deps, granted.get(t.connector.accountId))) continue
     out.push(compiledInfo(t, granted.get(t.connector.accountId)))
   }
   if (!deps.connections || (name !== undefined && deps.registry.tools.has(name))) return out
@@ -417,6 +454,10 @@ export async function callReadyTool(deps: ReadyGatewayDeps, scope: CallerScope, 
     if (!every || !trustedReadIn(deps, await every)) return err(r.code, t.connector.id)
     const code = r.code
     return runTool(deps, scope, t, args, deps, sink, { graphql: async () => err(code, t.connector.id) })
+  }
+  // A gated tool that isn't open answers as an unknown one, as the listing left it out. The grant is asked only for it.
+  if (gated(t) && !open(t, deps, t.needsScope === undefined ? undefined : (await grantedByAccount(deps, [t.connector.accountId])).get(t.connector.accountId))) {
+    return err('unknown_tool', name)
   }
   return runTool(deps, scope, t, args, deps, sink)
 }

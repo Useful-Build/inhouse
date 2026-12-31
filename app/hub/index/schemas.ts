@@ -26,6 +26,8 @@ export const CallerScopeSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional(),
     connectionsOff: z.array(z.string().regex(/^(?:mcp:[a-z][a-z0-9]{1,23}|(?!mcp:)[a-z]+:[a-z0-9-]{1,40})$/)).min(1).max(OFF_MAX).optional(),
+    // Only `true` says yes: any other value is a refused scope, never read as a no.
+    customerDetails: z.literal(true).optional(),
   }),
   z.strictObject({ kind: z.literal('server'), job: id, requestId: id, actingMemberId: id.optional() }),
 ])

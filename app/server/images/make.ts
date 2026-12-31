@@ -142,7 +142,8 @@ async function lookUp(run: ImageRun, refs: readonly string[], d: ImageDeps): Pro
   const missing: string[] = []
   for (const ref of refs) {
     const f = ref.startsWith('outputs/') ? await d.files.turnFileAt(run.chatId, run.turnId, ref) : null
-    const row = f === null ? await d.library.live(ref) : null
+    // As this chat's own task: a picture it made that the Library's list leaves out is still its own to work on.
+    const row = f === null ? await d.library.live(ref, { chat: run.chatId }) : null
     const own = f === null && row === null ? await d.files.inputsOf(run.chatId, [ref]) : null
     const mine = f ?? (own !== null && 'ok' in own ? own.files[0]! : null)
     if (row !== null) found.push({ ref, type: row.content_type, bytes: row.bytes, read: async () => (await d.library.readObject(row))?.body ?? null })

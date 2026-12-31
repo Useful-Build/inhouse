@@ -12,6 +12,7 @@ import { approvalParentKey, approvalSpan } from '../../trace/turn-spans.ts'
 import type { ApprovalFact, HookFact, StepFact, TurnFacts } from '../../trace/turn-spans.ts'
 import type { TraceSpan } from '../../trace/langfuse.ts'
 import { safeError } from '../../safe-error.ts'
+import { CUSTOMER_DETAILS_LEFT_OUT, READ_CUSTOMER_DETAILS } from '../../db/customer-reads.ts'
 import { parkedTurnIdOf } from './core-shared.ts'
 import type { Resume } from './core-shared.ts'
 import type { TurnTiming } from '../../../shared/contract/runs.ts'
@@ -67,6 +68,12 @@ function stepOf(r: TraceRow): StepFact | null {
   }
 }
 
+/** A step as its timing and outcome only: no arguments, no result, no error text. */
+function withoutContent(s: StepFact): StepFact {
+  const { args: _args, result: _result, errorText: _errorText, ...rest } = s
+  return rest
+}
+
 function hookOf(r: TraceRow): HookFact | null {
   const rec = JSON.parse(r.json) as Record<string, unknown>
   if (typeof rec.audit !== 'string' || typeof rec.decision !== 'string') return null
@@ -116,15 +123,20 @@ export async function turnTraceFacts(sql: SqlStorage, db: D1Database, turnId: st
 
   let memberName: string | undefined
   let approvals: ApprovalFact[] = []
+  // A task that read customer details sends its trace without content (the access log says which, db/customer-reads.ts).
+  // So does one whose D1 read failed: nothing then says it didn't.
+  let bare = true
   try {
-    const [member, actions] = await db.batch([
+    const [member, actions, read] = await db.batch([
       db.prepare('SELECT name FROM members WHERE id = ?').bind(t.owner_id),
       db.prepare(`SELECT id, turn_id, tool_use_id, verdict, state, created_at_ms, approved_at_ms, resolved_at_ms, final_at_ms, error_code
         FROM outbox_actions WHERE turn_id = ? ORDER BY created_at_ms, id LIMIT ?`).bind(turnId, MAX_APPROVALS),
+      db.prepare(`SELECT ${READ_CUSTOMER_DETAILS} AS one`).bind(t.chat_id),
     ])
     const name = (member.results[0] as { name: string | null } | undefined)?.name
     if (typeof name === 'string' && name !== '') memberName = name
     approvals = (actions.results as ApprovalRow[]).map(approvalOf)
+    bare = (read.results[0] as { one: number } | undefined)?.one !== 0
   } catch (err) {
     console.warn({ event: 'trace_export_partial', turnId, part: 'd1', error: safeError(err) })
   }
@@ -140,12 +152,13 @@ export async function turnTraceFacts(sql: SqlStorage, db: D1Database, turnId: st
   return {
     turnId, runId: t.run_id, chatId: t.chat_id, memberId: t.owner_id, ...(memberName !== undefined ? { memberName } : {}),
     ...(t.request_id !== null ? { requestId: t.request_id } : {}),
-    text: t.text, ...(answer !== '' ? { answer } : {}), ...(structuredOutput !== undefined ? { structuredOutput } : {}),
+    text: bare ? CUSTOMER_DETAILS_LEFT_OUT : t.text, ...(!bare && answer !== '' ? { answer } : {}), ...(!bare && structuredOutput !== undefined ? { structuredOutput } : {}),
     model: t.model, outcome: t.outcome, failure: t.failure, cancelWhy: t.cancel_why,
     createdAtMs: t.created_at_ms, startedAtMs: t.started_at_ms, endedAtMs: t.ended_at_ms,
     promptVersion: t.prompt_version, jobId: t.job_id, source: t.source,
     ledger: { ...ledger, reservedMicro: t.start_hold_micro },
-    steps, hooks, approvals, ...(resumed !== undefined ? { resumed } : {}), ...(timing !== undefined ? { timing } : {}),
+    steps: bare ? steps.map(withoutContent) : steps, hooks, approvals,
+    ...(resumed !== undefined ? { resumed: bare ? { ...resumed, step: withoutContent(resumed.step) } : resumed } : {}), ...(timing !== undefined ? { timing } : {}),
   }
 }
 

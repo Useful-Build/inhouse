@@ -79,6 +79,28 @@ export const WHERE_OTHERS_READ: Record<InhouseToolName, 'team' | 'narrowed' | 'r
   make_image: 'team', remove_background: 'team',
 }
 
+/**
+ * Whether a tool keeps or sends the agent's own words where other people or later tasks read them: the team's memory, a
+ * routine's prompt, a skill, a notice. Once a chat has read a customer's details (db/customer-reads.ts) those are
+ * refused there, so a name or an email never rides the agent's words out of the chat that asked. `open`: it reads, it
+ * asks the person in this chat, or it keeps only fixed fields. A new tool is decided here first.
+ */
+export const AFTER_CUSTOMER_DETAILS: Record<InhouseToolName, 'open' | 'refused'> = {
+  memory_search: 'open', memory_save: 'refused', memory_update: 'refused', memory_forget: 'open', memory_list: 'open',
+  approval_request: 'open', approval_get: 'open', approval_list: 'open', approval_withdraw: 'open',
+  question_ask: 'open', connect_propose: 'open',
+  routine_create: 'refused', routine_list: 'open', routine_update: 'refused', routine_delete: 'open', routine_run_now: 'open',
+  history_search: 'open', history_read: 'open',
+  notification_send: 'refused', member_find: 'open',
+  skill_save: 'refused',
+  library_search: 'open', library_get: 'open', library_delete: 'open',
+  check_back: 'open',
+  supply_get: 'open', supply_save: 'open', purchase_order_close: 'open',
+  make_image: 'open', remove_background: 'open',
+}
+/** What the agent reads when one of them is refused. */
+export const CUSTOMER_DETAILS_STAY_TEXT = "Not done: this chat read a customer's details, and those stay in the chat that asked. Nothing was saved or sent. Say so, and offer to do this in a new chat without the customer's details."
+
 /** What a handler gets besides its arguments: the Worker's bindings it reads through (each area opens its own store). */
 export interface ToolDeps {
   db: D1Database

@@ -140,7 +140,19 @@ export async function runQuery<T>(
   parser: z.ZodType<T>,
   map: (data: T) => unknown,
 ): Promise<HubResult<unknown>> {
-  const r = await ctx.shopify.graphql(document, variables)
+  return shaped(await ctx.shopify.graphql(document, variables), parser, map)
+}
+
+/**
+ * As `runQuery`, for one of the connector's own fixed reads (scope/protected-reads.ts): the SignIn writes the document
+ * from `args`. A client that has no such reads (a stand-in that only reads documents) is `not_configured`.
+ */
+export async function runProtected<T>(ctx: ToolContext, name: string, args: unknown, parser: z.ZodType<T>, map: (data: T) => unknown): Promise<HubResult<unknown>> {
+  if (!ctx.shopify.protectedRead) return err('not_configured')
+  return shaped(await ctx.shopify.protectedRead(name, args), parser, map)
+}
+
+function shaped<T>(r: HubResult<{ data: unknown }>, parser: z.ZodType<T>, map: (data: T) => unknown): HubResult<unknown> {
   if (!r.ok) return r
   const parsed = parser.safeParse((r.value as { data?: unknown } | undefined)?.data)
   if (!parsed.success) return err('upstream_unavailable')

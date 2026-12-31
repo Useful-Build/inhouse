@@ -173,6 +173,21 @@ describe('route 174 serves a confirmed preview to whoever may read the deck, nam
     expect((await get(OWNER, none.deckId)).status).toBe(404)
   })
 
+  it("a deck its task made once it had read a customer's details: its preview goes to the chat's owner alone, and to no one once the chat is deleted", async () => {
+    const s = await setup()
+    await db.prepare("INSERT INTO customer_data_reads (at_ms, member_id, chat_id, turn_id, tool, customer_id) VALUES (1, ?, ?, ?, 'customer_lookup', '7001')").bind(OWNER, s.chatId, s.turnId).run()
+    await files.confirm(s.chatId, s.turnId, 'outputs/Q3 review.pptx', s.deckSha, 2)
+    expect((await s.put(PDF)).status).toBe(201)
+    await files.previewed(s.chatId, s.turnId, 'outputs/Q3 review.pptx', s.deckSha, 2)
+    const own = await get(OWNER, s.deckId)
+    expect(own.status).toBe(200)
+    expect(new Uint8Array(await own.arrayBuffer())).toEqual(PDF)
+    expect((await get(OTHER, s.deckId)).status).toBe(404)
+    // The Library never listed it, so nothing keeps it past its chat.
+    await db.prepare('UPDATE chats SET deleted_at_ms = 5 WHERE id = ?').bind(s.chatId).run()
+    for (const who of [OWNER, OTHER]) expect((await get(who, s.deckId)).status, who).toBe(404)
+  })
+
   it("outlives the deck's chat, as the deck does in the Library, until the Library deletes the deck", async () => {
     const s = await setup()
     await files.confirm(s.chatId, s.turnId, 'outputs/Q3 review.pptx', s.deckSha, 2)

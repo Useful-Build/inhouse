@@ -664,9 +664,11 @@ Tools: Shopify's page lists each tool (route 152)
             Overview: Try asking, "What Inhouse can do here" with an Admin's "Change", and Connection (Status, Since,
             Used by, Actions, Last read, then "Connected through a custom app on your store, set up by Inhouse support.").
             Permissions: groups "Reads
-            11" and "Changes 24" (the first 6 until "Show all 24"), one row `[data-ability=<key>]` for each of the eleven
-            reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`, `inventory_levels_get`, `product_get`, `collections_search`, `collection_get`, `discounts_search`, `refunds_search`,
-            `returns_search`) and each of the twenty-four writes (`shopify.order.tag_add` and the others on the ceiling:
+            14" and "Changes 24" (the first 6 until "Show all 24"), one row `[data-ability=<key>]` for each of the
+            fourteen reads (`orders_search`, `order_get`, `order_tracking_get`, `products_search`,
+            `inventory_levels_get`, `product_get`, `collections_search`, `collection_get`, `discounts_search`,
+            `refunds_search`, `returns_search`, `customer_lookup`, `disputes_search`, `analytics_query`; the last
+            three are their own entry below) and each of the twenty-four writes (`shopify.order.tag_add` and the others on the ceiling:
             title and its limits in short, with each one named in `[data-limits]` behind the arrow "Show limits for
             {title}"). An
             Admin has the three-way switch "Permission for {title}", "Edit limits: {title}" beside a change's limits,
@@ -712,6 +714,85 @@ Tools: Shopify's page lists each tool (route 152)
             e2e/visual.spec.ts (act-tool-shopify, act-tool-shopify-permissions)
   Gaps:     no spec drives the Shopify page on the test build (the product's rows are covered at route 152 and in the
             demo); the phone layout is frozen and unchecked
+
+Tools: Shopify customer lookup, chargebacks and store analytics (three reads; an Admin can block the customer one)
+  Path:     any task the agent runs (its reads `customer_lookup`, `disputes_search` and `analytics_query`); Plugins ->
+            Tools -> Shopify -> Permissions for the block
+  Selector: the rows `[data-ability="customer_lookup"]` "Look up a customer", `[data-ability="disputes_search"]` "Find
+            chargebacks" and `[data-ability="analytics_query"]` "Read store analytics" in the Reads group. An Admin's
+            switch "Permission for Look up a customer" picks Always allow or Block (Ask first is held back: "It only
+            reads, so it has no Ask first"); a Member reads the level. With it blocked the Reads group reads Mixed and
+            Overview lists it under "Never" (`src/screens/tools/page/CustomerDetailsLevel.tsx`)
+  Expected: each of the three is listed for the agent, and runs, only while the store's read app holds that read's own
+            optional permission (`read_customers`, `read_shopify_payments_disputes`, `read_reports`); without it the
+            agent has no such tool and a call is refused as an unknown tool. The customer lookup takes an exact email or
+            an order's name and answers one customer: name, email, how many orders, whether they bought before, what
+            they spent, since when, and their five newest orders. Chargebacks answers the store's Shopify Payments cases
+            by status (the ones that need a response unless asked otherwise) with the amount, the reason, the order and
+            when evidence is due. Analytics takes one dataset (sales or sessions), up to four of its listed figures, at
+            most one listed way to group them and one listed period; the connector writes the ShopifyQL itself and
+            refuses the whole answer unless the columns that come back are exactly the ones asked for, so no customer
+            column can come back. "Last 7, 30 and 90 days" are that many whole days ending yesterday; this week,
+            month, quarter and year run from their first day through today. A table grouped by day, week or month has
+            a row for every one of them in the period, oldest first, the ones nothing sold in too (zero, and no value
+            for a rate), so an average over its rows is the period's; it holds up to 92 rows (a quarter of days). By
+            anything else a table holds up to 50, largest first. A table cut at its limit keeps the newest days (or
+            the largest rows) and says `more: true`, so it's never read as the whole period. A script (`code_run`)
+            can call chargebacks and analytics, never the customer lookup, and no script's own Shopify query can name
+            a customer, dispute or analytics field, blocked or not.
+            Customer details are on once the store gives the permission, and an Admin can block them: the brand's
+            `t:customer_details` setting (routes 9 and 10; saved at once, audited as any setting). The block is held
+            by the server on every list and call (`server/egress/customer-details.ts`) and again by the connector,
+            which lists and runs the lookup only for a call that says it may; it holds from the next call, and a
+            block or its lifting makes a kept or prestarted session read its tool list again. With the setting on, the
+            lookup is listed for every turn of a person's own task in the app (so a session started ahead of the
+            first message, or kept from an earlier turn, has it), and it runs only for a person's own message: a
+            job's step and the turn that goes on after an approval or a question are told "a customer's details are
+            read only while answering a person's own message". A routine's run and a task in a Slack thread (a channel
+            or a direct message) have no lookup at all. Chargebacks and analytics hold no customer details, so the
+            block doesn't change them.
+            Each lookup that answered a customer writes one line to the access log (`customer_data_reads`: who, when,
+            which task, Shopify's customer id; never a name or an email) before the agent gets the answer; no line, no
+            answer. From then on, in that task: staff traces carry no content (the message, the answer, each model
+            call and each tool's arguments and result are left out; the lookup's own are never kept); saving or
+            changing a memory, making or changing a routine, saving a skill and sending a notice are refused ("this
+            chat read a customer's details, and those stay in the chat that asked"); and a Slack post is refused
+            before any card, under an auto-approval too. A change in a connected tool, and anything asked through
+            `approval_request`, waits on a card the person answers with a yes for that one action: a tool on Always
+            allow doesn't run on its own, and the card offers no "Always allow". A change to the store by its own
+            tool asks as it always did. A file the task makes from then on stays in its chat and opens only for its
+            owner: the person whose chat it is sees, previews and downloads it there as any other file, and the task
+            can reuse a picture it made; it is in no list, search or copy of the Library, `library_get` doesn't find
+            it, and it opens for nobody once the chat is deleted. The history tools find and read that task only from
+            itself, so no other task or routine pulls the answer back out. The audit record of the lookup keeps that
+            it was made and nothing of what it asked. An answer whose customer the log can't identify isn't given.
+            Closing a Shopify erasure request (route 94) clears that customer's id from the access log, every id for a
+            shop's erasure. The About Inhouse skill says so in one line: customer addresses are never read, and a
+            name and an email come from `customer_lookup` only
+  Covered:  hub/packs/ecommerce-shopify/protected-reads.test.ts (each read behind its own permission; a blocked call gets
+            no customer field from any read, any hand-written query or any script; the unblocked lookup by email and by
+            order; the analytics column check, with properties), hub/packs/ecommerce-shopify/scope/shopifyql.test.ts
+            (no customer column can be asked for; the query is built from listed words only),
+            server/egress/customer-details.test.ts (the gate on the real tables, the hub route with it, the access
+            log, a block in the middle of a turn), server/egress/customer-details-trace.test.ts and
+            server/do/brand-agent/customer-details-trace.test.ts (traces), server/mcp/server/customer-details.test.ts
+            (memory, routines, skills, notices, the history tools), server/outbox/customer-details.test.ts (Slack
+            posts), server/outbox/customer-details-cards.test.ts (connected tools and `approval_request`),
+            server/api/library-customer-details.test.ts and server/mcp/tools/library/tools.test.ts (the Library),
+            server/api/attachments.test.ts and server/files-io/preview.test.ts (such a file opens only for its owner),
+            server/images/own-files.test.ts (the task reuses its own picture),
+            build-support/about-inhouse-skill.test.ts (the skill's line, and that the lookup is the one such read),
+            server/do/brand-agent/prompt-copy.test.ts (a block changes the tool stamp),
+            src/screens/tools/page/CustomerDetailsLevel.test.ts (the row's switch, a Member, Shopify paused),
+            server/packs/ecommerce-shopify/privacy/close.test.ts (erasure), server/migrations/0964.test.ts,
+            server/api/tool-list.test.ts and src/agent/mock.questions-ceiling.test.ts (the page's list),
+            e2e/pages-polish.spec.ts (the three rows, an Admin blocks and allows the lookup; the demo)
+  Gaps:     the person's own chat keeps the answer until the chat is deleted; customer details are kept out of
+            shared places, and the detail of that is tracked in inhouse-ops#125; a session kept from before the store
+            gave customer access has no lookup until its list is next read; the Permissions page lists the three rows
+            whether or not the store gave the permission (the row's text says what it needs); no spec drives the
+            block on the test build (the server and connector tests above hold it); fixing an order's address or note
+            isn't built
 
 Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
   Path:     Plugins -> Connectors (`#/tools`) -> "Add by address" (`#/tools/connect`, a dialog over the Connectors page; a connection

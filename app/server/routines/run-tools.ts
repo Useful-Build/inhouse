@@ -9,7 +9,7 @@ const HUB_CALL = /^mcp__(?:apps|actions)__([a-z][a-z0-9]*)_/
 const SLACK_POST_TOOL = `${ACTIONS_TOOL_PREFIX}slack_channel_post`
 const BUILTIN = new Set<string>(CHECK_TOOLS)
 /** The store's reads no check source is made of: a task asks them, the store check never does. */
-const TASK_READS = ['product_get', 'collections_search', 'collection_get', 'discounts_search']
+const TASK_READS = ['product_get', 'collections_search', 'collection_get', 'discounts_search', 'customer_lookup', 'disputes_search', 'analytics_query']
 /** The store's reads carry no connector prefix on the `apps` server (`orders_search`). */
 export const STORE_READS: ReadonlySet<string> = new Set([...CHECK_SOURCES.flatMap(s => s.reads), ...TASK_READS].map(r => `mcp__apps__${r}`))
 

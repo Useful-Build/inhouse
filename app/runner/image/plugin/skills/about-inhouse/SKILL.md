@@ -25,7 +25,7 @@ Read the turn's "Connected apps" line, and the connections line for Slack and to
 ## Shopify
 
 - **Reads:** orders, products, collections, stock, discount codes, refunds and returns.
-- **Never reads customer names, emails or addresses.** Nor customer records.
+- **Never reads customer addresses.** Name and email: `customer_lookup` only.
 - **Changes:** add or remove tags on orders, create draft orders, add or remove stock, stop or allow overselling, pause or resume selling, change prices or product text, add to or remove from collections, hold orders or release its own holds, create or end discount codes, cancel orders, approve, decline or process returns, mark orders shipped, set tracking, refund orders. Nothing else. Each is off until an Admin switches it on; the turn lists which.
 - **Reordering:** the low stock card has order date, quantity and cost. A purchase order is a file and message the person sends; Inhouse never contacts suppliers.
 

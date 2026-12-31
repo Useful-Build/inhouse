@@ -71,12 +71,15 @@ export function signInClient(upstream: Upstream, nowMs: () => number = () => STA
     readProvider: shopifyReadProvider,
     scopesFor: async id => (id === shopifyConnector.accountId ? shopifyConnector.scopes : null),
   })
-  const client: ShopifyReadClient = {
-    graphql: (document, variables, apiVersion) =>
-      core.query({ accountId: shopifyConnector.accountId, document, variables, apiVersion: apiVersion ?? D.SHOPIFY_API_VERSION }),
-  }
-  return { client, core }
+  return { client: coreClient(core), core }
 }
+
+/** A read client over `core`, as signin.ts builds one. `customerDetails`: the registry's word for the call (registry.ts `runTool`). */
+export const coreClient = (core: SignInCore, customerDetails = false): ShopifyReadClient => ({
+  graphql: (document, variables, apiVersion) =>
+    core.query({ accountId: shopifyConnector.accountId, document, variables, apiVersion: apiVersion ?? D.SHOPIFY_API_VERSION }),
+  protectedRead: (name, args) => core.protectedRead({ accountId: shopifyConnector.accountId, name, args, apiVersion: D.SHOPIFY_API_VERSION, customerDetails }),
+})
 
 export const fakeClient = (dataset: unknown = handDataset, options: ShopifyUpstreamOptions = {}) =>
   signInClient(createShopifyUpstream(dataset, options)).client

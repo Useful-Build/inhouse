@@ -115,6 +115,13 @@ function cardSnippet(card: CardWords, asked: string, answered: string | null): s
 }
 
 /**
+ * On the `chats` row aliased `ch`, with one `?` (the chat the reader is in): a task that read a customer's details
+ * (db/customer-reads.ts) is read from itself only. What it holds stays in the chat that asked, so no other task carries
+ * a name or an email on to where nothing marks it.
+ */
+const KEPT_APART = '(ch.id IS ? OR NOT EXISTS (SELECT 1 FROM customer_data_reads WHERE chat_id = ch.id))'
+
+/**
  * `chatId`: the chat the reader is in, which names the person a routine run acts for. A run that acts for no one, or a
  * routine principal's read without it, reads only the runs the whole team may read.
  */
@@ -124,9 +131,10 @@ export function historyStore({ db, chatId: readerChatId }: { db: D1Database; cha
    * question cards they are (a run's acting member, or null for no one).
    */
   const visible = async (memberId: string): Promise<{ sql: string; params: (string | null)[]; person: string | null }> => {
-    if (memberId !== SYSTEM_MEMBER_ID) return { sql: chatVisible('ch'), params: [memberId], person: memberId }
+    const here = readerChatId ?? null
+    if (memberId !== SYSTEM_MEMBER_ID) return { sql: `${chatVisible('ch')} AND ${KEPT_APART}`, params: [memberId, here], person: memberId }
     const acting = readerChatId === undefined ? null : await actingMemberFor(db, { ownerId: memberId, chatId: readerChatId })
-    return { sql: `${chatVisible('ch')} AND ch.id IN ${READABLE_RUN_CHATS}`, params: [memberId, acting], person: acting }
+    return { sql: `${chatVisible('ch')} AND ch.id IN ${READABLE_RUN_CHATS} AND ${KEPT_APART}`, params: [memberId, acting, here], person: acting }
   }
   return {
     async search(memberId, query, { afterMs, beforeMs, limit }) {
