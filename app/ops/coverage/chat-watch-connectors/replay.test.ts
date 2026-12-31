@@ -4,11 +4,13 @@
 //  2. a custom job can't be replayed at its logged cutoffs: the replay needs the job's own condition, with no limit,
 //     from the logged cutoffs alone (never a new clock);
 //  3. the chat cascade or the bell's ordered delete has no runner in the shape R's `PersonRunner` takes, so a replayed
-//     person deletion refuses `replay_custom_unrun`.
+//     person deletion refuses `replay_custom_unrun`;
+//  4. a replay, whose database is older than the live bucket, deletes a file the live brand kept.
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { SYSTEM_MEMBER_ID } from '../../../server/db/ids.ts'
+import { libraryKey, smallPictureKey } from '../../../server/db/r2-keys.ts'
 import { openStores } from '../../../server/db/stores.ts'
 import { seedBrand } from '../../../server/seed/seed.ts'
 import type { Seeded } from '../../../server/seed/seed.ts'
@@ -196,5 +198,66 @@ describe('person runners (failure 3)', () => {
     expect(await db.prepare('SELECT answer FROM questions WHERE id = ?').bind(own).first()).toEqual({ answer: ANSWER_REMOVED })
     expect(await db.prepare('SELECT answer FROM questions WHERE id = ?').bind(option).first()).toEqual({ answer: 'A' })
     expect(await runners.questions.deletePerson(p)).toEqual({ ok: 0 })
+  })
+})
+
+describe('what a replay may delete from the live bucket (failure 4)', () => {
+  const trash = NOW - DEFAULT_DAYS.trash * DAY
+  const cutoffs = [{ cutoffMs: NOW - DAY, age: 'pending' as const }, { cutoffMs: trash, age: 'trash' as const }]
+  async function trashed(): Promise<{ id: string; key: string }> {
+    const id = `f_${token()}`
+    const key = libraryKey(id)
+    await db.batch([
+      db.prepare("INSERT INTO library_uploads (id, name, content_type, bytes, sha256, r2_key, state, created_by, created_at_ms) VALUES (?, 'p.png', 'image/png', 1, 'ab', ?, 'saved', ?, ?)").bind(id, key, seeded.members.dana, trash - DAY),
+      db.prepare("INSERT INTO library_marks (file_id, source, deleted_at_ms, deleted_by) VALUES (?, 'upload', ?, ?)").bind(id, trash - 1, seeded.members.dana),
+    ])
+    await bucket.put(key, 'original')
+    return { id, key }
+  }
+  /** The bucket, with every delete call kept. */
+  const watched = () => {
+    const calls: string[][] = []
+    const seen = new Proxy(bucket, {
+      get(b, p) {
+        if (p === 'delete') return (keys: string | string[]) => { calls.push([keys].flat()); return b.delete(keys) }
+        const v = Reflect.get(b, p) as unknown
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(b) : v
+      },
+    })
+    return { bucket: seen, calls }
+  }
+
+  it('leaves the small copy of a picture the restored database has never heard of', async () => {
+    const copy = smallPictureKey(libraryKey(`f_${token()}`))
+    await bucket.put(copy, 'small')
+    await replayRetention('library_uploads', { db, bucket }, cutoffs)
+    expect(await bucket.head(copy)).not.toBeNull()
+  })
+
+  it('deletes only the files the logged run removed: another one past the cutoff was put back since, and stays', async () => {
+    const [gone, back] = [await trashed(), await trashed()]
+    const chat = { gone: `c_${token()}`, back: `c_${token()}` }
+    const file = {
+      gone: await addChat(db, bucket, { id: chat.gone, owner: seeded.members.dana, lastAtMs: NOW, marker: 'rpgone', fileMarkedAtMs: trash - 1 }),
+      back: await addChat(db, bucket, { id: chat.back, owner: seeded.members.dana, lastAtMs: NOW, marker: 'rpback', fileMarkedAtMs: trash - 1 }),
+    }
+    const named = [gone.id, file.gone.fileId]
+    expect(await replayRetention('library_uploads', { db, bucket }, cutoffs, named)).toMatchObject({ library_uploads: 1, 'library/': 1 })
+    expect(await replayRetention('chat_files', { db, bucket }, [{ cutoffMs: trash, age: 'trash' }], named)).toMatchObject({ chat_files: 1, 'files/': 1 })
+    for (const key of [gone.key, file.gone.fileKey]) expect(await bucket.head(key), key).toBeNull()
+    for (const key of [back.key, file.back.fileKey]) expect(await bucket.head(key), key).not.toBeNull()
+    expect(await has('library_uploads', 'id = ?', back.id)).toBe(1)
+    expect(await has('chat_files', 'id = ?', file.back.fileId)).toBe(1)
+  })
+
+  it('makes no delete call for a file already gone from the bucket, and none for a small copy that was never made', async () => {
+    const [purged, stale] = [await trashed(), await trashed()]
+    await bucket.delete(purged.key)
+    const seen = watched()
+    await replayRetention('library_uploads', { db, bucket: seen.bucket }, cutoffs, [purged.id])
+    expect(seen.calls).toEqual([])
+    await replayRetention('library_uploads', { db, bucket: seen.bucket }, cutoffs, [stale.id])
+    expect(seen.calls).toEqual([[stale.key]])
+    expect(await has('library_uploads', 'id IN (?, ?)', purged.id, stale.id)).toBe(0)
   })
 })

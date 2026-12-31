@@ -1,7 +1,8 @@
 // What R's deletion-log replay (ops/backup/reconcile/replay.ts) needs from C1 to repeat C1's deletions after a restore
 // (#346 review H1). Reconcile calls a retention run's custom stores through `replayRetention`, and a person
 // run's chat cascade and bell through `personRunners` (R's `PersonRunner` shape; the BrandAgent's runner is R's own
-// `brandAgentRunner`). Both apply rules, never logged row ids, so each is idempotent and safe to repeat.
+// `brandAgentRunner`). Both apply rules, so each is idempotent and safe to repeat. Logged ids only ever narrow one: a
+// Library file goes again when the logged run removed it and the rule still says so.
 import type { KeyedBucket } from '../../../server/db/r2-keys.ts'
 import { runBatch } from '../../../server/db/sql.ts'
 import type { Stmt } from '../../../server/db/sql.ts'
@@ -13,15 +14,32 @@ import type { PersonRunner } from '../../backup/reconcile/replay.ts'
 import { deleteChatRows, quietChats } from './brand-agent-storage.ts'
 import { cascadeRowStatements, chatIds, deleteCascadeObjects, ownedBy } from './chat-cascade.ts'
 import { MAX_LIMIT, RETENTION_JOBS, SERVED_BY } from './retention-jobs.ts'
-import type { AgeTag, JobContext, LoggedCutoff } from './retention-jobs.ts'
+import type { AgeTag, JobContext, JobPlan, LoggedCutoff } from './retention-jobs.ts'
+
+/**
+ * The live bucket, where most of a replay's objects are long gone: a delete names only the keys still there, and is no
+ * call at all when none is, so a rehearsal that must delete nothing stops only at an object that is there. The jobs only
+ * list and delete.
+ */
+const present = (bucket: KeyedBucket): KeyedBucket => ({
+  list: (options?: R2ListOptions) => bucket.list(options),
+  async delete(keys: string | string[]) {
+    const asked = [keys].flat()
+    const heads = await Promise.all(asked.map(key => bucket.head(key)))
+    const there = asked.filter((_, i) => heads[i] !== null)
+    if (there.length > 0) await bucket.delete(there)
+  },
+} as Pick<KeyedBucket, 'list' | 'delete'> as KeyedBucket)
 
 /**
  * Repeats `store`'s custom retention job at the cutoffs one logged run wrote for it (`age` tags included), in rounds
  * until nothing is left past them: no limit, no clock. A store another store's job serves replays as nothing (that
  * job's store carries the cutoffs). Throws `RestoreRefusal` on a store with no job, a missing cutoff, or a busy
  * BrandAgent chat or unsafe ended run.
+ * `files` (`library_uploads`, `chat_files`): the ids the logged run removed. Only those go, each checked against the cutoffs
+ * again. Any other file past them was put back from the trash since the backup, and its bytes are live.
  */
-export async function replayRetention(store: string, deps: { db: D1Database; bucket: KeyedBucket; sql?: SqlStorage }, cutoffs: readonly Omit<LoggedCutoff, 'store'>[]): Promise<Record<string, number>> {
+export async function replayRetention(store: string, deps: { db: D1Database; bucket: KeyedBucket; sql?: SqlStorage }, cutoffs: readonly Omit<LoggedCutoff, 'store'>[], files?: readonly string[]): Promise<Record<string, number>> {
   const job = RETENTION_JOBS[store]
   if (job === undefined) {
     if (SERVED_BY[store] !== undefined) return {}
@@ -30,16 +48,20 @@ export async function replayRetention(store: string, deps: { db: D1Database; buc
   const fixed = Object.fromEntries(cutoffs.map(c => [c.age ?? 'own', c.cutoffMs])) as Partial<Record<AgeTag, number>>
   // The chat job checks each id twice in its BrandAgent safety query.
   const limit = store === 'chats' && deps.sql ? Math.floor(MAX_LIMIT / 2) : MAX_LIMIT
-  const ctx: JobContext = { db: deps.db, bucket: deps.bucket, sql: deps.sql, atMs: null, cutoffMs: fixed.own ?? null, cutoffs: fixed, limit, replay: true }
+  const ctx: JobContext = { db: deps.db, bucket: present(deps.bucket), sql: deps.sql, atMs: null, cutoffMs: fixed.own ?? null, cutoffs: fixed, limit, replay: true }
   const removed: Record<string, number> = {}
+  const run = async (plan: JobPlan) => {
+    for (const [s, n] of Object.entries(await job.run(ctx, plan, async () => {}))) removed[s] = (removed[s] ?? 0) + n
+  }
+  if (files !== undefined) {
+    for (let i = 0; i < files.length; i += limit) await run({ units: files.slice(i, i + limit), counts: {}, cutoffs: [], more: false })
+    return removed
+  }
   const blocked: string[] = []
   for (;;) {
     const plan = await job.plan(ctx)
     if (plan.blocked?.length) blocked.push(...plan.blocked)
-    if (plan.units.length > 0) {
-      const got = await job.run(ctx, plan, async () => {})
-      for (const [s, n] of Object.entries(got)) removed[s] = (removed[s] ?? 0) + n
-    }
+    if (plan.units.length > 0) await run(plan)
     if (!plan.more) break
     ctx.after = plan.nextAfter ?? (plan.units.length > 0 ? plan.units[plan.units.length - 1] : ctx.after)
   }
