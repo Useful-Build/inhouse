@@ -76,8 +76,8 @@ Chat: its title in the top bar
             title, unless the list or the chat's own read failed (deleted, not found); on a reload every open chat shows the bar until the list is in, so a
             chat started in this browser never shows the words it was made with before the server's title. A reload while the title is made ends the bar: the chat shows
             its cut. Once
-            the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes or
-            trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
+            the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes,
+            wrapping tags or trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
             at once. In the demo the title is the question itself when it's
             one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
             you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
@@ -89,7 +89,7 @@ Chat: its title in the top bar
             `turns.titled` marks a title asked and come); after that no message names the chat again
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
             server's; the demo's short titles; property: every question gives a title the server takes, and a short
-            title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
+            title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown, wrapping tags and stops off; a
             refusal, an answer or a blank is no title; property: one clean line within the caps; `capitalFirst`: a capital first,
             mixed-case first words kept, property: only that letter changes), server/do/brand-agent/
             server/do/brand-agent/chat-title.test.ts (only a chat's first turn asks, and its second once when the first's title never came; a rename is never replaced; an unusable answer or an
@@ -605,14 +605,33 @@ Chat: what the agent made (S-50, S-51)
 
 Chat: pictures the agent makes
   Path:     an answer that uses the built-in `make_image` or `remove_background` tool; the demo: "Make four Riviera prints"
-            (the third fails) and "Make ten Riviera prints"
+            (the third fails), "Make ten Riviera prints" and "Make two Riviera prints and put them on a page" (the
+            pictures are material for the page, so the chat draws none of them)
   Selector: the list "Images"; `[data-picture="waiting"|"ready"|"failed"]` on each tile, `[data-silk]` while it's covered,
             `[data-lifting]` as the silk goes; "Enlarge <name>", "Edit image <n>", "Download <name>", "Retry image <n>",
             "Show all <n>"; the viewer's `[data-viewer-foot]`; the status line's `[data-count]`
-  Expected: as soon as the call starts, a place per picture asked for shows under the status line ("Working on your
+  Expected: the rule for the picture-making motion (the places, the silk, the count and "Working on your images"): it
+            shows only for a picture that will stand in the chat as the answer's own result. Pictures the agent makes as
+            material for a file of the same answer (a page, a PDF, a deck; the agent says so on the call with
+            `for_file`) get no place, no silk and no count, and aren't drawn under the answer: the status line says the
+            plain step "Making images for your file" until they're in, the steps list keeps "Made images for your
+            file", the file's card is the result (or the picture the agent put them together into), and the pictures
+            are in the Library like any other. One of them that fails leaves no tile and no Retry while the file may
+            still come and once it's saved: the agent is told which and why and says so in its answer; only "Image making isn't set up yet" still shows in the chat, with
+            an Admin's link to Settings. If such an answer ends without saving a file that isn't one of those pictures
+            (the agent changed its mind, or the file failed), the pictures are drawn under it after all, still, with
+            no silk, so nothing that was made is hidden; that is decided turn by turn, and only once the run is over
+            or has gone on to its next turn, because a saved file can reach the chat just after its answer ends. The agent reads the rule in the two
+            tools' words and in the images, PDF, slides, Word and visual design skills. A call that doesn't say what
+            its pictures are for is drawn as the answer's own, as follows.
+            As soon as the call starts, a place per picture asked for shows under the status line ("Working on your
             images"), at the shape asked for; drifting silk covers each place, one ribbon across the grid, and lifts off a
             picture once it can be drawn, whatever order they come in, with "2 of 4 ready" at the line's end; with less
-            motion asked for the silk rests and a picture is simply there. The grid is three to a row, two when the
+            motion asked for the silk rests and a picture is simply there. The line says "Working on your images" only
+            while a picture is still to come: once every image call of the answer has shown its places and each place
+            has its picture or its reason (or the call was refused), the line says "Thinking" until the answer's next
+            step or words, so an answer that goes on to a page, a PDF or a deck never says it works on pictures that
+            are on screen; the same in a chat opened or reloaded while the answer runs. The grid is three to a row, two when the
             answer is narrower than 520 px; one picture alone is at most 380 px wide; past six pictures it folds to the
             first six (four when narrow) with a strip of the rest and Show all. On each tile: Enlarge (the whole tile),
             Edit (on hover, focus or touch) and Download; no file card repeats a picture. The viewer adds the place in
@@ -642,15 +661,33 @@ Chat: pictures the agent makes
             type its bytes are (.png, .jpg, .webp), whatever was asked for: neither Nano Banana nor the cut-out can be asked for one
   Covered:  e2e/chat-images.spec.ts, e2e/visual.spec.ts (chat-images, chat-images-ten), e2e/api/make-image.spec.ts (the
             product's turn, on a deployment with containers), src/screens/chat/PictureGrid.test.ts,
-            src/screens/chat/made-images.test.ts, server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
+            src/screens/chat/made-images.test.ts (also which pictures are drawn: none made for a file, whether the file
+            comes before the turn's end or after; all of them when the run ends with no file; one turn's file and
+            another's pictures; the not-set-up line), src/screens/chat/status.test.ts (the image step's line ends with its
+            pictures: one, several, a second call, a refused one, inside a file's making, made for a file),
+            server/do/brand-agent/map-events.test.ts and src/screens/chat/past-words.test.ts (the for-a-file step's
+            words), server/mcp/tools/images/tools.test.ts (the call says what its pictures are for, and what the agent
+            reads back), server/do/brand-agent/reload.property.test.ts (live and reloaded alike),
             server/images/make.test.ts (what is asked of each model, the day's limit, cost, Stop, a failure at its place,
             what each OpenRouter error reads as, the bytes kept as they came, a name that ends in the type of its bytes), server/images/route.test.ts (which way out each model takes, and what a refusal of Muse's own key leaves alone), server/egress/images.test.ts (the request to the gateway, and Muse's own way out), server/model/image-models.test.ts (prices and request shapes),
             server/images/budget.test.ts and server/do/brand-agent/gate.test.ts (little of the limit left)
-  Gaps:     no test asks a live model for a picture (it costs money), so what OpenRouter does with a mask and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
+  Gaps:     whether the agent says `for_file` when it should is its own judgement from the tool's words: no eval
+            measures it, so it is only known once seen on house. When it leaves it out, the pictures are drawn in the
+            chat with their motion, as before; when it says it for a picture that was the answer and saves another
+            file too, that picture is only in the Library. A picture made for a file in one answer and used in a
+            later one is the first answer's own picture: so too when the agent asks a question between the pictures
+            and the file, or a long job makes them in one of its turns and the file in the next. An answer that failed before any words, read again after a
+            reload, draws its for-a-file pictures above its file's card (its steps aren't read back then). When one
+            answer makes pictures of both kinds at once, the count ("1 of 2 ready") can stand beside "Making images for
+            your file". No test asks a live model for a picture (it costs money), so what OpenRouter does with a mask and how long Sunburst takes at Max (2 to 3 minutes in others' tests)
             are only known from its docs; that Muse's way out reaches
             OpenRouter is proven on a deployment only (one Muse picture on house). On an account not set up for Muse it
             is still in the tool's list, so a try with it is refused first. When Muse's own key is
-            refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings
+            refused, the failed place in the chat still reads "Image making isn't set up yet", with its link to Settings.
+            Any other tool's step keeps its words on the status line until the answer's next step, words or live state:
+            a chat opened while nobody followed the answer gets no live state, so it can say a finished step's words
+            through the model's next call. A place whose call ended with no word for it (a lost event) waits until the
+            answer ends, not until its call does; none was seen on house
 
 Chat: a saved file's card
   Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")
@@ -1125,7 +1162,7 @@ Chat: a task in Slack (product; the demo shows one)
             in any other channel it was invited to, a private one or a picked one made private since included, it tells the
             person privately that it isn't on there. A
             channel task uses only whole-team tools, skills and memory, can't save a personal memory or a routine and
-            ignores a personal Always allow; a DM is its owner's own. In Inhouse the task shows as any other, with a
+            ignores a personal Always allow (an Admin's for the whole workspace, on a connector's page, still runs there); a DM is its owner's own. In Inhouse the task shows as any other, with a
             line and Open Slack in place of the composer (a question is still answered there; route 29 refuses
             `in_slack`), and without Edit, Regenerate, Reply and Try again. A channel task's question and a card's
             Change something say that everyone in the channel can read what comes of the answer. While Inhouse is off in Slack, or out of the task's channel, the line offers a new task

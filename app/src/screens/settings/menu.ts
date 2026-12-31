@@ -40,7 +40,7 @@ const ABOUT: SettingsSection = { id: 'about', label: 'Workspace', pages: [
 /** Every settings page, in menu order. */
 export const SETTINGS_PAGES: SettingsPage[] = [YOU, WORKSPACE, ABOUT].flatMap(s => s.pages)
 
-/** Where the account menu's Team settings opens: the first workspace page. */
+/** The first workspace page: where an Admin lands from a Member's About this workspace. */
 export const TEAM_SETTINGS_TAB = 'team-general'
 /** The ids a `#/settings/<id>` link may name. Settings stored for pages that are gone (`a:<n>`, `l:*`, `stage`) stay, unread by any page. */
 export const settingsTabs: string[] = SETTINGS_PAGES.map(p => p.id)

@@ -4,7 +4,7 @@
 // generator of independent random fields almost never draws a covering grant.
 import { fc } from '@fast-check/vitest'
 import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
-import { POLICY_REV } from './policy.ts'
+import { ANY_SCOPE, POLICY_REV } from './policy.ts'
 import type { Asker, CeilingFacts, DecideCtx, GrantFacts, Resolved, RoutineRef, WriteOperationKey } from './types.ts'
 
 /** Every write operation, in `WRITE_OPERATIONS` order (Stage 1 M7-K: its one source, shared/packs/installed.ts). */
@@ -61,7 +61,7 @@ export const ceilingsArb = (op: WriteOperationKey): fc.Arbitrary<Ceilings> => fc
   return out
 })
 
-const PERTURB = ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'holder_other', 'holder_brand', 'account', 'gen', 'operation', 'scope', 'tags', 'policy', 'role', 'ceiling', 'revoked'] as const
+const PERTURB = ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'holder_other', 'holder_brand', 'account', 'gen', 'operation', 'scope', 'tags', 'policy', 'role', 'ceiling', 'revoked', 'for_all', 'for_all'] as const
 
 /**
  * Two routines, and two instruction digests (`instructionSha`: SHA-256 of the instruction, lower-case hex).
@@ -115,6 +115,8 @@ export const grantArb = (r: Resolved, ceilings: Ceilings, asker: Asker | null, i
       case 'none': return g
       case 'holder_other': return { ...g, holder: `member:${ids.other}` }
       case 'holder_brand': return { ...g, holder: 'brand', grantedRole: brandRole }
+      // An Admin's Always allow for the workspace, whatever the call's scope or routine; a routine's own is no such grant.
+      case 'for_all': return { ...g, holder: 'brand', grantedRole: brandRole, scopeKey: ANY_SCOPE, routine: rp === 'other_routine' ? g.routine! : null }
       case 'account': return { ...g, accountId: `${r.accountId}x` }
       case 'gen': return { ...g, accountGen: r.accountGen + 1 }
       case 'operation': return { ...g, operation: OPS.find(o => o !== r.operation)! }

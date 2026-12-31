@@ -84,7 +84,7 @@ If the model you'd pick isn't in the list, take the one whose strengths come nea
 | An edit, a masked scene, an empty scene for `place`, anything on a dear run (section 6) | 1 |
 | A set | 1 first. Get it right, then the rest (Sets in [references/uses.md](references/uses.md)) |
 
-The person sees every picture you make, and a call takes up to a minute or two (up to 4 minutes on Sunburst at `xhigh` or `max`, 5 pictures a call at most). The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
+The person sees every picture you make in the chat, except one you make for a page, a deck or a document of the same answer: pass `for_file: true` on that call, and the chat shows the file instead. A call takes up to a minute or two (up to 4 minutes on Sunburst at `xhigh` or `max`, 5 pictures a call at most). The whole team shares a day's limit, cut-outs included (200, or fewer if an Admin set that), and one answer holds 50 files. Say how many you plan before making more than 20.
 
 ## 4. Write the prompt
 
@@ -161,4 +161,4 @@ At the stop, deliver the best one with its fault named, and say what would fix i
 
 ## In your answer
 
-The person sees every picture under your answer, so don't link or list them. Say which one you'd use and why, in a sentence or two: what you chose if the brief was open, what to compare with the real product, and anything you couldn't check, such as print too small to read. Say when it's a concept, and when the scene around a real product is generated. If people in it are generated and it's for an ad, say so: some places require a notice (see [references/uses.md](references/uses.md)). Don't show the prompt unless they ask.
+The person sees every picture under your answer, so don't link or list them (one made with `for_file: true` shows only in its file). Say which one you'd use and why, in a sentence or two: what you chose if the brief was open, what to compare with the real product, and anything you couldn't check, such as print too small to read. Say when it's a concept, and when the scene around a real product is generated. If people in it are generated and it's for an ad, say so: some places require a notice (see [references/uses.md](references/uses.md)). Don't show the prompt unless they ask.

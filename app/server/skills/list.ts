@@ -54,17 +54,17 @@ const EXAMPLES: Readonly<Record<string, readonly [Example, Example, Example]>> =
  * has no entry.
  */
 export const OUR_SKILL_CHANGES: Readonly<Record<string, { changedOn: string; sha256: string }>> = {
-  pdf: { changedOn: '2026-12-29', sha256: '6c21adddb5af4f9087147d2c6341695f27651e157c331f7ea5a03f0cbe8ed09d' },
-  word: { changedOn: '2026-12-29', sha256: '0c8109f3af2bec385884056c8c393a911550a449b225606e156b480106a53c60' },
+  pdf: { changedOn: '2026-12-31', sha256: '35d8fa57ba9727ec8ab30f2d1aea82e95846363f33dc7f6abe94f9e136fd4d10' },
+  word: { changedOn: '2026-12-31', sha256: '85b37e2101bb2fb5a9b0a391c4dff6bd07e7c83205046b9632fee09d093d94e1' },
   spreadsheet: { changedOn: '2026-12-29', sha256: '86058fbd60b8c79097497a0eb02875b16ff3487452038cb60a827f1a1ee3ed05' },
-  slides: { changedOn: '2026-12-29', sha256: 'd1d71fdf89cd3e746bd11c0d97db1742651b42fef28ba3cafb639bfc597bde97' },
+  slides: { changedOn: '2026-12-31', sha256: 'f37f63a4b77e714c0a2fdf16abba520ccbb0f3429fce4831f0e5cf376492a5b9' },
   'skill-creator': { changedOn: '2026-12-29', sha256: '96d3824bf9c7e026c8934126523c1f4b591a9b0a1e1ebb6f48ae095d9abbf8b4' },
   'about-inhouse': { changedOn: '2026-12-30', sha256: 'd0b76b76b81ec73f2cb44704419b137ad4f17c22e41af4f0627b3995986d1158' },
   'skill-scanner': { changedOn: '2026-12-28', sha256: 'c3115e1809fc6b6a51eb13d43594027ae834bbe5c12e522108aa2f858fbfea64' },
   'brand-writing': { changedOn: '2026-12-28', sha256: 'afa3da9bfd9142102d4d6b14ec61fb184a013cd4874ca3f2ca0aec61d221b5b9' },
   'design-taste': { changedOn: '2026-12-29', sha256: '9d9d4f4bb1d4f7d6ab28cad6edae869c96fb933cbb565af4905494cec50d7123' },
   'visual-design': { changedOn: '2026-12-30', sha256: 'a7c12170e0d790252d3a19297436e6b92d7df9d070e90590f1d080adc2f3d435' },
-  images: { changedOn: '2026-12-31', sha256: 'cb13d997a6cbc64dd65ce4c4344f51336c7ac45375fff198454b2931252d439d' },
+  images: { changedOn: '2026-12-31', sha256: '7ac6f2baa56520908ce7dc4b94345e3b3d693516e80c14878207b2d6d38c68dd' },
 }
 
 /** When a skill last changed, in ms; fails loud for a skill with no entry in `OUR_SKILL_CHANGES`. */

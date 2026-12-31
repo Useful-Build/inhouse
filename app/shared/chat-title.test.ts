@@ -1,5 +1,5 @@
 // A new chat's short title from the side model's answer. Ways it could break: quotes, a label, markdown or a trailing
-// stop reach the header; an answer instead of a name (a refusal, a long reply) becomes the title; a blank or punctuation-only
+// stop or wrapping tags reach the header; an answer instead of a name (a refusal, a long reply) becomes the title; a blank or punctuation-only
 // answer replaces the first message with nothing; a second line or a control character rides along.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
@@ -19,6 +19,13 @@ describe('cleanTitle', () => {
     ['Q3 (draft) plan', 'Q3 (draft) plan'],
     ['weekly stock check', 'Weekly stock check'],
     ['eBay listing fixes', 'eBay listing fixes'],
+    ['<title>Library Image Background Removal QA</title>', 'Library Image Background Removal QA'],
+    ['<title>\nWeekly stock check\n</title>', 'Weekly stock check'],
+    ['**Title:** <name>"Weekly stock check."</name>.', 'Weekly stock check'],
+    ['Margin < 20% products', 'Margin < 20% products'],
+    ['Fix the <title> tag', 'Fix the <title> tag'],
+    ['<h1> and </h1> usage', '<h1> and </h1> usage'],
+    ['<b>Old</b> vs <b>new</b>', '<b>Old</b> vs <b>new</b>'],
   ])('%j cleans to %j', (raw, want) => {
     expect(cleanTitle(raw)).toBe(want)
   })
@@ -27,6 +34,7 @@ describe('cleanTitle', () => {
     ['', 'empty'],
     ['   \n  ', 'blank'],
     ['"..."', 'punctuation only'],
+    ['<title></title>', 'empty tags'],
     ['Sorry, I can\'t name that chat', 'a refusal'],
     ["I'm not able to help with that", 'a refusal'],
     ['Here is a title for your chat', 'talk about the task'],

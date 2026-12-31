@@ -10,7 +10,7 @@
 // keeps the plain words. A connection by address (`<slug>_<tool>`) has no name here: the server says "Using one of your
 // tools" and the page, which knows the connection, names it (src/screens/chat/step-data.ts `stepWords`).
 import { CORE_OPERATIONS, PACKS } from './packs/installed.ts'
-import { DESCRIBE_LABEL, GENERIC_LABEL, MCP_LABELS, SCRIPT_LABEL, STEP_LABELS } from './step-words.ts'
+import { DESCRIBE_LABEL, FILE_IMAGES_LABEL, GENERIC_LABEL, MCP_LABELS, SCRIPT_LABEL, STEP_LABELS } from './step-words.ts'
 
 export { GENERIC_LABEL, SCRIPT_LABEL, STEP_LABELS }
 
@@ -48,7 +48,16 @@ function connectorOf(name: string): string | null {
 /** One step's words and, for a built-in connector's tool, that connector's key (its logo). */
 export interface StepWords { label: string; app?: string }
 
-export function stepOf(tool: string): StepWords {
+/** The image tools' calls, as a step names them. */
+export const IMAGE_TOOL_NAMES: ReadonlySet<string> = new Set([`${MCP_PREFIX}make_image`, `${MCP_PREFIX}remove_background`])
+
+/** An image call that says its pictures go in a file the answer makes (the tools' `for_file`). */
+const imagesForFile = (tool: string, input: unknown): boolean =>
+  IMAGE_TOOL_NAMES.has(tool) && typeof input === 'object' && input !== null && (input as { for_file?: unknown }).for_file === true
+
+/** `input`: the call's own, where it says more than the tool's name does. */
+export function stepOf(tool: string, input?: unknown): StepWords {
+  if (imagesForFile(tool, input)) return { label: FILE_IMAGES_LABEL }
   if (Object.hasOwn(STEP_LABELS, tool)) return { label: STEP_LABELS[tool]! }
   if (tool === CODE_RUN_TOOL_NAME) return { label: SCRIPT_LABEL }
   if (tool === DESCRIBE_TOOL_NAME) return { label: DESCRIBE_LABEL }

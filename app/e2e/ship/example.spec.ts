@@ -21,7 +21,7 @@ test('S2: Settings opens on Account', async ({ fx, page }) => {
   if (await menuButton.isVisible()) await menuButton.click()
   const side = page.getByRole('complementary', { name: 'Sidebar' })
   await side.getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Your settings' }).click()
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Settings' }).click()
   await page.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Account', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible()
 })

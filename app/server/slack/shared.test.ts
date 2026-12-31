@@ -14,7 +14,7 @@ import type { McpScope } from '../mcp/server/index.ts'
 import { INHOUSE_TOOL_NAMES, WHERE_OTHERS_READ } from '../mcp/server/tool.ts'
 import { memoryStore } from '../mcp/tools/memory/store.ts'
 import { ASKER, SHOP_GEN, outbox, requestCtx, tagArgs, tagKey, world } from '../outbox/test-support.ts'
-import { POLICY_REV } from '../permissions/policy.ts'
+import { ANY_SCOPE, POLICY_REV } from '../permissions/policy.ts'
 import { insertGrant } from '../permissions/test-support.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { othersRead, taskSkillFiles } from './shared.ts'
@@ -99,4 +99,18 @@ it('asks before a change its owner always allows', async () => {
   expect(await change(1)).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask', grant_id: null } })
   await thread(0)
   expect((await change(2)).outcome).toBe('approved')
+})
+
+it("runs a change an Admin always allows for the whole workspace, as a tool server's is", async () => {
+  const nowMs = 1_800_000_000_000
+  await world(db)
+  const { chatId } = requestCtx({ nowMs })
+  await db.prepare("INSERT OR IGNORE INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'x', 1, 1)").bind(chatId, ASKER).run()
+  await db.prepare("INSERT OR REPLACE INTO slack_threads (chat_id, channel_id, thread_ts, asked_ts, shared, started_at_ms) VALUES (?, 'C0OUTBOX01', '1.1', '1.1', 1, 1)").bind(chatId).run()
+  await insertGrant(db, {
+    id: `pg_${'B'.repeat(22)}`, holder: 'brand', accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add', scopeKey: ANY_SCOPE,
+    perDay: 5, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'admin', ceilingRev: 1, revokedAtMs: null,
+  })
+  const r = await outbox(db, () => nowMs).request(requestCtx({ nowMs }), { operation: 'shopify.order.tag_add', args: tagArgs(1) }, { mode: 'tool' })
+  expect(r.outcome).toBe('approved')
 })
