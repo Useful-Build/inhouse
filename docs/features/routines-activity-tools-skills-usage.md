@@ -1584,7 +1584,7 @@ only)
             training, 3D and marketing tools and its Meta ads writes; Stripe's send money, transfer money, convert currency, analytics and general write;
             PayPal's pay order, check out cart, refund and accept a claim; Loop's process a return; ShipBob's create
             order) can't be Always allow: its row says "Spends money or credits"
-            (`[data-spends]`, to a Member too), its switch holds Always allow back and says why in its tooltip, a
+            (`[data-spends]`, to a Member too), its switch holds Always allow back (a quieter icon, never faded: at least 3:1 on its track) and says why in its tooltip, a
             group's Always
             allow sets the others and says so (held back when every tool in it spends), the
             hub refuses the level, and one set earlier reads and works as Ask first. A tool the review says changes many
@@ -2135,8 +2135,9 @@ Plugins: Connectors, Skills and Memory behind one switch
             palette (all are also found by "plugins"), so older links and notices still open them; Plugins stays the
             selected sidebar row on all three and on a tool's or a skill's own page; the switch doesn't move between the
             pages, and the arrow keys go on working from the page they opened; a page opened from the sidebar puts focus
-            on its title
-  Covered:  e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
+            on its title; on Connectors and Skills, a card's line that is cut short (`[data-card-line]`) shows in full in the
+            tooltip of the card's button, under the pointer and on keyboard focus, and one that shows whole has none
+  Covered:  src/screens/plugin-card.test.ts (the card's line), e2e/navigation.spec.ts, e2e/ship/sidebar-sections.spec.ts, src/shell/nav.test.ts
 
 Plugins: Memory
   Path:     sidebar -> Plugins -> Memory (`#/memory`, the team's; `#/memory/you`, the person's own); the command

@@ -15,6 +15,13 @@ describe('usageSummary', () => {
     expect(zeroCapClosed.capNote).toBe('Closed at 0% of the limit.')
   })
 
+  test('this month with no limit set says so, not that a limit was reached', () => {
+    expect(usageSummary({ monthKey: '2026-11', total: usd(0), cap: usd(0), alertAt: 80, daily: [usd(0)] }, true, true)).toEqual({
+      hint: 'No monthly limit is set',
+      capNote: 'No monthly limit is set. Tasks, routines and jobs are paused until an admin sets one.',
+    })
+  })
+
   test('a finished month that stopped at its limit says so, and none claims that nothing was paused', () => {
     const closed = (total: number, reached: boolean) => usageSummary({ monthKey: '2026-10', total: usd(total), cap: usd(150), alertAt: 80, daily: Array(31).fill(usd(1)) }, false, reached)
     // The ledger refuses new work once less than its start hold is left, so a capped month closes just under the cap.

@@ -77,9 +77,9 @@ Settings: Web access
             one row per website with "Remove <host>", a field "Add a website" and the button "Add" (an Admin edits the
             list, on a phone too (Wasim's pick 2B); a Member reads it)
   Expected: the two switches are brand settings (`t:websearch`, `t:webfetch_on`): an Admin flips them, a Member reads
-            them as text and the server refuses a Member's write (403); Search the web is seeded on for new brands
-            (S-42) and in the demo, while existing brands with no `t:websearch` row stay off (the toggle shows the
-            stored value); opening websites is on unless stored false ("None"); off means no web request at all (the web egress
+            them as text and the server refuses a Member's write (403); Search the web is off until an Admin turns
+            it on (a brand with no `t:websearch` row reads as off; the toggle shows the stored value) and on in the demo and
+            the test build's seed; opening websites is on unless stored false ("None"); off means no web request at all (the web egress
             reads `t:webfetch_on` before every hop, so a session already running and a redirect under way stop too, with
             zero DNS or page calls, and the model route refuses a web search tool, from the next turn for a turn already
             running (`ADMIT_ONE_CALL`, Y2: read again when a turn starts, so a turn queued or waiting on a question
@@ -202,7 +202,9 @@ Settings: Task Models
 Settings: Members
   Path:     Settings -> Members
   Selector: button "Invite someone", role control, a "..." menu with Remove
-  Expected: a one-person team reads "1 person" under the title; the last active Admin's role is text, not a choice; a member is an Admin or a Member, never labelled "Approver", and the
+  Expected: the invite window says Inhouse doesn't email the person and that the brand's sign-in (Cloudflare Access) must
+            allow their work email; "Invite to team" adds them with the Invited tag, and the toast says nobody was
+            emailed; a refused invite says why once, in the window, with what was typed kept; a one-person team reads "1 person" under the title; the last active Admin's role is text, not a choice; a member is an Admin or a Member, never labelled "Approver", and the
             Members page says nothing about approval rules (Remove's question and a removed member's toast don't mention
             them); removing Admin asks first; a wrong cap shows why and isn't saved; in the product every Admin is
             equal: an Admin invites an Admin, promotes, demotes and removes another Admin, each change with its one
@@ -212,7 +214,9 @@ Settings: Members
             whole (a page of the list that can't be read fails the list, with Retry)
   Covered:  e2e/page-details.spec.ts, e2e/edge-cases.spec.ts, e2e/cross-screen.spec.ts, server/api/members.test.ts,
             server/api/routes-wired.test.ts, e2e/api/members.spec.ts, src/agent/http/client.test.ts (a team of three
-            pages, the last Admin's words)
+            pages, the last Admin's words), src/screens/settings/InviteDialog.test.ts (what the window and toast say, one
+            error for a refusal)
+  Gaps:     Inhouse doesn't add the person to the brand's sign-in policy or email them: an Admin does both
 
 Settings: Notifications, and where Inhouse posts in Slack
   Path:     Settings -> Notifications (always there); Plugins -> Connectors -> Slack -> Where Inhouse posts
@@ -355,7 +359,9 @@ Settings: Spending
   Path:     Settings -> Spending
   Selector: the spend bar (`data-spend-bar`: this month's spend, a progress bar with the alert's mark), fields "Monthly
             limit" and "Limit for one background job", dropdown "Alert", button "See who used what"
-  Expected: See who used what opens Usage; the background job limit (`s:job_cap`, the most one long job may spend, $25 by default) takes $0.25 to $100: the
+  Expected: with no limit set (the server reads it as $0 and runs nothing) the field is empty and says "There's no limit
+            yet, so nothing runs. Set one to start.", the bar says "No limit set" with no alert mark, and the banner "No
+            spending limit is set." with "Set spending limit"; See who used what opens Usage; the background job limit (`s:job_cap`, the most one long job may spend, $25 by default) takes $0.25 to $100: the
             field says "Enter an amount from $0.25 to $100." and doesn't save outside it, and the server refuses it too
             (400); only an Admin changes either amount (a Member reads both as text, and the server refuses a Member's
             write); a cap and alert level show on
@@ -373,10 +379,12 @@ Settings: Spending
             e2e/cross-screen.spec.ts, e2e/edge-cases.spec.ts, e2e/data-states.spec.ts, e2e/page-details.spec.ts,
             e2e/sample-data.spec.ts, e2e/pages-polish-phone.spec.ts, e2e/phone.spec.ts, e2e/settings-team-pages.spec.ts,
             src/screens/settings/web-and-spend.test.ts, e2e/api/web-switches.spec.ts, e2e/real/product-settings.spec.ts,
+            src/screens/settings/SpendBar.test.ts (no limit set), src/shell/TopBar.test.ts (the banner with none),
             src/screens/settings/spend-meter.test.ts, src/screens/settings/typed-field.test.ts ("Saved" only once saved;
             the agent's rollback keeps what was typed since), src/screens/settings/saved.test.ts (when
             "Saved" shows), e2e/stage2-ui-demo.spec.ts,
             e2e/stage2-ui-demo-phone.spec.ts
+  Gaps:     a task asked with no limit set still reads "Your team has reached its spending limit"
 
 Settings: Data and privacy
   Path:     Settings -> Data and privacy
@@ -385,7 +393,7 @@ Settings: Data and privacy
   Expected: a shorter period asks first, since it deletes what is older; retention picks save, survive a reload
             and Reset demo clears them; in product, Chats and Activity history set the age rules for nightly retention,
             and the overdue health signal gives an edited period 26 hours for the job to catch up; Until deleted turns
-            off the corresponding age rule while the trash period still applies; the audit log's retention is fixed; an
+            off the corresponding age rule while the trash period still applies; the change history is never deleted, and the page says so; an
             Admin changes the two periods (route 12); Export (P8a D) is offered to an Admin,
             never a Member: in product it first checks the export would start (route 96, nothing written), then
             downloads the brand's export for the caller as one NDJSON file (route 95, streamed; a header naming every

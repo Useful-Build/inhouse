@@ -155,7 +155,7 @@ async function invite(page: Page, who: { name: string; email: string }) {
   const win = page.getByRole('dialog', { name: 'Invite someone' })
   await win.getByLabel('Name', { exact: true }).fill(who.name)
   await win.getByLabel('Work email').fill(who.email)
-  await win.getByRole('button', { name: 'Send invite', exact: true }).click()
+  await win.getByRole('button', { name: 'Invite to team', exact: true }).click()
   await expect(toast(page, `Invited ${who.name}.`)).toBeVisible()
 }
 

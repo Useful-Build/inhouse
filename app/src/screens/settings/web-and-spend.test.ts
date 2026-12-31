@@ -5,7 +5,8 @@
 //  3. the Job budget field saves a value the server refuses (under the $0.25 start hold, over the $100 ceiling), or
 //     refuses one it takes; its default isn't $25;
 //  4. the monthly limit is shown twice, or the job limit sits on another page than it;
-//  5. a Member gets a control on either spend field.
+//  5. a Member gets a control on either spend field;
+//  6. a limit nobody set reads as $0, with nothing to say that nothing runs.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it, vi } from 'vitest'
 import type { Can } from '../../agent/types'
@@ -144,6 +145,17 @@ describe('the spend fields (failures 3 to 5)', () => {
     // A cap typed since the read: the read's capReached was about another cap.
     const typed = { ...e, spent: { ...usage.total, minor: 0 }, agent: { ...e.agent, settings: { ...settings, 's:cap': '$9999' } }, data: { ...e.data, usage: { ...usage, capReached: true } } }
     expect(settingsPage('team-spend', typed).sections[0]!.spend!.meter.reached).toBe(false)
+  })
+  it('no limit set says so and what it means, with an empty field, and never $0', () => {
+    const e = env()
+    const settings = { ...e.agent.settings }
+    delete (settings as Record<string, string>)['s:cap']
+    const none = { ...e.data.usage.total, minor: 0 }
+    const unset: typeof e = { ...e, spent: none, agent: { ...e.agent, settings }, data: { ...e.data, usage: { ...e.data.usage, total: none, cap: none, capReached: true } } }
+    const { sections } = settingsPage('team-spend', unset)
+    const row = sections.flatMap(s => s.rows).find(r => r.key === 's:cap')!
+    expect([row.value, row.desc]).toEqual(['', "There's no limit yet, so nothing runs. Set one to start."])
+    expect(sections[0]!.spend).toMatchObject({ cap: null, pace: 'No monthly limit is set' })
   })
   test.prop([fc.integer({ min: 1, max: 20_000 })])('the Job budget saves exactly what the server takes: $0.25 to $100', cents => {
     const r = checkField('jobBudget', (cents / 100).toFixed(2))

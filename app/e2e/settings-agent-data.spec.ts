@@ -81,7 +81,7 @@ test('Data and privacy: retention is saved and asks before it shortens, survives
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(combo(page, 'Activity: Until deleted')).toBeVisible()
   // The change history's own retention is a fact, not a choice: a line says it, and only the two above can be picked.
-  await expect(main(page).getByText('Deleted tasks and files stay in the trash for 30 days. The change history is always kept for 12 months.', { exact: true })).toBeVisible()
+  await expect(main(page).getByText('Deleted tasks and files stay in the trash for 30 days. The change history is never deleted.', { exact: true })).toBeVisible()
   await expect(main(page).getByRole('combobox')).toHaveCount(2)
 
   await page.reload()
