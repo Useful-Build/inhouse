@@ -15,7 +15,7 @@ test('Phone: Settings opens on its menu, a page replaces it, and Back returns to
   await start(page, fx, '#/today')
   await page.getByRole('button', { name: 'Menu' }).click()
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i }).click()
-  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Team settings' }).click()
+  await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Settings' }).click()
 
   // The menu alone.
   const nav = page.getByRole('navigation', { name: 'Settings' })

@@ -76,7 +76,7 @@ function LimitsForm({ row, busy, onForm, onClose, onSave }: { row: CeilingRow; b
         })}
       </div>
       <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2">
-        {'ok' in next && lowers(prev, next.ok) && <p role="note" className="m-0 mr-auto min-w-0 flex-1 basis-55 text-sm text-pretty text-muted-foreground">Lowering a limit ends the auto-approvals under it. People are asked again.</p>}
+        {'ok' in next && lowers(prev, next.ok) && <p role="note" className="m-0 mr-auto min-w-0 flex-1 basis-55 text-sm text-pretty text-muted-foreground">{row.always ? "Lowering a limit ends people's own auto-approvals under it. This stays on Always allow." : 'Lowering a limit ends the auto-approvals under it. People are asked again.'}</p>}
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button type="submit" disabled={busy || ('ok' in next && !changed)}>Save limits</Button>
       </div>

@@ -30,11 +30,11 @@ test("The product's composer and account menu leave out the demo-only items", as
   await page.keyboard.press('Escape')
   await expect(attach).toHaveCount(0)
 
-  // The account menu: Your settings, and no Help and guides.
+  // The account menu: Settings, and no Help and guides.
   if (phone) await page.getByRole('button', { name: 'Menu' }).click()
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /account and settings/i }).click()
   const account = page.getByRole('menu', { name: 'Account' })
-  await expect(account.getByRole('menuitem', { name: 'Your settings' })).toBeVisible()
+  await expect(account.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
   await expect(account.getByRole('menuitem', { name: 'Help and guides' })).toHaveCount(0)
 })
 

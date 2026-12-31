@@ -20,22 +20,25 @@ export const SHORT_TITLE_MAX_CHARS = 60
 const WRAP = /^["'`“”‘’«»「」『』\s]+|["'`“”‘’«»「」『』\s]+$/gu
 /** What a title never ends with: a stop, a comma, a colon, an ellipsis, a dash. */
 const TRAILING = /[\s.,;:!?…。、！？：；·–—-]+$/u
+/** One tag pair around the whole answer (`<title>…</title>`): the model copying the prompt's own tags. */
+const TAGGED = /^<([a-z][\w-]*)>((?:(?!<\/?\1>)[\s\S])*)<\/\1>$/i
 /** A model talking about the task instead of naming it (a refusal, an apology, an answer). */
 const NOT_A_TITLE = /^(?:i (?:can|cannot|can't|will|won't|would|am|need)\b|i['’]m\b|sorry\b|as an ai\b|here(?:['’]s| is)\b|sure\b)/i
 
 /**
- * The title in the model's answer, or null when it gave none: the first non-empty line, a `Title:` label, markdown
- * marks and wrapping quotes taken off, spaces folded, no trailing punctuation, a capital first (`capitalFirst`). Null for nothing left, no letter or
+ * The title in the model's answer, or null when it gave none: the first non-empty line, a wrapping tag pair, a `Title:`
+ * label, markdown marks and wrapping quotes taken off, spaces folded, no trailing punctuation, a capital first (`capitalFirst`). Null for nothing left, no letter or
  * digit, more than `SHORT_TITLE_MAX_WORDS` words or `SHORT_TITLE_MAX_CHARS` characters (the model answered instead of
  * naming), or words that talk about the task.
  */
 export function cleanTitle(raw: string): string | null {
-  const line = raw.split(/\r?\n/).map(l => l.trim()).find(l => l !== '') ?? ''
+  // Off the whole answer first: tags on lines of their own would leave the opening tag as the first line.
+  const line = raw.trim().replace(TAGGED, '$2').split(/\r?\n/).map(l => l.trim()).find(l => l !== '') ?? ''
   let t = line.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\*+/g, '')
-  // Labels, quotes and stops come off in turns ("Title: \"Linear test.\"" -> Linear test), until nothing changes.
+  // Tags, labels, quotes and stops come off in turns ("Title: \"Linear test.\"" -> Linear test), until nothing changes.
   for (let before = ''; before !== t;) {
     before = t
-    t = t.replace(/^#+\s*/, '').replace(/^title\s*[:：]\s*/i, '').replace(WRAP, '').replace(TRAILING, '').replace(/\s+/g, ' ')
+    t = t.replace(TAGGED, '$2').replace(/^#+\s*/, '').replace(/^title\s*[:：]\s*/i, '').replace(WRAP, '').replace(TRAILING, '').replace(/\s+/g, ' ')
   }
   t = capitalFirst(t)
   if (!/[\p{L}\p{N}]/u.test(t)) return null

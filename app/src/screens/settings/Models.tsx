@@ -11,7 +11,10 @@ import { CARD, ROW_TEXT, ROW_TITLE, RowSelect, SavedMark, type Ask } from './Set
 import { sayWhenSaved } from './saved'
 import { tell } from './write'
 
-const GRID = 'grid items-center gap-x-4.5 px-5'
+// By the table's own width, which the expanded sidebar narrows too: with too little room for the columns, the price and the
+// level go under the model's name.
+const GRID = 'grid grid-cols-models-narrow items-center gap-x-4.5 px-5'
+const UNDER = 'col-start-2 @xl:col-start-auto'
 const HEAD = cn(GRID, 'pt-3.25 pb-0.75 text-xs whitespace-nowrap text-muted-foreground')
 const LINE = cn(GRID, 'min-h-16.5 border-t border-divider py-3 first:border-t-0')
 
@@ -29,8 +32,8 @@ interface Kind {
 }
 const KINDS: Record<'task' | 'image', Kind> = {
   // The everyday model, then the quick one.
-  task: { name: 'task model', columns: 'grid-cols-models', level: 'Thinking', setting: 'g:mode', saves: m => m.title, next: ['Smart', 'Fast'] },
-  image: { name: 'image model', columns: 'grid-cols-image-models', level: 'Quality', setting: 'im:default', saves: m => m.mode.id, next: [] },
+  task: { name: 'task model', columns: '@xl:grid-cols-models', level: 'Thinking', setting: 'g:mode', saves: m => m.title, next: ['Smart', 'Fast'] },
+  image: { name: 'image model', columns: '@xl:grid-cols-image-models', level: 'Quality', setting: 'im:default', saves: m => m.mode.id, next: [] },
 }
 const LAST_ONE = 'One model has to stay on'
 
@@ -54,8 +57,8 @@ export function ModelTable({ of, rows, onAsk }: { of: 'task' | 'image'; rows: re
   }
   return (
     <>
-      <RadioGroup value={current?.title ?? ''} onValueChange={pick} aria-label={`Default ${kind.name}`} data-setting={rows.find(r => r.key === kind.setting)?.title} className={cn(CARD, 'gap-0')}>
-        <div aria-hidden="true" className={cn(HEAD, kind.columns)}><span>Default</span><span />{of === 'image' && <span className="text-right">Per image</span>}<span className="pl-3">{kind.level}</span><span className="text-right">On</span></div>
+      <RadioGroup value={current?.title ?? ''} onValueChange={pick} aria-label={`Default ${kind.name}`} data-setting={rows.find(r => r.key === kind.setting)?.title} className={cn(CARD, '@container gap-0')}>
+        <div aria-hidden="true" className={cn(HEAD, kind.columns)}><span>Default</span><span />{of === 'image' && <span className="hidden text-right @xl:block">Per image</span>}<span className="hidden pl-3 @xl:block">{kind.level}</span><span className="text-right">On</span></div>
         {models.map(m => (
           <div key={m.mode.id} data-setting={m.title} data-model={m.mode.id} className={cn(LINE, kind.columns)}>
             {/* A model nobody can use can't be the default, and has no level to set. */}
@@ -67,9 +70,15 @@ export function ModelTable({ of, rows, onAsk }: { of: 'task' | 'image'; rows: re
               </div>
               <div className={ROW_TEXT}>{m.desc}</div>
             </div>
-            {m.mode.price !== undefined && <span data-price className={cn('text-right text-sm whitespace-nowrap tabular-nums', m.mode.on ? 'text-foreground-2' : 'text-foreground-3')}>{m.mode.price}</span>}
-            {!m.mode.on ? <span /> : m.key ? <RowSelect row={m} label={`${kind.level} for ${m.title}`} minWidth={0} className="w-full" onAsk={onAsk} /> : <span className="pl-3 text-sm text-muted-foreground">Standard</span>}
-            <Switch on={m.mode.on} label={m.title} reason={m.mode.on && on.length === 1 ? LAST_ONE : undefined} onChange={() => flip(m)} />
+            {m.mode.price !== undefined && <span data-price className={cn(UNDER, 'mt-0.5 text-sm whitespace-nowrap tabular-nums @xl:mt-0 @xl:text-right', m.mode.on ? 'text-foreground-2' : 'text-foreground-3')}>{m.mode.price}</span>}
+            {!m.mode.on ? <span /> : (
+              <div className={cn(UNDER, 'mt-2 @xl:mt-0')}>
+                {m.key ? <RowSelect row={m} label={`${kind.level} for ${m.title}`} minWidth={0} className="w-full" onAsk={onAsk} /> : <span className="text-sm text-muted-foreground @xl:pl-3">Standard</span>}
+              </div>
+            )}
+            <div className="col-start-3 row-start-1 flex @xl:col-start-auto @xl:row-start-auto">
+              <Switch on={m.mode.on} label={m.title} reason={m.mode.on && on.length === 1 ? LAST_ONE : undefined} onChange={() => flip(m)} />
+            </div>
           </div>
         ))}
       </RadioGroup>

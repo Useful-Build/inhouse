@@ -46,7 +46,9 @@ export type RawPermission = { id: string; operation: string; holder: string; gra
 /** A question the agent asked this person (actions.json `questions`): `next` is the agent's next line in its chat, per option (`nextInOwnWords` for own words). */
 export type RawQuestion = { id: string; askedAt: string; chatId: string | null; question: string; options: string[]; next?: Record<string, string>; nextInOwnWords?: string }
 /** One operation's row of the Inhouse ceiling, as the page reads it (server/api/ceiling-store.ts `rowOf`). */
-export type RawCeiling = Omit<CeilingRow, 'rev' | 'updatedAt' | 'updatedBy'>
+export type RawCeiling = Omit<CeilingRow, 'always' | 'rev' | 'updatedAt' | 'updatedBy'>
+/** Whether an Admin may set it to Always allow, as the server decides it: a change in Shopify that has no effect and isn't an Admin's to approve. */
+export const takesAlways = (r: RawCeiling): boolean => r.tool === 'Shopify' && r.guardrails.length === 0 && r.approverKind !== 'admins'
 /** A message of a chat the agent keeps (its history is read, not seeded): the same shape as the job chats' (jobs.json). */
 export type RawMessage = { id: string; role: 'user' | 'agent'; text?: string; part?: MessagePart; trace?: string; model?: string; at: string; turnId: string; runId: string }
 export const raw = actionsRaw as {

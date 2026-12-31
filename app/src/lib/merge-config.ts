@@ -31,7 +31,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
       // The opening composer's morphs (index.css): each sets `transition`, so it replaces a component's own transition-*.
       transition: ['composer-morph', 'composer-morph-box'],
       'border-w': [{ border: ['hairline'] }],
-      'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'plugin-cards', 'library-list', 'usage-totals', 'trace-stats', 'trace', 'scene-clear', 'scene-stop', 'asks', 'models', 'image-models', 'theme'] }],
+      'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'plugin-cards', 'library-list', 'usage-totals', 'trace-stats', 'trace', 'scene-clear', 'scene-stop', 'asks', 'models-narrow', 'models', 'image-models', 'theme'] }],
       // The stacking layers (--app-z-*): z has no theme scale in tailwind-merge.
       z: [{ z: ['raised', 'sidebar', 'composer', 'panel', 'window-scrim', 'window', 'bar', 'trace-scrim', 'trace', 'sheet-scrim', 'sheet', 'viewer-scrim', 'viewer', 'confirm-scrim', 'confirm', 'toast', 'dev'] }],
     },

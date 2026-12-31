@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Shopify's Permissions tab. Ways it could break, written first: Ask first promises a question before every use while
+// Shopify's Permissions tab. Ways it could break, written first: a change can't be set to Always allow, or one that always asks
+// can (alone or with its group), or doesn't say why not; it's saved without the question; Ask first promises a question before every use while
 // an auto-approval already covers some; a change that always asks says one could cover it; a group's save that is refused
 // part way goes on to the later changes, or doesn't say that the first ones were saved; limits being typed are swept away by
 // someone else's change, or a refused save closes the form; an Admin can't block a change while Shopify is paused.
@@ -48,17 +49,50 @@ async function tip(name: string, level: string): Promise<string> {
 }
 
 test('a change an auto-approval can cover says so', async () => {
-  expect(await tip('Add tags to orders', 'Always allow')).toContain('Turn this on from an approval card')
-  expect(choice('Add tags to orders', 'Always allow').getAttribute('aria-disabled')).toBe('true')
   expect(await tip('Add tags to orders', 'Ask first')).toContain("unless someone's auto-approval covers it")
 })
 
+test("a change set to Always allow asks once, says its daily limit and is saved as that level; Undo puts it back to Ask first", async () => {
+  expect(choice('Add tags to orders', 'Always allow').getAttribute('aria-disabled')).toBeNull()
+  const set = vi.spyOn(agent, 'setCeiling')
+  await act(async () => { choice('Add tags to orders', 'Always allow').click() })
+  expect(set).not.toHaveBeenCalled()
+  const question = document.body.querySelector('[role="dialog"], [role="alertdialog"]')!
+  expect(question.textContent).toContain('Always allow "Add tags to orders"?')
+  expect(question.textContent).toContain('After 200 orders in a day, it asks again.')
+  await pressed('Always allow')
+  expect(set.mock.calls.map(c => [c[0], c[1].enabled, c[1].always])).toEqual([['shopify.order.tag_add', true, true]])
+  await vi.waitFor(() => { expect(choice('Add tags to orders', 'Always allow').getAttribute('aria-checked')).toBe('true') })
+  const [toast] = useUi.getState().toasts
+  expect(toast!.text).toBe('Add tags to orders is always allowed.')
+  await act(async () => { toast!.undo!() })
+  await vi.waitFor(() => { expect(choice('Add tags to orders', 'Ask first').getAttribute('aria-checked')).toBe('true') })
+})
+
 test('a change that always asks never mentions auto-approval', async () => {
-  const { writes } = await agent.shopifyTools()
-  const refund = writes.find(w => w.guardrails.includes('money'))!
   await pressed(/^Show all/)
-  expect(await tip(refund.title, 'Always allow')).toContain('must approve this every time')
-  expect(await tip(refund.title, 'Ask first')).toBe('Asks every time')
+  for (const [title, why] of [
+    ['Refund orders', 'It moves money and it reaches a customer, so it always asks'], ['Remove stock', "It can't be undone, so it always asks"],
+    ['Hold orders', 'It affects a customer, so it always asks'],
+  ] as const) {
+    expect(choice(title, 'Always allow').getAttribute('aria-disabled'), title).toBe('true')
+    expect(await tip(title, 'Always allow')).toBe(why)
+    expect(await tip(title, 'Ask first')).toBe('Asks every time')
+  }
+})
+
+test("the group's Always allow sets every change that can take it, leaves the rest and says they keep asking", async () => {
+  expect(await tip('all changes', 'Always allow')).toBe("Always allow. Actions that move money, reach a customer or can't be undone keep asking")
+  await act(async () => { choice('all changes', 'Always allow').click() })
+  expect(document.body.textContent).toContain('Always allow 6 actions?')
+  await pressed('Always allow')
+  await vi.waitFor(() => { expect(useUi.getState().toasts.map(t => t.text)).toEqual(['6 actions are always allowed.']) })
+  const { writes } = await agent.shopifyTools()
+  expect(writes.filter(w => w.always).map(w => w.operation).sort()).toEqual([
+    'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.product.allow_overselling', 'shopify.product.stop_overselling',
+  ])
+  expect(writes.every(w => w.enabled)).toBe(true)
+  expect(host.querySelector('[data-permission-group=write]')!.getAttribute('data-level')).toBe('mixed')
 })
 
 test('a group save refused part way stops there and says how many were saved', async () => {
